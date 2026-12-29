@@ -433,3 +433,126 @@ func TestBuildBestFitsLargeSlateLatencyAndDegradation(t *testing.T) {
 		assert.False(t, c.Price.PositiveEV)
 	}
 }
+
+func TestBuildBestFitsCategoryFilterNotStarvedByReviewPool(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 9, 13, 12, 0, 0, 0, time.UTC)
+	kickoff := now.Add(5 * time.Hour)
+
+	games := map[string]analyzer.Game{
+		"g1": {
+			ID:      "g1",
+			Home:    "CIN",
+			Away:    "BAL",
+			Kickoff: kickoff,
+			AwayEPA: &analyzer.TeamDefenseProfile{
+				DefPassEPAAllowedRank: 30,
+			},
+			Injuries: map[string][]analyzer.Injury{
+				"CIN": {
+					{AthleteID: "out-wr", FullName: "Injured WR", Position: "WR", Status: "Out"},
+				},
+			},
+		},
+	}
+
+	stats := make(map[string]analyzer.PlayerStats, 32)
+	rows := make([]board.Row, 0, 34)
+	for i := range 32 {
+		pid := fmt.Sprintf("wr-%d", i)
+		stats[pid] = analyzer.PlayerStats{
+			Position: "WR",
+			Games: map[string][]float64{
+				market.RecYds: {90, 85, 88, 92, 95},
+			},
+			EWMA: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 5,
+				RecYds:      70,
+				ExpRecYds:   88,
+			},
+		}
+		rows = append(rows, board.Row{
+			GameID:     "g1",
+			Market:     market.RecYds,
+			Team:       "CIN",
+			PlayerID:   pid,
+			PlayerName: fmt.Sprintf("Receiver %d", i),
+			Position:   "WR",
+			Side:       "OVER",
+			Line:       new(65.5),
+			Odds:       -110,
+			Kickoff:    kickoff,
+		})
+	}
+	rows = append(rows, board.Row{
+		GameID:  "g1",
+		Market:  market.Spread,
+		Team:    "CIN",
+		Side:    "TEAM",
+		Line:    new(-2.5),
+		Odds:    -110,
+		Kickoff: kickoff,
+	})
+
+	res := BuildBestFits(BestFitsInput{
+		Rows:   rows,
+		Games:  games,
+		Stats:  stats,
+		Filter: BestFitsFilterLines,
+		Now:    now,
+	})
+
+	assert.Equal(t, 33, res.TotalCount)
+	assert.Equal(t, 32, res.PropsCount)
+	assert.Equal(t, 1, res.GameLinesCount)
+	require.Len(t, res.Cards, 1)
+	assert.Equal(t, market.Spread, res.Cards[0].Row.Market)
+	assert.True(t, res.Cards[0].IsGameLine)
+}
+
+func TestBuildBestFitsUnderPropExcludesVacatedUsageProof(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 9, 13, 12, 0, 0, 0, time.UTC)
+	kickoff := now.Add(5 * time.Hour)
+
+	games := map[string]analyzer.Game{
+		"g1": {
+			ID:      "g1",
+			Home:    "CIN",
+			Away:    "BAL",
+			Kickoff: kickoff,
+			Injuries: map[string][]analyzer.Injury{
+				"CIN": {
+					{AthleteID: "higgins", FullName: "Tee Higgins", Position: "WR", Status: "Out"},
+				},
+			},
+		},
+	}
+
+	rows := []board.Row{
+		{
+			GameID:     "g1",
+			Market:     market.RecYds,
+			Team:       "CIN",
+			PlayerID:   "chase",
+			PlayerName: "Ja'Marr Chase",
+			Position:   "WR",
+			Side:       "UNDER",
+			Line:       new(74.5),
+			Odds:       -110,
+			Kickoff:    kickoff,
+		},
+	}
+
+	res := BuildBestFits(BestFitsInput{
+		Rows:  rows,
+		Games: games,
+		Now:   now,
+	})
+
+	require.Len(t, res.Cards, 1)
+	assert.Nil(t, res.Cards[0].Vacated)
+	assert.False(t, res.Cards[0].HasStatsProof)
+}

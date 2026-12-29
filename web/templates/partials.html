@@ -8128,21 +8128,23 @@
 
 {{define "research-best-fits"}}
 <div class="space-y-3" data-build-view-panel="fits">
-  {{if .AutoFinish}}
+  {{if and (not .NoGames) (not .AllStarted) (not .NoLines) .TargetChips}}
     <section class="ui-card space-y-2.5 p-3" aria-label="Auto-Finish Slip" data-auto-finish>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0">
           <p class="text-xs font-semibold text-ink">Auto-Finish Slip</p>
           <p class="text-2xs text-ink-muted">Red-free cross-game finish from cached lines.</p>
         </div>
-        <div class="flex items-center gap-1.5">
-          {{if .AutoFinish.GradeLetter}}
-            <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-2xs font-semibold {{.AutoFinish.GradeClass}}">Grade {{.AutoFinish.GradeLetter}}</span>
-          {{end}}
-          {{if .AutoFinish.CombinedOdds}}
-            <span class="font-mono text-xs font-semibold tabular-nums text-ink">{{.AutoFinish.CombinedOdds}}</span>
-          {{end}}
-        </div>
+        {{if .AutoFinish}}
+          <div class="flex items-center gap-1.5">
+            {{if .AutoFinish.GradeLetter}}
+              <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-2xs font-semibold {{.AutoFinish.GradeClass}}">Grade {{.AutoFinish.GradeLetter}}</span>
+            {{end}}
+            {{if .AutoFinish.CombinedOdds}}
+              <span class="font-mono text-xs font-semibold tabular-nums text-ink">{{.AutoFinish.CombinedOdds}}</span>
+            {{end}}
+          </div>
+        {{end}}
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -8176,57 +8178,61 @@
         {{end}}
       </div>
 
-      <ul class="divide-y divide-line rounded-lg border border-line bg-surface-2">
-        {{range .AutoFinish.Legs}}
-          <li class="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
-            <div class="min-w-0 flex-1">
-              {{if .BetHref}}
-                <a href="{{.BetHref}}" class="block truncate font-medium text-ink hover:underline">{{.Selection}}</a>
-              {{else}}
-                <span class="block truncate font-medium text-ink">{{.Selection}}</span>
-              {{end}}
-              <span class="block truncate text-2xs text-ink-muted">{{.Matchup}}</span>
-            </div>
-            <span class="shrink-0 font-mono text-2xs font-semibold tabular-nums text-ink">{{.Odds}}</span>
-          </li>
-        {{end}}
-      </ul>
+      {{if .AutoFinish}}
+        <ul class="divide-y divide-line rounded-lg border border-line bg-surface-2">
+          {{range .AutoFinish.Legs}}
+            <li class="flex items-center justify-between gap-2 px-2.5 py-1.5 text-xs">
+              <div class="min-w-0 flex-1">
+                {{if .BetHref}}
+                  <a href="{{.BetHref}}" class="block truncate font-medium text-ink hover:underline">{{.Selection}}</a>
+                {{else}}
+                  <span class="block truncate font-medium text-ink">{{.Selection}}</span>
+                {{end}}
+                <span class="block truncate text-2xs text-ink-muted">{{.Matchup}}</span>
+              </div>
+              <span class="shrink-0 font-mono text-2xs font-semibold tabular-nums text-ink">{{.Odds}}</span>
+            </li>
+          {{end}}
+        </ul>
 
-      <div class="flex items-center justify-between gap-2">
-        <span class="truncate text-2xs text-ink-muted">{{.AutoFinish.Label}}</span>
-        {{if .AutoFinish.CanAddAll}}
-          <form
-            hx-post="{{.AutoFinish.AddPostURL}}"
-            hx-swap="none"
-            class="shrink-0"
-          >
-            <input type="hidden" name="from" value="build">
-            <input type="hidden" name="oob" value="1">
-            {{range $i, $leg := .AutoFinish.Legs}}
-              <input type="hidden" name="legs[{{$i}}][game_id]" value="{{$leg.GameID}}">
-              <input type="hidden" name="legs[{{$i}}][market_type]" value="{{$leg.Market}}">
-              <input type="hidden" name="legs[{{$i}}][team]" value="{{$leg.Team}}">
-              <input type="hidden" name="legs[{{$i}}][side]" value="{{$leg.Side}}">
-              <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
-              {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
-              {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
-              <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.OddsValue}}">
-            {{end}}
+        <div class="flex items-center justify-between gap-2">
+          <span class="truncate text-2xs text-ink-muted">{{.AutoFinish.Label}}</span>
+          {{if .AutoFinish.CanAddAll}}
+            <form
+              hx-post="{{.AutoFinish.AddPostURL}}"
+              hx-swap="none"
+              class="shrink-0"
+            >
+              <input type="hidden" name="from" value="build">
+              <input type="hidden" name="oob" value="1">
+              {{range $i, $leg := .AutoFinish.Legs}}
+                <input type="hidden" name="legs[{{$i}}][game_id]" value="{{$leg.GameID}}">
+                <input type="hidden" name="legs[{{$i}}][market_type]" value="{{$leg.Market}}">
+                <input type="hidden" name="legs[{{$i}}][team]" value="{{$leg.Team}}">
+                <input type="hidden" name="legs[{{$i}}][side]" value="{{$leg.Side}}">
+                <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
+                {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
+                {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
+                <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.OddsValue}}">
+              {{end}}
+              <button
+                data-track="add-all-legs"
+                type="submit"
+                class="inline-flex min-h-8 items-center rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-accent-ink hover:opacity-90"
+              >Add all {{.AutoFinish.LegCount}}</button>
+            </form>
+          {{else if .AutoFinish.NeedsSlots}}
             <button
               data-track="add-all-legs"
-              type="submit"
-              class="inline-flex min-h-8 items-center rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-accent-ink hover:opacity-90"
-            >Add all {{.AutoFinish.LegCount}}</button>
-          </form>
-        {{else if .AutoFinish.NeedsSlots}}
-          <button
-            data-track="add-all-legs"
-            type="button"
-            disabled
-            class="shrink-0 cursor-not-allowed rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-2xs font-medium text-ink-muted opacity-60"
-          >Needs {{.AutoFinish.LegCount}} open slots</button>
-        {{end}}
-      </div>
+              type="button"
+              disabled
+              class="shrink-0 cursor-not-allowed rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-2xs font-medium text-ink-muted opacity-60"
+            >Needs {{.AutoFinish.LegCount}} open slots</button>
+          {{end}}
+        </div>
+      {{else}}
+        <p class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink-muted" data-auto-finish-empty>No clean Red-free combo fits this risk and leg count. Try another setting.</p>
+      {{end}}
     </section>
   {{end}}
 
@@ -8392,13 +8398,13 @@
                     <span class="font-mono tabular-nums text-ink">{{.Defense.Label}}</span>
                   </div>
                   <div class="mt-1.5 h-1.5 w-full rounded-full bg-surface">
-                    <div class="h-1.5 rounded-full {{if eq .Defense.Tone "positive"}}bg-grade-clean{{else if eq .Defense.Tone "warning"}}bg-amber-500{{else}}bg-ink-muted{{end}}" style="width: {{.Defense.BarPct}}%"></div>
+                    <div class="h-1.5 rounded-full {{if eq .Defense.Tone "positive"}}bg-grade-clean{{else if eq .Defense.Tone "warning"}}bg-warning{{else}}bg-ink-muted{{end}}" style="width: {{.Defense.BarPct}}%"></div>
                   </div>
                 </div>
               {{end}}
 
               {{if .Vacated}}
-                <div class="flex items-center rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-2xs font-medium text-ink">
+                <div class="flex items-center rounded-md border border-warning/40 bg-warning-soft/40 px-2 py-1 text-2xs font-medium text-ink">
                   {{.Vacated.Summary}}
                 </div>
               {{end}}
@@ -8406,7 +8412,7 @@
           {{end}}
 
           {{if .Impact.Text}}
-            <p class="text-2xs font-medium {{if eq .Impact.Tone "positive"}}text-grade-clean-ink{{else if eq .Impact.Tone "warning"}}text-amber-700 dark:text-amber-300{{else if eq .Impact.Tone "danger"}}text-rose-700 dark:text-rose-300{{else}}text-ink-muted{{end}}" data-fit-impact>
+            <p class="text-2xs font-medium {{if eq .Impact.Tone "positive"}}text-grade-clean-ink{{else if eq .Impact.Tone "warning"}}text-warning-ink{{else if eq .Impact.Tone "danger"}}text-danger-ink{{else}}text-ink-muted{{end}}" data-fit-impact>
               {{.Impact.Text}}
             </p>
           {{end}}

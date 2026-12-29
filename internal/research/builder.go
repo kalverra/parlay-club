@@ -208,8 +208,10 @@ func BuildBestFits(input BestFitsInput) BestFitsResult {
 	}
 
 	sortBestFitCandidates(candidates, len(input.Games) > 1, len(input.SlipLegs) > 0)
-	reviewed := reviewBestFitPool(candidates, input, baseWindows)
-	return finalizeBestFitsResult(reviewed, filter, limit)
+	counts := countBestFitCandidates(candidates)
+	filtered := filterBestFitCandidates(candidates, filter)
+	reviewed := reviewBestFitPool(filtered, input, baseWindows)
+	return finalizeBestFitsResult(reviewed, counts, filter, limit)
 }
 
 func buildSlipContext(
@@ -377,38 +379,53 @@ func reviewBestFitPool(
 	return reviewed
 }
 
-func finalizeBestFitsResult(
-	reviewed []BestFitCard,
-	filter BestFitsFilter,
-	limit int,
-) BestFitsResult {
-	res := BestFitsResult{Filter: filter}
-	filtered := make([]BestFitCard, 0, len(reviewed))
-	for _, card := range reviewed {
-		res.TotalCount++
+func countBestFitCandidates(candidates []BestFitCard) BestFitsResult {
+	var counts BestFitsResult
+	for _, card := range candidates {
+		counts.TotalCount++
 		if card.Price.PositiveEV {
-			res.EVCount++
-			res.HasPositiveEV = true
+			counts.EVCount++
+			counts.HasPositiveEV = true
 		}
 		if card.HasStatsProof {
-			res.StatsCount++
+			counts.StatsCount++
 		}
 		if card.IsGameLine {
-			res.GameLinesCount++
+			counts.GameLinesCount++
 		} else {
-			res.PropsCount++
+			counts.PropsCount++
 		}
+	}
+	return counts
+}
+
+func filterBestFitCandidates(candidates []BestFitCard, filter BestFitsFilter) []BestFitCard {
+	if filter == BestFitsFilterAll {
+		return candidates
+	}
+	filtered := make([]BestFitCard, 0, len(candidates))
+	for _, card := range candidates {
 		if matchesBestFitsFilter(card, filter) {
 			filtered = append(filtered, card)
 		}
 	}
+	return filtered
+}
 
-	if len(filtered) > limit {
+func finalizeBestFitsResult(
+	reviewed []BestFitCard,
+	counts BestFitsResult,
+	filter BestFitsFilter,
+	limit int,
+) BestFitsResult {
+	res := counts
+	res.Filter = filter
+	if len(reviewed) > limit {
 		res.HasMore = true
-		res.RemainingCount = len(filtered) - limit
-		res.Cards = filtered[:limit]
+		res.RemainingCount = len(reviewed) - limit
+		res.Cards = reviewed[:limit]
 	} else {
-		res.Cards = filtered
+		res.Cards = reviewed
 	}
 	return res
 }
@@ -811,7 +828,7 @@ func buildVacatedUsageProof(
 	game analyzer.Game,
 	stats analyzer.PlayerStats,
 ) *VacatedUsageProof {
-	if !db.IsPlayerMarket(row.Market) || row.Team == "" {
+	if !db.IsPlayerMarket(row.Market) || row.Team == "" || strings.EqualFold(row.Side, "UNDER") {
 		return nil
 	}
 	pos := db.NormalizePosition(row.Position)

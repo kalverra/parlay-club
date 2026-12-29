@@ -1742,23 +1742,33 @@ func (h *researchHandlers) buildExploreWithSlip(
 	markResearchSelection(&view)
 	boardGames, boardStats := loaded.Games, loaded.Stats
 
-	result = board.Explore(rows, boardGames, boardStats, board.ExploreQuery{
-		Q:         view.Search,
-		GameID:    view.GameID,
-		PlayerID:  view.PlayerID,
-		Category:  board.Category(view.Category),
-		PriceTags: researchPriceTags(view.Grade),
-		Sort:      board.ExploreSort(view.Sort),
-		Limit:     q.Limit,
-	})
-
-	view.Cards = researchCards(games, result.Rows, researchPushURL(queryFromExplore(view)), homeBook, view.SlipID)
-	attachCardSlipImpact(view.Cards, result.Rows, boardGames, activeSlip, now)
-	view.TotalMatched = result.TotalMatched
-	view.HasMore = result.HasMore
 	view.AllStarted = !view.NoGames && board.StartedCount(games, now) == len(games)
 	view.NoLines = !view.NoGames && !view.AllStarted && len(rows) == 0
-	view.Empty = len(result.Rows) == 0 && !view.NoGames && !view.NoLines && !view.AllStarted
+
+	if view.View == string(BuildViewExplore) {
+		result = board.Explore(rows, boardGames, boardStats, board.ExploreQuery{
+			Q:         view.Search,
+			GameID:    view.GameID,
+			PlayerID:  view.PlayerID,
+			Category:  board.Category(view.Category),
+			PriceTags: researchPriceTags(view.Grade),
+			Sort:      board.ExploreSort(view.Sort),
+			Limit:     q.Limit,
+		})
+
+		view.Cards = researchCards(games, result.Rows, researchPushURL(queryFromExplore(view)), homeBook, view.SlipID)
+		attachCardSlipImpact(view.Cards, result.Rows, boardGames, activeSlip, now)
+		view.TotalMatched = result.TotalMatched
+		view.HasMore = result.HasMore
+		view.Empty = len(result.Rows) == 0 && !view.NoGames && !view.NoLines && !view.AllStarted
+
+		if result.HasMore {
+			next := queryFromExplore(view)
+			next.Limit = view.Limit + board.DefaultExploreLimit
+			view.MoreHref = researchExploreURL(next)
+			view.MorePushURL = researchPushURL(next)
+		}
+	}
 
 	if view.View == string(BuildViewFits) {
 		view.BestFits = buildBestFitsView(
@@ -1775,12 +1785,6 @@ func (h *researchHandlers) buildExploreWithSlip(
 		)
 	}
 
-	if result.HasMore {
-		next := queryFromExplore(view)
-		next.Limit = view.Limit + board.DefaultExploreLimit
-		view.MoreHref = researchExploreURL(next)
-		view.MorePushURL = researchPushURL(next)
-	}
 	finishResearchExploreTargets(&view, games, rows)
 	finishResearchExplore(&view, result)
 	return view

@@ -315,3 +315,33 @@ func TestBuildAutoFinishBatchAddUpdatesWorkbenchOOB(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, legs, 2)
 }
+
+func TestBuildAutoFinishEmptyComboKeepsControlsVisible(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	fixture := newSlipFixture(t, 4)
+	seedBestFitsSlate(t, fixture)
+	dkUser, err := fixture.store.SetUserHomeBook(ctx, fixture.user.ID, new("draftkings"))
+	require.NoError(t, err)
+
+	handler := researchHandlerWithRefresher(t, fixture, dkUser, &researchTestRefresher{})
+
+	// Only 2 games exist on the seeded slate; cross-game Auto-Finish cannot
+	// build a 6-leg Red-free combo, but risk and leg controls must stay visible.
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		rec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/explore?risk=safe&legs=6", nil),
+	)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	assert.Contains(t, body, `data-auto-finish`)
+	assert.Contains(t, body, `data-auto-finish-empty`)
+	assert.Contains(t, body, "Safe")
+	assert.Contains(t, body, "Balanced")
+	assert.Contains(t, body, "Longshot")
+	assert.Contains(t, body, `aria-label="Total legs"`)
+	assert.NotContains(t, body, "Add all")
+}

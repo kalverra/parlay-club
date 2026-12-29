@@ -1772,7 +1772,7 @@ func TestResearchExploreReusesSharedBoardCache(t *testing.T) {
 	require.NoError(t, err)
 
 	rh := &researchHandlers{deps: h.deps}
-	explore := rh.buildExplore(ctx, researchQuery{}, "")
+	explore := rh.buildExplore(ctx, researchQuery{View: BuildViewExplore}, "")
 	assert.NotEmpty(t, explore.Cards)
 	assert.False(t, explore.NoLines)
 
