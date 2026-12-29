@@ -141,6 +141,22 @@ func SuggestHorizon(in HorizonInput) Suggestion {
 	}
 }
 
+// PlacedThisWeek counts tracked wagers created in the NFL game week containing
+// now (Tuesday 00:00 ET through the following Tuesday 00:00 ET).
+func PlacedThisWeek(wagers []db.BankrollWager, trackedSince, now time.Time) int {
+	start, end := WeekWindow(now)
+	placed := 0
+	for _, wager := range wagers {
+		if !IsTracked(wager, trackedSince) {
+			continue
+		}
+		if !wager.CreatedAt.Before(start) && wager.CreatedAt.Before(end) {
+			placed++
+		}
+	}
+	return placed
+}
+
 // HorizonWeeksLeft returns how many weeks the horizon covers from now: one for
 // the current week, remaining weeks in the ET calendar month, or remaining NFL
 // weeks in the latest known season.

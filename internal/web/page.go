@@ -120,11 +120,10 @@ func (d Dependencies) buildPage(r *http.Request, title string, tab Tab) Page {
 // player. Store errors fall back to the generic label so the header keeps
 // working without blocking the page.
 func (d Dependencies) bankrollChrome(ctx context.Context, userID int64) *BankrollChrome {
-	service := d.Bankroll
-	if service == nil {
-		service = bankroll.New(d.Store)
+	if d.Bankroll == nil {
+		return &BankrollChrome{BalanceLabel: "Bankroll"}
 	}
-	summary, err := service.Summary(ctx, userID, d.now())
+	summary, err := d.Bankroll.Summary(ctx, userID, d.now())
 	if err != nil || !summary.Configured {
 		return &BankrollChrome{BalanceLabel: "Bankroll"}
 	}

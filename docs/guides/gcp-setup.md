@@ -129,9 +129,9 @@ The remaining secrets are optional: `github-token`, `prefill-token`, `refresh-to
 exists, so leaving any of them empty is safe. The push secrets use the same rule;
 [Push setup](../runbooks/push-setup.md) creates them.
 
-With a `github-token` version, in-app bug reports open GitHub issues; without one, reports still save in SQLite. Add a
-fine-grained personal access token with **Issues: read and write** on the repo, or a classic token with the `repo`
-scope:
+With a `github-token` version, reports sent to `POST /bug-reports` (no screen calls it now) open GitHub issues; without
+one, reports still save in SQLite. Add a fine-grained personal access token with **Issues: read and write** on the repo,
+or a classic token with the `repo` scope:
 
 ```sh
 printf '%s' "$GH_ISSUES_TOKEN" | gcloud secrets versions add github-token --data-file=-
@@ -165,7 +165,7 @@ secrets: none of them is sensitive.
 | `RUNTIME_SA`        | `parlay-runtime@PROJECT_ID.iam.gserviceaccount.com`     |
 | `LITESTREAM_BUCKET` | the bucket name, without `gs://`                        |
 | `AR_REPO`           | `parlay-club` unless you changed it                     |
-| `ISSUES_REPO`       | optional; `owner/repo` for bug report issues, default the repo that runs the workflow |
+| `ISSUES_REPO`       | optional; `owner/repo` for `POST /bug-reports` issues, default the repo that runs the workflow |
 | `REMINDER_QUEUE`    | optional; the full Cloud Tasks queue path, set by [Push setup](../runbooks/push-setup.md) |
 
 `BASE_URL` comes after the first deploy, in step 6. `ISSUES_REPO` is optional: leave it unset to file bug issues against

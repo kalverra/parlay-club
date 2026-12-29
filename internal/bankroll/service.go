@@ -128,21 +128,11 @@ func (s *Service) Suggest(summary Summary, decimalOdds, fairProb, boostPct float
 	}
 	settings := summary.Settings
 	if settings.SizingMode == db.SizingModeHorizon {
-		start, end := WeekWindow(summary.Now)
-		placed := 0
-		for _, wager := range summary.Wagers {
-			if !IsTracked(wager, settings.TrackedSince) {
-				continue
-			}
-			if !wager.CreatedAt.Before(start) && wager.CreatedAt.Before(end) {
-				placed++
-			}
-		}
 		return SuggestHorizon(HorizonInput{
 			Available:          summary.Balance.Available,
 			Period:             settings.HorizonPeriod,
 			BetsPerWeek:        settings.BetsPerWeek,
-			BetsPlacedThisWeek: placed,
+			BetsPlacedThisWeek: PlacedThisWeek(summary.Wagers, settings.TrackedSince, summary.Now),
 			Now:                summary.Now,
 			Weeks:              summary.Weeks,
 		})

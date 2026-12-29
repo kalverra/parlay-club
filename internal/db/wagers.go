@@ -27,11 +27,21 @@ const wagerColumns = `
 	slip_id, user_id, book, stake, odds, boost_pct, protection_fee_pct, created_at, updated_at`
 
 // UpsertWager inserts or updates one member's logged bet on a slip. A new
-// wager stamps CreatedAt and UpdatedAt; an edit preserves the original
-// CreatedAt and moves only UpdatedAt.
+// wager stamps CreatedAt and UpdatedAt from the caller's times when provided
+// (falling back to wall-clock time); an edit preserves the original CreatedAt
+// and moves only UpdatedAt.
 func (s *Store) UpsertWager(ctx context.Context, wager Wager) (Wager, error) {
 	wager.Book = normalizeOptionalText(wager.Book)
-	stamp := formatTimestamp(time.Now().UTC())
+	createdAt := wager.CreatedAt
+	if createdAt.IsZero() {
+		createdAt = time.Now().UTC()
+	}
+	updatedAt := wager.UpdatedAt
+	if updatedAt.IsZero() {
+		updatedAt = createdAt
+	}
+	createdStamp := formatTimestamp(createdAt)
+	updatedStamp := formatTimestamp(updatedAt)
 	var stored Wager
 	err := s.withWriteLock(ctx, func() error {
 		var scanErr error
@@ -49,7 +59,7 @@ func (s *Store) UpsertWager(ctx context.Context, wager Wager) (Wager, error) {
 			updated_at = excluded.updated_at
 		RETURNING `+wagerColumns,
 			wager.SlipID, wager.UserID, wager.Book, wager.Stake, wager.Odds, wager.BoostPct,
-			wager.ProtectionFeePct, stamp, stamp))
+			wager.ProtectionFeePct, createdStamp, updatedStamp))
 		return scanErr
 	})
 	if err != nil {

@@ -1755,13 +1755,10 @@ func (h *slipHandlers) attachTrayBankroll(
 	combined, fairProb float64,
 	now time.Time,
 ) error {
-	if h.deps.Store == nil || userID <= 0 || len(legs) == 0 || !(combined > 1) {
+	if h.deps.Store == nil || h.deps.Bankroll == nil || userID <= 0 || len(legs) == 0 || !(combined > 1) {
 		return nil
 	}
 	service := h.deps.Bankroll
-	if service == nil {
-		service = bankroll.New(h.deps.Store)
-	}
 	summary, err := service.Summary(ctx, userID, now)
 	if err != nil {
 		return err
@@ -1804,26 +1801,9 @@ func trayBankrollLimitNote(state bankroll.LimitState) string {
 		return fmt.Sprintf(
 			"%s left in your %s.",
 			bankroll.FormatDollars(remaining),
-			trayBankrollLimitName(state.Period, state.Kind),
+			state.Name,
 		)
 	}
-}
-
-func trayBankrollLimitName(period db.LimitPeriod, kind db.LimitKind) string {
-	periodLabel := ""
-	switch period {
-	case db.LimitPeriodWeek:
-		periodLabel = "weekly"
-	case db.LimitPeriodMonth:
-		periodLabel = "monthly"
-	case db.LimitPeriodSeason:
-		periodLabel = "season"
-	}
-	kindLabel := "spend"
-	if kind == db.LimitKindLoss {
-		kindLabel = "loss"
-	}
-	return periodLabel + " " + kindLabel + " limit"
 }
 
 func buildTrayLegs(

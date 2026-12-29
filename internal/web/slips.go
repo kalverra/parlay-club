@@ -674,13 +674,14 @@ type WagerBankrollView struct {
 
 	Available       float64
 	BalanceHeadroom float64
+	BalanceApplies  bool
 	SizingMode      string
 	BaseUnitPct     float64
-	HorizonPeriod   string
 	BetsPerWeek     int
 	PlacedThisWeek  int
 	WeeksLeft       int
 	FairProb        float64
+	LimitApplies    bool
 	LimitActive     bool
 	LimitPeriod     string
 	LimitKind       string
@@ -4124,7 +4125,7 @@ func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64
 	}
 
 	if err := h.attachWagerBankroll(
-		ctx, &view, slip, userID, legs, loaded.Games, loaded.Members,
+		ctx, &view, slip, userID, wager, found, legs, loaded.Games, loaded.Members,
 		odds, boost, stake, feePct, now,
 	); err != nil {
 		return WagerView{}, err
@@ -4139,6 +4140,8 @@ func (h *slipHandlers) attachWagerBankroll(
 	view *WagerView,
 	slip db.Slip,
 	userID int64,
+	saved db.Wager,
+	hasSaved bool,
 	legs []db.Leg,
 	games []db.Game,
 	members []slips.MemberState,
@@ -4146,13 +4149,10 @@ func (h *slipHandlers) attachWagerBankroll(
 	boostPct, stake, feePct float64,
 	now time.Time,
 ) error {
-	if h.deps.Store == nil {
+	if h.deps.Store == nil || h.deps.Bankroll == nil {
 		return nil
 	}
 	service := h.deps.Bankroll
-	if service == nil {
-		service = bankroll.New(h.deps.Store)
-	}
 	summary, err := service.Summary(ctx, userID, now)
 	if err != nil {
 		return err
@@ -4179,33 +4179,55 @@ func (h *slipHandlers) attachWagerBankroll(
 	if stake > 0 {
 		candidateOutlay = parlay.TotalOutlay(stake, feePct)
 	}
-	limit := service.LimitState(summary, candidateOutlay, slip.ID)
-	headroom := wagerBalanceHeadroom(summary, slip)
 
 	settings := summary.Settings
+	trackedSaved := hasSaved && bankroll.IsTracked(db.BankrollWager{Wager: saved}, settings.TrackedSince)
+	balanceApplies := slip.Status != db.SlipGraded && (!hasSaved || trackedSaved)
+	limitApplies := !hasSaved || trackedSaved
+	if hasSaved && limitApplies && settings.LimitPeriod.Valid() &&
+		settings.LimitPeriod != db.LimitPeriodNone {
+		start, end := bankroll.LimitWindow(settings.LimitPeriod, now, summary.Weeks)
+		limitApplies = !saved.CreatedAt.Before(start) && saved.CreatedAt.Before(end)
+	}
+	if slip.Status == db.SlipGraded && settings.LimitKind == db.LimitKindLoss {
+		limitApplies = false
+	}
+
+	limit := bankroll.LimitState{Status: bankroll.LimitStatusOK}
+	if limitApplies {
+		limit = service.LimitState(summary, candidateOutlay, slip.ID)
+	}
+	headroom := 0.0
+	balanceHeadsUp := ""
+	if balanceApplies {
+		headroom = wagerBalanceHeadroom(summary, slip)
+		balanceHeadsUp = wagerBalanceHeadsUp(headroom, candidateOutlay)
+	}
+
 	bank := WagerBankrollView{
 		Configured:      true,
 		SuggestedLabel:  suggestion.Label,
 		Available:       summary.Balance.Available,
 		BalanceHeadroom: headroom,
+		BalanceApplies:  balanceApplies,
 		SizingMode:      string(settings.SizingMode),
 		BaseUnitPct:     settings.BaseUnitPct,
-		HorizonPeriod:   string(settings.HorizonPeriod),
 		BetsPerWeek:     settings.BetsPerWeek,
 		FairProb:        fairProb,
+		LimitApplies:    limitApplies,
 		LimitActive:     limit.Active,
 		LimitPeriod:     string(settings.LimitPeriod),
 		LimitKind:       string(settings.LimitKind),
 		LimitUsed:       limit.Used,
 		LimitHeadsUp:    limit.Headline,
-		BalanceHeadsUp:  wagerBalanceHeadsUp(headroom, candidateOutlay),
+		BalanceHeadsUp:  balanceHeadsUp,
 	}
 	if suggestion.Amount > 0 {
 		bank.SuggestedAmount = formatInputNumber(suggestion.Amount)
 		bank.SuggestedUse = bankroll.FormatDollars(suggestion.Amount)
 	}
 	if settings.SizingMode == db.SizingModeHorizon {
-		bank.PlacedThisWeek = countPlacedThisWeek(summary.Wagers, settings.TrackedSince, now)
+		bank.PlacedThisWeek = bankroll.PlacedThisWeek(summary.Wagers, settings.TrackedSince, now)
 		bank.WeeksLeft = bankroll.HorizonWeeksLeft(settings.HorizonPeriod, now, summary.Weeks)
 	}
 	if limit.Active {

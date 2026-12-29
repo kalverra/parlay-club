@@ -386,3 +386,7 @@ tests verify never-blocking saves and privacy)
   suggested stake as a tappable preview chip beside `$5`/`$10`/`$25`/`$50` plus any active limit headroom/heads-up
   using only visible/own legs; add tests in `internal/web/pick_test.go` and update `docs/concepts/slips.md` and
   `docs/concepts/bankroll.md`.
+
+## Reviews
+
+- [x] Final review: claude@claude-sonnet-5-6

@@ -118,7 +118,6 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /docs/glossary`      | Searchable glossary of betting and app terms (optional `?q=`)                                    |
 | `GET /docs/grading`       | Catalog-driven Grading & Rules inside Docs; same page as `/analyzer/guide`                       |
 | `GET /docs/market-eval`   | Full-slate archived NFL market calibration, Price tag, Parlay grade, and linter eval charts      |
-| `GET /bankroll`           | Private bankroll: balance overview, quick money actions, sizing and soft limits, ledger history  |
 | `GET /docs/evals`         | 301 to `/docs/grading`; retired Grading Results path                                              |
 | `GET /analyzer/guide`     | Catalog-driven grading guide: Hit chance, Price tag, Parlay grade, pacing, and the linter      |
 | `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
@@ -660,7 +659,7 @@ Foreign entry IDs answer 404. See [Bankroll](../concepts/bankroll.md).
 | ------------------------------ | ----------------------------------------------------------------- | -------- |
 | `GET /bankroll`                | Private bankroll screen with overview, quick actions, settings, and ledger | Full page, back arrow to `/`, no bottom bar |
 | `GET /bankroll/badge`          | Compact header balance pill partial                               | `header-bankroll-link` partial; refreshes on `wager-saved` and `bankroll-updated` |
-| `POST /bankroll/entries`       | Add `deposit` or `withdrawal` (`kind`, `amount`, optional `note`) | `#bankroll-content` partial + `Hx-Trigger: {"bankroll-updated":true}`; 422 on invalid input |
+| `POST /bankroll/entries`       | Add `deposit`, `withdrawal`, or `adjustment` (`kind`, `amount`, optional `note`) | `#bankroll-content` partial + `Hx-Trigger: {"bankroll-updated":true}`; 422 on invalid input |
 | `PUT /bankroll/entries/{id}`   | Edit an owned entry (`kind`, `amount`, optional `note`)           | `#bankroll-content` partial + `bankroll-updated`; 404 for another user, 422 on invalid input |
 | `DELETE /bankroll/entries/{id}`| Delete an owned entry                                             | `#bankroll-content` partial + `bankroll-updated`; 404 for another user |
 | `POST /bankroll/balance`       | Set available balance to `amount` as one signed adjustment       | `#bankroll-content` partial + `bankroll-updated`; 422 on unreadable input |
@@ -695,7 +694,8 @@ stores only choices that differ from the type's default. The three push routes a
 
 `POST /bug-reports` caps request bodies at 2 MiB and accepts `image/jpeg`, `image/png`, or `image/webp` `data:` URLs for
 `screenshot`. It persists the report in SQLite before attempting GitHub issue creation, so the user gets a 200
-confirmation even when GitHub is unconfigured or unreachable.
+confirmation even when GitHub is unconfigured or unreachable. No screen posts to `POST /bug-reports` now: the header
+Report a bug button and dialog were removed.
 
 ### Client timing beacon
 
@@ -853,9 +853,9 @@ listen with `hx-trigger="slip-updated from:body"` for live updates.
 
 HTMX requests time out after 30 seconds (`htmx-config` in `layout.html`). When a user-triggered GET or any write fails,
 `web/static/app.js` ignores requests cancelled as the page closes (`pagehide`), ignores background refreshes, and skips
-controls inside `[data-own-error]` (the bug report form and Record Book lazy sections). Otherwise it shows one message
-in the form's `[data-form-error]` slot or a theme-colored `role="alert"` toast (inside the topmost open `<dialog>` so
-sheets never cover it; a new message replaces the old one):
+controls inside `[data-own-error]` (the Record Book lazy sections). Otherwise it shows one message in the form's
+`[data-form-error]` slot or a theme-colored `role="alert"` toast (inside the topmost open `<dialog>` so sheets never
+cover it; a new message replaces the old one):
 
 | Failure | Message |
 | ------- | ------- |

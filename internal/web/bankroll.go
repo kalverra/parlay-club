@@ -78,25 +78,16 @@ type BankrollKellySample struct {
 	Suggested string
 }
 
-// BankrollHorizonPreview is the horizon pacing headline and budgets.
+// BankrollHorizonPreview is the horizon pacing headline.
 type BankrollHorizonPreview struct {
-	Label        string
-	PerBet       string
-	WeeklyBudget string
-	WeeksLeft    int
+	Label string
 }
 
 // BankrollLimitPreview is the soft limit progress bar and copy.
 type BankrollLimitPreview struct {
 	Active   bool
-	Status   string
-	Period   string
-	Kind     string
 	Summary  string
 	Headline string
-	Used     string
-	Limit    string
-	Percent  float64
 	WidthPct float64
 	BarClass string
 }
@@ -250,7 +241,7 @@ func (h *bankrollHandlers) setBalance(w http.ResponseWriter, r *http.Request) {
 	}
 	target, valid := parseBankrollMoney(r.PostForm.Get("amount"))
 	if !valid {
-		h.writeFormError(w, "Balance needs to be a number.")
+		writeBankrollFormError(w, "Balance needs to be a number.")
 		return
 	}
 	if _, _, err := h.deps.Bankroll.SetBalance(
@@ -300,7 +291,7 @@ func (h *bankrollHandlers) loadView(ctx context.Context, userID int64) (Bankroll
 		}
 		summary.Weeks = weeks
 	}
-	return buildBankrollView(summary), nil
+	return buildBankrollView(summary, h.deps.Bankroll.LimitState(summary, 0, 0)), nil
 }
 
 // renderContent writes the refreshed #bankroll-content partial and signals
@@ -377,11 +368,11 @@ func (h *bankrollHandlers) respondError(w http.ResponseWriter, err error) {
 	case errors.Is(err, db.ErrBankrollEntryNotFound):
 		http.Error(w, http.StatusText(http.StatusNotFound), http.StatusNotFound)
 	case errors.Is(err, db.ErrBankrollEntryNoteTooLong):
-		h.writeFormError(w, "Note is too long (max 120 characters).")
+		writeBankrollFormError(w, "Note is too long (max 120 characters).")
 	case errors.Is(err, db.ErrBankrollEntryInvalid):
-		h.writeFormError(w, "Check the amount and entry type.")
+		writeBankrollFormError(w, "Check the amount and entry type.")
 	case errors.Is(err, db.ErrBankrollSettingsInvalid):
-		h.writeFormError(w, "Check the sizing and limit settings.")
+		writeBankrollFormError(w, "Check the sizing and limit settings.")
 	default:
 		h.serverError(w, err)
 	}
@@ -393,13 +384,8 @@ func (h *bankrollHandlers) serverError(w http.ResponseWriter, err error) {
 	http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 }
 
-// writeFormError answers 422 with a short message.
-func (h *bankrollHandlers) writeFormError(w http.ResponseWriter, message string) {
-	http.Error(w, message, http.StatusUnprocessableEntity)
-}
-
 // buildBankrollView shapes one summary for the /bankroll template.
-func buildBankrollView(summary bankroll.Summary) BankrollView {
+func buildBankrollView(summary bankroll.Summary, limit bankroll.LimitState) BankrollView {
 	settings := effectiveBankrollSettings(summary)
 	view := BankrollView{
 		Configured:     summary.Configured,
@@ -445,7 +431,7 @@ func buildBankrollView(summary bankroll.Summary) BankrollView {
 		})
 	}
 
-	view.PlacedThisWeek = countPlacedThisWeek(summary.Wagers, settings.TrackedSince, summary.Now)
+	view.PlacedThisWeek = bankroll.PlacedThisWeek(summary.Wagers, settings.TrackedSince, summary.Now)
 	view.WeeksLeftMonth = bankroll.HorizonWeeksLeft(db.HorizonPeriodMonth, summary.Now, summary.Weeks)
 	view.WeeksLeftSeason = bankroll.HorizonWeeksLeft(db.HorizonPeriodSeason, summary.Now, summary.Weeks)
 	horizon := bankroll.SuggestHorizon(bankroll.HorizonInput{
@@ -456,16 +442,9 @@ func buildBankrollView(summary bankroll.Summary) BankrollView {
 		Now:                summary.Now,
 		Weeks:              summary.Weeks,
 	})
-	view.Horizon = BankrollHorizonPreview{
-		Label:        horizon.Label,
-		PerBet:       bankroll.FormatDollars(horizon.Amount),
-		WeeklyBudget: bankroll.FormatDollars(horizon.WeeklyBudget),
-		WeeksLeft:    horizon.WeeksLeft,
-	}
+	view.Horizon = BankrollHorizonPreview{Label: horizon.Label}
 
 	view.LimitUsed = bankrollLimitUsage(summary.Wagers, settings, summary.Now, summary.Weeks)
-	usage := limitUsageFor(settings, view.LimitUsed)
-	limit := bankroll.EvaluateLimit(settings, usage, 0)
 	view.Limit = bankrollLimitPreview(limit)
 	return view
 }
@@ -492,43 +471,15 @@ func bankrollLimitUsage(
 	}
 }
 
-func limitUsageFor(settings db.BankrollSettings, usage BankrollLimitUsageView) float64 {
-	switch settings.LimitPeriod {
-	case db.LimitPeriodWeek:
-		if settings.LimitKind == db.LimitKindLoss {
-			return usage.WeekLoss
-		}
-		return usage.WeekSpend
-	case db.LimitPeriodMonth:
-		if settings.LimitKind == db.LimitKindLoss {
-			return usage.MonthLoss
-		}
-		return usage.MonthSpend
-	case db.LimitPeriodSeason:
-		if settings.LimitKind == db.LimitKindLoss {
-			return usage.SeasonLoss
-		}
-		return usage.SeasonSpend
-	default:
-		return 0
-	}
-}
-
 func bankrollLimitPreview(state bankroll.LimitState) BankrollLimitPreview {
 	preview := BankrollLimitPreview{
 		Active:   state.Active,
-		Status:   string(state.Status),
-		Period:   string(state.Period),
-		Kind:     string(state.Kind),
 		Summary:  state.Summary,
 		Headline: state.Headline,
-		Percent:  state.Percent,
 		WidthPct: math.Max(0, math.Min(state.Percent, 100)),
 		BarClass: "bg-positive",
 	}
 	if state.Active {
-		preview.Used = bankroll.FormatDollars(state.Used)
-		preview.Limit = bankroll.FormatDollars(state.Limit)
 		switch state.Status {
 		case bankroll.LimitStatusNear:
 			preview.BarClass = "bg-warning"
@@ -537,20 +488,6 @@ func bankrollLimitPreview(state bankroll.LimitState) BankrollLimitPreview {
 		}
 	}
 	return preview
-}
-
-func countPlacedThisWeek(wagers []db.BankrollWager, trackedSince, now time.Time) int {
-	start, end := bankroll.WeekWindow(now)
-	placed := 0
-	for _, wager := range wagers {
-		if !bankroll.IsTracked(wager, trackedSince) {
-			continue
-		}
-		if !wager.CreatedAt.Before(start) && wager.CreatedAt.Before(end) {
-			placed++
-		}
-	}
-	return placed
 }
 
 func effectiveBankrollSettings(summary bankroll.Summary) db.BankrollSettings {

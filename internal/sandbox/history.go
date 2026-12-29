@@ -250,6 +250,8 @@ func seedHistoryWeek(
 			Odds:             combinedOdds,
 			BoostPct:         w.boostPct,
 			ProtectionFeePct: w.protectionFeePct,
+			CreatedAt:        wk.kickoff,
+			UpdatedAt:        wk.kickoff,
 		}); err != nil {
 			return fmt.Errorf("upsert wager for %s: %w", w.persona, err)
 		}

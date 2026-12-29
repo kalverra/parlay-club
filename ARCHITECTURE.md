@@ -203,3 +203,20 @@ Versus slip with no week games loaded reads as hidden. `/legs/{id}` routes answe
 not confirm the ID, and the public share page uses viewer 0, which sees no open Versus picks. A route-walk test requests
 every registered GET route with `leg_id`, `slip_id`, `slip`, `game_id`, `game`, and `player_id` query values and seeded
 path IDs as an opponent before reveal. See [Slips](docs/concepts/slips.md#slip-modes-and-versus-slips).
+
+### Private bankroll
+
+<!-- Caption: one player's bankroll stays private; shared and group surfaces never query another person's ledger. -->
+
+```mermaid
+flowchart LR
+  USER["signed-in viewer"] -->|"own user ID, one now"| SVC["bankroll.Service (internal/bankroll)"]
+  SVC --> DB[("SQLite: bankroll_settings, bankroll_entries, wagers")]
+  SVC -->|"own balance, sizing, soft limits"| PAGES["/bankroll, header pill, Log wager, pick tray"]
+  SHARE["public share / signed-out pages"] -.->|"never reads bankroll"| DB
+  OTHER["other people, group pages, Record Book, recap"] -.->|"own bankroll only, never another's"| SVC
+```
+
+`internal/bankroll` reads only the signed-in user's rows across all groups. Public share links and signed-out pages
+never query or render bankroll state, and no page ever shows another person's bankroll. See
+[Bankroll](docs/concepts/bankroll.md).

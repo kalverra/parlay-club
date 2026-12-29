@@ -45,6 +45,8 @@ func (s *Service) SetWager(ctx context.Context, actorID, slipID int64, input Wag
 	}
 
 	now := s.now()
+	wager.CreatedAt = now
+	wager.UpdatedAt = now
 	var saved db.Wager
 	err = s.store.Tx(ctx, func(tx *db.Store) error {
 		slip, err := requireSlipGroupMember(ctx, tx, slipID, actorID)

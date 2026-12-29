@@ -30,6 +30,7 @@ type LimitState struct {
 	Active    bool
 	Period    db.LimitPeriod
 	Kind      db.LimitKind
+	Name      string
 	Limit     float64
 	Used      float64
 	Candidate float64
@@ -58,6 +59,7 @@ func EvaluateLimit(settings db.BankrollSettings, usage, candidateOutlay float64)
 	}
 
 	state.Active = true
+	state.Name = limitPeriodLabel(settings.LimitPeriod) + " " + limitKindLabel(settings.LimitKind) + " limit"
 	state.Limit = *settings.LimitAmount
 	if usage > 0 && !math.IsNaN(usage) && !math.IsInf(usage, 0) {
 		state.Used = usage
@@ -79,19 +81,18 @@ func EvaluateLimit(settings db.BankrollSettings, usage, candidateOutlay float64)
 		state.Status = LimitStatusOK
 	}
 
-	limitName := limitPeriodLabel(settings.LimitPeriod) + " " + limitKindLabel(settings.LimitKind) + " limit"
 	state.Summary = fmt.Sprintf(
 		"%s of %s %s",
 		FormatDollars(state.Projected),
 		FormatDollars(state.Limit),
-		limitName,
+		state.Name,
 	)
 	switch state.Status {
 	case LimitStatusNear:
 		state.Headline = fmt.Sprintf(
 			"Heads up: that's %.0f%% of your %s (%s of %s).",
 			state.Percent,
-			limitName,
+			state.Name,
 			FormatDollars(state.Projected),
 			FormatDollars(state.Limit),
 		)
@@ -99,7 +100,7 @@ func EvaluateLimit(settings db.BankrollSettings, usage, candidateOutlay float64)
 		state.Headline = fmt.Sprintf(
 			"Heads up: that's %s past your %s (%s of %s).",
 			FormatDollars(-state.Remaining),
-			limitName,
+			state.Name,
 			FormatDollars(state.Projected),
 			FormatDollars(state.Limit),
 		)

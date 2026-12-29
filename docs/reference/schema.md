@@ -2,7 +2,7 @@
 id: schema
 title: Database schema
 type: reference
-summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, nflverse, slips, legs, rosters, game logs, bankroll, push subscriptions, notification settings, reminder tasks, results checks, and the API archive.
+summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, slips, legs, rosters, game logs, bankroll, push, reminders, results checks, and the API archive.
 tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nflverse, roster, gamelog, player-matching, injuries, votes, bankroll, push, web-push, subscriptions, alert-types, reminders, results-checks, cloud-tasks]
 budget:
   max_lines: 750
@@ -139,7 +139,7 @@ writer handle.
   while preserving all child rows and recreating `idx_slips_schedule_id` and `idx_slips_share_token`.
 - `0046_bankroll.sql` creates `bankroll_settings` and `bankroll_entries`, adds `created_at`/`updated_at` to `wagers`
   (empty on pre-0046 rows), and indexes `bankroll_entries` by user and `wagers.user_id`.
-- Never edit an applied file. Add `0046_name.sql` and up.
+- Never edit an applied file. Add `0047_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables

@@ -2637,19 +2637,20 @@
       class="space-y-2 rounded-lg border border-line bg-surface-2 px-3 py-2"
       data-wager-bankroll
       data-available="{{printf "%.2f" .Bankroll.Available}}"
-      data-balance-headroom="{{printf "%.2f" .Bankroll.BalanceHeadroom}}"
+      {{if .Bankroll.BalanceApplies}}data-balance-headroom="{{printf "%.2f" .Bankroll.BalanceHeadroom}}"{{end}}
       data-sizing-mode="{{.Bankroll.SizingMode}}"
       data-base-unit-pct="{{printf "%.2f" .Bankroll.BaseUnitPct}}"
-      data-horizon-period="{{.Bankroll.HorizonPeriod}}"
       data-bets-per-week="{{.Bankroll.BetsPerWeek}}"
       data-bets-placed-this-week="{{.Bankroll.PlacedThisWeek}}"
       data-weeks-left="{{.Bankroll.WeeksLeft}}"
       data-fair-prob="{{printf "%.6f" .Bankroll.FairProb}}"
+      {{if .Bankroll.LimitApplies}}
       data-limit-active="{{if .Bankroll.LimitActive}}true{{else}}false{{end}}"
       data-limit-period="{{.Bankroll.LimitPeriod}}"
       data-limit-kind="{{.Bankroll.LimitKind}}"
       data-limit-amount="{{printf "%.2f" .Bankroll.LimitAmount}}"
       data-limit-used="{{printf "%.2f" .Bankroll.LimitUsed}}"
+      {{end}}
     >
       <div class="flex flex-wrap items-center justify-between gap-2">
         <p class="text-xs font-medium text-ink tabular-nums" data-wager-suggestion>Suggested: {{.Bankroll.SuggestedLabel}}</p>

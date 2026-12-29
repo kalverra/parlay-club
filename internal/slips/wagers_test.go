@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kalverra/parlay-club/internal/bankroll"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
@@ -115,6 +116,61 @@ func TestSetWagerRejectsOutsiderAndInvalidInputs(t *testing.T) {
 			require.ErrorIs(t, err, tc.want)
 		})
 	}
+}
+
+func TestSetWagerUsesInjectedClockForTrackingAndWeeklyLimits(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	ctx := t.Context()
+
+	_, err := f.store.CreateBankrollEntry(ctx, db.BankrollEntry{
+		UserID:    f.ada.ID,
+		Kind:      db.BankrollEntryDeposit,
+		Amount:    100,
+		CreatedAt: testNow,
+	})
+	require.NoError(t, err)
+	_, err = f.store.UpsertBankrollSettings(ctx, db.BankrollSettings{
+		UserID:      f.ada.ID,
+		LimitPeriod: db.LimitPeriodWeek,
+		LimitKind:   db.LimitKindSpend,
+		LimitAmount: new(50.0),
+		UpdatedAt:   testNow,
+	})
+	require.NoError(t, err)
+
+	// A pre-tracking wager inside the same game week never counts toward the
+	// balance or weekly limit.
+	_, err = f.store.UpsertWager(ctx, db.Wager{
+		SlipID:    f.pastSlip.ID,
+		UserID:    f.ada.ID,
+		Stake:     10,
+		Odds:      200,
+		CreatedAt: testNow.Add(-time.Hour),
+		UpdatedAt: testNow.Add(-time.Hour),
+	})
+	require.NoError(t, err)
+
+	saved, err := f.service.SetWager(ctx, f.ada.ID, f.slip.ID, slips.WagerInput{
+		Stake: 25,
+		Odds:  200,
+	})
+	require.NoError(t, err)
+	assert.True(t, testNow.Equal(saved.CreatedAt), "saved wager uses the injected app clock")
+	assert.True(t, testNow.Equal(saved.UpdatedAt), "saved wager uses the injected app clock")
+
+	service := bankroll.New(f.store)
+	summary, err := service.Summary(ctx, f.ada.ID, testNow)
+	require.NoError(t, err)
+	assert.True(t, summary.Settings.TrackedSince.Equal(testNow))
+	assert.InDelta(t, 25, summary.Balance.InPlay, 1e-9, "pre-tracking wager is excluded")
+	assert.InDelta(t, 75, summary.Balance.Available, 1e-9)
+
+	limit := service.LimitState(summary, 0, 0)
+	assert.True(t, limit.Active)
+	assert.InDelta(t, 25, limit.Used, 1e-9, "tracked wager counts in the current week window")
+	assert.Equal(t, bankroll.LimitStatusOK, limit.Status)
 }
 
 func TestDeleteWagerChecksMembershipAndRemovesRow(t *testing.T) {

@@ -185,7 +185,8 @@ _Avoid:_ Monday newsletter, AI recap
 
 One signed-in person's private ledger and spending plan across every group: manual deposits, withdrawals, and balance
 adjustments reconcile with tracked settled and in-play club wagers to give available balance, suggested stake size, and
-soft limit heads-ups. No group page, Record Book, Weekly Club Recap, or public share link ever reads it.
+soft limit heads-ups. No page or share link ever shows another person's bankroll, and public share links show none at
+all.
 
 _Avoid:_ bank account, wallet, shared pot
 

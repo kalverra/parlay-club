@@ -6,6 +6,9 @@ accepted_by:
     - Adam Hamrick
 accepted_at: "2026-12-29T14:51:37Z"
 area: slips
+amends:
+    - architecture
+    - glossary
 complexity: medium
 risk: medium
 ---

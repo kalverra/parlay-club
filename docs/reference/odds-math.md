@@ -17,7 +17,8 @@ budget:
 into combined odds, picks a reference price, and turns odds into a payout or a unit result. `internal/progress` builds
 on those pre-game implied probabilities to compute deterministic live leg and parlay progress and hit probabilities from
 the game clock, score, and ESPN box score. Both packages read no database and take every input as an argument. The app
-works in decimal odds and shows American odds.
+works in decimal odds and shows American odds. `internal/bankroll` holds the balance, sizing, and soft-limit math, with
+a thin `Service` that reads the database for one signed-in player.
 
 ## Conversions
 
@@ -516,7 +517,8 @@ probability snapshots without touching the database:
 
 `internal/bankroll` holds deterministic bankroll math and a thin `Service` that reads `db.Store` for one signed-in user.
 `math.go` reconciles balances, `sizing.go` suggests stakes, and `limits.go` evaluates soft limits. Nothing in the
-package blocks a pick or wager.
+package blocks a pick or wager. Defaults and bounds: `baseUnitPct` defaults to `5%` (range `1%`–`25%`) and `betsPerWeek`
+defaults to `2` (range `1`–`20`).
 
 ### Balance reconciliation
 
@@ -540,7 +542,7 @@ balance edit inserts one `adjustment` entry for `round((targetAvailable - curren
 ### Kelly-inspired variance scaling
 
 `SuggestKelly` shrinks the player's base unit smoothly as the hit chance falls, without assuming mispricing or
-suggesting `$0` on a normal vigged parlay.
+suggesting `$0` on a normal vigged parlay. `baseUnitPct` defaults to `5%` and accepts `1%`–`25%`.
 
 ```text
 baseUnit = available × baseUnitPct / 100
@@ -570,7 +572,8 @@ On a `$200` balance at the default `5%` base unit (`$10`), fallback implied prob
 
 ### Horizon pacing
 
-`SuggestHorizon` spreads available bankroll over remaining weeks and bets:
+`SuggestHorizon` spreads available bankroll over remaining weeks and bets. `betsPerWeek` defaults to `2` and accepts
+`1`–`20`.
 
 ```text
 weeksLeft:
@@ -616,6 +619,7 @@ projected = usage + candidateOutlay
 | `FormatDollars(amount) string`                                                       | Signed compact dollar string (`"$10"`, `"-$12"`, `"$26.40"`), or `""`.       |
 | `SuggestKelly(KellyInput) Suggestion`                                                | Scaled stake, units, scale, and display label.                               |
 | `SuggestHorizon(HorizonInput) Suggestion`                                            | Paced per-bet stake, weekly budget, weeks left, remaining bets, and label.   |
+| `PlacedThisWeek(wagers, trackedSince, now) int`                                      | Tracked wagers created in the NFL game week containing now.                  |
 | `HorizonWeeksLeft(period, now, weeks) int`                                           | Weeks in the current week, ET month, or latest NFL season.                   |
 | `EvaluateLimit(settings, usage, candidateOutlay) LimitState`                         | `ok`/`near`/`over` status, projection, remaining headroom, and friendly copy. |
 | `ComputeLimitUsage(wagers, kind, start, end, trackedSince, excludeSlipID) float64`   | Spend or floored loss usage in a window.                                     |

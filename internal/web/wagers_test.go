@@ -666,6 +666,126 @@ func TestSlipWagerSoftLimitAndBalanceHeadsUpNeverBlocks(t *testing.T) {
 	assert.Contains(t, badge.Body.String(), `aria-label="Bankroll: -$10"`)
 }
 
+func TestSlipWagerHeadsUpsSuppressWhenEditCannotAffectBalanceOrWindow(t *testing.T) {
+	t.Parallel()
+
+	getWager := func(t *testing.T, f *slipFixture) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID), nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return html.UnescapeString(rec.Body.String())
+	}
+
+	t.Run("graded slip does not measure settled loss as new headroom", func(t *testing.T) {
+		t.Parallel()
+
+		now := bankrollTestNow()
+		f := newSlipFixtureAt(t, 2, func() time.Time { return now })
+		rec := postForm(t, f.handler, "/bankroll/entries", url.Values{
+			"kind":   {"deposit"},
+			"amount": {"100"},
+			"note":   {"Opening balance"},
+		})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		rec = putForm(t, f.handler, fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID), url.Values{
+			"stake": {"80"},
+			"odds":  {"200"},
+			"boost": {"0"},
+		})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+		require.NoError(t, f.store.SetSlipGrade(
+			t.Context(), f.slip.ID, parlay.Lost, db.SlipGraded))
+
+		body := getWager(t, f)
+		assert.Contains(t, body, "Saved")
+		assert.NotContains(t, body, "over your $20 available balance")
+		assert.NotContains(t, body, `data-balance-headroom`)
+	})
+
+	t.Run("graded won wager does not look like an unsettled loss", func(t *testing.T) {
+		t.Parallel()
+
+		now := bankrollTestNow()
+		f := newSlipFixtureAt(t, 2, func() time.Time { return now })
+		rec := postForm(t, f.handler, "/bankroll/entries", url.Values{
+			"kind":   {"deposit"},
+			"amount": {"100"},
+			"note":   {"Opening balance"},
+		})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		rec = putForm(t, f.handler, "/bankroll/settings", url.Values{
+			"sizing_mode":    {"kelly"},
+			"base_unit_pct":  {"5"},
+			"horizon_period": {"week"},
+			"bets_per_week":  {"2"},
+			"limit_period":   {"week"},
+			"limit_kind":     {"loss"},
+			"limit_amount":   {"20"},
+		})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		rec = putForm(t, f.handler, fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID), url.Values{
+			"stake": {"25"},
+			"odds":  {"200"},
+			"boost": {"0"},
+		})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+		require.NoError(t, f.store.SetSlipGrade(
+			t.Context(), f.slip.ID, parlay.Won, db.SlipGraded))
+
+		body := getWager(t, f)
+		assert.Contains(t, body, "Saved")
+		assert.NotContains(t, body, "past your weekly loss limit")
+		assert.NotContains(t, body, "of your weekly loss limit")
+		assert.NotContains(t, body, `data-limit-active`)
+		assert.NotContains(t, body, `data-limit-used`)
+	})
+
+	t.Run("earlier-window wager does not warn against today's limit", func(t *testing.T) {
+		t.Parallel()
+
+		now := bankrollTestNow()
+		f := newSlipFixtureAt(t, 2, func() time.Time { return now })
+		_, err := f.store.CreateBankrollEntry(t.Context(), db.BankrollEntry{
+			UserID:    f.user.ID,
+			Kind:      db.BankrollEntryDeposit,
+			Amount:    100,
+			CreatedAt: now.AddDate(0, 0, -14),
+		})
+		require.NoError(t, err)
+		rec := putForm(t, f.handler, "/bankroll/settings", url.Values{
+			"sizing_mode":    {"kelly"},
+			"base_unit_pct":  {"5"},
+			"horizon_period": {"week"},
+			"bets_per_week":  {"2"},
+			"limit_period":   {"week"},
+			"limit_kind":     {"spend"},
+			"limit_amount":   {"20"},
+		})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+		_, err = f.store.UpsertWager(t.Context(), db.Wager{
+			SlipID:    f.slip.ID,
+			UserID:    f.user.ID,
+			Stake:     30,
+			Odds:      200,
+			CreatedAt: now.AddDate(0, 0, -7),
+			UpdatedAt: now.AddDate(0, 0, -7),
+		})
+		require.NoError(t, err)
+
+		body := getWager(t, f)
+		assert.Contains(t, body, "Saved")
+		assert.NotContains(t, body, "past your weekly spend limit")
+		assert.NotContains(t, body, "of your weekly spend limit")
+		assert.NotContains(t, body, `data-limit-active`)
+		assert.NotContains(t, body, `data-limit-used`)
+	})
+}
+
 func TestMyWagerSGPHaircutReceipt(t *testing.T) {
 	t.Parallel()
 
