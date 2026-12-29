@@ -69,6 +69,48 @@ func TestRendererRejectsUnknownPage(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestRendererStripsIndentationPreservingLinesAndData(t *testing.T) {
+	t.Parallel()
+
+	dir := writeTemplates(t, "")
+	writeTemplate(
+		t,
+		dir,
+		"slip.html",
+		"{{define \"content\"}}\n    <div>\n\t  <span>hello world</span>\n  <p>{{.Title}}</p>\n    </div>\n{{end}}",
+	)
+	writeTemplate(t, dir, "partials.html", "{{define \"pick-slate\"}}\n    <span>\n      ok\n    </span>\n{{end}}")
+
+	renderer, err := webui.NewRenderer(os.DirFS(dir), false)
+	require.NoError(t, err)
+
+	full, err := renderer.Render("slip", webui.Page{Title: "  keep\n  spaces", Tab: webui.TabWeek})
+	require.NoError(t, err)
+	assert.Contains(
+		t,
+		string(full),
+		"<main>\n<div>\n<span>hello world</span>\n<p>  keep\n  spaces</p>\n</div>\n</main>",
+	)
+
+	partial, err := renderer.RenderPartial("pick-slate", struct{}{})
+	require.NoError(t, err)
+	assert.Equal(t, "\n<span>\nok\n</span>\n", string(partial))
+}
+
+func TestRendererKeepsTemplateErrorLineNumbers(t *testing.T) {
+	t.Parallel()
+
+	dir := writeTemplates(t, "ok")
+	writeTemplate(t, dir, "slip.html", "{{define \"content\"}}\n    <div>\n      {{.Missing}}\n    </div>\n{{end}}")
+
+	renderer, err := webui.NewRenderer(os.DirFS(dir), false)
+	require.NoError(t, err)
+
+	_, err = renderer.Render("slip", webui.Page{Title: "Slip", Tab: webui.TabWeek})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "slip.html:3:")
+}
+
 func TestMediaHelpersRenderAndFallback(t *testing.T) {
 	t.Parallel()
 

@@ -184,9 +184,9 @@ func TestVersusRevealedLiveAndSettledHub(t *testing.T) {
 	assert.Contains(t, body, `1/2 picks`)
 
 	// Viewer's own ticket defaults open while opponent ticket starts collapsed.
-	adaOpen := fmt.Sprintf("data-versus-ticket=\"%d\"\n          open", f.ada.ID)
+	adaOpen := fmt.Sprintf("data-versus-ticket=\"%d\"\nopen", f.ada.ID)
 	assert.Contains(t, body, adaOpen)
-	assert.NotContains(t, body, fmt.Sprintf("data-versus-ticket=\"%d\"\n          open", f.ben.ID))
+	assert.NotContains(t, body, fmt.Sprintf("data-versus-ticket=\"%d\"\nopen", f.ben.ID))
 
 	// Live revealed Versus slip must render #slip-export once (no duplicate inside slip-panel).
 	assert.Equal(t, 1, strings.Count(body, `id="slip-export"`))

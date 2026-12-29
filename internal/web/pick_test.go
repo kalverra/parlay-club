@@ -4932,18 +4932,18 @@ func TestPickDetailSectionsCollapseByDefaultAndAutoOpenWhenSearching(t *testing.
 	for _, key := range []string{"lines", "pass_yds"} {
 		tag := sectionTag(t, defaultBody, key)
 		assert.Contains(t, tag, fmt.Sprintf(`data-keep-open="%s"`, key))
-		assert.Contains(t, tag, " open", "top section %s should start open by default", key)
+		assert.Contains(t, tag, "\nopen\n", "top section %s should start open by default", key)
 	}
 	rushTag := sectionTag(t, defaultBody, "rush_yds")
 	assert.Contains(t, rushTag, `data-keep-open="rush_yds"`)
-	assert.NotContains(t, rushTag, " open", "sections beyond the top 2 should start collapsed")
+	assert.NotContains(t, rushTag, "\nopen\n", "sections beyond the top 2 should start collapsed")
 	assert.Contains(t, defaultBody, "<summary")
 
 	// Searching (q != ""): matching sections auto-open.
 	searchBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&q=cook").Body.String())
 	searchRushTag := sectionTag(t, searchBody, "rush_yds")
 	assert.Contains(t, searchRushTag, `data-keep-open="rush_yds"`)
-	assert.Contains(t, searchRushTag, " open", "matching section should auto-open when searching")
+	assert.Contains(t, searchRushTag, "\nopen\n", "matching section should auto-open when searching")
 }
 
 func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {

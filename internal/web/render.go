@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"io/fs"
+	"path"
 	"strings"
 )
 
@@ -161,9 +162,7 @@ func (r *Renderer) RenderPartial(name string, data any) ([]byte, error) {
 	} else {
 		files = append(files, file)
 	}
-	tmpl, err := template.New("root").
-		Funcs(templateFuncs()).
-		ParseFS(r.fsys, files...)
+	tmpl, err := parseFiles(r.fsys, files...)
 	if err != nil {
 		return nil, fmt.Errorf("parse partial %s: %w", name, err)
 	}
@@ -297,12 +296,43 @@ func (r *Renderer) parse(file string) (*template.Template, error) {
 		files = append(files, recordPartsFile, recordProfileFile, recordGroupFile)
 	}
 	files = append(files, file)
-	tmpl, err := template.New("root").
-		Funcs(templateFuncs()).
-		ParseFS(r.fsys, files...)
+	tmpl, err := parseFiles(r.fsys, files...)
 	if err != nil {
 		return nil, fmt.Errorf("parse templates: %w", err)
 	}
 
 	return tmpl, nil
+}
+
+// parseFiles reads each template file from fsys, strips leading indentation
+// after newlines, and parses it under its base name like ParseFS.
+func parseFiles(fsys fs.FS, files ...string) (*template.Template, error) {
+	tmpl := template.New("root").Funcs(templateFuncs())
+	for _, file := range files {
+		raw, err := fs.ReadFile(fsys, file)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := tmpl.New(path.Base(file)).Parse(stripTemplateIndent(raw)); err != nil {
+			return nil, err
+		}
+	}
+	return tmpl, nil
+}
+
+// stripTemplateIndent replaces a newline followed by spaces or tabs with the
+// newline alone so rendered HTML is smaller while template error line numbers
+// and inline spacing stay intact.
+func stripTemplateIndent(src []byte) string {
+	var out strings.Builder
+	out.Grow(len(src))
+	atLineStart := false
+	for _, b := range src {
+		if atLineStart && (b == ' ' || b == '\t') {
+			continue
+		}
+		atLineStart = b == '\n'
+		out.WriteByte(b)
+	}
+	return out.String()
 }

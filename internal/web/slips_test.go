@@ -265,7 +265,7 @@ func TestUpdateProfileValidatesHomeBookAndNormalizesLegacyKeys(t *testing.T) {
 	getLegacy := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(getLegacy, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/me", nil))
 	require.Equal(t, http.StatusOK, getLegacy.Code)
-	assert.Contains(t, getLegacy.Body.String(), `value=""`+"\n          checked")
+	assert.Contains(t, getLegacy.Body.String(), `value=""`+"\nchecked")
 
 	// Reject unknown bookmaker keys on POST /me.
 	bad := postForm(t, fixture.handler, "/me", url.Values{"home_book": {"betmgm"}})

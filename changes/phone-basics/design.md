@@ -137,7 +137,7 @@ Complexity: medium (the loader change reaches every page, and page size runs thr
 
 Risk: medium (tests that match exact HTML may need care to tell a real change from a spacing one)
 
-- [ ] Strip indentation when templates load, and fix tests that matched it.
+- [x] Strip indentation when templates load, and fix tests that matched it.
 - [ ] Show 20 cards at a time and list only players with lines, with the 150 KB test. Update the explorer parameters in
       `docs/reference/routes.md`.
 
