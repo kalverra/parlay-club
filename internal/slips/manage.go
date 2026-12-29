@@ -196,6 +196,9 @@ func (s *Service) UpdateSlipSettings(
 		if err != nil {
 			return err
 		}
+		if slip.Status == db.SlipDraft {
+			return ErrDraftNotCommitted
+		}
 		if slip.Status != db.SlipOpen {
 			return ErrSlipNotOpen
 		}

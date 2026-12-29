@@ -284,7 +284,7 @@ Complexity: medium (coordinates draft leg limits, notification suppression, cust
 Risk: medium (a missed guard could let someone vote, grade, or trigger reminders on a draft; unit tests cover every
 service method)
 
-- [ ] Allow `AddLeg`, `AddLegs`, `UpdateLeg`, and `DeleteLeg` on `SlipDraft` slips up to `MaxDraftLegs = 20` with zero
+- [x] Allow `AddLeg`, `AddLegs`, `UpdateLeg`, and `DeleteLeg` on `SlipDraft` slips up to `MaxDraftLegs = 20` with zero
       push notifications, guard non-draft mutations with `ErrDraftNotCommitted`, and update `NextStep`
       (`internal/slips/next.go`) for `SlipDraft`, with unit tests.
 - [ ] Implement `Service.CommitDraft` (inferring `legs_per_member`, custom `slip_games`, and default name; enforcing

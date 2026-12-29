@@ -62,7 +62,17 @@ var (
 	ErrVersusNotReady = errors.New("finish all your valid picks before marking Ready")
 	// ErrVersusOnly is returned when SetReady is called on a non-Versus slip.
 	ErrVersusOnly = errors.New("only Versus slips have a Ready toggle")
+	// ErrDraftNotCommitted is returned when a non-draft action targets a DRAFT slip.
+	ErrDraftNotCommitted = errors.New("save this draft as a slip first")
+	// ErrDraftEmpty is returned when committing a DRAFT slip with no legs.
+	ErrDraftEmpty = errors.New("add at least one pick before saving this slip")
+	// ErrNotDraft is returned when a draft-only action targets a committed slip.
+	ErrNotDraft = errors.New("this slip is already saved")
 )
+
+// MaxDraftLegs is the maximum number of picks a user can add to an uncommitted
+// Single-Player draft slip.
+const MaxDraftLegs = 20
 
 // Publisher tells live listeners that a slip changed. *live.Hub implements it.
 type Publisher interface {
@@ -198,6 +208,9 @@ func (s *Service) AddMember(ctx context.Context, actorID, slipID, userID int64) 
 		if err != nil {
 			return err
 		}
+		if slip.Status == db.SlipDraft {
+			return ErrDraftNotCommitted
+		}
 		if slip.Mode.IsVersus() {
 			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
 				return err
@@ -245,6 +258,9 @@ func (s *Service) RemoveMember(ctx context.Context, actorID, slipID, userID int6
 		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
 			return err
+		}
+		if slip.Status == db.SlipDraft {
+			return ErrDraftNotCommitted
 		}
 		if slip.Mode.IsVersus() {
 			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
@@ -310,6 +326,9 @@ func (s *Service) UpdateSlip(
 		if err != nil {
 			return err
 		}
+		if slip.Status == db.SlipDraft {
+			return ErrDraftNotCommitted
+		}
 		if slip.Mode.IsVersus() {
 			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
 				return err
@@ -373,6 +392,7 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 	var (
 		created        db.Leg
 		placedNotifyID []int64
+		isDraft        bool
 		isVersus       bool
 		picksComplete  bool
 	)
@@ -381,13 +401,10 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 		if err != nil {
 			return err
 		}
-		isVersus = slip.Mode.IsVersus()
-		if isVersus {
-			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
-				return err
-			}
-		} else if slip.Status == db.SlipLocked {
-			return ErrSlipNotOpen
+		isDraft = slip.Status == db.SlipDraft
+		isVersus = slip.Mode.IsVersus() && !isDraft
+		if err := checkLegEditable(ctx, tx, slip, now, false); err != nil {
+			return err
 		}
 
 		legs, err := tx.LegsForSlip(ctx, leg.SlipID)
@@ -395,7 +412,7 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 			return err
 		}
 		mine := legsForUser(legs, actorID)
-		if len(mine) >= slip.LegsPerMember {
+		if len(mine) >= legLimit(slip) {
 			return ErrLegLimit
 		}
 		if err := checkKickoff(ctx, tx, slip, leg.GameID, now); err != nil {
@@ -419,6 +436,9 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 		if err != nil {
 			return err
 		}
+		if isDraft {
+			return nil
+		}
 		placedNotifyID, err = clearPlacedForEdit(ctx, tx, slip, actorID)
 		if err != nil {
 			return err
@@ -435,6 +455,9 @@ func (s *Service) AddLeg(ctx context.Context, actorID int64, leg db.Leg) (db.Leg
 		return db.Leg{}, fmt.Errorf("add leg to slip %d: %w", leg.SlipID, err)
 	}
 	s.notify(leg.SlipID)
+	if isDraft {
+		return created, nil
+	}
 	if !isVersus {
 		kind := EventLegsAdded
 		if picksComplete {
@@ -476,6 +499,7 @@ func (s *Service) AddLegs(
 	var (
 		created        []db.Leg
 		placedNotifyID []int64
+		isDraft        bool
 		isVersus       bool
 		picksComplete  bool
 	)
@@ -484,13 +508,10 @@ func (s *Service) AddLegs(
 		if err != nil {
 			return err
 		}
-		isVersus = slip.Mode.IsVersus()
-		if isVersus {
-			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
-				return err
-			}
-		} else if slip.Status != db.SlipOpen {
-			return ErrSlipNotOpen
+		isDraft = slip.Status == db.SlipDraft
+		isVersus = slip.Mode.IsVersus() && !isDraft
+		if err := checkLegEditable(ctx, tx, slip, now, true); err != nil {
+			return err
 		}
 
 		existing, err := tx.LegsForSlip(ctx, slipID)
@@ -509,7 +530,7 @@ func (s *Service) AddLegs(
 		if len(toInsert) == 0 {
 			return nil
 		}
-		if len(mine)+len(toInsert) > slip.LegsPerMember {
+		if len(mine)+len(toInsert) > legLimit(slip) {
 			return ErrLegLimit
 		}
 
@@ -542,10 +563,15 @@ func (s *Service) AddLegs(
 				return err
 			}
 			created = append(created, inserted)
-			if _, err := tx.AddActivity(ctx, slipID, &actorID,
-				fmt.Sprintf("%s added %s", actor.User.Name, inserted.Selection)); err != nil {
-				return err
+			if !isDraft {
+				if _, err := tx.AddActivity(ctx, slipID, &actorID,
+					fmt.Sprintf("%s added %s", actor.User.Name, inserted.Selection)); err != nil {
+					return err
+				}
 			}
+		}
+		if isDraft {
+			return nil
 		}
 		placedNotifyID, err = clearPlacedForEdit(ctx, tx, slip, actorID)
 		if err != nil {
@@ -559,6 +585,9 @@ func (s *Service) AddLegs(
 	}
 	if len(created) > 0 {
 		s.notify(slipID)
+		if isDraft {
+			return created, nil
+		}
 		if !isVersus {
 			kind := EventLegsAdded
 			if picksComplete {
@@ -630,6 +659,9 @@ func (s *Service) SetLegResult(
 		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
 			return err
+		}
+		if slip.Status == db.SlipDraft {
+			return ErrDraftNotCommitted
 		}
 
 		already := leg.Result == result && leg.GradedBy != nil && *leg.GradedBy == actor.User.Name
@@ -966,12 +998,9 @@ func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.
 		if existing.UserID != actorID {
 			return ErrNotOwner
 		}
-		if slip.Mode.IsVersus() {
-			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
-				return err
-			}
-		} else if slip.Status == db.SlipLocked {
-			return ErrSlipNotOpen
+		isDraft := slip.Status == db.SlipDraft
+		if err := checkLegEditable(ctx, tx, slip, now, false); err != nil {
+			return err
 		}
 		if err := checkKickoff(ctx, tx, slip, existing.GameID, now); err != nil {
 			return err
@@ -980,7 +1009,7 @@ func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.
 			return err
 		}
 
-		if slip.Mode.IsVersus() {
+		if !isDraft && slip.Mode.IsVersus() {
 			allLegs, err := tx.LegsForSlip(ctx, existing.SlipID)
 			if err != nil {
 				return err
@@ -1008,6 +1037,9 @@ func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.
 		updated, err = tx.UpdateLeg(ctx, leg)
 		if err != nil {
 			return err
+		}
+		if isDraft {
+			return nil
 		}
 		// A different pick is a different question, so its votes do not carry
 		// over. An odds-only edit keeps them: it is the same pick at a new price.
@@ -1066,6 +1098,9 @@ func (s *Service) Vote(ctx context.Context, actorID, legID int64, value int) err
 		if err != nil {
 			return err
 		}
+		if slip.Status == db.SlipDraft {
+			return ErrDraftNotCommitted
+		}
 		if slip.Mode.IsVersus() {
 			return ErrVersusNoVotes
 		}
@@ -1123,18 +1158,18 @@ func (s *Service) DeleteLeg(ctx context.Context, actorID, legID int64) error {
 		if existing.UserID != actorID {
 			return ErrNotOwner
 		}
-		if slip.Mode.IsVersus() {
-			if err := checkVersusOpen(ctx, tx, slip, now); err != nil {
-				return err
-			}
-		} else if slip.Status == db.SlipLocked {
-			return ErrSlipNotOpen
+		isDraft := slip.Status == db.SlipDraft
+		if err := checkLegEditable(ctx, tx, slip, now, false); err != nil {
+			return err
 		}
 		if err := checkKickoff(ctx, tx, slip, existing.GameID, now); err != nil {
 			return err
 		}
 		if err := tx.DeleteLeg(ctx, legID); err != nil {
 			return err
+		}
+		if isDraft {
+			return nil
 		}
 		if slip.Mode.IsVersus() && actor.ReadyAt != nil {
 			if err := tx.SetSlipMemberReady(ctx, slipID, actorID, nil); err != nil {
@@ -1172,6 +1207,9 @@ func (s *Service) Finalize(ctx context.Context, actorID, slipID int64) error {
 		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
 			return err
+		}
+		if slip.Status == db.SlipDraft {
+			return ErrDraftNotCommitted
 		}
 		if slip.Mode.IsVersus() {
 			return ErrVersusNoManualLock
@@ -1225,6 +1263,9 @@ func (s *Service) Reopen(ctx context.Context, actorID, slipID int64) error {
 		if err != nil {
 			return err
 		}
+		if slip.Status == db.SlipDraft {
+			return ErrDraftNotCommitted
+		}
 		if slip.Mode.IsVersus() {
 			return ErrVersusNoManualLock
 		}
@@ -1256,6 +1297,9 @@ func (s *Service) SetPlaced(ctx context.Context, actorID, slipID int64, placed b
 		slip, actor, _, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
 			return err
+		}
+		if slip.Status == db.SlipDraft {
+			return ErrDraftNotCommitted
 		}
 		if slip.Mode.IsVersus() {
 			if slip.Status == db.SlipOpen && placed {
@@ -1302,6 +1346,9 @@ func (s *Service) SetReady(ctx context.Context, actorID, slipID int64, ready boo
 		slip, actor, _, err := loadSlip(ctx, tx, slipID, actorID)
 		if err != nil {
 			return err
+		}
+		if slip.Status == db.SlipDraft {
+			return ErrDraftNotCommitted
 		}
 		if !slip.Mode.IsVersus() {
 			return ErrVersusOnly
@@ -1415,6 +1462,29 @@ func (s *Service) AutoLockVersusIfDue(ctx context.Context, slipID int64) error {
 	}
 	if locked {
 		s.notify(slipID)
+	}
+	return nil
+}
+
+func legLimit(slip db.Slip) int {
+	if slip.Status == db.SlipDraft {
+		return MaxDraftLegs
+	}
+	return slip.LegsPerMember
+}
+
+func checkLegEditable(ctx context.Context, tx *db.Store, slip db.Slip, now time.Time, requireOpen bool) error {
+	if slip.Status == db.SlipDraft {
+		return nil
+	}
+	if slip.Mode.IsVersus() {
+		return checkVersusOpen(ctx, tx, slip, now)
+	}
+	if requireOpen && slip.Status != db.SlipOpen {
+		return ErrSlipNotOpen
+	}
+	if slip.Status == db.SlipLocked {
+		return ErrSlipNotOpen
 	}
 	return nil
 }

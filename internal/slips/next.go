@@ -41,6 +41,7 @@ const (
 type Next struct {
 	Step      Step
 	Need      int        // legs still to pick
+	Draft     bool       // true when the slip is an uncommitted draft
 	WaitingOn []string   // names who still owe legs, in member order
 	Deadline  *time.Time // first kickoff after now; nil when none is left
 	Result    parlay.Result
@@ -67,6 +68,16 @@ func NextStep(
 	member := findMember(members, viewerID)
 	if member == nil {
 		next.Step = StepJoin
+		return next
+	}
+
+	if slip.Status == db.SlipDraft {
+		next.Draft = true
+		if noGamesLeft(games, now) {
+			next.Step = StepClosed
+		} else {
+			next.Step = StepPick
+		}
 		return next
 	}
 
@@ -125,6 +136,9 @@ func NextStep(
 func (n Next) Label() string {
 	switch n.Step {
 	case StepPick:
+		if n.Draft {
+			return "Build your slip"
+		}
 		if n.Need <= 0 {
 			return "Adjust picks"
 		}
