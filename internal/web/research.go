@@ -498,9 +498,7 @@ type PlayerResearchView struct {
 	L5HitRate        string
 	SeasonHitRate    string
 	SeasonHitPct     int
-	L5MinMax         string
 	HitDots          []HitDotView
-	BeatOwnLineHits  int
 	BeatOwnLineTotal int
 	BeatOwnLineRate  string
 	RangeBullet      *RangeBulletView
@@ -537,7 +535,6 @@ type HitDotView struct {
 type RangeBulletView struct {
 	MinPct      int
 	SpanPct     int
-	MaxPct      int
 	MedianPct   int
 	HasSeason   bool
 	SeasonPct   int
@@ -551,11 +548,9 @@ type RangeBulletView struct {
 
 // ExpectedVsActualView compares L5 actual production with expected production.
 type ExpectedVsActualView struct {
-	Label       string
 	Summary     string
 	ActualPct   int
 	ExpectedPct int
-	Delta       string
 	Over        bool
 }
 
@@ -2514,11 +2509,7 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 		view.SeasonHitRate = fmt.Sprintf("%d/%d", r.SeasonHits, r.SeasonTotal)
 		view.SeasonHitPct = max(0, min(100, int(math.Round(float64(r.SeasonHits)/float64(r.SeasonTotal)*100))))
 	}
-	if r.L5Min != nil && r.L5Max != nil {
-		view.L5MinMax = fmt.Sprintf("%s–%s", formatNumber(*r.L5Min), formatNumber(*r.L5Max))
-	}
 	view.HitDots = buildHitDots(r.PlayerChart.Bars)
-	view.BeatOwnLineHits = r.OwnLineHits
 	view.BeatOwnLineTotal = r.OwnLineTotal
 	if r.OwnLineTotal > 0 {
 		view.BeatOwnLineRate = fmt.Sprintf("%d/%d", r.OwnLineHits, r.OwnLineTotal)
@@ -2526,11 +2517,9 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 	view.RangeBullet = buildRangeBullet(r)
 	if eva := r.ExpectedVsActual; eva != nil {
 		view.ExpectedVsActual = &ExpectedVsActualView{
-			Label:       eva.Label,
 			Summary:     eva.Summary,
 			ActualPct:   max(0, min(100, eva.ActualPct)),
 			ExpectedPct: max(0, min(100, eva.ExpectedPct)),
-			Delta:       fmt.Sprintf("%+.1f", eva.Delta),
 			Over:        eva.Delta > 0,
 		}
 	}
@@ -2737,12 +2726,13 @@ func buildRangeBullet(r *research.PlayerReport) *RangeBulletView {
 	pct := func(v float64) int {
 		return max(0, min(100, int(math.Round((v-lo)/(hi-lo)*100))))
 	}
+	minPct := pct(*r.L5Min)
+	maxPct := pct(*r.L5Max)
 	rb := &RangeBulletView{
-		MinPct:     pct(*r.L5Min),
-		MaxPct:     pct(*r.L5Max),
+		MinPct:     minPct,
+		SpanPct:    max(1, maxPct-minPct),
 		RangeLabel: fmt.Sprintf("%s–%s", formatNumber(*r.L5Min), formatNumber(*r.L5Max)),
 	}
-	rb.SpanPct = max(1, rb.MaxPct-rb.MinPct)
 	if r.L5Median != nil {
 		rb.MedianPct = pct(*r.L5Median)
 		rb.MedianLabel = formatNumber(*r.L5Median)
@@ -2773,9 +2763,9 @@ func mapCorrelatedStatViews(stats []research.CorrelatedStat) []CorrelatedStatVie
 			Trend:      string(s.Trend),
 			TrendArrow: "→",
 			TrendClass: "trend-flat",
-			RecentAvg:  fmt.Sprintf("%.1f", s.RecentAvg),
-			SeasonAvg:  fmt.Sprintf("%.1f", s.SeasonAvg),
-			Delta:      fmt.Sprintf("%+.1f", s.Delta),
+			RecentAvg:  s.RecentAvgDisplay,
+			SeasonAvg:  s.SeasonAvgDisplay,
+			Delta:      s.DeltaDisplay,
 		}
 		switch s.Trend {
 		case research.TrendUp:

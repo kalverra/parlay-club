@@ -683,6 +683,11 @@ func TestResearchPlayerVisualSummaryHistoricalLinesAndCorrelatedTrends(t *testin
 	assert.Contains(t, body, "Snap %")
 	assert.Contains(t, body, "Targets")
 	assert.Contains(t, body, "Target Share")
+	assert.Contains(t, body, `title="Recent 3 avg 85% vs season 76% (&#43;9%)"`)
+	assert.Contains(t, body, `title="Recent 3 avg 30% vs season 26% (&#43;4%)"`,
+		"percent metrics format their delta in percentage points")
+	assert.Contains(t, body, "&#43;4%")
+	assert.NotContains(t, body, "&#43;0.0")
 
 	// Window toggle links keep the active market.
 	assert.Contains(t, body, `data-track="research-window-toggle"`)

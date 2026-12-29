@@ -210,3 +210,4 @@ Risk: medium (UI/template overhaul across phone widths and multiple themes; must
 ## Reviews
 
 - [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [ ] Phase 3 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

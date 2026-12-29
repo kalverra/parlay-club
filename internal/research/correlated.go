@@ -30,13 +30,16 @@ type CorrelatedValue struct {
 
 // CorrelatedStat is one volume or opportunity metric aligned with the player chart bars.
 type CorrelatedStat struct {
-	Key       string
-	Label     string
-	Values    []CorrelatedValue
-	RecentAvg float64
-	SeasonAvg float64
-	Delta     float64
-	Trend     TrendDirection
+	Key              string
+	Label            string
+	Values           []CorrelatedValue
+	RecentAvg        float64
+	SeasonAvg        float64
+	Delta            float64
+	RecentAvgDisplay string
+	SeasonAvgDisplay string
+	DeltaDisplay     string
+	Trend            TrendDirection
 }
 
 // ExpectedVsActual compares L5 actual production against FFOpportunity expected production.
@@ -53,10 +56,11 @@ type ExpectedVsActual struct {
 }
 
 type correlatedMetricDef struct {
-	Key     string
-	Label   string
-	Extract func(db.NFLversePlayerWeek) float64
-	Format  func(float64) string
+	Key         string
+	Label       string
+	Extract     func(db.NFLversePlayerWeek) float64
+	Format      func(float64) string
+	FormatDelta func(float64) string
 }
 
 type expectedActualDef struct {
@@ -128,13 +132,16 @@ func buildCorrelatedStats(
 		recentAvg := meanOfWeeks(recentWeeks, def.Extract)
 		delta := recentAvg - seasonAvg
 		stats = append(stats, CorrelatedStat{
-			Key:       def.Key,
-			Label:     def.Label,
-			Values:    values,
-			RecentAvg: recentAvg,
-			SeasonAvg: seasonAvg,
-			Delta:     delta,
-			Trend:     trendForDelta(delta, seasonAvg),
+			Key:              def.Key,
+			Label:            def.Label,
+			Values:           values,
+			RecentAvg:        recentAvg,
+			SeasonAvg:        seasonAvg,
+			Delta:            delta,
+			RecentAvgDisplay: def.Format(recentAvg),
+			SeasonAvgDisplay: def.Format(seasonAvg),
+			DeltaDisplay:     def.FormatDelta(delta),
+			Trend:            trendForDelta(delta, seasonAvg),
 		})
 	}
 	report.CorrelatedStats = stats
@@ -143,64 +150,74 @@ func buildCorrelatedStats(
 
 func correlatedMetricDefs(activeMarket string) []correlatedMetricDef {
 	snapPct := correlatedMetricDef{
-		Key:     correlatedKeySnapPct,
-		Label:   "Snap %",
-		Extract: func(w db.NFLversePlayerWeek) float64 { return w.OffensePct },
-		Format:  formatPercent,
+		Key:         correlatedKeySnapPct,
+		Label:       "Snap %",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return w.OffensePct },
+		Format:      formatPercent,
+		FormatDelta: formatSignedPercent,
 	}
 	targets := correlatedMetricDef{
-		Key:     correlatedKeyTargets,
-		Label:   "Targets",
-		Extract: func(w db.NFLversePlayerWeek) float64 { return float64(w.Targets) },
-		Format:  formatWhole,
+		Key:         correlatedKeyTargets,
+		Label:       "Targets",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return float64(w.Targets) },
+		Format:      formatWhole,
+		FormatDelta: formatSignedWhole,
 	}
 	targetShare := correlatedMetricDef{
-		Key:     correlatedKeyTargetShare,
-		Label:   "Target Share",
-		Extract: func(w db.NFLversePlayerWeek) float64 { return w.TargetShare },
-		Format:  formatPercent,
+		Key:         correlatedKeyTargetShare,
+		Label:       "Target Share",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return w.TargetShare },
+		Format:      formatPercent,
+		FormatDelta: formatSignedPercent,
 	}
 	carries := correlatedMetricDef{
-		Key:     correlatedKeyCarries,
-		Label:   "Carries",
-		Extract: func(w db.NFLversePlayerWeek) float64 { return float64(w.Carries) },
-		Format:  formatWhole,
+		Key:         correlatedKeyCarries,
+		Label:       "Carries",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return float64(w.Carries) },
+		Format:      formatWhole,
+		FormatDelta: formatSignedWhole,
 	}
 	carryShare := correlatedMetricDef{
-		Key:     correlatedKeyCarryShare,
-		Label:   "Carry Share",
-		Extract: func(w db.NFLversePlayerWeek) float64 { return w.CarryShare },
-		Format:  formatPercent,
+		Key:         correlatedKeyCarryShare,
+		Label:       "Carry Share",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return w.CarryShare },
+		Format:      formatPercent,
+		FormatDelta: formatSignedPercent,
 	}
 	passAtt := correlatedMetricDef{
-		Key:     correlatedKeyPassAtt,
-		Label:   "Pass Att",
-		Extract: func(w db.NFLversePlayerWeek) float64 { return float64(w.PassAtt) },
-		Format:  formatWhole,
+		Key:         correlatedKeyPassAtt,
+		Label:       "Pass Att",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return float64(w.PassAtt) },
+		Format:      formatWhole,
+		FormatDelta: formatSignedWhole,
 	}
 	cpoe := correlatedMetricDef{
-		Key:     correlatedKeyCPOE,
-		Label:   "CPOE",
-		Extract: func(w db.NFLversePlayerWeek) float64 { return w.CPOE },
-		Format:  formatCPOE,
+		Key:         correlatedKeyCPOE,
+		Label:       "CPOE",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return w.CPOE },
+		Format:      formatCPOE,
+		FormatDelta: formatCPOE,
 	}
 	totalEPA := correlatedMetricDef{
-		Key:     correlatedKeyTotalEPA,
-		Label:   "Total EPA",
-		Extract: func(w db.NFLversePlayerWeek) float64 { return w.TotalEPA },
-		Format:  formatSignedDecimal,
+		Key:         correlatedKeyTotalEPA,
+		Label:       "Total EPA",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return w.TotalEPA },
+		Format:      formatSignedDecimal,
+		FormatDelta: formatSignedDecimal,
 	}
 	rzOpps := correlatedMetricDef{
-		Key:     correlatedKeyRZOpps,
-		Label:   "RZ Opps",
-		Extract: func(w db.NFLversePlayerWeek) float64 { return float64(w.RZOpps) },
-		Format:  formatWhole,
+		Key:         correlatedKeyRZOpps,
+		Label:       "RZ Opps",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return float64(w.RZOpps) },
+		Format:      formatWhole,
+		FormatDelta: formatSignedWhole,
 	}
 	touches := correlatedMetricDef{
-		Key:     correlatedKeyTouches,
-		Label:   "Touches",
-		Extract: func(w db.NFLversePlayerWeek) float64 { return float64(w.Carries + w.Targets) },
-		Format:  formatWhole,
+		Key:         correlatedKeyTouches,
+		Label:       "Touches",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return float64(w.Carries + w.Targets) },
+		Format:      formatWhole,
+		FormatDelta: formatSignedWhole,
 	}
 
 	switch strings.ToUpper(strings.TrimSpace(activeMarket)) {
@@ -452,6 +469,22 @@ func formatPercent(v float64) string {
 
 func formatWhole(v float64) string {
 	return fmt.Sprintf("%.0f", v)
+}
+
+func formatSignedPercent(v float64) string {
+	pts := math.Round(v * 100)
+	if pts == 0 {
+		return "0%"
+	}
+	return fmt.Sprintf("%+.0f%%", pts)
+}
+
+func formatSignedWhole(v float64) string {
+	n := math.Round(v)
+	if n == 0 {
+		return "0"
+	}
+	return fmt.Sprintf("%+.0f", n)
 }
 
 func formatCPOE(v float64) string {

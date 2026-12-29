@@ -186,6 +186,9 @@ func TestBuildCorrelatedStatsAlignsToChartBars(t *testing.T) {
 	assert.InDelta(t, 0.7125, snap.SeasonAvg, 1e-9)
 	assert.InDelta(t, 0.8166666667, snap.RecentAvg, 1e-9)
 	assert.InDelta(t, 0.1041666667, snap.Delta, 1e-9)
+	assert.Equal(t, "82%", snap.RecentAvgDisplay)
+	assert.Equal(t, "71%", snap.SeasonAvgDisplay)
+	assert.Equal(t, "+10%", snap.DeltaDisplay)
 	assert.Equal(t, TrendUp, snap.Trend)
 
 	targets := report.CorrelatedStats[1]
@@ -198,6 +201,9 @@ func TestBuildCorrelatedStatsAlignsToChartBars(t *testing.T) {
 	share := report.CorrelatedStats[2]
 	assert.Equal(t, "target_share", share.Key)
 	assert.Equal(t, "10%", share.Values[0].Display)
+	assert.Equal(t, "30%", share.RecentAvgDisplay)
+	assert.Equal(t, "25%", share.SeasonAvgDisplay)
+	assert.Equal(t, "+5%", share.DeltaDisplay)
 	assert.Equal(t, "40%", share.Values[4].Display)
 	assert.Equal(t, TrendUp, share.Trend)
 }
