@@ -358,7 +358,7 @@ func (h *researchHandlers) buildExploreStarterShelf(
 	}
 	if activeSlip != nil {
 		slip := activeSlip.Slip
-		if !slip.Status.IsEditable() || len(activeSlip.Mine) > 0 {
+		if !slip.Status.IsEditable() || len(activeSlip.Mine) > 0 || activeSlip.Next.Step != slips.StepPick {
 			return nil
 		}
 		remaining := pickLegLimit(slip) - len(activeSlip.Mine)
@@ -373,20 +373,12 @@ func (h *researchHandlers) buildExploreStarterShelf(
 		if len(scopedRows) == 0 || len(scopedBoardGames) == 0 {
 			return nil
 		}
-		minHitPct, maxHitPct, ticketMinHitPct, ticketMaxHitPct := versusRuleBounds(slip)
-		opts := board.StarterBaseOptions{
-			MaxBases:        4,
-			MaxLegs:         remaining,
-			ExcludePicked:   true,
-			SlipLegs:        analyzerLegsForSlip(activeSlip.Visible, nil),
-			MinHitPct:       minHitPct,
-			MaxHitPct:       maxHitPct,
-			TicketMinHitPct: ticketMinHitPct,
-			TicketMaxHitPct: ticketMaxHitPct,
-		}
-		if slip.Mode.IsVersus() {
-			opts.ExactLegs = remaining
-		}
+		opts := starterOptionsForSlip(
+			slip,
+			remaining,
+			analyzerLegsForSlip(activeSlip.Visible, nil),
+			board.BoostGoal{},
+		)
 		bases := h.deps.Board.LoadStarterBases(board.StarterRequest{
 			WeekID:   slip.WeekID,
 			HomeBook: homeBook,

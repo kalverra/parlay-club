@@ -3905,21 +3905,7 @@ func (h *slipHandlers) slipStarterShelfView(
 	boardGames, _ := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
 	AddDBTiming(ctx, time.Since(sigStart))
 
-	minHitPct, maxHitPct, ticketMinHitPct, ticketMaxHitPct := versusRuleBounds(slip)
-	opts := board.StarterBaseOptions{
-		MaxBases:        4,
-		MaxLegs:         remainingSlots,
-		ExcludePicked:   true,
-		SlipLegs:        slipLegs,
-		MinHitPct:       minHitPct,
-		MaxHitPct:       maxHitPct,
-		TicketMinHitPct: ticketMinHitPct,
-		TicketMaxHitPct: ticketMaxHitPct,
-		Boost:           boostGoalPtr(boost),
-	}
-	if slip.Mode.IsVersus() {
-		opts.ExactLegs = remainingSlots
-	}
+	opts := starterOptionsForSlip(slip, remainingSlots, slipLegs, boost)
 
 	boardStart := time.Now()
 	bases := h.deps.Board.LoadStarterBases(board.StarterRequest{
@@ -3943,6 +3929,33 @@ func (h *slipHandlers) slipStarterShelfView(
 		RemainingSlots:    remainingSlots,
 		Starter:           shelf,
 	}
+}
+
+// starterOptionsForSlip assembles the shared StarterBaseOptions constraints
+// from a slip's mode, remaining slots, Versus rules, visible legs, and Boost
+// goal. Surfaces add only their own MaxBases, SameGameOnly, or LockedGameID.
+func starterOptionsForSlip(
+	slip db.Slip,
+	remainingSlots int,
+	slipLegs []analyzer.Leg,
+	boost board.BoostGoal,
+) board.StarterBaseOptions {
+	minHitPct, maxHitPct, ticketMinHitPct, ticketMaxHitPct := versusRuleBounds(slip)
+	opts := board.StarterBaseOptions{
+		MaxBases:        4,
+		MaxLegs:         remainingSlots,
+		ExcludePicked:   true,
+		SlipLegs:        slipLegs,
+		MinHitPct:       minHitPct,
+		MaxHitPct:       maxHitPct,
+		TicketMinHitPct: ticketMinHitPct,
+		TicketMaxHitPct: ticketMaxHitPct,
+		Boost:           boostGoalPtr(boost),
+	}
+	if slip.Mode.IsVersus() {
+		opts.ExactLegs = remainingSlots
+	}
+	return opts
 }
 
 func starterShelfView(

@@ -2744,23 +2744,10 @@ func (h *slipHandlers) pickStarterShelfView(
 	if len(games) == 0 || len(rows) == 0 || len(boardGames) == 0 || remainingSlots < 2 {
 		return nil
 	}
-	minHitPct, maxHitPct, ticketMinHitPct, ticketMaxHitPct := versusRuleBounds(slip)
-	opts := board.StarterBaseOptions{
-		MaxBases:        maxBases,
-		MaxLegs:         remainingSlots,
-		SameGameOnly:    sameGameOnly,
-		LockedGameID:    lockedGameID,
-		ExcludePicked:   true,
-		SlipLegs:        analyzerLegsForSlip(legs, nil),
-		MinHitPct:       minHitPct,
-		MaxHitPct:       maxHitPct,
-		TicketMinHitPct: ticketMinHitPct,
-		TicketMaxHitPct: ticketMaxHitPct,
-		Boost:           boostGoalPtr(boost),
-	}
-	if slip.Mode.IsVersus() {
-		opts.ExactLegs = remainingSlots
-	}
+	opts := starterOptionsForSlip(slip, remainingSlots, analyzerLegsForSlip(legs, nil), boost)
+	opts.MaxBases = maxBases
+	opts.SameGameOnly = sameGameOnly
+	opts.LockedGameID = lockedGameID
 	bases := h.deps.Board.LoadStarterBases(board.StarterRequest{
 		WeekID:   slip.WeekID,
 		HomeBook: homeBook,
