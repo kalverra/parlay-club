@@ -1,16 +1,12 @@
 package db
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"sort"
 	"strings"
 	"time"
-
-	"github.com/kalverra/parlay-club/internal/ingest/odds"
 )
 
 // HistoricalLine is one compact primary closing line preserved for a settled
@@ -31,18 +27,18 @@ type HistoricalLine struct {
 
 // PreferredLine returns the row's closing line for a person's home book when
 // stored, otherwise the consensus fallback.
-func (h HistoricalLine) PreferredLine(homeBook string) (float64, bool) {
+func (h HistoricalLine) PreferredLine(homeBook string) float64 {
 	switch NormalizeBook(homeBook) {
 	case "draftkings":
 		if h.DKLine != nil {
-			return *h.DKLine, true
+			return *h.DKLine
 		}
 	case "fanduel":
 		if h.FDLine != nil {
-			return *h.FDLine, true
+			return *h.FDLine
 		}
 	}
-	return h.Line, true
+	return h.Line
 }
 
 const historicalLineColumns = `
@@ -107,6 +103,113 @@ func (s *Store) HistoricalLinesForGamesMarket(
 		return nil, fmt.Errorf("list historical lines for games: %w", err)
 	}
 	return lines, nil
+}
+
+// HasHistoricalLines reports whether any historical closing line is stored.
+func (s *Store) HasHistoricalLines(ctx context.Context) (bool, error) {
+	var exists int
+	if err := s.readConn().QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM historical_lines)`).Scan(&exists); err != nil {
+		return false, fmt.Errorf("check historical lines: %w", err)
+	}
+	return exists != 0, nil
+}
+
+// HistoricalLineGameIDs returns the game IDs that already have at least one
+// stored historical closing line.
+func (s *Store) HistoricalLineGameIDs(ctx context.Context) (map[string]struct{}, error) {
+	rows, err := s.readConn().QueryContext(ctx, `SELECT DISTINCT game_id FROM historical_lines`)
+	if err != nil {
+		return nil, fmt.Errorf("list historical line games: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	ids := make(map[string]struct{})
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list historical line games: %w", err)
+		}
+		ids[id] = struct{}{}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list historical line games: %w", err)
+	}
+	return ids, nil
+}
+
+// SettledGamesBeforeWeek returns every game in prior weeks whose games are all
+// FINAL, in kickoff order. It feeds the historical-line archive backfill.
+func (s *Store) SettledGamesBeforeWeek(ctx context.Context, currentWeekID int64) ([]Game, error) {
+	rows, err := s.readConn().QueryContext(ctx, `
+		SELECT id, week_id, odds_event_id, home_team, away_team, home_name, away_name, kickoff_utc
+		FROM games
+		WHERE week_id IN (
+			SELECT week_id
+			FROM games
+			WHERE week_id < ?
+			GROUP BY week_id
+			HAVING COUNT(*) > 0
+				AND SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) = COUNT(*)
+		)
+		ORDER BY kickoff_utc, id`, currentWeekID, GameFinal)
+	if err != nil {
+		return nil, fmt.Errorf("list settled games: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var games []Game
+	for rows.Next() {
+		var (
+			game       Game
+			oddsEvent  sql.NullString
+			kickoffRaw string
+		)
+		if err := rows.Scan(
+			&game.ID,
+			&game.WeekID,
+			&oddsEvent,
+			&game.HomeTeam,
+			&game.AwayTeam,
+			&game.HomeName,
+			&game.AwayName,
+			&kickoffRaw,
+		); err != nil {
+			return nil, fmt.Errorf("list settled games: %w", err)
+		}
+		kickoff, err := scanTimestamp(kickoffRaw)
+		if err != nil {
+			return nil, fmt.Errorf("list settled games: %w", err)
+		}
+		game.OddsEventID = nullableStringPtr(oddsEvent)
+		game.Kickoff = kickoff
+		games = append(games, game)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list settled games: %w", err)
+	}
+	return games, nil
+}
+
+// UpsertHistoricalLines writes historical closing lines in one transaction,
+// resolving player IDs from stored roster and player-match rows when unset.
+func (s *Store) UpsertHistoricalLines(ctx context.Context, lines []HistoricalLine) (int, error) {
+	if len(lines) == 0 {
+		return 0, nil
+	}
+	written := 0
+	err := s.TxNamed(ctx, "upsert_historical_lines", func(tx *Store) error {
+		prepared, err := prepareHistoricalLines(ctx, tx, lines)
+		if err != nil {
+			return err
+		}
+		written, err = writeHistoricalLines(ctx, tx, prepared)
+		return err
+	})
+	if err != nil {
+		return 0, err
+	}
+	return written, nil
 }
 
 func scanHistoricalLine(row rowScanner) (HistoricalLine, error) {
@@ -367,7 +470,7 @@ func prepareHistoricalLines(
 		return nil, err
 	}
 	for i := range lines {
-		if lines[i].PlayerName == "" {
+		if lines[i].PlayerName == "" || lines[i].PlayerID != "" {
 			continue
 		}
 		lines[i].PlayerID = lookup.id(lines[i].Team, lines[i].PlayerName)
@@ -501,353 +604,4 @@ func (l *historicalPlayerLookup) id(team, playerName string) string {
 		}
 	}
 	return l.byName[norm]
-}
-
-// BackfillHistoricalLinesFromArchive reads archived odds responses for settled
-// weeks and snapshots their primary closing lines into historical_lines when
-// that game has none yet. It is best-effort: unreadable or unparseable archive
-// rows are skipped, and a second call writes nothing new.
-func (s *Store) BackfillHistoricalLinesFromArchive(ctx context.Context) (int, error) {
-	latest, err := s.LatestWeek(ctx)
-	if errors.Is(err, ErrWeekNotFound) {
-		return 0, nil
-	}
-	if err != nil {
-		return 0, fmt.Errorf("backfill historical lines: %w", err)
-	}
-
-	games, err := s.settledGamesForBackfill(ctx, latest.ID)
-	if err != nil {
-		return 0, err
-	}
-	if len(games) == 0 {
-		return 0, nil
-	}
-
-	existing, err := s.historicalLineGameIDs(ctx)
-	if err != nil {
-		return 0, err
-	}
-	pending := make([]Game, 0, len(games))
-	byID := make(map[string]Game, len(games))
-	byEventID := make(map[string]Game, len(games))
-	for _, game := range games {
-		if _, ok := existing[game.ID]; ok {
-			continue
-		}
-		pending = append(pending, game)
-		byID[game.ID] = game
-		if game.OddsEventID != nil && *game.OddsEventID != "" {
-			byEventID[*game.OddsEventID] = game
-		}
-	}
-	if len(pending) == 0 {
-		return 0, nil
-	}
-
-	responses, err := s.ListAPIResponses(ctx, APIResponseFilter{KeyPrefix: "odds:"})
-	if err != nil {
-		return 0, fmt.Errorf("backfill historical lines: %w", err)
-	}
-
-	var quotes []historicalQuoteRow
-	for _, response := range responses {
-		body, err := s.APIResponseBody(ctx, response.BodySHA256)
-		if err != nil {
-			continue
-		}
-		quotes = append(quotes, quotesFromArchivedOdds(response, body, pending, byID, byEventID)...)
-	}
-
-	lines := buildHistoricalLines(quotes)
-	if len(lines) == 0 {
-		return 0, nil
-	}
-
-	written := 0
-	err = s.TxNamed(ctx, "backfill_historical_lines", func(tx *Store) error {
-		prepared, err := prepareHistoricalLines(ctx, tx, lines)
-		if err != nil {
-			return err
-		}
-		written, err = writeHistoricalLines(ctx, tx, prepared)
-		return err
-	})
-	if err != nil {
-		return 0, err
-	}
-	return written, nil
-}
-
-func (s *Store) settledGamesForBackfill(ctx context.Context, currentWeekID int64) ([]Game, error) {
-	rows, err := s.readConn().QueryContext(ctx, `
-		SELECT id, week_id, odds_event_id, home_team, away_team, home_name, away_name, kickoff_utc
-		FROM games
-		WHERE week_id IN (
-			SELECT week_id
-			FROM games
-			WHERE week_id < ?
-			GROUP BY week_id
-			HAVING COUNT(*) > 0
-				AND SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) = COUNT(*)
-		)
-		ORDER BY kickoff_utc, id`, currentWeekID, GameFinal)
-	if err != nil {
-		return nil, fmt.Errorf("list settled games for backfill: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	var games []Game
-	for rows.Next() {
-		var (
-			game       Game
-			oddsEvent  sql.NullString
-			kickoffRaw string
-		)
-		if err := rows.Scan(
-			&game.ID,
-			&game.WeekID,
-			&oddsEvent,
-			&game.HomeTeam,
-			&game.AwayTeam,
-			&game.HomeName,
-			&game.AwayName,
-			&kickoffRaw,
-		); err != nil {
-			return nil, fmt.Errorf("list settled games for backfill: %w", err)
-		}
-		kickoff, err := scanTimestamp(kickoffRaw)
-		if err != nil {
-			return nil, fmt.Errorf("list settled games for backfill: %w", err)
-		}
-		game.OddsEventID = nullableStringPtr(oddsEvent)
-		game.Kickoff = kickoff
-		games = append(games, game)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list settled games for backfill: %w", err)
-	}
-	return games, nil
-}
-
-func (s *Store) historicalLineGameIDs(ctx context.Context) (map[string]struct{}, error) {
-	rows, err := s.readConn().QueryContext(ctx, `SELECT DISTINCT game_id FROM historical_lines`)
-	if err != nil {
-		return nil, fmt.Errorf("list historical line games: %w", err)
-	}
-	defer func() { _ = rows.Close() }()
-
-	ids := make(map[string]struct{})
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("list historical line games: %w", err)
-		}
-		ids[id] = struct{}{}
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list historical line games: %w", err)
-	}
-	return ids, nil
-}
-
-func quotesFromArchivedOdds(
-	response APIResponse,
-	body []byte,
-	pending []Game,
-	byID map[string]Game,
-	byEventID map[string]Game,
-) []historicalQuoteRow {
-	trimmed := bytes.TrimSpace(body)
-	if len(trimmed) == 0 {
-		return nil
-	}
-	keyedGameID := archivedPropsGameID(response.Key)
-	if keyedGameID != "" {
-		if _, ok := byID[keyedGameID]; !ok {
-			keyedGameID = ""
-		}
-	}
-
-	if trimmed[0] == '{' {
-		props, err := odds.ParsePropsJSON(trimmed)
-		if err != nil {
-			return nil
-		}
-		return quotesFromArchivedProps(response, props, keyedGameID, byID, byEventID)
-	}
-	if trimmed[0] != '[' {
-		return nil
-	}
-
-	guesses, _, err := odds.ParseLinesSnapshotJSON(trimmed)
-	if err == nil && len(guesses) > 0 {
-		if quotes := quotesFromArchivedLines(response, trimmed, pending, byID); len(quotes) > 0 {
-			return quotes
-		}
-	}
-	props, err := odds.ParsePropsJSON(trimmed)
-	if err != nil {
-		return nil
-	}
-	return quotesFromArchivedProps(response, props, keyedGameID, byID, byEventID)
-}
-
-func archivedPropsGameID(key string) string {
-	rest, ok := strings.CutPrefix(key, "odds:props:")
-	if !ok {
-		return ""
-	}
-	if idx := strings.IndexByte(rest, ':'); idx >= 0 {
-		rest = rest[:idx]
-	}
-	return strings.TrimSpace(rest)
-}
-
-func quotesFromArchivedLines(
-	response APIResponse,
-	raw []byte,
-	pending []Game,
-	byID map[string]Game,
-) []historicalQuoteRow {
-	events, lines, err := odds.ParseLinesSnapshotJSON(raw)
-	if err != nil || len(events) == 0 || len(lines) == 0 {
-		return nil
-	}
-	matchGames := make([]odds.MatchGame, 0, len(pending))
-	for _, game := range pending {
-		matchGames = append(matchGames, odds.MatchGame{
-			ID:       game.ID,
-			HomeName: game.HomeName,
-			AwayName: game.AwayName,
-			Kickoff:  game.Kickoff,
-		})
-	}
-	matches, _ := odds.MatchEvents(events, matchGames)
-	eventGames := make(map[string]Game, len(matches))
-	for gameID, eventID := range matches {
-		game, ok := byID[gameID]
-		if ok {
-			eventGames[eventID] = game
-		}
-	}
-
-	var quotes []historicalQuoteRow
-	for _, line := range lines {
-		game, ok := eventGames[line.EventID]
-		if !ok || response.FetchedAt.After(game.Kickoff) || line.Line == nil {
-			continue
-		}
-		team, ok := archivedLineTeam(game, line)
-		if !ok {
-			continue
-		}
-		quotes = append(quotes, historicalQuoteRow{
-			GameID:     game.ID,
-			Book:       line.Book,
-			MarketType: line.MarketType,
-			Team:       team,
-			Side:       line.Side,
-			Line:       *line.Line,
-			FetchedAt:  response.FetchedAt,
-		})
-	}
-	return quotes
-}
-
-func archivedLineTeam(game Game, line odds.Line) (string, bool) {
-	switch line.MarketType {
-	case odds.MarketML, odds.MarketSpread:
-		switch {
-		case line.Team != "" && (line.Team == game.HomeName || line.Team == game.HomeTeam):
-			return game.HomeTeam, true
-		case line.Team != "" && (line.Team == game.AwayName || line.Team == game.AwayTeam):
-			return game.AwayTeam, true
-		default:
-			return "", false
-		}
-	case odds.MarketTotal:
-		if line.Team != "" {
-			return "", false
-		}
-		return "", true
-	default:
-		return "", false
-	}
-}
-
-func quotesFromArchivedProps(
-	response APIResponse,
-	props []odds.Prop,
-	keyedGameID string,
-	byID map[string]Game,
-	byEventID map[string]Game,
-) []historicalQuoteRow {
-	var quotes []historicalQuoteRow
-	for _, prop := range props {
-		if prop.Line == nil || prop.IsAlt {
-			continue
-		}
-		gameID := keyedGameID
-		if gameID == "" {
-			if game, ok := byEventID[prop.EventID]; ok {
-				gameID = game.ID
-			} else if _, ok := byID[prop.EventID]; ok {
-				gameID = prop.EventID
-			}
-		}
-		game, ok := byID[gameID]
-		if !ok || response.FetchedAt.After(game.Kickoff) {
-			continue
-		}
-		team := prop.Team
-		playerName := prop.PlayerName
-		if prop.MarketType == odds.MarketTeamTotal {
-			abbr, ok := archivedTeamTotalTeam(prop.Team, game)
-			if !ok {
-				continue
-			}
-			team = abbr
-			playerName = ""
-		}
-		quotes = append(quotes, historicalQuoteRow{
-			GameID:     game.ID,
-			Book:       prop.Book,
-			MarketType: prop.MarketType,
-			Team:       team,
-			PlayerName: playerName,
-			Side:       prop.Side,
-			Line:       *prop.Line,
-			FetchedAt:  response.FetchedAt,
-		})
-	}
-	return quotes
-}
-
-func archivedTeamTotalTeam(subject string, game Game) (string, bool) {
-	subject = strings.TrimSpace(subject)
-	if subject == "" {
-		return "", false
-	}
-	homeMatch := archivedTeamMatches(subject, game.HomeTeam, game.HomeName)
-	awayMatch := archivedTeamMatches(subject, game.AwayTeam, game.AwayName)
-	switch {
-	case homeMatch && !awayMatch:
-		return game.HomeTeam, true
-	case awayMatch && !homeMatch:
-		return game.AwayTeam, true
-	default:
-		return "", false
-	}
-}
-
-func archivedTeamMatches(subject, abbr, fullName string) bool {
-	if abbr != "" && strings.EqualFold(subject, abbr) {
-		return true
-	}
-	if fullName != "" && strings.EqualFold(subject, fullName) {
-		return true
-	}
-	tokens := strings.Fields(subject)
-	return len(tokens) >= 2 && abbr != "" && strings.EqualFold(tokens[0], abbr)
 }

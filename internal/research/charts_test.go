@@ -389,3 +389,157 @@ func TestPlayerChartFallsBackToHistoricalLines(t *testing.T) {
 	assert.Equal(t, 1, reportFD.OwnLineHits)
 	assert.Equal(t, 2, reportFD.OwnLineTotal)
 }
+
+func TestPlayerChartHistoricalLineMatchesPlayerID(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, _ := dbtest.OpenStore(t)
+	now := time.Date(2026, time.November, 15, 13, 0, 0, 0, time.UTC)
+
+	w9, err := store.UpsertWeek(ctx, 2026, 2, 9)
+	require.NoError(t, err)
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID: "g9", WeekID: w9.ID, HomeTeam: "CIN", AwayTeam: "LV",
+		Kickoff: now.Add(-7 * 24 * time.Hour), Status: db.GameFinal,
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, store.UpsertRosterPlayers(ctx, []db.RosterPlayer{
+		{
+			AthleteID: "3915511",
+			Team:      "CIN",
+			FullName:  "Joe Burrow",
+			Position:  "QB",
+			UpdatedAt: now,
+		},
+	}))
+
+	// The row whose name does not match any alias is still found by player ID.
+	// A same-named row for another athlete ID must not win over it.
+	_, err = store.UpsertHistoricalLines(ctx, []db.HistoricalLine{
+		{
+			GameID: "g9", MarketType: "PASS_YDS", Team: "LV", PlayerID: "other-id",
+			PlayerName: "Joe Burrow", Line: 999.5, CapturedAt: now,
+		},
+		{
+			GameID: "g9", MarketType: "PASS_YDS", Team: "", PlayerID: "3915511",
+			PlayerName: "Shane Falco", Line: 250.5, CapturedAt: now,
+		},
+	})
+	require.NoError(t, err)
+
+	require.NoError(t, store.UpsertPlayerGameLog(ctx, db.PlayerGameLog{
+		AthleteID:   "3915511",
+		GamesPlayed: 1,
+		StatsJSON:   `{"PASS_YDS":[260]}`,
+		GamesJSON:   `[{"eventId":"g9","week":9,"opponent":"LV","atVs":"vs"}]`,
+		UpdatedAt:   now,
+	}))
+
+	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
+	report, err := svc.LoadPlayer(ctx, research.PlayerRequest{
+		AthleteID: "3915511",
+		Market:    "PASS_YDS",
+		Line:      new(255.5),
+	})
+	require.NoError(t, err)
+	require.Len(t, report.PlayerChart.Bars, 1)
+	require.NotNil(t, report.PlayerChart.Bars[0].Line)
+	assert.InDelta(t, 250.5, *report.PlayerChart.Bars[0].Line, 0.001)
+}
+
+func TestOppDefenseChartFallsBackToHistoricalLines(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, _ := dbtest.OpenStore(t)
+	now := time.Date(2026, time.November, 15, 13, 0, 0, 0, time.UTC)
+
+	w7, err := store.UpsertWeek(ctx, 2026, 2, 7)
+	require.NoError(t, err)
+	w8, err := store.UpsertWeek(ctx, 2026, 2, 8)
+	require.NoError(t, err)
+
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID: "opp-g7", WeekID: w7.ID, HomeTeam: "BAL", AwayTeam: "CLE",
+		HomeName: "Baltimore Ravens", AwayName: "Cleveland Browns",
+		Kickoff: now.Add(-14 * 24 * time.Hour), Status: db.GameFinal,
+	})
+	require.NoError(t, err)
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID: "g8", WeekID: w8.ID, HomeTeam: "CIN", AwayTeam: "BAL",
+		HomeName: "Cincinnati Bengals", AwayName: "Baltimore Ravens",
+		Kickoff: now.Add(2 * time.Hour), Status: db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	fetched := now.Add(-2 * time.Hour)
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID: "opp-g7", Book: "draftkings", MarketType: "PASS_YDS",
+			Team: "CLE", PlayerName: "Jameis Winston", Side: "OVER",
+			Line: new(219.5), Price: -110, FetchedAt: fetched,
+		},
+		{
+			GameID: "opp-g7", Book: "fanduel", MarketType: "PASS_YDS",
+			Team: "CLE", PlayerName: "Jameis Winston", Side: "OVER",
+			Line: new(223.5), Price: -110, FetchedAt: fetched,
+		},
+	})
+	require.NoError(t, err)
+	changed, err := store.PruneSettledWeeks(ctx, w8.ID)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	pruned, err := store.OddsForGame(ctx, "opp-g7")
+	require.NoError(t, err)
+	assert.Empty(t, pruned, "settled odds are pruned after snapshotting")
+
+	require.NoError(t, store.UpsertRosterPlayers(ctx, []db.RosterPlayer{
+		{
+			AthleteID: "3915511",
+			Team:      "CIN",
+			FullName:  "Joe Burrow",
+			Position:  "QB",
+			UpdatedAt: now,
+		},
+	}))
+	require.NoError(t, store.RecordSync(ctx, "nflverse:season:2026", now, nil))
+	_, err = store.UpsertNFLverseTeamWeeks(ctx, []db.NFLverseTeamWeek{
+		{
+			Season: 2026, SeasonType: 2, WeekNum: 8, Team: "BAL",
+			DefPassEPAAllowed: 0.05, DefRushEPAAllowed: 0.05, UpdatedAt: now,
+		},
+	})
+	require.NoError(t, err)
+	_, err = store.UpsertNFLversePlayerWeeks(ctx, []db.NFLversePlayerWeek{
+		{
+			Season: 2026, SeasonType: 2, WeekNum: 7, ESPNID: "opp-qb",
+			Team: "CLE", Opponent: "BAL", PlayerName: "Jameis Winston",
+			Position: "QB", PassYds: 260, UpdatedAt: now,
+		},
+	})
+	require.NoError(t, err)
+
+	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
+	report, err := svc.LoadPlayer(ctx, research.PlayerRequest{
+		AthleteID: "3915511",
+		Market:    "PASS_YDS",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, report.OppDefenseChart)
+	require.Len(t, report.OppDefenseChart.Bars, 1)
+	require.NotNil(t, report.OppDefenseChart.Bars[0].Line)
+	assert.InDelta(t, 221.5, *report.OppDefenseChart.Bars[0].Line, 0.001)
+
+	reportDK, err := svc.LoadPlayer(ctx, research.PlayerRequest{
+		AthleteID: "3915511",
+		Market:    "PASS_YDS",
+		HomeBook:  "draftkings",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, reportDK.OppDefenseChart)
+	require.Len(t, reportDK.OppDefenseChart.Bars, 1)
+	require.NotNil(t, reportDK.OppDefenseChart.Bars[0].Line)
+	assert.InDelta(t, 219.5, *reportDK.OppDefenseChart.Bars[0].Line, 0.001)
+}

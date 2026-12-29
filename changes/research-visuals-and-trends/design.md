@@ -206,3 +206,7 @@ Risk: medium (UI/template overhaul across phone widths and multiple themes; must
       expected-vs-actual visual callout when present, and collapse "Why this line is here" driver rows under the 1-line
       thesis headline, with handler/template tests in `internal/web/research_test.go` and doc updates in
       `docs/concepts/slips.md`.
+
+## Reviews
+
+- [ ] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

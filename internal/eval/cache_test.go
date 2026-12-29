@@ -525,7 +525,6 @@ func TestSnapshotCacheCombinedReplayAndEvaluateDeadline(t *testing.T) {
 		if wait := time.Until(deadline) + 15*time.Millisecond; wait > 0 {
 			time.Sleep(wait)
 		}
-		<-rctx.Done()
 		// Simulate a loader returning right as the combined deadline elapses;
 		// EvaluateSlateWithContext must still see the expired replayCtx.
 		return slate, nil

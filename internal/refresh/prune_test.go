@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/oddsync"
 )
@@ -79,4 +80,60 @@ func TestRunOncePrunesSettledPriorWeekData(t *testing.T) {
 	live, err := store.GameByID(ctx, currentGame.ID)
 	require.NoError(t, err)
 	assert.Equal(t, db.GameLive, live.Status)
+}
+
+func TestRunOnceBackfillsHistoricalLinesFromArchive(t *testing.T) {
+	t.Parallel()
+
+	now := novemberTime(8, 11, 0)
+	store := openTestStore(t)
+	ctx := t.Context()
+
+	prior, err := store.UpsertWeek(ctx, 2026, 2, 8)
+	require.NoError(t, err)
+	current, err := store.UpsertWeek(ctx, 2026, 2, 9)
+	require.NoError(t, err)
+	_, err = store.UpsertGame(ctx, scheduledGame(current.ID, now))
+	require.NoError(t, err)
+
+	kickoff := now.Add(-7 * 24 * time.Hour)
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID: "settled-game", WeekID: prior.ID, HomeTeam: "BUF", AwayTeam: "MIA",
+		HomeName: "Buffalo Bills", AwayName: "Miami Dolphins",
+		Kickoff: kickoff, Status: db.GameFinal, UpdatedAt: now,
+	})
+	require.NoError(t, err)
+	require.NoError(t, store.SaveAPIResponse(ctx, archive.Record{
+		Source: "odds", Key: "odds:lines", Method: "GET",
+		URL: "https://parlay-api.com/v1/odds", Status: 200,
+		FetchedAt: kickoff.Add(-time.Hour),
+		Body: []byte(`[{
+			"id": "evt-1",
+			"commence_time": "2026-11-01T18:00:00Z",
+			"home_team": "Buffalo Bills",
+			"away_team": "Miami Dolphins",
+			"bookmakers": [{"key": "draftkings", "markets": [
+				{"key": "spreads", "outcomes": [
+					{"name": "Buffalo Bills", "price": -110, "point": -3.5}
+				]}
+			]}]
+		}]`),
+	}))
+
+	service := New(Deps{
+		Store:       store,
+		Scoreboard:  fakeScoreboard{board: espnWeek()},
+		PrimaryOdds: &oddsync.MemoryProvider{Credits: odds.Credits{Remaining: 397}},
+		Now:         func() time.Time { return now },
+		Logger:      zerolog.Nop(),
+	})
+	require.NoError(t, service.RunOnce(ctx))
+
+	lines, err := store.HistoricalLinesForGamesMarket(ctx, []string{"settled-game"}, "SPREAD")
+	require.NoError(t, err)
+	require.Len(t, lines, 1)
+	assert.InDelta(t, -3.5, *lines[0].DKLine, 0.001)
+	assert.InDelta(t, -3.5, lines[0].Line, 0.001)
+	_, err = store.SyncState(ctx, oddsync.HistoricalLinesBackfillSource)
+	require.NoError(t, err, "backfill records a one-time marker")
 }

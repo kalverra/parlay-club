@@ -66,6 +66,9 @@ const (
 	// oddsPropsEnrichSourcePrefix keys per-game prop link enrichment from The
 	// Odds API.
 	oddsPropsEnrichSourcePrefix = "odds:props:enrich:"
+	// HistoricalLinesBackfillSource records the one-time lazy archive backfill
+	// of historical closing lines.
+	HistoricalLinesBackfillSource = "historical_lines:backfill"
 )
 
 // OddsPropsSource returns the sync_state key for one game's props.

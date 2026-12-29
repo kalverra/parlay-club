@@ -224,6 +224,7 @@ func (s *Service) loadPlayerChartContext(
 		if line, ok := resolveChartPlayerGameLine(
 			oddsByGame[g.ID],
 			historicalByGame[g.ID],
+			report.AthleteID,
 			names,
 			normName,
 			report.Team,
@@ -398,6 +399,7 @@ func (s *Service) loadOppDefenseChartContext(
 		if line, ok := resolveChartPlayerGameLine(
 			oddsByGame[g.ID],
 			historicalByGame[g.ID],
+			"",
 			[]string{og.PlayerName},
 			db.NormalizePlayerName(og.PlayerName),
 			og.Team,
@@ -473,23 +475,35 @@ func resolveGameByWeekTeams(gamesByWeek map[int64][]db.Game, weekID int64, teamA
 func resolveChartPlayerGameLine(
 	oddsRows []db.Odds,
 	historicalRows []db.HistoricalLine,
+	athleteID string,
 	names []string,
 	normName, team, homeBook string,
 ) (float64, bool) {
 	if line, ok := resolvePlayerGameLine(oddsRows, names, normName, team, homeBook); ok {
 		return line, true
 	}
-	return resolveHistoricalPlayerGameLine(historicalRows, names, normName, team, homeBook)
+	return resolveHistoricalPlayerGameLine(historicalRows, athleteID, names, normName, team, homeBook)
 }
 
 func resolveHistoricalPlayerGameLine(
 	rows []db.HistoricalLine,
+	athleteID string,
 	names []string,
 	normName, team, homeBook string,
 ) (float64, bool) {
+	if athleteID != "" {
+		for i := range rows {
+			if rows[i].PlayerID == athleteID {
+				return rows[i].PreferredLine(homeBook), true
+			}
+		}
+	}
 	var fallback *db.HistoricalLine
 	for i := range rows {
 		r := &rows[i]
+		if athleteID != "" && r.PlayerID != "" && r.PlayerID != athleteID {
+			continue
+		}
 		if team != "" && r.Team != "" && !strings.EqualFold(r.Team, team) {
 			continue
 		}
@@ -497,14 +511,14 @@ func resolveHistoricalPlayerGameLine(
 			continue
 		}
 		if team != "" && strings.EqualFold(r.Team, team) {
-			return r.PreferredLine(homeBook)
+			return r.PreferredLine(homeBook), true
 		}
 		if fallback == nil {
 			fallback = r
 		}
 	}
 	if fallback != nil {
-		return fallback.PreferredLine(homeBook)
+		return fallback.PreferredLine(homeBook), true
 	}
 	return 0, false
 }
