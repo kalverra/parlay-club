@@ -1,10 +1,10 @@
 ## Done
 
+- Keyed `board.Loader` starter cache entries by normalized `LockedGameID` so two locked single-game shelves in the same week never share an entry.
+- Covered two different locked-game loads and a repeated locked-game cache hit in `TestLoaderStarterBaseCache`.
 - Carried the engine's ticket-wide `CombinedChance` on `board.StarterBase` and used it for shelf cards so Hit chance matches combined odds, grade, and SGP notes when visible teammate legs exist.
-- Added explicit `StarterBaseOptions.LockedGameID`; game-detail shelves now receive the viewer's full visible legs and the full games map while locking suggestions to the open game, keeping out-of-game legs in ticket grading, odds, lint checks, and chance.
-- Kept the legacy `gameHighlightsView` path on the pick board and slip hub game detail when `boostNeedsFullSlate(boost)` is active, so SGP+, other-game, and 4+ leg Boost goals still render.
-- Moved the `starter-base-add` engagement tap name into alphabetical order in `internal/web/engagement.go`.
-- Added regression tests for ticketed chance with out-of-game slip legs, cross-game Co-Op game detail, locked-game building, and full-slate Boost game-detail fallback.
+- Added explicit `StarterBaseOptions.LockedGameID`; game-detail shelves now receive the viewer's full visible legs and full games map while locking suggestions to the open game.
+- Restored legacy game-detail highlights for full-slate Boost goals and moved `starter-base-add` into alphabetical order.
 
 ## Deviations
 
@@ -16,12 +16,12 @@ None.
 
 ## Next-phase notes
 
-- `board.StarterBase.CombinedChance` now holds the ticket-wide Hit chance over existing `SlipLegs` plus new `Legs`; reuse it for Build-screen cards instead of recombining only new legs.
-- When scoping a shelf to one game, pass the viewer's full visible legs and set `StarterBaseOptions.LockedGameID` so other-game ticket legs stay in grade, odds, lint, and chance context.
+- `board.StarterBase.CombinedChance` holds the ticket-wide Hit chance over existing `SlipLegs` plus new `Legs`; reuse it for Build-screen cards instead of recombining only new legs.
+- When scoping a shelf to one game, pass the viewer's full visible legs and set `StarterBaseOptions.LockedGameID`; the loader cache key now includes the locked game too.
 - Game-detail shelves intentionally defer to legacy `gameHighlightsView` when a Boost goal needs the full slate (`boostNeedsFullSlate`).
 
 ## Commit
 
-fix(web): make starter base cards ticket-accurate
+fix(board): key starter shelves by locked game
 
-Starter cards showed chances for only the new legs and dropped visible teammate legs on the single-game shelf, so their numbers diverged from the ticket they would create. Carry the engine's ticket-wide chance and leg context, and fall back to legacy combo highlights when an active Boost needs the full slate.
+Locked game-detail shelves reused a week-wide game-map cache entry, so opening one game could serve another game's bases. Include the locked game in the cache key and cover two locked-game loads in the cache test.

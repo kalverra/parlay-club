@@ -25,8 +25,16 @@ func starterLoaderFixture() (map[string]analyzer.Game, []board.Row, time.Time) {
 			Line: new(-2.5), Odds: -110, Text: "BUF -2.5", Kickoff: games["g1"].Kickoff,
 		},
 		{
+			GameID: "g1", Market: "TOTAL", Side: "OVER",
+			Line: new(45.5), Odds: -110, Text: "Over 45.5", Kickoff: games["g1"].Kickoff,
+		},
+		{
 			GameID: "g2", Market: "SPREAD", Team: "KC", Side: "TEAM",
 			Line: new(-3.0), Odds: -115, Text: "KC -3", Kickoff: games["g2"].Kickoff,
+		},
+		{
+			GameID: "g2", Market: "TOTAL", Side: "OVER",
+			Line: new(45.5), Odds: -110, Text: "Over 45.5", Kickoff: games["g2"].Kickoff,
 		},
 		{
 			GameID: "g3", Market: "ML", Team: "PHI", Side: "TEAM",
@@ -109,6 +117,41 @@ func TestLoaderStarterBaseCache(t *testing.T) {
 	assert.Equal(t, uint64(2), hits)
 	assert.Equal(t, uint64(3), misses)
 
+	// Different locked games in the same week never share a cache entry.
+	g1Req := req
+	g1Req.Options.LockedGameID = "g1"
+	beforeHits, beforeMisses := loader.StarterCacheStats()
+	g1Bases := loader.LoadStarterBases(g1Req)
+	require.NotEmpty(t, g1Bases)
+	for _, base := range g1Bases {
+		for _, leg := range base.Legs {
+			assert.Equal(t, "g1", leg.Row.GameID)
+		}
+	}
+	hits, misses = loader.StarterCacheStats()
+	assert.Equal(t, beforeHits, hits)
+	assert.Equal(t, beforeMisses+1, misses)
+
+	g2Req := req
+	g2Req.Options.LockedGameID = "g2"
+	g2Bases := loader.LoadStarterBases(g2Req)
+	require.NotEmpty(t, g2Bases)
+	assert.NotEqual(t, g1Bases, g2Bases)
+	for _, base := range g2Bases {
+		for _, leg := range base.Legs {
+			assert.Equal(t, "g2", leg.Row.GameID)
+		}
+	}
+	hits, misses = loader.StarterCacheStats()
+	assert.Equal(t, beforeHits, hits)
+	assert.Equal(t, beforeMisses+2, misses)
+
+	// Repeating the first locked game hits its own entry.
+	assert.Equal(t, g1Bases, loader.LoadStarterBases(g1Req))
+	hits, misses = loader.StarterCacheStats()
+	assert.Equal(t, beforeHits+1, hits)
+	assert.Equal(t, beforeMisses+2, misses)
+
 	// Constrained requests bypass the cache entirely.
 	bypassOpts := []board.StarterBaseOptions{
 		{SlipLegs: []analyzer.Leg{{
@@ -124,7 +167,7 @@ func TestLoaderStarterBaseCache(t *testing.T) {
 			Book: "draftkings", BoostPct: 25, Type: board.BoostAny, MinLegs: 2,
 		}},
 	}
-	beforeHits, beforeMisses := loader.StarterCacheStats()
+	beforeHits, beforeMisses = loader.StarterCacheStats()
 	for _, opts := range bypassOpts {
 		bypassReq := req
 		bypassReq.Options = opts

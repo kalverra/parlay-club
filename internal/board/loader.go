@@ -6,6 +6,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -225,12 +226,13 @@ func (c *weekBoardCache) set(key weekCacheKey, version uint64, rows []Row) {
 }
 
 type starterCacheKey struct {
-	weekID   int64
-	scopeKey string // sorted eligible game IDs hash, or a single gameID
-	homeBook string
-	sameGame bool
-	maxLegs  int
-	maxBases int
+	weekID       int64
+	scopeKey     string // sorted eligible game IDs hash, or a single gameID
+	lockedGameID string
+	homeBook     string
+	sameGame     bool
+	maxLegs      int
+	maxBases     int
 }
 
 type starterCacheEntry struct {
@@ -294,11 +296,11 @@ type StarterRequest struct {
 }
 
 // LoadStarterBases builds deterministic starter parlay bases for req. It
-// memoizes unconstrained requests keyed by week, scoped games, home book, and
-// shelf shape, invalidating entries when Store.OddsVersion advances or a
-// scoped game's kickoff arrives. Requests with existing slip legs, Versus leg
-// or ticket bounds, a locked leg count, an active Boost goal, or viewer-picked
-// rows bypass the cache.
+// memoizes unconstrained requests keyed by week, scoped and locked games, home
+// book, and shelf shape, invalidating entries when Store.OddsVersion advances
+// or a scoped game's kickoff arrives. Requests with existing slip legs, Versus
+// leg or ticket bounds, a locked leg count, an active Boost goal, or
+// viewer-picked rows bypass the cache.
 func (l *Loader) LoadStarterBases(req StarterRequest) []StarterBase {
 	if len(req.Rows) == 0 || len(req.Games) == 0 {
 		return nil
@@ -312,12 +314,13 @@ func (l *Loader) LoadStarterBases(req StarterRequest) []StarterBase {
 	}
 	version := l.store.OddsVersion()
 	key := starterCacheKey{
-		weekID:   req.WeekID,
-		scopeKey: starterScopeKey(req.Games, req.Rows),
-		homeBook: req.HomeBook,
-		sameGame: req.Options.SameGameOnly,
-		maxLegs:  req.Options.MaxLegs,
-		maxBases: resolveLimit(req.Options.MaxBases, defaultStarterMaxBases),
+		weekID:       req.WeekID,
+		scopeKey:     starterScopeKey(req.Games, req.Rows),
+		lockedGameID: strings.TrimSpace(req.Options.LockedGameID),
+		homeBook:     req.HomeBook,
+		sameGame:     req.Options.SameGameOnly,
+		maxLegs:      req.Options.MaxLegs,
+		maxBases:     resolveLimit(req.Options.MaxBases, defaultStarterMaxBases),
 	}
 	if entry, ok := l.starterCache.get(key, version, now); ok {
 		return slices.Clone(entry.bases)
