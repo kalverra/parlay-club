@@ -118,6 +118,7 @@ var engagementTapNames = map[string]bool{
 	"recap-week-go":             true,
 	"refresh-live":              true,
 	"refresh-odds":              true,
+	"research-window-toggle":    true,
 	"remove-pick":               true,
 	"reopen-slip":               true,
 	"reset-invite":              true,

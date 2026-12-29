@@ -4038,32 +4038,81 @@
       </div>
     {{end}}
 
-    <!-- Callout stat, hit-rate, and range tiles -->
-    <div class="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-      <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Line</p>
-        <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{if .HasLine}}{{.LineStr}}{{else}}--{{end}}</p>
+    <!-- Visual summary: hit dots, beat-own-line, and range bullet -->
+    <div class="mt-4 space-y-2">
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <div
+          class="rounded-lg border border-line bg-surface-2 px-3 py-2.5"
+          data-hit-dot-strip
+          aria-label="L5 Hit {{if .L5HitRate}}{{.L5HitRate}}{{else}}--{{end}}"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">L5 Hit</span>
+            <span class="font-mono text-xs font-bold tabular-nums text-ink">{{if .L5HitRate}}{{.L5HitRate}}{{else}}--{{end}}</span>
+          </div>
+          <div class="mt-1.5 flex items-center gap-1">
+            {{range .HitDots}}
+              <span class="h-2.5 w-2.5 rounded-full {{.Class}}" title="{{.Label}}" aria-label="{{.Label}}"></span>
+            {{else}}
+              <span class="text-2xs text-ink-subtle">No games</span>
+            {{end}}
+          </div>
+        </div>
+        <div
+          class="rounded-lg border border-line bg-surface-2 px-3 py-2.5"
+          data-season-hit-strip
+          aria-label="Season Hit {{if .SeasonHitRate}}{{.SeasonHitRate}}{{else}}--{{end}}"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Season Hit</span>
+            <span class="font-mono text-xs font-bold tabular-nums text-ink">{{if .SeasonHitRate}}{{.SeasonHitRate}}{{else}}--{{end}}</span>
+          </div>
+          <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-surface">
+            <div class="h-full rounded-full bg-accent" style="width: {{.SeasonHitPct}}%;"></div>
+          </div>
+        </div>
       </div>
-      <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">L5 Median</p>
-        <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{if .L5Median}}{{.L5Median}}{{else}}--{{end}}</p>
-      </div>
-      <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Season Mean</p>
-        <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{if .SeasonMean}}{{.SeasonMean}}{{else}}--{{end}}</p>
-      </div>
-      <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">L5 Hit</p>
-        <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{if .L5HitRate}}{{.L5HitRate}}{{else}}--{{end}}</p>
-      </div>
-      <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Season Hit</p>
-        <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{if .SeasonHitRate}}{{.SeasonHitRate}}{{else}}--{{end}}</p>
-      </div>
-      <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center">
-        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">L5 Range</p>
-        <p class="mt-1 font-mono text-base font-bold tabular-nums text-ink">{{if .L5MinMax}}{{.L5MinMax}}{{else}}--{{end}}</p>
-      </div>
+
+      {{if gt .BeatOwnLineTotal 0}}
+        <div
+          class="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface px-2.5 py-1 text-2xs font-semibold text-ink"
+          data-beat-own-line
+        >
+          <span>Beat own line</span>
+          <span class="font-mono tabular-nums">{{.BeatOwnLineRate}}</span>
+        </div>
+      {{end}}
+
+      {{if .RangeBullet}}
+        <div
+          class="rounded-lg border border-line bg-surface-2 px-3 py-2.5"
+          data-range-bullet
+          aria-label="L5 Range {{.RangeBullet.RangeLabel}}"
+        >
+          <div class="flex items-center justify-between gap-2 text-2xs">
+            <span class="font-semibold uppercase tracking-wide text-ink-muted">L5 Range</span>
+            <span class="font-mono font-semibold tabular-nums text-ink">{{.RangeBullet.RangeLabel}}</span>
+          </div>
+          <div class="relative mt-2 h-5">
+            <div class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-surface"></div>
+            <div class="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent opacity-40" style="left: {{.RangeBullet.MinPct}}%; width: {{.RangeBullet.SpanPct}}%;"></div>
+            <div class="absolute bottom-1 top-1 w-0.5 -translate-x-1/2 rounded bg-ink" style="left: {{.RangeBullet.MedianPct}}%;" title="L5 Median {{.RangeBullet.MedianLabel}}"></div>
+            {{if .RangeBullet.HasSeason}}
+              <div class="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-surface bg-ink-muted" style="left: {{.RangeBullet.SeasonPct}}%;" title="Season Mean {{.RangeBullet.SeasonLabel}}"></div>
+            {{end}}
+            {{if .RangeBullet.HasLine}}
+              <div class="absolute -bottom-0.5 -top-0.5 w-0.5 -translate-x-1/2 rounded bg-warning" style="left: {{.RangeBullet.LinePct}}%;" title="Line {{.RangeBullet.LineLabel}}"></div>
+            {{end}}
+          </div>
+          <div class="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-2xs text-ink-muted">
+            <span>L5 Median <strong class="font-mono tabular-nums text-ink">{{if .L5Median}}{{.L5Median}}{{else}}--{{end}}</strong></span>
+            <span>Season Mean <strong class="font-mono tabular-nums text-ink">{{if .SeasonMean}}{{.SeasonMean}}{{else}}--{{end}}</strong></span>
+            {{if .HasLine}}
+              <span>Line <strong class="font-mono tabular-nums text-warning-ink">{{.LineStr}}</strong></span>
+            {{end}}
+          </div>
+        </div>
+      {{end}}
     </div>
 
     <!-- Position-tailored usage tiles -->
@@ -4094,11 +4143,11 @@
       </div>
     {{end}}
 
-    <!-- Player Last-5 Hit Bars -->
+    <!-- Player Hit Bars -->
     <div class="mt-4 border-t border-line pt-4">
       <div class="flex items-center justify-between gap-2">
         <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">
-          Last 5 Games · {{.ActiveMarketName}}
+          {{if eq .Window "l10"}}Last 10 Games{{else if eq .Window "season"}}Season{{else}}Last 5 Games{{end}} · {{.ActiveMarketName}}
         </h3>
         {{if .HasLine}}
           <span class="shrink-0 text-xs text-ink-muted">
@@ -4107,66 +4156,119 @@
         {{end}}
       </div>
 
+      {{if .WindowOptions}}
+        <div class="mt-2 inline-flex rounded-full border border-line bg-surface-2 p-0.5" role="group" aria-label="Chart window">
+          {{range .WindowOptions}}
+            <a
+              href="{{.Href}}"
+              hx-get="{{.Href}}"
+              hx-target="#research-panel"
+              data-track="research-window-toggle"
+              {{if .Active}}aria-current="true"{{end}}
+              class="rounded-full px-2.5 py-1 text-2xs font-semibold {{if .Active}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"
+            >
+              {{.Label}}
+            </a>
+          {{end}}
+        </div>
+      {{end}}
+
       {{if .PlayerChart.Bars}}
         <div class="mt-3 rounded-lg border border-line bg-surface-2 px-2 pt-6 pb-2 sm:px-3">
-          <div class="relative h-40">
-            {{if .PlayerChart.HasLine}}
-              <div
-                class="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-warning"
-                style="bottom: {{.PlayerChart.LinePct}}%;"
-              >
-                <span class="absolute right-1 -top-4 rounded border border-warning bg-warning-soft px-1 font-mono text-xs font-semibold tabular-nums text-warning-ink">
-                  O/U {{.PlayerChart.LineStr}}
-                </span>
-              </div>
-            {{end}}
-            <div class="flex h-full items-end gap-1.5 sm:gap-4">
-              {{range .PlayerChart.Bars}}
-                <div class="flex h-full min-w-0 flex-1 items-end justify-center">
+          <div class="{{if .ChartScrollable}}overflow-x-auto{{end}}" data-player-chart-scroll>
+            <div{{if .ChartScrollable}} style="min-width: {{.ChartMinWidthPx}}px;"{{end}}>
+              <div class="relative h-40">
+                {{if .PlayerChart.HasLine}}
                   <div
-                    class="relative w-full rounded-t-md border-t-2 {{.ResultClass}}"
-                    style="height: {{.HeightPct}}%; min-height: 2px;"
+                    class="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-warning"
+                    style="bottom: {{.PlayerChart.LinePct}}%;"
                   >
-                    <span class="pointer-events-none absolute inset-x-0 -top-5 text-center font-mono text-2xs font-bold tabular-nums text-ink">
-                      {{.ValueStr}}
+                    <span class="absolute right-1 -top-4 rounded border border-warning bg-warning-soft px-1 font-mono text-xs font-semibold tabular-nums text-warning-ink">
+                      O/U {{.PlayerChart.LineStr}}
                     </span>
                   </div>
+                {{end}}
+                <div class="flex h-full items-end gap-1.5 sm:gap-4">
+                  <div class="h-full w-14 shrink-0 sm:w-20"></div>
+                  {{range .PlayerChart.Bars}}
+                    <div class="relative flex h-full min-w-0 flex-1 items-end justify-center">
+                      <div
+                        class="relative w-full rounded-t-md border-t-2 {{.ResultClass}}"
+                        style="height: {{.HeightPct}}%; min-height: 2px;"
+                      >
+                        <span class="pointer-events-none absolute inset-x-0 -top-5 text-center font-mono text-2xs font-bold tabular-nums text-ink">
+                          {{.ValueStr}}
+                        </span>
+                      </div>
+                      {{if .HasOwnLine}}
+                        <div
+                          class="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-ink"
+                          style="bottom: {{.LinePct}}%;"
+                          title="Own line {{.LineValue}} · {{if .BeatOwnLine}}Beat{{else}}Did not beat{{end}} own line"
+                          data-own-line-tick
+                        ></div>
+                      {{end}}
+                    </div>
+                  {{end}}
+                </div>
+              </div>
+
+              <div class="mt-1.5 flex items-start gap-1.5 sm:gap-4">
+                <div class="w-14 shrink-0 sm:w-20"></div>
+                {{range .PlayerChart.Bars}}
+                  <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
+                    {{if .ResultText}}
+                      <span class="text-2xs font-semibold leading-tight {{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">
+                        {{.ResultText}}
+                      </span>
+                    {{end}}
+                    <span class="max-w-full truncate text-2xs font-medium text-ink">{{.Label}}</span>
+                    {{if .OverallDef}}
+                      <span class="max-w-full truncate rounded border px-1 py-0.5 text-2xs font-semibold leading-none {{.OverallDef.BadgeClass}}">
+                        {{.OverallDef.Label}}
+                      </span>
+                    {{end}}
+                    {{if .PosDef}}
+                      <span class="max-w-full truncate rounded border px-1 py-0.5 text-2xs font-semibold leading-none {{.PosDef.BadgeClass}}">
+                        {{.PosDef.Label}}
+                      </span>
+                    {{end}}
+                    {{if .HasOwnLine}}
+                      <span class="max-w-full truncate font-mono text-2xs leading-tight tabular-nums {{if .BeatOwnLine}}text-positive-ink{{else}}text-danger-ink{{end}}">vs {{.LineValue}}</span>
+                    {{end}}
+                    {{if .Weather}}
+                      <span class="max-w-full truncate text-2xs leading-tight text-ink-subtle">{{.Weather}}</span>
+                    {{end}}
+                  </div>
+                {{end}}
+              </div>
+
+              {{if .CorrelatedStats}}
+                <div class="mt-3 space-y-1 border-t border-line pt-2" data-correlated-stats>
+                  {{range .CorrelatedStats}}
+                    <div class="flex items-center gap-1.5 sm:gap-4" data-correlated-stat="{{.Key}}" data-trend="{{.Trend}}">
+                      <div class="flex w-14 shrink-0 flex-col leading-tight sm:w-20">
+                        <span class="text-2xs font-semibold text-ink">{{.Label}}</span>
+                        <span class="text-2xs {{.TrendClass}}" title="Recent 3 avg {{.RecentAvg}} vs season {{.SeasonAvg}} ({{.Delta}})">
+                          {{.TrendArrow}} {{.Delta}}
+                        </span>
+                      </div>
+                      <div class="flex min-w-0 flex-1 gap-1.5 sm:gap-4">
+                        {{range .Values}}
+                          <span class="min-w-0 flex-1 truncate text-center font-mono text-2xs tabular-nums {{if .HasValue}}text-ink-muted{{else}}text-ink-subtle{{end}}">
+                            {{if .HasValue}}{{.Display}}{{else}}&mdash;{{end}}
+                          </span>
+                        {{end}}
+                      </div>
+                    </div>
+                  {{end}}
                 </div>
               {{end}}
             </div>
           </div>
-
-          <div class="mt-1.5 flex items-start gap-1.5 sm:gap-4">
-            {{range .PlayerChart.Bars}}
-              <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
-                {{if .ResultText}}
-                  <span class="text-2xs font-semibold leading-tight {{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">
-                    {{.ResultText}}
-                  </span>
-                {{end}}
-                <span class="max-w-full truncate text-2xs font-medium text-ink">{{.Label}}</span>
-                {{if .OverallDef}}
-                  <span class="max-w-full truncate rounded border px-1 py-0.5 text-2xs font-semibold leading-none {{.OverallDef.BadgeClass}}">
-                    {{.OverallDef.Label}}
-                  </span>
-                {{end}}
-                {{if .PosDef}}
-                  <span class="max-w-full truncate rounded border px-1 py-0.5 text-2xs font-semibold leading-none {{.PosDef.BadgeClass}}">
-                    {{.PosDef.Label}}
-                  </span>
-                {{end}}
-                {{if .LineStr}}
-                  <span class="max-w-full truncate font-mono text-xs leading-tight tabular-nums text-ink-subtle">{{.LineStr}}</span>
-                {{end}}
-                {{if .Weather}}
-                  <span class="max-w-full truncate text-2xs leading-tight text-ink-subtle">{{.Weather}}</span>
-                {{end}}
-              </div>
-            {{end}}
-          </div>
         </div>
         <div class="mt-2 flex items-center justify-between px-1 text-2xs text-ink-subtle">
-          <span>Oldest (L5)</span>
+          <span>{{if eq .Window "l10"}}Oldest (L10){{else if eq .Window "season"}}Oldest{{else}}Oldest (L5){{end}}</span>
           <span>Latest (L1)</span>
         </div>
       {{else}}

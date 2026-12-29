@@ -459,16 +459,236 @@ func TestResearchPlayerWindowQuery(t *testing.T) {
 	l5 := get("")
 	assert.Contains(t, l5, "91808")
 	assert.NotContains(t, l5, "91807", "default window shows only the last five games")
+	assert.Contains(t, l5, "Last 5 Games · Pass Yds")
+	assert.Contains(t, l5, `data-track="research-window-toggle"`)
+	assert.Contains(t, l5, "window=l10")
+	assert.Contains(t, l5, "window=season")
+	assert.NotContains(t, l5, "overflow-x-auto", "L5 fits a phone without scrolling")
 
 	l10 := get("?window=l10")
 	assert.Contains(t, l10, "91803")
 	assert.NotContains(t, l10, "91802", "l10 shows ten games")
+	assert.Contains(t, l10, "Last 10 Games · Pass Yds")
+	assert.Contains(t, l10, "overflow-x-auto")
+	assert.Contains(t, l10, "min-width: ")
 
 	season := get("?window=season")
 	assert.Contains(t, season, "91801")
+	assert.Contains(t, season, "Season · Pass Yds")
 
 	fallback := get("?window=bogus")
 	assert.NotContains(t, fallback, "91807", "unknown windows fall back to l5")
+}
+
+func TestResearchPlayerVisualSummaryHistoricalLinesAndCorrelatedTrends(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	refresher := &researchTestRefresher{}
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, refresher)
+	ctx := t.Context()
+	now := time.Now().UTC()
+
+	require.NoError(t, fixture.store.UpsertRosterPlayers(ctx, []db.RosterPlayer{
+		{
+			AthleteID:  "4241479",
+			Team:       "BUF",
+			ESPNTeamID: "2",
+			FullName:   "Khalil Shakir",
+			Position:   "WR",
+			UpdatedAt:  now,
+		},
+	}))
+
+	// Five played weeks plus one current prop line for the target overlay.
+	opponents := []string{"KC", "BAL", "NYJ", "NE", "CIN"}
+	gameIDs := make([]string, 0, len(opponents))
+	for i, opp := range opponents {
+		id := fmt.Sprintf("hist-g%d", i+1)
+		gameIDs = append(gameIDs, id)
+		home := "BUF"
+		away := opp
+		if i%2 == 1 {
+			home, away = opp, "BUF"
+		}
+		_, err := fixture.store.UpsertGame(ctx, db.Game{
+			ID:        id,
+			WeekID:    fixture.week.ID,
+			HomeTeam:  home,
+			AwayTeam:  away,
+			HomeName:  home,
+			AwayName:  away,
+			Kickoff:   now.Add(-time.Duration(6-i) * 24 * time.Hour),
+			Status:    db.GameFinal,
+			UpdatedAt: now,
+		})
+		require.NoError(t, err)
+	}
+
+	require.NoError(t, fixture.store.UpsertPlayerGameLog(ctx, db.PlayerGameLog{
+		AthleteID:   "4241479",
+		GamesPlayed: 5,
+		StatsJSON:   `{"REC_YDS":[90,80,70,60,50]}`,
+		GamesJSON: `[
+			{"eventId":"hist-g5","week":5,"opponent":"KC","atVs":"@"},
+			{"eventId":"hist-g4","week":4,"opponent":"BAL","atVs":"vs"},
+			{"eventId":"hist-g3","week":3,"opponent":"NYJ","atVs":"@"},
+			{"eventId":"hist-g2","week":2,"opponent":"NE","atVs":"vs"},
+			{"eventId":"hist-g1","week":1,"opponent":"CIN","atVs":"@"}
+		]`,
+		UpdatedAt: now,
+	}))
+	_, err := fixture.store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			Team:       "BUF",
+			PlayerName: "Khalil Shakir",
+			Side:       "OVER",
+			Line:       new(55.5),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	historical := make([]db.HistoricalLine, 0, len(gameIDs))
+	for _, id := range gameIDs {
+		line := 60.0
+		historical = append(historical, db.HistoricalLine{
+			GameID:     id,
+			MarketType: "REC_YDS",
+			Team:       "BUF",
+			PlayerID:   "4241479",
+			PlayerName: "Khalil Shakir",
+			Line:       line,
+			CapturedAt: now,
+		})
+	}
+	written, err := fixture.store.UpsertHistoricalLines(ctx, historical)
+	require.NoError(t, err)
+	require.Equal(t, len(historical), written)
+
+	require.NoError(t, fixture.store.RecordSync(ctx, "nflverse:season:2026", now, nil))
+	_, err = fixture.store.UpsertNFLversePlayerWeeks(ctx, []db.NFLversePlayerWeek{
+		{
+			Season:      2026,
+			SeasonType:  2,
+			WeekNum:     1,
+			ESPNID:      "4241479",
+			PlayerName:  "Khalil Shakir",
+			Team:        "BUF",
+			Opponent:    "CIN",
+			Position:    "WR",
+			OffensePct:  0.60,
+			Targets:     4,
+			TargetShare: 0.18,
+			RecYds:      50,
+			UpdatedAt:   now,
+		},
+		{
+			Season:      2026,
+			SeasonType:  2,
+			WeekNum:     2,
+			ESPNID:      "4241479",
+			PlayerName:  "Khalil Shakir",
+			Team:        "BUF",
+			Opponent:    "NE",
+			Position:    "WR",
+			OffensePct:  0.65,
+			Targets:     5,
+			TargetShare: 0.20,
+			RecYds:      60,
+			UpdatedAt:   now,
+		},
+		{
+			Season:      2026,
+			SeasonType:  2,
+			WeekNum:     3,
+			ESPNID:      "4241479",
+			PlayerName:  "Khalil Shakir",
+			Team:        "BUF",
+			Opponent:    "NYJ",
+			Position:    "WR",
+			OffensePct:  0.80,
+			Targets:     8,
+			TargetShare: 0.28,
+			RecYds:      70,
+			UpdatedAt:   now,
+		},
+		{
+			Season:      2026,
+			SeasonType:  2,
+			WeekNum:     4,
+			ESPNID:      "4241479",
+			PlayerName:  "Khalil Shakir",
+			Team:        "BUF",
+			Opponent:    "BAL",
+			Position:    "WR",
+			OffensePct:  0.85,
+			Targets:     9,
+			TargetShare: 0.30,
+			RecYds:      80,
+			UpdatedAt:   now,
+		},
+		{
+			Season:      2026,
+			SeasonType:  2,
+			WeekNum:     5,
+			ESPNID:      "4241479",
+			PlayerName:  "Khalil Shakir",
+			Team:        "BUF",
+			Opponent:    "KC",
+			Position:    "WR",
+			OffensePct:  0.90,
+			Targets:     10,
+			TargetShare: 0.32,
+			RecYds:      90,
+			UpdatedAt:   now,
+		},
+	})
+	require.NoError(t, err)
+
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/players/4241479", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	// Hit-dot strip and Beat own line pill.
+	assert.Contains(t, body, "data-hit-dot-strip")
+	assert.Contains(t, body, "Beat own line")
+	assert.Contains(t, body, "3/5", "three of five games cleared the 60-yard historical line")
+	assert.Contains(t, body, "bg-positive")
+	assert.Contains(t, body, "bg-danger")
+
+	// Range bullet with shared scale.
+	assert.Contains(t, body, "data-range-bullet")
+	assert.Contains(t, body, "L5 Range")
+	assert.Contains(t, body, "L5 Median")
+	assert.Contains(t, body, "Season Mean")
+
+	// Per-bar historical line ticks and vs labels.
+	assert.Contains(t, body, "data-own-line-tick")
+	assert.Contains(t, body, "vs 60")
+
+	// Correlated trend rows aligned under the chart.
+	assert.Contains(t, body, "data-correlated-stats")
+	assert.Contains(t, body, `data-correlated-stat="snap_pct"`)
+	assert.Contains(t, body, `data-correlated-stat="targets"`)
+	assert.Contains(t, body, `data-correlated-stat="target_share"`)
+	assert.Contains(t, body, `data-trend="up"`)
+	assert.Contains(t, body, "Snap %")
+	assert.Contains(t, body, "Targets")
+	assert.Contains(t, body, "Target Share")
+
+	// Window toggle links keep the active market.
+	assert.Contains(t, body, `data-track="research-window-toggle"`)
+	assert.Contains(t, body, "/research/players/4241479?market=REC_YDS")
+	assert.Contains(t, body, "window=l10")
+	assert.Contains(t, body, "window=season")
 }
 
 func TestResearchBetWindowQuery(t *testing.T) {

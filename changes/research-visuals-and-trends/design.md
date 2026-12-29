@@ -198,7 +198,7 @@ visual primitives while preserving HTMX market/window swaps)
 Risk: medium (UI/template overhaul across phone widths and multiple themes; must preserve semantic theme tokens,
 `data-track` allowlist, and graceful empty states)
 
-- [ ] Upgrade `research-player` in `web/templates/partials.html` to render the L5 hit-dot strip + "Beat own line" pill,
+- [x] Upgrade `research-player` in `web/templates/partials.html` to render the L5 hit-dot strip + "Beat own line" pill,
       horizontal range bullet bar, L5/L10/Season window toggle, per-bar historical line ticks on the chart, and aligned
       correlated trend rows underneath (horizontally scrollable for L10/Season), registering new `data-track` names in
       `internal/web/engagement.go`.

@@ -476,6 +476,7 @@ type PlayerResearchView struct {
 	InjuryStatus     string
 	GamesPlayed      int
 	Window           string
+	WindowOptions    []WindowOptionView
 	ActiveMarket     string
 	ActiveMarketName string
 	ComparisonLine   *float64
@@ -485,7 +486,16 @@ type PlayerResearchView struct {
 	SeasonMean       string
 	L5HitRate        string
 	SeasonHitRate    string
+	SeasonHitPct     int
 	L5MinMax         string
+	HitDots          []HitDotView
+	BeatOwnLineHits  int
+	BeatOwnLineTotal int
+	BeatOwnLineRate  string
+	RangeBullet      *RangeBulletView
+	CorrelatedStats  []CorrelatedStatView
+	ChartScrollable  bool
+	ChartMinWidthPx  int
 	PlayerChart      BarChartView
 	OppDefenseTitle  string
 	OppOverallBadge  *DefRankBadge
@@ -494,6 +504,57 @@ type PlayerResearchView struct {
 	Matchup          *MatchupContextView
 	UsageTiles       []UsageTileView
 	AvailableMarkets []MarketOptionView
+}
+
+// WindowOptionView is one L5/L10/Season chart window link.
+type WindowOptionView struct {
+	Key    string
+	Label  string
+	Active bool
+	Href   string
+}
+
+// HitDotView is one game result dot in the L5 hit-rate strip.
+type HitDotView struct {
+	Class string
+	Label string
+}
+
+// RangeBulletView positions the L5 range, median, season mean, and target line
+// on one shared horizontal scale.
+type RangeBulletView struct {
+	MinPct      int
+	SpanPct     int
+	MaxPct      int
+	MedianPct   int
+	HasSeason   bool
+	SeasonPct   int
+	HasLine     bool
+	LinePct     int
+	RangeLabel  string
+	MedianLabel string
+	SeasonLabel string
+	LineLabel   string
+}
+
+// CorrelatedStatView is one market-mapped usage trend row aligned with the
+// player chart columns.
+type CorrelatedStatView struct {
+	Key        string
+	Label      string
+	Values     []CorrelatedValueView
+	RecentAvg  string
+	SeasonAvg  string
+	Delta      string
+	Trend      string
+	TrendArrow string
+	TrendClass string
+}
+
+// CorrelatedValueView is one aligned game value in a correlated stat row.
+type CorrelatedValueView struct {
+	Display  string
+	HasValue bool
 }
 
 // BarChartView holds a shared Last-5 bar chart with an optional dotted O/U line.
@@ -543,6 +604,10 @@ type HitBarView struct {
 	PosDef        *DefRankBadge
 	Weather       string
 	LineStr       string
+	LineValue     string
+	LinePct       int
+	HasOwnLine    bool
+	BeatOwnLine   bool
 }
 
 // MarketOptionView is one selectable market for the athlete.
@@ -2380,7 +2445,8 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 		TeamLogo:         r.TeamLogo,
 		InjuryStatus:     r.InjuryStatus,
 		GamesPlayed:      r.GamesPlayed,
-		Window:           r.Window,
+		Window:           research.NormalizeWindow(r.Window),
+		WindowOptions:    buildPlayerWindowOptions(r),
 		ActiveMarket:     r.ActiveMarket,
 		ActiveMarketName: r.ActiveMarketName,
 		ComparisonLine:   r.ComparisonLine,
@@ -2402,9 +2468,22 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 	}
 	if r.SeasonTotal > 0 {
 		view.SeasonHitRate = fmt.Sprintf("%d/%d", r.SeasonHits, r.SeasonTotal)
+		view.SeasonHitPct = max(0, min(100, int(math.Round(float64(r.SeasonHits)/float64(r.SeasonTotal)*100))))
 	}
 	if r.L5Min != nil && r.L5Max != nil {
 		view.L5MinMax = fmt.Sprintf("%s–%s", formatNumber(*r.L5Min), formatNumber(*r.L5Max))
+	}
+	view.HitDots = buildHitDots(r.PlayerChart.Bars)
+	view.BeatOwnLineHits = r.OwnLineHits
+	view.BeatOwnLineTotal = r.OwnLineTotal
+	if r.OwnLineTotal > 0 {
+		view.BeatOwnLineRate = fmt.Sprintf("%d/%d", r.OwnLineHits, r.OwnLineTotal)
+	}
+	view.RangeBullet = buildRangeBullet(r)
+	view.CorrelatedStats = mapCorrelatedStatViews(r.CorrelatedStats)
+	if n := len(r.PlayerChart.Bars); n > 5 {
+		view.ChartScrollable = true
+		view.ChartMinWidthPx = 56 + n*52
 	}
 
 	if r.OppOverallDef != nil {
@@ -2506,8 +2585,159 @@ func mapBarChartView(c research.BarChart) BarChartView {
 		}
 		if b.Line != nil {
 			bar.LineStr = "Line " + formatNumber(*b.Line)
+			bar.LineValue = formatNumber(*b.Line)
+			bar.LinePct = b.LinePct
+			bar.HasOwnLine = true
+		}
+		if b.BeatOwnLine != nil {
+			bar.BeatOwnLine = *b.BeatOwnLine
 		}
 		out.Bars[i] = bar
+	}
+	return out
+}
+
+// buildPlayerWindowOptions builds the L5/L10/Season toggle links while
+// preserving the active market and comparison line.
+func buildPlayerWindowOptions(r *research.PlayerReport) []WindowOptionView {
+	if r == nil || r.AthleteID == "" {
+		return nil
+	}
+	active := research.NormalizeWindow(r.Window)
+	windows := []struct {
+		key   string
+		label string
+	}{
+		{key: research.WindowL5, label: "L5"},
+		{key: research.WindowL10, label: "L10"},
+		{key: research.WindowSeason, label: "Season"},
+	}
+	options := make([]WindowOptionView, 0, len(windows))
+	for _, w := range windows {
+		values := url.Values{}
+		if r.ActiveMarket != "" {
+			values.Set("market", r.ActiveMarket)
+		}
+		if w.key != research.WindowL5 {
+			values.Set("window", w.key)
+		}
+		if r.ComparisonLine != nil {
+			values.Set("line", strconv.FormatFloat(*r.ComparisonLine, 'f', -1, 64))
+		}
+		href := "/research/players/" + url.PathEscape(r.AthleteID)
+		if encoded := values.Encode(); encoded != "" {
+			href += "?" + encoded
+		}
+		options = append(options, WindowOptionView{
+			Key:    w.key,
+			Label:  w.label,
+			Active: w.key == active,
+			Href:   href,
+		})
+	}
+	return options
+}
+
+// buildHitDots turns the latest five chart bars into colored result dots.
+func buildHitDots(bars []research.HitBar) []HitDotView {
+	if len(bars) == 0 {
+		return nil
+	}
+	start := max(0, len(bars)-5)
+	dots := make([]HitDotView, 0, len(bars)-start)
+	for _, b := range bars[start:] {
+		dot := HitDotView{Class: "bg-line-strong", Label: "No line"}
+		switch b.Outcome {
+		case research.BarOutcomeOver:
+			dot = HitDotView{Class: "bg-positive", Label: "Over"}
+		case research.BarOutcomeUnder:
+			dot = HitDotView{Class: "bg-danger", Label: "Under"}
+		case research.BarOutcomePush:
+			dot = HitDotView{Class: "bg-warning", Label: "Push"}
+		}
+		dots = append(dots, dot)
+	}
+	return dots
+}
+
+// buildRangeBullet lays the L5 range, median, season mean, and today's line on
+// one shared 0-100 scale.
+func buildRangeBullet(r *research.PlayerReport) *RangeBulletView {
+	if r == nil || r.L5Min == nil || r.L5Max == nil {
+		return nil
+	}
+	values := []float64{*r.L5Min, *r.L5Max}
+	if r.L5Median != nil {
+		values = append(values, *r.L5Median)
+	}
+	if r.SeasonMean != nil {
+		values = append(values, *r.SeasonMean)
+	}
+	if r.ComparisonLine != nil {
+		values = append(values, *r.ComparisonLine)
+	}
+	lo, hi := slices.Min(values), slices.Max(values)
+	if hi <= lo {
+		hi = lo + 1
+	}
+	pct := func(v float64) int {
+		return max(0, min(100, int(math.Round((v-lo)/(hi-lo)*100))))
+	}
+	rb := &RangeBulletView{
+		MinPct:     pct(*r.L5Min),
+		MaxPct:     pct(*r.L5Max),
+		RangeLabel: fmt.Sprintf("%s–%s", formatNumber(*r.L5Min), formatNumber(*r.L5Max)),
+	}
+	rb.SpanPct = max(1, rb.MaxPct-rb.MinPct)
+	if r.L5Median != nil {
+		rb.MedianPct = pct(*r.L5Median)
+		rb.MedianLabel = formatNumber(*r.L5Median)
+	}
+	if r.SeasonMean != nil {
+		rb.HasSeason = true
+		rb.SeasonPct = pct(*r.SeasonMean)
+		rb.SeasonLabel = fmt.Sprintf("%.1f", *r.SeasonMean)
+	}
+	if r.ComparisonLine != nil {
+		rb.HasLine = true
+		rb.LinePct = pct(*r.ComparisonLine)
+		rb.LineLabel = formatNumber(*r.ComparisonLine)
+	}
+	return rb
+}
+
+// mapCorrelatedStatViews maps correlated research stats to presentation rows.
+func mapCorrelatedStatViews(stats []research.CorrelatedStat) []CorrelatedStatView {
+	if len(stats) == 0 {
+		return nil
+	}
+	out := make([]CorrelatedStatView, 0, len(stats))
+	for _, s := range stats {
+		row := CorrelatedStatView{
+			Key:        s.Key,
+			Label:      s.Label,
+			Trend:      string(s.Trend),
+			TrendArrow: "→",
+			TrendClass: "trend-flat",
+			RecentAvg:  fmt.Sprintf("%.1f", s.RecentAvg),
+			SeasonAvg:  fmt.Sprintf("%.1f", s.SeasonAvg),
+			Delta:      fmt.Sprintf("%+.1f", s.Delta),
+		}
+		switch s.Trend {
+		case research.TrendUp:
+			row.TrendArrow = "↑"
+			row.TrendClass = "trend-up"
+		case research.TrendDown:
+			row.TrendArrow = "↓"
+			row.TrendClass = "trend-down"
+		}
+		row.Values = make([]CorrelatedValueView, len(s.Values))
+		for i, v := range s.Values {
+			if v.Value != nil {
+				row.Values[i] = CorrelatedValueView{Display: v.Display, HasValue: true}
+			}
+		}
+		out = append(out, row)
 	}
 	return out
 }
