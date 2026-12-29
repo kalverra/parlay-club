@@ -264,18 +264,19 @@ func (s *Store) PendingLegsOnFinalGamesForKickoff(
 	return s.pendingLegsOnFinalGames(ctx, &kickoff)
 }
 
-// HasPendingLegsForKickoff reports whether any PENDING leg belongs to a game
-// kicking off at kickoff, whatever the slip's status.
+// HasPendingLegsForKickoff reports whether any PENDING leg on a non-DRAFT
+// slip belongs to a game kicking off at kickoff.
 func (s *Store) HasPendingLegsForKickoff(ctx context.Context, kickoff time.Time) (bool, error) {
 	var exists int
 	err := s.readConn().QueryRowContext(ctx, `
 		SELECT EXISTS (
 			SELECT 1
 			FROM legs l
+			JOIN slips s ON s.id = l.slip_id
 			JOIN games g ON g.id = l.game_id
-			WHERE g.kickoff_utc = ? AND l.result = ?
+			WHERE g.kickoff_utc = ? AND l.result = ? AND s.status != ?
 		)`,
-		formatTimestamp(kickoff), string(parlay.Pending),
+		formatTimestamp(kickoff), string(parlay.Pending), string(SlipDraft),
 	).Scan(&exists)
 	if err != nil {
 		return false, fmt.Errorf("check pending legs for kickoff %s: %w", formatTimestamp(kickoff), err)
@@ -290,9 +291,10 @@ func (s *Store) pendingLegsOnFinalGames(ctx context.Context, kickoff *time.Time)
 			l.player_name, l.player_id, l.side, l.line, l.original_line, l.is_alt, l.odds, l.pick_hit_pct, l.result, l.graded_by, l.created_at,
 			g.id, g.home_team, g.away_team, g.home_score, g.away_score
 		FROM legs l
+		JOIN slips s ON s.id = l.slip_id
 		JOIN games g ON g.id = l.game_id
-		WHERE g.status = ? AND l.result = ?`
-	args := []any{string(GameFinal), string(parlay.Pending)}
+		WHERE g.status = ? AND l.result = ? AND s.status != ?`
+	args := []any{string(GameFinal), string(parlay.Pending), string(SlipDraft)}
 	if kickoff != nil {
 		query += " AND g.kickoff_utc = ?"
 		args = append(args, formatTimestamp(*kickoff))

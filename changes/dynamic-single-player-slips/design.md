@@ -306,3 +306,7 @@ engagement tests verify every route and button)
       "Resume draft" card when picks exist, add `POST /slips/draft/legs` and "+ Add to draft" in Research's
       `bet-add-sheet` (`internal/web/research.go`, `partials.html`), and update `docs/concepts/slips.md` and
       `docs/reference/routes.md` (plus add `Draft slip` to `GLOSSARY.md`).
+
+## Reviews
+
+- [x] Phase 1 review: agy@gemini-4-neon-medium

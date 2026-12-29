@@ -201,6 +201,39 @@ func TestDraftSlipsExcludedFromNonDraftQueries(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, liveIDs)
 
+	// Grading and results-check pending-leg queries ignore DRAFT slips.
+	finalGameID := createTestGame(t, database, week, "final-1")
+	finalGame, err := store.GameByID(ctx, finalGameID)
+	require.NoError(t, err)
+	finalGame.Status = db.GameFinal
+	finalGame.UpdatedAt = finalGame.Kickoff.Add(time.Minute)
+	_, err = store.UpsertGame(ctx, finalGame)
+	require.NoError(t, err)
+
+	_, err = store.CreateLeg(ctx, db.Leg{
+		SlipID:     draft.ID,
+		UserID:     ada.ID,
+		GameID:     &finalGameID,
+		MarketType: "ML",
+		Selection:  "KC ML",
+		Team:       new("KC"),
+		Side:       new("TEAM"),
+		Odds:       -120,
+	})
+	require.NoError(t, err)
+
+	pendingFinal, err := store.PendingLegsOnFinalGames(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, pendingFinal)
+
+	pendingKickoff, err := store.PendingLegsOnFinalGamesForKickoff(ctx, finalGame.Kickoff)
+	require.NoError(t, err)
+	assert.Empty(t, pendingKickoff)
+
+	hasPending, err := store.HasPendingLegsForKickoff(ctx, finalGame.Kickoff)
+	require.NoError(t, err)
+	assert.False(t, hasPending)
+
 	// Record Book queries exclude DRAFT slips.
 	seasons, err := store.Seasons(ctx)
 	require.NoError(t, err)
