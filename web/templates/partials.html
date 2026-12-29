@@ -1774,11 +1774,21 @@
           </div>
         {{else}}
           <div class="ui-ticket-header flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
-            <div class="flex min-w-0 items-center gap-2">
+            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
               <h2 class="font-display text-sm font-semibold text-ink">Your ticket</h2>
               <span class="text-xs text-ink-muted tabular-nums">{{.Slip.ViewerLegCount}}/{{.Slip.LegsPerMember}} picks</span>
               {{if .Slip.HasCombinedOdds}}
-                <span class="text-xs font-medium text-ink tabular-nums" data-slip-combined-odds>{{.Slip.CombinedOdds}}</span>
+                <span class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
+                  <span class="font-medium text-ink tabular-nums" data-slip-combined-odds>{{.Slip.CombinedOdds}}</span>
+                  {{if .Slip.CombinedImplied}}
+                    <span aria-hidden="true" class="text-ink-muted">&middot;</span>
+                    <span class="text-ink-muted tabular-nums" data-slip-combined-implied>{{.Slip.CombinedImplied}} implied</span>
+                  {{end}}
+                  {{if .Slip.CombinedProfitPreview}}
+                    <span aria-hidden="true" class="text-ink-muted">&middot;</span>
+                    <span class="font-medium text-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
+                  {{end}}
+                </span>
               {{end}}
             </div>
             {{if .Slip.ViewerReady}}

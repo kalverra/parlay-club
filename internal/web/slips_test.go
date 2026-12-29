@@ -5110,3 +5110,33 @@ func TestSlipHeadersShowViewerStakeOnOpenAndLockedSlips(t *testing.T) {
 	assert.Contains(t, lockedBody, `data-slip-profit-preview`)
 	assert.Contains(t, lockedBody, "$25 profits $22.73")
 }
+
+func TestOpenVersusSlipHeaderShowsImpliedAndProfitPreview(t *testing.T) {
+	t.Parallel()
+
+	f := newVersusLobbyFixture(t)
+	slip := f.createVersusSlip(t, 2)
+
+	_, err := f.svc.AddLeg(t.Context(), f.ada.ID, db.Leg{
+		SlipID:     slip.ID,
+		UserID:     f.ada.ID,
+		GameID:     new(f.game1.ID),
+		MarketType: "MONEYLINE",
+		Team:       new("BUF"),
+		Selection:  "Bills ML",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	rec := httptest.NewRecorder()
+	f.handlerAs(f.ada).ServeHTTP(rec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", slip.ID), nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := rec.Body.String()
+	assert.Contains(t, body, `data-versus-own-ticket`)
+	assert.Contains(t, body, `data-slip-combined-odds`)
+	assert.Contains(t, body, `data-slip-combined-implied`)
+	assert.Contains(t, body, "52% implied")
+	assert.Contains(t, body, `data-slip-profit-preview`)
+	assert.Contains(t, body, "$10 profits $9.09")
+}

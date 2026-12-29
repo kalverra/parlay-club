@@ -215,7 +215,9 @@ The app formats raw implied probabilities in two ways depending on the surface:
 - **Human-first (`formatImpliedHuman`):** Leads with the implied percentage (`"52% implied"` or `"13% implied"`) ahead
   of secondary American odds on slip leg rows, pick board options, highlights, and research cards.
 - **Compact percentage (`parlay.FormatChance`):** Formats percentages for tight numeric chips, as the prefix inside
-  `formatImpliedHuman`, and in odds copy such as the slip's inline combined implied tooltip:
+  `formatImpliedHuman`, and in inline combined implied copy (`"X% implied"`) beside combined odds and the dollar profit
+  preview on open and pre-kickoff locked slip headers (including open Versus ticket headers), public share headers, the
+  pick dock and tray, and combo highlight cards:
 
 | Condition (`pct = prob × 100`)     | Output    | Examples                          |
 | ---------------------------------- | --------- | --------------------------------- |
@@ -511,10 +513,14 @@ probability snapshots without touching the database:
 
 The Slip tab displays inline combined odds (`CombinedOdds`, `DecimalToAmerican`, `DecimalImpliedProb`, and
 `FormatChance`) in the slip header or locked summary strip, and displays `formatImpliedHuman` (via `ImpliedProb` and
-`DecimalImpliedProb`) on leg rows and cleanest-build highlights; `Payout` is used by the **My wager** modal
-(`slip-wager`). Quick-add pills prefill the user's home-book price, or the median across all books when the user has no
-home book or no price there. The record book uses the same profit term, `stake × (D − 1) × (1 + boost/100)`, for dollar
-P/L on slips where a person logged a wager.
+`DecimalImpliedProb`) on leg rows and cleanest-build highlights. `PayoutPreview`, `FormatDollars`, and
+`FormatProfitPreview` power the live dollar profit previews in the pick dock, pick tray (with instant
+`$5`/`$10`/`$25`/`$50` stake chips), open and pre-kickoff locked slip headers (including open Versus ticket headers,
+using the viewer's most recent positive wager stake or `$10`), public share pages (fixed to `$10`), and combo highlight
+cards (fixed to `$10`); settled and live slip headers omit the dollar preview so actual wagers and live hit chance stay
+in focus. `Payout` is used by the **My wager** modal (`slip-wager`). Quick-add pills prefill the user's home-book price,
+or the median across all books when the user has no home book or no price there. The record book uses the same profit
+term, `stake × (D − 1) × (1 + boost/100)`, for dollar P/L on slips where a person logged a wager.
 
 ## API
 

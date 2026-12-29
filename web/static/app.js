@@ -267,7 +267,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
   restoreScrollState(target);
   restorePickDetailOpenState();
   restoreSlipChartOverlays(document);
-  restoreTrayPayoutStake(flashRoot);
+  restoreTrayPayoutStake(swapRoot);
 
   if (target && target.id === "leg-sheet-body") {
     openLegSheet();

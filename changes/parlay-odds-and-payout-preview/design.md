@@ -187,3 +187,7 @@ Risk: low (read-only presentation; existing slip, share, and highlight tests ver
 - [x] Add `$10 profits $X` to `HighlightParlayView` combo cards (`internal/web/slips.go`, `web/templates/partials.html`)
       with tests, and update `docs/concepts/slips.md` to reflect the live payout preview across the dock, tray, slip
       headers, and highlights.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium
