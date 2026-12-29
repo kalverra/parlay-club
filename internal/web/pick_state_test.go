@@ -763,7 +763,11 @@ func TestPickSlatePreservesTeamAndEligible(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodGet,
-		fmt.Sprintf("/slips/%d/pick/slate?game=%s&group=grade&cat=lines&tf=BUF&win=sun_early&sort=hit&eligible=1", slip.ID, f.game.ID),
+		fmt.Sprintf(
+			"/slips/%d/pick/slate?game=%s&group=grade&cat=lines&tf=BUF&win=sun_early&sort=hit&eligible=1",
+			slip.ID,
+			f.game.ID,
+		),
 		nil,
 	))
 	require.Equal(t, http.StatusOK, rec.Code)

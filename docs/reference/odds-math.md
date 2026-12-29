@@ -82,6 +82,20 @@ stake + stake × (D − 1) × (1 + boost/100)
 
 `boostPct` is a percentage, so `25` means a 25% profit boost. A boost of `0` leaves the payout at `stake × D`.
 
+### Payout preview
+
+`DefaultPreviewStake` (`10.0`) is the fallback reference stake for payout previews when no prior wager stake is on file.
+
+`PayoutPreview(stake, decimal)` calls `Payout(stake, decimal, 0)` and returns `(profit, totalReturn, ok)` where
+`profit = totalReturn - stake`. It returns `ok = false` (and `0, 0`) when `stake ≤ 0`, `decimal ≤ 1`, or either input is
+non-finite.
+
+`FormatDollars(amount)` rounds a non-negative amount to cents (`round(amount × 100)`) and drops `.00` for whole dollars
+(`"$10"`, `"$26"`, `"$26.40"`). Negative or non-finite inputs return `""`.
+
+`FormatProfitPreview(stake, decimal)` formats a concise preview such as `"$10 profits $26.40"`, returning `""` when
+`PayoutPreview` reports invalid input.
+
 ## Units
 
 `Units` gives a graded slip's profit in units:
@@ -519,6 +533,9 @@ P/L on slips where a person logged a wager.
 | `CombinedOdds(legs []Leg) float64`                          | Product of counting leg decimals, or `1`.               |
 | `ReferencePrice(candidates []float64, own float64) float64` | Candidate median, or `own` when empty.                  |
 | `Payout(stake, decimal, boostPct float64) float64`          | Total return including the stake.                       |
+| `PayoutPreview(stake, decimal float64) (float64, float64, bool)` | Net profit, total return, and `ok` at straight decimal odds (`DefaultPreviewStake = 10.0`). |
+| `FormatDollars(amount float64) string`                      | Compact dollar string (`"$10"`, `"$26.40"`), or `""` for negative or non-finite values. |
+| `FormatProfitPreview(stake, decimal float64) string`        | Concise preview (`"$10 profits $26.40"`), or `""` when invalid. |
 | `ProtectionFee(stake, feePct float64) float64`              | Non-refundable protection surcharge, or `0` for invalid inputs. |
 | `TotalOutlay(stake, feePct float64) float64`                | Base stake plus `ProtectionFee`.                        |
 | `NetProfit(stake, decimal, boostPct, feePct float64) float64` | Net winning profit (`Payout - TotalOutlay`).          |

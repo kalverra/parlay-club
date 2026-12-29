@@ -114,10 +114,53 @@ func ReferencePrice(candidates []float64, own float64) float64 {
 	return (prices[middle-1] + prices[middle]) / 2
 }
 
+// DefaultPreviewStake is the reference stake used for parlay payout previews
+// when a viewer has no prior wager stake on file.
+const DefaultPreviewStake = 10.0
+
 // Payout returns the total return for a stake at decimal odds, including the
 // stake and any profit boost. boostPct is a percentage, so 25 means +25%.
 func Payout(stake, decimal, boostPct float64) float64 {
 	return stake + stake*(decimal-1)*(1+boostPct/100)
+}
+
+// PayoutPreview returns net profit and total return (stake included) for stake
+// at straight decimal odds (> 1). Returns ok=false for non-positive or
+// non-finite stake, or non-finite or <= 1 decimal odds.
+func PayoutPreview(stake, decimal float64) (profit, totalReturn float64, ok bool) {
+	if stake <= 0 || math.IsNaN(stake) || math.IsInf(stake, 0) {
+		return 0, 0, false
+	}
+	if decimal <= 1 || math.IsNaN(decimal) || math.IsInf(decimal, 0) {
+		return 0, 0, false
+	}
+	totalReturn = Payout(stake, decimal, 0)
+	profit = totalReturn - stake
+	return profit, totalReturn, true
+}
+
+// FormatDollars formats a non-negative dollar amount compactly: whole dollars
+// when cents are .00 ("$10", "$26"), otherwise two decimals ("$26.40").
+// Returns "" for negative or non-finite amounts.
+func FormatDollars(amount float64) string {
+	if amount < 0 || math.IsNaN(amount) || math.IsInf(amount, 0) {
+		return ""
+	}
+	cents := math.Round(amount * 100)
+	if math.Mod(cents, 100) == 0 {
+		return fmt.Sprintf("$%.0f", cents/100)
+	}
+	return fmt.Sprintf("$%.2f", cents/100)
+}
+
+// FormatProfitPreview formats a concise payout preview such as
+// "$10 profits $26.40" (or "" when invalid).
+func FormatProfitPreview(stake, decimal float64) string {
+	profit, _, ok := PayoutPreview(stake, decimal)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%s profits %s", FormatDollars(stake), FormatDollars(profit))
 }
 
 // Units returns the profit in units of a graded slip at decimal odds: decimal

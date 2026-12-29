@@ -459,3 +459,130 @@ func TestFormatChance(t *testing.T) {
 		})
 	}
 }
+
+func TestPayoutPreview(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name       string
+		stake      float64
+		decimal    float64
+		wantProfit float64
+		wantReturn float64
+		wantOK     bool
+	}{
+		{
+			name:       "favorite minus 200",
+			stake:      parlay.DefaultPreviewStake,
+			decimal:    parlay.AmericanToDecimal(-200),
+			wantProfit: 5,
+			wantReturn: 15,
+			wantOK:     true,
+		},
+		{
+			name:       "standard minus 110",
+			stake:      10,
+			decimal:    parlay.AmericanToDecimal(-110),
+			wantProfit: 100.0 / 11.0,
+			wantReturn: 10 + 100.0/11.0,
+			wantOK:     true,
+		},
+		{
+			name:       "multi-leg longshot plus 1250",
+			stake:      10,
+			decimal:    parlay.AmericanToDecimal(1250),
+			wantProfit: 125,
+			wantReturn: 135,
+			wantOK:     true,
+		},
+		{name: "zero stake", stake: 0, decimal: 2.5, wantOK: false},
+		{name: "negative stake", stake: -10, decimal: 2.5, wantOK: false},
+		{name: "NaN stake", stake: math.NaN(), decimal: 2.5, wantOK: false},
+		{name: "positive Inf stake", stake: math.Inf(1), decimal: 2.5, wantOK: false},
+		{name: "negative Inf stake", stake: math.Inf(-1), decimal: 2.5, wantOK: false},
+		{name: "decimal equal to one", stake: 10, decimal: 1, wantOK: false},
+		{name: "decimal below one", stake: 10, decimal: 0.9, wantOK: false},
+		{name: "NaN decimal", stake: 10, decimal: math.NaN(), wantOK: false},
+		{name: "positive Inf decimal", stake: 10, decimal: math.Inf(1), wantOK: false},
+		{name: "negative Inf decimal", stake: 10, decimal: math.Inf(-1), wantOK: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			profit, totalReturn, ok := parlay.PayoutPreview(tt.stake, tt.decimal)
+			assert.Equal(t, tt.wantOK, ok)
+			if !tt.wantOK {
+				assert.Zero(t, profit)
+				assert.Zero(t, totalReturn)
+				return
+			}
+			assert.InDelta(t, tt.wantProfit, profit, 1e-12)
+			assert.InDelta(t, tt.wantReturn, totalReturn, 1e-12)
+		})
+	}
+}
+
+func TestFormatDollars(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name   string
+		amount float64
+		want   string
+	}{
+		{name: "zero", amount: 0, want: "$0"},
+		{name: "whole dollars", amount: 10, want: "$10"},
+		{name: "whole dollars with exact .00", amount: 26.00, want: "$26"},
+		{name: "rounds down to whole dollars", amount: 26.004, want: "$26"},
+		{name: "rounds up to whole dollars", amount: 25.996, want: "$26"},
+		{name: "fractional cents", amount: 26.4, want: "$26.40"},
+		{name: "two decimal cents", amount: 9.09, want: "$9.09"},
+		{name: "negative amount", amount: -1, want: ""},
+		{name: "NaN amount", amount: math.NaN(), want: ""},
+		{name: "positive Inf amount", amount: math.Inf(1), want: ""},
+		{name: "negative Inf amount", amount: math.Inf(-1), want: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.want, parlay.FormatDollars(tt.amount))
+		})
+	}
+}
+
+func TestFormatProfitPreview(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		stake   float64
+		decimal float64
+		want    string
+	}{
+		{
+			name:    "favorite minus 200",
+			stake:   parlay.DefaultPreviewStake,
+			decimal: parlay.AmericanToDecimal(-200),
+			want:    "$10 profits $5",
+		},
+		{name: "standard minus 110", stake: 10, decimal: parlay.AmericanToDecimal(-110), want: "$10 profits $9.09"},
+		{name: "plus 264 fractional profit", stake: 10, decimal: 3.64, want: "$10 profits $26.40"},
+		{name: "plus 1250 longshot", stake: 10, decimal: parlay.AmericanToDecimal(1250), want: "$10 profits $125"},
+		{name: "custom stake", stake: 25, decimal: 3.64, want: "$25 profits $66"},
+		{name: "zero stake is empty", stake: 0, decimal: 2.5, want: ""},
+		{name: "decimal one is empty", stake: 10, decimal: 1, want: ""},
+		{name: "NaN decimal is empty", stake: 10, decimal: math.NaN(), want: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tt.want, parlay.FormatProfitPreview(tt.stake, tt.decimal))
+		})
+	}
+}

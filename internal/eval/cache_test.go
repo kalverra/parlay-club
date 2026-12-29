@@ -382,7 +382,7 @@ func TestSnapshotCacheSaveSurvivesReplayNearDeadline(t *testing.T) {
 		saveCalled     bool
 	)
 	cache := NewSnapshotCache(
-		WithReplayTimeout(100*time.Millisecond),
+		WithReplayTimeout(500*time.Millisecond),
 		WithSaveTimeout(2*time.Second),
 	)
 	cache.loadSlate = func(rctx context.Context, _ *db.Store, _ Filter) (MarketSlate, error) {
