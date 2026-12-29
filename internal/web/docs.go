@@ -351,7 +351,7 @@ var glossaryEntries = []GlossaryEntry{
 		Term:     "Implied probability",
 		Category: "Odds",
 		Summary:  "The chance a single price suggests. A -110 price implies about 52.4%.",
-		Example:  "A -110 leg wins about 52 times in 100, before the book's margin is removed.",
+		Example:  "At -110, a leg has to hit more than 52.4% of the time to make money.",
 	},
 	{
 		Slug:     "de-vig",

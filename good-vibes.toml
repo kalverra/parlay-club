@@ -33,6 +33,12 @@ require_accept = false
 [docs]
 root = "docs"
 
+# Who the app is for and what it believes. Read before every change.
+[docs.high_level.philosophy]
+path = "PHILOSOPHY.md"
+guard = "off"
+required_sections = ["Who we build for", "What we believe", "Questions for every proposal"]
+
 [docs.areas.slips]
 summary = "Shared parlay slips, weekly and dynamic game-day schedules, slip creation UX, live progress, and the Record Book."
 

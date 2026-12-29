@@ -1,0 +1,59 @@
+# Contributing
+
+Read [PHILOSOPHY.md](PHILOSOPHY.md) first. It says who the app is for and what every change has to hold up to.
+
+## Set up
+
+Install [mise](https://mise.jdx.dev) and [lefthook](https://lefthook.dev), then run everything from the repo root. mise
+installs the pinned Go, linters, and CSS tools for you.
+
+```sh
+mise trust
+mise run setup    # install the git hooks
+mise run sandbox  # start the app on a saved NFL Sunday
+```
+
+**Start with the sandbox.** It replays saved data, so it needs no API keys and spends no odds credits. To sign in,
+choose "Sign in without Google (dev)" and enter any email. The sandbox controls let you jump between game-day stages and
+switch between people.
+
+## Everyday commands
+
+| Command | What it does |
+| --- | --- |
+| `mise run sandbox` | Run offline against a saved Sunday, with hot reload |
+| `mise run dev` | Run the normal app, with hot reload |
+| `go generate ./...` | Rebuild the CSS after changing templates |
+| `go test -short ./...` | Run the fast tests |
+| `golangci-lint run ./...` | Lint the Go code |
+| `mise run bench` | Run the benchmarks |
+
+The [local development guide](docs/guides/local-dev.md) covers the rest: sandbox controls, Google sign-in, the database,
+and profiling.
+
+## Before you change something
+
+- **Check it on a phone first.** Build every screen at phone width, then widen it.
+- **Protect the odds credits.** The free tiers are small. Go through the cache and respect the credit floors.
+- **Keep it to one server.** SQLite and live updates both assume a single running instance.
+- **Keep it plain.** The app runs on fixed rules, with no AI calls.
+
+[AGENTS.md](AGENTS.md) has the full rules, for people and coding agents alike.
+
+## How changes work
+
+Big changes go through `good-vibes`: propose, accept, design, implement, close. Each one lives in `changes/` until it
+ships, then becomes a decision record in [docs/decisions](docs/decisions/llms.txt). A person accepts every proposal. The
+steps are in [AGENTS.md](AGENTS.md#good-vibes).
+
+## Running it for real
+
+| Task | Guide |
+| --- | --- |
+| First Google Cloud setup | [GCP setup](docs/guides/gcp-setup.md) |
+| Deploy, check, and roll back | [Deploy](docs/runbooks/deploy.md) |
+| Google sign-in | [Google OAuth setup](docs/runbooks/google-oauth-setup.md) |
+| Push notifications | [Push setup](docs/runbooks/push-setup.md) |
+| Recover the database | [Database recovery](docs/runbooks/database-recovery.md) |
+| Settings | [Configuration](docs/reference/config.md) |
+| Where the data comes from | [Data sources](docs/reference/data-sources.md) |

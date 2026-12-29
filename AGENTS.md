@@ -4,10 +4,14 @@ A friendly way to manage collaboratively building parlays with friends.
 
 ## Product rules
 
+- Read [PHILOSOPHY.md](PHILOSOPHY.md) before writing a proposal or user-facing copy. It says who the app is for and what
+  it believes, and every proposal must hold up to its closing questions.
 - Google Cloud in production, easy local testing
 - Funny, never blocking. Analyzer findings read like a sharp friend's heads-up ("Heads up: favorite and the under. Those
   two want different games"). Every pick stays allowed. Clear +EV terms are fine when backed by a real market fair
   reference and paired with plain-language explainers, never preachy lectures.
+- Show the chance of hitting beside every price, always as a percent (`52%`), never as "x in y". Never hide it behind a
+  tap, a guess, or a setting. A live leg shows its live chance instead of the pre-game one.
 - Google OAuth is the only auth model. No custom accounts or permissions.
 - The app tracks bets; people place them. No sportsbook integrations and no money handling. Deterministic logic only.
   The analyzer and every request path run plain Go rules, with no LLM calls.

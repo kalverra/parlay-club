@@ -8,67 +8,91 @@ tags: [architecture]
 
 # Architecture
 
-<!--
-  The whole system on one page, as diagrams. Keep each diagram to one idea and label nodes with modules, not files or
-  functions, so a rename inside a package does not break the doc. Each section opens with a diagram. Prose only adds
-  what a diagram cannot carry: the reason behind a boundary, or a link down to a concept doc.
--->
-
 ## Overview
-
-<!-- Caption: the main flow end to end, as a person and an agent move through it. -->
 
 ```mermaid
 flowchart LR
-  PERSON[person] --> ENTRY[entry point]
-  ENTRY --> WORK[work]
-  WORK --> RECORD[record]
+  PHONE["phone browser"] -->|"pages, HTMX"| WEB["web handlers"]
+  WEB -->|"picks, slips, wagers"| RULES["slip and bankroll rules"]
+  WEB -->|"board, research, Record Book"| READS["page data and analyzer"]
+  RULES --> DB[("SQLite")]
+  READS --> DB
+  WEB -.->|"page load starts"| REFRESH["background refresh"]
+  REFRESH -->|"cached scores, odds, weather, stats"| DB
+  REFRESH --> OUT["ESPN, odds APIs, Open-Meteo, nflverse"]
+  RULES -->|"something changed"| HUB["live hub"]
+  REFRESH --> HUB
+  HUB -->|"SSE signal, page refetches"| PHONE
+  RULES --> PUSH["Web Push"] --> PHONE
 ```
+
+One Go server renders every page from SQLite. Live updates carry only a signal, so each person's page fetches its own
+view.
 
 ## Code map
 
-<!--
-  Caption: packages by layer. Split the map when one diagram would carry more than one idea. Arrows show who calls
-  whom; a dashed arrow or note says what a layer must never do.
--->
+What a page request uses:
 
 ```mermaid
 flowchart TD
-  CLI[command line and TUI] --> FLOW[flow and checks]
-  FLOW --> ORCH[orchestration and adapters]
-  ORCH --> STORE[storage and git]
+  SERVER["cmd/server"] --> WEB["web, auth, groups"]
+  WEB --> READS["board, research, record, export"]
+  WEB --> RULES["slips, pickem, bankroll, push"]
+  READS --> RULES
+  READS --> CHECKS["analyzer, progress, grader, replay"]
+  RULES --> CHECKS
+  CHECKS --> BASE["parlay, market"]
+  READS --> DB["db"]
+  RULES --> DB
 ```
+
+What runs behind it:
+
+```mermaid
+flowchart TD
+  SERVER["cmd/server"] --> REFRESH["refresh"]
+  SERVER --> REMIND["reminders"]
+  SERVER --> LIVE["live"]
+  REFRESH --> ODDS["oddsync"] --> INGEST["ingest"]
+  REFRESH --> INGEST
+  REFRESH --> SLIPS["slips, grader"]
+  REFRESH --> DB["db"]
+  REMIND --> PUSH["push"]
+  REMIND --> TASKS["cloudtasks"]
+  SLIPS -.->|"publishes through an interface"| LIVE
+  REFRESH -.->|"publishes through an interface"| LIVE
+```
+
+Boxes group packages under `internal/`; small helpers are left out.
 
 ## Invariants
 
-<!-- Caption: the lifecycles and ownership rules. Each "never" or "always" is an edge label or a note. -->
-
 ```mermaid
-stateDiagram-v2
-  [*] --> Draft
-  Draft --> Active: a person approves
-  Active --> Done: the work lands
-  Done --> [*]
+flowchart LR
+  PICK["a pick"] -->|"warned, never blocked by"| ANALYZER["analyzer"]
+  PICK -->|"hidden Versus pick: never before reveal"| OTHERS["opponents"]
+  REQUEST["requests and grading"] -->|"always plain rules, never an LLM"| ANSWER["result"]
+  PAID["paid odds call"] -->|"always through"| CACHE["cache and credit floor"]
+  WRITE["shared state"] -->|"always one instance"| STORE[("SQLite or live hub")]
+  APP["the app"] -->|"never places a bet or holds money"| BOOK["sportsbook"]
 ```
+
+A writer lease keeps two servers from writing at once during a deploy. Kickoff locks and Versus rules can refuse a pick;
+the analyzer cannot.
 
 ## Cross-cutting concerns
 
-<!--
-  Caption: one small diagram per concern: config layers, harness adapters, git and worktree safety, and the like. Add
-  an H3 with its own diagram for each concern this project has.
--->
-
 ```mermaid
-flowchart TD
-  DEFAULTS[embedded defaults] --> USER[user config]
-  USER --> PROJECT[project config]
-  PROJECT --> ENV[environment]
-  ENV --> FLAGS[command flags]
+flowchart LR
+  ENV["environment variables"] --> LOAD["config.Load"]
+  LOAD -->|"any bad or missing value"| STOP["server refuses to start"]
+  LOAD -->|"dev or prod"| REAL["real providers"]
+  LOAD -->|"SUNDAY_SANDBOX"| SANDBOX["saved Sunday, no outside calls"]
 ```
 
-### Grading and review
+See [Configuration](docs/reference/config.md).
 
-<!-- Caption: odds math in, hit chance, price tags, and a parlay grade out, plus a linter that only advises. There is no model module. -->
+### Grading and review
 
 ```mermaid
 flowchart LR
@@ -93,11 +117,6 @@ construction linter. Nothing blocks a pick, and there is no model module or LLM.
 review. See [Analyzer](docs/concepts/analyzer.md) and [Analyzer rules](docs/reference/analyzer-rules.md).
 
 ### Outbound push and timed reminders
-
-<!--
-  Caption: every way a phone hears from the server. Slip events leave after the commit, inside the request that caused
-  them. Reminders and results checks wait in Cloud Tasks and recheck SQLite when they fire.
--->
 
 ```mermaid
 flowchart LR
@@ -133,11 +152,6 @@ results syncer. See [Notifications](docs/concepts/notifications.md).
 
 ### Background refresh via Cloud Tasks
 
-<!--
-  Caption: in production, full-page loads enqueue one deduplicated Cloud Task while rendering, so background syncs run
-  inside an active HTTP request with unthrottled CPU instead of after the response closes.
--->
-
 ```mermaid
 flowchart LR
   GET["Full-page GET"] --> KOP["kickOnPage"]
@@ -161,8 +175,6 @@ cold-start writes coexist with Litestream's L0 snapshot. See [Data refresh](docs
 
 ### Engagement logging
 
-<!-- Caption: how a signed-in page load and the browser's beacon become counts. -->
-
 ```mermaid
 flowchart LR
   LOAD["signed-in page load"] --> LINES["server log lines"]
@@ -181,8 +193,6 @@ See [Activity logs](docs/concepts/access.md#activity-logs) for what is recorded 
 [the routes reference](docs/reference/routes.md#signed-in-engagement-beacon) for the beacon.
 
 ### Versus privacy
-
-<!-- Caption: viewer-facing reads narrow raw legs in internal/slips before a handler or template sees them. -->
 
 ```mermaid
 flowchart LR
@@ -205,8 +215,6 @@ every registered GET route with `leg_id`, `slip_id`, `slip`, `game_id`, `game`, 
 path IDs as an opponent before reveal. See [Slips](docs/concepts/slips.md#slip-modes-and-versus-slips).
 
 ### Private bankroll
-
-<!-- Caption: one player's bankroll stays private; shared and group surfaces never query another person's ledger. -->
 
 ```mermaid
 flowchart LR
