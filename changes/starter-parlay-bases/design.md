@@ -270,7 +270,7 @@ per-leg and ticket Hit chance bounds, Boost goals, and overlap deduplication)
 Risk: low (pure deterministic Go inside internal/board with thorough unit, cache, and latency tests; no live web routes
 change yet)
 
-- [ ] Add `StarterStyle`, `StarterBaseOptions`, `StarterBase`, and `BuildStarterBases` in
+- [x] Add `StarterStyle`, `StarterBaseOptions`, `StarterBase`, and `BuildStarterBases` in
       `internal/board/starter_bases.go` implementing the five styles (`Clean Lines`, `Price Shopper`,
       `Game-Script Stack`, `All-Day Sweat`, `Honest Longshot`), natural 2–3 leg sizing, Co-Op/Versus/Boost constraints,
       TD hold filtering, SGP-tax notes, and 50% overlap deduplication, with unit tests and a full-slate latency budget

@@ -1,6 +1,6 @@
 ---
 slug: starter-parlay-bases
-status: designed
+status: implementing
 created: "2026-12-29"
 summary: Replace generic Cleanest builds combos with a compact shelf of priced-first starter parlay styles across empty slips and the Slip Builder.
 accepted_by:
