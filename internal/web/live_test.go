@@ -1050,7 +1050,10 @@ func TestLiveLegResearchPreviewAndDisclosure(t *testing.T) {
 
 	// 1b. Single-slip live view (GET /slips/{id}) also renders lazy Research disclosure.
 	rec = httptest.NewRecorder()
-	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d", slip.ID), nil))
+	env.handler.ServeHTTP(
+		rec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/slips/%d", slip.ID), nil),
+	)
 	require.Equal(t, http.StatusOK, rec.Code)
 	slipBody := rec.Body.String()
 	assert.Contains(t, slipBody, fmt.Sprintf(`data-live-leg-research="%d"`, playerLeg.ID))
