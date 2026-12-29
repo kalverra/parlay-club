@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, private bankroll ledgers, push subscriptions, notification settings,
 reminder tasks, results checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run
-sequentially from `internal/db/migrations/` (versions `0001` through `0046`; see [Migrations](#migrations)).
+sequentially from `internal/db/migrations/` (versions `0001` through `0047`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -50,7 +50,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 46 with every table below.
+- A fresh database ends at version 47 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -139,7 +139,8 @@ writer handle.
   while preserving all child rows and recreating `idx_slips_schedule_id` and `idx_slips_share_token`.
 - `0046_bankroll.sql` creates `bankroll_settings` and `bankroll_entries`, adds `created_at`/`updated_at` to `wagers`
   (empty on pre-0046 rows), and indexes `bankroll_entries` by user and `wagers.user_id`.
-- Never edit an applied file. Add `0047_name.sql` and up.
+- `0047_roster_jersey.sql` adds `jersey TEXT NOT NULL DEFAULT ''` to `roster_players`.
+- Never edit an applied file. Add `0048_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -515,6 +516,7 @@ CREATE TABLE roster_players (
   full_name     TEXT NOT NULL,
   norm_name     TEXT NOT NULL,
   position      TEXT NOT NULL DEFAULT '',
+  jersey        TEXT NOT NULL DEFAULT '',       -- ESPN uniform number (digits only, up to 4 chars)
   updated_at    TEXT NOT NULL,
   headshot_url  TEXT NOT NULL DEFAULT '',       -- ESPN athlete headshot URL (https:// only)
   injury_status TEXT NOT NULL DEFAULT '',       -- ESPN roster injury status (e.g. 'Out', 'Questionable')
@@ -724,9 +726,9 @@ how to read it.
 - `groups`, `group_members`, `slips`, and the rows that hang off a slip are scoped to one group. Weeks, games, odds,
   nflverse signals, player matches, rosters, player game logs, and `sync_state` are global.
 - `roster_players` stores team roster athletes with `norm_name` (`NormalizePlayerName(full_name)`, accent-folded and
-  stripped of punctuation, trailing suffixes, and parenthetical tags) for fast matching, `headshot_url` (`''` when
-  missing), and `injury_status` / `injury_date` (`''` when healthy; cleared automatically on roster sync when ESPN
-  returns no injuries).
+  stripped of punctuation, trailing suffixes, and parenthetical tags) for fast matching, `jersey` (digits-only uniform
+  number, `''` when missing), `headshot_url` (`''` when missing), and `injury_status` / `injury_date` (`''` when
+  healthy; cleared automatically on roster sync when ESPN returns no injuries).
 - `odds.player_name` stores the canonical `roster_players.full_name` when matched (with trailing `(TEAM)` tags stripped)
   or a batch-unified spelling when unmatched; `odds.team` stores the matched team or valid `(TEAM)` tag hint.
 - `games.home_logo` / `away_logo` store validated `https://` ESPN logo URLs (`NULL` when missing). `games.period`,

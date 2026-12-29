@@ -136,6 +136,7 @@ func TestRosterPlayers(t *testing.T) {
 			ESPNTeamID:  "2",
 			FullName:    "Josh Allen",
 			Position:    "QB",
+			Jersey:      "17",
 			HeadshotURL: "https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png",
 			UpdatedAt:   now,
 		},
@@ -167,6 +168,7 @@ func TestRosterPlayers(t *testing.T) {
 	assert.Equal(t, "Josh Allen", player.FullName)
 	assert.Equal(t, "josh allen", player.NormName)
 	assert.Equal(t, "BUF", player.Team)
+	assert.Equal(t, "17", player.Jersey)
 	assert.Equal(t, "https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png", player.HeadshotURL)
 
 	// RosterPlayersByIDs
@@ -178,7 +180,9 @@ func TestRosterPlayers(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, byIDs, 2)
 	assert.Equal(t, "https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png", byIDs["3918298"].HeadshotURL)
+	assert.Equal(t, "17", byIDs["3918298"].Jersey)
 	assert.Empty(t, byIDs["4361579"].HeadshotURL)
+	assert.Empty(t, byIDs["4361579"].Jersey)
 
 	_, err = store.RosterPlayerByID(t.Context(), "missing")
 	require.ErrorIs(t, err, db.ErrPlayerNotFound)
@@ -191,6 +195,7 @@ func TestRosterPlayers(t *testing.T) {
 	assert.Equal(t, "Out", bufRoster[0].InjuryStatus)
 	assert.Equal(t, "2026-11-08T15:30Z", bufRoster[0].InjuryDate)
 	assert.Equal(t, "Josh Allen", bufRoster[1].FullName)
+	assert.Equal(t, "17", bufRoster[1].Jersey)
 	assert.Empty(t, bufRoster[1].InjuryStatus)
 
 	// RosterForTeams
@@ -204,6 +209,7 @@ func TestRosterPlayers(t *testing.T) {
 
 	// Upsert update and clearing injury status when player returns to healthy
 	players[0].Position = "WR" // traded or test change
+	players[0].Jersey = "14"
 	players[0].UpdatedAt = now.Add(time.Hour)
 	players[1].InjuryStatus = ""
 	players[1].InjuryDate = ""
@@ -213,6 +219,7 @@ func TestRosterPlayers(t *testing.T) {
 	updated, err := store.RosterPlayerByID(t.Context(), "3918298")
 	require.NoError(t, err)
 	assert.Equal(t, "WR", updated.Position)
+	assert.Equal(t, "14", updated.Jersey)
 
 	cleared, err := store.RosterPlayerByID(t.Context(), "4241463")
 	require.NoError(t, err)
@@ -482,6 +489,7 @@ func TestWeekPlayerNames(t *testing.T) {
 			ESPNTeamID:  "2",
 			FullName:    "Josh Allen",
 			Position:    "QB",
+			Jersey:      "17",
 			HeadshotURL: "https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png",
 			UpdatedAt:   now,
 		},

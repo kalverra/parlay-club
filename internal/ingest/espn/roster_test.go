@@ -49,11 +49,13 @@ func TestRosterFromFixture(t *testing.T) {
 	require.NotNil(t, joshAllen, "Josh Allen should be on the Bills roster")
 	assert.Equal(t, "Josh Allen", joshAllen.FullName)
 	assert.Equal(t, "QB", joshAllen.Position)
+	assert.Equal(t, "17", joshAllen.Jersey)
 	assert.Equal(t, "https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png", joshAllen.HeadshotURL)
 
 	require.NotNil(t, tylerBass, "Tyler Bass should be on the Bills roster")
 	assert.Equal(t, "Tyler Bass", tylerBass.FullName)
 	assert.Equal(t, "PK", tylerBass.Position)
+	assert.Equal(t, "16", tylerBass.Jersey)
 	assert.Equal(t, "https://a.espncdn.com/i/headshots/nfl/players/full/3917232.png", tylerBass.HeadshotURL)
 }
 
@@ -292,4 +294,36 @@ func TestRosterInjuryPriority(t *testing.T) {
 	assert.Equal(t, "2026-09-01T10:00Z", players[3].InjuryDate)
 	assert.Equal(t, "Day-to-Day", players[4].InjuryStatus)
 	assert.Equal(t, "2026-11-02T10:00Z", players[4].InjuryDate)
+}
+
+func TestRosterJerseyNormalization(t *testing.T) {
+	t.Parallel()
+
+	fixture := `{
+		"athletes": [
+			{
+				"items": [
+					{"id": "1", "fullName": "Trimmed", "jersey": "  07  "},
+					{"id": "2", "fullName": "Four Digits", "jersey": "1234"},
+					{"id": "3", "fullName": "Too Long", "jersey": "12345"},
+					{"id": "4", "fullName": "Non Digit", "jersey": "17A"},
+					{"id": "5", "fullName": "Hash Prefix", "jersey": "#17"},
+					{"id": "6", "fullName": "Blank", "jersey": "   "},
+					{"id": "7", "fullName": "Missing"}
+				]
+			}
+		]
+	}`
+
+	players, err := espn.ParseRosterJSON([]byte(fixture))
+	require.NoError(t, err)
+	require.Len(t, players, 7)
+
+	assert.Equal(t, "07", players[0].Jersey)
+	assert.Equal(t, "1234", players[1].Jersey)
+	assert.Empty(t, players[2].Jersey)
+	assert.Empty(t, players[3].Jersey)
+	assert.Empty(t, players[4].Jersey)
+	assert.Empty(t, players[5].Jersey)
+	assert.Empty(t, players[6].Jersey)
 }

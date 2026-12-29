@@ -13,6 +13,7 @@ type RosterPlayer struct {
 	ID           string
 	FullName     string
 	Position     string
+	Jersey       string
 	HeadshotURL  string
 	InjuryStatus string
 	InjuryDate   string
@@ -29,6 +30,7 @@ type rosterResponse struct {
 		Items []struct {
 			ID       string `json:"id"`
 			FullName string `json:"fullName"`
+			Jersey   string `json:"jersey"`
 			Position struct {
 				Abbreviation string `json:"abbreviation"`
 			} `json:"position"`
@@ -74,6 +76,7 @@ func parseRoster(raw rosterResponse) []RosterPlayer {
 				ID:           item.ID,
 				FullName:     item.FullName,
 				Position:     item.Position.Abbreviation,
+				Jersey:       normalizeJersey(item.Jersey),
 				HeadshotURL:  normalizeHTTPSURL(item.Headshot.Href),
 				InjuryStatus: injuryStatus,
 				InjuryDate:   injuryDate,
@@ -81,6 +84,19 @@ func parseRoster(raw rosterResponse) []RosterPlayer {
 		}
 	}
 	return players
+}
+
+func normalizeJersey(raw string) string {
+	jersey := strings.TrimSpace(raw)
+	if jersey == "" || len(jersey) > 4 {
+		return ""
+	}
+	for i := range len(jersey) {
+		if jersey[i] < '0' || jersey[i] > '9' {
+			return ""
+		}
+	}
+	return jersey
 }
 
 func selectRosterInjury(injuries []rosterInjury) (string, string) {

@@ -92,6 +92,7 @@ func TestOpeningSameGameTwiceWithinCacheWindowSpendsCreditsOnce(t *testing.T) {
 				ID:          "3918298",
 				FullName:    "Josh Allen",
 				Position:    "QB",
+				Jersey:      "17",
 				HeadshotURL: "https://a.espncdn.com/allen.png",
 			}},
 			"15": {{ID: "4241479", FullName: "Tua Tagovailoa", Position: "QB"}},
@@ -160,6 +161,7 @@ func TestOpeningSameGameTwiceWithinCacheWindowSpendsCreditsOnce(t *testing.T) {
 
 	allen, err := store.RosterPlayerByID(t.Context(), "3918298")
 	require.NoError(t, err)
+	assert.Equal(t, "17", allen.Jersey)
 	assert.Equal(t, "https://a.espncdn.com/allen.png", allen.HeadshotURL)
 
 	// 2. Open again within the 30-minute game-day cache window (20 minutes later).

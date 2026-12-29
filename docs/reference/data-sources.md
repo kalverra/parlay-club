@@ -95,8 +95,9 @@ With no params it returns the current week. For a specific week: `?seasontype={2
 `GET https://site.api.espn.com/apis/site/v2/sports/football/nfl/teams/{espnTeamID}/roster`
 
 - `Roster(ctx, espnTeamID)` flattens position groups into
-  `[]RosterPlayer{ID, FullName, Position, HeadshotURL, InjuryStatus, InjuryDate}` (with `HeadshotURL` from
-  `headshot.href`), skipping entries without an athlete ID or full name.
+  `[]RosterPlayer{ID, FullName, Position, Jersey, HeadshotURL, InjuryStatus, InjuryDate}` (with `Jersey` trimmed to
+  digits only, up to 4 characters, and `HeadshotURL` from `headshot.href`), skipping entries without an athlete ID or
+  full name.
 - Each athlete's `injuries` array (`status`, `date`) is decoded and reduced to the highest-priority non-empty status
   (`Out` > `Doubtful` > `Questionable` > `Injured Reserve` > first non-empty) and its `date`. When `injuries` is empty
   or has no non-empty status, both fields are `""`, which clears any prior injury status in `roster_players` on sync.

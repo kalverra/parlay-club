@@ -99,7 +99,7 @@ func TestMigration0002PreservesData(t *testing.T) {
 
 	require.NoError(t, Migrate(t.Context(), database))
 
-	assert.Equal(t, 46, userVersionOf(t, database))
+	assert.Equal(t, 47, userVersionOf(t, database))
 	counts := map[string]int{
 		"SELECT count(*) FROM users":                2,
 		"SELECT count(*) FROM groups":               1,
@@ -251,7 +251,7 @@ func TestMigration0045WidensLegsPerMemberAndPreservesChildren(t *testing.T) {
 
 	require.NoError(t, Migrate(t.Context(), database))
 
-	assert.Equal(t, 46, userVersionOf(t, database))
+	assert.Equal(t, 47, userVersionOf(t, database))
 	assert.Empty(t, foreignKeyProblems(t, database))
 
 	var fkEnabled int

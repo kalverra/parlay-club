@@ -42,6 +42,7 @@ func (s *Service) syncRoster(ctx context.Context, teamAbbr, espnTeamID string, n
 			ESPNTeamID:   espnTeamID,
 			FullName:     p.FullName,
 			Position:     p.Position,
+			Jersey:       p.Jersey,
 			HeadshotURL:  p.HeadshotURL,
 			InjuryStatus: p.InjuryStatus,
 			InjuryDate:   p.InjuryDate,

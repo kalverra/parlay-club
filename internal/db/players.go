@@ -25,13 +25,14 @@ type RosterPlayer struct {
 	FullName     string
 	NormName     string
 	Position     string
+	Jersey       string
 	HeadshotURL  string
 	InjuryStatus string
 	InjuryDate   string
 	UpdatedAt    time.Time
 }
 
-const rosterColumns = `athlete_id, team, espn_team_id, full_name, norm_name, position, headshot_url, injury_status, injury_date, updated_at`
+const rosterColumns = `athlete_id, team, espn_team_id, full_name, norm_name, position, jersey, headshot_url, injury_status, injury_date, updated_at`
 
 // PlayerGameLog is one athlete's cached season game log and market stats.
 type PlayerGameLog struct {
@@ -157,15 +158,16 @@ func (s *Store) UpsertRosterPlayers(ctx context.Context, players []RosterPlayer)
 			}
 			_, err := tx.conn().ExecContext(ctx, `
 				INSERT INTO roster_players (
-					athlete_id, team, espn_team_id, full_name, norm_name, position, headshot_url,
+					athlete_id, team, espn_team_id, full_name, norm_name, position, jersey, headshot_url,
 					injury_status, injury_date, updated_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 				ON CONFLICT (athlete_id) DO UPDATE SET
 					team = excluded.team,
 					espn_team_id = excluded.espn_team_id,
 					full_name = excluded.full_name,
 					norm_name = excluded.norm_name,
 					position = excluded.position,
+					jersey = excluded.jersey,
 					headshot_url = excluded.headshot_url,
 					injury_status = excluded.injury_status,
 					injury_date = excluded.injury_date,
@@ -176,6 +178,7 @@ func (s *Store) UpsertRosterPlayers(ctx context.Context, players []RosterPlayer)
 				p.FullName,
 				norm,
 				p.Position,
+				p.Jersey,
 				p.HeadshotURL,
 				p.InjuryStatus,
 				p.InjuryDate,
@@ -638,6 +641,7 @@ func scanRosterPlayer(row rowScanner) (RosterPlayer, error) {
 		&p.FullName,
 		&p.NormName,
 		&p.Position,
+		&p.Jersey,
 		&p.HeadshotURL,
 		&p.InjuryStatus,
 		&p.InjuryDate,
