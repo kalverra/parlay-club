@@ -13,6 +13,9 @@ type PriceChanceView struct {
 	Chance      string
 	Implied     bool
 	HideChance  bool
+	Qualifier   string
+	Prefix      string
+	Suffix      string
 	AriaLabel   string
 	LiveKey     string
 	Class       string
@@ -45,8 +48,68 @@ func (v PriceChanceView) withHitChance(hit analyzer.HitChance) PriceChanceView {
 		v.Chance = hit.Percent
 		v.Implied = !hit.NoVig
 	}
-	v.AriaLabel = priceChanceAriaLabel(v.Price, v.Chance, v.Implied, v.HideChance)
+	v.AriaLabel = v.ariaLabel()
 	return v
+}
+
+// withPreGame labels a chance that describes a pre-game snapshot, such as a
+// settled leg whose live pair is gone.
+func (v PriceChanceView) withPreGame() PriceChanceView {
+	v.Qualifier = "pre-game"
+	v.AriaLabel = v.ariaLabel()
+	return v
+}
+
+// withPricePrefix puts a short label on the price side, such as "Hit".
+func (v PriceChanceView) withPricePrefix(prefix string) PriceChanceView {
+	v.Prefix = prefix
+	v.AriaLabel = v.ariaLabel()
+	return v
+}
+
+// withPriceSuffix appends a short label to the price, such as "combined".
+func (v PriceChanceView) withPriceSuffix(suffix string) PriceChanceView {
+	v.Suffix = suffix
+	v.AriaLabel = v.ariaLabel()
+	return v
+}
+
+// withoutChance keeps only the price for rows that already show a chance pill.
+func (v PriceChanceView) withoutChance() PriceChanceView {
+	v.HideChance = true
+	v.AriaLabel = v.ariaLabel()
+	return v
+}
+
+func (v PriceChanceView) ariaLabel() string {
+	if v.HideChance || v.Chance == "" {
+		return priceChanceText(v.Price, v.Prefix, v.Suffix)
+	}
+	price := priceChanceText(v.Price, v.Prefix, v.Suffix)
+	if v.Implied || v.Qualifier != "" {
+		label := v.Chance
+		if v.Implied {
+			label += " implied"
+		}
+		if v.Qualifier != "" {
+			label += " " + v.Qualifier
+		}
+		return fmt.Sprintf("%s at %s", label, price)
+	}
+	return fmt.Sprintf("%s chance at %s", v.Chance, price)
+}
+
+func priceChanceText(price, prefix, suffix string) string {
+	if price == "" {
+		price = "—"
+	}
+	if prefix != "" {
+		price = prefix + " " + price
+	}
+	if suffix != "" {
+		price = price + " " + suffix
+	}
+	return price
 }
 
 func priceChanceAriaLabel(price, chance string, implied, hideChance bool) string {

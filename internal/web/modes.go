@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
@@ -271,29 +272,31 @@ type VersusBoardView struct {
 // VersusStandingView is one row on a Versus leaderboard (either an entered
 // player or the permanent synthetic The House row).
 type VersusStandingView struct {
-	Rank            int
-	RankLabel       string
-	IsHouse         bool
-	IsCurrent       bool
-	UserID          int64
-	User            User
-	Name            string
-	Status          string
-	StatusLabel     string
-	StatusClass     string
-	RowClass        string
-	CombinedOdds    string
-	CombinedDecimal string
-	HitOdds         string
-	LegsHit         int
-	LegsTotal       int
-	LiveHitProb     float64
-	LiveChance      string
-	HasLegs         bool
-	DefaultOpen     bool
-	Legs            []LegView
-	LiveGames       []LiveGameGroup
-	LockedGames     []LockedGameGroup
+	Rank                int
+	RankLabel           string
+	IsHouse             bool
+	IsCurrent           bool
+	UserID              int64
+	User                User
+	Name                string
+	Status              string
+	StatusLabel         string
+	StatusClass         string
+	RowClass            string
+	CombinedOdds        string
+	CombinedDecimal     string
+	CombinedPriceChance PriceChanceView
+	HitOdds             string
+	HitPriceChance      PriceChanceView
+	LegsHit             int
+	LegsTotal           int
+	LiveHitProb         float64
+	LiveChance          string
+	HasLegs             bool
+	DefaultOpen         bool
+	Legs                []LegView
+	LiveGames           []LiveGameGroup
+	LockedGames         []LockedGameGroup
 }
 
 func countReadyMembers(memberViews []SlipMemberView) int {
@@ -313,6 +316,7 @@ func buildVersusBoardView(
 	viewerID int64,
 	hasUser bool,
 	liveMode bool,
+	settled bool,
 	liveGamesByUser map[int64][]LiveGameGroup,
 	lockedGamesByUser map[int64][]LockedGameGroup,
 ) *VersusBoardView {
@@ -366,10 +370,30 @@ func buildVersusBoardView(
 		sv.LockedGames = lockedGamesByUser[row.User.ID]
 		if row.CombinedDecimal > 1.0001 {
 			sv.CombinedDecimal = fmt.Sprintf("%.2fx", row.CombinedDecimal)
-			sv.CombinedOdds = formatOdds(parlay.DecimalToAmerican(row.CombinedDecimal))
+			american := parlay.DecimalToAmerican(row.CombinedDecimal)
+			sv.CombinedOdds = formatOdds(american)
+			combinedChance := combineLegViewHits(mv.Legs, false)
+			if combinedChance.Percent == "" {
+				combinedChance = analyzer.HitChanceFromPrice(american)
+			}
+			sv.CombinedPriceChance = newPriceChanceView(american, combinedChance)
 		}
 		if row.Status == slips.VersusStatusLost && row.LegsHit > 0 && row.HitDecimal > 1.0001 {
-			sv.HitOdds = formatOdds(parlay.DecimalToAmerican(row.HitDecimal))
+			american := parlay.DecimalToAmerican(row.HitDecimal)
+			sv.HitOdds = formatOdds(american)
+			hitChance := combineLegViewHits(mv.Legs, true)
+			if hitChance.Percent == "" {
+				hitChance = analyzer.HitChanceFromPrice(american)
+			}
+			sv.HitPriceChance = newPriceChanceView(american, hitChance).withPricePrefix("Hit")
+		}
+		if settled {
+			if sv.CombinedPriceChance.Chance != "" {
+				sv.CombinedPriceChance = sv.CombinedPriceChance.withPreGame()
+			}
+			if sv.HitPriceChance.Chance != "" {
+				sv.HitPriceChance = sv.HitPriceChance.withPreGame()
+			}
 		}
 		sv.LiveHitProb = row.LiveHitProb
 		if row.LiveHitProb > 0 {
@@ -649,6 +673,7 @@ func (h *slipHandlers) buildVersusBoard(
 		viewerID,
 		hasUser,
 		liveMode,
+		slip.Status == db.SlipGraded,
 		liveGamesByUser,
 		lockedGamesByUser,
 	)

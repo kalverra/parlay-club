@@ -208,13 +208,13 @@
 {{define "price-chance"}}
 <span
   class="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap{{if .Class}} {{.Class}}{{end}}"
-  aria-label="{{if .AriaLabel}}{{.AriaLabel}}{{else}}{{if and .Chance (not .HideChance)}}{{.Chance}}{{if .Implied}} implied{{end}} {{end}}{{if .Price}}{{.Price}}{{else}}&mdash;{{end}}{{end}}"
+  aria-label="{{if .AriaLabel}}{{.AriaLabel}}{{else}}{{if and .Chance (not .HideChance)}}{{.Chance}}{{if .Implied}} implied{{end}}{{if .Qualifier}} {{.Qualifier}}{{end}} {{end}}{{if .Prefix}}{{.Prefix}} {{end}}{{if .Price}}{{.Price}}{{else}}&mdash;{{end}}{{if .Suffix}} {{.Suffix}}{{end}}{{end}}"
   data-price-chance
 >
   {{- if and .Chance (not .HideChance) -}}
-    <span class="tabular-nums{{if .ChanceClass}} {{.ChanceClass}}{{end}}">{{.Chance}}{{if .Implied}} implied{{end}}</span>
+    <span class="tabular-nums{{if .ChanceClass}} {{.ChanceClass}}{{end}}">{{.Chance}}{{if .Implied}} implied{{end}}{{if .Qualifier}} {{.Qualifier}}{{end}}</span>
   {{- end -}}
-  <span class="font-mono tabular-nums{{if .PriceClass}} {{.PriceClass}}{{end}}"{{if .LiveKey}} data-live-key="{{.LiveKey}}"{{end}}>{{if .Price}}{{.Price}}{{else}}&mdash;{{end}}</span>
+  <span class="font-mono tabular-nums{{if .PriceClass}} {{.PriceClass}}{{end}}"{{if .LiveKey}} data-live-key="{{.LiveKey}}"{{end}}>{{if .Prefix}}{{.Prefix}} {{end}}{{if .Price}}{{.Price}}{{else}}&mdash;{{end}}{{if .Suffix}} {{.Suffix}}{{end}}</span>
 </span>
 {{end}}
 
@@ -515,13 +515,17 @@
             </svg>
           </button>
         {{end}}
-        <span>Before {{if .Live.PreGameChance}}{{.Live.PreGameChance}}{{else}}&mdash;{{end}}</span>
-        <span aria-hidden="true" class="text-ink-subtle">&rarr;</span>
-        <span class="font-semibold text-ink" {{if not .IsShare}}data-live-key="leg-prob:{{.LegID}}"{{end}}>Now {{if .Live.LiveChance}}{{.Live.LiveChance}}{{else}}&mdash;{{end}}</span>
-        {{if .Live.ProbDelta}}
-          <span class="rounded px-1 py-0.5 text-2xs font-semibold {{if eq .Live.ProbTrend "up"}}bg-positive-soft text-positive-ink{{else if eq .Live.ProbTrend "down"}}bg-danger-soft text-danger-ink{{else}}bg-surface-2 text-ink-muted{{end}}">
-            {{.Live.ProbDelta}}
-          </span>
+        {{if and (ne .Live.State "SCHEDULED") (ne .Live.State "UNAVAILABLE")}}
+          <span>Before {{if .Live.PreGameChance}}{{.Live.PreGameChance}}{{else}}&mdash;{{end}}</span>
+          <span aria-hidden="true" class="text-ink-subtle">&rarr;</span>
+          <span class="font-semibold text-ink" {{if not .IsShare}}data-live-key="leg-prob:{{.LegID}}"{{end}}>Now {{if .Live.LiveChance}}{{.Live.LiveChance}}{{else}}&mdash;{{end}}</span>
+          {{if .Live.ProbDelta}}
+            <span class="rounded px-1 py-0.5 text-2xs font-semibold {{if eq .Live.ProbTrend "up"}}bg-positive-soft text-positive-ink{{else if eq .Live.ProbTrend "down"}}bg-danger-soft text-danger-ink{{else}}bg-surface-2 text-ink-muted{{end}}">
+              {{.Live.ProbDelta}}
+            </span>
+          {{end}}
+        {{else if not .IsShare}}
+          <span class="hidden" data-live-key="leg-prob:{{.LegID}}"></span>
         {{end}}
       </div>
     </div>
@@ -989,7 +993,7 @@
             {{end}}
             {{if .Slip.HasCombinedOdds}}
               <span aria-hidden="true">&middot;</span>
-              <span class="font-medium text-ink tabular-nums" data-slip-combined-odds>{{.Slip.CombinedOdds}} combined</span>
+              <span class="font-medium text-ink tabular-nums" data-slip-combined-odds>{{template "price-chance" .Slip.CombinedPriceChance}}</span>
             {{end}}
           </p>
         </div>
@@ -1092,7 +1096,7 @@
                       <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                      <span class="ui-odds">{{.Odds}}</span>
+                      {{template "price-chance" .PriceChance}}
                       {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                       {{template "leg-live-review-pills" .Review}}
                       {{if .CanGrade}}
@@ -1284,13 +1288,9 @@
           {{if .Slip.HasCombinedOdds}}
             <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
               <span
-                class="font-semibold text-ink tabular-nums"
-                data-slip-combined-odds
-              >{{.Slip.CombinedOdds}} combined</span>
-              {{if .Slip.CombinedImplied}}
-                <span aria-hidden="true" class="text-ink-muted">&middot;</span>
-                <span class="text-ink-muted tabular-nums" data-slip-combined-implied>{{.Slip.CombinedImplied}} implied</span>
-              {{end}}
+                class="inline-flex items-center"
+                data-slip-combined-odds{{if .Slip.CombinedPriceChance.Implied}} data-slip-combined-implied{{end}}
+              >{{template "price-chance" .Slip.CombinedPriceChance}}</span>
               {{if .Slip.CombinedProfitPreview}}
                 <span aria-hidden="true" class="text-ink-muted">&middot;</span>
                 <span class="font-medium text-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
@@ -1356,7 +1356,7 @@
                             {{if .Drift.Title}}title="{{.Drift.Title}}"{{end}}
                           >{{.Drift.Label}}</span>
                         {{end}}
-                        <span class="ui-odds text-xs text-ink-muted">{{.Odds}}</span>
+                        {{template "price-chance" (withoutChance .PriceChance)}}
                       </div>
                       <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-ink-muted" data-owner-badge>
                         {{if .Owner.PictureURL}}
@@ -1456,7 +1456,7 @@
               </span>
             {{end}}
             {{if .Slip.HasCombinedOdds}}
-              <span class="text-xs font-medium text-ink tabular-nums" data-slip-combined-odds{{if and .Slip.CombinedImplied (not .Slip.Live.Show)}} title="{{.Slip.CombinedImplied}} implied"{{end}}>{{.Slip.CombinedOdds}} combined</span>
+              <span class="text-xs font-medium text-ink tabular-nums" data-slip-combined-odds>{{template "price-chance" .Slip.CombinedPriceChance}}</span>
             {{end}}
             {{if le (len .Siblings) 1}}
               <a href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}" class="text-xs font-medium text-ink-muted hover:text-ink hover:underline">+ New slip</a>
@@ -1577,7 +1577,7 @@
                     <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                   </div>
                   <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                    <span class="ui-odds">{{.Odds}}</span>
+                    {{template "price-chance" .PriceChance}}
                     {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                     {{if .Votes.Has}}
                       <span class="flex items-center gap-1" data-votes>
@@ -1815,11 +1815,7 @@
               <span class="text-xs text-ink-muted tabular-nums">{{.Slip.ViewerLegCount}}/{{.Slip.LegsPerMember}} picks</span>
               {{if .Slip.HasCombinedOdds}}
                 <span class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-                  <span class="font-medium text-ink tabular-nums" data-slip-combined-odds>{{.Slip.CombinedOdds}}</span>
-                  {{if .Slip.CombinedImplied}}
-                    <span aria-hidden="true" class="text-ink-muted">&middot;</span>
-                    <span class="text-ink-muted tabular-nums" data-slip-combined-implied>{{.Slip.CombinedImplied}} implied</span>
-                  {{end}}
+                  <span class="inline-flex items-center font-medium text-ink" data-slip-combined-odds{{if .Slip.CombinedPriceChance.Implied}} data-slip-combined-implied{{end}}>{{template "price-chance" .Slip.CombinedPriceChance}}</span>
                   {{if .Slip.CombinedProfitPreview}}
                     <span aria-hidden="true" class="text-ink-muted">&middot;</span>
                     <span class="font-medium text-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
@@ -1869,7 +1865,7 @@
                           <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                          <span class="ui-odds">{{.Odds}}</span>
+                          {{template "price-chance" (withoutChance .PriceChance)}}
                           {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                           {{template "leg-review-pills" .Review}}
                           {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
@@ -2018,21 +2014,13 @@
             <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-ink-muted">
               {{if .Slip.HasCombinedOdds}}
                 <span
-                  class="font-medium text-ink tabular-nums"
-                  data-slip-combined-odds
-                >{{.Slip.CombinedOdds}} combined</span>
-                {{if .Slip.CombinedImplied}}
-                  <span aria-hidden="true">&middot;</span>
-                  <span class="tabular-nums" data-slip-combined-implied>{{.Slip.CombinedImplied}} implied</span>
-                {{end}}
+                  class="inline-flex items-center font-medium text-ink"
+                  data-slip-combined-odds{{if .Slip.CombinedPriceChance.Implied}} data-slip-combined-implied{{end}}{{if .Slip.Breakdown.Show}} data-slip-hit-chance{{end}}
+                >{{template "price-chance" .Slip.CombinedPriceChance}}</span>
                 {{if .Slip.CombinedProfitPreview}}
                   <span aria-hidden="true">&middot;</span>
                   <span class="font-medium text-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
                 {{end}}
-                <span aria-hidden="true">&middot;</span>
-              {{end}}
-              {{if .Slip.Breakdown.Show}}
-                <span class="tabular-nums" data-slip-hit-chance>{{.Slip.Breakdown.CombinedPercent}} hit</span>
                 <span aria-hidden="true">&middot;</span>
               {{end}}
               <span>{{.Slip.PickedCount}}/{{.Slip.TotalPicks}} picks</span>
@@ -2198,7 +2186,7 @@
                       <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                      <span class="ui-odds">{{.Odds}}</span>
+                      {{if .Live}}{{template "price-chance" .PriceChance}}{{else}}{{template "price-chance" (withoutChance .PriceChance)}}{{end}}
                       {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                       {{if .Votes.Has}}
                         <span class="flex items-center gap-1" data-votes>
@@ -6239,7 +6227,7 @@
       {{if $reason}}<p class="text-xs text-ink-muted">{{$reason}}</p>{{end}}
       <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
         {{template "leg-review-pills" $leg.Review}}
-        <span class="ui-odds" data-live-key="{{pickRowKey $leg}}:price">{{$leg.Price}}</span>
+        {{template "price-chance" (withoutChance $leg.PriceChance)}}
         {{if $leg.SplitLine}}{{template "split-line-badge" $leg.SplitLine}}{{end}}
         {{template "bet-research-control" (dict "PreviewURL" $leg.ResearchPreviewURL "URL" $leg.ResearchURL "Pill" false)}}
       </div>
@@ -6389,8 +6377,7 @@
                 <div class="flex flex-wrap items-center gap-2 text-xs">
                   {{template "parlay-grade" .Grade}}
                   <span class="font-semibold text-ink">{{.Label}}</span>
-                  {{if .CombinedImplied}}<span class="font-medium text-ink" title="Implied chance from combined odds">{{.CombinedImplied}} implied</span>{{end}}
-                  <span class="ui-odds">{{.CombinedOdds}}</span>
+                  {{if .CombinedOdds}}{{template "price-chance" .CombinedPriceChance}}{{end}}
                   {{if .ProfitPreview}}<span class="font-medium text-ink tabular-nums" data-highlight-profit-preview>{{.ProfitPreview}}</span>{{end}}
                   {{if .BoostedPreview}}<span class="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-2xs font-semibold text-ink tabular-nums" data-highlight-boost-preview>{{.BoostedPreview}}</span>{{end}}
                 </div>
@@ -6733,10 +6720,10 @@
                   {{.Name}}{{if .IsCurrent}} <span class="text-xs font-normal text-ink-muted">(you)</span>{{end}}
                 </a>
                 <p class="flex flex-wrap items-center gap-x-1.5 text-2xs text-ink-muted tabular-nums">
-                  {{if .CombinedOdds}}<span>{{.CombinedOdds}}</span>{{end}}
+                  {{if .CombinedOdds}}<span>{{template "price-chance" .CombinedPriceChance}}</span>{{end}}
                   {{if .HitOdds}}
                     <span aria-hidden="true">&middot;</span>
-                    <span>Hit {{.HitOdds}}</span>
+                    <span>{{template "price-chance" .HitPriceChance}}</span>
                   {{end}}
                 </p>
               </div>
@@ -6764,7 +6751,7 @@
               {{template "avatar" .User}}
               <span class="truncate text-sm font-semibold text-ink">{{.Name}}</span>
               {{if .CombinedOdds}}
-                <span class="shrink-0 text-xs text-ink-muted tabular-nums">{{.CombinedOdds}}</span>
+                {{template "price-chance" .CombinedPriceChance}}
               {{end}}
             </div>
             <div class="flex shrink-0 items-center gap-1.5">
@@ -6809,7 +6796,7 @@
                                 <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                               </div>
                               <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                                <span class="ui-odds">{{.Odds}}</span>
+                                {{template "price-chance" .PriceChance}}
                                 <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                                   {{resultLabel .Result .GradedBy}}
                                 </span>
@@ -6849,7 +6836,7 @@
                             <span class="min-w-0 truncate text-sm font-medium">{{.Selection}}</span>
                           </div>
                           <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                            <span class="ui-odds">{{.Odds}}</span>
+                            {{template "price-chance" .PriceChance}}
                             <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                               {{resultLabel .Result .GradedBy}}
                             </span>
@@ -6888,7 +6875,7 @@
                           <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                          <span class="ui-odds">{{.Odds}}</span>
+                          {{template "price-chance" .PriceChance}}
                           <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                             {{resultLabel .Result .GradedBy}}
                           </span>
@@ -7026,7 +7013,7 @@
           {{if .Slip.HasCombinedOdds}}
             <span aria-hidden="true">·</span>
             <span class="font-medium text-ink">{{.Slip.CombinedDecimal}}</span>
-            <span class="ui-odds">({{.Slip.CombinedOdds}})</span>
+            <span class="ui-odds">({{template "price-chance" .Slip.CombinedPriceChance}})</span>
           {{end}}
         </p>
       </div>
@@ -7077,7 +7064,7 @@
                       <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                      <span class="ui-odds">{{.Odds}}</span>
+                      {{template "price-chance" .PriceChance}}
                       {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                       {{template "leg-live-review-pills" .Review}}
                       <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
@@ -7129,7 +7116,7 @@
               {{if .Slip.HasCombinedOdds}}
                 <span class="text-xs text-ink-muted">
                   <span class="font-medium text-ink">{{.Slip.CombinedDecimal}}</span>
-                  <span class="ui-odds">({{.Slip.CombinedOdds}})</span>
+                  <span class="ui-odds">({{template "price-chance" .Slip.CombinedPriceChance}})</span>
                 </span>
               {{end}}
             </div>
@@ -7185,11 +7172,7 @@
               {{if .Slip.HasCombinedOdds}}
                 <span aria-hidden="true">·</span>
                 <span class="font-medium text-ink tabular-nums">{{.Slip.CombinedDecimal}}</span>
-                <span class="ui-odds">({{.Slip.CombinedOdds}})</span>
-                {{if .Slip.CombinedImplied}}
-                  <span aria-hidden="true">·</span>
-                  <span class="tabular-nums" data-slip-combined-implied>{{.Slip.CombinedImplied}} implied</span>
-                {{end}}
+                <span class="inline-flex items-center"{{if .Slip.CombinedPriceChance.Implied}} data-slip-combined-implied{{end}}>({{template "price-chance" .Slip.CombinedPriceChance}})</span>
                 {{if .Slip.CombinedProfitPreview}}
                   <span aria-hidden="true">·</span>
                   <span class="font-medium text-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
@@ -7272,7 +7255,7 @@
                   </div>
                   <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                     {{- $isLiveOrSettled := or .Live (eq $.Slip.Status "GRADED") -}}
-                    <span class="ui-odds">{{.Odds}}</span>
+                    {{if $isLiveOrSettled}}{{template "price-chance" .PriceChance}}{{else}}{{template "price-chance" (withoutChance .PriceChance)}}{{end}}
                     {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                     {{if $isLiveOrSettled}}{{template "leg-live-review-pills" .Review}}{{else}}{{template "leg-review-pills" .Review}}{{end}}
                     <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
@@ -7917,7 +7900,7 @@
                         </div>
                         <div class="flex shrink-0 items-center gap-2">
                           {{if .CombinedOdds}}
-                            <span class="font-mono text-2xs tabular-nums text-ink-muted">{{.CombinedOdds}}</span>
+                            {{template "price-chance" .CombinedPriceChance}}
                           {{end}}
                           <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{.StatusClass}}">{{.StatusLabel}}</span>
                         </div>
@@ -7966,7 +7949,7 @@
                               <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                             </div>
                             <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                              <span class="ui-odds">{{.Odds}}</span>
+                              {{template "price-chance" .PriceChance}}
                               <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                                 {{resultLabel .Result .GradedBy}}
                               </span>
@@ -8023,7 +8006,7 @@
                               <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                             </div>
                             <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                              <span class="ui-odds">{{.Odds}}</span>
+                              {{template "price-chance" .PriceChance}}
                               <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                                 {{resultLabel .Result .GradedBy}}
                               </span>

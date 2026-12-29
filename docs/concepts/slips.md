@@ -300,12 +300,13 @@ line, American odds, and a display `selection` generated from those fields.
 - `OTHER` legs get no Price tag or construction finding, and grade by hand; a priced one still shows a chance pill.
 
 The slip panel draws each leg as a row: a leading media badge when available, then the selection with an Over/Under
-badge on totals and O/U props, human-first `Vegas Implied` percentage ahead of American odds (e.g., `52% implied`
-followed by `-110`), a "Research &rarr;" link (to `/research/bet` for upcoming non-`OTHER` legs, falling back to player
-or game research for kicked-off or `OTHER` legs), `+ Add` on open slips (opening the eligible-slip chooser on other
-slips; omitted on pre-kickoff locked slips), the leg's two grading pills, and the result. The **chance pill** is the
-tinted chance to hit; its receipt names the source, the band's summary, the leg's decimal payout, and its share of the
-ticket ("Carries 31% of the ticket's payout"). The **Price pill** shows the single-leg Price tag (`Good Price`,
+badge on totals and O/U props, the shared price-chance pair (the fair hit chance ahead of the American price, or
+`52% implied` when it comes only from the raw price), a "Research &rarr;" link (to `/research/bet` for upcoming
+non-`OTHER` legs, falling back to player or game research for kicked-off or `OTHER` legs), `+ Add` on open slips
+(opening the eligible-slip chooser on other slips; omitted on pre-kickoff locked slips), the leg's two grading pills,
+and the result. Rows that already show a chance pill keep that pill as their one visible chance. The **chance pill** is
+the tinted chance to hit; its receipt names the source, the band's summary, the leg's decimal payout, and its share of
+the ticket ("Carries 31% of the ticket's payout"). The **Price pill** shows the single-leg Price tag (`Good Price`,
 `Fair Price`, or `Rip Off`) for the price against the market; its receipt lists the signed rows that moved it. Each is a
 `<details>` toggle, so both open in place with no JavaScript. A graded leg has no other grading chip. A matched player
 shows a portrait (with their `#NN` jersey number underneath when stored, or beneath a team-logo fallback), a team leg a
@@ -313,10 +314,11 @@ logo, and a `TOTAL` leg paired away and home logos; an unlinked leg stays plain 
 leg `PENDING` and treats odds 0 as -110.
 
 When a slip has priced non-void legs, the slip view computes inline combined odds (using the parlay package's combined
-odds, American conversion, decimal implied probability, and payout preview) and displays combined odds, inline implied
-chance, and `$10 profits $X` (or the viewer's latest wager stake on authenticated slips) in open and pre-kickoff locked
-slip headers—never behind a hover tooltip. Public share pages always use `$10`, and live or settled headers omit the
-dollar preview. The formulas are in [Odds math](../reference/odds-math.md).
+odds, American conversion, and payout preview) and displays the combined price beside its combined fair hit chance
+(`analyzer.CombineHitChances`, labeled `implied` only when every leg fell back to a raw price) plus `$10 profits $X` (or
+the viewer's latest wager stake on authenticated slips) in open and pre-kickoff locked slip headers—never behind a hover
+tooltip. Public share pages always use `$10`, and live or settled headers omit the dollar preview. The formulas are in
+[Odds math](../reference/odds-math.md).
 
 ### Selection identity
 
@@ -574,8 +576,11 @@ credits:
   - **Parlay Live Hero & clean probabilities:** Shows the status badge (Live, Cashed, Busted, Push, or Scheduled),
     leg-count summary, `?` bubble to `#sys-live`, a 2-column **Before** vs. **Now** hit-chance box with delta badge, and
     a segmented parlay progress bar (one segment per counting leg: 100% for cashed/busted, clamped live progress, 0% for
-    scheduled). Live and settled cards (`#slip-panel` and `slip-share-view`) show only **Before** and **Now**
-    probabilities—omitting `X% implied`, the `implied-prob` bubble, and pre-game Hit chance pills on leg rows.
+    scheduled). A live slip's header keeps **Before** and **Now** as its only chances. A leg whose live pair is showing
+    prints its price alone; a scheduled leg on a live slip has no pair yet and shows its pre-game chance beside its
+    price; a finished leg whose live pair is gone shows its pre-game chance (`52% pre-game`, or `52% implied pre-game`
+    when the replay cache is cold) so it cannot be read as a result. Long-form settle receipts are omitted on live and
+    settled cards.
   - **Game-time ordering, quartered bars & notable plays:** Legs group by game and sort live, scheduled, then final by
     earliest kickoff (unlinked `OTHER` legs last). Each game card shows logos, matchup, localized kickoff `<time>`, live
     score, clock/quarter badge, and a 4-quarter (Q1–Q4, plus OT from period 5) progress bar with interactive
@@ -592,7 +597,9 @@ credits:
     2/3.
 - **Settled and pre-live slips (`#slip-panel`):** When `LiveMode` is false (e.g., all games final on a `GRADED` slip),
   the top section condenses into a single header card (omitting `ui-next-card` and stale "Placed X of Y" metadata) with
-  result/process badges, Before/Now chances, and the segmented parlay bar, plus slim progress strips on leg rows.
+  result/process badges, Before/Now chances, and the segmented parlay bar, plus slim progress strips on leg rows. Legs
+  whose live pair is gone use the pre-game chance from the replay cache when present, else the raw price labeled
+  `implied pre-game`; the header's combined price prints alone while Before/Now is its chance.
 - **Group overview:** Spotlight cards rank `live` slips first ("Watch live"), showing a single-row progress bar, status
   badge, summary, and `Live X%`.
 - **Cross-group Live page (`GET /live`):** Lists every live Co-Op, Single-Player, and revealed Versus slip across joined

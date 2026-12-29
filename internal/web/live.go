@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -253,7 +254,7 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 		return LivePage{}, err
 	}
 
-	fairByWeek, err := h.progressByWeek(ctx, preps)
+	fairByWeek, resolversByWeek, err := h.progressByWeek(ctx, preps)
 	if err != nil {
 		return LivePage{}, err
 	}
@@ -265,7 +266,15 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 		slip := prep.row.Slip
 		if prep.view.LiveMode && prep.view.Revealed {
 			card, liveProb, err := h.buildLiveSlipCard(
-				ctx, sh, prep, user.ID, media, snapshotsBySlip[slip.ID], fairByWeek[slip.WeekID], now,
+				ctx,
+				sh,
+				prep,
+				user.ID,
+				media,
+				snapshotsBySlip[slip.ID],
+				fairByWeek[slip.WeekID],
+				resolversByWeek[slip.WeekID],
+				now,
 			)
 			if err != nil {
 				return LivePage{}, err
@@ -312,8 +321,9 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 func (h *liveHandlers) progressByWeek(
 	ctx context.Context,
 	preps []liveSlipPrep,
-) (map[int64]*progress.Week, error) {
+) (map[int64]*progress.Week, map[int64]*analyzer.FairProbResolver, error) {
 	weeks := make(map[int64]*progress.Week)
+	resolvers := make(map[int64]*analyzer.FairProbResolver)
 	for _, prep := range preps {
 		weekID := prep.row.Slip.WeekID
 		if !prep.view.LiveMode || !prep.view.Revealed || weeks[weekID] != nil {
@@ -323,11 +333,12 @@ func (h *liveHandlers) progressByWeek(
 		odds, err := h.deps.Store.OddsForWeek(ctx, weekID)
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		weeks[weekID] = progress.NewWeek(prep.view.WeekGames, odds)
+		resolvers[weekID] = analyzer.NewFairProbResolver(odds)
 	}
-	return weeks, nil
+	return weeks, resolvers, nil
 }
 
 func (h *liveHandlers) buildLiveSlipCard(
@@ -338,6 +349,7 @@ func (h *liveHandlers) buildLiveSlipCard(
 	media legMediaIndex,
 	snapshots []db.LiveProbSnapshot,
 	weekEval *progress.Week,
+	resolver *analyzer.FairProbResolver,
 	now time.Time,
 ) (LiveSlipCard, float64, error) {
 	slip := prep.row.Slip
@@ -346,6 +358,14 @@ func (h *liveHandlers) buildLiveSlipCard(
 	weekGames := prep.view.WeekGames
 	names, owners, viewerIsMember := slipMemberIndex(members, viewerID, true)
 	slipEval := weekEval.Evaluate(visibleLegs)
+	settled := slip.Status == db.SlipGraded
+	legHits := resolverLegHits(visibleLegs, resolver)
+	if settled {
+		legHits = settledLegHits(
+			visibleLegs,
+			cachedLegSummaries(ctx, h.deps.Store, h.deps.ReplayCache, slip),
+		)
+	}
 
 	card := LiveSlipCard{
 		ID:             slip.ID,
@@ -368,6 +388,8 @@ func (h *liveHandlers) buildLiveSlipCard(
 			names,
 			owners,
 			nil,
+			legHits,
+			settled,
 			media,
 			false,
 			true,
@@ -432,6 +454,8 @@ func (h *liveHandlers) buildLiveSlipCard(
 		names,
 		owners,
 		nil,
+		legHits,
+		settled,
 		media,
 		false,
 		true,

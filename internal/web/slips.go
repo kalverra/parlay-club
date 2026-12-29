@@ -217,6 +217,7 @@ type LegHighlightView struct {
 	Line               string
 	Odds               int
 	Price              string
+	PriceChance        PriceChanceView
 	Text               string
 	Review             LegReviewView
 	SplitLine          string
@@ -232,6 +233,7 @@ type ParlayHighlightView struct {
 	CombinedOdds         string
 	CombinedImplied      string
 	CombinedImpliedHuman string
+	CombinedPriceChance  PriceChanceView
 	ProfitPreview        string
 	BoostedPreview       string
 	Label                string
@@ -330,6 +332,7 @@ type SlipView struct {
 	CombinedOdds          string
 	CombinedDecimal       string
 	CombinedImplied       string
+	CombinedPriceChance   PriceChanceView
 	CombinedProfitPreview string
 	ViewerHasWager        bool
 	ViewerWagerSummary    string
@@ -506,6 +509,8 @@ type LegView struct {
 	Odds               string
 	ImpliedChance      string
 	ImpliedHuman       string
+	PriceChance        PriceChanceView
+	Hit                analyzer.HitChance
 	SplitLine          string
 	Review             LegReviewView
 	Result             string
@@ -2978,6 +2983,79 @@ func (h *slipHandlers) loadSlipChartsAndAutopsy(
 	return out, nil
 }
 
+func (h *slipHandlers) loadSlipEntriesAndVotes(
+	ctx context.Context,
+	slip db.Slip,
+	include bool,
+) ([]db.Activity, []db.LegVote, error) {
+	if !include {
+		return nil, nil, nil
+	}
+	entries, err := h.deps.Store.ActivityForSlip(ctx, slip.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	votes, err := h.deps.Store.VotesForSlip(ctx, slip.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	return entries, votes, nil
+}
+
+func (h *slipHandlers) slipWeekOdds(ctx context.Context, weekID int64, legs []db.Leg) ([]db.Odds, error) {
+	if len(legs) == 0 {
+		return nil, nil
+	}
+	oddsStart := time.Now()
+	weekOdds, err := h.deps.Store.OddsForWeek(ctx, weekID)
+	AddDBTiming(ctx, time.Since(oddsStart))
+	if err != nil {
+		return nil, err
+	}
+	return weekOdds, nil
+}
+
+func (h *slipHandlers) slipLegHits(
+	ctx context.Context,
+	slip db.Slip,
+	legs []db.Leg,
+	reports []analyzer.LegReport,
+) map[int64]analyzer.HitChance {
+	if slip.Status == db.SlipGraded {
+		return settledLegHits(
+			legs,
+			cachedLegSummaries(ctx, h.deps.Store, h.deps.ReplayCache, slip),
+		)
+	}
+	return reviewLegHits(reports)
+}
+
+func slipCombinedPriceChance(
+	american int,
+	hasOdds bool,
+	legs []db.Leg,
+	hits map[int64]analyzer.HitChance,
+	liveMode, settled, liveShow bool,
+) PriceChanceView {
+	view := newPriceChanceView(american, analyzer.HitChance{})
+	if !hasOdds {
+		return view
+	}
+	chance := analyzer.HitChance{}
+	if !liveMode && (!settled || !liveShow) {
+		chance = combineLegHitsForOdds(legs, hits)
+		if chance.Percent == "" {
+			chance = analyzer.HitChanceFromPrice(american)
+		}
+	}
+	view = newPriceChanceView(american, chance).withPriceSuffix("combined")
+	view.Class = "font-semibold text-ink"
+	if settled && view.Chance != "" {
+		view = view.withPreGame()
+	}
+	return view
+}
+
 func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts slipPageOptions) (SlipPage, error) {
 	user, hasUser := h.user(ctx)
 	now := h.deps.now()
@@ -2995,19 +3073,9 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	allWeekGames := loaded.WeekGames
 	games := loaded.Games
 
-	var (
-		entries []db.Activity
-		votes   []db.LegVote
-	)
-	if opts.includeExtras {
-		entries, err = h.deps.Store.ActivityForSlip(ctx, slip.ID)
-		if err != nil {
-			return SlipPage{}, err
-		}
-		votes, err = h.deps.Store.VotesForSlip(ctx, slip.ID)
-		if err != nil {
-			return SlipPage{}, err
-		}
+	entries, votes, err := h.loadSlipEntriesAndVotes(ctx, slip, opts.includeExtras)
+	if err != nil {
+		return SlipPage{}, err
 	}
 
 	names, owners, viewerIsMember := slipMemberIndex(members, user.ID, hasUser)
@@ -3055,14 +3123,9 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	if opts.includeExtras && !slip.Mode.IsVersus() {
 		votesByLeg = voteViews(votes, viewerID)
 	}
-	var weekOdds []db.Odds
-	if len(visibleLegs) > 0 {
-		oddsStart := time.Now()
-		weekOdds, err = h.deps.Store.OddsForWeek(ctx, slip.WeekID)
-		AddDBTiming(ctx, time.Since(oddsStart))
-		if err != nil {
-			return SlipPage{}, err
-		}
+	weekOdds, err := h.slipWeekOdds(ctx, slip.WeekID, visibleLegs)
+	if err != nil {
+		return SlipPage{}, err
 	}
 	slipEval := progress.NewWeek(allWeekGames, weekOdds).Evaluate(visibleLegs)
 	legProgs, slipProg := slipEval.Legs, slipEval.Slip
@@ -3078,12 +3141,16 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		return SlipPage{}, err
 	}
 	slipChart, legSparklines, autopsy := snapArtifacts.chart, snapArtifacts.sparklines, snapArtifacts.autopsy
+	settled := slip.Status == db.SlipGraded
+	legHits := h.slipLegHits(ctx, slip, visibleLegs, reviewed.Review.Legs)
 	legsByUser := legViews(
 		slip.ID,
 		visibleLegs,
 		names,
 		owners,
 		review.Legs,
+		legHits,
+		settled,
 		media,
 		open,
 		liveMode,
@@ -3148,7 +3215,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	processOutcome := h.slipProcessOutcome(ctx, slip)
 	AddDBTiming(ctx, time.Since(procStart))
 
-	combinedOdds, combinedDecimal, combinedRawDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(
+	combinedAmerican, combinedOdds, combinedDecimal, combinedRawDecimal, combinedImplied, hasCombinedOdds := slipCombinedOdds(
 		visibleLegs,
 	)
 	combinedProfitPreview, err := h.slipProfitPreview(
@@ -3163,6 +3230,15 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 
 	liveView := slipLiveView(slipProg, liveMode)
 	liveView.Chart = slipChartView(slipProg, slipChart)
+	combinedPriceChance := slipCombinedPriceChance(
+		combinedAmerican,
+		hasCombinedOdds,
+		visibleLegs,
+		legHits,
+		liveMode,
+		settled,
+		liveView.Show,
+	)
 
 	view := &SlipView{
 		ID:                    slip.ID,
@@ -3209,6 +3285,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		CombinedOdds:          combinedOdds,
 		CombinedDecimal:       combinedDecimal,
 		CombinedImplied:       combinedImplied,
+		CombinedPriceChance:   combinedPriceChance,
 		CombinedProfitPreview: combinedProfitPreview,
 		ViewerHasWager:        viewerHasWager,
 		ViewerWagerSummary:    viewerWagerSummary,
@@ -3624,12 +3701,21 @@ func highlightsView(
 				formatBoostPctInput(boost.BoostPct),
 			)
 		}
+		chances := make([]analyzer.HitChance, 0, len(p.Legs))
+		for _, leg := range p.Legs {
+			chances = append(chances, leg.Report.Hit)
+		}
+		combinedChance := analyzer.CombineHitChances(chances)
+		if combinedChance.Percent == "" {
+			combinedChance = analyzer.HitChanceFromPrice(p.CombinedOdds)
+		}
 		parlays = append(parlays, ParlayHighlightView{
 			Legs:                 pLegs,
 			Grade:                parlayGradeView(p.Grade),
 			CombinedOdds:         formatOdds(p.CombinedOdds),
 			CombinedImplied:      parlay.FormatChance(parlay.ImpliedProb(p.CombinedOdds)),
 			CombinedImpliedHuman: formatImpliedHuman(parlay.ImpliedProb(p.CombinedOdds)),
+			CombinedPriceChance:  newPriceChanceView(p.CombinedOdds, combinedChance).withPriceSuffix("combined"),
 			ProfitPreview:        parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
 			BoostedPreview:       boostedPreview,
 			Label:                p.Label,
@@ -3667,7 +3753,7 @@ func legHighlightView(h board.LegHighlight, homeBook string, slipID int64, from 
 		PlayerID:   h.Row.PlayerID,
 		Side:       h.Row.Side,
 	}
-	return LegHighlightView{
+	view := LegHighlightView{
 		GameID:             h.Row.GameID,
 		Market:             h.Row.Market,
 		Team:               h.Row.Team,
@@ -3684,6 +3770,9 @@ func legHighlightView(h board.LegHighlight, homeBook string, slipID int64, from 
 		ResearchURL:        betResearchHrefWithLine(sel, from, slipID, h.Row.Line, h.Row.IsAlt),
 		ResearchPreviewURL: betPreviewHrefWithLine(sel, from, slipID, h.Row.Line, h.Row.IsAlt),
 	}
+	view.PriceChance = newPriceChanceView(h.Row.Odds, h.Report.Hit)
+	view.PriceChance.LiveKey = pickRowKey(view) + ":price"
+	return view
 }
 
 // lockedNextKickoff returns the kickoff a pre-live locked slip should wake for.
@@ -3830,6 +3919,8 @@ func legViews(
 	names map[int64]string,
 	owners map[int64]User,
 	legReviews map[int64]LegReviewView,
+	hits map[int64]analyzer.HitChance,
+	settled bool,
 	media legMediaIndex,
 	open, liveMode, hasUser, viewerIsMember bool,
 	viewerID int64,
@@ -3863,6 +3954,15 @@ func legViews(
 				lv.Sparkline = legSparklineView(spark)
 			}
 		}
+		hit := hits[leg.ID]
+		priceChance := newPriceChanceView(leg.Odds, hit)
+		preGame := settled || legGameFinished(leg, media)
+		if preGame && priceChance.Chance != "" {
+			priceChance = priceChance.withPreGame()
+		}
+		if legLivePairShowing(lv) {
+			priceChance = newPriceChanceView(leg.Odds, analyzer.HitChance{})
+		}
 		view := LegView{
 			ID:                 leg.ID,
 			Selection:          leg.Selection,
@@ -3871,6 +3971,8 @@ func legViews(
 			Odds:               formatOdds(leg.Odds),
 			ImpliedChance:      parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
 			ImpliedHuman:       formatImpliedHuman(parlay.ImpliedProb(leg.Odds)),
+			PriceChance:        priceChance,
+			Hit:                hit,
 			SplitLine:          splitLines[leg.ID],
 			Review:             legReviews[leg.ID],
 			Result:             string(leg.Result),
@@ -4112,7 +4214,9 @@ func (h *slipHandlers) slipProfitPreview(
 // slipCombinedOdds computes the combined American odds, formatted decimal
 // multiplier, raw decimal multiplier, and implied probability string over
 // priced counting (non-void, non-push) legs.
-func slipCombinedOdds(legs []db.Leg) (odds, decimal string, rawDecimal float64, implied string, ok bool) {
+func slipCombinedOdds(
+	legs []db.Leg,
+) (american int, odds, decimal string, rawDecimal float64, implied string, ok bool) {
 	combinedLegs := make([]parlay.Leg, 0, len(legs))
 	for _, leg := range legs {
 		if !leg.Result.Counts() {
@@ -4128,18 +4232,43 @@ func slipCombinedOdds(legs []db.Leg) (odds, decimal string, rawDecimal float64, 
 		})
 	}
 	if len(combinedLegs) == 0 {
-		return "", "", 0, "", false
+		return 0, "", "", 0, "", false
 	}
 	combined := parlay.CombinedOdds(combinedLegs)
-	american := parlay.DecimalToAmerican(combined)
+	american = parlay.DecimalToAmerican(combined)
 	if combined <= 1 || american == 0 {
-		return "", "", 0, "", false
+		return 0, "", "", 0, "", false
 	}
-	return formatOdds(american),
+	return american,
+		formatOdds(american),
 		fmt.Sprintf("%.2fx", combined),
 		combined,
 		parlay.FormatChance(parlay.DecimalImpliedProb(combined)),
 		true
+}
+
+// legLivePairShowing reports whether the leg's live Before/Now pair is drawn.
+// A scheduled or unavailable leg has no live pair yet.
+func legLivePairShowing(live *LegLiveView) bool {
+	if live == nil {
+		return false
+	}
+	switch progress.State(live.State) {
+	case progress.StateScheduled, progress.StateUnavailable:
+		return false
+	default:
+		return true
+	}
+}
+
+// legGameFinished reports whether the leg's game is final even if the leg is
+// still waiting on a manual grade.
+func legGameFinished(leg db.Leg, media legMediaIndex) bool {
+	if leg.GameID == nil || *leg.GameID == "" {
+		return false
+	}
+	game, ok := media.games[*leg.GameID]
+	return ok && game.Status == db.GameFinal
 }
 
 // wagerView builds the "My wager" form for userID on slip, pre-filling any

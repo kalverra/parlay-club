@@ -209,6 +209,7 @@ func templateFuncs() template.FuncMap {
 		"resultLabel":    resultLabel,
 		"parseSplitLine": parseSplitLine,
 		"pickRowKey":     pickRowKey,
+		"withoutChance":  func(v PriceChanceView) PriceChanceView { return v.withoutChance() },
 		"termTip":        termTip,
 	}
 }

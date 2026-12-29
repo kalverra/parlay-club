@@ -26,7 +26,7 @@ func TestTemplatesPairEveryPriceWithAChance(t *testing.T) {
 	// Templates not converted yet. Each later phase shortens this list.
 	unconverted := map[string]string{
 		"templates/market_eval.html":    "Phase 4: average odds move to the shared price-chance display",
-		"templates/partials.html":       "Phase 3: slip, share, research, and live rows still move to the shared price-chance display",
+		"templates/partials.html":       "Phase 3 task 6: export list, quick-add chips, book snapshots, and research prices still move to the shared price-chance display",
 		"templates/recap.html":          "Phase 4: weekly recap combined price moves to the shared display",
 		"templates/record_group.html":   "Phase 4: Record Book average leg odds move to the shared display",
 		"templates/record_member.html":  "Phase 4: Record Book member average leg odds move to the shared display",
@@ -70,8 +70,9 @@ func TestHideChanceIsListed(t *testing.T) {
 	t.Parallel()
 
 	allowed := map[string]string{
-		"internal/web/pick.go:pickRowView":   "pick board cells already render leg-review-inline beside the price",
-		"internal/web/pick.go:buildTrayLegs": "tray rows already render leg-review-pills beside the price",
+		"internal/web/price_chance.go:withoutChance": "shared helper for rows that already render a chance pill beside the price",
+		"internal/web/pick.go:pickRowView":           "pick board cells already render leg-review-inline beside the price",
+		"internal/web/pick.go:buildTrayLegs":         "tray rows already render leg-review-pills beside the price",
 	}
 	root := webModuleRoot(t)
 	seen := make(map[string]bool, len(allowed))
