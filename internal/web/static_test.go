@@ -658,6 +658,38 @@ func TestAppJSHandlesFailedTapsAndToastsInSheets(t *testing.T) {
 	assert.Contains(t, string(recordParts), `data-record-lazy data-own-error data-record-section=`)
 }
 
+func TestAppJSRetriesFailedLoadOnceDisclosures(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		"function loadOnceTarget(event)",
+		`hasAttribute("data-load-once")`,
+		`target.dataset.loaded === "1"`,
+		"event.preventDefault();",
+		`target.dataset.loaded = "1";`,
+		"function resetFailedDisclosure(event)",
+		`document.body.addEventListener("htmx:responseError", resetFailedDisclosure);`,
+		`document.body.addEventListener("htmx:sendError", resetFailedDisclosure);`,
+		`document.body.addEventListener("htmx:timeout", resetFailedDisclosure);`,
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	partials, err := fs.ReadFile(assets.Templates, "templates/partials.html")
+	require.NoError(t, err)
+	assert.NotContains(t, string(partials), `hx-trigger="click once"`)
+	assert.Equal(t, 6, strings.Count(string(partials), "data-load-once"))
+
+	recordParts, err := fs.ReadFile(assets.Templates, "templates/record_parts.html")
+	require.NoError(t, err)
+	assert.Contains(t, string(recordParts), `hx-trigger="click once"`,
+		"the Record Book disclosure keeps its own retry UI")
+}
+
 func TestAppJSKeepsClientTimingLabelsCanonical(t *testing.T) {
 	t.Parallel()
 

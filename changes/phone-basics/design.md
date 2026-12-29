@@ -120,7 +120,7 @@ Risk: medium (browser behavior that Go tests cannot run)
 
 - [x] Handle every failed tap in the shared handler, with the timeout, the toast inside sheets, theme colors, and the
       opt-out. Describe the messages in `docs/reference/routes.md` under Responses.
-- [ ] Let a failed disclosure load again on the next tap.
+- [x] Let a failed disclosure load again on the next tap.
 
 ### Phase 2: Serve the fonts
 

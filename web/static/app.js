@@ -1742,6 +1742,50 @@ document.body.addEventListener("htmx:responseError", showRecordSectionRetry);
 document.body.addEventListener("htmx:sendError", showRecordSectionRetry);
 document.body.addEventListener("htmx:timeout", showRecordSectionRetry);
 
+// Disclosures marked data-load-once keep retrying on the next tap until a
+// request succeeds, then stop sending requests for subsequent toggles.
+function loadOnceTarget(event) {
+  const source = event.detail && event.detail.elt;
+  return source && source.hasAttribute && source.hasAttribute("data-load-once") ? source : null;
+}
+
+document.body.addEventListener("htmx:beforeRequest", (event) => {
+  const target = loadOnceTarget(event);
+  if (target && target.dataset.loaded === "1") {
+    event.preventDefault();
+  }
+});
+
+document.body.addEventListener("htmx:afterRequest", (event) => {
+  const target = loadOnceTarget(event);
+  if (target && event.detail && event.detail.successful) {
+    target.dataset.loaded = "1";
+  }
+});
+
+function resetFailedDisclosure(event) {
+  const target = loadOnceTarget(event);
+  if (!target || target.dataset.loaded === "1") {
+    return;
+  }
+  const details = target.closest("details");
+  if (details && details.open && target.tagName === "SUMMARY") {
+    details.open = false;
+  }
+  if (target.hasAttribute("data-ticket-research-toggle")) {
+    target.setAttribute("aria-expanded", "false");
+    const row = target.closest(".pick-line-group, .ui-ticket-row");
+    const drawer = row ? row.querySelector("[data-bet-preview-drawer]") : null;
+    if (drawer) {
+      drawer.hidden = true;
+    }
+  }
+}
+
+document.body.addEventListener("htmx:responseError", resetFailedDisclosure);
+document.body.addEventListener("htmx:sendError", resetFailedDisclosure);
+document.body.addEventListener("htmx:timeout", resetFailedDisclosure);
+
 // A small toast covers refusals that do not happen inside a form with an
 // error slot, like lock in or unlock.
 let toastTimer = null;

@@ -253,7 +253,8 @@
     <details class="group min-w-0 open:basis-full">
       <summary
         hx-get="{{$previewURL}}"
-        hx-trigger="click once"
+        hx-trigger="click"
+        data-load-once
         hx-target="next [data-bet-preview-body]"
         hx-swap="innerHTML"
         class="{{if $pill}}inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-[11px] font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft [&::-webkit-details-marker]:hidden{{else}}inline-flex cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden{{end}}"
@@ -3335,7 +3336,8 @@
                   <details class="group">
                     <summary
                       hx-get="{{.PreviewHref}}"
-                      hx-trigger="click once"
+                      hx-trigger="click"
+                      data-load-once
                       hx-target="next [data-bet-preview-body]"
                       hx-swap="innerHTML"
                       class="inline-flex min-h-7 cursor-pointer list-none items-center gap-1 text-[11px] font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75 [&::-webkit-details-marker]:hidden"
@@ -3978,7 +3980,8 @@
             data-ticket-research-toggle
             aria-expanded="false"
             hx-get="{{.ResearchPreviewURL}}"
-            hx-trigger="click once"
+            hx-trigger="click"
+            data-load-once
             hx-target="next [data-bet-preview-body]"
             hx-swap="innerHTML"
             class="group inline-flex cursor-pointer items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-ink"
@@ -4721,7 +4724,8 @@
               data-ticket-research-toggle
               aria-expanded="false"
               hx-get="{{$researchPreviewURL}}"
-              hx-trigger="click once"
+              hx-trigger="click"
+              data-load-once
               hx-target="#{{.ID}}-preview-body"
               hx-swap="innerHTML"
               title="Toggle research"
@@ -4763,7 +4767,8 @@
               data-ticket-research-toggle
               aria-expanded="false"
               hx-get="{{$researchPreviewURL}}"
-              hx-trigger="click once"
+              hx-trigger="click"
+              data-load-once
               hx-target="#{{.ID}}-preview-body"
               hx-swap="innerHTML"
               title="Toggle research"
@@ -4791,7 +4796,8 @@
             data-ticket-research-toggle
             aria-expanded="false"
             hx-get="{{$researchPreviewURL}}"
-            hx-trigger="click once"
+            hx-trigger="click"
+            data-load-once
             hx-target="#{{.ID}}-preview-body"
             hx-swap="innerHTML"
             class="group inline-flex w-fit cursor-pointer items-center gap-1 text-[11px] font-medium text-ink-muted hover:text-ink"

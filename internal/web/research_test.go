@@ -615,7 +615,9 @@ func TestResearchLinksOnSlipLegs(t *testing.T) {
 	}
 	assert.Contains(t, body, `hx-get="`+escapeAttrURL(expectedPlayerPreview)+`"`)
 	assert.Contains(t, body, `hx-get="`+escapeAttrURL(expectedSpreadPreview)+`"`)
-	assert.Contains(t, body, `hx-trigger="click once"`)
+	assert.Contains(t, body, `hx-trigger="click"`)
+	assert.Contains(t, body, `data-load-once`)
+	assert.NotContains(t, body, `hx-trigger="click once"`)
 
 	// Opening the preview loads the inline summary and links to the detailed research page.
 	previewReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, expectedPlayerPreview, nil)
@@ -1621,7 +1623,9 @@ func TestResearchExplorerBrowsesCachedBetsWithoutRefresh(t *testing.T) {
 	assert.Contains(t, body, "<details")
 	assert.Contains(t, body, "Why this line?")
 	assert.Contains(t, body, `hx-get="/research/bet/preview?`)
-	assert.Contains(t, body, `hx-trigger="click once"`)
+	assert.Contains(t, body, `hx-trigger="click"`)
+	assert.Contains(t, body, `data-load-once`)
+	assert.NotContains(t, body, `hx-trigger="click once"`)
 	assert.Contains(t, body, `hx-target="next [data-bet-preview-body]"`)
 	assert.Contains(t, body, `data-bet-preview-body`)
 	assert.Contains(t, body, "from=%2Fresearch")
