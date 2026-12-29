@@ -54,6 +54,7 @@ type TeamBetContext struct {
 	BetTeam     string
 	MarketLabel string
 	MarketValue string
+	MarketOdds  int
 	Teams       []TeamEPAContext
 	Injuries    []TeamInjuries
 }
@@ -259,6 +260,9 @@ func buildTeamBetContext(
 		view.Injuries = gameReport.Injuries
 	}
 	view.MarketLabel, view.MarketValue = betMarketLine(row)
+	if row.Market == market.ML {
+		view.MarketOdds = row.Odds
+	}
 	view.Teams = []TeamEPAContext{
 		teamEPAContext(game.AwayTeam, db.StringValue(game.AwayLogo), analyzed),
 		teamEPAContext(game.HomeTeam, db.StringValue(game.HomeLogo), analyzed),
@@ -297,7 +301,7 @@ func betMarketLine(row board.Row) (string, string) {
 	case market.Spread:
 		return "Spread", strings.TrimSpace(row.Team + " " + signedLineText(row.Line))
 	case market.ML:
-		return "Moneyline", strings.TrimSpace(row.Team + " " + formatOdds(row.Odds))
+		return "Moneyline", strings.TrimSpace(row.Team)
 	case market.Total:
 		return "Total", strings.TrimSpace(betSideLabel(row.Side) + " " + line)
 	case market.TeamTotal:

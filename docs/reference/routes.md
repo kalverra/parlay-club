@@ -513,11 +513,11 @@ open slip, or a Draft slip via `FindOrCreateDraftSlip`; `?draft=1` forces a Draf
 | `limit`   | Page size, default 20. Show more adds 20. |
 
 Each chip shows a count tallied as if only that chip's own filter were cleared. Each card shows the selection, market,
-odds with implied chance, hit-chance and Value pills, matchup, kickoff, `+ Add`, and a `"Why this line?"` `<details>`
-disclosure whose `<summary>` triggers `GET /research/bet/preview` with `hx-trigger="click"` and `data-load-once` (keyed
-by `db.SelectionKey`: `game_id`, `market`, `side`, `team`, `player_id`, `player_name`, plus `from` and optional
-`slip_id`, never line or price, so links survive drift); failed loads retry on the next tap until one succeeds, and
-subsequent taps toggle locally.
+price beside the hit-chance and Value pills, matchup, kickoff, `+ Add`, and a `"Why this line?"` `<details>` disclosure
+whose `<summary>` triggers `GET /research/bet/preview` with `hx-trigger="click"` and `data-load-once` (keyed by
+`db.SelectionKey`: `game_id`, `market`, `side`, `team`, `player_id`, `player_name`, plus `from` and optional `slip_id`,
+never line or price, so links survive drift); failed loads retry on the next tap until one succeeds, and subsequent taps
+toggle locally.
 
 The search input debounces at 300 ms for `GET /research/explore` and at 150 ms for `GET /research/suggest`
 (`#research-suggestions`, `hx-preserve`), linking players to `/players/{playerID}` and games to `/research?game_id=`. A
@@ -538,13 +538,13 @@ the selection is missing or its game has kicked off, it returns an inline empty 
 (and `/research/bet/preview` works the same way), it matches primary rows only. With an optional `line`, it matches that
 exact rung across primary and alt rows (`board.BuildDualBookWithAlts` plus `db.SameLine`) and narrows the price snapshot
 and "Compare all N books" to that line. It returns HTTP `404` with a `"Bet not found"` state when the game is unknown,
-kicked off, or absent from the board. It renders: bet summary (`OVER`/`UNDER` badge, grade, odds, implied chance,
-`+ Add to slip`); 2-column FD vs. DK snapshot (`homeBook` first) and de-vig edge; the shared *"Why this line is here"*
-thesis and expanded drivers (usage and teammate-injury context for props; team EPA and injury context for game lines)
-above the visual player L5/opp-defense charts or `TeamBetContextView`; lower-fold 4-pillar breakdown and warnings with a
-collapsed `"Compare all N books"` `<details>`; and up to 5 related bets with `Research ->` and `+ Add`. Redundant
-*Full player sheet* and *Full game sheet* exit links are omitted, while standalone `GET /research/games/{id}` and
-`GET /research/players/{espnID}` remain mounted.
+kicked off, or absent from the board. It renders: bet summary (`OVER`/`UNDER` badge, grade, price beside the hit-chance
+pill, `+ Add to slip`); 2-column FD vs. DK snapshot (`homeBook` first) and de-vig edge; the shared
+*"Why this line is here"* thesis and expanded drivers (usage and teammate-injury context for props; team EPA and injury
+context for game lines) above the visual player L5/opp-defense charts or `TeamBetContextView`; lower-fold 4-pillar
+breakdown and warnings with a collapsed `"Compare all N books"` `<details>`; and up to 5 related bets with `Research ->`
+and `+ Add`. Redundant *Full player sheet* and *Full game sheet* exit links are omitted, while standalone
+`GET /research/games/{id}` and `GET /research/players/{espnID}` remain mounted.
 
 `GET /bets/add-sheet` reads `game_id`, `market` (or `market_type`), `side`, `team`, `player_id`, `player_name`, `line`,
 `is_alt` (forced on for 2+/3+ TD lines), `odds`, `selection`, and `return` (`safeReturnPath`, default `/research`),

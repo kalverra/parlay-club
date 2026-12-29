@@ -9,52 +9,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
-	"github.com/kalverra/parlay-club/internal/replay"
 )
-
-func TestLegHitChanceUsesReplayThenImplied(t *testing.T) {
-	t.Parallel()
-
-	grades := replay.RecordGrades{
-		LegSummaries: map[int64]replay.LegReviewSummary{
-			7: {HitChanceProb: 0.58, NoVig: true},
-		},
-	}
-
-	replayed := legHitChance(db.Leg{ID: 7, Odds: 150}, grades)
-	assert.Equal(t, "58%", replayed.Percent)
-	assert.True(t, replayed.NoVig)
-
-	fallback := legHitChance(db.Leg{ID: 8, Odds: -110}, grades)
-	assert.Equal(t, "52%", fallback.Percent)
-	assert.False(t, fallback.NoVig)
-}
-
-func TestAttachVersusLegHitsCarriesReplayAndFallback(t *testing.T) {
-	t.Parallel()
-
-	matches := map[int64][]VersusMemberMatch{
-		1: {{
-			Legs: []db.Leg{
-				{ID: 10, Odds: 150},
-				{ID: 11, Odds: -110},
-			},
-		}},
-	}
-	grades := replay.RecordGrades{
-		LegSummaries: map[int64]replay.LegReviewSummary{
-			10: {HitChanceProb: 0.58, NoVig: true},
-		},
-	}
-
-	attachVersusLegHits(matches, grades)
-
-	hits := matches[1][0].LegHits
-	assert.Equal(t, "58%", hits[10].Percent)
-	assert.True(t, hits[10].NoVig)
-	assert.Equal(t, "52%", hits[11].Percent)
-	assert.False(t, hits[11].NoVig)
-}
 
 func TestBuildProfileCarriesHitChancesOntoHighlightsAndWorstBeats(t *testing.T) {
 	t.Parallel()

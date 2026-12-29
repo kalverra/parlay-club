@@ -268,7 +268,7 @@
               data-kelly-sample
               data-odds="{{.Odds}}"
             >
-              <span class="font-mono font-medium text-ink">{{.Label}}</span>
+              <span class="font-mono font-medium text-ink">{{template "price-chance" .PriceChance}}</span>
               <span class="font-mono tabular-nums text-ink-muted" data-kelly-sample-amount>{{.Suggested}}</span>
             </li>
           {{end}}

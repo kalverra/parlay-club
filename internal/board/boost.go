@@ -337,7 +337,11 @@ func evalBoostMinCombined(minCombinedOdd int, combinedDec float64, combinedAmeri
 	passed := combinedDec+boostFloatEps >= minDec
 	label := fmt.Sprintf("— / %s min", formatOdds(minCombinedOdd))
 	if combinedAmerican != 0 {
-		label = fmt.Sprintf("%s / %s min", formatOdds(combinedAmerican), formatOdds(minCombinedOdd))
+		label = fmt.Sprintf(
+			"%s / %s min",
+			formatOddsWithImplied(combinedAmerican),
+			formatOdds(minCombinedOdd),
+		)
 	}
 	return BoostRule{
 		Key:    "combined_odds",

@@ -368,12 +368,15 @@ func buildVersusBoardView(
 		sv.HasLegs = len(mv.Legs) > 0
 		sv.LiveGames = liveGamesByUser[row.User.ID]
 		sv.LockedGames = lockedGamesByUser[row.User.ID]
+		// A live chance, when present, is the only chance a live Versus row
+		// shows. Rows without one keep showing the pre-game leg chances.
+		showPreGameChance := !liveMode || row.LiveHitProb <= 0
 		if row.CombinedDecimal > 1.0001 {
 			sv.CombinedDecimal = fmt.Sprintf("%.2fx", row.CombinedDecimal)
 			american := parlay.DecimalToAmerican(row.CombinedDecimal)
 			sv.CombinedOdds = formatOdds(american)
 			combinedChance := analyzer.HitChance{}
-			if !liveMode {
+			if showPreGameChance {
 				combinedChance = combineLegViewHits(mv.Legs, false)
 				if combinedChance.Percent == "" {
 					combinedChance = analyzer.HitChanceFromPrice(american)
@@ -385,7 +388,7 @@ func buildVersusBoardView(
 			american := parlay.DecimalToAmerican(row.HitDecimal)
 			sv.HitOdds = formatOdds(american)
 			hitChance := analyzer.HitChance{}
-			if !liveMode {
+			if showPreGameChance {
 				hitChance = combineLegViewHits(mv.Legs, true)
 				if hitChance.Percent == "" {
 					hitChance = analyzer.HitChanceFromPrice(american)
@@ -393,13 +396,9 @@ func buildVersusBoardView(
 			}
 			sv.HitPriceChance = newPriceChanceView(american, hitChance).withPricePrefix("Hit")
 		}
-		if settled {
-			if sv.CombinedPriceChance.Chance != "" {
-				sv.CombinedPriceChance = sv.CombinedPriceChance.withPreGame()
-			}
-			if sv.HitPriceChance.Chance != "" {
-				sv.HitPriceChance = sv.HitPriceChance.withPreGame()
-			}
+		if settled || (liveMode && row.LiveHitProb <= 0) {
+			sv.CombinedPriceChance = sv.CombinedPriceChance.withPreGame()
+			sv.HitPriceChance = sv.HitPriceChance.withPreGame()
 		}
 		sv.LiveHitProb = row.LiveHitProb
 		if row.LiveHitProb > 0 {

@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
@@ -294,11 +293,4 @@ func cloneFloatPtr(v *float64) *float64 {
 	}
 	cp := *v
 	return &cp
-}
-
-func formatOdds(odds int) string {
-	if odds > 0 {
-		return fmt.Sprintf("+%d", odds)
-	}
-	return strconv.Itoa(odds)
 }

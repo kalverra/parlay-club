@@ -6616,8 +6616,8 @@
     <div class="min-w-0">
       <span class="font-semibold text-ink-muted">{{$a.DecidingLabel}}:</span>
       <span class="ml-1 font-medium text-ink">{{$a.DecidingLeg}}</span>
-      {{if $a.DecidingOdds}}
-        <span class="ui-odds ml-1 text-ink-muted">{{$a.DecidingOdds}}</span>
+      {{if $a.DecidingPriceChance.Price}}
+        <span class="ml-1 text-ink-muted">{{template "price-chance" $a.DecidingPriceChance}}</span>
       {{end}}
     </div>
     {{if $a.DecidingOwner}}

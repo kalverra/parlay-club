@@ -275,7 +275,7 @@ func TestLockedSlipRawPricePillSaysImplied(t *testing.T) {
 	assert.Contains(t, row, `title="Chance to hit 52% implied"`)
 }
 
-func TestVersusLiveStandingsAndTicketsShowPriceOnly(t *testing.T) {
+func TestVersusLiveStandingsAndTicketsShowLiveOrPreGameChances(t *testing.T) {
 	t.Parallel()
 
 	f := newVersusLobbyFixture(t)
@@ -320,18 +320,18 @@ func TestVersusLiveStandingsAndTicketsShowPriceOnly(t *testing.T) {
 	leaderboard := rest[:end]
 	assert.Contains(t, leaderboard, `data-price-chance`)
 	assert.Contains(t, leaderboard, "Hit ")
-	assert.NotContains(t, leaderboard, "chance at", "live standings keep only the live chance")
-	assert.NotContains(t, leaderboard, "implied at")
+	adaRow := versusLeaderboardRow(t, leaderboard, f.ada.ID)
+	benRow := versusLeaderboardRow(t, leaderboard, f.ben.ID)
+	assert.NotContains(t, adaRow, "pre-game", "an alive row keeps only its live chance")
+	assert.Contains(t, benRow, "pre-game", "a busted row falls back to its pre-game chances")
+	assert.Equal(t, 2, strings.Count(benRow, "pre-game</span>"), "combined and Hit prices both show the pre-game chance")
 
-	ticketStart := strings.Index(body, fmt.Sprintf(`data-versus-ticket="%d"`, f.ada.ID))
-	require.Greater(t, ticketStart, -1)
-	ticket := body[ticketStart:]
-	headerEnd := strings.Index(ticket, `</summary>`)
-	require.Greater(t, headerEnd, -1)
-	ticketHeader := ticket[:headerEnd]
-	assert.Contains(t, ticketHeader, `data-price-chance`)
-	assert.NotContains(t, ticketHeader, "chance at", "live ticket headers keep only the live chance")
-	assert.NotContains(t, ticketHeader, "implied at")
+	adaHeader := versusTicketHeader(t, body, f.ada.ID)
+	benHeader := versusTicketHeader(t, body, f.ben.ID)
+	assert.Contains(t, adaHeader, `data-price-chance`)
+	assert.NotContains(t, adaHeader, "pre-game", "an alive ticket header keeps only its live chance")
+	assert.Contains(t, benHeader, `data-price-chance`)
+	assert.Contains(t, benHeader, "pre-game", "a busted ticket header shows its pre-game chance")
 
 	liveRec := httptest.NewRecorder()
 	handler.ServeHTTP(liveRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil))
@@ -437,6 +437,28 @@ func TestShareSlipRowsUseSharedPriceChancePartial(t *testing.T) {
 	assert.Contains(t, body, `data-price-chance`)
 	assert.Contains(t, body, `data-slip-combined-implied`)
 	assert.Contains(t, body, "52% implied")
+}
+
+func versusLeaderboardRow(t *testing.T, leaderboard string, userID int64) string {
+	t.Helper()
+	marker := fmt.Sprintf(`href="#versus-ticket-%d"`, userID)
+	idx := strings.Index(leaderboard, marker)
+	require.Greater(t, idx, -1, "missing leaderboard row for user %d", userID)
+	start := strings.LastIndex(leaderboard[:idx], "<li")
+	require.Greater(t, start, -1, "missing row start for user %d", userID)
+	end := strings.Index(leaderboard[idx:], "</li>")
+	require.Greater(t, end, -1, "missing row end for user %d", userID)
+	return leaderboard[start : idx+end]
+}
+
+func versusTicketHeader(t *testing.T, body string, userID int64) string {
+	t.Helper()
+	start := strings.Index(body, fmt.Sprintf(`data-versus-ticket="%d"`, userID))
+	require.Greater(t, start, -1, "missing ticket for user %d", userID)
+	rest := body[start:]
+	end := strings.Index(rest, "</summary>")
+	require.Greater(t, end, -1, "missing ticket header end for user %d", userID)
+	return rest[:end]
 }
 
 func slipRowSlice(t *testing.T, body string, id int64) string {

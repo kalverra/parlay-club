@@ -50,19 +50,16 @@ func cachedLegSummaries(
 	return grades.LegSummaries
 }
 
-// settledLegHits prefers each leg's replayed pre-kickoff chance and falls back
-// to the raw price's implied chance when the cache is cold.
+// settledLegHits resolves each leg through the replay's recorded chance with
+// the stored price's implied chance as the cold-cache fallback.
 func settledLegHits(
 	legs []db.Leg,
 	summaries map[int64]replay.LegReviewSummary,
 ) map[int64]analyzer.HitChance {
+	grades := replay.RecordGrades{LegSummaries: summaries}
 	hits := make(map[int64]analyzer.HitChance, len(legs))
 	for _, leg := range legs {
-		if summary, ok := summaries[leg.ID]; ok {
-			hits[leg.ID] = analyzer.HitChanceFromReplay(summary.HitChanceProb, summary.NoVig, leg.Odds)
-			continue
-		}
-		hits[leg.ID] = analyzer.HitChanceFromPrice(leg.Odds)
+		hits[leg.ID] = grades.LegHit(leg)
 	}
 	return hits
 }
@@ -87,26 +84,9 @@ func combineLegHitsForOdds(legs []db.Leg, hits map[int64]analyzer.HitChance) ana
 	return analyzer.CombineHitChances(chances)
 }
 
-// recordLegChance prefers the replayed chance carried by the Record Book and
-// falls back to the stored price's implied chance when it is missing.
-func recordLegChance(odds int, hit analyzer.HitChance) analyzer.HitChance {
-	if hit.Percent == "" && odds != 0 {
-		return analyzer.HitChanceFromPrice(odds)
-	}
-	return hit
-}
-
 // priceChanceFromPrice pairs a stored price with its break-even implied chance.
 func priceChanceFromPrice(odds int) PriceChanceView {
 	return newPriceChanceView(odds, analyzer.HitChanceFromPrice(odds))
-}
-
-// withPreGame keeps a settled pair from reading as a live or final result.
-func (v PriceChanceView) withPreGameChance() PriceChanceView {
-	if v.Chance == "" {
-		return v
-	}
-	return v.withPreGame()
 }
 
 // combineLegViewHits combines the chances on rendered leg views. onlyWon limits

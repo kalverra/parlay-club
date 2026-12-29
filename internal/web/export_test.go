@@ -1315,7 +1315,7 @@ func TestExportCardPlacedBarAndReopenConfirm(t *testing.T) {
 	require.Equal(t, http.StatusOK, placedWithWagerRec.Code, placedWithWagerRec.Body.String())
 	assert.Equal(t, "slip-updated", placedWithWagerRec.Header().Get("Hx-Trigger"))
 	placedWithWagerBody := html.UnescapeString(placedWithWagerRec.Body.String())
-	assert.Contains(t, placedWithWagerBody, "$10 @ +200 ✎")
+	assert.Contains(t, placedWithWagerBody, "$10 @ +200 (33% implied) ✎")
 	assert.NotContains(t, placedWithWagerBody, "Log wager")
 }
 

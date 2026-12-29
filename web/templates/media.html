@@ -81,44 +81,37 @@
 {{- end -}}
 
 {{- define "split-line-badge" -}}
-{{- $parsed := parseSplitLine . -}}
-{{- if $parsed.Raw -}}
+{{- if . -}}
 <span
   class="inline-flex flex-wrap items-center gap-1 rounded border border-line-strong bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium tabular-nums text-ink"
-  title="{{$parsed.Raw}}"
+  title="{{.Raw}}"
   data-split-line
 >
-  {{- if $parsed.Prefix -}}<span class="font-sans text-ink-muted">{{$parsed.Prefix}}:</span>{{- end -}}
-  {{- if $parsed.Items -}}
-    {{- range $i, $item := $parsed.Items -}}
-      {{- if gt $i 0 -}}<span class="text-ink-subtle" aria-hidden="true">&middot;</span>{{- end -}}
-      <span class="inline-flex items-center gap-0.5">
-        {{- template "book-logo" $item.Book -}}
-        <span class="sr-only">{{$item.Code}} </span><span>{{$item.Value}}</span>
-      </span>
-    {{- end -}}
-  {{- else -}}
-    <span>{{$parsed.Raw}}</span>
+  {{- if .Prefix -}}<span class="font-sans text-ink-muted">{{.Prefix}}</span>{{- end -}}
+  {{- range $i, $item := .Items -}}
+    {{- if gt $i 0 -}}<span class="text-ink-subtle" aria-hidden="true">&middot;</span>{{- end -}}
+    <span class="inline-flex items-center gap-0.5">
+      {{- template "book-logo" $item.Book -}}
+      <span class="sr-only">{{$item.Code}} </span>
+      {{- if $item.Line -}}<span>{{$item.Line}}</span>{{- end -}}
+      {{template "price-chance" $item.PriceChance}}
+    </span>
   {{- end -}}
 </span>
 {{- end -}}
 {{- end -}}
 
 {{- define "split-line-subtle" -}}
-{{- $parsed := parseSplitLine . -}}
-{{- if $parsed.Raw -}}
+{{- if . -}}
 <span
   class="inline-flex flex-wrap items-center gap-x-1 gap-y-0.5 font-mono text-2xs leading-tight tabular-nums text-ink-muted"
-  title="{{$parsed.Raw}}"
+  title="{{.Raw}}"
   data-split-line
 >
-  {{- if $parsed.Items -}}
-    {{- range $i, $item := $parsed.Items -}}
-      {{- if gt $i 0 -}}<span class="text-ink-subtle" aria-hidden="true">&middot;</span>{{- end -}}
-      <span>{{$item.Code}} {{$item.Value}}</span>
-    {{- end -}}
-  {{- else -}}
-    <span>{{$parsed.Raw}}</span>
+  {{- if .Prefix -}}<span>{{.Prefix}}</span>{{- end -}}
+  {{- range $i, $item := .Items -}}
+    {{- if gt $i 0 -}}<span class="text-ink-subtle" aria-hidden="true">&middot;</span>{{- end -}}
+    <span class="inline-flex items-center gap-0.5">{{$item.Code}}{{if $item.Line}} {{$item.Line}}{{end}} {{template "price-chance" $item.PriceChance}}</span>
   {{- end -}}
 </span>
 {{- end -}}

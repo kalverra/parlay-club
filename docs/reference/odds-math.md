@@ -214,14 +214,11 @@ probabilities) and returns `0` when no legs count (`CombinedOdds` returns `1`).
 
 ### Implied chance display
 
-The app formats raw implied probabilities in two ways depending on the surface:
-
-- **Human-first (`formatImpliedHuman`):** Leads with the implied percentage (`"52% implied"` or `"13% implied"`) ahead
-  of secondary American odds on slip leg rows, pick board options, highlights, and research cards.
-- **Compact percentage (`parlay.FormatChance`):** Formats percentages for tight numeric chips, as the prefix inside
-  `formatImpliedHuman`, and in inline combined implied copy (`"X% implied"`) beside combined odds and the dollar profit
-  preview on open and pre-kickoff locked slip headers (including open Versus ticket headers), public share headers, the
-  pick dock and tray, and combo highlight cards:
+A visible price shows its chance through the shared `price-chance` partial, which prints the analyzer's `HitChance`
+first and labels it `implied` only when that chance fell back to the raw price. Prose copy (drift notes, wager labels,
+SGP haircut copy, and lint messages) adds the same labeled percentage beside the price; export copy text and boost rule
+thresholds intentionally print bare odds. A single book's break-even chance comes from `analyzer.HitChanceFromPrice`.
+`parlay.FormatChance` stays for compact percentages in live progress, the chance breakdown, and de-vig copy:
 
 | Condition (`pct = prob × 100`)     | Output    | Examples                          |
 | ---------------------------------- | --------- | --------------------------------- |
@@ -284,14 +281,10 @@ quote that exact line. Each book posting both sides at the leg's exact line is P
 by median across books, never mixing sides from different books. `BuildMarketQuotes` reads the same grouped rows and
 keeps the median implied price and the median two-way hold instead of the fair probability.
 
-Only `internal/analyzer` turns a price into a chance: `ResolveFairRef` picks sharp, consensus, same-book two-way, or the
-one-way touchdown estimate, and `HitChance` wraps it with the price's implied chance as the fallback.
-`FairProbResolver.HitChance` resolves one stored leg with those rules, `CombineHitChances` multiplies leg chances
-(`NoVig` only when every leg is), `HitChanceFromReplay` rebuilds a saved Record Book chance, and `HitChanceFromPrice`
-labels one book's break-even implied chance. A guard test fails when another package calls the raw implied-probability
-or de-vig helpers outside its reasoned allowlist. The research bet page's edge is the bet's `HitChance.Prob` minus the
-best cached price's implied chance, shown only when a real market reference exists (the same sharp, consensus, or
-two-way test `ComputeEV` uses).
+Only `internal/analyzer` turns a price into a chance; [Analyzer rules](analyzer-rules.md) holds the fair-reference tiers
+and fallback, and [Analyzer](../concepts/analyzer.md) covers how each surface shows a chance. `CombineHitChances`
+multiplies leg chances with `NoVig` true only when every leg is no-vig. A guard test fails when another package calls
+the raw implied-probability or de-vig helpers outside its reasoned allowlist.
 
 ## Live progress and hit probability
 
@@ -640,16 +633,17 @@ projected = usage + candidateOutlay
 
 ## Where it shows up
 
-The Slip tab displays inline combined odds (`CombinedOdds`, `DecimalToAmerican`, `DecimalImpliedProb`, and
-`FormatChance`) in the slip header or locked summary strip, and displays `formatImpliedHuman` (via `ImpliedProb` and
-`DecimalImpliedProb`) on leg rows and cleanest-build highlights. `PayoutPreview`, `FormatDollars`, and
-`FormatProfitPreview` power the live dollar profit previews in the pick dock, pick tray (with instant
-`$5`/`$10`/`$25`/`$50` stake chips), open and pre-kickoff locked slip headers (including open Versus ticket headers,
-using the viewer's most recent positive wager stake or `$10`), public share pages (fixed to `$10`), and combo highlight
-cards (fixed to `$10`); settled and live slip headers omit the dollar preview so actual wagers and live hit chance stay
-in focus. `Payout` is used by the **My wager** modal (`slip-wager`). Quick-add pills prefill the user's home-book price,
-or the median across all books when the user has no home book or no price there. The record book uses the same profit
-term, `stake × (D − 1) × (1 + boost/100)`, for dollar P/L on slips where a person logged a wager.
+The Slip tab displays combined odds through the shared `price-chance` pair (the analyzer's combined Hit chance, labeled
+`implied` only on fallback) in the slip header or locked summary strip, and shows each leg's Hit chance beside its price
+on leg rows, pick options, highlights, research cards, the dock, and the tray. `parlay.FormatChance` powers compact
+percentages in live progress and the chance breakdown. `PayoutPreview`, `FormatDollars`, and `FormatProfitPreview` power
+the live dollar profit previews in the pick dock, pick tray (with instant `$5`/`$10`/`$25`/`$50` stake chips), open and
+pre-kickoff locked slip headers (including open Versus ticket headers, using the viewer's most recent positive wager
+stake or `$10`), public share pages (fixed to `$10`), and combo highlight cards (fixed to `$10`); settled and live slip
+headers omit the dollar preview so actual wagers and live hit chance stay in focus. `Payout` is used by the **My wager**
+modal (`slip-wager`). Quick-add pills prefill the user's home-book price, or the median across all books when the user
+has no home book or no price there. The record book uses the same profit term, `stake × (D − 1) × (1 + boost/100)`, for
+dollar P/L on slips where a person logged a wager.
 
 ## API
 

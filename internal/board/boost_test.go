@@ -2,6 +2,7 @@ package board_test
 
 import (
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/kalverra/parlay-club/internal/board"
@@ -94,6 +95,15 @@ func TestEvaluateBoostGoalAnyAndPayout(t *testing.T) {
 	}
 	if status.CombinedAmerican != 700 || !almostEqual(status.CombinedDecimal, 8.0) {
 		t.Fatalf("expected +700 (8.0), got +%d (%.4f)", status.CombinedAmerican, status.CombinedDecimal)
+	}
+	var combinedLabel string
+	for _, rule := range status.Rules {
+		if rule.Key == "combined_odds" {
+			combinedLabel = rule.Label
+		}
+	}
+	if !strings.Contains(combinedLabel, "+700 (13% implied) / +300 min") {
+		t.Fatalf("expected combined boost chip to pair its actual price with the implied chance, got %q", combinedLabel)
 	}
 	// $10 stake at 8.0 straight = $80 return ($70 profit); +25% boost = $97.50 return ($87.50 profit).
 	if !almostEqual(status.Stake, parlay.DefaultPreviewStake) {

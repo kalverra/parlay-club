@@ -261,9 +261,7 @@ func (s *Service) loadVersusSeason(
 		return VersusSeasonReport{}, err
 	}
 
-	grades, _ := s.loadGradesForPeriod(ctx, groupID, slipsList, false)
 	book, memberMatches := BuildVersus(period.Season, slipsList, legs, users, wagers)
-	attachVersusLegHits(memberMatches, grades)
 	profiles, err := s.buildVersusProfiles(ctx, memberMatches, includeClosest)
 	if err != nil {
 		return VersusSeasonReport{}, err
@@ -718,7 +716,7 @@ func buildSeasonEntries(
 				SlipProcessOutcome: outcome,
 				Leg:                leg,
 				LegGrade:           grades.Legs[leg.ID],
-				Hit:                legHitChance(leg, grades),
+				Hit:                grades.LegHit(leg),
 				SoleKiller:         killerID != 0 && leg.ID == killerID,
 				NetVotes:           votes[leg.ID],
 			})

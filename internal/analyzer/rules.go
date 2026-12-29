@@ -236,12 +236,15 @@ func selection(leg Leg) string {
 	}
 }
 
-// underdogSubject spells an underdog leg and shows moneyline odds when there
-// are no points to show.
+// underdogSubject spells an underdog leg and shows moneyline odds with their
+// implied chance when there are no points to show.
 func underdogSubject(leg Leg, owners bool) string {
 	subject := selection(leg)
 	if leg.Market == marketML {
 		subject = fmt.Sprintf("%s %+d", subject, leg.Odds)
+		if chance := HitChanceFromPrice(leg.Odds); chance.Percent != "" {
+			subject += " (" + chance.Percent + " implied)"
+		}
 	}
 	if owners && leg.Owner != "" {
 		return leg.Owner + "'s " + subject

@@ -55,6 +55,122 @@ func TestTemplatesPairEveryPriceWithAChance(t *testing.T) {
 	}
 }
 
+// TestFormatOddsCallSitesAreListed fails when a Go function calls a raw price
+// formatter without a reason. Visible prices go through the price-chance
+// constructor; prose prices add their implied chance beside the price. The
+// allowlist keeps every remaining raw-price formatter explicit and removes
+// stale entries.
+func TestFormatOddsCallSitesAreListed(t *testing.T) {
+	t.Parallel()
+
+	allowed := map[string]string{
+		"internal/board/board.go:driftPriceInParens":             "prose drift note prints the price with its implied chance beside it",
+		"internal/board/board.go:formatOddsWithImplied":          "prose helper pairs a price with its implied chance",
+		"internal/board/boost.go:evalBoostLegFloor":              "boost rule labels the minimum leg-odds threshold",
+		"internal/board/boost.go:evalBoostMinCombined":           "boost rule pairs the actual combined price with its implied chance and labels the bare minimum threshold",
+		"internal/web/build_fits.go:buildAutoFinishView":         "legacy Odds string kept beside the rendered PriceChance pair",
+		"internal/web/build_fits.go:mapBestFitCard":              "legacy Odds string kept beside the rendered PriceChance pair",
+		"internal/web/build_fits.go:mapBestFitPrice":             "legacy spectrum strings stay in the price spectrum input for its markers",
+		"internal/web/build_scripts.go:mapGameScriptCard":        "legacy combined Odds string kept beside the rendered CombinedPriceChance pair",
+		"internal/web/build_workbench.go:buildWorkbenchFromView": "legacy Odds and CombinedAmerican strings kept beside the rendered PriceChance pairs",
+		"internal/web/export.go:exportLinkViews":                 "legacy Price string kept beside the rendered PriceChance pair",
+		"internal/web/export.go:exportCopyText":                  "plain-text export copy lists each leg's price for pasting into a sportsbook",
+		"internal/web/games.go:gameLineView":                     "legacy Price string kept beside the rendered PriceChance pair",
+		"internal/web/market_eval.go:buildPriceTagViews":         "legacy AvgOdds string kept beside the rendered AvgOddsPriceChance pair",
+		"internal/web/modes.go:buildVersusBoardView":             "legacy CombinedOdds and HitOdds strings gate the rendered PriceChance pairs",
+		"internal/web/pick.go:dockFrom":                          "legacy CombinedAmerican string kept beside the rendered CombinedPriceChance pair",
+		"internal/web/pick.go:buildTrayLegs":                     "legacy TrayLegView Odds string kept beside the rendered PriceChance pair",
+		"internal/web/pick.go:pickRowView":                       "legacy PickRowView Price string kept beside the rendered PriceChance pair",
+		"internal/web/pick.go:pickRowFromLeg":                    "legacy PickRowView Price string kept beside the rendered PriceChance pair",
+		"internal/web/player.go:playerResearchOptionView":        "legacy Price string kept beside the rendered PriceChance pair",
+		"internal/web/price_chance.go:newPriceChanceView":        "the shared price-chance constructor formats the visible price",
+		"internal/web/recap.go:buildRecapPage":                   "legacy CombinedOdds and WinningOdds strings kept beside the rendered PriceChance pairs",
+		"internal/web/record.go:buildRecordTransparencyView":     "legacy AvgOdds string kept beside the rendered AvgOddsPriceChance pair",
+		"internal/web/record.go:buildHighlightLegView":           "legacy Odds string kept beside the rendered PriceChance pair",
+		"internal/web/record.go:buildRecordWorstBeatView":        "legacy Odds string kept beside the rendered PriceChance pair",
+		"internal/web/record.go:buildMemberBets":                 "legacy Odds string kept beside the rendered PriceChance pair",
+		"internal/web/record.go:buildLeaderboardViews":           "legacy AvgLegOdds string kept beside the rendered AvgLegOddsPriceChance pair",
+		"internal/web/record.go:buildVersusMemberMatches":        "legacy CombinedOdds and HitOdds strings gate the rendered PriceChance pairs",
+		"internal/web/research.go:researchCards":                 "legacy Odds string kept beside the rendered PriceChance pair",
+		"internal/web/slips.go:highlightsView":                   "legacy CombinedOdds string kept beside the rendered CombinedPriceChance pair",
+		"internal/web/slips.go:legHighlightView":                 "legacy Price string kept beside the rendered PriceChance pair",
+		"internal/web/slips.go:legViews":                         "legacy LegView Odds string kept beside the rendered PriceChance pair",
+		"internal/web/slips.go:slipCombinedOdds":                 "combined odds helper returns the formatted price beside the combined PriceChance pair",
+		"internal/web/slips.go:formatOddsWithImplied":            "prose wager and SGP copy pairs a price with its implied chance",
+		"internal/record/recap.go:formatOddsWithImplied":         "prose recap and tag copy pairs a price with its implied chance",
+		"internal/progress/autopsy.go:populateDecidingLeg":       "legacy deciding odds string kept beside the numeric price used by price-chance",
+	}
+	root := webModuleRoot(t)
+	seen := make(map[string]bool, len(allowed))
+	fset := token.NewFileSet()
+
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			if path == root {
+				return nil
+			}
+			name := d.Name()
+			if strings.HasPrefix(name, ".") || name == "node_modules" || name == "vendor" {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			return err
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Body == nil {
+				continue
+			}
+			found := false
+			ast.Inspect(fn.Body, func(node ast.Node) bool {
+				if found {
+					return false
+				}
+				call, ok := node.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				switch fun := call.Fun.(type) {
+				case *ast.Ident:
+					found = rawPriceFormatterNames[fun.Name]
+				case *ast.SelectorExpr:
+					found = rawPriceFormatterNames[fun.Sel.Name]
+				}
+				return !found
+			})
+			if !found {
+				continue
+			}
+			site := rel + ":" + fn.Name.Name
+			seen[site] = true
+			if _, ok := allowed[site]; !ok {
+				t.Errorf("%s calls formatOdds; render through price-chance, add the implied chance in prose, or add a reasoned entry", site)
+			}
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	assert.NotEmpty(t, seen, "formatOdds scanner found no call sites")
+	for site, reason := range allowed {
+		assert.NotEmpty(t, reason, "formatOdds site %s needs a reason", site)
+		assert.True(t, seen[site], "formatOdds site %s is no longer used; remove it", site)
+	}
+}
+
 // TestHideChanceIsListed fails when a view hides the chance text without a
 // reason. HideChance is only for rows that already show a chance pill.
 func TestHideChanceIsListed(t *testing.T) {
@@ -223,6 +339,12 @@ var (
 	}
 )
 
+var rawPriceFormatterNames = map[string]bool{
+	"formatOdds":         true,
+	"formatAmericanOdds": true,
+	"formatAutopsyOdds":  true,
+}
+
 var priceFieldNames = map[string]bool{
 	"Odds":                 true,
 	"OddsText":             true,
@@ -241,6 +363,7 @@ var priceFieldNames = map[string]bool{
 	"AvgOdds":              true,
 	"AvgLegOdds":           true,
 	"HitOdds":              true,
+	"DecidingOdds":         true,
 	"Implied":              true,
 	"ImpliedHuman":         true,
 	"ImpliedChance":        true,

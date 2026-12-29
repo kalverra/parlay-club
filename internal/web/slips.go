@@ -220,7 +220,7 @@ type LegHighlightView struct {
 	PriceChance        PriceChanceView
 	Text               string
 	Review             LegReviewView
-	SplitLine          string
+	SplitLine          *SplitLineParts
 	Reason             string
 	ResearchURL        string
 	ResearchPreviewURL string
@@ -284,6 +284,13 @@ type NextAction struct {
 	UserID  int64
 }
 
+// SlipAutopsyView is a Sweat Autopsy with the deciding leg's pre-game chance
+// paired with its price.
+type SlipAutopsyView struct {
+	progress.SweatAutopsy
+	DecidingPriceChance PriceChanceView
+}
+
 // SlipView is everything the slip panel draws.
 type SlipView struct {
 	ID                    int64
@@ -308,7 +315,7 @@ type SlipView struct {
 	Status                string
 	Result                string
 	ProcessOutcome        ProcessOutcomeView
-	Autopsy               progress.SweatAutopsy
+	Autopsy               SlipAutopsyView
 	LegsPerMember         int
 	Open                  bool
 	LiveMode              bool
@@ -506,7 +513,7 @@ type LegView struct {
 	Odds               string
 	PriceChance        PriceChanceView
 	Hit                analyzer.HitChance
-	SplitLine          string
+	SplitLine          *SplitLineParts
 	Review             LegReviewView
 	Result             string
 	GradedBy           string
@@ -3045,7 +3052,7 @@ func slipCombinedPriceChance(
 	}
 	view = newPriceChanceView(american, chance).withPriceSuffix("combined")
 	view.Class = "font-semibold text-ink"
-	if settled && view.Chance != "" {
+	if settled {
 		view = view.withPreGame()
 	}
 	return view
@@ -3098,7 +3105,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	if hasUser && user.HomeBook != nil {
 		homeBook = *user.HomeBook
 	}
-	var splitLines map[int64]string
+	var splitLines map[int64]*SplitLineParts
 	if open && len(visibleLegs) > 0 {
 		splitLines, err = h.slipSplitLinesForLegs(
 			ctx,
@@ -3138,6 +3145,13 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	slipChart, legSparklines, autopsy := snapArtifacts.chart, snapArtifacts.sparklines, snapArtifacts.autopsy
 	settled := slip.Status == db.SlipGraded
 	legHits := h.slipLegHits(ctx, slip, visibleLegs, reviewed.Review.Legs)
+	autopsyView := SlipAutopsyView{SweatAutopsy: autopsy}
+	if autopsy.DecidingPrice != 0 {
+		autopsyView.DecidingPriceChance = newPriceChanceView(
+			autopsy.DecidingPrice,
+			legHits[autopsy.DecidingLegID],
+		).withPreGame()
+	}
 	legsByUser := legViews(
 		slip.ID,
 		visibleLegs,
@@ -3258,7 +3272,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		Status:                string(slip.Status),
 		Result:                string(slip.Result),
 		ProcessOutcome:        processOutcome,
-		Autopsy:               autopsy,
+		Autopsy:               autopsyView,
 		LegsPerMember:         slip.LegsPerMember,
 		Open:                  open,
 		LiveMode:              liveMode,
@@ -3443,7 +3457,7 @@ func (h *slipHandlers) slipSplitLinesForLegs(
 	viewerID int64,
 	homeBook string,
 	now time.Time,
-) (map[int64]string, error) {
+) (map[int64]*SplitLineParts, error) {
 	if len(games) == 0 || len(legs) == 0 {
 		return nil, nil
 	}
@@ -3548,14 +3562,14 @@ func buildSlipMemberViews(
 	return placedCount, reopenConfirm, memberViews
 }
 
-func slipLegSplitLines(rows []board.Row, legs []db.Leg, homeBook string) map[int64]string {
-	splitLines := make(map[int64]string, len(legs))
+func slipLegSplitLines(rows []board.Row, legs []db.Leg, homeBook string) map[int64]*SplitLineParts {
+	splitLines := make(map[int64]*SplitLineParts, len(legs))
 	for _, row := range rows {
 		if !row.LinesDiffer {
 			continue
 		}
 		badge := splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook)
-		if badge == "" {
+		if badge == nil {
 			continue
 		}
 		for _, leg := range legs {
@@ -3919,7 +3933,7 @@ func legViews(
 	votes map[int64]VoteView,
 	legProgs map[int64]progress.LegProgress,
 	legSparklines map[int64]progress.LegSparkline,
-	splitLines map[int64]string,
+	splitLines map[int64]*SplitLineParts,
 	now time.Time,
 ) map[int64][]LegView {
 	byUser := make(map[int64][]LegView, len(names))
@@ -3949,7 +3963,7 @@ func legViews(
 		hit := hits[leg.ID]
 		priceChance := newPriceChanceView(leg.Odds, hit)
 		preGame := settled || legGameFinished(leg, media)
-		if preGame && priceChance.Chance != "" {
+		if preGame {
 			priceChance = priceChance.withPreGame()
 		}
 		if legLivePairShowing(lv) {
@@ -4626,8 +4640,8 @@ func newSGPHaircutView(book string, enteredAm int, enteredDec, straightDec, boos
 		return SGPHaircutView{}
 	}
 	pct := int(math.Round(hc.CutPct))
-	enteredStr := formatOdds(enteredAm)
-	straightStr := formatOdds(parlay.DecimalToAmerican(straightDec))
+	enteredStr := formatOddsWithImplied(enteredAm)
+	straightStr := formatOddsWithImplied(parlay.DecimalToAmerican(straightDec))
 	trimmedBook := strings.TrimSpace(book)
 	summary := fmt.Sprintf("Trimmed this SGP by %d%% vs. straight math (%s vs. %s).", pct, enteredStr, straightStr)
 	if trimmedBook != "" {
@@ -4646,7 +4660,7 @@ func newSGPHaircutView(book string, enteredAm int, enteredDec, straightDec, boos
 	}
 	if boostPct > 0 {
 		boostStr := formatFloat(boostPct)
-		boostedStr := formatOdds(hc.BoostedAmerican)
+		boostedStr := formatOddsWithImplied(hc.BoostedAmerican)
 		if hc.BoostCovered {
 			view.BoostNote = fmt.Sprintf("Your %s%% boost covered the cut (%s effective).", boostStr, boostedStr)
 			view.Tone = "positive"
@@ -5288,13 +5302,24 @@ func formatFloat(value float64) string {
 	return strconv.FormatFloat(value, 'f', -1, 64)
 }
 
-// formatWagerSummary formats a personal wager as a compact trigger label such as "$10 @ +118".
+// formatWagerSummary formats a personal wager as a compact trigger label such
+// as "$10 @ +118 (46% implied)".
 func formatWagerSummary(wager db.Wager) string {
 	stake := formatFloat(wager.Stake)
 	if wager.Stake != math.Trunc(wager.Stake) {
 		stake = fmt.Sprintf("%.2f", wager.Stake)
 	}
-	return fmt.Sprintf("$%s @ %s", stake, formatOdds(wager.Odds))
+	return fmt.Sprintf("$%s @ %s", stake, formatOddsWithImplied(wager.Odds))
+}
+
+// formatOddsWithImplied prints a price with its break-even implied chance for
+// prose copy, such as "+118 (46% implied)".
+func formatOddsWithImplied(odds int) string {
+	price := formatOdds(odds)
+	if chance := analyzer.HitChanceFromPrice(odds); chance.Percent != "" {
+		return price + " (" + chance.Percent + " implied)"
+	}
+	return price
 }
 
 func (h *slipHandlers) viewerWagerSummary(ctx context.Context, slipID, viewerID int64) (bool, string, error) {

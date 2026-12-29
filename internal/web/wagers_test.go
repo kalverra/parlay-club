@@ -481,7 +481,7 @@ func TestWagerTriggerOnLockedLiveAndGradedSlips(t *testing.T) {
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/export", f.slip.ID), nil))
 	require.Equal(t, http.StatusOK, exportRec.Code)
 	exportBody := html.UnescapeString(exportRec.Body.String())
-	assert.Contains(t, exportBody, "$10 @ +118 ✎")
+	assert.Contains(t, exportBody, "$10 @ +118 (46% implied) ✎")
 	assert.NotContains(t, exportBody, "Log wager")
 
 	// 3. Graded mode renders "$10 @ +118 ✎" in the panel header, and reverts to
@@ -492,7 +492,7 @@ func TestWagerTriggerOnLockedLiveAndGradedSlips(t *testing.T) {
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", f.slip.ID), nil))
 	require.Equal(t, http.StatusOK, gradedRec.Code)
 	gradedBody := html.UnescapeString(gradedRec.Body.String())
-	assert.Contains(t, gradedBody, "$10 @ +118 ✎")
+	assert.Contains(t, gradedBody, "$10 @ +118 (46% implied) ✎")
 	assert.NotContains(t, gradedBody, "Log wager")
 
 	delRec := httptest.NewRecorder()
@@ -840,23 +840,23 @@ func TestMyWagerSGPHaircutReceipt(t *testing.T) {
 		// +300 (4.0) vs +450 (5.5) => 27.3% cut (rounds to 27%).
 		body := put("300", "0", "FanDuel")
 		assert.Contains(t, body, `data-sgp-haircut`)
-		assert.Contains(t, body, "FanDuel trimmed this SGP by 27% vs. straight math (+300 vs. +450).")
+		assert.Contains(t, body, "FanDuel trimmed this SGP by 27% vs. straight math (+300 (25% implied) vs. +450 (18% implied)).")
 		assert.NotContains(t, body, "boost covered")
 		assert.NotContains(t, body, "trails straight math")
 
 		// Empty book omits book prefix.
 		noBookBody := put("300", "0", "")
-		assert.Contains(t, noBookBody, "Trimmed this SGP by 27% vs. straight math (+300 vs. +450).")
+		assert.Contains(t, noBookBody, "Trimmed this SGP by 27% vs. straight math (+300 (25% implied) vs. +450 (18% implied)).")
 
 		// 25% boost on +300 => +375 effective (trails +450).
 		trailBody := put("300", "25", "FanDuel")
 		assert.Contains(t, trailBody, `data-sgp-haircut`)
-		assert.Contains(t, trailBody, "Even with your 25% boost, it trails straight math (+375 vs. +450).")
+		assert.Contains(t, trailBody, "Even with your 25% boost, it trails straight math (+375 (21% implied) vs. +450 (18% implied)).")
 
 		// 50% boost on +300 => +450 effective (covers +450).
 		coverBody := put("300", "50", "FanDuel")
 		assert.Contains(t, coverBody, `data-sgp-haircut`)
-		assert.Contains(t, coverBody, "Your 50% boost covered the cut (+450 effective).")
+		assert.Contains(t, coverBody, "Your 50% boost covered the cut (+450 (18% implied) effective).")
 
 		// Within 2% of straight math omits the callout (+445 vs +450 => 0.9% cut).
 		smallCutBody := put("445", "0", "FanDuel")

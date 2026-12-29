@@ -578,6 +578,9 @@ func TestAllFourteenTagsBoundaries(t *testing.T) {
 			assert.NotEmpty(t, tag.Label)
 			assert.NotEmpty(t, tag.Rule)
 			assert.NotEmpty(t, tag.Explanation)
+			if tc.tagKey == "scared_money" {
+				assert.Contains(t, tag.Explanation, "-220 (69% implied)")
+			}
 
 			offRow := buildForLegs(tc.off)
 			_, offOK := findTag(offRow.Tags, tc.tagKey)

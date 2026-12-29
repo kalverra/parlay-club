@@ -226,7 +226,11 @@ var tagCatalog = []tagDefinition{
 			if row.DecidedLegs < 6 || st.oddsCount == 0 || row.AvgLegOdds > -220 {
 				return "", false
 			}
-			return fmt.Sprintf("Averaged %d leg odds across %d decided picks.", row.AvgLegOdds, row.DecidedLegs), true
+			return fmt.Sprintf(
+				"Averaged %s leg odds across %d decided picks.",
+				formatOddsWithImplied(row.AvgLegOdds),
+				row.DecidedLegs,
+			), true
 		},
 	},
 	{

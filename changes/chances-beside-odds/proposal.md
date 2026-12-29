@@ -8,6 +8,8 @@ accepted_at: "2026-12-29T19:09:31Z"
 area: board-and-research
 complexity: medium
 risk: medium
+amends:
+    - architecture
 ---
 
 # Show the chance beside every price

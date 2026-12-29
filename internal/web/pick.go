@@ -91,9 +91,9 @@ type PickGameCardView struct {
 	KickoffISO        string
 	KickoffFallback   string
 	Spread            string
-	SpreadSplit       string
+	SpreadSplit       *SplitLineParts
 	Total             string
-	TotalSplit        string
+	TotalSplit        *SplitLineParts
 	Moneyline         string
 	Props             int
 	HasProps          bool
@@ -186,7 +186,7 @@ type PickLineGroupView struct {
 	Team           string
 	TeamLogo       string
 	SharedLine     string
-	SplitLine      string
+	SplitLine      *SplitLineParts
 	AltToggleLabel string
 	Options        []PickRowView
 	Alts           []PickAltGroupView
@@ -228,8 +228,6 @@ type PickRowView struct {
 	Odds               int
 	Price              string
 	PriceChance        PriceChanceView
-	ImpliedChance      string
-	ImpliedHuman       string
 	Text               string
 	PickID             int64
 	UpdateID           int64
@@ -238,7 +236,7 @@ type PickRowView struct {
 	ResearchURL        string
 	ResearchPreviewURL string
 	ComboWarning       string
-	SplitLine          string
+	SplitLine          *SplitLineParts
 	DriftNote          string
 	CanRefresh         bool
 	FromDetail         bool
@@ -264,37 +262,35 @@ type VersusTicketChanceView struct {
 // PickDockView is the viewer's own picks: the fixed dock's count and combined
 // price, and the tray sheet's legs, warnings, and one next step.
 type PickDockView struct {
-	SlipID               int64
-	OOB                  bool
-	IsDraft              bool
-	DefaultSlipName      string
-	DraftName            string
-	DraftError           string
-	Picked               int
-	Limit                int
-	Combined             string
-	CombinedDecimal      float64
-	CombinedAmerican     string
-	CombinedImplied      string
-	CombinedImpliedHuman string
-	CombinedPriceChance  PriceChanceView
-	PreviewStake         float64
-	PreviewStakeLabel    string
-	ProfitPreview        string
-	ReturnPreview        string
-	HasSameGameLegs      bool
-	BoostGoal            board.BoostGoal
-	BoostPctInput        string
-	BoostSummary         string
-	BoostPreview         string
-	BoostStatus          board.BoostStatus
-	VersusTicket         VersusTicketChanceView
-	Bankroll             TrayBankrollView
-	Breakdown            SlipCompoundingView
-	Legs                 []TrayLegView
-	Review               SlipReviewView
-	ActionLabel          string
-	ActionHref           string
+	SlipID              int64
+	OOB                 bool
+	IsDraft             bool
+	DefaultSlipName     string
+	DraftName           string
+	DraftError          string
+	Picked              int
+	Limit               int
+	Combined            string
+	CombinedDecimal     float64
+	CombinedAmerican    string
+	CombinedPriceChance PriceChanceView
+	PreviewStake        float64
+	PreviewStakeLabel   string
+	ProfitPreview       string
+	ReturnPreview       string
+	HasSameGameLegs     bool
+	BoostGoal           board.BoostGoal
+	BoostPctInput       string
+	BoostSummary        string
+	BoostPreview        string
+	BoostStatus         board.BoostStatus
+	VersusTicket        VersusTicketChanceView
+	Bankroll            TrayBankrollView
+	Breakdown           SlipCompoundingView
+	Legs                []TrayLegView
+	Review              SlipReviewView
+	ActionLabel         string
+	ActionHref          string
 }
 
 // TrayBankrollView carries the private bankroll suggestion chip and soft limit
@@ -327,7 +323,7 @@ type TrayLegView struct {
 	LintBadges  []TrayLintBadgeView
 	SwapPreview *SwapChancePreviewView
 	Locked      bool
-	SplitLine   string
+	SplitLine   *SplitLineParts
 	DriftNote   string
 	Refresh     *LegRefreshView
 }
@@ -950,13 +946,20 @@ func fillReadOnlyRowHitChances(rows []board.Row, odds []db.Odds) {
 	}
 	resolver := analyzer.NewFairProbResolver(odds)
 	for i := range rows {
-		row := &rows[i]
-		if row.Report.Hit.Percent != "" || row.Odds == 0 || row.GameID == "" ||
-			row.Market == "" || row.Market == "OTHER" {
-			continue
-		}
-		row.Report.Hit = resolver.HitChance(dbLegFromBoardRow(*row))
+		rows[i].Report.Hit = boardRowHitChance(rows[i], resolver)
 	}
+}
+
+// boardRowHitChance reads a scored row's chance, resolving it from cached odds
+// through the shared seam when the loader did not grade the row.
+func boardRowHitChance(row board.Row, resolver *analyzer.FairProbResolver) analyzer.HitChance {
+	if row.Report.Hit.Percent != "" {
+		return row.Report.Hit
+	}
+	if row.Odds == 0 || row.GameID == "" || row.Market == "" || row.Market == "OTHER" {
+		return analyzer.HitChance{}
+	}
+	return resolver.HitChance(dbLegFromBoardRow(row))
 }
 
 func dbLegFromBoardRow(row board.Row) db.Leg {
@@ -1025,8 +1028,8 @@ func buildPickSlate(
 }
 
 type gameCardSplit struct {
-	spread string
-	total  string
+	spread *SplitLineParts
+	total  *SplitLineParts
 }
 
 func gameCardSplitLines(cards []board.GameCard, rows []board.Row, homeBook string) map[string]gameCardSplit {
@@ -1046,25 +1049,27 @@ func gameCardSplitLines(cards []board.GameCard, rows []board.Row, homeBook strin
 		split := out[row.GameID]
 		switch row.Market {
 		case "SPREAD":
-			if split.spread != "" {
+			if split.spread != nil {
 				continue
 			}
 			wantTeam := favoredSpreadTeam(card)
 			if wantTeam != "" && row.Team != wantTeam {
 				continue
 			}
-			if badge := splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook); badge != "" {
-				split.spread = row.Team + " " + badge
+			if badge := splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook); badge != nil {
+				badge.Prefix = row.Team
+				split.spread = badge
 			}
 		case "TOTAL":
-			if split.total != "" {
+			if split.total != nil {
 				continue
 			}
 			if row.Side != "" && row.Side != "OVER" {
 				continue
 			}
-			if badge := splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook); badge != "" {
-				split.total = "O/U " + badge
+			if badge := splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook); badge != nil {
+				badge.Prefix = "O/U"
+				split.total = badge
 			}
 		}
 		out[row.GameID] = split
@@ -1488,14 +1493,14 @@ func pickLineGroupView(
 	}
 	if view.IsOU {
 		for _, opt := range view.Options {
-			if opt.PickID != 0 && opt.SplitLine != "" {
+			if opt.PickID != 0 && opt.SplitLine != nil {
 				view.SplitLine = opt.SplitLine
 				break
 			}
 		}
-		if view.SplitLine == "" {
+		if view.SplitLine == nil {
 			for _, opt := range view.Options {
-				if opt.SplitLine != "" {
+				if opt.SplitLine != nil {
 					view.SplitLine = opt.SplitLine
 					break
 				}
@@ -1797,10 +1802,6 @@ func (h *slipHandlers) dockFrom(
 	dock.Combined = fmt.Sprintf("%.2fx", combined)
 	dock.CombinedDecimal = combined
 	dock.CombinedAmerican = formatOdds(combinedAmerican)
-	if raw := analyzer.HitChanceFromPrice(combinedAmerican); raw.Percent != "" {
-		dock.CombinedImplied = raw.Percent
-		dock.CombinedImpliedHuman = raw.Percent + " implied"
-	}
 	dock.PreviewStake = previewStake
 	dock.PreviewStakeLabel = parlay.FormatDollars(previewStake)
 	if profit, totalReturn, ok := parlay.PayoutPreview(previewStake, combined); ok {
@@ -1821,14 +1822,11 @@ func (h *slipHandlers) dockFrom(
 		viewerID,
 	)
 	dock.Review = review
-	reportsByID := make(map[int64]analyzer.LegReport, len(reviewed.Review.Legs))
-	for _, report := range reviewed.Review.Legs {
-		reportsByID[report.LegID] = report
-	}
+	legHits := reviewLegHits(reviewed.Review.Legs)
 	for i := range dock.Legs {
 		legID := dock.Legs[i].ID
 		dock.Legs[i].Review = review.Legs[legID]
-		dock.Legs[i].PriceChance = dock.Legs[i].PriceChance.withHitChance(reportsByID[legID].Hit)
+		dock.Legs[i].PriceChance = dock.Legs[i].PriceChance.withHitChance(legHits[legID])
 		dock.Legs[i].LintBadges = trayLintBadgesForLeg(legID, review.Lints)
 	}
 
@@ -1843,19 +1841,7 @@ func (h *slipHandlers) dockFrom(
 	for i := range dock.Legs {
 		dock.Legs[i].FairProb = fairProbByID[dock.Legs[i].ID]
 	}
-	chances := make([]analyzer.HitChance, 0, len(view.Mine))
-	for _, leg := range view.Mine {
-		if leg.Odds == 0 {
-			continue
-		}
-		report, ok := reportsByID[leg.ID]
-		if !ok {
-			chances = append(chances, analyzer.HitChance{})
-			continue
-		}
-		chances = append(chances, report.Hit)
-	}
-	dock.CombinedPriceChance = newPriceChanceView(combinedAmerican, analyzer.CombineHitChances(chances))
+	dock.CombinedPriceChance = newPriceChanceView(combinedAmerican, combineLegHitsForOdds(view.Mine, legHits))
 	dock.CombinedPriceChance.Class = "font-semibold"
 	if err := h.attachTrayBankroll(
 		ctx, &dock, slip, viewerID, view.Mine, combined, breakdown.FairCombinedProb, now,
@@ -2176,12 +2162,6 @@ func pickRowView(
 		Side:       row.Side,
 	}
 	from := pickFromURL(slipID, row.GameID)
-	rawChance := analyzer.HitChanceFromPrice(row.Odds)
-	impliedChance, impliedHuman := "", ""
-	if rawChance.Percent != "" {
-		impliedChance = rawChance.Percent
-		impliedHuman = rawChance.Percent + " implied"
-	}
 	priceChance := newPriceChanceView(row.Odds, row.Report.Hit)
 	priceChance.HideChance = true
 	priceChance.AriaLabel = priceChance.ariaLabel()
@@ -2198,8 +2178,6 @@ func pickRowView(
 		Odds:               row.Odds,
 		Price:              formatOdds(row.Odds),
 		PriceChance:        priceChance,
-		ImpliedChance:      impliedChance,
-		ImpliedHuman:       impliedHuman,
 		Text:               row.Text,
 		PickID:             row.Picked,
 		AtLimit:            atLimit,
@@ -2223,30 +2201,50 @@ func pickRowView(
 	return view
 }
 
-// splitLineBadge formats an explicit DK vs. FD split-line note ordered with
-// the viewer's homeBook first whenever both books quote different lines.
-func splitLineBadge(market string, dk, fd *board.BookQuote, linesDiffer bool, homeBook string) string {
+// splitLineBadge builds an explicit DK vs. FD split-line note ordered with
+// the viewer's homeBook first whenever both books quote different lines. Each
+// book's price carries its own implied chance.
+func splitLineBadge(market string, dk, fd *board.BookQuote, linesDiffer bool, homeBook string) *SplitLineParts {
 	if !linesDiffer || dk == nil || fd == nil {
-		return ""
+		return nil
 	}
-	dkPart := formatBookQuote("DK", market, dk)
-	fdPart := formatBookQuote("FD", market, fd)
+	items := []SplitLineItem{
+		splitLineItem("draftkings", "DK", market, dk),
+		splitLineItem("fanduel", "FD", market, fd),
+	}
 	if db.NormalizeBook(homeBook) == "fanduel" {
-		return fdPart + " · " + dkPart
+		items[0], items[1] = items[1], items[0]
 	}
-	return dkPart + " · " + fdPart
+	parts := &SplitLineParts{Items: items}
+	rawItems := make([]string, 0, len(items))
+	for _, item := range items {
+		text := item.Code
+		if item.Line != "" {
+			text += " " + item.Line
+		}
+		if item.PriceChance.AriaLabel != "" {
+			text += " · " + item.PriceChance.AriaLabel
+		}
+		rawItems = append(rawItems, text)
+	}
+	parts.Raw = strings.Join(rawItems, " · ")
+	return parts
 }
 
-func formatBookQuote(label, market string, quote *board.BookQuote) string {
-	price := formatOdds(quote.Odds)
-	if quote.Line == nil {
-		return label + " " + price
+func splitLineItem(book, code, market string, quote *board.BookQuote) SplitLineItem {
+	lineText := ""
+	if quote.Line != nil {
+		lineText = formatFloat(*quote.Line)
+		if market == "SPREAD" && *quote.Line > 0 {
+			lineText = "+" + lineText
+		}
 	}
-	lineText := formatFloat(*quote.Line)
-	if market == "SPREAD" && *quote.Line > 0 {
-		lineText = "+" + lineText
+	return SplitLineItem{
+		Book:        book,
+		Code:        code,
+		Line:        lineText,
+		PriceChance: newPriceChanceView(quote.Odds, analyzer.HitChanceFromPrice(quote.Odds)),
 	}
-	return fmt.Sprintf("%s %s (%s)", label, lineText, price)
 }
 
 // timeRFC3339 is the layout every time element uses.
@@ -2258,11 +2256,6 @@ func pickRowFromLeg(slip db.Slip, leg db.Leg) PickRowView {
 	sel := db.LegSelection(leg)
 	from := pickFromURL(slip.ID, db.StringValue(leg.GameID))
 	rawChance := analyzer.HitChanceFromPrice(leg.Odds)
-	impliedChance, impliedHuman := "", ""
-	if rawChance.Percent != "" {
-		impliedChance = rawChance.Percent
-		impliedHuman = rawChance.Percent + " implied"
-	}
 	priceChance := newPriceChanceView(leg.Odds, rawChance)
 	priceChance.LiveKey = pickRowKeyParts(
 		db.StringValue(leg.GameID),
@@ -2283,8 +2276,6 @@ func pickRowFromLeg(slip db.Slip, leg db.Leg) PickRowView {
 		Odds:               leg.Odds,
 		Price:              formatOdds(leg.Odds),
 		PriceChance:        priceChance,
-		ImpliedChance:      impliedChance,
-		ImpliedHuman:       impliedHuman,
 		Text:               leg.Selection,
 		PickID:             leg.ID,
 		ResearchURL:        betResearchHrefWithLine(sel, from, slip.ID, leg.Line, leg.IsAlt),

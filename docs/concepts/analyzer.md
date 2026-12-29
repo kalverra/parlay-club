@@ -174,7 +174,8 @@ or legs:
 
 - **Leg row**: on open and pre-kickoff locked slips, two pills side by side (tinted hit-chance percent and Price tag).
   Each pill is a `<details>` toggle opening its receipt in place with no JS at 375 px. Live and settled leg rows
-  (including game-card rows) keep only the Price tag pill so only Before and Now probabilities appear.
+  (including game-card rows) keep only the Price tag pill; [Live progress](slips.md#live-progress) says which chance
+  sits beside each price.
 - **Hit-chance staircase**: on open and pre-kickoff locked slips with 1+ priced legs, `BuildChanceBreakdown` powers a
   compact horizontal **Hit chance by legs** staircase (proportional bars, a current-leg marker, vig note or combined
   percent, and takeaway line). Live and settled slips omit it.

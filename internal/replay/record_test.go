@@ -416,3 +416,21 @@ func TestBuildRecordGradesBloatAndHighHold(t *testing.T) {
 	assert.False(t, holdSummary.HasBloat)
 	assert.Equal(t, 1, holdSummary.HighHoldLegs)
 }
+
+func TestRecordGradesLegHitPrefersReplayAndFallsBackToImplied(t *testing.T) {
+	t.Parallel()
+
+	grades := replay.RecordGrades{
+		LegSummaries: map[int64]replay.LegReviewSummary{
+			7: {HitChanceProb: 0.58, NoVig: true},
+		},
+	}
+
+	replayed := grades.LegHit(db.Leg{ID: 7, Odds: 150})
+	assert.Equal(t, "58%", replayed.Percent)
+	assert.True(t, replayed.NoVig)
+
+	fallback := grades.LegHit(db.Leg{ID: 8, Odds: -110})
+	assert.Equal(t, "52%", fallback.Percent)
+	assert.False(t, fallback.NoVig)
+}

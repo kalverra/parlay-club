@@ -183,8 +183,8 @@ In the pre-kickoff unified footer, `#slip-export` shows, in order:
     it says the book "has no line for this pick yet, so add it by hand."
 - the **Placed** bar (`Placed N of M`) with compact member status pills, a 1-tap **"I placed it"** / **"Placed ✓"**
   toggle button posting to `POST /slips/{id}/placed` (emitting `wager-prompt` when marking placed without a saved
-  wager), and the Log wager / saved wager (`$10 @ +118 ✎`) modal trigger for `#wager-dialog` (saving a personal wager on
-  locked or graded slips also marks the member placed automatically);
+  wager), and the Log wager / saved wager (`$10 @ +118 (46% implied) ✎`) modal trigger for `#wager-dialog` (saving a
+  personal wager on locked or graded slips also marks the member placed automatically);
 - the prices note last, "Prices may have moved since [time]", from the newest `odds.fetched_at` among the slip's games.
 
 A moved spread keeps its sign (`-3` or `+3.5`). A moved total or prop prints the bare number (`47.5`), matching how the

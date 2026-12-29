@@ -1,6 +1,9 @@
 package replay
 
-import "github.com/kalverra/parlay-club/internal/analyzer"
+import (
+	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/db"
+)
 
 // SlipReviewSummary retains the slip-level replay grade, implied ticket hold,
 // and Red/Green construction finding codes for Record Book transparency.
@@ -33,6 +36,15 @@ type RecordGrades struct {
 	Legs          map[int64]string
 	SlipSummaries map[int64]SlipReviewSummary
 	LegSummaries  map[int64]LegReviewSummary
+}
+
+// LegHit returns the leg's replayed pre-kickoff chance, falling back to the
+// stored price's implied chance when the replay has no summary.
+func (g RecordGrades) LegHit(leg db.Leg) analyzer.HitChance {
+	if summary, ok := g.LegSummaries[leg.ID]; ok {
+		return analyzer.HitChanceFromReplay(summary.HitChanceProb, summary.NoVig, leg.Odds)
+	}
+	return analyzer.HitChanceFromPrice(leg.Odds)
 }
 
 // BuildRecordGrades grades every settled slip in the dataset with ReviewSlip,

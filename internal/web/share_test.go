@@ -747,6 +747,8 @@ func TestSweatAutopsyOnSettledAndSharedSlips(t *testing.T) {
 		assert.Contains(t, body, `Sole killer:`)
 		assert.Contains(t, body, `BUF ML`)
 		assert.Contains(t, body, friend.Name)
+		assert.Contains(t, body, `42% implied pre-game`)
+		assert.Contains(t, body, `data-price-chance`)
 
 		// Verify #slip-autopsy-share-card and Share Autopsy button.
 		assert.Contains(t, body, `data-share-target="#slip-autopsy-share-card"`)
@@ -766,6 +768,7 @@ func TestSweatAutopsyOnSettledAndSharedSlips(t *testing.T) {
 		assert.Contains(t, autopsyCard, `Peak live chance`)
 		assert.Contains(t, autopsyCard, `84%`)
 		assert.Contains(t, autopsyCard, `Sole killer:`)
+		assert.Contains(t, autopsyCard, `42% implied pre-game`)
 		assert.NotContains(t, autopsyCard, `123.45`, "personal wagers must not appear in #slip-autopsy-share-card")
 		assert.NotContains(t, autopsyCard, `$123`, "personal wagers must not appear in #slip-autopsy-share-card")
 		assert.NotContains(t, autopsyCard, `<form`, "admin/edit forms must not appear in #slip-autopsy-share-card")
@@ -813,6 +816,7 @@ func TestSweatAutopsyOnSettledAndSharedSlips(t *testing.T) {
 		assert.Contains(t, pubBody, `-61 pts`)
 		assert.Contains(t, pubBody, `Sole killer:`)
 		assert.Contains(t, pubBody, friend.Name)
+		assert.Contains(t, pubBody, `42% implied pre-game`)
 		assert.NotContains(t, pubBody, `123.45`)
 		assertPublicShareIsolation(t, pubBody)
 	})
@@ -859,6 +863,7 @@ func TestSweatAutopsyOnSettledAndSharedSlips(t *testing.T) {
 		assert.Contains(t, body, `Clean cash.`)
 		assert.Contains(t, body, `Clutch leg:`)
 		assert.Contains(t, body, `BUF ML`)
+		assert.Contains(t, body, `43% implied pre-game`)
 		assert.NotContains(t, body, `data-autopsy-extreme`)
 		assert.NotContains(t, body, `data-autopsy-swing`)
 	})

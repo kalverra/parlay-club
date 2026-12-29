@@ -2655,15 +2655,17 @@ func TestResearchExploreAndBetRenderSplitLinesWithHomeBookFirst(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, exploreDK.Code)
 	exploreDKBody := exploreDK.Body.String()
-	assert.Contains(t, exploreDKBody, "DK 265.5 (-110) · FD 263.5 (-115)")
-	assert.Contains(t, exploreDKBody, "DK -3.5 (-110) · FD -3 (-115)")
+	assert.Contains(t, visibleText(exploreDKBody), "DK 265.5 52% implied -110 · FD 263.5 53% implied -115")
+	assert.Contains(t, visibleText(exploreDKBody), "DK -3.5 52% implied -110 · FD -3 53% implied -115")
+	assert.Contains(t, exploreDKBody, `data-price-chance`)
+	assert.Contains(t, exploreDKBody, `>52% implied</span>`)
 	assert.NotContains(t, exploreDKBody, "DK 47.5")
 
 	betDK := httptest.NewRecorder()
 	dkHandler.ServeHTTP(betDK, httptest.NewRequestWithContext(t.Context(), http.MethodGet, betURL, nil))
 	require.Equal(t, http.StatusOK, betDK.Code)
 	betDKBody := betDK.Body.String()
-	assert.Contains(t, betDKBody, "DK 265.5 (-110) · FD 263.5 (-115)")
+	assert.Contains(t, visibleText(betDKBody), "DK 265.5 52% implied -110 · FD 263.5 53% implied -115")
 
 	// FanDuel viewer sees FD first on explorer cards and bet detail.
 	fdUser, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("fanduel"))
@@ -2677,14 +2679,14 @@ func TestResearchExploreAndBetRenderSplitLinesWithHomeBookFirst(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, exploreFD.Code)
 	exploreFDBody := exploreFD.Body.String()
-	assert.Contains(t, exploreFDBody, "FD 263.5 (-115) · DK 265.5 (-110)")
-	assert.Contains(t, exploreFDBody, "FD -3 (-115) · DK -3.5 (-110)")
+	assert.Contains(t, visibleText(exploreFDBody), "FD 263.5 53% implied -115 · DK 265.5 52% implied -110")
+	assert.Contains(t, visibleText(exploreFDBody), "FD -3 53% implied -115 · DK -3.5 52% implied -110")
 
 	betFD := httptest.NewRecorder()
 	fdHandler.ServeHTTP(betFD, httptest.NewRequestWithContext(t.Context(), http.MethodGet, betURL, nil))
 	require.Equal(t, http.StatusOK, betFD.Code)
 	betFDBody := betFD.Body.String()
-	assert.Contains(t, betFDBody, "FD 263.5 (-115) · DK 265.5 (-110)")
+	assert.Contains(t, visibleText(betFDBody), "FD 263.5 53% implied -115 · DK 265.5 52% implied -110")
 }
 
 func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {

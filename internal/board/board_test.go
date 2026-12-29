@@ -1300,15 +1300,15 @@ func TestBuildPopulatesPickedDriftFields(t *testing.T) {
 	assert.Equal(t, -110, spread.PickedOdds)
 	assert.True(t, spread.Drifted)
 	assert.Equal(t, "Slip -3.5 · now -4.5", spread.BoardDriftNote)
-	assert.Equal(t, "Now -4.5 (-110)", spread.TrayDriftNote)
+	assert.Equal(t, "Now -4.5 (-110, 52% implied)", spread.TrayDriftNote)
 
 	ml := byMarket["ML"]
 	require.Equal(t, int64(2), ml.Picked)
 	assert.Nil(t, ml.PickedLine)
 	assert.Equal(t, 145, ml.PickedOdds)
 	assert.True(t, ml.Drifted)
-	assert.Equal(t, "Slip +145 · now +165", ml.BoardDriftNote)
-	assert.Equal(t, "Now +165", ml.TrayDriftNote)
+	assert.Equal(t, "Slip +145 (41% implied) · now +165 (38% implied)", ml.BoardDriftNote)
+	assert.Equal(t, "Now +165 (38% implied)", ml.TrayDriftNote)
 
 	total := byMarket["TOTAL"]
 	require.Equal(t, int64(3), total.Picked)

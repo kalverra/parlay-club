@@ -3,13 +3,13 @@ package web
 import (
 	"context"
 	"errors"
-	"fmt"
 	"math"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/bankroll"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -73,9 +73,9 @@ type BankrollSettingsView struct {
 
 // BankrollKellySample is one row of the live Kelly-inspired sample ladder.
 type BankrollKellySample struct {
-	Label     string
-	Odds      int
-	Suggested string
+	Odds        int
+	PriceChance PriceChanceView
+	Suggested   string
 }
 
 // BankrollHorizonPreview is the horizon pacing headline.
@@ -425,8 +425,11 @@ func buildBankrollView(summary bankroll.Summary, limit bankroll.LimitState) Bank
 			DecimalOdds: parlay.AmericanToDecimal(odds),
 		})
 		view.KellySamples = append(view.KellySamples, BankrollKellySample{
-			Label:     fmt.Sprintf("+%d", odds),
-			Odds:      odds,
+			Odds: odds,
+			PriceChance: newPriceChanceView(
+				odds,
+				analyzer.HitChanceFromPrice(odds),
+			),
 			Suggested: suggestion.Label,
 		})
 	}

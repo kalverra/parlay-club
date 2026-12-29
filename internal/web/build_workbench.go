@@ -66,7 +66,6 @@ type BuildWorkbenchView struct {
 	NewDraftHref        string
 	Combined            string
 	CombinedAmerican    string
-	CombinedImplied     string
 	CombinedPriceChance PriceChanceView
 	Legs                []BuildWorkbenchLeg
 	Options             []BuildSlipOption
@@ -473,10 +472,7 @@ func buildWorkbenchFromView(
 		viewerID,
 	)
 	breakdown := newSlipCompoundingView(reviewed.ForViewer(view.Mine).ChanceBreakdown())
-	reportsByID := make(map[int64]analyzer.LegReport, len(reviewed.Review.Legs))
-	for _, report := range reviewed.Review.Legs {
-		reportsByID[report.LegID] = report
-	}
+	legHits := reviewLegHits(reviewed.Review.Legs)
 
 	legs := make([]BuildWorkbenchLeg, 0, len(view.Mine))
 	combinedLegs := make([]parlay.Leg, 0, len(view.Mine))
@@ -492,7 +488,7 @@ func buildWorkbenchFromView(
 		if leg.Odds != 0 {
 			oddsStr = formatOdds(leg.Odds)
 		}
-		priceChance := newPriceChanceView(leg.Odds, reportsByID[leg.ID].Hit)
+		priceChance := newPriceChanceView(leg.Odds, legHits[leg.ID])
 		priceChance.Class = "text-xs"
 		priceChance.PriceClass = "font-semibold text-ink"
 		legs = append(legs, BuildWorkbenchLeg{
@@ -530,22 +526,10 @@ func buildWorkbenchFromView(
 		combinedAmerican := parlay.DecimalToAmerican(combined)
 		wb.Combined = fmt.Sprintf("%.2fx", combined)
 		wb.CombinedAmerican = formatOdds(combinedAmerican)
-		if raw := analyzer.HitChanceFromPrice(combinedAmerican); raw.Percent != "" {
-			wb.CombinedImplied = raw.Percent
-		}
-		chances := make([]analyzer.HitChance, 0, len(view.Mine))
-		for _, leg := range view.Mine {
-			if leg.Odds == 0 {
-				continue
-			}
-			report, ok := reportsByID[leg.ID]
-			if !ok {
-				chances = append(chances, analyzer.HitChance{})
-				continue
-			}
-			chances = append(chances, report.Hit)
-		}
-		wb.CombinedPriceChance = newPriceChanceView(combinedAmerican, analyzer.CombineHitChances(chances))
+		wb.CombinedPriceChance = newPriceChanceView(
+			combinedAmerican,
+			combineLegHitsForOdds(view.Mine, legHits),
+		)
 		wb.CombinedPriceChance.Class = "font-semibold"
 	}
 	return wb

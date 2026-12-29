@@ -67,9 +67,9 @@ cross-game legs rank ahead of same-game legs without promoting Green stacks. A *
 (defaulting to Balanced) and an **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar swap the slip highlights strip via
 `GET /slips/{id}/highlights?risk=&legs=` (see [Cleanest builds](analyzer.md#cleanest-builds-highlights)): choosing a
 target leg count (2–6) calls `board.OptimizeParlays` to build or complete 2–6 leg combos even when legs are already on
-the slip, adding only the missing legs via `POST /slips/{id}/legs/batch`; combo cards show inline implied chance,
-combined odds, and a fixed `$10 profits $X` preview. Auto balanced mode hides when empty, non-default risk modes or
-target leg counts show an empty-mode note, and the strip hides once picking finishes.
+the slip, adding only the missing legs via `POST /slips/{id}/legs/batch`; combo cards show one combined price with its
+Hit chance (`implied` only as a fallback) and a fixed `$10 profits $X` preview. Auto balanced mode hides when empty,
+non-default risk modes or target leg counts show an empty-mode note, and the strip hides once picking finishes.
 
 `slips.NextStep` is one pure function over the slip, its members, its legs, the week's games, the viewer, and `now`. It
 returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's
@@ -315,8 +315,8 @@ leg `PENDING` and treats odds 0 as -110.
 
 When a slip has priced non-void legs, the slip view computes inline combined odds (using the parlay package's combined
 odds, American conversion, and payout preview) and displays the combined price beside its combined fair hit chance
-(`analyzer.CombineHitChances`, labeled `implied` only when every leg fell back to a raw price) plus `$10 profits $X` (or
-the viewer's latest wager stake on authenticated slips) in open and pre-kickoff locked slip headers—never behind a hover
+(`analyzer.CombineHitChances`, labeled `implied` when any leg fell back to a raw price) plus `$10 profits $X` (or the
+viewer's latest wager stake on authenticated slips) in open and pre-kickoff locked slip headers—never behind a hover
 tooltip. Public share pages always use `$10`, and live or settled headers omit the dollar preview. The formulas are in
 [Odds math](../reference/odds-math.md).
 
@@ -364,10 +364,10 @@ FanDuel so every pickable line is exportable on both books. Rather than averagin
 populates `DK` and `FD` quotes and sets `LinesDiffer` when their lines differ, using the viewer's `homeBook` (DraftKings
 or FanDuel, defaulting to FanDuel when unset) for the primary line and price. When `LinesDiffer` is true, slate cards,
 option buttons, the pick tray, slip legs, and `Good Price` highlights render an explicit DK vs. FD split-line badge
-ordered with the viewer's `homeBook` first (e.g., DK 68.5 (-111) · FD 66.5 (-115)). A game that has kicked off is left
-out and counted. Each row carries its game, market, team, player, the roster athlete ID and position, side, line, price,
-display text, a category, and a kickoff window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`, `Drifted`,
-`BoardDriftNote`, `TrayDriftNote`) when bound to a viewer leg.
+ordered with the viewer's `homeBook` first, each book price beside its implied chance. A game that has kicked off is
+left out and counted. Each row carries its game, market, team, player, the roster athlete ID and position, side, line,
+price, display text, a category, and a kickoff window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`,
+`Drifted`, `BoardDriftNote`, `TrayDriftNote`) when bound to a viewer leg.
 
 `board.BuildSlate` (using `board.Slates`) shapes those rows into one card per game still ahead. It filters by the search
 text and the kickoff window, orders cards by kickoff, resolves the open game, counts rows per kickoff window, flags
@@ -418,8 +418,8 @@ keys across HTMX swaps and resets them when the game changes. Every gradable opt
 and a compact `"Research ▾"` `<details>` disclosure outside the pick button and form, powered by `board.ScoreRows` and
 `analyzer.GradeLeg` over cached SQLite signals with zero external API calls. Opening the disclosure lazy-loads
 `GET /research/bet/preview` on first tap (with a full-width preview panel on phone screens and a link to
-`/research/bet`), falling back to a direct `"Research &rarr;"` link when no preview URL is set. Option buttons display
-human-first `Vegas Implied` percentage copy ahead of American odds (`52% implied` / `-110`).
+`/research/bet`), falling back to a direct `"Research &rarr;"` link when no preview URL is set. Option buttons show the
+price beside the Hit chance pill, with no separate implied line.
 
 Search filters the open game's rows. Sorts are Popular (default), Grade, Player, Odds, Line, and Matchup. `SortPopular`
 ranks game lines by visibility tier (spread, total, moneyline, team total) and player props by cached player usage,
@@ -488,23 +488,24 @@ off, it says picks are closed. A search or filter that matches nothing keeps "No
 with no rows in the current search says the same inside the detail; with no search it says the game's lines have not
 synced. When only some games have started, one line says how many are hidden.
 
-The dock shows "Your picks", `Picked of Limit`, combined American odds, inline implied percentage, and a profit preview
-(e.g., `+264 · 27% implied · $10 profits $26.40`), plus a "Slip" button. Previews use the viewer's latest wager stake
-when positive, or `$10` by default; an empty slip shows only the count. The Slip button loads `GET /slips/{id}/tray`
-into a `dialog` sheet with a **Parlay payout** summary (combined odds, implied vs. fair hit chance, live payout line,
-client-side $5/$10/$25/$50 stake chips saved in `sessionStorage`, and a straight-math note when legs share a game), a
-configured bankroll's `Suggested: $X` chip and soft limit note ([Bankroll](bankroll.md)), and the **Hit chance by legs**
-staircase card above the viewer's legs, each with an Over/Under badge when applicable, odds, chance and Value pills with
-receipts, and remove buttons (or "Locked" after kickoff). Below the legs sit progress ("1 of 2") and the same compact
-wrapping tag strip (`slip-review-tags`) for **Parlay grade**, **Sweat pacing**, and **Construction review** flags that
-name one of the viewer's legs; friend-only findings stay on the hub. The sheet ends with "Done", "Back to slip" while
-waiting on others, or "Review & finalize" at the limit. Both the dock (`GET /slips/{id}/pick/dock`) and tray watch
-`tray-updated` and `slip-updated` so any leg change updates the count, the price, and the review without a reload. When
-a **Boost goal** is active on the pick board (via the boost query params, or started from the solo
-**+ Use a profit boost** link with `boost_open=1`), the dock, tray, and highlights include `#pick-state`, render live
-pass/fail rule chips and boosted return previews, and note that sportsbooks price SGP odds lower than straight math. The
-client mirrors book and boost % in sessionStorage keyed by slip ID (preserving it across Draft commit) and passes them
-when opening `GET /slips/{id}/wagers/me`, prefilling **My wager** only when no wager is saved yet.
+The dock shows "Your picks", `Picked of Limit`, combined American odds with its Hit chance (`implied` only as a
+fallback), and a profit preview (e.g., `31% +264 · $10 profits $26.40`), plus a "Slip" button. Previews use the viewer's
+latest wager stake when positive, or `$10` by default; an empty slip shows only the count. The Slip button loads
+`GET /slips/{id}/tray` into a `dialog` sheet with a **Parlay payout** summary (combined odds with one Hit chance, live
+payout line, client-side $5/$10/$25/$50 stake chips saved in `sessionStorage`, and a straight-math note when legs share
+a game), a configured bankroll's `Suggested: $X` chip and soft limit note ([Bankroll](bankroll.md)), and the
+**Hit chance by legs** staircase card above the viewer's legs, each with an Over/Under badge when applicable, odds,
+chance and Value pills with receipts, and remove buttons (or "Locked" after kickoff). Below the legs sit progress ("1 of
+2") and the same compact wrapping tag strip (`slip-review-tags`) for **Parlay grade**, **Sweat pacing**, and
+**Construction review** flags that name one of the viewer's legs; friend-only findings stay on the hub. The sheet ends
+with "Done", "Back to slip" while waiting on others, or "Review & finalize" at the limit. Both the dock
+(`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg change updates the count, the
+price, and the review without a reload. When a **Boost goal** is active on the pick board (via the boost query params,
+or started from the solo **+ Use a profit boost** link with `boost_open=1`), the dock, tray, and highlights include
+`#pick-state`, render live pass/fail rule chips and boosted return previews, and note that sportsbooks price SGP odds
+lower than straight math. The client mirrors book and boost % in sessionStorage keyed by slip ID (preserving it across
+Draft commit) and passes them when opening `GET /slips/{id}/wagers/me`, prefilling **My wager** only when no wager is
+saved yet.
 
 `GET /games` is a 303 to the active group's week, so old links still land somewhere useful. `GET /games/{id}/props`
 without `?slip=` still renders the standalone prop partial for one game, with team totals and player props grouped under
@@ -791,8 +792,8 @@ Each group member can log their placed bet via the **My wager** modal (`<dialog 
 
 - **How it opens:** Tapping `I placed it` (`POST /slips/{id}/placed`) when the member has no saved wager emits
   `wager-prompt`, which opens `#wager-dialog` with `?prompt=1` ("✓ Marked as placed" / "Log your wager for the Record
-  Book?"). On locked, live, and graded slips, a compact `Log wager` (or `$10 @ +118 ✎` once saved) button opens the same
-  dialog directly.
+  Book?"). On locked, live, and graded slips, a compact `Log wager` (or `$10 @ +118 (46% implied) ✎` once saved) button
+  opens the same dialog directly.
 - **Who can log:** Any member of the slip's group can save, update (upsert), or clear their own wager at any time via
   `PUT` or `DELETE` `/slips/{id}/wagers/me`, whether or not they have legs on the slip and regardless of whether the
   slip is `OPEN`, `LOCKED`, or `GRADED`. Non-group members get a 404.

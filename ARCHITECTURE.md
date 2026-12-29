@@ -111,10 +111,10 @@ flowchart LR
   REVIEW --> REPLAY["Record Book replay"]
 ```
 
-`internal/parlay` supplies implied probability, de-vigging, and payouts. `internal/analyzer` turns cached odds and
-kickoffs into **Hit chance**, **Price tag**, and **Parlay grade**, plus sweat pacing and the Red, Yellow, and Green
-construction linter. Nothing blocks a pick, and there is no model module or LLM. The Record Book replays the same
-review. See [Analyzer](docs/concepts/analyzer.md) and [Analyzer rules](docs/reference/analyzer-rules.md).
+`internal/parlay` supplies odds math. `internal/analyzer` turns cached odds and kickoffs into **Hit chance**,
+**Price tag**, and **Parlay grade**, plus sweat pacing and the construction linter. Nothing blocks a pick. The Record
+Book replays it. Only `internal/analyzer` turns prices into chances; prices show it via `price-chance` or prose, except
+export copy and boost thresholds. Guards list raw formatters. See [Analyzer](docs/concepts/analyzer.md).
 
 ### Outbound push and timed reminders
 

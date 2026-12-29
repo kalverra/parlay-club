@@ -232,7 +232,7 @@ func (s *Service) buildVersusProfiles(
 					Side:          db.StringValue(leg.Side),
 					Line:          leg.Line,
 					Odds:          leg.Odds,
-					Hit:           matchLegHitChance(match, leg),
+					Hit:           analyzer.HitChanceFromPrice(leg.Odds),
 					Result:        leg.Result,
 					Game:          profileGameForLeg(gameByID, leg.GameID),
 				})
@@ -255,7 +255,7 @@ func (s *Service) buildVersusProfiles(
 				DecidingUserID: deciding.UserID,
 				DecidingLeg:    deciding.Selection,
 				Odds:           deciding.Odds,
-				Hit:            matchLegHitChance(match, deciding),
+				Hit:            analyzer.HitChanceFromPrice(deciding.Odds),
 			})
 		}
 		legsByUser[userID] = profileLegs

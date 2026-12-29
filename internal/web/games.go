@@ -230,7 +230,7 @@ func gameLineView(row board.Row, resolver *analyzer.FairProbResolver) GameLineVi
 	view := GameLineView{
 		Text:        row.Text,
 		Price:       formatOdds(row.Odds),
-		PriceChance: newPriceChanceView(row.Odds, rowHitChance(row, resolver)),
+		PriceChance: newPriceChanceView(row.Odds, boardRowHitChance(row, resolver)),
 		Market:      row.Market,
 		Team:        row.Team,
 		PlayerName:  row.PlayerName,
@@ -242,25 +242,6 @@ func gameLineView(row board.Row, resolver *analyzer.FairProbResolver) GameLineVi
 		view.Line = formatFloat(*row.Line)
 	}
 	return view
-}
-
-// rowHitChance reads a scored row's chance, resolving it from the game's
-// cached odds when the props load did not grade rows.
-func rowHitChance(row board.Row, resolver *analyzer.FairProbResolver) analyzer.HitChance {
-	if row.Report.Hit.Percent != "" {
-		return row.Report.Hit
-	}
-	gameID, team, side, playerID, playerName := row.GameID, row.Team, row.Side, row.PlayerID, row.PlayerName
-	return resolver.HitChance(db.Leg{
-		GameID:     &gameID,
-		MarketType: row.Market,
-		Team:       &team,
-		Side:       &side,
-		PlayerID:   &playerID,
-		PlayerName: &playerName,
-		Line:       row.Line,
-		Odds:       row.Odds,
-	})
 }
 
 // user returns the signed-in person.

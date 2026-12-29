@@ -90,7 +90,7 @@ type PlayerResearchLineGroupView struct {
 	Label          string
 	IsOU           bool
 	SharedLine     string
-	SplitLine      string
+	SplitLine      *SplitLineParts
 	AltToggleLabel string
 	Options        []PlayerResearchOptionView
 	Alts           []PlayerResearchAltGroupView
@@ -103,7 +103,7 @@ type PlayerResearchOptionView struct {
 	Line               string
 	Price              string
 	PriceChance        PriceChanceView
-	SplitLine          string
+	SplitLine          *SplitLineParts
 	AddHref            string
 	ResearchURL        string
 	ResearchPreviewURL string
@@ -451,7 +451,7 @@ func playerResearchLineGroupView(
 	}
 	if view.IsOU {
 		for _, opt := range view.Options {
-			if opt.SplitLine != "" {
+			if opt.SplitLine != nil {
 				view.SplitLine = opt.SplitLine
 				break
 			}

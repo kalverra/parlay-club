@@ -36,10 +36,10 @@ active group scope on every query and mutation, and `result` reuses `PENDING`, `
 `internal/pickem` holds the pure rules shared by handlers and tests:
 
 - **Editable window (`CanEdit`):** A pick can be set, switched, or cleared only when the game is `SCHEDULED` and the
-  injected server clock (`deps.now()`) is before `game.Kickoff`. Requests after kickoff return `ErrPickLocked` (HTTP
-  `409 Conflict`).
+  injected server clock (`deps.now()`) is before `game.Kickoff`. Requests after kickoff return `ErrPickLocked` (HTTP 409
+  Conflict).
 - **Pre-kickoff privacy:** Before a game locks, a card shows only the viewer's own selection and a neutral count of how
-  many group members have picked (for example, `"3 picked"`), avoiding copycat picks.
+  many group members have picked (for example, "3 picked"), avoiding copycat picks.
 - **Post-kickoff reveal:** Once kickoff passes or the game leaves `SCHEDULED`, the card reveals which group members
   picked the away team versus the home team.
 

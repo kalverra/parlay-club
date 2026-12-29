@@ -104,8 +104,6 @@ type BestFitCardView struct {
 	Odds            string
 	OddsValue       int
 	PriceChance     PriceChanceView
-	Implied         string
-	ImpliedHuman    string
 	IsAlt           bool
 	Review          LegReviewView
 	CrossGame       bool
@@ -523,12 +521,6 @@ func mapBestFitCard(
 	if row.Odds != 0 {
 		oddsText = formatOdds(row.Odds)
 	}
-	rawChance := analyzer.HitChanceFromPrice(row.Odds)
-	impliedText, impliedHuman := "", ""
-	if rawChance.Percent != "" {
-		impliedText = rawChance.Percent
-		impliedHuman = rawChance.Percent + " implied"
-	}
 	priceChance := newPriceChanceView(row.Odds, c.Report.Hit)
 	priceChance.Class = "text-sm font-semibold"
 	sel := db.SelectionKey{
@@ -558,8 +550,6 @@ func mapBestFitCard(
 		Odds:            oddsText,
 		OddsValue:       row.Odds,
 		PriceChance:     priceChance,
-		Implied:         impliedText,
-		ImpliedHuman:    impliedHuman,
 		IsAlt:           row.IsAlt,
 		Review:          legReviewView(c.Report),
 		CrossGame:       c.CrossGame,

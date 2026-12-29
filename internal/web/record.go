@@ -1753,7 +1753,7 @@ func buildHighlightLegView(leg record.ProfileLeg, period record.Period) RecordHi
 	if leg.Odds != 0 {
 		odds = formatOdds(leg.Odds)
 	}
-	priceChance := newPriceChanceView(leg.Odds, recordLegChance(leg.Odds, leg.Hit)).withPreGameChance()
+	priceChance := newPriceChanceView(leg.Odds, leg.Hit).withPreGame()
 	return RecordHighlightLegView{
 		SlipID:      leg.SlipID,
 		SlipName:    leg.SlipName,
@@ -1783,7 +1783,7 @@ func buildRecordWorstBeatView(beat record.WorstBeat, period record.Period) Recor
 	if beat.Odds != 0 {
 		view.Odds = formatOdds(beat.Odds)
 	}
-	view.PriceChance = newPriceChanceView(beat.Odds, recordLegChance(beat.Odds, beat.Hit)).withPreGameChance()
+	view.PriceChance = newPriceChanceView(beat.Odds, beat.Hit).withPreGame()
 	return view
 }
 
@@ -1880,8 +1880,8 @@ func buildMemberBets(memberBets []record.MemberBet, period record.Period) []Reco
 		}
 		priceChance := newPriceChanceView(
 			bet.Leg.Odds,
-			recordLegChance(bet.Leg.Odds, bet.Hit),
-		).withPreGameChance()
+			bet.Hit,
+		).withPreGame()
 
 		bets = append(bets, RecordMemberBetView{
 			WeekLabel:          recordWeekLabel(bet.Week, period),
@@ -2531,13 +2531,13 @@ func buildVersusMemberMatches(
 		hits := make(map[int64]analyzer.HitChance, len(m.Legs))
 		legs := make([]VersusMemberLegView, 0, len(m.Legs))
 		for _, leg := range m.Legs {
-			hit := recordLegChance(leg.Odds, m.LegHits[leg.ID])
+			hit := analyzer.HitChanceFromPrice(leg.Odds)
 			hits[leg.ID] = hit
 			legs = append(legs, VersusMemberLegView{
 				Selection:   leg.Selection,
 				MarketLabel: researchMarketLabel(leg.MarketType),
 				Odds:        formatOdds(leg.Odds),
-				PriceChance: newPriceChanceView(leg.Odds, hit).withPreGameChance(),
+				PriceChance: newPriceChanceView(leg.Odds, hit).withPreGame(),
 				Result:      string(leg.Result),
 				ResultClass: resultClass(string(leg.Result)),
 			})
@@ -2552,7 +2552,7 @@ func buildVersusMemberMatches(
 			if combinedChance.Percent == "" {
 				combinedChance = analyzer.HitChanceFromPrice(combinedAmerican)
 			}
-			combinedPrice = newPriceChanceView(combinedAmerican, combinedChance).withPreGameChance()
+			combinedPrice = newPriceChanceView(combinedAmerican, combinedChance).withPreGame()
 		}
 		hitOdds := ""
 		var hitPrice PriceChanceView
@@ -2569,7 +2569,7 @@ func buildVersusMemberMatches(
 			if hitChance.Percent == "" {
 				hitChance = analyzer.HitChanceFromPrice(hitAmerican)
 			}
-			hitPrice = newPriceChanceView(hitAmerican, hitChance).withPricePrefix("Hit").withPreGameChance()
+			hitPrice = newPriceChanceView(hitAmerican, hitChance).withPricePrefix("Hit").withPreGame()
 		}
 
 		views = append(views, VersusMemberMatchView{

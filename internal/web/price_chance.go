@@ -53,8 +53,11 @@ func (v PriceChanceView) withHitChance(hit analyzer.HitChance) PriceChanceView {
 }
 
 // withPreGame labels a chance that describes a pre-game snapshot, such as a
-// settled leg whose live pair is gone.
+// settled leg whose live pair is gone. A pair with no chance is unchanged.
 func (v PriceChanceView) withPreGame() PriceChanceView {
+	if v.Chance == "" {
+		return v
+	}
 	v.Qualifier = "pre-game"
 	v.AriaLabel = v.ariaLabel()
 	return v

@@ -189,6 +189,7 @@ func TestBuildWeeklyRecapAllModesAndAwards(t *testing.T) {
 	assert.Equal(t, record.AwardWeeklyMVP, recap.Awards[0].Code)
 	assert.Equal(t, "Ben", recap.Awards[0].WinnerName) // 3-0 (100%) vs Ada 3-1 (75%)
 	assert.Equal(t, "praise", recap.Awards[0].Tone)
+	assert.Contains(t, recap.Awards[0].Detail, "% implied")
 
 	assert.Equal(t, record.AwardCardiologistNightmare, recap.Awards[1].Code)
 	assert.Equal(t, "Sunday Comeback", recap.Awards[1].WinnerName)
@@ -207,10 +208,12 @@ func TestBuildWeeklyRecapAllModesAndAwards(t *testing.T) {
 	assert.Equal(t, "Cam", recap.Awards[3].WinnerName)
 	assert.Equal(t, "1 sole killer", recap.Awards[3].StatLine)
 	assert.Contains(t, recap.Awards[3].Detail, "DAL -2.5")
+	assert.Contains(t, recap.Awards[3].Detail, "% implied")
 
 	assert.Equal(t, record.AwardHouseSlayer, recap.Awards[4].Code)
 	assert.Equal(t, "Ben", recap.Awards[4].WinnerName)
 	assert.Contains(t, recap.Awards[4].StatLine, "+350")
+	assert.Contains(t, recap.Awards[4].StatLine, "% implied")
 	assert.Equal(t, int64(201), recap.Awards[4].SlipID)
 }
 
@@ -288,7 +291,7 @@ func TestBuildWeeklyRecapAwardThresholdsAndOmissions(t *testing.T) {
 		require.Len(t, recap.Awards, 1)
 		assert.Equal(t, record.AwardWeeklyMVP, recap.Awards[0].Code)
 		assert.Equal(t, "Ben", recap.Awards[0].WinnerName)
-		assert.Contains(t, recap.Awards[0].StatLine, "+185")
+		assert.Contains(t, recap.Awards[0].StatLine, "+185 (35% implied)")
 	})
 
 	t.Run("MVP omitted when nobody has 2 decided legs and no win >= +120", func(t *testing.T) {

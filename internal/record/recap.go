@@ -285,7 +285,7 @@ func BuildWeeklyRecap(
 			if combinedDec > st.maxCombinedDec || (combinedDec == st.maxCombinedDec && sw.Slip.ID < st.worstSlipID) {
 				st.maxCombinedDec = combinedDec
 				st.worstLeg = autopsy.DecidingLeg
-				st.worstOdds = autopsy.DecidingOdds
+				st.worstOdds = formatOddsWithImplied(autopsy.DecidingPrice)
 				st.worstSlipID = sw.Slip.ID
 			}
 		}
@@ -509,7 +509,11 @@ func pickWeeklyMVP(byUser map[int64]*mvpMemberStats, winningLegs []mvpLegEntry) 
 		pct := int(float64(w.won)/float64(decided)*100 + 0.5)
 		detail := ""
 		if w.hasBestWin {
-			detail = fmt.Sprintf("Best hit: %s (%s)", w.bestWinLeg.Selection, formatAmericanOdds(w.bestWinLeg.Odds))
+			detail = fmt.Sprintf(
+				"Best hit: %s at %s",
+				w.bestWinLeg.Selection,
+				formatOddsWithImplied(w.bestWinLeg.Odds),
+			)
 		}
 		return WeeklyAward{
 			Code:       AwardWeeklyMVP,
@@ -545,7 +549,7 @@ func pickWeeklyMVP(byUser map[int64]*mvpMemberStats, winningLegs []mvpLegEntry) 
 		Title:      "Weekly MVP",
 		Tone:       "praise",
 		WinnerName: best.name,
-		StatLine:   "Longest hit of the week: " + formatAmericanOdds(best.leg.Odds),
+		StatLine:   "Longest hit of the week: " + formatOddsWithImplied(best.leg.Odds),
 		Detail:     best.leg.Selection,
 		SlipID:     best.slipID,
 	}, true
@@ -683,7 +687,7 @@ func pickWeeklyTerrorist(byUser map[int64]*terroristStats) (WeeklyAward, bool) {
 		names = append(names, w.name)
 		legText := w.worstLeg
 		if w.worstOdds != "" {
-			legText = fmt.Sprintf("%s (%s)", w.worstLeg, w.worstOdds)
+			legText = fmt.Sprintf("%s at %s", w.worstLeg, w.worstOdds)
 		}
 		details = append(details, legText)
 	}
@@ -725,7 +729,7 @@ func pickHouseSlayer(candidates []houseSlayerCandidate) (WeeklyAward, bool) {
 		return cmp.Compare(a.slipID, b.slipID)
 	})
 	best := candidates[0]
-	odds := formatAmericanOdds(parlay.DecimalToAmerican(best.dec))
+	odds := formatOddsWithImplied(parlay.DecimalToAmerican(best.dec))
 	return WeeklyAward{
 		Code:       AwardHouseSlayer,
 		Title:      "House Slayer",
@@ -735,6 +739,19 @@ func pickHouseSlayer(candidates []houseSlayerCandidate) (WeeklyAward, bool) {
 		Detail:     best.slip.Name,
 		SlipID:     best.slipID,
 	}, true
+}
+
+// formatOddsWithImplied prints a price with its break-even implied chance for
+// prose recap and tag copy, such as "+145 (41% implied)".
+func formatOddsWithImplied(odds int) string {
+	price := formatAmericanOdds(odds)
+	if price == "" {
+		return ""
+	}
+	if chance := analyzer.HitChanceFromPrice(odds); chance.Percent != "" {
+		return price + " (" + chance.Percent + " implied)"
+	}
+	return price
 }
 
 func formatAmericanOdds(odds int) string {

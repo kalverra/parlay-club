@@ -167,7 +167,7 @@ type ResearchCardView struct {
 	PriceChance     PriceChanceView
 	Review          LegReviewView
 	Reason          string
-	SplitLine       string
+	SplitLine       *SplitLineParts
 	IsAlt           bool
 	BetHref         string
 	PreviewHref     string
@@ -199,7 +199,7 @@ type BetResearchView struct {
 	PlayerName      string
 	Position        string
 	Selection       string
-	SplitLine       string
+	SplitLine       *SplitLineParts
 	Matchup         string
 	HomeTeam        string
 	AwayTeam        string
@@ -347,18 +347,19 @@ type BetAddSheetView struct {
 // TeamBetContextView is the cached game context a game-market bet shows: the
 // market line, both teams' EPA ranks, weather, and key injuries.
 type TeamBetContextView struct {
-	GameID          string
-	Matchup         string
-	Venue           string
-	Weather         string
-	Indoor          bool
-	KickoffISO      string
-	KickoffFallback string
-	BetTeam         string
-	MarketLabel     string
-	MarketValue     string
-	Teams           []TeamEPAContextView
-	Injuries        []TeamInjuriesView
+	GameID            string
+	Matchup           string
+	Venue             string
+	Weather           string
+	Indoor            bool
+	KickoffISO        string
+	KickoffFallback   string
+	BetTeam           string
+	MarketLabel       string
+	MarketValue       string
+	MarketPriceChance PriceChanceView
+	Teams             []TeamEPAContextView
+	Injuries          []TeamInjuriesView
 }
 
 // TeamEPAContextView is one team's offensive and defensive EPA ranks.
@@ -1118,7 +1119,7 @@ func mapTeamBetContextView(tc *research.TeamBetContext) *TeamBetContextView {
 			DefOverall: side.DefOverall,
 		})
 	}
-	return &TeamBetContextView{
+	view := &TeamBetContextView{
 		GameID:          tc.GameID,
 		Matchup:         tc.Matchup,
 		Venue:           tc.Venue,
@@ -1132,6 +1133,13 @@ func mapTeamBetContextView(tc *research.TeamBetContext) *TeamBetContextView {
 		Teams:           teams,
 		Injuries:        mapTeamInjuriesViews(tc.Injuries),
 	}
+	if tc.MarketOdds != 0 {
+		view.MarketPriceChance = newPriceChanceView(
+			tc.MarketOdds,
+			analyzer.HitChanceFromPrice(tc.MarketOdds),
+		)
+	}
+	return view
 }
 
 func mapTeamInjuriesViews(src []research.TeamInjuries) []TeamInjuriesView {
