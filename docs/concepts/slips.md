@@ -55,7 +55,8 @@ in-place receipts; `analyzer.ReviewSlip` produces the Parlay grade, pacing, and 
 switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In `live`, `#slip-panel`
 switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in place when
 `data-live-mode` flips to keep SSE open. The bottom bar keeps Groups, This week, Live, Pick-Em, Research, and Record
-Book. The hub stays one column at every width; `?` bubbles open matching `/docs` sections with `?from=` (see
+(while the page keeps its "Record Book" title). The hub stays one column at every width; `?` bubbles open matching
+`/docs` sections with `?from=` (see
 [Docs hub](docs-hub.md#help-bubbles)).
 
 When the slip is `OPEN` in `pick`, `#slip-panel` renders **"Cleanest builds on the board"** below the ticket card using
@@ -505,12 +506,12 @@ with a targeted game or player sheet below it when a link names one.
 - **Tier 1 — Explorer & inline preview:** `board.BuildDualBook` and `board.Explore` filter cached rows to selections
   quoted by both DraftKings and FanDuel and score them with `analyzer.GradeLeg` (hit chance and Price tag) with zero
   paid API credits. Each card offers `+ Add` (`GET /bets/add-sheet` into `#bet-add-dialog`) and a native `<details>`
-  `"Why this line?"` toggle that lazy-loads `GET /research/bet/preview` on first tap (`click once`, keyed by
-  `db.SelectionKey` so links survive drift). The preview reads cached SQLite tables to show the one-sentence
-  *"Why this line is here"* thesis, compact driver rows (including neutral **Signal vs. noise** actual vs. expected
-  opportunity and QB `CPOE` from 3+ `nflverse` weeks), a home-book-first FD vs. DK snapshot (plus fair no-vig note),
-  `+ Add`, and `"Full breakdown & charts ->"` to `/research/bet`. Filters and sorts are in
-  [the routes](../reference/routes.md#research).
+  `"Why this line?"` toggle that lazy-loads `GET /research/bet/preview` on tap (`data-load-once`, retrying after a
+  failed load and stopping after the first success, keyed by `db.SelectionKey` so links survive drift). The preview
+  reads cached SQLite tables to show the one-sentence *"Why this line is here"* thesis, compact driver rows (including
+  neutral **Signal vs. noise** actual vs. expected opportunity and QB `CPOE` from 3+ `nflverse` weeks), a
+  home-book-first FD vs. DK snapshot (plus fair no-vig note), `+ Add`, and `"Full breakdown & charts ->"` to
+  `/research/bet`. Filters and sorts are in [the routes](../reference/routes.md#research).
 - **Tier 2 — Detailed bet view & sheets:** `GET /research/bet` (and `/research/bet/preview`) accepts an optional `line`
   parameter (emitted for `is_alt` rows/legs, omitted on primary links so they survive drift) to plot exact-line L5
   charts and filter "Compare all N books" to that exact line, and renders the bet summary (`OVER`/`UNDER` badge, review

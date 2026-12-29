@@ -180,7 +180,7 @@
   </div>
 
   {{if or .SpreadText .TotalText}}
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-2xs tabular-nums text-ink-muted" data-pickem-lines>
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs tabular-nums text-ink-muted" data-pickem-lines>
       {{if .SpreadText}}<span>{{.SpreadText}}</span>{{end}}
       {{if .TotalText}}<span>{{.TotalText}}</span>{{end}}
     </div>
@@ -214,7 +214,7 @@
         <span class="min-w-0">
           <span class="block text-sm font-semibold leading-tight">{{.AwayTeam}}</span>
           {{if .AwayML}}
-            <span class="block font-mono text-2xs tabular-nums text-ink-muted">{{.AwayML}}</span>
+            <span class="block font-mono text-xs tabular-nums text-ink-muted">{{.AwayML}}</span>
           {{end}}
         </span>
       </span>
@@ -250,7 +250,7 @@
         <span class="min-w-0">
           <span class="block text-sm font-semibold leading-tight">{{.HomeTeam}}</span>
           {{if .HomeML}}
-            <span class="block font-mono text-2xs tabular-nums text-ink-muted">{{.HomeML}}</span>
+            <span class="block font-mono text-xs tabular-nums text-ink-muted">{{.HomeML}}</span>
           {{end}}
         </span>
       </span>

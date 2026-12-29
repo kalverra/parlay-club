@@ -499,9 +499,10 @@ game logs, so searching, filtering, and sorting spend no Odds API or Parlay API 
 
 Each chip shows a count tallied as if only that chip's own filter were cleared. Each card shows the selection, market,
 odds with implied chance, hit-chance and Value pills, matchup, kickoff, `+ Add`, and a `"Why this line?"` `<details>`
-disclosure whose `<summary>` triggers `GET /research/bet/preview` with `hx-trigger="click once"` (keyed by
-`db.SelectionKey`: `game_id`, `market`, `side`, `team`, `player_id`, `player_name`, plus `from` and optional `slip_id`,
-never line or price, so links survive drift); subsequent taps toggle locally.
+disclosure whose `<summary>` triggers `GET /research/bet/preview` with `hx-trigger="click"` and `data-load-once` (keyed
+by `db.SelectionKey`: `game_id`, `market`, `side`, `team`, `player_id`, `player_name`, plus `from` and optional
+`slip_id`, never line or price, so links survive drift); failed loads retry on the next tap until one succeeds, and
+subsequent taps toggle locally.
 
 The search input debounces at 300 ms for `GET /research/explore` and at 150 ms for `GET /research/suggest`
 (`#research-suggestions`, `hx-preserve`), linking players to `/players/{playerID}` and games to `/research?game_id=`. A

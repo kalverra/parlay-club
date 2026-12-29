@@ -635,6 +635,12 @@ func TestAppJSHandlesFailedTapsAndToastsInSheets(t *testing.T) {
 		`document.body.addEventListener("htmx:responseError"`,
 		`document.body.addEventListener("htmx:sendError"`,
 		`document.body.addEventListener("htmx:timeout"`,
+		"function failedTapMessage(kind)",
+		"function showBugReportError(message)",
+		"function handleBugReportFailure(event, kind)",
+		`handleBugReportFailure(event, "responseError")`,
+		`handleBugReportFailure(event, "sendError")`,
+		`handleBugReportFailure(event, "timeout")`,
 		`"That didn't go through. Try again."`,
 		`"No connection. Check your signal and try again."`,
 		`"That took too long. Check your picks before trying again."`,
@@ -801,6 +807,10 @@ func TestMinimumTextSizeFloor(t *testing.T) {
 		require.NoError(t, err)
 		checkFile("internal/web/"+name, string(raw))
 	}
+
+	jsRaw, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	checkFile("web/static/app.js", string(jsRaw))
 
 	cssRaw, err := fs.ReadFile(assets.Static, "static/app.css")
 	require.NoError(t, err)

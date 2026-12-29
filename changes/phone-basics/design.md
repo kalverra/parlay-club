@@ -149,3 +149,7 @@ Risk: medium (a test checks sizes, but only eyes catch wrapping)
 
 - [x] Add `text-2xs`, convert every small size, fix the chart labels and bottom tabs, add the floor test, and note the
       floor beside the theme tokens in `docs/reference/routes.md`.
+
+## Reviews
+
+- [x] Final review: agy@gemini-4-neon-medium

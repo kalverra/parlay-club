@@ -1322,7 +1322,7 @@ function openTagExplainDialog(button) {
   if (toneSlot) {
     toneSlot.textContent = tone === "insult" ? "Insult" : "Praise";
     toneSlot.className =
-      "ui-stamp inline-block text-[11px] " +
+      "ui-stamp inline-block text-2xs " +
       (tone === "insult"
         ? "bg-danger-soft text-danger-ink"
         : "bg-positive-soft text-positive-ink");
@@ -1640,6 +1640,47 @@ function hasOwnError(event) {
   return Boolean(source && source.closest && source.closest("[data-own-error]"));
 }
 
+function failedTapMessage(kind) {
+  if (kind === "sendError") {
+    return "No connection. Check your signal and try again.";
+  }
+  if (kind === "timeout") {
+    return "That took too long. Check your picks before trying again.";
+  }
+  return "That didn't go through. Try again.";
+}
+
+function showBugReportError(message) {
+  const bugError = document.getElementById("bug-report-error");
+  if (!bugError) {
+    return;
+  }
+  const alert = document.createElement("div");
+  alert.setAttribute("role", "alert");
+  alert.className = "rounded-lg border border-rose-800 bg-rose-950/60 p-3 text-sm text-rose-200";
+  alert.textContent = message;
+  bugError.replaceChildren(alert);
+}
+
+function handleBugReportFailure(event, kind) {
+  if (formForEvent(event)?.id !== "bug-report-form") {
+    return false;
+  }
+  if (pageClosing) {
+    return true;
+  }
+  if (kind === "responseError") {
+    const xhr = event.detail && event.detail.xhr;
+    if (!xhr || xhr.status === 400) {
+      return false;
+    }
+    showBugReportError("Could not submit bug report. Please try again.");
+    return true;
+  }
+  showBugReportError(failedTapMessage(kind));
+  return true;
+}
+
 function handleFailedTap(event, kind) {
   if (pageClosing) {
     return;
@@ -1661,13 +1702,7 @@ function handleFailedTap(event, kind) {
     return;
   }
 
-  let message = "That didn't go through. Try again.";
-  if (kind === "sendError") {
-    message = "No connection. Check your signal and try again.";
-  } else if (kind === "timeout") {
-    message = "That took too long. Check your picks before trying again.";
-  }
-  showToast(message);
+  showToast(failedTapMessage(kind));
 }
 
 document.body.addEventListener("htmx:responseError", (event) => {
@@ -1676,15 +1711,7 @@ document.body.addEventListener("htmx:responseError", (event) => {
     return;
   }
 
-  if (formForEvent(event)?.id === "bug-report-form" && xhr.status !== 400) {
-    const bugError = document.getElementById("bug-report-error");
-    if (bugError) {
-      const alert = document.createElement("div");
-      alert.setAttribute("role", "alert");
-      alert.className = "rounded-lg border border-rose-800 bg-rose-950/60 p-3 text-sm text-rose-200";
-      alert.textContent = "Could not submit bug report. Please try again.";
-      bugError.replaceChildren(alert);
-    }
+  if (handleBugReportFailure(event, "responseError")) {
     return;
   }
 
@@ -1692,10 +1719,16 @@ document.body.addEventListener("htmx:responseError", (event) => {
 });
 
 document.body.addEventListener("htmx:sendError", (event) => {
+  if (handleBugReportFailure(event, "sendError")) {
+    return;
+  }
   handleFailedTap(event, "sendError");
 });
 
 document.body.addEventListener("htmx:timeout", (event) => {
+  if (handleBugReportFailure(event, "timeout")) {
+    return;
+  }
   handleFailedTap(event, "timeout");
 });
 
