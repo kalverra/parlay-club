@@ -1,6 +1,6 @@
 ---
 slug: research-visuals-and-trends
-status: designed
+status: implementing
 created: "2026-12-29"
 summary: Upgrade the Research page to favor visuals over text, preserve historical closing lines so players can see how often a player beat their actual game lines, and display game-by-game correlated volume trends under the chart.
 accepted_by:

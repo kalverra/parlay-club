@@ -168,7 +168,7 @@ Complexity: medium (touches `PruneSettledWeeks` transactional SQLite state, new 
 Risk: medium (modifies settled-week pruning in persistent SQLite storage; must never drop current-week odds or lose
 primary closing lines)
 
-- [ ] Add migration `0048_historical_lines.sql` (next sequence) creating `historical_lines`, snapshot primary closing
+- [x] Add migration `0048_historical_lines.sql` (next sequence) creating `historical_lines`, snapshot primary closing
       lines (`is_alt = 0`) inside `Store.PruneSettledWeeks` (`internal/db/games.go`) before deleting settled `odds`, add
       `HistoricalLinesForGamesMarket` in `internal/db/historical_lines.go` (plus best-effort archive backfill helper),
       and add store tests; update `docs/reference/schema.md`.

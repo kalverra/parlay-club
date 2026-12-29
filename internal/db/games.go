@@ -585,7 +585,8 @@ func (s *Store) SetGameSummary(
 	return false, nil
 }
 
-// PruneSettledWeeks deletes stored prices, clears injury blocks, and removes
+// PruneSettledWeeks snapshots compact primary closing lines into
+// historical_lines, deletes stored prices, clears injury blocks, and removes
 // abandoned DRAFT slips for prior weeks whose games are all FINAL, reporting
 // whether any row changed. The current week never qualifies, and box scores
 // stay for the Record Book.
@@ -603,6 +604,12 @@ func (s *Store) PruneSettledWeeks(ctx context.Context, currentWeekID int64) (boo
 			GROUP BY week_id
 			HAVING COUNT(*) > 0
 				AND SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) = COUNT(*)`
+
+		if _, err := snapshotSettledHistoricalLines(
+			ctx, tx, settledWeeks, currentWeekID, GameFinal,
+		); err != nil {
+			return fmt.Errorf("prune settled odds: %w", err)
+		}
 
 		result, err := tx.conn().ExecContext(ctx, `
 			DELETE FROM odds

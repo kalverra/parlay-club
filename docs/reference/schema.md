@@ -2,11 +2,11 @@
 id: schema
 title: Database schema
 type: reference
-summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, slips, legs, rosters, game logs, bankroll, push, reminders, results checks, and the API archive.
-tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, links, nflverse, roster, gamelog, player-matching, injuries, votes, bankroll, push, web-push, subscriptions, alert-types, reminders, results-checks, cloud-tasks]
+summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, historical lines, slips, legs, rosters, game logs, bankroll, push, reminders, results checks, and the API archive.
+tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, historical-lines, links, nflverse, roster, gamelog, player-matching, injuries, votes, bankroll, push, web-push, subscriptions, alert-types, reminders, results-checks, cloud-tasks]
 budget:
-  max_lines: 750
-  reason: Single reference covering every SQLite migration, table DDL, and column convention in one place.
+  max_lines: 800
+  reason: Single reference covering every SQLite migration, table DDL, and column convention in one place, now including historical closing lines.
 ---
 
 # Database schema
@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, private bankroll ledgers, push subscriptions, notification settings,
 reminder tasks, results checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run
-sequentially from `internal/db/migrations/` (versions `0001` through `0047`; see [Migrations](#migrations)).
+sequentially from `internal/db/migrations/` (versions `0001` through `0048`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -50,7 +50,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 47 with every table below.
+- A fresh database ends at version 48 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -140,7 +140,9 @@ writer handle.
 - `0046_bankroll.sql` creates `bankroll_settings` and `bankroll_entries`, adds `created_at`/`updated_at` to `wagers`
   (empty on pre-0046 rows), and indexes `bankroll_entries` by user and `wagers.user_id`.
 - `0047_roster_jersey.sql` adds `jersey TEXT NOT NULL DEFAULT ''` to `roster_players`.
-- Never edit an applied file. Add `0048_name.sql` and up.
+- `0048_historical_lines.sql` creates `historical_lines` and `idx_historical_lines_game_market` to keep one compact
+  primary closing line per settled game, market, team, and player after raw odds are pruned.
+- Never edit an applied file. Add `0049_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -153,6 +155,7 @@ writer handle.
 | `weeks`           | NFL weeks, keyed `season*1000 + season_type*100 + week_num`.  |
 | `games`           | One row per ESPN event: teams, kickoff, venue, weather, scores, live clock, injuries, and box score. |
 | `odds`            | Odds API prices and sportsbook deep links per game, book, market, and selection. |
+| `historical_lines` | One compact primary closing line per settled game, market, team, and player. |
 | `nflverse_player_aliases` | Normalized nflverse player name variants keyed by ESPN athlete ID. |
 | `nflverse_player_ids`   | Crosswalk mapping ESPN athlete IDs to nflverse GSIS and PFR IDs. |
 | `nflverse_team_weeks`   | Weekly team offensive and defensive-allowed EPA, play volume, and pass rate. |
@@ -379,6 +382,20 @@ CREATE TABLE odds (
   event_sid   TEXT,                            -- book's own event ID; NULL when none
   PRIMARY KEY (game_id, book, market_type, team, player_name, side, line_key)
 );
+
+CREATE TABLE historical_lines (
+  game_id     TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  market_type TEXT NOT NULL,
+  team        TEXT NOT NULL DEFAULT '',          -- ESPN abbreviation; '' for TOTAL
+  player_id   TEXT NOT NULL DEFAULT '',          -- ESPN athlete ID when matched
+  player_name TEXT NOT NULL DEFAULT '',
+  line        REAL NOT NULL,                     -- consensus: DK/FD average, else book median
+  dk_line     REAL,                              -- DraftKings closing line when present
+  fd_line     REAL,                              -- FanDuel closing line when present
+  captured_at TEXT NOT NULL,                     -- newest quoted fetched_at, RFC 3339 UTC
+  PRIMARY KEY (game_id, market_type, team, player_name)
+);
+CREATE INDEX idx_historical_lines_game_market ON historical_lines (game_id, market_type);
 
 CREATE TABLE slips (
   id              INTEGER PRIMARY KEY,
@@ -739,9 +756,14 @@ how to read it.
 - `player_matches` maps normalized sportsbook player names and teams to ESPN athlete IDs (`manual = 1` is never
   overwritten).
 - `games.injuries_json` stores raw ESPN injuries JSON; `games.boxscore_json` stores marshaled `espn.BoxScore` JSON while
-  `LIVE` (preserved when `SetGameSummary` is called with `nil`). `PruneSettledWeeks` deletes `odds`, clears
+  `LIVE` (preserved when `SetGameSummary` is called with `nil`). `PruneSettledWeeks` first snapshots primary
+  (`is_alt = 0`) closing lines with a non-null `line` into `historical_lines`, then deletes `odds`, clears
   `injuries_json`, and deletes `DRAFT` slips for prior all-`FINAL` weeks, leaving `boxscore_json` and the current week
   intact.
+- `historical_lines` keeps the newest quote per book and side for each `(game_id, market_type, team, player_name)`,
+  stores `dk_line`/`fd_line` when present, and uses their average or the median across books for `line`.
+  `BackfillHistoricalLinesFromArchive` is a best-effort idempotent backfill from archived `odds:*` responses for settled
+  games missing rows.
 - An invite token or `slips.share_token` is a bearer secret; do not log or echo it in errors. `EnsureSlipShareToken`
   lazily generates a 32-char lowercase hex token via an atomic `WHERE share_token IS NULL` update.
 - `live_prob_snapshots` stores hit-chance history in basis points (`0..10000`) with `leg_id IS NULL` for the combined
