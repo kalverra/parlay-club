@@ -140,6 +140,7 @@ var engagementTapNames = map[string]bool{
 	"share-screenshot":          true,
 	"slate-shortcut":            true,
 	"slip-mode-coop":            true,
+	"starter-base-add":          true,
 	"slip-mode-once":            true,
 	"slip-mode-recurring":       true,
 	"slip-mode-versus":          true,

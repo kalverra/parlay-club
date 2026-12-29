@@ -200,9 +200,42 @@ type HighlightsView struct {
 	BoostSummary      string
 	BoostQuery        string
 	HighlightsBaseURL string
+	RefreshURL        string
 	RemainingSlots    int
+	Starter           *StarterShelfView
 	Legs              []LegHighlightView
 	Parlays           []ParlayHighlightView
+}
+
+// StarterShelfView is the shelf of named starter parlay bases above empty-slip
+// entry points.
+type StarterShelfView struct {
+	SlipID      int64
+	PostURL     string
+	BoardURL    string
+	ActionLabel string
+	From        string
+	Include     string
+	HxTarget    string
+	HxSwap      string
+	Bases       []StarterBaseView
+}
+
+// StarterBaseView is one named starter parlay card with its combined review,
+// payout preview, and the individual legs a tap will load.
+type StarterBaseView struct {
+	Style               string
+	Name                string
+	Tagline             string
+	Grade               ParlayGradeView
+	CombinedPriceChance PriceChanceView
+	ProfitPreview       string
+	BoostedPreview      string
+	SGPNote             string
+	PacingLine          string
+	Legs                []LegHighlightView
+	LegCount            int
+	CanAdd              bool
 }
 
 // LegHighlightView is one cleanly built leg idea with its review pills, reason,
@@ -219,6 +252,7 @@ type LegHighlightView struct {
 	Price              string
 	PriceChance        PriceChanceView
 	Text               string
+	Matchup            string
 	Review             LegReviewView
 	SplitLine          *SplitLineParts
 	Reason             string
@@ -1403,6 +1437,23 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	}
 	names := memberStateNames(loaded.Members)
 	visibleLegs := loaded.Visible
+	legacyEmptyQuery := (rawRisk != "" || targetLegs != 0) && !boost.Active()
+	if gameID == "" && len(loaded.Mine) == 0 && remainingSlots >= 2 && !legacyEmptyQuery {
+		view := h.slipStarterShelfView(
+			ctx,
+			slip,
+			loaded.Games,
+			boardRows,
+			visibleLegs,
+			names,
+			homeBook,
+			now,
+			remainingSlots,
+			boost,
+		)
+		h.renderPartialCtx(ctx, w, "highlights-strip", view)
+		return
+	}
 	if gameID != "" {
 		signalRows := boardRows
 		if !boostNeedsFullSlate(boost) || boost.NormalizedType() == board.BoostSGP {
@@ -1438,6 +1489,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		h.renderPartialCtx(ctx, w, "highlights-strip", view)
 		return
 	}
+	singleLegOnly := len(loaded.Mine) == 0 && remainingSlots == 1
 	view := h.slipHighlightsWithBoost(
 		ctx,
 		slip,
@@ -1451,6 +1503,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		riskMode,
 		targetLegs,
 		boost,
+		singleLegOnly,
 	)
 	h.renderPartialCtx(ctx, w, "highlights-strip", view)
 }
@@ -3602,6 +3655,7 @@ func (h *slipHandlers) slipHighlightsWithBoost(
 	riskMode board.RiskMode,
 	targetLegs int,
 	boost board.BoostGoal,
+	singleLegOnly bool,
 ) HighlightsView {
 	if len(games) == 0 || len(rows) == 0 || remainingSlots <= 0 {
 		return HighlightsView{}
@@ -3612,9 +3666,15 @@ func (h *slipHandlers) slipHighlightsWithBoost(
 	boardGames, boardStats := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
 	AddDBTiming(ctx, time.Since(sigStart))
 	boardStart := time.Now()
-	minHitPct, maxHitPct := versusRuleBounds(slip)
+	minHitPct, maxHitPct, _, _ := versusRuleBounds(slip)
+	maxParlays := 0
+	if singleLegOnly {
+		targetLegs = 0
+		maxParlays = -1
+	}
 	set := board.Suggestions(rows, boardGames, boardStats, board.SuggestionOptions{
 		TargetLegs:    targetLegs,
+		MaxParlays:    maxParlays,
 		ExcludePicked: true,
 		RiskMode:      riskMode,
 		SlipLegs:      slipLegs,
@@ -3637,6 +3697,161 @@ func (h *slipHandlers) slipHighlightsWithBoost(
 	)
 	view.SlipID = slip.ID
 	return view
+}
+
+// slipStarterShelfView builds the Starter Bases shelf for an empty-slip hub
+// view by running the deterministic engine over the already-loaded board rows.
+// It enforces Co-Op open-slot caps, Versus per-leg/ticket bounds, and active
+// Boost goals through StarterBaseOptions.
+func (h *slipHandlers) slipStarterShelfView(
+	ctx context.Context,
+	slip db.Slip,
+	games []db.Game,
+	rows []board.Row,
+	legs []db.Leg,
+	names map[int64]string,
+	homeBook string,
+	now time.Time,
+	remainingSlots int,
+	boost board.BoostGoal,
+) HighlightsView {
+	baseURL := fmt.Sprintf("/slips/%d/highlights", slip.ID)
+	boostSummary := ""
+	boostQuery := ""
+	if boost.Active() {
+		boostSummary = formatBoostGoalSummary(boost)
+		boostQuery = boostQuerySuffix(boost)
+	}
+	refreshURL := baseURL
+	if boostQuery != "" {
+		refreshURL = baseURL + "?" + strings.TrimPrefix(boostQuery, "&")
+	}
+	if len(games) == 0 || len(rows) == 0 || remainingSlots <= 0 {
+		return HighlightsView{
+			SlipID:            slip.ID,
+			BoostActive:       boost.Active(),
+			BoostSummary:      boostSummary,
+			BoostQuery:        boostQuery,
+			HighlightsBaseURL: baseURL,
+			RefreshURL:        refreshURL,
+			RemainingSlots:    remainingSlots,
+		}
+	}
+
+	slipLegs := analyzerLegsForSlip(legs, names)
+	sigStart := time.Now()
+	boardGames, _ := h.loadBoardSignalsForRows(ctx, now, slip.WeekID, games, rows)
+	AddDBTiming(ctx, time.Since(sigStart))
+
+	minHitPct, maxHitPct, ticketMinHitPct, ticketMaxHitPct := versusRuleBounds(slip)
+	opts := board.StarterBaseOptions{
+		MaxBases:        4,
+		MaxLegs:         remainingSlots,
+		ExcludePicked:   true,
+		SlipLegs:        slipLegs,
+		MinHitPct:       minHitPct,
+		MaxHitPct:       maxHitPct,
+		TicketMinHitPct: ticketMinHitPct,
+		TicketMaxHitPct: ticketMaxHitPct,
+		Boost:           boostGoalPtr(boost),
+	}
+	if slip.Mode.IsVersus() {
+		opts.ExactLegs = remainingSlots
+	}
+
+	boardStart := time.Now()
+	bases := h.deps.Board.LoadStarterBases(board.StarterRequest{
+		WeekID:   slip.WeekID,
+		HomeBook: homeBook,
+		Now:      now,
+		Rows:     rows,
+		Games:    boardGames,
+		Options:  opts,
+	})
+	AddBoardTiming(ctx, time.Since(boardStart))
+
+	shelf := starterShelfView(bases, slip, games, homeBook, remainingSlots, boost)
+	return HighlightsView{
+		SlipID:            slip.ID,
+		BoostActive:       boost.Active(),
+		BoostSummary:      boostSummary,
+		BoostQuery:        boostQuery,
+		HighlightsBaseURL: baseURL,
+		RefreshURL:        refreshURL,
+		RemainingSlots:    remainingSlots,
+		Starter:           shelf,
+	}
+}
+
+func starterShelfView(
+	bases []board.StarterBase,
+	slip db.Slip,
+	games []db.Game,
+	homeBook string,
+	remainingSlots int,
+	boost board.BoostGoal,
+) *StarterShelfView {
+	matchups := make(map[string]string, len(games))
+	for _, game := range games {
+		matchup := game.AwayTeam + " @ " + game.HomeTeam
+		if strings.TrimSpace(matchup) == "@" {
+			matchup = game.ID
+		}
+		matchups[game.ID] = matchup
+	}
+	baseViews := make([]StarterBaseView, 0, len(bases))
+	for _, base := range bases {
+		legViews := make([]LegHighlightView, 0, len(base.Legs))
+		chances := make([]analyzer.HitChance, 0, len(base.Legs))
+		for _, leg := range base.Legs {
+			view := legHighlightView(leg, homeBook, slip.ID, fmt.Sprintf("/slips/%d", slip.ID))
+			view.Matchup = matchups[view.GameID]
+			legViews = append(legViews, view)
+			chances = append(chances, leg.Report.Hit)
+		}
+		combinedChance := analyzer.CombineHitChances(chances)
+		if combinedChance.Percent == "" {
+			combinedChance = analyzer.HitChanceFromPrice(base.CombinedOdds)
+		}
+		combinedDec := parlay.AmericanToDecimal(base.CombinedOdds)
+		boostedPreview := ""
+		if boost.Active() && boost.BoostPct > 0 && combinedDec > 1 {
+			boostedReturn := parlay.Payout(parlay.DefaultPreviewStake, combinedDec, boost.BoostPct)
+			boostedPreview = fmt.Sprintf(
+				"%s \u2192 %s w/ +%s%%",
+				parlay.FormatDollars(parlay.DefaultPreviewStake),
+				parlay.FormatDollars(boostedReturn),
+				formatBoostPctInput(boost.BoostPct),
+			)
+		}
+		name := base.Name
+		if name == "" {
+			name = board.StarterBaseName(base.Style)
+		}
+		baseViews = append(baseViews, StarterBaseView{
+			Style:               string(base.Style),
+			Name:                name,
+			Tagline:             base.Tagline,
+			Grade:               parlayGradeView(base.Grade),
+			CombinedPriceChance: newPriceChanceView(base.CombinedOdds, combinedChance).withPriceSuffix("combined"),
+			ProfitPreview:       parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
+			BoostedPreview:      boostedPreview,
+			SGPNote:             base.SGPNote,
+			PacingLine:          base.PacingLine,
+			Legs:                legViews,
+			LegCount:            len(legViews),
+			CanAdd:              remainingSlots >= len(legViews),
+		})
+	}
+	return &StarterShelfView{
+		SlipID:      slip.ID,
+		PostURL:     fmt.Sprintf("/slips/%d/legs/batch", slip.ID),
+		BoardURL:    fmt.Sprintf("/slips/%d/pick", slip.ID),
+		ActionLabel: "Load base",
+		HxTarget:    "#slip-panel",
+		HxSwap:      "outerHTML",
+		Bases:       baseViews,
+	}
 }
 
 // analyzerLegsForSlip converts stored legs into analyzer legs, naming owners

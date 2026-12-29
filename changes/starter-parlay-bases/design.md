@@ -287,7 +287,7 @@ while preserving Best Fits, Versus privacy, Boost goals, and slump-nudge links)
 Risk: medium (changes core picking screens and batch-add forms where template markup and HTMX swaps rely on integration
 tests to catch regressions)
 
-- [ ] Add the `starter-bases-shelf` partial in `web/templates/partials.html` (with `data-track` allowlist entry) and
+- [x] Add the `starter-bases-shelf` partial in `web/templates/partials.html` (with `data-track` allowlist entry) and
       upgrade empty-slip `#slip-highlights` (`internal/web/slips.go`) to serve `Loader.LoadStarterBases`—dropping the
       manual 2–6 leg bar on unconstrained empty slips, enforcing Co-Op open-slot caps and Versus per-leg/ticket Hit
       chance rules, and keeping Best Fits once legs exist—with slip hub integration tests.

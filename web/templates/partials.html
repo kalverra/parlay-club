@@ -6387,6 +6387,100 @@
   >{{.Label}}</button>
 {{end}}
 
+{{define "starter-bases-shelf"}}
+{{$shelf := .}}
+{{$action := $shelf.ActionLabel}}
+{{if not $action}}{{$action = "Load base"}}{{end}}
+<section class="ui-card p-4" data-starter-bases>
+  <div class="flex items-start justify-between gap-2">
+    <div>
+      <h2 class="text-sm font-semibold text-ink">Starter Bases</h2>
+      <p class="mt-0.5 text-xs text-ink-muted">Named starting points built from good prices. Load one, then swap or remove any leg.</p>
+    </div>
+    {{if $shelf.BoardURL}}
+      <a
+        href="{{$shelf.BoardURL}}"
+        class="shrink-0 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
+      >Full board &rarr;</a>
+    {{end}}
+  </div>
+  <div class="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+    {{range $base := $shelf.Bases}}
+      <article
+        class="ui-ticket-card flex flex-col"
+        data-starter-base="{{$base.Style}}"
+        data-starter-base-name="{{$base.Name}}"
+      >
+        <div class="ui-ticket-header space-y-1.5 bg-surface-2 p-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <span class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 text-xs font-semibold text-ink">{{$base.Name}}</span>
+              <p class="mt-1 text-xs text-ink-muted">{{$base.Tagline}}</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            {{template "parlay-grade" $base.Grade}}
+            {{if $base.CombinedPriceChance.Price}}{{template "price-chance" $base.CombinedPriceChance}}{{end}}
+            {{if $base.ProfitPreview}}<span class="font-medium text-ink tabular-nums" data-starter-profit-preview>{{$base.ProfitPreview}}</span>{{end}}
+            {{if $base.BoostedPreview}}<span class="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-2xs font-semibold text-ink tabular-nums" data-starter-boost-preview>{{$base.BoostedPreview}}</span>{{end}}
+          </div>
+          {{if $base.PacingLine}}<p class="text-2xs text-ink-muted" data-starter-pacing>{{$base.PacingLine}}</p>{{end}}
+        </div>
+        <ul class="ui-ticket-rows">
+          {{range $base.Legs}}
+            <li class="ui-ticket-row flex items-center justify-between gap-2 bg-surface px-3 py-2" data-starter-leg>
+              <div class="min-w-0">
+                <p class="truncate text-xs font-medium text-ink">{{.Text}}</p>
+                {{if .Matchup}}<p class="truncate text-2xs text-ink-muted">{{.Matchup}}</p>{{end}}
+              </div>
+              {{template "price-chance" .PriceChance}}
+            </li>
+          {{end}}
+        </ul>
+        {{if $base.SGPNote}}
+          <p class="border-t border-line px-3 py-2 text-2xs text-ink-muted" data-starter-sgp-note>{{$base.SGPNote}}</p>
+        {{end}}
+        <div class="mt-auto border-t border-line bg-surface-2/40 px-3 py-2">
+          {{if $base.CanAdd}}
+            <form
+              class="flex justify-end"
+              hx-post="{{$shelf.PostURL}}"
+              {{if $shelf.Include}}hx-include="{{$shelf.Include}}"{{end}}
+              hx-target="{{$shelf.HxTarget}}"
+              hx-swap="{{$shelf.HxSwap}}"
+            >
+              {{if $shelf.From}}<input type="hidden" name="from" value="{{$shelf.From}}">{{end}}
+              {{range $i, $leg := $base.Legs}}
+                <input type="hidden" name="legs[{{$i}}][game_id]" value="{{$leg.GameID}}">
+                <input type="hidden" name="legs[{{$i}}][market_type]" value="{{$leg.Market}}">
+                <input type="hidden" name="legs[{{$i}}][team]" value="{{$leg.Team}}">
+                <input type="hidden" name="legs[{{$i}}][side]" value="{{$leg.Side}}">
+                <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
+                {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
+                {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
+                <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.Odds}}">
+              {{end}}
+              <button
+                data-track="starter-base-add"
+                type="submit"
+                class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+              >{{$action}}</button>
+            </form>
+          {{else}}
+            <button
+              data-track="starter-base-add"
+              type="button"
+              disabled
+              class="w-full cursor-not-allowed rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-muted opacity-60"
+            >Needs {{$base.LegCount}} open slots</button>
+          {{end}}
+        </div>
+      </article>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
 {{define "highlights-strip"}}
 {{$slipID := .SlipID}}
 {{$fromBoard := .FromBoard}}
@@ -6398,8 +6492,23 @@
 {{$baseURL := .HighlightsBaseURL}}
 {{if not $baseURL}}{{$baseURL = printf "/slips/%d/highlights" $slipID}}{{end}}
 {{$boostQuery := .BoostQuery}}
+{{$refreshURL := .RefreshURL}}
+{{if not $refreshURL}}{{$refreshURL = printf "%s?risk=%s%s" $baseURL $riskMode $boostQuery}}{{end}}
 {{$showEmptyMode := and (not .Has) $slipID (or .BoostActive (ne $targetLegs 0) (and (ne .RiskMode "") (ne .RiskMode "balanced")))}}
-{{if or .Has $showEmptyMode}}
+{{if .Starter}}
+  <div
+    id="{{if $fromBoard}}game-highlights{{else}}slip-highlights{{end}}"
+    data-highlights-wrap
+    {{if not $fromBoard}}
+      hx-get="{{$refreshURL}}"
+      hx-trigger="board-updated from:body"
+      hx-swap="outerHTML"
+      hx-sync="this:drop"
+    {{end}}
+  >
+    {{if .Starter.Bases}}{{template "starter-bases-shelf" .Starter}}{{end}}
+  </div>
+{{else if or .Has $showEmptyMode}}
   {{$gameQuery := ""}}
   {{if .GameID}}{{$gameQuery = printf "&game=%s" (urlquery .GameID)}}{{end}}
   {{$hxTarget := "#slip-panel"}}

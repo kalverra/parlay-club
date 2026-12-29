@@ -2704,7 +2704,7 @@ func gameHighlightsView(
 		sameGameOnly = boost.NormalizedType() == board.BoostSGP
 		targetLegs = boostSuggestionTargetLegs(boost)
 	}
-	minHitPct, maxHitPct := versusRuleBounds(slip)
+	minHitPct, maxHitPct, _, _ := versusRuleBounds(slip)
 	set := board.Suggestions(candidateRows, boardGames, boardStats, board.SuggestionOptions{
 		TargetLegs:    targetLegs,
 		MaxLegs:       3,
@@ -2734,17 +2734,27 @@ func gameHighlightsView(
 	return view
 }
 
-func versusRuleBounds(slip db.Slip) (minPct, maxPct int) {
-	if !slip.Mode.IsVersus() || slip.Rules.ChanceRule != db.ChanceRulePerLeg {
-		return 0, 0
+func versusRuleBounds(slip db.Slip) (minPct, maxPct, ticketMinPct, ticketMaxPct int) {
+	if !slip.Mode.IsVersus() {
+		return 0, 0, 0, 0
 	}
-	if slip.Rules.MinPct != nil {
-		minPct = *slip.Rules.MinPct
+	minPct = optionalPct(slip.Rules.MinPct)
+	maxPct = optionalPct(slip.Rules.MaxPct)
+	switch slip.Rules.ChanceRule {
+	case db.ChanceRulePerLeg:
+		return minPct, maxPct, 0, 0
+	case db.ChanceRuleTicket:
+		return 0, 0, minPct, maxPct
+	default:
+		return 0, 0, 0, 0
 	}
-	if slip.Rules.MaxPct != nil {
-		maxPct = *slip.Rules.MaxPct
+}
+
+func optionalPct(value *int) int {
+	if value == nil {
+		return 0
 	}
-	return minPct, maxPct
+	return *value
 }
 
 func rowOutsideVersusRules(row board.Row, slip db.Slip) bool {

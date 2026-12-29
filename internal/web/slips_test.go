@@ -2019,20 +2019,24 @@ func TestSlipHubRendersTopAGradeIdeasDuringPickStep(t *testing.T) {
 	assert.Contains(t, panelResp.Body.String(), fmt.Sprintf(`hx-get="%s"`, highlightsPath))
 	assert.NotContains(t, panelResp.Body.String(), "Cleanest builds on the board")
 
-	// The highlights endpoint renders the strip.
+	// The empty slip highlights endpoint renders the Starter Bases shelf.
 	highlightsResp := get(highlightsPath)
 	require.Equal(t, http.StatusOK, highlightsResp.Code)
 	body := highlightsResp.Body.String()
-	assert.Contains(t, body, "Cleanest builds on the board")
-	assert.Contains(t, body, "data-highlight-leg")
-	assert.Contains(t, body, `data-value-pill="good"`)
-	assert.Contains(t, body, "data-chance-pill")
+	assert.Contains(t, body, "Starter Bases")
+	assert.Contains(t, body, "data-starter-bases")
+	assert.Contains(t, body, "data-starter-base")
+	assert.Contains(t, body, "data-starter-leg")
+	assert.Contains(t, body, "data-parlay-grade")
+	assert.Contains(t, body, "data-price-chance")
+	assert.Contains(t, body, "$10 profits $")
+	assert.Contains(t, body, "Load base")
+	assert.Contains(t, body, `data-track="starter-base-add"`)
+	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs/batch"`, fixture.slip.ID))
 	assert.Contains(t, body, "Josh Allen")
 	assert.Contains(t, body, "James Cook")
-	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))
-	// pass_vs_rush is Yellow (not Red), so the two Good Price legs now form a 2-leg combo.
-	assert.Contains(t, body, "data-highlight-parlay")
-	assert.Contains(t, body, "Add all 2")
+	assert.NotContains(t, body, "data-legs-toggle")
+	assert.NotContains(t, body, `data-risk-active`)
 }
 
 func TestSlipHubHighlightsHideWhenSlotsFullOrLocked(t *testing.T) {
@@ -2225,17 +2229,17 @@ func TestSlipHubHighlightsRenderChancePills(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	body := rec.Body.String()
-	assert.Contains(t, body, "data-highlight-leg")
-	// Single-leg highlights render the chance and Value pills, each with its
-	// receipt. The old implied-chance chip and Build Grade card are gone.
-	assert.Contains(t, body, "data-chance-pill")
-	assert.Contains(t, body, "data-chance-receipt")
-	assert.Contains(t, body, `data-value-pill="good"`)
-	assert.Contains(t, body, "data-value-receipt")
+	// Empty-slip Starter Bases cards show combined and per-leg chances beside
+	// every price, plus the parlay grade and profit preview.
+	assert.Contains(t, body, "data-starter-bases")
+	assert.Contains(t, body, "data-starter-base")
+	assert.Contains(t, body, "data-starter-leg")
+	assert.Contains(t, body, "data-parlay-grade")
+	assert.Contains(t, body, "data-price-chance")
+	assert.Contains(t, body, "data-starter-profit-preview")
 	assert.NotContains(t, body, "51% implied")
 	assert.NotContains(t, body, "data-grade-drawer")
-	// pass_vs_rush is Yellow (not Red), so the two Good Price legs now form a 2-leg combo.
-	assert.Contains(t, body, "data-highlight-parlay")
+	assert.NotContains(t, body, "data-legs-toggle")
 }
 
 func TestSlipHubLiveProgressStates(t *testing.T) {
@@ -3526,10 +3530,11 @@ func TestSlipHighlightsEmptyBalancedKeepsWrapper(t *testing.T) {
 	body := rec.Body.String()
 	assert.Contains(t, body, `id="slip-highlights"`)
 	assert.Contains(t, body, `data-highlights-wrap`)
-	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=balanced"`, fixture.slip.ID))
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/highlights"`, fixture.slip.ID))
 	assert.Contains(t, body, `hx-trigger="board-updated from:body"`)
 	assert.Contains(t, body, `hx-swap="outerHTML"`)
 	assert.NotContains(t, body, "Cleanest builds on the board")
+	assert.NotContains(t, body, "data-starter-bases", "zero qualifying bases hide the shelf")
 }
 
 func TestSlipHighlightsTargetLegsOptimizer(t *testing.T) {
@@ -3954,7 +3959,7 @@ func TestSlipRiskVoteRemovedAndHighlightsDefaultToBalanced(t *testing.T) {
 		assert.NotContains(t, panelRec.Body.String(), `Slip risk vibe`)
 		assert.NotContains(t, panelRec.Body.String(), `/risk-vote`)
 
-		// Highlights without ?risk= default to balanced.
+		// Unconstrained empty slips show Starter Bases with no risk controls.
 		hlReq := httptest.NewRequestWithContext(
 			t.Context(),
 			http.MethodGet,
@@ -3964,7 +3969,8 @@ func TestSlipRiskVoteRemovedAndHighlightsDefaultToBalanced(t *testing.T) {
 		hlRec := httptest.NewRecorder()
 		fixture.handler.ServeHTTP(hlRec, hlReq)
 		require.Equal(t, http.StatusOK, hlRec.Code, hlRec.Body.String())
-		assert.Contains(t, hlRec.Body.String(), `data-risk-active="balanced"`)
+		assert.Contains(t, hlRec.Body.String(), `data-starter-bases`)
+		assert.NotContains(t, hlRec.Body.String(), `data-risk-active`)
 
 		// Explicit ?risk=safe and ?risk=longshot are still honored locally.
 		for _, mode := range []string{"safe", "longshot"} {
