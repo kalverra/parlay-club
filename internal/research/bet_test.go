@@ -10,6 +10,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
+	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/research"
 )
 
@@ -182,7 +183,13 @@ func TestLoadBetPlayerPropAndGameLine(t *testing.T) {
 	assert.True(t, prop.Pricing.HasPrices)
 	assert.Equal(t, "DraftKings", prop.Pricing.BestBook)
 	assert.Equal(t, -105, prop.Pricing.BestOdds)
+	require.True(t, prop.Report.EV.Valid)
 	assert.True(t, prop.Pricing.HasDevig)
+	assert.InDelta(t, prop.Report.Hit.Prob, prop.Pricing.DevigFairProb, 1e-12)
+	assert.Equal(t,
+		edgeText(prop.Report.Hit.Prob, parlay.ImpliedProb(prop.Pricing.BestOdds)),
+		prop.Pricing.DevigEdge,
+	)
 	require.NotNil(t, prop.PropBar)
 	assert.True(t, prop.PropBar.Favorable)
 	assert.InDelta(t, 70.0, prop.PropBar.Median, 0.001)

@@ -294,6 +294,37 @@ func TestHitChanceFromReplay(t *testing.T) {
 	}
 }
 
+func TestHitChanceFromPrice(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		odds    int
+		want    float64
+		wantPct string
+	}{
+		{name: "even money", odds: 100, want: 0.5, wantPct: "50%"},
+		{name: "minus 110", odds: -110, want: parlay.ImpliedProb(-110), wantPct: "52%"},
+		{name: "plus 150", odds: 150, want: 0.4, wantPct: "40%"},
+		{name: "invalid price", odds: 0, want: 0, wantPct: ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := analyzer.HitChanceFromPrice(tc.odds)
+			assert.InDelta(t, tc.want, got.Prob, 1e-12)
+			assert.False(t, got.NoVig)
+			assert.Equal(t, tc.wantPct, got.Percent)
+			if tc.odds != 0 {
+				assert.Equal(t, "Implied from the price", got.SourceLabel())
+				assert.InDelta(t, parlay.AmericanToDecimal(tc.odds), got.PayoutMult, 1e-12)
+			} else {
+				assert.Empty(t, got.SourceLabel())
+			}
+		})
+	}
+}
+
 func TestResolveFairRefAltLinesAndMultiTDs(t *testing.T) {
 	t.Parallel()
 

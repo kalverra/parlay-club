@@ -161,7 +161,7 @@ func (s *Service) LoadBet(ctx context.Context, req BetRequest) BetReport {
 	out.HasGame = hasGame
 	out.Stats = stats
 	out.Report = report
-	out.Pricing = BuildPricing(pricingOdds, *bet, game, req.HomeBook)
+	out.Pricing = BuildPricing(pricingOdds, *bet, req.HomeBook, report.Hit, report.EV.Valid)
 
 	if db.IsPlayerMarket(bet.Market) {
 		playerID := bet.PlayerID

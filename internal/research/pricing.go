@@ -7,14 +7,15 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/market"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
 // BetPricing compares cached sportsbook quotes for one selection and carries
-// two-way de-vigged fair probability when a book prices both sides.
+// the analyzer HitChance's edge over the best cached price when a real market
+// fair reference exists.
 type BetPricing struct {
 	HasPrices     bool
 	HomeBook      string
@@ -51,9 +52,15 @@ type betBookPrice struct {
 	line *float64
 }
 
-// BuildPricing compares cached books for one bet and removes the vig when a
-// book prices both sides.
-func BuildPricing(odds []db.Odds, row board.Row, game db.Game, homeBook string) BetPricing {
+// BuildPricing compares cached books for one bet and reports the edge between
+// hit and the best cached price when a market fair reference exists.
+func BuildPricing(
+	odds []db.Odds,
+	row board.Row,
+	homeBook string,
+	hit analyzer.HitChance,
+	marketFair bool,
+) BetPricing {
 	prices := betBookPrices(odds, betRowSelection(row), row.Line)
 	if len(prices) == 0 {
 		return BetPricing{}
@@ -123,10 +130,31 @@ func BuildPricing(odds []db.Odds, row board.Row, game db.Game, homeBook string) 
 
 	pricing.BookCount = len(pricing.Books)
 	pricing.SnapshotBooks = extractSnapshotBooks(pricing.Books, homeKey)
-	pricing.DevigEdge, pricing.DevigNote, pricing.DevigFairProb, pricing.HasDevig = betDevigEdge(
-		odds, row, game, best.odds,
-	)
+	if marketFair {
+		pricing.applyEdge(hit, best.odds)
+	}
 	return pricing
+}
+
+// applyEdge reports the bet's fair HitChance over the best cached price's
+// break-even implied chance.
+func (p *BetPricing) applyEdge(hit analyzer.HitChance, bestPrice int) {
+	if !(hit.Prob > 0 && hit.Prob < 1) {
+		return
+	}
+	implied := analyzer.HitChanceFromPrice(bestPrice)
+	if !(implied.Prob > 0 && implied.Prob < 1) {
+		return
+	}
+	edge := hit.Prob - implied.Prob
+	p.HasDevig = true
+	p.DevigFairProb = hit.Prob
+	p.DevigNote = fmt.Sprintf("De-vig fair %s at the best price", parlay.FormatChance(hit.Prob))
+	if math.Abs(edge) < 0.001 {
+		p.DevigEdge = "Even"
+		return
+	}
+	p.DevigEdge = fmt.Sprintf("%+.1f%%", edge*100)
 }
 
 // extractSnapshotBooks returns the explicit FanDuel and DraftKings quotes
@@ -258,125 +286,6 @@ func medianFloat64(vals []float64) float64 {
 		return cp[n/2]
 	}
 	return (cp[n/2-1] + cp[n/2]) / 2
-}
-
-// betDevigEdge removes the vig from books that price both sides and reports the
-// edge between fair probability and the best price's implied probability.
-func betDevigEdge(odds []db.Odds, row board.Row, game db.Game, bestPrice int) (string, string, float64, bool) {
-	opposite, ok := betOppositeSelection(row, game)
-	if !ok || bestPrice == 0 {
-		return "", "", 0, false
-	}
-	selection := betRowSelection(row)
-	type twoWay struct {
-		sel      *db.Odds
-		opposite *db.Odds
-	}
-	byBook := make(map[string]*twoWay)
-	for i := range odds {
-		o := &odds[i]
-		key := db.NormalizeBook(o.Book)
-		if key == "" || !betSameMarketLine(*o, row) {
-			continue
-		}
-		entry, exists := byBook[key]
-		if !exists {
-			entry = &twoWay{}
-			byBook[key] = entry
-		}
-		if entry.sel == nil && db.SameSelection(selection, db.OddsSelection(*o)) {
-			entry.sel = o
-		}
-		if entry.opposite == nil && db.SameSelection(opposite, db.OddsSelection(*o)) {
-			entry.opposite = o
-		}
-	}
-
-	var fairProbs []float64
-	for _, entry := range byBook {
-		if entry.sel == nil || entry.opposite == nil {
-			continue
-		}
-		probability, _, ok := parlay.DevigTwoWay(entry.sel.Price, entry.opposite.Price)
-		if ok {
-			fairProbs = append(fairProbs, probability)
-		}
-	}
-	if len(fairProbs) == 0 {
-		return "", "", 0, false
-	}
-	var sum float64
-	for _, p := range fairProbs {
-		sum += p
-	}
-	fair := sum / float64(len(fairProbs))
-	implied := parlay.ImpliedProb(bestPrice)
-	edge := fair - implied
-	note := fmt.Sprintf("De-vig fair %s at the best price", parlay.FormatChance(fair))
-	if math.Abs(edge) < 0.001 {
-		return "Even", note, fair, true
-	}
-	return fmt.Sprintf("%+.1f%%", edge*100), note, fair, true
-}
-
-// betSameMarketLine reports whether a two-way book row sits on the bet's line.
-// Spreads and moneylines have no shared number, so they always match.
-func betSameMarketLine(o db.Odds, row board.Row) bool {
-	switch row.Market {
-	case market.Spread, market.ML:
-		return true
-	default:
-		return db.SameLine(o.Line, row.Line)
-	}
-}
-
-// betOppositeSelection names the other side of the bet's two-way market.
-func betOppositeSelection(row board.Row, game db.Game) (db.SelectionKey, bool) {
-	side := oppositeBetSide(row.Side)
-	if side == "" {
-		return db.SelectionKey{}, false
-	}
-	key := betRowSelection(row)
-	key.Side = side
-	switch row.Market {
-	case market.Spread, market.ML:
-		switch row.Team {
-		case game.HomeTeam:
-			key.Team = game.AwayTeam
-		case game.AwayTeam:
-			key.Team = game.HomeTeam
-		default:
-			return db.SelectionKey{}, false
-		}
-		key.PlayerID = ""
-		key.PlayerName = ""
-	case market.Total:
-		key.Team = ""
-	case market.TeamTotal:
-		key.PlayerID = ""
-		key.PlayerName = ""
-	case market.AnytimeTD:
-		return db.SelectionKey{}, false
-	default:
-		if !db.IsPlayerMarket(row.Market) {
-			return db.SelectionKey{}, false
-		}
-	}
-	return key, true
-}
-
-// oppositeBetSide flips a two-way side.
-func oppositeBetSide(side string) string {
-	switch side {
-	case "OVER":
-		return "UNDER"
-	case "UNDER":
-		return "OVER"
-	case "TEAM":
-		return "TEAM"
-	default:
-		return ""
-	}
 }
 
 func cloneFloatPtr(v *float64) *float64 {

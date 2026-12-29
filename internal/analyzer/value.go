@@ -212,6 +212,12 @@ func HitChanceFromReplay(prob float64, noVig bool, odds int) HitChance {
 	return hitChanceFromProb(prob, noVig, odds)
 }
 
+// HitChanceFromPrice returns the break-even implied chance for a raw American
+// price with no fair reference. An invalid price has no chance.
+func HitChanceFromPrice(odds int) HitChance {
+	return hitChanceFromRef(Leg{Odds: odds}, FairRef{})
+}
+
 // CombineHitChances multiplies leg chances. NoVig is true only when every
 // leg's is. An invalid leg chance means there is no combined chance to show.
 func CombineHitChances(chances []HitChance) HitChance {

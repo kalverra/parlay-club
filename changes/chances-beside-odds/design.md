@@ -214,7 +214,7 @@ Risk: medium (bet page and swap numbers change on purpose, while live, Versus, a
 - [x] Add `FairProbResolver.HitChance`, `CombineHitChances`, and `HitChanceFromReplay`, route `ForLegs`,
       `BuildChanceBreakdown`, `ResolvePickHitPct`, `probToHitPct`, and `rowHitProb` through them, and resolve the swap
       sheet's candidate fairly, with table tests and unchanged live, Versus, and replay results.
-- [ ] Delete `betDevigEdge` and read the bet page's edge from the bet's `HitChance`, then add
+- [x] Delete `betDevigEdge` and read the bet page's edge from the bet's `HitChance`, then add
       `TestOnlyTheAnalyzerTurnsPricesIntoChances` with its reasoned list, including the `internal/web` files Phases 2 to
       4 still have to convert. Update `docs/concepts/analyzer.md` and `docs/reference/odds-math.md`.
 

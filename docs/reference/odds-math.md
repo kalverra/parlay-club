@@ -284,6 +284,15 @@ quote that exact line. Each book posting both sides at the leg's exact line is P
 by median across books, never mixing sides from different books. `BuildMarketQuotes` reads the same grouped rows and
 keeps the median implied price and the median two-way hold instead of the fair probability.
 
+Only `internal/analyzer` turns a price into a chance: `ResolveFairRef` picks sharp, consensus, same-book two-way, or the
+one-way touchdown estimate, and `HitChance` wraps it with the price's implied chance as the fallback.
+`FairProbResolver.HitChance` resolves one stored leg with those rules, `CombineHitChances` multiplies leg chances
+(`NoVig` only when every leg is), `HitChanceFromReplay` rebuilds a saved Record Book chance, and `HitChanceFromPrice`
+labels one book's break-even implied chance. A guard test fails when another package calls the raw implied-probability
+or de-vig helpers outside its reasoned allowlist. The research bet page's edge is the bet's `HitChance.Prob` minus the
+best cached price's implied chance, shown only when a real market reference exists (the same sharp, consensus, or
+two-way test `ComputeEV` uses).
+
 ## Live progress and hit probability
 
 `internal/progress` evaluates live leg and parlay progress deterministically without network calls or live odds feeds.

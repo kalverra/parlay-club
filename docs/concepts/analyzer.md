@@ -44,7 +44,11 @@ or banner shows comes from the analyzer, and a test keeps literal grading copy o
 
 ## Hit chance
 
-`HitChance` is the chance a leg lands, plus the tint and payout lines its receipt shows.
+`HitChance` is the chance a leg lands, plus the tint and payout lines its receipt shows. It wraps `ResolveFairRef`
+(sharp, consensus, same-book two-way, or the one-way touchdown estimate) and falls back to the price's implied chance
+when no reference matches. `FairProbResolver.HitChance` resolves one stored leg the same way, while combined and
+replayed chances come from the analyzer's shared helpers (see [Odds math](../reference/odds-math.md)). A guard test
+keeps raw implied-probability and de-vig helpers out of other packages except a reasoned allowlist.
 
 - `Prob` is the fair reference's no-vig probability when one exists (`NoVig` is true), else the price's implied chance.
 - `Percent` rounds to a whole percent. Below 1% reads `<1%`; above 99% reads `>99%`.
@@ -202,7 +206,9 @@ The board sorts, groups, and falls back to the Price tag and Value score. In
 page (`GET /research/bet`) share a **"Why this line is here"** thesis and neutral driver list built from cached SQLite
 data: recent form vs. the line, role and usage (including same-position `Out` teammates), **Signal vs. noise**
 (recency-weighted actual vs. expected opportunity and QB `CPOE` when 3+ `nflverse` weeks exist), injury status, matchup
-rank, and weather. Those are facts, not scores.
+rank, and weather. Those are facts, not scores. On the research bet page, the fair edge is `HitChance.Prob` minus the
+best cached price's implied chance, shown only when a real market reference exists (the same sharp, consensus, or
+two-way test `ComputeEV` uses).
 
 The Record Book replays settled slips through `replay.Cache` and reads the Parlay letter from `ReviewSlip` for Process
 vs. Outcome.
