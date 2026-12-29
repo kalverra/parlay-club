@@ -5,8 +5,11 @@ created: "2026-12-24"
 area: ui-and-notifications
 amends:
     - architecture
+    - glossary
 complexity: medium
 risk: medium
+accepted_by: [adam]
+accepted_at: "2026-12-29T14:35:49Z"
 ---
 
 # Let reminders own the whole results check

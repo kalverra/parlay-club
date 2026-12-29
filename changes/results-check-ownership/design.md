@@ -109,3 +109,7 @@ Risk: medium (Cloud Tasks is faked in tests, and a mistake delays grading withou
       the endpoint and local timers at it, delete the runner in `cmd/server`, and update the results check flow in
       `ARCHITECTURE.md` and `docs/concepts/notifications.md`.
 - [x] Reduce `configureReminderScheduler` to choosing a scheduler, and add the production wiring cases.
+
+## Reviews
+
+- [x] Final review: claude@claude-sonnet-5-6

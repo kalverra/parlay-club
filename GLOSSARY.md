@@ -48,8 +48,8 @@ _Avoid:_ first game, deadline
 ## Results check
 
 One timed wake-up that syncs scores and grades pending legs for games sharing a kickoff time. `reminders.Sync` schedules
-the first check 3 hours 15 minutes after a kickoff; while legs remain pending, the handler queues up to seven more
-15-minute checks. A check with no pending legs stops before any ESPN call.
+the first check 3 hours 15 minutes after a kickoff; while legs remain pending, `reminders.Service` queues up to seven
+more 15-minute checks. A check with no pending legs stops before any ESPN call.
 
 _Avoid:_ score poll, live timer
 

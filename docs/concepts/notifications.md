@@ -413,8 +413,9 @@ stateDiagram-v2
   GaveUp --> [*]
 ```
 
-- `reminders.Sync` schedules one check per distinct kickoff time across the eligible games of OPEN and LOCKED slips, for
-  kickoffs within 7 days whose first check is still ahead. Games that start together share a check.
+- `reminders.Sync` schedules the first check 3 hours 15 minutes after each distinct kickoff across the eligible games of
+  OPEN and LOCKED slips, for kickoffs within 7 days whose first check is still ahead. Games that start together share a
+  check.
 - `result_checks(kickoff_utc)` is the primary key of a small table that records accepted tasks, so a normal pass makes
   no scheduler call. A durable scheduler trusts it; a dev timer re-arms because a restart drops timers. A moved kickoff
   adds a row, and the old task finds nothing pending and stops.

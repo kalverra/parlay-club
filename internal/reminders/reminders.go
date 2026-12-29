@@ -2,8 +2,8 @@
 // (15m, 5m, 2m, 1m) each person gets per slip. It keys every reminder to the
 // slip's fixed start, the earliest kickoff among the slip's scoped games, so a
 // moved kickoff or a later kickoff wave cannot send a duplicate for the same
-// checkpoint. It also schedules the timed results checks per kickoff on open
-// and locked slips.
+// checkpoint. It also schedules and runs the whole timed results check chain
+// per kickoff on open and locked slips.
 package reminders
 
 import (

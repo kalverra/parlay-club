@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -32,9 +33,9 @@ func (s stubResultsRunner) RunResults(
 	return s.run(ctx, kickoff, attempt)
 }
 
-type resultsSyncerStub struct{ err error }
+type resultsSyncerStub struct{}
 
-func (s resultsSyncerStub) SyncResults(context.Context, time.Time) error { return s.err }
+func (resultsSyncerStub) SyncResults(context.Context, time.Time) error { return nil }
 
 type resultsGateSender struct{ enabled bool }
 
@@ -196,6 +197,51 @@ func TestResultsEndpoint(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rec.Code)
 		assert.JSONEq(t, `{"attempt":2,"pending":false}`, rec.Body.String())
 		assert.True(t, called)
+	})
+
+	t.Run("200 exposes retry and give-up report fields", func(t *testing.T) {
+		t.Parallel()
+
+		cases := []struct {
+			name     string
+			attempt  int
+			report   reminders.ResultsReport
+			wantBody string
+		}{
+			{
+				name:     "retry",
+				attempt:  1,
+				report:   reminders.ResultsReport{Attempt: 1, Pending: true, NextAttempt: 2},
+				wantBody: `{"attempt":1,"pending":true,"next_attempt":2}`,
+			},
+			{
+				name:     "give up",
+				attempt:  8,
+				report:   reminders.ResultsReport{Attempt: 8, Pending: true, GaveUp: true},
+				wantBody: `{"attempt":8,"pending":true,"gave_up":true}`,
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+
+				handler := newResultsHandler(t.Context(), "super-secret", false, stubResultsRunner{
+					run: func(_ context.Context, _ time.Time, attempt int) (reminders.ResultsReport, error) {
+						assert.Equal(t, tc.attempt, attempt)
+						return tc.report, nil
+					},
+				}, zerolog.Nop())
+
+				rec := httptest.NewRecorder()
+				req := httptest.NewRequestWithContext(t.Context(), http.MethodPost,
+					fmt.Sprintf("/internal/results?kickoff=%s&attempt=%d", unixString(kickoff), tc.attempt), nil)
+				req.Header.Set("Authorization", "Bearer super-secret")
+				handler.ServeHTTP(rec, req)
+
+				assert.Equal(t, http.StatusOK, rec.Code)
+				assert.JSONEq(t, tc.wantBody, rec.Body.String())
+			})
+		}
 	})
 
 	t.Run("500 on runner error", func(t *testing.T) {
