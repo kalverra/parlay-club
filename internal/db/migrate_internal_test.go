@@ -99,7 +99,7 @@ func TestMigration0002PreservesData(t *testing.T) {
 
 	require.NoError(t, Migrate(t.Context(), database))
 
-	assert.Equal(t, 44, userVersionOf(t, database))
+	assert.Equal(t, 45, userVersionOf(t, database))
 	counts := map[string]int{
 		"SELECT count(*) FROM users":                2,
 		"SELECT count(*) FROM groups":               1,
@@ -194,6 +194,171 @@ func TestMigration0002PreservesData(t *testing.T) {
 	_, err = database.ExecContext(t.Context(), "UPDATE users SET email = 'ADA@EXAMPLE.COM' WHERE id = 2")
 	require.Error(t, err, "email is unique ignoring case")
 }
+
+func TestMigrateDisableFKRollsBackOnViolationAndRestoresPragma(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+	fsys := fstest.MapFS{
+		"m/0001_init.sql": {Data: []byte(`
+			CREATE TABLE parents (id INTEGER PRIMARY KEY);
+			CREATE TABLE children (id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL REFERENCES parents(id));
+			INSERT INTO parents (id) VALUES (1);
+			INSERT INTO children (id, parent_id) VALUES (10, 1);
+		`)},
+		"m/0002_break_fk.sql": {Data: []byte(`
+			DROP TABLE parents;
+			CREATE TABLE parents (id INTEGER PRIMARY KEY);
+		`)},
+	}
+
+	fsysInit := fstest.MapFS{
+		"m/0001_init.sql": fsys["m/0001_init.sql"],
+	}
+	require.NoError(t, migrateWithOptions(t.Context(), database, fsysInit, "m", nil, nil))
+	err := migrateWithOptions(t.Context(), database, fsys, "m", nil, map[int]bool{2: true})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "foreign key check")
+
+	assert.Equal(t, 1, userVersionOf(t, database))
+	assert.Equal(t, 1, countRows(t, database, "SELECT count(*) FROM parents"))
+	assert.Equal(t, 1, countRows(t, database, "SELECT count(*) FROM children"))
+
+	var fkEnabled int
+	require.NoError(t, database.QueryRowContext(t.Context(), "PRAGMA foreign_keys").Scan(&fkEnabled))
+	assert.Equal(t, 1, fkEnabled)
+}
+
+func TestMigration0045WidensLegsPerMemberAndPreservesChildren(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+	// Apply all migrations up through 44.
+	list, err := migrationList(migrations, migrationsDir)
+	require.NoError(t, err)
+	for _, m := range list {
+		if m.version >= 45 {
+			continue
+		}
+		require.NoError(t, apply(t.Context(), database, migrations, migrationsDir, m, nil, false))
+	}
+	assert.Equal(t, 44, userVersionOf(t, database))
+
+	// Seed parent rows, a slip with non-default columns, and every child table
+	// referencing slips (plus leg_votes referencing legs).
+	_, err = database.ExecContext(t.Context(), seed0044SlipData)
+	require.NoError(t, err)
+
+	require.NoError(t, Migrate(t.Context(), database))
+
+	assert.Equal(t, 45, userVersionOf(t, database))
+	assert.Empty(t, foreignKeyProblems(t, database))
+
+	var fkEnabled int
+	require.NoError(t, database.QueryRowContext(t.Context(), "PRAGMA foreign_keys").Scan(&fkEnabled))
+	assert.Equal(t, 1, fkEnabled)
+
+	counts := map[string]int{
+		"SELECT count(*) FROM slips":               1,
+		"SELECT count(*) FROM slip_members":        2,
+		"SELECT count(*) FROM legs":                2,
+		"SELECT count(*) FROM leg_votes":           1,
+		"SELECT count(*) FROM wagers":              2,
+		"SELECT count(*) FROM activity":            2,
+		"SELECT count(*) FROM slip_games":          1,
+		"SELECT count(*) FROM reminder_tasks":      1,
+		"SELECT count(*) FROM slip_risk_votes":     1,
+		"SELECT count(*) FROM live_prob_snapshots": 1,
+	}
+	for query, want := range counts {
+		assert.Equal(t, want, countRows(t, database, query), query)
+	}
+
+	// Verify every preserved slip column.
+	var (
+		name         string
+		legsPerMem   int
+		status       string
+		result       string
+		slateScope   string
+		scheduleID   sql.NullInt64
+		shareToken   sql.NullString
+		mode         string
+		chanceRule   string
+		chanceMinPct sql.NullInt64
+		chanceMaxPct sql.NullInt64
+	)
+	require.NoError(t, database.QueryRowContext(t.Context(), `
+		SELECT name, legs_per_member, status, result, slate_scope, schedule_id,
+		       share_token, mode, chance_rule, chance_min_pct, chance_max_pct
+		FROM slips WHERE id = 1
+	`).Scan(&name, &legsPerMem, &status, &result, &slateScope, &scheduleID,
+		&shareToken, &mode, &chanceRule, &chanceMinPct, &chanceMaxPct))
+	assert.Equal(t, "Sunday Six", name)
+	assert.Equal(t, 3, legsPerMem)
+	assert.Equal(t, "OPEN", status)
+	assert.Equal(t, "PENDING", result)
+	assert.Equal(t, "custom", slateScope)
+	assert.True(t, scheduleID.Valid)
+	assert.Equal(t, int64(1), scheduleID.Int64)
+	assert.True(t, shareToken.Valid)
+	assert.Equal(t, "tok-abc", shareToken.String)
+	assert.Equal(t, "versus", mode)
+	assert.Equal(t, "per_leg", chanceRule)
+	assert.Equal(t, int64(25), chanceMinPct.Int64)
+	assert.Equal(t, int64(75), chanceMaxPct.Int64)
+
+	// Verify widened legs_per_member CHECK constraint accepts 1..20 and rejects 0 and 21.
+	_, err = database.ExecContext(t.Context(),
+		"INSERT INTO slips (id, group_id, week_id, name, legs_per_member) VALUES (2, 1, 2026001, 'Ten Legger', 10)")
+	require.NoError(t, err)
+	_, err = database.ExecContext(t.Context(),
+		"INSERT INTO slips (id, group_id, week_id, name, legs_per_member) VALUES (3, 1, 2026001, 'Twenty Legger', 20)")
+	require.NoError(t, err)
+	_, err = database.ExecContext(t.Context(),
+		"INSERT INTO slips (id, group_id, week_id, name, legs_per_member) VALUES (4, 1, 2026001, 'Zero Legger', 0)")
+	require.Error(t, err)
+	_, err = database.ExecContext(
+		t.Context(),
+		"INSERT INTO slips (id, group_id, week_id, name, legs_per_member) VALUES (5, 1, 2026001, 'Twenty One Legger', 21)",
+	)
+	require.Error(t, err)
+
+	// Verify recreated indexes exist and unique share_token is enforced.
+	assert.Equal(t, 2, countRows(t, database, `
+		SELECT count(*) FROM sqlite_master
+		WHERE type = 'index' AND tbl_name = 'slips'
+		  AND name IN ('idx_slips_schedule_id', 'idx_slips_share_token')
+	`))
+	_, err = database.ExecContext(t.Context(),
+		"INSERT INTO slips (id, group_id, week_id, name, share_token) VALUES (6, 1, 2026001, 'Dup Token', 'tok-abc')")
+	require.Error(t, err)
+}
+
+const seed0044SlipData = seed0001Data + `
+INSERT INTO group_slip_schedules (id, group_id, name, slate_scope, legs_per_member, is_active)
+VALUES (1, 1, 'Main Sunday Slip', 'sunday_main', 2, 1);
+
+UPDATE slips
+SET legs_per_member = 3,
+    slate_scope = 'custom',
+    schedule_id = 1,
+    share_token = 'tok-abc',
+    mode = 'versus',
+    chance_rule = 'per_leg',
+    chance_min_pct = 25,
+    chance_max_pct = 75
+WHERE id = 1;
+
+INSERT INTO slip_games (slip_id, game_id) VALUES (1, 'game-1');
+INSERT INTO leg_votes (leg_id, user_id, value, updated_at) VALUES (1, 2, 1, '2026-09-10T16:00:00Z');
+INSERT INTO reminder_tasks (slip_id, lead_minutes, start_utc, scheduled_at)
+VALUES (1, 15, '2026-09-10T17:00:00Z', '2026-09-10T16:45:00Z');
+INSERT INTO slip_risk_votes (slip_id, user_id, risk_mode, updated_at)
+VALUES (1, 1, 'balanced', '2026-09-10T16:00:00Z');
+INSERT INTO live_prob_snapshots (slip_id, leg_id, recorded_at, prob_bps, state, clock_label)
+VALUES (1, 1, '2026-09-10T17:05:00Z', 5200, 'LIVE', 'Q1 10:00');
+`
 
 // seed0001Data fills every table that references users so the rebuild has rows
 // to preserve.
