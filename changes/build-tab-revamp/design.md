@@ -267,7 +267,7 @@ Versus, and engagement tests plus phone/desktop layout checks)
       open slip, or seamless `FindOrCreateDraftSlip` fallback) and render the persistent `#build-workbench` (sticky
       bottom dock + slide-up sheet on phones, right-hand column on desktop) with live Parlay grade, Hit-chance
       staircase, pacing, linter, and one-tap leg add/remove via HTMX OOB swaps.
-- [ ] Mount the dynamic view switcher (`Best Fits | Game Scripts | Explore`) inside the Build shell and upgrade the
+- [x] Mount the dynamic view switcher (`Best Fits | Game Scripts | Explore`) inside the Build shell and upgrade the
   existing **Explore** view cards with live Slip Impact lines and direct one-tap add to the active target slip, with
   full handler, Draft, and Versus privacy tests.
 

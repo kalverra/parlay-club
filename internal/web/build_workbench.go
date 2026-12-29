@@ -5,15 +5,29 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
+
+// maxSlipImpactCandidates caps per-request ReviewSlip delta calculations so
+// explorer pages stay fast on large slates.
+const maxSlipImpactCandidates = 30
+
+// SlipImpactView summarizes how adding one candidate leg changes the active
+// target slip (grade delta, cross-game fit, SGP tax, or Red conflict).
+type SlipImpactView struct {
+	Text          string
+	Tone          string // "positive", "warning", "danger", or "muted"
+	AlreadyOnSlip bool
+}
 
 // BuildSlipOption is one selectable editable slip in the workbench picker.
 type BuildSlipOption struct {
@@ -97,40 +111,79 @@ func (h *researchHandlers) resolveBuildWorkbench(
 	requestedSlipID int64,
 	forceNewDraft bool,
 ) (*BuildWorkbenchView, error) {
+	wb, _, err := h.resolveBuildWorkbenchWithView(ctx, weekID, requestedSlipID, forceNewDraft)
+	return wb, err
+}
+
+// resolveBuildWorkbenchWithView returns both the rendered #build-workbench
+// view and the privacy-filtered slips.View it was built from.
+func (h *researchHandlers) resolveBuildWorkbenchWithView(
+	ctx context.Context,
+	weekID int64,
+	requestedSlipID int64,
+	forceNewDraft bool,
+) (*BuildWorkbenchView, *slips.View, error) {
 	if h.deps.Store == nil || h.deps.UserFrom == nil || h.deps.GroupFrom == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	user, ok := h.deps.UserFrom(ctx)
 	if !ok {
-		return nil, nil
+		return nil, nil, nil
 	}
 	group, ok := h.deps.GroupFrom(ctx)
 	if !ok {
-		return nil, nil
+		return nil, nil, nil
 	}
 	now := h.deps.now()
 
 	editableViews, err := h.loadEditableOpenViews(ctx, group.ID, weekID, user.ID, now)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	draftView, err := h.loadDraftSlipView(ctx, group.ID, weekID, user.ID, now, forceNewDraft)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	target := h.pickBuildTarget(ctx, group.ID, user.ID, now, editableViews, draftView, requestedSlipID, forceNewDraft)
 	if target == nil {
 		draftView, err = h.loadDraftSlipView(ctx, group.ID, weekID, user.ID, now, true)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		target = draftView
 	}
 
 	options := buildSlipOptions(editableViews, draftView, target.Slip.ID)
 	wb := buildWorkbenchFromView(ctx, h.deps.Store, *target, user.ID, now, options)
-	return &wb, nil
+	return &wb, target, nil
+}
+
+// resolveBuildTargetView returns the active editable slip view without creating
+// a new Draft slip, so passive HTMX filter/search requests stay read-only.
+func (h *researchHandlers) resolveBuildTargetView(
+	ctx context.Context,
+	weekID int64,
+	requestedSlipID int64,
+) *slips.View {
+	if h.deps.Store == nil || h.deps.UserFrom == nil || h.deps.GroupFrom == nil {
+		return nil
+	}
+	user, ok := h.deps.UserFrom(ctx)
+	if !ok {
+		return nil
+	}
+	group, ok := h.deps.GroupFrom(ctx)
+	if !ok {
+		return nil
+	}
+	now := h.deps.now()
+	editableViews, err := h.loadEditableOpenViews(ctx, group.ID, weekID, user.ID, now)
+	if err != nil {
+		return nil
+	}
+	draftView, _ := h.loadDraftSlipView(ctx, group.ID, weekID, user.ID, now, false)
+	return h.pickBuildTarget(ctx, group.ID, user.ID, now, editableViews, draftView, requestedSlipID, false)
 }
 
 func (h *researchHandlers) loadEditableOpenViews(
@@ -460,4 +513,172 @@ func parsePositiveInt64(raw string) int64 {
 		return 0
 	}
 	return id
+}
+
+// attachCardSlipImpact enriches explorer cards with direct one-tap add URLs and
+// lightweight ReviewSlip deltas against the viewer's active target slip. It
+// reads only activeSlip.Visible / activeSlip.Mine so Versus privacy holds.
+func attachCardSlipImpact(
+	cards []ResearchCardView,
+	scoredRows []board.ScoredRow,
+	boardGames map[string]analyzer.Game,
+	activeSlip *slips.View,
+	now time.Time,
+) {
+	if activeSlip == nil || len(cards) == 0 || !activeSlip.Slip.Status.IsEditable() {
+		return
+	}
+
+	visibleLegs := activeSlip.Visible
+	baseLegs := make([]analyzer.Leg, 0, len(visibleLegs))
+	baseGameIDs := make(map[string]bool, len(visibleLegs))
+	baseWindows := make(map[string]bool, len(visibleLegs))
+	gameKickoffs := make(map[string]time.Time, len(activeSlip.WeekGames))
+	for _, g := range activeSlip.WeekGames {
+		if !g.Kickoff.IsZero() {
+			gameKickoffs[g.ID] = g.Kickoff
+		}
+	}
+	for _, leg := range visibleLegs {
+		gid := db.StringValue(leg.GameID)
+		baseLegs = append(baseLegs, analyzer.Leg{
+			ID:         leg.ID,
+			GameID:     gid,
+			Market:     leg.MarketType,
+			Team:       db.StringValue(leg.Team),
+			PlayerName: db.StringValue(leg.PlayerName),
+			PlayerID:   db.StringValue(leg.PlayerID),
+			Side:       db.StringValue(leg.Side),
+			Line:       leg.Line,
+			Odds:       leg.Odds,
+		})
+		if gid != "" {
+			baseGameIDs[gid] = true
+			if ko := gameKickoffs[gid]; !ko.IsZero() {
+				baseWindows[analyzer.PacingLabel(ko)] = true
+			} else if g, ok := boardGames[gid]; ok && !g.Kickoff.IsZero() {
+				baseWindows[analyzer.PacingLabel(g.Kickoff)] = true
+			}
+		}
+	}
+
+	baseReview := analyzer.ReviewSlip(baseLegs, boardGames)
+	baseRed := countRedLints(baseReview.Lints)
+	postURL := fmt.Sprintf("/slips/%d/legs", activeSlip.Slip.ID)
+	nextBuf := make([]analyzer.Leg, len(baseLegs)+1)
+	copy(nextBuf, baseLegs)
+
+	for i := range cards {
+		if i >= len(scoredRows) {
+			break
+		}
+		row := scoredRows[i].Row
+		kickedOff := !row.Kickoff.IsZero() && !now.Before(row.Kickoff)
+		onSlip := rowMatchesAnyLeg(row, activeSlip.Mine)
+		cards[i].AlreadyOnSlip = onSlip
+		if !onSlip && !kickedOff && row.Market != "" && row.Market != "OTHER" {
+			cards[i].AddPostURL = postURL
+		}
+		if i >= maxSlipImpactCandidates {
+			continue
+		}
+		if onSlip {
+			cards[i].Impact = &SlipImpactView{
+				Text:          "On slip",
+				Tone:          "muted",
+				AlreadyOnSlip: true,
+			}
+			continue
+		}
+		if kickedOff {
+			continue
+		}
+		cand := board.RowToAnalyzerLeg(row)
+		cand.ID = -1
+		nextBuf[len(baseLegs)] = cand
+		after := analyzer.ReviewSlip(nextBuf, boardGames)
+		afterRed := countRedLints(after.Lints)
+
+		candKickoff := row.Kickoff
+		if candKickoff.IsZero() {
+			candKickoff = gameKickoffs[cand.GameID]
+		}
+		if candKickoff.IsZero() {
+			if g, ok := boardGames[cand.GameID]; ok {
+				candKickoff = g.Kickoff
+			}
+		}
+		impact := formatSlipImpact(
+			baseReview, after, baseRed, afterRed,
+			len(baseLegs), cand.GameID, candKickoff, baseGameIDs, baseWindows,
+		)
+		if impact.Text != "" {
+			cards[i].Impact = &impact
+		}
+	}
+}
+
+func rowMatchesAnyLeg(row board.Row, legs []db.Leg) bool {
+	return slices.ContainsFunc(legs, row.MatchesLeg)
+}
+
+func countRedLints(lints []analyzer.LintFinding) int {
+	count := 0
+	for _, l := range lints {
+		if l.Severity == analyzer.LintRed {
+			count++
+		}
+	}
+	return count
+}
+
+func formatSlipImpact(
+	baseReview, after analyzer.SlipReview,
+	baseRed, afterRed int,
+	baseCount int,
+	candGameID string,
+	candKickoff time.Time,
+	baseGameIDs, baseWindows map[string]bool,
+) SlipImpactView {
+	var parts []string
+	tone := ""
+
+	baseLetter := baseReview.Parlay.Letter
+	afterLetter := after.Parlay.Letter
+	if baseLetter != "" && afterLetter != "" && baseLetter != afterLetter {
+		parts = append(parts, fmt.Sprintf("Grade %s \u2192 %s", baseLetter, afterLetter))
+		if after.Parlay.Score > baseReview.Parlay.Score {
+			tone = "positive"
+		}
+	} else if baseCount == 0 && afterLetter != "" {
+		parts = append(parts, "Starts Grade "+afterLetter)
+	}
+
+	switch {
+	case afterRed > baseRed:
+		parts = append(parts, "Red conflict")
+		tone = "danger"
+	case candGameID != "" && baseGameIDs[candGameID]:
+		parts = append(parts, "Same game (SGP tax)")
+		if tone != "danger" {
+			tone = "warning"
+		}
+	case baseCount > 0 && candGameID != "":
+		parts = append(parts, "Cross-game fit")
+		if tone == "" {
+			tone = "positive"
+		}
+	}
+
+	if baseCount > 0 && !candKickoff.IsZero() {
+		label := analyzer.PacingLabel(candKickoff)
+		if label != "" && !baseWindows[label] {
+			parts = append(parts, "Adds "+label)
+		}
+	}
+
+	return SlipImpactView{
+		Text: strings.Join(parts, " \u00b7 "),
+		Tone: tone,
+	}
 }

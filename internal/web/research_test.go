@@ -1635,7 +1635,8 @@ func TestResearchExplorerBrowsesCachedBetsWithoutRefresh(t *testing.T) {
 	assert.Contains(t, body, `hx-target="next [data-bet-preview-body]"`)
 	assert.Contains(t, body, `data-bet-preview-body`)
 	assert.Contains(t, body, "from=%2Fresearch")
-	assert.Contains(t, body, `hx-get="/bets/add-sheet?`)
+	assert.Contains(t, body, `hx-post="/slips/`+strconv.FormatInt(fixture.slip.ID, 10)+`/legs"`)
+	assert.Contains(t, body, `name="from" value="build"`)
 	assert.Contains(t, body, "+ Add")
 	assert.Contains(t, body, `data-leg-review`)
 	assert.Contains(t, body, `data-chance-pill="`)
@@ -1690,7 +1691,11 @@ func TestResearchExploreFiltersSortsAndPushesURL(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(t, "/research?cat=passing&sort=odds", rec.Header().Get("Hx-Push-Url"))
+	assert.Equal(
+		t,
+		fmt.Sprintf("/research?cat=passing&slip_id=%d&sort=odds", fixture.slip.ID),
+		rec.Header().Get("Hx-Push-Url"),
+	)
 
 	body := rec.Body.String()
 	assert.NotContains(t, body, "<!doctype html>")
@@ -1728,7 +1733,11 @@ func TestResearchExploreFiltersSortsAndPushesURL(t *testing.T) {
 	recGame := httptest.NewRecorder()
 	handler.ServeHTTP(recGame, reqGame)
 	require.Equal(t, http.StatusOK, recGame.Code)
-	assert.Equal(t, "/research?game_id="+game.ID, recGame.Header().Get("Hx-Push-Url"))
+	assert.Equal(
+		t,
+		fmt.Sprintf("/research?game_id=%s&slip_id=%d", game.ID, fixture.slip.ID),
+		recGame.Header().Get("Hx-Push-Url"),
+	)
 
 	// Filtering by price-tag slug keeps matching rows and pushes the normalized URL.
 	reqTag := httptest.NewRequestWithContext(
@@ -1737,7 +1746,7 @@ func TestResearchExploreFiltersSortsAndPushesURL(t *testing.T) {
 	recTag := httptest.NewRecorder()
 	handler.ServeHTTP(recTag, reqTag)
 	require.Equal(t, http.StatusOK, recTag.Code)
-	assert.Equal(t, "/research?grade=good", recTag.Header().Get("Hx-Push-Url"))
+	assert.Equal(t, fmt.Sprintf("/research?grade=good&slip_id=%d", fixture.slip.ID), recTag.Header().Get("Hx-Push-Url"))
 	assert.Contains(t, recTag.Body.String(), `aria-current="true"`)
 
 	// Legacy ?signal= query params are ignored without error and without rendering
@@ -1748,7 +1757,7 @@ func TestResearchExploreFiltersSortsAndPushesURL(t *testing.T) {
 	recSignal := httptest.NewRecorder()
 	handler.ServeHTTP(recSignal, reqSignal)
 	require.Equal(t, http.StatusOK, recSignal.Code)
-	assert.Equal(t, "/research", recSignal.Header().Get("Hx-Push-Url"))
+	assert.Equal(t, fmt.Sprintf("/research?slip_id=%d", fixture.slip.ID), recSignal.Header().Get("Hx-Push-Url"))
 	signalBody := recSignal.Body.String()
 	assert.Contains(t, signalBody, "Josh Allen Over 265.5 Pass Yds")
 	assert.NotContains(t, signalBody, ">Signals<")
@@ -3024,15 +3033,15 @@ func TestAddButtonsOnResearchCardsAndRelatedBets(t *testing.T) {
 	seedResearchExplorer(t, fixture, game)
 	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
 
-	// 1. Research Explorer mounts #bet-add-dialog and wires + Add on cards to /bets/add-sheet.
+	// 1. Research Explorer mounts #bet-add-dialog and wires + Add on cards directly to the active target slip.
 	resRec := httptest.NewRecorder()
 	handler.ServeHTTP(resRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research", nil))
 	require.Equal(t, http.StatusOK, resRec.Code)
 	resBody := resRec.Body.String()
 	assert.Contains(t, resBody, `<dialog id="bet-add-dialog" class="leg-sheet"`)
 	assert.Contains(t, resBody, `id="bet-add-dialog-body"`)
-	assert.Contains(t, resBody, `hx-get="/bets/add-sheet?`)
-	assert.Contains(t, resBody, `hx-target="#bet-add-dialog-body"`)
+	assert.Contains(t, resBody, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))
+	assert.Contains(t, resBody, `name="from" value="build"`)
 	assert.Contains(t, resBody, "+ Add")
 
 	// 2. /research/bet without slip_id wires Related bets + Add to /bets/add-sheet.
@@ -4008,8 +4017,8 @@ func TestResearchExploreLimitPlayersAndSizeCap(t *testing.T) {
 	assert.Less(t, len(body), 150*1024, "Research HTML must stay under 150 KB")
 	assert.Contains(t, body, "60 bets match")
 	assert.Equal(t, 20, strings.Count(body, "Why this line?"))
-	assert.Contains(t, body, `href="/research?limit=40"`)
-	assert.Contains(t, body, `hx-get="/research/explore?limit=40"`)
+	assert.Contains(t, body, fmt.Sprintf(`href="/research?limit=40&amp;slip_id=%d"`, fixture.slip.ID))
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/research/explore?limit=40&amp;slip_id=%d"`, fixture.slip.ID))
 	assert.Contains(t, body, `value="ath-0000"`)
 	assert.NotContains(t, body, `value="ath-0799"`)
 
@@ -4019,14 +4028,14 @@ func TestResearchExploreLimitPlayersAndSizeCap(t *testing.T) {
 	require.Equal(t, http.StatusOK, limitRec.Code)
 	limitBody := limitRec.Body.String()
 	assert.Equal(t, 25, strings.Count(limitBody, "Why this line?"))
-	assert.Contains(t, limitBody, `href="/research?limit=45"`)
-	assert.Equal(t, "/research?limit=25", limitRec.Header().Get("Hx-Push-Url"))
+	assert.Contains(t, limitBody, fmt.Sprintf(`href="/research?limit=45&amp;slip_id=%d"`, fixture.slip.ID))
+	assert.Equal(t, fmt.Sprintf("/research?limit=25&slip_id=%d", fixture.slip.ID), limitRec.Header().Get("Hx-Push-Url"))
 
-	// 3. Default limit stays out of HX-Push-Url.
+	// 3. Default limit stays out of HX-Push-Url while active slip_id stays pinned.
 	defaultExploreRec := httptest.NewRecorder()
 	handler.ServeHTTP(defaultExploreRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/explore", nil))
 	require.Equal(t, http.StatusOK, defaultExploreRec.Code)
-	assert.Equal(t, "/research", defaultExploreRec.Header().Get("Hx-Push-Url"))
+	assert.Equal(t, fmt.Sprintf("/research?slip_id=%d", fixture.slip.ID), defaultExploreRec.Header().Get("Hx-Push-Url"))
 
 	// 4. Selecting a roster-only player keeps them in the player menu.
 	selectedRec := httptest.NewRecorder()

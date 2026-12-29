@@ -59,9 +59,39 @@ type ResearchPage struct {
 	PlayerResearch *PlayerResearchView
 }
 
-// ResearchExploreView is the #research-explore partial: the targeted search
-// form, the open-browse chip bars, and the candidate bet cards.
+// BuildView selects the active panel inside the Build shell.
+type BuildView string
+
+// Valid views inside the Build tab switcher.
+const (
+	BuildViewFits    BuildView = "fits"
+	BuildViewScripts BuildView = "scripts"
+	BuildViewExplore BuildView = "explore"
+)
+
+func normalizeBuildView(raw string) BuildView {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case string(BuildViewFits):
+		return BuildViewFits
+	case string(BuildViewScripts):
+		return BuildViewScripts
+	case string(BuildViewExplore):
+		return BuildViewExplore
+	default:
+		return BuildViewExplore
+	}
+}
+
+// ResearchExploreView is the #research-explore partial: the Build view
+// switcher, the targeted search form, the open-browse chip bars, and the
+// candidate bet cards.
 type ResearchExploreView struct {
+	View            string
+	SlipID          int64
+	ViewTabs        []ResearchChip
+	SelfExploreURL  string
+	ExploreHref     string
+	ExplorePushURL  string
 	WeekLabel       string
 	Search          string
 	GameID          string
@@ -143,6 +173,8 @@ type ResearchCardView struct {
 	PreviewHref     string
 	AddHref         string
 	AddPostURL      string
+	AlreadyOnSlip   bool
+	Impact          *SlipImpactView
 	ReturnURL       string
 }
 
@@ -350,9 +382,12 @@ type TeamEPAContextView struct {
 	DefOverall string
 }
 
-// researchQuery is one explorer request. GameID and PlayerID target the slate;
-// the rest are the open-browse chips.
+// researchQuery is one explorer request. View selects the Build tab panel;
+// SlipID keeps the active target slip pinned across HTMX swaps; GameID and
+// PlayerID target the slate; the rest are the open-browse chips.
 type researchQuery struct {
+	View     BuildView
+	SlipID   int64
 	Q        string
 	GameID   string
 	PlayerID string
@@ -526,25 +561,36 @@ func (h *researchHandlers) research(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	query := parseResearchQuery(r)
 	playerName := strings.TrimSpace(r.URL.Query().Get("player"))
-	explore := h.buildExplore(ctx, query, playerName)
 
-	page := ResearchPage{Page: h.page(r), Explore: explore}
-	page.WeekLabel = explore.WeekLabel
-
-	if h.deps.Store == nil {
-		h.render(ctx, w, page)
-		return
-	}
-
-	if week, err := h.deps.Store.LatestWeek(ctx); err == nil {
-		requestedSlipID := parsePositiveInt64(r.URL.Query().Get("slip_id"))
-		forceNewDraft := parseBoolFormValue(r.URL.Query().Get("draft"))
-		if wb, wbErr := h.resolveBuildWorkbench(ctx, week.ID, requestedSlipID, forceNewDraft); wbErr != nil {
-			h.deps.Logger.Error().Err(wbErr).Msg("resolve build workbench")
-		} else if wb != nil {
-			page.Workbench = wb
+	var (
+		wb         *BuildWorkbenchView
+		targetView *slips.View
+	)
+	if h.deps.Store != nil {
+		if week, err := h.deps.Store.LatestWeek(ctx); err == nil {
+			forceNewDraft := parseBoolFormValue(r.URL.Query().Get("draft"))
+			resolvedWB, resolvedView, wbErr := h.resolveBuildWorkbenchWithView(
+				ctx,
+				week.ID,
+				query.SlipID,
+				forceNewDraft,
+			)
+			if wbErr != nil {
+				h.deps.Logger.Error().Err(wbErr).Msg("resolve build workbench")
+			} else {
+				wb = resolvedWB
+				targetView = resolvedView
+			}
 		}
 	}
+	if targetView != nil && query.SlipID == 0 {
+		query.SlipID = targetView.Slip.ID
+	}
+
+	explore := h.buildExploreWithSlip(ctx, query, playerName, targetView)
+
+	page := ResearchPage{Page: h.page(r), Explore: explore, Workbench: wb}
+	page.WeekLabel = explore.WeekLabel
 
 	gameID := explore.GameID
 	playerID := explore.PlayerID
@@ -581,13 +627,23 @@ func (h *researchHandlers) research(w http.ResponseWriter, r *http.Request) {
 // changes, and sorts, and pushes the matching full-page URL into the address
 // bar so the view survives a refresh or a shared link.
 func (h *researchHandlers) researchExplore(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
 	query := parseResearchQuery(r)
 	playerName := strings.TrimSpace(r.URL.Query().Get("player"))
-	explore := h.buildExplore(r.Context(), query, playerName)
-	explore = h.researchPanel(r.Context(), r, explore)
+	var targetView *slips.View
+	if h.deps.Store != nil {
+		if week, err := h.deps.Store.LatestWeek(ctx); err == nil {
+			targetView = h.resolveBuildTargetView(ctx, week.ID, query.SlipID)
+		}
+	}
+	if targetView != nil && query.SlipID == 0 {
+		query.SlipID = targetView.Slip.ID
+	}
+	explore := h.buildExploreWithSlip(ctx, query, playerName, targetView)
+	explore = h.researchPanel(ctx, r, explore)
 	explore.OOB = true
 	w.Header().Set("Hx-Push-Url", researchPushURL(queryFromExplore(explore)))
-	h.renderPartial(r.Context(), w, "research-explore", explore)
+	h.renderPartial(ctx, w, "research-explore", explore)
 }
 
 // researchPanel resolves the sheet for an explorer target so an HTMX search or
@@ -1452,6 +1508,8 @@ func parseResearchQuery(r *http.Request) researchQuery {
 		return ""
 	}
 	q := researchQuery{
+		View:     normalizeBuildView(value("view")),
+		SlipID:   parsePositiveInt64(value("slip_id")),
 		Q:        strings.TrimSpace(value("q")),
 		GameID:   strings.TrimSpace(value("game_id")),
 		PlayerID: strings.TrimSpace(value("player_id")),
@@ -1495,6 +1553,12 @@ func researchPriceTags(value string) []analyzer.PriceTag {
 // page; every filter that is set rides along.
 func researchURL(path string, q researchQuery) string {
 	values := url.Values{}
+	if q.View != "" && q.View != BuildViewExplore {
+		values.Set("view", string(q.View))
+	}
+	if q.SlipID > 0 {
+		values.Set("slip_id", strconv.FormatInt(q.SlipID, 10))
+	}
 	if q.Q != "" {
 		values.Set("q", q.Q)
 	}
@@ -1541,6 +1605,8 @@ func queryFromExplore(view ResearchExploreView) researchQuery {
 		limit = 0
 	}
 	return researchQuery{
+		View:     normalizeBuildView(view.View),
+		SlipID:   view.SlipID,
 		Q:        view.Search,
 		GameID:   view.GameID,
 		PlayerID: view.PlayerID,
@@ -1559,7 +1625,18 @@ func (h *researchHandlers) buildExplore(
 	q researchQuery,
 	playerName string,
 ) ResearchExploreView {
+	return h.buildExploreWithSlip(ctx, q, playerName, nil)
+}
+
+func (h *researchHandlers) buildExploreWithSlip(
+	ctx context.Context,
+	q researchQuery,
+	playerName string,
+	activeSlip *slips.View,
+) ResearchExploreView {
 	view := ResearchExploreView{
+		View:     string(normalizeBuildView(string(q.View))),
+		SlipID:   q.SlipID,
 		Search:   q.Q,
 		GameID:   q.GameID,
 		PlayerID: q.PlayerID,
@@ -1653,7 +1730,8 @@ func (h *researchHandlers) buildExplore(
 		Limit:     q.Limit,
 	})
 
-	view.Cards = researchCards(games, result.Rows, researchPushURL(queryFromExplore(view)), homeBook, 0)
+	view.Cards = researchCards(games, result.Rows, researchPushURL(queryFromExplore(view)), homeBook, view.SlipID)
+	attachCardSlipImpact(view.Cards, result.Rows, boardGames, activeSlip, now)
 	view.TotalMatched = result.TotalMatched
 	view.HasMore = result.HasMore
 	view.AllStarted = !view.NoGames && board.StartedCount(games, now) == len(games)
@@ -1977,14 +2055,40 @@ func finishResearchExploreTargets(
 	view.GameNoProps = hasLines && !hasProps
 }
 
-// finishResearchExplore fills the chip bars and pagination links from one
-// result and the resolved query.
+// finishResearchExplore fills the view switcher, chip bars, and pagination
+// links from one result and the resolved query.
 func finishResearchExplore(view *ResearchExploreView, result board.ExploreResult) {
 	current := queryFromExplore(*view)
+	view.SelfExploreURL = researchExploreURL(current)
 	current.Limit = 0
+	view.ViewTabs = buildViewTabs(current)
+	exploreQuery := current
+	exploreQuery.View = BuildViewExplore
+	view.ExploreHref = researchExploreURL(exploreQuery)
+	view.ExplorePushURL = researchPushURL(exploreQuery)
 	view.CategoryChips = researchCategoryChips(current, result)
 	view.GradeChips = researchGradeChips(current, result)
 	view.SortChips = researchSortChips(current)
+}
+
+func buildViewTabs(q researchQuery) []ResearchChip {
+	active := normalizeBuildView(string(q.View))
+	tabs := []struct {
+		view  BuildView
+		label string
+	}{
+		{view: BuildViewFits, label: "Best Fits"},
+		{view: BuildViewScripts, label: "Game Scripts"},
+		{view: BuildViewExplore, label: "Explore"},
+	}
+	chips := make([]ResearchChip, 0, len(tabs))
+	for _, t := range tabs {
+		next := q
+		next.View = t.view
+		next.Limit = 0
+		chips = append(chips, researchChip(next, t.label, 0, active == t.view))
+	}
+	return chips
 }
 
 // researchCategoryChips builds the bet-type chips with their counts.

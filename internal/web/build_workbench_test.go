@@ -155,7 +155,7 @@ func TestBuildWorkbenchAddAndRemoveLegHTMX(t *testing.T) {
 		AwayName:   "Kansas City Chiefs",
 		HomeESPNID: "7",
 		AwayESPNID: "12",
-		Kickoff:    gameKickoff().Add(3 * time.Hour),
+		Kickoff:    gameKickoff().Add(72 * time.Hour),
 		Status:     db.GameScheduled,
 		UpdatedAt:  time.Now().UTC(),
 	})
@@ -278,4 +278,213 @@ func TestBuildWorkbenchHidesOpponentVersusLegs(t *testing.T) {
 	body := rec.Body.String()
 	assert.Contains(t, body, "Head to Head")
 	assert.NotContains(t, body, "SUPERSECRET_PICK")
+}
+
+func TestBuildViewSwitcherAndExploreSlipImpact(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	fixture := newSlipFixture(t, 2)
+	game1 := addGame(t, fixture, gameKickoff())
+	game2, err := fixture.store.UpsertGame(ctx, db.Game{
+		ID:         "401772002",
+		WeekID:     fixture.week.ID,
+		HomeTeam:   "DEN",
+		AwayTeam:   "KC",
+		HomeName:   "Denver Broncos",
+		AwayName:   "Kansas City Chiefs",
+		HomeESPNID: "7",
+		AwayESPNID: "12",
+		Kickoff:    gameKickoff().Add(72 * time.Hour),
+		Status:     db.GameScheduled,
+		UpdatedAt:  time.Now().UTC(),
+	})
+	require.NoError(t, err)
+
+	seedResearchExplorer(t, fixture, game1)
+	fetched := time.Now().UTC()
+	denLine := -2.5
+	_, err = fixture.store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     game2.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "DEN",
+			Side:       "TEAM",
+			Line:       &denLine,
+			Price:      -110,
+			FetchedAt:  fetched,
+		},
+		{
+			GameID:     game2.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "DEN",
+			Side:       "TEAM",
+			Line:       &denLine,
+			Price:      -110,
+			FetchedAt:  fetched,
+		},
+	})
+	require.NoError(t, err)
+
+	// Close the default open slip so /build binds to a fresh Draft slip.
+	require.NoError(t, fixture.store.SetSlipStatus(ctx, fixture.slip.ID, db.SlipLocked))
+	handler := buildWorkbenchTestHandler(t, fixture, fixture.user, fixture.group)
+
+	// 1. View switcher renders inside Build shell and pins Draft slip_id.
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	draft, found, err := fixture.store.DraftSlipForWeek(ctx, fixture.group.ID, fixture.week.ID, fixture.user.ID)
+	require.NoError(t, err)
+	require.True(t, found)
+
+	assert.Contains(t, body, `data-build-view-switcher`)
+	assert.Contains(t, body, "Best Fits")
+	assert.Contains(t, body, "Game Scripts")
+	assert.Contains(t, body, "Explore")
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/research/explore?slip_id=%d&amp;view=fits"`, draft.ID))
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/research/explore?slip_id=%d&amp;view=scripts"`, draft.ID))
+	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs"`, draft.ID))
+	assert.Contains(t, body, `data-slip-impact`)
+	assert.Contains(t, body, "Starts Grade")
+
+	// 2. Switching to Best Fits and Game Scripts via HTMX swaps cleanly and keeps slip_id.
+	fitsRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		fitsRec,
+		httptest.NewRequestWithContext(
+			ctx,
+			http.MethodGet,
+			fmt.Sprintf("/research/explore?view=fits&slip_id=%d", draft.ID),
+			nil,
+		),
+	)
+	require.Equal(t, http.StatusOK, fitsRec.Code)
+	assert.Equal(t, fmt.Sprintf("/research?slip_id=%d&view=fits", draft.ID), fitsRec.Header().Get("Hx-Push-Url"))
+	assert.Contains(t, fitsRec.Body.String(), `data-build-view-panel="fits"`)
+	assert.Contains(t, fitsRec.Body.String(), "Browse Explore")
+
+	scriptsRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		scriptsRec,
+		httptest.NewRequestWithContext(
+			ctx,
+			http.MethodGet,
+			fmt.Sprintf("/research/explore?view=scripts&slip_id=%d", draft.ID),
+			nil,
+		),
+	)
+	require.Equal(t, http.StatusOK, scriptsRec.Code)
+	assert.Equal(t, fmt.Sprintf("/research?slip_id=%d&view=scripts", draft.ID), scriptsRec.Header().Get("Hx-Push-Url"))
+	assert.Contains(t, scriptsRec.Body.String(), `data-build-view-panel="scripts"`)
+
+	// 3. Adding a leg from game1 marks that card "On slip", warns same-game
+	// cards about SGP tax, and marks game2 cards as cross-game fit.
+	passLine := 265.5
+	passSide := "OVER"
+	passPlayer := "Josh Allen"
+	passPlayerID := "3918298"
+	passTeam := "BUF"
+	_, err = fixture.store.CreateLeg(ctx, db.Leg{
+		SlipID:     draft.ID,
+		UserID:     fixture.user.ID,
+		GameID:     &game1.ID,
+		MarketType: "PASS_YDS",
+		Team:       &passTeam,
+		PlayerID:   &passPlayerID,
+		PlayerName: &passPlayer,
+		Side:       &passSide,
+		Line:       &passLine,
+		Selection:  "Josh Allen Over 265.5 Pass Yds",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	afterRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		afterRec,
+		httptest.NewRequestWithContext(
+			ctx,
+			http.MethodGet,
+			fmt.Sprintf("/research/explore?slip_id=%d", draft.ID),
+			nil,
+		),
+	)
+	require.Equal(t, http.StatusOK, afterRec.Code)
+	afterBody := afterRec.Body.String()
+	assert.Contains(t, afterBody, "On slip")
+	assert.Contains(t, afterBody, "Same game (SGP tax)")
+	assert.Contains(t, afterBody, "Cross-game fit")
+	assert.Contains(t, afterBody, "Adds ")
+}
+
+func TestExploreSlipImpactRespectsVersusPrivacy(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedResearchExplorer(t, fixture, game)
+
+	opponent, err := fixture.store.CreateUserWithIdentity(
+		ctx,
+		"Opponent",
+		"opp-impact@example.com",
+		"google-opp-impact",
+		"",
+	)
+	require.NoError(t, err)
+	versusSlip, err := fixture.store.CreateSlipWithOptions(
+		ctx, fixture.group.ID, fixture.week.ID, nil,
+		"Private Versus", db.SlateScopeSundayMain, 2,
+		[]int64{fixture.user.ID, opponent.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+
+	// Opponent already picked Josh Allen Over 265.5 Pass Yds (same game).
+	passLine := 265.5
+	passSide := "OVER"
+	passPlayer := "Josh Allen"
+	passPlayerID := "3918298"
+	passTeam := "BUF"
+	_, err = fixture.store.CreateLeg(ctx, db.Leg{
+		SlipID:     versusSlip.ID,
+		UserID:     opponent.ID,
+		GameID:     &game.ID,
+		MarketType: "PASS_YDS",
+		Team:       &passTeam,
+		PlayerID:   &passPlayerID,
+		PlayerName: &passPlayer,
+		Side:       &passSide,
+		Line:       &passLine,
+		Selection:  "SUPERSECRET_VERSUS_LEG",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	handler := buildWorkbenchTestHandler(t, fixture, fixture.user, fixture.group)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		rec,
+		httptest.NewRequestWithContext(
+			ctx,
+			http.MethodGet,
+			fmt.Sprintf("/research/explore?slip_id=%d", versusSlip.ID),
+			nil,
+		),
+	)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.NotContains(t, body, "SUPERSECRET_VERSUS_LEG")
+	assert.NotContains(
+		t,
+		body,
+		"Same game (SGP tax)",
+		"opponent's unrevealed Versus leg must not influence Slip Impact",
+	)
+	assert.Contains(t, body, "Starts Grade")
 }
