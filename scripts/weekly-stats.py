@@ -94,6 +94,7 @@ CLIENT_TIMING_ROUTES = frozenset(
         "/games",
         "/games/{id}/props",
         "/players/{id}",
+        "/slips/draft",
         "/slips/new",
         "/slips/new/games",
         "/slips/{id}",
