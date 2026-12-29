@@ -548,3 +548,56 @@ func TestResearchBetAddSheetAndPostDraftLeg(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec3.Code)
 	assert.Equal(t, fmt.Sprintf("/slips/%d/pick", draft.ID), rec3.Header().Get("Hx-Redirect"))
 }
+
+func TestDraftSlipPlayerLinesPage(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+	games := seedUpcomingDraftGames(t, fixture, now.Add(24*time.Hour))
+
+	seedPlayerPageRoster(t, fixture.store, "3139477", "Patrick Mahomes", "KC", "QB")
+	addPlayerPropPair(t, fixture.store, games[0].ID, "PASS_YDS", "Patrick Mahomes", "KC", 265.5, -110, -110)
+	addPlayerPropPair(t, fixture.store, games[0].ID, "RUSH_YDS", "Patrick Mahomes", "KC", 24.5, -115, -105)
+
+	draft, err := fixture.store.FindOrCreateDraftSlip(t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID)
+	require.NoError(t, err)
+	assert.Equal(t, 1, draft.LegsPerMember)
+
+	// Add 1 pick so a naive slip.LegsPerMember check would falsely lock the player board.
+	svc := slips.New(fixture.store, fixture.hub, func() time.Time { return now })
+	team := "KC"
+	side := "HOME"
+	_, err = svc.AddLeg(t.Context(), fixture.user.ID, db.Leg{
+		SlipID:     draft.ID,
+		GameID:     &games[0].ID,
+		MarketType: "SPREAD",
+		Team:       &team,
+		Side:       &side,
+		Odds:       -110,
+		Selection:  "KC -3.5",
+	})
+	require.NoError(t, err)
+
+	playerURL := fmt.Sprintf("/slips/%d/pick/players/3139477", draft.ID)
+	rec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, playerURL, nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	body := rec.Body.String()
+	assert.Contains(t, body, "Build a slip")
+	assert.NotContains(t, body, "__draft__:")
+	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs"`, draft.ID))
+	assert.NotContains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/swap"`, draft.ID))
+
+	// Partial /body endpoint also keeps unpicked props addable rather than swap-locked.
+	recBody := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		recBody,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, playerURL+"/body", nil),
+	)
+	require.Equal(t, http.StatusOK, recBody.Code)
+	partial := recBody.Body.String()
+	assert.Contains(t, partial, fmt.Sprintf(`hx-post="/slips/%d/legs"`, draft.ID))
+	assert.NotContains(t, partial, fmt.Sprintf(`hx-get="/slips/%d/pick/swap"`, draft.ID))
+}

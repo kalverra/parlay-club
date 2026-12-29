@@ -174,13 +174,17 @@ func (h *playerHandlers) slipPlayer(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	slipName := slip.Name
+	if slip.Status == db.SlipDraft {
+		slipName = "Build a slip"
+	}
 	page := sh.pageForGroup(r, body.Name, slip.GroupID)
 	page.Tab = ""
 	page.Back = backLink(backHref)
 	sh.renderPageCtx(r.Context(), w, "player", PlayerPage{
 		Page:     page,
 		SlipID:   slip.ID,
-		SlipName: slip.Name,
+		SlipName: slipName,
 		LiveURL:  pickLiveURL(slip),
 		Body:     body,
 		Dock:     &dock,
@@ -337,7 +341,7 @@ func (h *playerHandlers) loadSlipPlayer(
 		PlayerID:  playerID,
 		HomeBook:  homeBook,
 		Picks:     &picks,
-		ScoreRows: slip.Status == db.SlipOpen,
+		ScoreRows: slip.Status.IsEditable(),
 	})
 	if err != nil {
 		return PlayerLinesBodyView{}, PickDockView{}, false, err
@@ -346,8 +350,8 @@ func (h *playerHandlers) loadSlipPlayer(
 		return PlayerLinesBodyView{}, PickDockView{}, false, nil
 	}
 
-	atLimit := max(slip.LegsPerMember-len(picks.Mine), 0) == 0
-	body := buildPlayerLinesBodyView(slip.ID, report.Model, atLimit, slip.Status == db.SlipOpen, homeBook)
+	atLimit := max(pickLegLimit(slip)-len(picks.Mine), 0) == 0
+	body := buildPlayerLinesBodyView(slip.ID, report.Model, atLimit, slip.Status.IsEditable(), homeBook)
 	var dock PickDockView
 	if includeDock {
 		dock, err = sh.dockFrom(ctx, view, report.Rows, homeBook, now)
