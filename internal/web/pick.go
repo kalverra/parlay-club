@@ -39,16 +39,10 @@ type PickPage struct {
 // PickBodyView is the #pick-body partial: the slate and, when a game is open,
 // its detail.
 type PickBodyView struct {
-	SlipID     int64
-	Search     string
-	GroupBy    string
-	Category   string
-	TeamFilter string
-	Window     string
-	Sort       string
-	Game       string
-	Slate      PickSlateView
-	Detail     *PickDetailView
+	SlipID int64
+	State  pickState
+	Slate  PickSlateView
+	Detail *PickDetailView
 }
 
 // PickSlateView is the game list: the search box, kickoff-window chips, and one
@@ -56,12 +50,6 @@ type PickBodyView struct {
 type PickSlateView struct {
 	SlipID      int64
 	Search      string
-	GroupBy     string
-	Category    string
-	TeamFilter  string
-	Window      string
-	Sort        string
-	Game        string
 	StateFields []PickHiddenField
 	RefreshURL  string
 	CanRefresh  bool
@@ -136,6 +124,7 @@ type PickDetailView struct {
 	RefreshURL            string
 	CanRefresh            bool
 	OOB                   bool
+	State                 pickState
 	StateFields           []PickHiddenField
 	BackHref              string
 	BackPushURL           string
@@ -395,14 +384,7 @@ func (h *slipHandlers) pickResults(w http.ResponseWriter, r *http.Request) {
 	}
 	// A search or filter swap replaces the body, so the browser should carry the
 	// full page URL rather than the partial URL the request used.
-	self := state.
-		With(fieldQ, data.Body.Search).
-		With(fieldCat, data.Body.Category).
-		With(fieldTeam, data.Body.TeamFilter).
-		With(fieldWindow, data.Body.Window).
-		With(fieldSort, data.Body.Sort).
-		With(fieldGame, data.Body.Game)
-	w.Header().Set("Hx-Push-Url", self.PageURL(slip.ID))
+	w.Header().Set("Hx-Push-Url", data.Body.State.PageURL(slip.ID))
 	h.renderPartialCtx(r.Context(), w, "pick-body", data.Body)
 }
 
@@ -413,7 +395,7 @@ func (h *slipHandlers) pickSlate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	state := parsePickState(r, slip, h.deps.now()).ForSlate()
+	state := parsePickState(r, slip, h.deps.now())
 	slate, err := h.pickSlateData(r.Context(), slip, state)
 	if err != nil {
 		h.serverError(w, err)
@@ -692,7 +674,7 @@ func (h *slipHandlers) pickPageData(
 	}
 
 	slateStart := time.Now()
-	slateModel := board.BuildSlate(view.Games, rows, roster, state.Query)
+	slateModel := board.BuildSlate(view.Games, rows, roster, state.ForSlate().Query)
 	var insights map[string]gameCardInsights
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
 		insights = gameCardInsightsByGame(view.Games, rows, boardGames)
@@ -704,15 +686,9 @@ func (h *slipHandlers) pickPageData(
 	remainingSlots := max(slip.LegsPerMember-len(view.Mine), 0)
 	atLimit := remainingSlots == 0
 	body := PickBodyView{
-		SlipID:     slip.ID,
-		Search:     state.Q,
-		GroupBy:    string(state.GroupBy),
-		Category:   string(state.Category),
-		TeamFilter: state.Team,
-		Window:     string(state.Window),
-		Sort:       string(state.Sort),
-		Game:       state.GameID,
-		Slate:      slate,
+		SlipID: slip.ID,
+		State:  state,
+		Slate:  slate,
 	}
 	if slateModel.OpenGame != nil {
 		gamesByID := make(map[string]db.Game, len(view.Games))
@@ -725,17 +701,8 @@ func (h *slipHandlers) pickPageData(
 			atLimit, remainingSlots, boardGames, boardStats, homeBook,
 		)
 		body.Detail = &detail
-		body.GroupBy = detail.GroupBy
-		body.Category = detail.Category
-		body.TeamFilter = detail.TeamFilter
-		body.Sort = detail.Sort
-	}
-	body.Slate.GroupBy = body.GroupBy
-	body.Slate.Category = body.Category
-	body.Slate.TeamFilter = body.TeamFilter
-	body.Slate.Sort = body.Sort
-	if body.Detail != nil {
-		body.Slate.StateFields = body.Detail.StateFields
+		body.State = detail.State
+		body.Slate.StateFields = detail.StateFields
 	}
 	body.Slate.Detail = body.Detail != nil
 	return PickPage{
@@ -792,7 +759,7 @@ func (h *slipHandlers) pickSlateData(
 	}
 	slate := buildPickSlate(
 		slip,
-		board.BuildSlate(picks.Games, rows, roster, state.Query),
+		board.BuildSlate(picks.Games, rows, roster, state.ForSlate().Query),
 		rows,
 		homeBook,
 		state,
@@ -886,11 +853,6 @@ func buildPickSlate(
 	slate := PickSlateView{
 		SlipID:      slip.ID,
 		Search:      state.Q,
-		GroupBy:     string(state.GroupBy),
-		Category:    string(state.Category),
-		Window:      string(state.Window),
-		Sort:        string(state.Sort),
-		Game:        model.ResolvedGameID,
 		StateFields: state.HiddenFields(),
 		RefreshURL:  slateHref(slip.ID),
 		Windows:     windowChips(slip.ID, model.WindowCounts, state),
@@ -1082,6 +1044,7 @@ func pickDetailView(
 		Category:        string(activeCategory),
 		TeamFilter:      model.Team,
 		Sort:            string(model.Sort),
+		State:           linkState,
 		StateFields:     linkState.HiddenFields(),
 		RefreshURL:      linkState.DetailURL(slipID),
 		BackHref:        backState.ResultsURL(slipID),

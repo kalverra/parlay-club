@@ -751,3 +751,44 @@ func TestPickActionsPreserveFullState(t *testing.T) {
 		})
 	}
 }
+
+func TestPickSlatePreservesTeamAndEligible(t *testing.T) {
+	t.Parallel()
+
+	f := newVersusPickFixture(t)
+	slip := newEligibleVersusSlip(t, f)
+	h := f.handlerAs(f.ada)
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/slate?game=%s&group=grade&cat=lines&tf=BUF&win=sun_early&sort=hit&eligible=1", slip.ID, f.game.ID),
+		nil,
+	))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	re := regexp.MustCompile(fmt.Sprintf(divByIDReTmpl, "pick-state"))
+	match := re.FindStringSubmatch(body)
+	require.Greater(t, len(match), 1, "slate response must render #pick-state")
+	vals := url.Values{}
+	addInputs(vals, match[1])
+	assert.Equal(t, "BUF", vals.Get("tf"), "#pick-state must preserve tf")
+	assert.Equal(t, "1", vals.Get("eligible"), "#pick-state must preserve eligible")
+	assert.Equal(t, "grade", vals.Get("group"), "#pick-state must preserve group")
+	assert.Equal(t, "lines", vals.Get("cat"), "#pick-state must preserve cat")
+	assert.Equal(t, "sun_early", vals.Get("win"), "#pick-state must preserve win")
+	assert.Equal(t, "hit", vals.Get("sort"), "#pick-state must preserve sort")
+
+	// Window chips and game card links must keep eligible=1 so refreshing the slate
+	// does not silently drop it when a user clicks a link next.
+	linkRe := regexp.MustCompile(`href="(/slips/\d+/pick\?[^"]*)"`)
+	links := linkRe.FindAllStringSubmatch(body, -1)
+	require.NotEmpty(t, links, "slate response must include pick links")
+	for _, m := range links {
+		parsed, err := url.Parse(html.UnescapeString(m[1]))
+		require.NoError(t, err)
+		assert.Equal(t, "1", parsed.Query().Get("eligible"), "slate link %s must preserve eligible=1", m[1])
+	}
+}
