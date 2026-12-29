@@ -5434,7 +5434,7 @@
     </span>
     <span class="flex items-center justify-center gap-1 leading-tight" data-leg-review>
       {{if .Review.Hit.Has}}
-        <span class="font-mono text-xs tabular-nums text-ink-muted" data-chance-pill="{{.Review.Hit.Band}}" title="Chance to hit {{.Review.Hit.Percent}}">{{.Review.Hit.Percent}}</span>
+        <span class="font-mono text-xs tabular-nums text-ink-muted" data-chance-pill="{{.Review.Hit.Band}}" title="Chance to hit {{.Review.Hit.Percent}}{{if .Review.Hit.Implied}} implied{{end}}">{{.Review.Hit.Percent}}{{if .Review.Hit.Implied}} implied{{end}}</span>
       {{end}}
       {{template "price-chance" .PriceChance}}
     </span>

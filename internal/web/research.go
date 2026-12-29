@@ -211,7 +211,6 @@ type BetResearchView struct {
 	KickoffISO      string
 	KickoffFallback string
 	Odds            int
-	OddsText        string
 	PriceChance     PriceChanceView
 	LineInput       string
 	IsAlt           bool
@@ -291,14 +290,11 @@ type BetPricingView struct {
 	HasPrices            bool
 	HomeBook             string
 	HomeLine             string
-	HomePrice            string
 	HomePriceChance      PriceChanceView
 	ConsensusLine        string
-	ConsensusPrice       string
 	ConsensusPriceChance PriceChanceView
 	BestBook             string
 	BestLine             string
-	BestPrice            string
 	BestPriceChance      PriceChanceView
 	DevigEdge            string
 	DevigNote            string
@@ -311,7 +307,6 @@ type BetPricingView struct {
 type BetBookView struct {
 	Book        string
 	Line        string
-	Price       string
 	PriceChance PriceChanceView
 	Home        bool
 	Best        bool
@@ -942,7 +937,6 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	view.KickoffISO = kickoffISO(bet.Kickoff)
 	view.KickoffFallback = kickoffFallback(bet.Kickoff)
 	view.Odds = bet.Odds
-	view.OddsText = formatOdds(bet.Odds)
 	view.PriceChance = newPriceChanceView(bet.Odds, report.Report.Hit)
 	view.LineInput = researchLineText(bet.Line)
 	view.IsAlt = bet.IsAlt
@@ -1057,11 +1051,6 @@ func mapBetPricingView(p research.BetPricing) BetPricingView {
 		Books:                make([]BetBookView, 0, len(p.Books)),
 		SnapshotBooks:        make([]BetBookView, 0, len(p.SnapshotBooks)),
 	}
-	if p.HomeOdds != 0 {
-		view.HomePrice = formatOdds(p.HomeOdds)
-	}
-	view.ConsensusPrice = betPriceTexts(p.ConsensusOdds)
-	view.BestPrice = betPriceTexts(p.BestOdds)
 	for _, b := range p.Books {
 		view.Books = append(view.Books, mapBetBookView(b))
 	}
@@ -1076,7 +1065,6 @@ func mapBetBookView(b research.BookQuote) BetBookView {
 	return BetBookView{
 		Book:        b.Book,
 		Line:        researchLineText(b.Line),
-		Price:       betPriceTexts(b.Odds),
 		PriceChance: newPriceChanceView(b.Odds, hit),
 		Home:        b.Home,
 		Best:        b.Best,
@@ -1169,14 +1157,6 @@ func mapTeamInjuriesViews(src []research.TeamInjuries) []TeamInjuriesView {
 		})
 	}
 	return out
-}
-
-// betPriceTexts formats one American price.
-func betPriceTexts(odds int) string {
-	if odds == 0 {
-		return ""
-	}
-	return formatOdds(odds)
 }
 
 // relatedBetCards lists the next-best cached bets in the same game, putting the

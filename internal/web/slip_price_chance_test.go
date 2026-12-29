@@ -348,6 +348,47 @@ func TestVersusLiveStandingsAndTicketsShowPriceOnly(t *testing.T) {
 	assert.NotContains(t, liveBoard, "implied at")
 }
 
+func TestPickMarketButtonLabelsRawPriceImplied(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedPlayerPageRoster(t, fixture.store, "3918298", "Josh Allen", "BUF", "QB")
+	fetched := time.Now().UTC()
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(265.5),
+			Price:      -110,
+			FetchedAt:  fetched,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "BUF",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(265.5),
+			Price:      -110,
+			FetchedAt:  fetched,
+		},
+	})
+	require.NoError(t, err)
+
+	rec := pickDetail(t, fixture, "game="+game.ID+"&cat=passing")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, "ui-market-btn")
+	assert.Contains(t, body, `title="Chance to hit 52% implied"`)
+	assert.Contains(t, body, "52% implied")
+}
+
 func TestShareSlipRowsUseSharedPriceChancePartial(t *testing.T) {
 	t.Parallel()
 
