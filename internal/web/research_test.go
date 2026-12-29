@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/auth"
+	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/slips"
@@ -117,7 +118,7 @@ func TestResearchPage(t *testing.T) {
 		"the Research tab is the current destination",
 	)
 	assert.Contains(t, body, game.HomeTeam)
-	assert.Contains(t, body, "Josh Allen")
+	assert.NotContains(t, body, "Josh Allen")
 	assert.Empty(t, refresher.propsSynced)
 
 	// 2. GET /research?game_id={id} pre-loads game research
@@ -3932,4 +3933,108 @@ func TestResearchBetAndPreviewSignalVsNoise(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, exploreRec.Code)
 	assert.NotContains(t, exploreRec.Body.String(), "Signal vs. noise")
+}
+
+func TestResearchExploreLimitPlayersAndSizeCap(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	now := time.Now().UTC().Truncate(time.Second)
+
+	// 800 rostered players, matching sandbox scale; only the first 60 get lines.
+	const totalRoster = 800
+	const withLines = 60
+	roster := make([]db.RosterPlayer, 0, totalRoster)
+	odds := make([]db.Odds, 0, withLines*2)
+	for i := range totalRoster {
+		team := "BUF"
+		if i%2 == 1 {
+			team = "MIA"
+		}
+		id := fmt.Sprintf("ath-%04d", i)
+		name := fmt.Sprintf("Player %04d", i)
+		roster = append(roster, db.RosterPlayer{
+			AthleteID:  id,
+			Team:       team,
+			ESPNTeamID: "2",
+			FullName:   name,
+			Position:   "WR",
+			UpdatedAt:  now,
+		})
+		if i < withLines {
+			line := 45.5 + float64(i)*0.5
+			for _, book := range []string{"draftkings", "fanduel"} {
+				odds = append(odds, db.Odds{
+					GameID:     game.ID,
+					Book:       book,
+					MarketType: "REC_YDS",
+					Side:       "OVER",
+					Line:       &line,
+					Price:      -110,
+					PlayerName: name,
+					Team:       team,
+					FetchedAt:  now,
+				})
+			}
+		}
+	}
+	require.NoError(t, fixture.store.UpsertRosterPlayers(ctx, roster))
+	_, err := fixture.store.UpsertOdds(ctx, odds)
+	require.NoError(t, err)
+
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+	// 1. Default page shows 20 cards, Show more links to limit=40, excludes
+	// roster-only players, and stays under 150 KB.
+	assert.Equal(t, 20, board.DefaultExploreLimit)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/research", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	assert.Less(t, len(body), 150*1024, "Research HTML must stay under 150 KB")
+	assert.Contains(t, body, "60 bets match")
+	assert.Equal(t, 20, strings.Count(body, "Why this line?"))
+	assert.Contains(t, body, `href="/research?limit=40"`)
+	assert.Contains(t, body, `hx-get="/research/explore?limit=40"`)
+	assert.Contains(t, body, `value="ath-0000"`)
+	assert.NotContains(t, body, `value="ath-0799"`)
+
+	// 2. Explicit limit query keeps working and advances by 20.
+	limitRec := httptest.NewRecorder()
+	handler.ServeHTTP(limitRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/explore?limit=25", nil))
+	require.Equal(t, http.StatusOK, limitRec.Code)
+	limitBody := limitRec.Body.String()
+	assert.Equal(t, 25, strings.Count(limitBody, "Why this line?"))
+	assert.Contains(t, limitBody, `href="/research?limit=45"`)
+	assert.Equal(t, "/research?limit=25", limitRec.Header().Get("Hx-Push-Url"))
+
+	// 3. Default limit stays out of HX-Push-Url.
+	defaultExploreRec := httptest.NewRecorder()
+	handler.ServeHTTP(defaultExploreRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/explore", nil))
+	require.Equal(t, http.StatusOK, defaultExploreRec.Code)
+	assert.Equal(t, "/research", defaultExploreRec.Header().Get("Hx-Push-Url"))
+
+	// 4. Selecting a roster-only player keeps them in the player menu.
+	selectedRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		selectedRec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/research?player_id=ath-0799", nil),
+	)
+	require.Equal(t, http.StatusOK, selectedRec.Code)
+	selectedBody := selectedRec.Body.String()
+	assert.Contains(t, selectedBody, `<option value="ath-0799" selected>`)
+	assert.NotContains(t, selectedBody, `value="ath-0798"`)
+	assert.Contains(t, selectedBody, "0 bets match")
+
+	// 5. Legacy ?player= name deep link still resolves a roster-only player.
+	legacyRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		legacyRec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/research?player=Player+0799", nil),
+	)
+	require.Equal(t, http.StatusOK, legacyRec.Code)
+	assert.Contains(t, legacyRec.Body.String(), `<option value="ath-0799" selected>`)
 }

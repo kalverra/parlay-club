@@ -495,7 +495,7 @@ game logs, so searching, filtering, and sorting spend no Odds API or Parlay API 
 | `cat`     | Bet type: `lines`, `team_totals`, `passing`, `rushing`, `receiving`, `tds`, `kicking`, or `defense`. An unknown value filters nothing. |
 | `grade`   | Price tag: `good` (`Good Price`), `fair` (`Fair Price`), or `rip_off` (`Rip Off`). An unknown value filters nothing. |
 | `sort`    | `grade` (default, highest score then best price), `matchup` (softest opposing defense EPA rank), `odds` (shortest price), `line` (highest line), `kickoff` (earliest), or `player` (alphabetical). An unknown value reads as `grade`. |
-| `limit`   | Page size, default 50. Show more adds 50. |
+| `limit`   | Page size, default 20. Show more adds 20. |
 
 Each chip shows a count tallied as if only that chip's own filter were cleared. Each card shows the selection, market,
 odds with implied chance, hit-chance and Value pills, matchup, kickoff, `+ Add`, and a `"Why this line?"` `<details>`

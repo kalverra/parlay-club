@@ -1445,13 +1445,12 @@ func (h *researchHandlers) buildExplore(
 	dbStart = time.Now()
 	roster, _ := h.deps.Store.RosterForTeams(ctx, teams)
 	AddDBTiming(ctx, time.Since(dbStart))
-	view.Players = researchPlayerOptions(roster)
 
 	if view.PlayerID == "" && playerName != "" {
 		norm := db.NormalizePlayerName(playerName)
-		for _, player := range view.Players {
-			if db.NormalizePlayerName(player.Name) == norm {
-				view.PlayerID = player.ID
+		for _, player := range roster {
+			if db.NormalizePlayerName(player.FullName) == norm {
+				view.PlayerID = player.AthleteID
 				break
 			}
 		}
@@ -1459,7 +1458,6 @@ func (h *researchHandlers) buildExplore(
 			view.Search = playerName
 		}
 	}
-	markResearchSelection(&view)
 
 	now := h.deps.now()
 	homeBook := h.researchViewer(ctx)
@@ -1475,12 +1473,16 @@ func (h *researchHandlers) buildExplore(
 	})
 	AddBoardTiming(ctx, time.Since(boardStart))
 	if err != nil {
+		view.Players = researchPlayerOptions(roster, nil, view.PlayerID)
+		markResearchSelection(&view)
 		view.NoLines = !view.NoGames
 		finishResearchExplore(&view, result)
 		return view
 	}
 
 	rows := loaded.Rows
+	view.Players = researchPlayerOptions(roster, rows, view.PlayerID)
+	markResearchSelection(&view)
 	boardGames, boardStats := loaded.Games, loaded.Stats
 
 	result = board.Explore(rows, boardGames, boardStats, board.ExploreQuery{
@@ -1528,11 +1530,25 @@ func researchGameOptions(games []db.Game, selectedID string) []ResearchGameOptio
 	return options
 }
 
-// researchPlayerOptions lists the week's rostered athletes for the targeted
-// picker, sorted by name.
-func researchPlayerOptions(roster []db.RosterPlayer) []ResearchPlayerOption {
-	options := make([]ResearchPlayerOption, 0, len(roster))
+// researchPlayerOptions lists rostered athletes who have a line this week
+// (plus the selected player) for the targeted picker, sorted by name.
+func researchPlayerOptions(
+	roster []db.RosterPlayer,
+	rows []board.Row,
+	selectedID string,
+) []ResearchPlayerOption {
+	withLines := make(map[string]struct{}, len(rows))
+	for _, row := range rows {
+		if row.PlayerID != "" {
+			withLines[row.PlayerID] = struct{}{}
+		}
+	}
+	options := make([]ResearchPlayerOption, 0, len(withLines)+1)
 	for _, player := range roster {
+		_, hasLine := withLines[player.AthleteID]
+		if !hasLine && (selectedID == "" || player.AthleteID != selectedID) {
+			continue
+		}
 		options = append(options, ResearchPlayerOption{
 			ID:       player.AthleteID,
 			Name:     player.FullName,

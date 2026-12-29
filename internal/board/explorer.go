@@ -69,7 +69,7 @@ var ExploreSorts = []ExploreSort{
 const (
 	// DefaultExploreLimit is the phone-sized page the explorer shows before
 	// "Show more" asks for a larger one.
-	DefaultExploreLimit = 50
+	DefaultExploreLimit = 20
 
 	defenseRankMax = 32
 )
