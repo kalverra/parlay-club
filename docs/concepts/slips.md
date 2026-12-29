@@ -5,7 +5,7 @@ type: concept
 summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg pills, construction review, live progress, Good Price highlights, the pick board, votes, wagers, and editing rules.
 tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
 budget:
-  max_lines: 815
+  max_lines: 825
   max_spans_per_100_lines: 105
   reason: Covers the full slip lifecycle, slip modes and Versus parlays, the player market table, pick board with its alternate-line drawers, the exact-line binding rules for alternate and multi-TD legs, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, and the post-commit live and push seams in one concept doc.
 ---
@@ -490,13 +490,14 @@ The dock shows "Your picks", `Picked of Limit`, combined American odds, inline i
 when positive, or `$10` by default; an empty slip shows only the count. The button loads `GET /slips/{id}/tray` into a
 `dialog` sheet with a **Parlay payout** summary (combined odds, implied vs. fair hit chance, live payout line,
 client-side `$5`/`$10`/`$25`/`$50` stake chips saved in `sessionStorage`, and a straight-math note when legs share a
-game) and the **Hit chance by legs** staircase card above the viewer's legs, each with an Over/Under badge when
-applicable, odds, chance and Value pills with receipts, and remove buttons (or "Locked" after kickoff). Below the legs
-sit progress ("1 of 2") and the same compact wrapping tag strip (`slip-review-tags`) for **Parlay grade**,
-**Sweat pacing**, and **Construction review** flags that name one of the viewer's legs; friend-only findings stay on the
-hub. The sheet ends with "Done", "Back to slip" while waiting on others, or "Review & finalize" at the limit. Both the
-dock (`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg change updates the count,
-the price, and the review without a reload.
+game), a configured bankroll's tappable `Suggested: $X` preview chip and one-line soft limit headroom or heads-up using
+only the viewer's own/visible legs that follows the selected preview stake, and the **Hit chance by legs** staircase
+card above the viewer's legs, each with an Over/Under badge when applicable, odds, chance and Value pills with receipts,
+and remove buttons (or "Locked" after kickoff). Below the legs sit progress ("1 of 2") and the same compact wrapping tag
+strip (`slip-review-tags`) for **Parlay grade**, **Sweat pacing**, and **Construction review** flags that name one of
+the viewer's legs; friend-only findings stay on the hub. The sheet ends with "Done", "Back to slip" while waiting on
+others, or "Review & finalize" at the limit. Both the dock (`GET /slips/{id}/pick/dock`) and tray watch `tray-updated`
+and `slip-updated` so any leg change updates the count, the price, and the review without a reload.
 
 `GET /games` is a 303 to the active group's week, so old links still land somewhere useful. `GET /games/{id}/props`
 without `?slip=` still renders the standalone prop partial for one game, with team totals and player props grouped under
@@ -782,10 +783,12 @@ Each group member can log their placed bet via the **My wager** modal (`<dialog 
   Protected (+3%) pill and **Total cost** (`parlay.TotalOutlay`) when `protection_fee_pct > 0`, an SGP payout haircut
   receipt (`data-sgp-haircut`) with a profit-boost offset note when the slip has 2+ counting legs in one game and the
   entered odds trail straight math by at least 2% (see [SGP haircut](../reference/odds-math.md#sgp-haircut)), and a
-  Clear button (`DELETE /slips/{id}/wagers/me`). Saving a wager on a `LOCKED` or `GRADED` slip via `SetWager` also marks
-  the member placed if unset (`DeleteWager` leaves placed status untouched). Both `SetWager` and `DeleteWager` publish
-  `slip:{id}` without an activity entry, and `PUT` and `DELETE` on `/slips/{id}/wagers/me` emit `slip-updated` and
-  `wager-saved` so `#wager-dialog` closes and the placed/wager summary refreshes live.
+  Clear button (`DELETE /slips/{id}/wagers/me`). A configured bankroll also shows a `Suggested:` banner with a one-tap
+  **Use $X** button and soft, never-blocking limit and balance heads-ups that follow live edits; an unconfigured viewer
+  sees a `/bankroll` setup link. Saving a wager on a `LOCKED` or `GRADED` slip via `SetWager` also marks the member
+  placed if unset (`DeleteWager` leaves placed status untouched). Both `SetWager` and `DeleteWager` publish `slip:{id}`
+  without an activity entry, and `PUT` and `DELETE` on `/slips/{id}/wagers/me` emit `slip-updated` and `wager-saved` so
+  `#wager-dialog` closes and the placed/wager summary refreshes live.
 
 ## Several slips
 

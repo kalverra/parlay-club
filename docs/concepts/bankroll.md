@@ -51,8 +51,11 @@ cent) with a default note of `"Balance edit"`.
   pages never render it.
 - **`/me` card:** the Profile screen carries a compact Bankroll card linking to `/bankroll` with the available balance
   or the setup prompt.
-- **Log wager and pick tray:** bet-time surfaces show a one-tap suggested stake and any soft limit heads-up. Every save
-  still goes through.
+- **Log wager and pick tray:** `slip-wager` shows a `Suggested:` banner with one-tap **Use $X** fill plus live,
+  non-blocking limit and balance heads-ups. `pick-tray` shows a tappable `Suggested: $X` preview chip beside
+  `$5`/`$10`/`$25`/`$50` and a one-line soft limit headroom or heads-up that follows the selected preview stake. Both
+  use the analyzer fair combined Hit chance when present (falling back to implied odds) and only the viewer's
+  own/visible legs. Every save still goes through.
 
 ## Sizing
 

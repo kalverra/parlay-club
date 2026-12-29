@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/bankroll"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -279,11 +280,29 @@ type PickDockView struct {
 	ReturnPreview        string
 	HasSameGameLegs      bool
 	VersusTicket         VersusTicketChanceView
+	Bankroll             TrayBankrollView
 	Breakdown            SlipCompoundingView
 	Legs                 []TrayLegView
 	Review               SlipReviewView
 	ActionLabel          string
 	ActionHref           string
+}
+
+// TrayBankrollView carries the private bankroll suggestion chip and soft limit
+// note on the pick tray. It stays zero-valued when the player has not set up a
+// bankroll or the slip has no priced legs.
+type TrayBankrollView struct {
+	Configured      bool
+	SuggestedLabel  string
+	SuggestedAmount string
+	SuggestedUse    string
+	SuggestedActive bool
+	LimitActive     bool
+	LimitPeriod     string
+	LimitKind       string
+	LimitAmount     float64
+	LimitUsed       float64
+	LimitNote       string
 }
 
 // TrayLegView is one of the viewer's legs in the tray.
@@ -1705,6 +1724,11 @@ func (h *slipHandlers) dockFrom(
 	for i := range dock.Legs {
 		dock.Legs[i].FairProb = fairProbByID[dock.Legs[i].ID]
 	}
+	if err := h.attachTrayBankroll(
+		ctx, &dock, slip, viewerID, view.Mine, combined, breakdown.FairCombinedProb, now,
+	); err != nil {
+		return PickDockView{}, err
+	}
 
 	dock.ActionHref = fmt.Sprintf("/slips/%d", slip.ID)
 	switch view.Next.Step {
@@ -1718,6 +1742,88 @@ func (h *slipHandlers) dockFrom(
 		dock.ActionLabel = "Done"
 	}
 	return dock, nil
+}
+
+// attachTrayBankroll fills the pick tray's suggested stake and soft limit note
+// from the viewer's own legs only. It never alters or blocks a pick.
+func (h *slipHandlers) attachTrayBankroll(
+	ctx context.Context,
+	dock *PickDockView,
+	slip db.Slip,
+	userID int64,
+	legs []db.Leg,
+	combined, fairProb float64,
+	now time.Time,
+) error {
+	if h.deps.Store == nil || userID <= 0 || len(legs) == 0 || !(combined > 1) {
+		return nil
+	}
+	service := h.deps.Bankroll
+	if service == nil {
+		service = bankroll.New(h.deps.Store)
+	}
+	summary, err := service.Summary(ctx, userID, now)
+	if err != nil {
+		return err
+	}
+	if !summary.Configured {
+		return nil
+	}
+	suggestion := service.Suggest(summary, combined, fairProb, 0)
+	limit := service.LimitState(summary, dock.PreviewStake, slip.ID)
+	bank := TrayBankrollView{
+		Configured:     true,
+		SuggestedLabel: suggestion.Label,
+		LimitActive:    limit.Active,
+		LimitPeriod:    string(limit.Period),
+		LimitKind:      string(limit.Kind),
+		LimitAmount:    limit.Limit,
+		LimitUsed:      limit.Used,
+		LimitNote:      trayBankrollLimitNote(limit),
+	}
+	if suggestion.Amount > 0 {
+		bank.SuggestedAmount = formatInputNumber(suggestion.Amount)
+		bank.SuggestedUse = bankroll.FormatDollars(suggestion.Amount)
+		bank.SuggestedActive = dock.PreviewStakeLabel == bank.SuggestedUse
+	}
+	dock.Bankroll = bank
+	return nil
+}
+
+// trayBankrollLimitNote writes the pick tray's one-line soft limit note:
+// remaining headroom when comfortable, or the near/over heads-up otherwise.
+func trayBankrollLimitNote(state bankroll.LimitState) string {
+	if !state.Active {
+		return ""
+	}
+	switch state.Status {
+	case bankroll.LimitStatusNear, bankroll.LimitStatusOver:
+		return state.Headline
+	default:
+		remaining := math.Max(state.Limit-state.Projected, 0)
+		return fmt.Sprintf(
+			"%s left in your %s.",
+			bankroll.FormatDollars(remaining),
+			trayBankrollLimitName(state.Period, state.Kind),
+		)
+	}
+}
+
+func trayBankrollLimitName(period db.LimitPeriod, kind db.LimitKind) string {
+	periodLabel := ""
+	switch period {
+	case db.LimitPeriodWeek:
+		periodLabel = "weekly"
+	case db.LimitPeriodMonth:
+		periodLabel = "monthly"
+	case db.LimitPeriodSeason:
+		periodLabel = "season"
+	}
+	kindLabel := "spend"
+	if kind == db.LimitKindLoss {
+		kindLabel = "loss"
+	}
+	return periodLabel + " " + kindLabel + " limit"
 }
 
 func buildTrayLegs(

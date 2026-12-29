@@ -382,7 +382,7 @@ tests verify never-blocking saves and privacy)
       `data-track="bankroll-use-suggested"`), live non-blocking limit and balance heads-ups, and a subtle setup link
       when unconfigured; add tests in `internal/web/wagers_test.go` verifying suggestions, soft limit warnings,
       never-blocking saves, and `wager-saved` badge updates.
-- [ ] Wire `bankroll.Service` into `pick.go` and `pick-tray` (`web/templates/partials.html`) to surface the player's
+- [x] Wire `bankroll.Service` into `pick.go` and `pick-tray` (`web/templates/partials.html`) to surface the player's
   suggested stake as a tappable preview chip beside `$5`/`$10`/`$25`/`$50` plus any active limit headroom/heads-up
   using only visible/own legs; add tests in `internal/web/pick_test.go` and update `docs/concepts/slips.md` and
   `docs/concepts/bankroll.md`.

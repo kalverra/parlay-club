@@ -6165,6 +6165,188 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 	assert.NotContains(t, string(unpricedTray), `data-decimal-odds`)
 }
 
+func TestPickTrayBankrollSuggestionChip(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Selection:  "BUF ML",
+		Odds:       264,
+	})
+
+	getTray := func() string {
+		rec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return html.UnescapeString(rec.Body.String())
+	}
+
+	before := getTray()
+	assert.NotContains(t, before, `data-tray-bankroll`)
+	assert.NotContains(t, before, `Suggested:`)
+
+	rec := postForm(t, fixture.handler, "/bankroll/entries", url.Values{
+		"kind":   {"deposit"},
+		"amount": {"200"},
+		"note":   {"Opening balance"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	kelly := getTray()
+	assert.Contains(t, kelly, `data-tray-bankroll`)
+	assert.Contains(t, kelly, `data-payout-stake="6"`)
+	assert.Contains(t, kelly, `data-track="preview-stake"`)
+	assert.Contains(t, kelly, `Suggested: $6`)
+	assert.Contains(t, kelly, `title="Suggested: $6 · 0.6u"`)
+	assert.Contains(t, kelly, `data-limit-active="false"`)
+	assert.NotContains(t, kelly, `left in your`)
+	assert.NotContains(t, kelly, `Heads up:`)
+
+	rec = putForm(t, fixture.handler, "/bankroll/settings", url.Values{
+		"sizing_mode":    {"horizon"},
+		"base_unit_pct":  {"5"},
+		"horizon_period": {"week"},
+		"bets_per_week":  {"2"},
+		"limit_period":   {"none"},
+		"limit_kind":     {"spend"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	horizon := getTray()
+	assert.Contains(t, horizon, `data-payout-stake="100"`)
+	assert.Contains(t, horizon, `Suggested: $100`)
+	assert.Contains(t, horizon, `title="Suggested: $100/bet · $200/wk to last 1 wk"`)
+}
+
+func TestPickTrayBankrollLimitHeadroomAndHeadsUp(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Selection:  "BUF ML",
+		Odds:       -110,
+	})
+	rec := postForm(t, fixture.handler, "/bankroll/entries", url.Values{
+		"kind":   {"deposit"},
+		"amount": {"200"},
+		"note":   {"Opening balance"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	saveLimit := func(amount string) {
+		rec := putForm(t, fixture.handler, "/bankroll/settings", url.Values{
+			"sizing_mode":    {"kelly"},
+			"base_unit_pct":  {"5"},
+			"horizon_period": {"week"},
+			"bets_per_week":  {"2"},
+			"limit_period":   {"week"},
+			"limit_kind":     {"spend"},
+			"limit_amount":   {amount},
+		})
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+	saveLimit("100")
+
+	// A prior slip's wager counts toward this week's spend limit while the
+	// tray's own preview stake is the candidate on the current slip.
+	priorSlip, err := fixture.store.CreateSlip(
+		t.Context(),
+		fixture.group.ID,
+		fixture.week.ID,
+		nil,
+		"Prior Week",
+		db.SlateScopeSundayMain,
+		2,
+		[]int64{fixture.user.ID},
+	)
+	require.NoError(t, err)
+	_, err = fixture.store.UpsertWager(t.Context(), db.Wager{
+		SlipID: priorSlip.ID,
+		UserID: fixture.user.ID,
+		Stake:  10,
+		Odds:   100,
+	})
+	require.NoError(t, err)
+
+	getTray := func() string {
+		rec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return html.UnescapeString(rec.Body.String())
+	}
+
+	headroom := getTray()
+	assert.Contains(t, headroom, `data-tray-bankroll`)
+	assert.Contains(t, headroom, `data-limit-active="true"`)
+	assert.Contains(t, headroom, `data-limit-period="week"`)
+	assert.Contains(t, headroom, `data-limit-kind="spend"`)
+	assert.Contains(t, headroom, `data-limit-amount="100.00"`)
+	assert.Contains(t, headroom, `data-limit-used="10.00"`)
+	assert.Contains(t, headroom, `$80 left in your weekly spend limit.`)
+
+	saveLimit("25")
+	near := getTray()
+	assert.Contains(t, near, `Heads up: that's 80% of your weekly spend limit ($20 of $25).`)
+
+	saveLimit("15")
+	over := getTray()
+	assert.Contains(t, over, `Heads up: that's $5 past your weekly spend limit ($20 of $15).`)
+}
+
+func TestPickTrayBankrollSuggestionUsesOnlyViewerLegs(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	partner, err := fixture.store.CreateUserWithIdentity(
+		t.Context(), "Grace", "grace@example.com", "google-grace", "")
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, partner.ID))
+
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Selection:  "BUF ML",
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     partner.ID,
+		GameID:     new(game.ID),
+		MarketType: "TOTAL",
+		Selection:  "Over 47.5",
+		Odds:       500,
+	})
+
+	rec := postForm(t, fixture.handler, "/bankroll/entries", url.Values{
+		"kind":   {"deposit"},
+		"amount": {"200"},
+		"note":   {"Opening balance"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	rec = httptest.NewRecorder()
+	fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, `Suggested: $10`)
+	assert.Contains(t, body, `data-payout-stake="10"`)
+	assert.NotContains(t, body, `Suggested: $3`)
+}
+
 func TestPickDetailCategorySwitchSkipsHighlightsAndReusesCache(t *testing.T) {
 	t.Parallel()
 

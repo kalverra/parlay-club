@@ -5262,6 +5262,16 @@
         data-decimal-odds="{{printf "%.6f" .CombinedDecimal}}"
       >{{.ProfitPreview}} ({{.ReturnPreview}})</p>
       <div class="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Preview stake">
+        {{if and .Bankroll.Configured .Bankroll.SuggestedAmount}}
+          <button
+            type="button"
+            data-payout-stake="{{.Bankroll.SuggestedAmount}}"
+            data-track="preview-stake"
+            aria-pressed="{{if .Bankroll.SuggestedActive}}true{{else}}false{{end}}"
+            title="Suggested: {{.Bankroll.SuggestedLabel}}"
+            class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums transition {{if .Bankroll.SuggestedActive}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
+          >Suggested: {{.Bankroll.SuggestedUse}}</button>
+        {{end}}
         <button
           type="button"
           data-payout-stake="5"
@@ -5291,6 +5301,17 @@
           class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$50"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
         >$50</button>
       </div>
+      {{if .Bankroll.Configured}}
+        <p
+          class="mt-1.5 text-2xs text-ink-muted tabular-nums {{if not .Bankroll.LimitNote}}hidden{{end}}"
+          data-tray-bankroll
+          data-limit-active="{{if .Bankroll.LimitActive}}true{{else}}false{{end}}"
+          data-limit-period="{{.Bankroll.LimitPeriod}}"
+          data-limit-kind="{{.Bankroll.LimitKind}}"
+          data-limit-amount="{{printf "%.2f" .Bankroll.LimitAmount}}"
+          data-limit-used="{{printf "%.2f" .Bankroll.LimitUsed}}"
+        >{{.Bankroll.LimitNote}}</p>
+      {{end}}
       {{if .HasSameGameLegs}}
         <p class="mt-1.5 text-2xs text-ink-muted" data-sgp-straight-math-note>Straight math &mdash; books price same-game parlays lower.</p>
       {{end}}

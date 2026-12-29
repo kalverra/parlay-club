@@ -215,6 +215,46 @@ function bankrollWagerSuggestion(container, odds, boost) {
   return { amount, label };
 }
 
+function bankrollLimitCopy(container, candidate, includeHeadroom) {
+  const limitActive = container.dataset.limitActive === "true";
+  const limitAmount = Number.parseFloat(container.dataset.limitAmount || "0");
+  const limitUsed = Number.parseFloat(container.dataset.limitUsed || "0");
+  const limitPeriod = container.dataset.limitPeriod || "";
+  const limitKind = container.dataset.limitKind || "spend";
+  if (!limitActive || !Number.isFinite(limitAmount) || !(limitAmount > 0) || !Number.isFinite(limitUsed)) {
+    return "";
+  }
+  const safeCandidate = Number.isFinite(candidate) && candidate > 0 ? candidate : 0;
+  const projected = limitUsed + safeCandidate;
+  const ratio = projected / limitAmount;
+  const periodLabel = { week: "weekly", month: "monthly", season: "season" }[limitPeriod] || "";
+  const kindLabel = limitKind === "loss" ? "loss" : "spend";
+  const limitName = `${periodLabel} ${kindLabel} limit`;
+  if (ratio > 1) {
+    return `Heads up: that's ${bankrollFormatDollars(projected - limitAmount)} past your ${limitName} (${bankrollFormatDollars(projected)} of ${bankrollFormatDollars(limitAmount)}).`;
+  }
+  if (ratio >= 0.8) {
+    return `Heads up: that's ${Math.round(ratio * 100)}% of your ${limitName} (${bankrollFormatDollars(projected)} of ${bankrollFormatDollars(limitAmount)}).`;
+  }
+  if (!includeHeadroom) {
+    return "";
+  }
+  return `${bankrollFormatDollars(Math.max(limitAmount - projected, 0))} left in your ${limitName}.`;
+}
+
+function syncTrayBankroll(container, stake) {
+  if (!(container instanceof Element)) {
+    return;
+  }
+  const note = container.querySelector("[data-tray-bankroll]");
+  if (!note) {
+    return;
+  }
+  const copy = bankrollLimitCopy(note, stake, true);
+  note.textContent = copy;
+  note.classList.toggle("hidden", !copy);
+}
+
 function syncWagerBankroll(form) {
   if (!(form instanceof Element)) {
     return;
@@ -251,24 +291,7 @@ function syncWagerBankroll(form) {
     }
   }
 
-  const limitActive = container.dataset.limitActive === "true";
-  const limitAmount = Number.parseFloat(container.dataset.limitAmount || "0");
-  const limitUsed = Number.parseFloat(container.dataset.limitUsed || "0");
-  const limitPeriod = container.dataset.limitPeriod || "";
-  const limitKind = container.dataset.limitKind || "spend";
-  let limitCopy = "";
-  if (limitActive && Number.isFinite(limitAmount) && limitAmount > 0 && Number.isFinite(limitUsed)) {
-    const projected = limitUsed + candidate;
-    const ratio = projected / limitAmount;
-    const periodLabel = { week: "weekly", month: "monthly", season: "season" }[limitPeriod] || "";
-    const kindLabel = limitKind === "loss" ? "loss" : "spend";
-    const limitName = `${periodLabel} ${kindLabel} limit`;
-    if (ratio > 1) {
-      limitCopy = `Heads up: that's ${bankrollFormatDollars(projected - limitAmount)} past your ${limitName} (${bankrollFormatDollars(projected)} of ${bankrollFormatDollars(limitAmount)}).`;
-    } else if (ratio >= 0.8) {
-      limitCopy = `Heads up: that's ${Math.round(ratio * 100)}% of your ${limitName} (${bankrollFormatDollars(projected)} of ${bankrollFormatDollars(limitAmount)}).`;
-    }
-  }
+  const limitCopy = bankrollLimitCopy(container, candidate, false);
 
   const headroom = Number.parseFloat(container.dataset.balanceHeadroom || "0");
   let balanceCopy = "";
@@ -2790,6 +2813,7 @@ function applyPreviewStake(container, stake) {
   }
   previewEl.textContent = line;
   setPayoutChipState(container, stake);
+  syncTrayBankroll(container, stake);
 }
 
 function restoreTrayPayoutStake(root) {
