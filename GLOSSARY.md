@@ -180,3 +180,18 @@ paired with deterministic superlatives (`Weekly MVP`, `Cardiologist's Nightmare`
 jobs.
 
 _Avoid:_ Monday newsletter, AI recap
+
+## Bankroll
+
+One signed-in person's private ledger and spending plan across every group: manual deposits, withdrawals, and balance
+adjustments reconcile with tracked settled and in-play club wagers to give available balance, suggested stake size, and
+soft limit heads-ups. No group page, Record Book, Weekly Club Recap, or public share link ever reads it.
+
+_Avoid:_ bank account, wallet, shared pot
+
+## Horizon pacing
+
+A bankroll sizing mode that spreads available balance across the current week, ET calendar month, or remaining NFL
+season and the person's chosen bets per week, suggesting a per-bet stake such as `$10/bet · $20/wk to last 10 wks`.
+
+_Avoid:_ budget mode, schedule sizing

@@ -190,6 +190,7 @@ func writeTemplates(t *testing.T, content string) string {
 		"join",
 		"groups",
 		"profile",
+		"bankroll",
 		"sandbox",
 		"analyzer_guide",
 		"analyzer_results",

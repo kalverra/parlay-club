@@ -360,7 +360,7 @@ requiring layout, static, route-table, and cross-user privacy tests)
       onto `<body>` and update `loadHtml2Canvas()` in `web/static/app.js`, remove dead bug-modal JS and unused
       `"report-bug"` / `"bug-submit"` tap names from `internal/web/engagement.go`, and update `layout_test.go` and
       `static_test.go`.
-- [ ] Add `internal/web/bankroll.go` (`GET /bankroll`, `GET /bankroll/badge`, `POST /bankroll/entries`,
+- [x] Add `internal/web/bankroll.go` (`GET /bankroll`, `GET /bankroll/badge`, `POST /bankroll/entries`,
       `PUT /bankroll/entries/{id}`, `DELETE /bankroll/entries/{id}`, `POST /bankroll/balance`,
       `PUT /bankroll/settings`), `web/templates/bankroll.html` (balance overview, quick Deposit/Withdraw/Set Balance,
       Kelly-inspired vs. horizon sizing controls with live preview, soft limit controls with progress bar, and editable

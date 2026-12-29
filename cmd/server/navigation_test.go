@@ -94,6 +94,7 @@ func TestFullPageRoutesHaveOneHeaderNavigationControl(t *testing.T) {
 			wantStatus: http.StatusOK,
 		},
 		{name: "profile", pattern: "/me", path: "/me", parent: "/", wantStatus: http.StatusOK},
+		{name: "bankroll", pattern: "/bankroll", path: "/bankroll", parent: "/", wantStatus: http.StatusOK},
 		{
 			name: "groups", pattern: "/groups", path: "/groups", parent: "/",
 			wantStatus: http.StatusOK,
@@ -235,6 +236,7 @@ func registeredGETPatterns(t *testing.T) map[string]bool {
 var nonPageGETRoutes = map[string]bool{
 	"/static/{path...}":                        true,
 	"/analyzer/results":                        true,
+	"/bankroll/badge":                          true,
 	"/bets/add-sheet":                          true,
 	"/dev/sandbox/drawer":                      true,
 	"/docs/evals":                              true,

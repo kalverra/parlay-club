@@ -5,8 +5,8 @@ type: reference
 summary: Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
 tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa, telemetry, engagement, screen-time]
 budget:
-  max_lines: 870
-  reason: Single reference table covering every HTTP route, Record Book fragment part, HTMX partial, SSE frame, header navigation parent table and trail contract, theme token, and the client timing and engagement beacon contracts in one place; splitting it would scatter the middleware and status-code rules readers need together.
+  max_lines: 900
+  reason: Single reference table covering every HTTP route, bankroll endpoints, Record Book fragment part, HTMX partial, SSE frame, header navigation parent table and trail contract, theme token, and the client timing and engagement beacon contracts in one place; splitting it would scatter the middleware and status-code rules readers need together.
 ---
 
 # Routes
@@ -118,6 +118,7 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /docs/glossary`      | Searchable glossary of betting and app terms (optional `?q=`)                                    |
 | `GET /docs/grading`       | Catalog-driven Grading & Rules inside Docs; same page as `/analyzer/guide`                       |
 | `GET /docs/market-eval`   | Full-slate archived NFL market calibration, Price tag, Parlay grade, and linter eval charts      |
+| `GET /bankroll`           | Private bankroll: balance overview, quick money actions, sizing and soft limits, ledger history  |
 | `GET /docs/evals`         | 301 to `/docs/grading`; retired Grading Results path                                              |
 | `GET /analyzer/guide`     | Catalog-driven grading guide: Hit chance, Price tag, Parlay grade, pacing, and the linter      |
 | `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
@@ -144,7 +145,7 @@ to that parent, so it works without JavaScript.
 | `/recap` | `/record` |
 | `/docs` | Safe `?from=` path, or `/` |
 | `/docs/*` pages | Safe `?from=` path, or `/docs` |
-| `/me`, `/groups`, `/dev/sandbox` | `/` |
+| `/me`, `/bankroll`, `/groups`, `/dev/sandbox` | `/` |
 
 `web/static/app.js` keeps `pc_trail` in `sessionStorage` as a list of `{path, url}` entries, oldest first, one per
 screen and capped at 20. A screen's `path` is its pathname, except `/research/bet`, which uses pathname plus search so
@@ -650,11 +651,26 @@ screens deep-link to them, so the IDs stay fixed.
 entry renders at `#term-<slug>`, such as `#term-implied-prob` or `#term-epa`. Filtering runs no database query and
 fetches nothing. See [Docs hub](../concepts/docs-hub.md).
 
+### Bankroll
+
+Bankroll routes read and write only the signed-in person's private rows across all groups and never reject a wager.
+Foreign entry IDs answer 404. See [Bankroll](../concepts/bankroll.md).
+
+| Method + path                  | Purpose                                                           | Response |
+| ------------------------------ | ----------------------------------------------------------------- | -------- |
+| `GET /bankroll`                | Private bankroll screen with overview, quick actions, settings, and ledger | Full page, back arrow to `/`, no bottom bar |
+| `GET /bankroll/badge`          | Compact header balance pill partial                               | `header-bankroll-link` partial; refreshes on `wager-saved` and `bankroll-updated` |
+| `POST /bankroll/entries`       | Add `deposit` or `withdrawal` (`kind`, `amount`, optional `note`) | `#bankroll-content` partial + `Hx-Trigger: {"bankroll-updated":true}`; 422 on invalid input |
+| `PUT /bankroll/entries/{id}`   | Edit an owned entry (`kind`, `amount`, optional `note`)           | `#bankroll-content` partial + `bankroll-updated`; 404 for another user, 422 on invalid input |
+| `DELETE /bankroll/entries/{id}`| Delete an owned entry                                             | `#bankroll-content` partial + `bankroll-updated`; 404 for another user |
+| `POST /bankroll/balance`       | Set available balance to `amount` as one signed adjustment       | `#bankroll-content` partial + `bankroll-updated`; 422 on unreadable input |
+| `PUT /bankroll/settings`       | Save sizing mode, base unit, horizon, and optional soft limit     | `#bankroll-content` partial + `bankroll-updated`; 422 on invalid values |
+
 ### Profile
 
 | Method + path                  | Purpose                                                   | Response |
 | ------------------------------ | --------------------------------------------------------- | -------- |
-| `GET /me`                      | Profile: home book, the group member list, and the notifications card with per-device state and alert-type switches | Full page |
+| `GET /me`                      | Profile: home book, Bankroll summary card, the group member list, and the notifications card with per-device state and alert-type switches | Full page |
 | `POST /me`                     | Save `home_book` (`draftkings`, `fanduel`, or blank for No preference); 422 on other values | 303 to `/me` |
 | `PUT /me/notifications/{kind}` | Save one alert type's `enabled` switch for the signed-in person | 200 saved `notification-switch` partial; 400 for an unknown kind or bad value; 404 when VAPID is off |
 | `POST /users/{id}/active`      | Turn a group member on or off from `active`                | 303 to `/me` |

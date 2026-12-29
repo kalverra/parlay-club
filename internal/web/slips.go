@@ -697,9 +697,10 @@ type LegAddedView struct {
 // ProfilePage is the profile screen.
 type ProfilePage struct {
 	Page
-	HomeBook string
-	Members  []ProfileMember
-	Push     PushCard
+	HomeBook     string
+	Members      []ProfileMember
+	Push         PushCard
+	BankrollCard BankrollProfileCard
 }
 
 // PushCard is the notifications card on the profile screen. The browser fills
@@ -2160,6 +2161,15 @@ func (h *slipHandlers) profile(w http.ResponseWriter, r *http.Request) {
 	if user.HomeBook != nil {
 		homeBook = normalizeSelectableHomeBook(*user.HomeBook)
 	}
+	bankrollCard := BankrollProfileCard{}
+	if h.deps.Bankroll != nil {
+		summary, err := h.deps.Bankroll.Summary(r.Context(), user.ID, h.deps.now())
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		bankrollCard = newBankrollProfileCard(summary)
+	}
 	card := PushCard{}
 	if h.deps.Push.Enabled() {
 		card.Enabled = true
@@ -2174,10 +2184,11 @@ func (h *slipHandlers) profile(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.renderPage(w, "profile", ProfilePage{
-		Page:     page,
-		HomeBook: homeBook,
-		Members:  memberViews,
-		Push:     card,
+		Page:         page,
+		HomeBook:     homeBook,
+		Members:      memberViews,
+		Push:         card,
+		BankrollCard: bankrollCard,
 	})
 }
 

@@ -1,3 +1,214 @@
+// Bankroll settings previews. The /bankroll page renders the saved Kelly
+// ladder, horizon budget, and limit bar server-side; these helpers redraw the
+// same math locally as the person edits the form so no request is needed just
+// to preview a change. Every number matches internal/bankroll.
+function bankrollFormatDollars(amount) {
+  if (!Number.isFinite(amount)) {
+    return "";
+  }
+  const negative = amount < 0;
+  const cents = Math.round(Math.abs(amount) * 100);
+  const value = cents % 100 === 0 ? `$${Math.trunc(cents / 100)}` : `$${(cents / 100).toFixed(2)}`;
+  return negative ? `-${value}` : value;
+}
+
+function bankrollRoundFriendly(amount, available) {
+  if (!(available > 0) || !Number.isFinite(available)) {
+    return 0;
+  }
+  if (!(amount > 0) || !Number.isFinite(amount)) {
+    amount = 0;
+  }
+  const capped = Math.min(amount, available);
+  let step = 0.5;
+  if (capped >= 5 && capped <= 50) {
+    step = 1;
+  } else if (capped > 50) {
+    step = 5;
+  }
+  let rounded = Math.round(capped / step) * step;
+  const floor = Math.min(1, available);
+  if (rounded < floor) {
+    rounded = floor;
+  }
+  if (rounded > available) {
+    rounded = available;
+  }
+  return Math.round(rounded * 100) / 100;
+}
+
+function bankrollFormatUnits(units) {
+  if (!(units > 0) || !Number.isFinite(units)) {
+    return "";
+  }
+  const rounded = Math.round(units * 100) / 100;
+  if (Math.abs(rounded * 10 - Math.round(rounded * 10)) < 1e-9) {
+    return `${rounded.toFixed(1)}u`;
+  }
+  return `${rounded.toFixed(2)}u`;
+}
+
+function bankrollPeriodTitle(period) {
+  return period ? period.charAt(0).toUpperCase() + period.slice(1) : "";
+}
+
+function bankrollKellyPreview(available, baseUnitPct, odds) {
+  if (!(available > 0) || !Number.isFinite(available)) {
+    return "$0";
+  }
+  const decimal = odds > 0 ? 1 + odds / 100 : odds < 0 ? 1 + 100 / -odds : 0;
+  const probability = decimal > 1 ? 1 / decimal : 0.5;
+  const qOverP = (1 - probability) / probability;
+  const scale = Math.min(Math.max(1 / Math.sqrt(Math.max(qOverP, 1)), 0.15), 1);
+  const baseUnit = available * ((baseUnitPct > 0 ? baseUnitPct : 5) / 100);
+  const amount = bankrollRoundFriendly(Math.min(baseUnit * scale, available), available);
+  const units = baseUnit > 0 ? bankrollFormatUnits(amount / baseUnit) : "";
+  return units ? `${bankrollFormatDollars(amount)} · ${units}` : bankrollFormatDollars(amount);
+}
+
+function syncBankrollSettings(form) {
+  if (!form) {
+    return;
+  }
+  const available = Number.parseFloat(form.dataset.available || "0");
+  const placed = Number.parseInt(form.dataset.placedThisWeek || "0", 10) || 0;
+
+  const modeEl = form.querySelector('input[name="sizing_mode"]:checked');
+  const mode = modeEl ? modeEl.value : "kelly";
+  form.querySelectorAll("[data-sizing-panel]").forEach((panel) => {
+    panel.hidden = panel.getAttribute("data-sizing-panel") !== mode;
+  });
+
+  const baseInput = form.querySelector('input[name="base_unit_pct"]');
+  const parsedBase = Number.parseFloat(baseInput?.value || "5");
+  const basePct = Number.isFinite(parsedBase) && parsedBase > 0 ? parsedBase : 5;
+  form.querySelectorAll("[data-base-unit-preset]").forEach((button) => {
+    const preset = Number.parseFloat(button.getAttribute("data-base-unit-preset") || "");
+    button.setAttribute("aria-pressed", preset === basePct ? "true" : "false");
+  });
+  form.querySelectorAll("[data-kelly-sample]").forEach((row) => {
+    const odds = Number.parseInt(row.getAttribute("data-odds") || "", 10);
+    const output = row.querySelector("[data-kelly-sample-amount]");
+    if (output && Number.isFinite(odds)) {
+      output.textContent = bankrollKellyPreview(available, basePct, odds);
+    }
+  });
+
+  const periodEl = form.querySelector('input[name="horizon_period"]:checked');
+  const period = periodEl ? periodEl.value : "week";
+  const weeksLeft = Number.parseInt(form.dataset[`weeksLeft${bankrollPeriodTitle(period)}`] || "1", 10) || 1;
+  const betsInput = form.querySelector('input[name="bets_per_week"]');
+  const betsPerWeek = Math.max(1, Number.parseInt(betsInput?.value || "2", 10) || 2);
+  const remainingBets = Math.max((weeksLeft - 1) * betsPerWeek + Math.max(betsPerWeek - placed, 1), 1);
+  const safeAvailable = available > 0 && Number.isFinite(available) ? available : 0;
+  const weeklyBudget = safeAvailable / weeksLeft;
+  const perBet = bankrollRoundFriendly(Math.min(safeAvailable / remainingBets, safeAvailable), safeAvailable);
+  const horizonLabel = `${bankrollFormatDollars(perBet)}/bet · ${bankrollFormatDollars(weeklyBudget)}/wk to last ${weeksLeft} ${weeksLeft === 1 ? "wk" : "wks"}`;
+  const horizonPreview = form.querySelector("[data-horizon-preview]");
+  if (horizonPreview) {
+    horizonPreview.textContent = horizonLabel;
+  }
+
+  const limitPeriodEl = form.querySelector('input[name="limit_period"]:checked');
+  const limitPeriod = limitPeriodEl ? limitPeriodEl.value : "none";
+  const limitKindEl = form.querySelector('input[name="limit_kind"]:checked');
+  const limitKind = limitKindEl ? limitKindEl.value : "spend";
+  const limitInput = form.querySelector('input[name="limit_amount"]');
+  const limitAmount = Number.parseFloat(limitInput?.value || "");
+  const active = limitPeriod !== "none" && Number.isFinite(limitAmount) && limitAmount > 0;
+  const bar = form.querySelector("[data-limit-bar]");
+  const track = form.querySelector("[data-limit-bar-track]");
+  const summary = form.querySelector("[data-limit-summary]");
+  const headline = form.querySelector("[data-limit-headline]");
+  if (!active) {
+    if (bar) {
+      bar.style.width = "0%";
+      bar.className = "h-full rounded-full transition-colors bg-positive";
+    }
+    if (track) {
+      track.setAttribute("aria-valuenow", "0");
+    }
+    if (summary) {
+      summary.textContent = "No soft limit set.";
+    }
+    if (headline) {
+      headline.textContent = "";
+      headline.classList.add("hidden");
+    }
+    return;
+  }
+
+  const used = Number.parseFloat(
+    form.dataset[`limitUsed${bankrollPeriodTitle(limitPeriod)}${bankrollPeriodTitle(limitKind)}`] || "0",
+  ) || 0;
+  const ratio = used / limitAmount;
+  const percent = ratio * 100;
+  const status = ratio > 1 ? "over" : ratio >= 0.8 ? "near" : "ok";
+  const width = Math.min(Math.max(percent, 0), 100);
+  const statusClass = status === "over" ? "bg-danger" : status === "near" ? "bg-warning" : "bg-positive";
+  if (bar) {
+    bar.style.width = `${width.toFixed(1)}%`;
+    bar.className = `h-full rounded-full transition-colors ${statusClass}`;
+  }
+  if (track) {
+    track.setAttribute("aria-valuenow", String(Math.round(width)));
+  }
+  const periodLabel = { week: "weekly", month: "monthly", season: "season" }[limitPeriod] || "";
+  const kindLabel = limitKind === "loss" ? "loss" : "spend";
+  const limitName = `${periodLabel} ${kindLabel} limit`;
+  if (summary) {
+    summary.textContent = `${bankrollFormatDollars(used)} of ${bankrollFormatDollars(limitAmount)} ${limitName}`;
+  }
+  if (headline) {
+    if (status === "near") {
+      headline.textContent = `Heads up: that's ${Math.round(percent)}% of your ${limitName} (${bankrollFormatDollars(used)} of ${bankrollFormatDollars(limitAmount)}).`;
+      headline.classList.remove("hidden");
+    } else if (status === "over") {
+      headline.textContent = `Heads up: that's ${bankrollFormatDollars(Math.max(used - limitAmount, 0))} past your ${limitName} (${bankrollFormatDollars(used)} of ${bankrollFormatDollars(limitAmount)}).`;
+      headline.classList.remove("hidden");
+    } else {
+      headline.textContent = "";
+      headline.classList.add("hidden");
+    }
+  }
+}
+
+function syncBankrollForms(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  scope.querySelectorAll("[data-bankroll-settings-form]").forEach(syncBankrollSettings);
+}
+
+function syncBankrollSettingsFromEvent(event) {
+  const target = event.target instanceof Element ? event.target : null;
+  const form = target && target.closest("[data-bankroll-settings-form]");
+  if (form) {
+    syncBankrollSettings(form);
+  }
+}
+
+document.addEventListener("input", syncBankrollSettingsFromEvent);
+document.addEventListener("change", syncBankrollSettingsFromEvent);
+document.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const preset = target && target.closest("[data-base-unit-preset]");
+  if (!preset) {
+    return;
+  }
+  const form = preset.closest("[data-bankroll-settings-form]");
+  const input = form && form.querySelector('input[name="base_unit_pct"]');
+  if (!input) {
+    return;
+  }
+  input.value = preset.getAttribute("data-base-unit-preset") || "";
+  syncBankrollSettings(form);
+});
+document.addEventListener("htmx:afterSwap", (event) => syncBankrollForms(swappedRoot(event)));
+if (document.readyState === "loading") {
+  document.addEventListener("DOMContentLoaded", () => syncBankrollForms(document), { once: true });
+} else {
+  syncBankrollForms(document);
+}
+
 // Formats <time datetime="..."> elements in the browser's local zone.
 //
 // Every page that shows a time renders it as a <time> element with a UTC ISO

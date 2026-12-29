@@ -10,6 +10,28 @@
     </div>
   </div>
 
+  <section class="ui-card space-y-1.5 p-4" data-profile-bankroll-card>
+    <div class="flex items-center justify-between gap-2">
+      <h2 class="text-sm font-semibold text-ink">Bankroll</h2>
+      <a
+        href="/bankroll"
+        class="inline-flex items-center gap-1 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-accent"
+      >
+        {{if .BankrollCard.Configured}}Open &rarr;{{else}}Set up &rarr;{{end}}
+      </a>
+    </div>
+    {{if .BankrollCard.Configured}}
+      <p class="text-lg font-semibold tabular-nums text-ink">{{.BankrollCard.Available}}</p>
+      <p class="text-xs text-ink-subtle">
+        Available &middot; {{.BankrollCard.InPlay}} in play &middot; {{.BankrollCard.Total}} total
+      </p>
+    {{else}}
+      <p class="text-xs text-ink-subtle">
+        Set your starting balance to track spending and get stake suggestions.
+      </p>
+    {{end}}
+  </section>
+
   <form
     class="ui-card space-y-3 p-4"
     data-profile-form

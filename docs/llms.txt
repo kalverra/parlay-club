@@ -12,6 +12,7 @@
 - [Access](concepts/access.md): How Google sign-in, open sign-up, signed session and group cookies, and activity logs decide who uses the app, which group they see, and what usage is recorded.
 - [Analyzer](concepts/analyzer.md): How the plain-Go analyzer turns legs, markets, and kickoffs into hit chance, price tags, a Parlay grade, sweat pacing, and a construction linter across the slip panel, tray, board, research, and highlights.
 - [Response archive](concepts/archive.md): How the external API responses that replay and eval read are kept raw in SQLite, how the source key labels them, and how a superseded summary is replaced.
+- [Bankroll](concepts/bankroll.md): How one private bankroll per signed-in person reconciles deposits, withdrawals, and club wagers, suggests stakes with Kelly-inspired scaling or horizon pacing, and shows soft spend and loss heads-ups.
 - [Data refresh](concepts/data-refresh.md): How page loads, per-game-day pre-fill, and on-demand views sync slate, weather, odds, props, rosters, injuries, and auto-grading with staleness windows, credit floors, and shutdown drain.
 - [Docs hub](concepts/docs-hub.md): How the Docs tab explains grading, odds, live progress, autograding, sources, and export, and how every inline `?` help bubble reaches the matching section.
 - [Export](concepts/export.md): How a locked slip turns stored sportsbook deep links into a one-tap combined DraftKings or FanDuel link, with per-leg taps, a manual list, and copy text for every pick that has no link.
