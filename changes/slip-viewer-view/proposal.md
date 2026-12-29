@@ -7,6 +7,8 @@ amends:
     - architecture
 complexity: high
 risk: high
+accepted_by: [adam]
+accepted_at: "2026-12-29T01:38:08Z"
 ---
 
 # One slip, as this viewer may see it
