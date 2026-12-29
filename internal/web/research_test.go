@@ -415,6 +415,109 @@ func TestResearchPlayerHandler(t *testing.T) {
 	assert.Contains(t, bodyOdds, `Target: <span class="font-mono font-semibold tabular-nums text-ink">245.5</span>`)
 }
 
+func TestResearchPlayerWindowQuery(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	_ = addGame(t, fixture, gameKickoff())
+	refresher := &researchTestRefresher{}
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, refresher)
+
+	now := time.Now().UTC()
+	require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{
+			AthleteID:  "3918298",
+			Team:       "BUF",
+			ESPNTeamID: "2",
+			FullName:   "Josh Allen",
+			Position:   "QB",
+			UpdatedAt:  now,
+		},
+	}))
+	require.NoError(t, fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
+		AthleteID:   "3918298",
+		GamesPlayed: 12,
+		StatsJSON: `{"PASS_YDS":[91812,91811,91810,91809,91808,` +
+			`91807,91806,91805,91804,91803,91802,91801]}`,
+		UpdatedAt: now,
+	}))
+
+	get := func(query string) string {
+		t.Helper()
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			"/research/players/3918298"+query,
+			nil,
+		)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+
+	l5 := get("")
+	assert.Contains(t, l5, "91808")
+	assert.NotContains(t, l5, "91807", "default window shows only the last five games")
+
+	l10 := get("?window=l10")
+	assert.Contains(t, l10, "91803")
+	assert.NotContains(t, l10, "91802", "l10 shows ten games")
+
+	season := get("?window=season")
+	assert.Contains(t, season, "91801")
+
+	fallback := get("?window=bogus")
+	assert.NotContains(t, fallback, "91807", "unknown windows fall back to l5")
+}
+
+func TestResearchBetWindowQuery(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedBetResearchPlayer(t, fixture, game)
+	now := time.Now().UTC()
+	require.NoError(t, fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
+		AthleteID:   "3918298",
+		GamesPlayed: 12,
+		StatsJSON: `{"PASS_YDS":[91812,91811,91810,91809,91808,` +
+			`91807,91806,91805,91804,91803,91802,91801]}`,
+		UpdatedAt: now,
+	}))
+
+	refresher := &researchTestRefresher{}
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, refresher)
+
+	values := url.Values{
+		"game_id":   {game.ID},
+		"market":    {"PASS_YDS"},
+		"side":      {"OVER"},
+		"team":      {"BUF"},
+		"player_id": {"3918298"},
+	}
+	get := func(window string) string {
+		t.Helper()
+		query := values.Encode()
+		if window != "" {
+			query += "&window=" + window
+		}
+		req := httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, "/research/bet?"+query, nil,
+		)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+
+	season := get("season")
+	assert.Contains(t, season, "91801", "the bet page honors the window query")
+
+	fallback := get("")
+	assert.NotContains(t, fallback, "91802", "the bet page defaults to l5")
+}
+
 func TestResearchMatchesHandler(t *testing.T) {
 	t.Parallel()
 

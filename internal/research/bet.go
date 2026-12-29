@@ -15,11 +15,12 @@ import (
 	"github.com/kalverra/parlay-club/internal/market"
 )
 
-// BetRequest selects one cached bet selection, optional exact line, and viewer
-// home book for LoadBet.
+// BetRequest selects one cached bet selection, optional exact line, chart
+// window, and viewer home book for LoadBet.
 type BetRequest struct {
 	Selection db.SelectionKey
 	WantLine  *float64
+	Window    string
 	HomeBook  string
 }
 
@@ -174,6 +175,7 @@ func (s *Service) LoadBet(ctx context.Context, req BetRequest) BetReport {
 				AthleteID: playerID,
 				Market:    bet.Market,
 				Line:      cloneFloatPtr(bet.Line),
+				Window:    req.Window,
 				HomeBook:  req.HomeBook,
 			}); err == nil {
 				out.Player = player

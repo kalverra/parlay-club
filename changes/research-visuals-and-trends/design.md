@@ -187,7 +187,7 @@ missing-data fallbacks)
 - [x] Add `internal/research/correlated.go` mapping each player prop market to its 2–3 core volume/opportunity metrics
       from `nflverse_player_weeks`, aligning game-by-game values to chart bars with recent-vs-season trend arrows and
       `ff_opportunity` expected-vs-actual gaps, with unit tests per position/market.
-- [ ] Add `Window` (`l5` / `l10` / `season`) support to `research.PlayerRequest`, `LoadPlayer`, and
+- [x] Add `Window` (`l5` / `l10` / `season`) support to `research.PlayerRequest`, `LoadPlayer`, and
       `internal/web/research.go` (`?window=`), with unit and handler tests.
 
 ### Phase 3: Visual-first Research templates

@@ -72,17 +72,18 @@ type barGameContext struct {
 
 func buildPlayerChart(
 	report *PlayerReport,
-	games []float64,
+	allGames []float64,
+	windowGames []float64,
 	entries []espn.GameLogEntry,
 	comparisonLine *float64,
 	sig analyzer.PlayerResearchSignals,
 	contexts []barGameContext,
 ) {
-	l5Len := min(5, len(games))
-	l5 := games[:l5Len]
+	l5Len := min(5, len(allGames))
+	l5 := allGames[:l5Len]
 	l5Med := analyzer.Median(l5)
 	report.L5Median = &l5Med
-	seasonMean := analyzer.Mean(games)
+	seasonMean := analyzer.Mean(allGames)
 	report.SeasonMean = &seasonMean
 
 	minVal, maxVal := l5[0], l5[0]
@@ -108,25 +109,23 @@ func buildPlayerChart(
 		report.L5Total = l5Len
 
 		seasonHits := 0
-		for _, v := range games {
+		for _, v := range allGames {
 			if v > *comparisonLine {
 				seasonHits++
 			}
 		}
 		report.SeasonHits = seasonHits
-		report.SeasonTotal = len(games)
+		report.SeasonTotal = len(allGames)
 	}
 
-	fallbackLabels := []string{"L5", "L4", "L3", "L2", "Last"}
-	if l5Len < 5 {
-		fallbackLabels = fallbackLabels[5-l5Len:]
-	}
+	windowLen := len(windowGames)
+	fallbackLabels := playerChartFallbackLabels(windowLen)
 
 	normPos := db.NormalizePosition(report.Position)
-	rawBars := make([]HitBar, 0, l5Len)
-	for i := range l5Len {
-		srcIdx := l5Len - 1 - i
-		val := l5[srcIdx]
+	rawBars := make([]HitBar, 0, windowLen)
+	for i := range windowLen {
+		srcIdx := windowLen - 1 - i
+		val := windowGames[srcIdx]
 		bar := HitBar{
 			Index: i + 1,
 			Label: fallbackLabels[i],
@@ -169,6 +168,22 @@ func buildPlayerChart(
 	}
 }
 
+func playerChartFallbackLabels(n int) []string {
+	labels := make([]string, n)
+	for i := range n {
+		fromEnd := n - i
+		switch {
+		case i == n-1:
+			labels[i] = "Last"
+		case fromEnd <= 5:
+			labels[i] = fmt.Sprintf("L%d", fromEnd)
+		default:
+			labels[i] = fmt.Sprintf("G%d", i+1)
+		}
+	}
+	return labels
+}
+
 func buildOppDefenseChart(
 	games []analyzer.OppDefenseGame,
 	comparisonLine *float64,
@@ -205,8 +220,8 @@ func (s *Service) loadPlayerChartContext(
 	if s == nil || s.store == nil || len(games) == 0 {
 		return nil
 	}
-	l5Len := min(5, len(games))
-	resolvedGames, resolvedIDs := s.resolvePlayerChartGames(ctx, report.Team, entries, l5Len)
+	gameCount := len(games)
+	resolvedGames, resolvedIDs := s.resolvePlayerChartGames(ctx, report.Team, entries, gameCount)
 	oddsByGame := s.loadChartOddsByGame(ctx, resolvedIDs, activeMarket)
 	historicalByGame := s.loadChartHistoricalLinesByGame(ctx, resolvedIDs, activeMarket)
 	names := []string{report.Name}
@@ -215,7 +230,7 @@ func (s *Service) loadPlayerChartContext(
 	}
 	normName := db.NormalizePlayerName(report.Name)
 
-	contexts := make([]barGameContext, l5Len)
+	contexts := make([]barGameContext, gameCount)
 	for i, g := range resolvedGames {
 		if g == nil {
 			continue
@@ -241,12 +256,12 @@ func (s *Service) resolvePlayerChartGames(
 	ctx context.Context,
 	team string,
 	entries []espn.GameLogEntry,
-	l5Len int,
+	gameCount int,
 ) ([]*db.Game, []string) {
-	eventIDs := make([]string, 0, l5Len)
+	eventIDs := make([]string, 0, gameCount)
 	needWeekFallback := false
-	for i := range l5Len {
-		srcIdx := l5Len - 1 - i
+	for i := range gameCount {
+		srcIdx := gameCount - 1 - i
 		if srcIdx >= len(entries) {
 			continue
 		}
@@ -271,13 +286,13 @@ func (s *Service) resolvePlayerChartGames(
 		seasonTypes []int
 	)
 	if needWeekFallback {
-		gamesByWeek, season, seasonTypes = s.loadPlayerChartWeekGames(ctx, entries, l5Len)
+		gamesByWeek, season, seasonTypes = s.loadPlayerChartWeekGames(ctx, entries, gameCount)
 	}
 
-	resolved := make([]*db.Game, l5Len)
-	resolvedIDs := make([]string, 0, l5Len)
-	for i := range l5Len {
-		srcIdx := l5Len - 1 - i
+	resolved := make([]*db.Game, gameCount)
+	resolvedIDs := make([]string, 0, gameCount)
+	for i := range gameCount {
+		srcIdx := gameCount - 1 - i
 		if srcIdx >= len(entries) {
 			continue
 		}
@@ -292,7 +307,7 @@ func (s *Service) resolvePlayerChartGames(
 func (s *Service) loadPlayerChartWeekGames(
 	ctx context.Context,
 	entries []espn.GameLogEntry,
-	l5Len int,
+	gameCount int,
 ) (map[int64][]db.Game, int, []int) {
 	latest, err := s.store.LatestWeek(ctx)
 	if err != nil {
@@ -300,8 +315,8 @@ func (s *Service) loadPlayerChartWeekGames(
 	}
 	seasonTypes := analyzer.NFLverseSeasonTypes(latest.SeasonType)
 	var weekIDs []int64
-	for i := range l5Len {
-		srcIdx := l5Len - 1 - i
+	for i := range gameCount {
+		srcIdx := gameCount - 1 - i
 		if srcIdx >= len(entries) {
 			continue
 		}

@@ -12,14 +12,35 @@ import (
 	"github.com/kalverra/parlay-club/internal/market"
 )
 
+// Player chart window values supported by LoadPlayer.
+const (
+	WindowL5     = "l5"
+	WindowL10    = "l10"
+	WindowSeason = "season"
+)
+
+// NormalizeWindow folds a window query value to one of the supported player
+// chart windows, defaulting to L5.
+func NormalizeWindow(raw string) string {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case WindowL10:
+		return WindowL10
+	case WindowSeason:
+		return WindowSeason
+	default:
+		return WindowL5
+	}
+}
+
 // PlayerRequest selects the athlete, optional leg market/line and explicit
-// market/line overrides, and viewer home book for LoadPlayer.
+// market/line overrides, chart window, and viewer home book for LoadPlayer.
 type PlayerRequest struct {
 	AthleteID string
 	LegMarket string
 	LegLine   *float64
 	Market    string
 	Line      *float64
+	Window    string
 	HomeBook  string
 }
 
@@ -35,6 +56,7 @@ type PlayerReport struct {
 	TeamLogo         string
 	InjuryStatus     string
 	GamesPlayed      int
+	Window           string
 	ActiveMarket     string
 	ActiveMarketName string
 	ComparisonLine   *float64
@@ -106,6 +128,7 @@ func (s *Service) LoadPlayer(ctx context.Context, req PlayerRequest) (*PlayerRep
 		Jersey:       player.Jersey,
 		HeadshotURL:  player.HeadshotURL,
 		InjuryStatus: strings.TrimSpace(player.InjuryStatus),
+		Window:       NormalizeWindow(req.Window),
 	}
 	if len(pWeeks) > 0 {
 		if report.Name == "" {
@@ -193,12 +216,31 @@ func (s *Service) LoadPlayer(ctx context.Context, req PlayerRequest) (*PlayerRep
 		}
 	}
 	if len(chartGames) > 0 {
-		barCtx := s.loadPlayerChartContext(ctx, report, chartGames, chartEntries, activeMarket, req.HomeBook)
-		buildPlayerChart(report, chartGames, chartEntries, comparisonLine, sig, barCtx)
-		buildCorrelatedStats(report, pWeeks, chartEntries, activeMarket)
+		windowGames, windowEntries := slicePlayerWindow(chartGames, chartEntries, report.Window)
+		barCtx := s.loadPlayerChartContext(ctx, report, windowGames, windowEntries, activeMarket, req.HomeBook)
+		buildPlayerChart(report, chartGames, windowGames, windowEntries, comparisonLine, sig, barCtx)
+		buildCorrelatedStats(report, pWeeks, windowEntries, activeMarket)
 	}
 
 	return report, nil
+}
+
+// slicePlayerWindow trims a most-recent-first game log to the requested chart
+// window. Entries stay aligned to the front of the game log.
+func slicePlayerWindow(
+	games []float64,
+	entries []espn.GameLogEntry,
+	window string,
+) ([]float64, []espn.GameLogEntry) {
+	count := len(games)
+	switch NormalizeWindow(window) {
+	case WindowL10:
+		count = min(10, count)
+	case WindowSeason:
+	default:
+		count = min(5, count)
+	}
+	return games[:count], entries[:min(count, len(entries))]
 }
 
 func (s *Service) loadNFLversePlayerWeeks(ctx context.Context, athleteID string) []db.NFLversePlayerWeek {

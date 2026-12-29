@@ -475,6 +475,7 @@ type PlayerResearchView struct {
 	TeamLogo         string
 	InjuryStatus     string
 	GamesPlayed      int
+	Window           string
 	ActiveMarket     string
 	ActiveMarketName string
 	ComparisonLine   *float64
@@ -593,11 +594,12 @@ func (h *researchHandlers) research(w http.ResponseWriter, r *http.Request) {
 	legIDStr := strings.TrimSpace(r.URL.Query().Get("leg_id"))
 	market := strings.TrimSpace(r.URL.Query().Get("market"))
 	lineStr := strings.TrimSpace(r.URL.Query().Get("line"))
+	window := strings.TrimSpace(r.URL.Query().Get("window"))
 
 	isHTMX := r.Header.Get("Hx-Request") != ""
 
 	if playerID != "" {
-		view, err := h.loadPlayerResearch(ctx, playerID, legIDStr, market, lineStr)
+		view, err := h.loadPlayerResearch(ctx, playerID, legIDStr, market, lineStr, window)
 		if err == nil {
 			if isHTMX && gameID == "" {
 				h.renderPartial(ctx, w, "research-player", view)
@@ -657,9 +659,10 @@ func (h *researchHandlers) researchPanel(
 	market := strings.TrimSpace(r.URL.Query().Get("market"))
 	lineStr := strings.TrimSpace(r.URL.Query().Get("line"))
 	legIDStr := strings.TrimSpace(r.URL.Query().Get("leg_id"))
+	window := strings.TrimSpace(r.URL.Query().Get("window"))
 	switch {
 	case view.PlayerID != "":
-		if player, err := h.loadPlayerResearch(ctx, view.PlayerID, legIDStr, market, lineStr); err == nil {
+		if player, err := h.loadPlayerResearch(ctx, view.PlayerID, legIDStr, market, lineStr, window); err == nil {
 			view.PlayerResearch = player
 		}
 	case view.GameID != "":
@@ -907,6 +910,7 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	report := h.researchService().LoadBet(ctx, research.BetRequest{
 		Selection: selection,
 		WantLine:  wantLine,
+		Window:    strings.TrimSpace(query.Get("window")),
 		HomeBook:  homeBook,
 	})
 	AddDBTiming(ctx, time.Since(dbStart))
@@ -1468,8 +1472,9 @@ func (h *researchHandlers) researchPlayer(w http.ResponseWriter, r *http.Request
 	legIDStr := strings.TrimSpace(r.URL.Query().Get("leg_id"))
 	market := strings.TrimSpace(r.URL.Query().Get("market"))
 	lineStr := strings.TrimSpace(r.URL.Query().Get("line"))
+	window := strings.TrimSpace(r.URL.Query().Get("window"))
 
-	view, err := h.loadPlayerResearch(r.Context(), espnID, legIDStr, market, lineStr)
+	view, err := h.loadPlayerResearch(r.Context(), espnID, legIDStr, market, lineStr, window)
 	if errors.Is(err, db.ErrPlayerNotFound) {
 		http.NotFound(w, r)
 		return
@@ -2328,11 +2333,12 @@ func (h *researchHandlers) researchLegOverride(
 // presentation classes.
 func (h *researchHandlers) loadPlayerResearch(
 	ctx context.Context,
-	athleteID, legIDStr, marketParam, lineParam string,
+	athleteID, legIDStr, marketParam, lineParam, windowParam string,
 ) (*PlayerResearchView, error) {
 	req := research.PlayerRequest{
 		AthleteID: athleteID,
 		Market:    marketParam,
+		Window:    windowParam,
 	}
 	if legIDStr != "" {
 		legMarket, legLine, err := h.researchLegOverride(ctx, legIDStr)
@@ -2374,6 +2380,7 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 		TeamLogo:         r.TeamLogo,
 		InjuryStatus:     r.InjuryStatus,
 		GamesPlayed:      r.GamesPlayed,
+		Window:           r.Window,
 		ActiveMarket:     r.ActiveMarket,
 		ActiveMarketName: r.ActiveMarketName,
 		ComparisonLine:   r.ComparisonLine,
@@ -2439,15 +2446,19 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 	if len(r.AvailableMarkets) > 0 {
 		opts := make([]MarketOptionView, len(r.AvailableMarkets))
 		for i, m := range r.AvailableMarkets {
+			href := fmt.Sprintf(
+				"/research/players/%s?market=%s",
+				url.PathEscape(r.AthleteID),
+				url.QueryEscape(m.Market),
+			)
+			if r.Window != "" && r.Window != research.WindowL5 {
+				href += "&window=" + url.QueryEscape(r.Window)
+			}
 			opts[i] = MarketOptionView{
 				Market: m.Market,
 				Label:  m.Label,
 				Active: m.Active,
-				Href: fmt.Sprintf(
-					"/research/players/%s?market=%s",
-					url.PathEscape(r.AthleteID),
-					url.QueryEscape(m.Market),
-				),
+				Href:   href,
 			}
 		}
 		view.AvailableMarkets = opts
