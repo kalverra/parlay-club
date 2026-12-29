@@ -184,7 +184,7 @@ market-to-metric mappings)
 Risk: low (pure deterministic read-only computation in `internal/research` with thorough unit tests and clean
 missing-data fallbacks)
 
-- [ ] Add `internal/research/correlated.go` mapping each player prop market to its 2–3 core volume/opportunity metrics
+- [x] Add `internal/research/correlated.go` mapping each player prop market to its 2–3 core volume/opportunity metrics
       from `nflverse_player_weeks`, aligning game-by-game values to chart bars with recent-vs-season trend arrows and
       `ff_opportunity` expected-vs-actual gaps, with unit tests per position/market.
 - [ ] Add `Window` (`l5` / `l10` / `season`) support to `research.PlayerRequest`, `LoadPlayer`, and

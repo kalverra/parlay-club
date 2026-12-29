@@ -49,6 +49,8 @@ type PlayerReport struct {
 	L5Min            *float64
 	L5Max            *float64
 	PlayerChart      BarChart
+	CorrelatedStats  []CorrelatedStat
+	ExpectedVsActual *ExpectedVsActual
 	OppDefenseTitle  string
 	OppOverallRank   int
 	OppPosRank       int
@@ -193,6 +195,7 @@ func (s *Service) LoadPlayer(ctx context.Context, req PlayerRequest) (*PlayerRep
 	if len(chartGames) > 0 {
 		barCtx := s.loadPlayerChartContext(ctx, report, chartGames, chartEntries, activeMarket, req.HomeBook)
 		buildPlayerChart(report, chartGames, chartEntries, comparisonLine, sig, barCtx)
+		buildCorrelatedStats(report, pWeeks, chartEntries, activeMarket)
 	}
 
 	return report, nil
