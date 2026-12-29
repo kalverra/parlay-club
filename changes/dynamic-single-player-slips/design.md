@@ -287,7 +287,7 @@ service method)
 - [x] Allow `AddLeg`, `AddLegs`, `UpdateLeg`, and `DeleteLeg` on `SlipDraft` slips up to `MaxDraftLegs = 20` with zero
       push notifications, guard non-draft mutations with `ErrDraftNotCommitted`, and update `NextStep`
       (`internal/slips/next.go`) for `SlipDraft`, with unit tests.
-- [ ] Implement `Service.CommitDraft` (inferring `legs_per_member`, custom `slip_games`, and default name; enforcing
+- [x] Implement `Service.CommitDraft` (inferring `legs_per_member`, custom `slip_games`, and default name; enforcing
       kickoff checks; transitioning to `OPEN` or `LOCKED`) and `Service.DiscardDraft` in `internal/slips/rules.go`, with
       unit tests covering open/locked commits, duplicate names, empty drafts, and kicked-off legs.
 

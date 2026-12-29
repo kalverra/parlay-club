@@ -215,3 +215,192 @@ func TestNextStepForDraftSlip(t *testing.T) {
 	assert.Equal(t, 0, got.Need)
 	assert.Equal(t, "Picks are closed", got.Label())
 }
+
+func TestCommitDraftOpenAndLockedWithInferredScopeAndDefaultNames(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	ctx := t.Context()
+
+	upcoming2 := createGame(t, f.database, f.week, "upcoming-2", "2026-11-08T21:00:00Z")
+
+	// f.slip already uses "Week 9", so the first draft committed OPEN with blank
+	// name gets "Week 9 #2" and custom scope of 2 sorted games.
+	draft1, err := f.store.FindOrCreateDraftSlip(ctx, f.group.ID, f.week.ID, f.ada.ID)
+	require.NoError(t, err)
+	f.clearHistory(t)
+
+	for i := 1; i <= 6; i++ {
+		gameID := f.upcoming
+		if i%2 == 0 {
+			gameID = upcoming2
+		}
+		player := fmt.Sprintf("Player %d", i)
+		_, err := f.service.AddLeg(ctx, f.ada.ID, db.Leg{
+			SlipID:     draft1.ID,
+			GameID:     &gameID,
+			MarketType: "OTHER",
+			PlayerName: &player,
+			Selection:  fmt.Sprintf("Pick %d", i),
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+	}
+	f.published.topics = nil
+
+	committed1, err := f.service.CommitDraft(ctx, f.ada.ID, draft1.ID, "   ", false)
+	require.NoError(t, err)
+	assert.Equal(t, db.SlipOpen, committed1.Status)
+	assert.Equal(t, "Week 9 #2", committed1.Name)
+	assert.Equal(t, 6, committed1.LegsPerMember)
+	assert.Equal(t, db.SlateScopeCustom, committed1.SlateScope)
+	assert.Equal(t, []string{f.upcoming, upcoming2}, committed1.GameIDs)
+	assert.Equal(t, []string{fmt.Sprintf("slip:%d", draft1.ID)}, f.published.topics)
+
+	activity, err := f.store.ActivityForSlip(ctx, committed1.ID)
+	require.NoError(t, err)
+	require.Len(t, activity, 1)
+	assert.Equal(t, "Ada created this slip", activity[0].Message)
+
+	// Second draft committed LOCKED with blank name -> "Week 9 #3", unlinked OTHER leg -> full_week.
+	draft2, err := f.store.FindOrCreateDraftSlip(ctx, f.group.ID, f.week.ID, f.ada.ID)
+	require.NoError(t, err)
+	assert.NotEqual(t, draft1.ID, draft2.ID)
+	_, err = f.service.AddLeg(ctx, f.ada.ID, db.Leg{
+		SlipID:     draft2.ID,
+		MarketType: "OTHER",
+		Selection:  "Anytime custom prop",
+		Odds:       150,
+	})
+	require.NoError(t, err)
+
+	committed2, err := f.service.CommitDraft(ctx, f.ada.ID, draft2.ID, "", true)
+	require.NoError(t, err)
+	assert.Equal(t, db.SlipLocked, committed2.Status)
+	assert.Equal(t, "Week 9 #3", committed2.Name)
+	assert.Equal(t, 1, committed2.LegsPerMember)
+	assert.Equal(t, db.SlateScopeFullWeek, committed2.SlateScope)
+	assert.Empty(t, committed2.GameIDs)
+
+	activity2, err := f.store.ActivityForSlip(ctx, committed2.ID)
+	require.NoError(t, err)
+	require.Len(t, activity2, 1)
+	assert.Equal(t, "Ada created and locked this slip", activity2[0].Message)
+
+	// Fresh week with no existing slips gets bare "Week 10".
+	week10 := createWeek(t, f.store, 10)
+	draftWeek10, err := f.store.FindOrCreateDraftSlip(ctx, f.group.ID, week10.ID, f.ada.ID)
+	require.NoError(t, err)
+	_, err = f.service.AddLeg(ctx, f.ada.ID, db.Leg{
+		SlipID:     draftWeek10.ID,
+		MarketType: "OTHER",
+		Selection:  "Week 10 special",
+		Odds:       120,
+	})
+	require.NoError(t, err)
+	committedWeek10, err := f.service.CommitDraft(ctx, f.ada.ID, draftWeek10.ID, "", false)
+	require.NoError(t, err)
+	assert.Equal(t, "Week 10", committedWeek10.Name)
+
+	// Third draft committed with explicit name.
+	draft3, err := f.store.FindOrCreateDraftSlip(ctx, f.group.ID, f.week.ID, f.ada.ID)
+	require.NoError(t, err)
+	_, err = f.service.AddLeg(ctx, f.ada.ID, db.Leg{
+		SlipID:     draft3.ID,
+		GameID:     &f.upcoming,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	committed3, err := f.service.CommitDraft(ctx, f.ada.ID, draft3.ID, "  Sunday Longshot  ", true)
+	require.NoError(t, err)
+	assert.Equal(t, db.SlipLocked, committed3.Status)
+	assert.Equal(t, "Sunday Longshot", committed3.Name)
+	assert.Equal(t, 1, committed3.LegsPerMember)
+	assert.Equal(t, db.SlateScopeCustom, committed3.SlateScope)
+	assert.Equal(t, []string{f.upcoming}, committed3.GameIDs)
+}
+
+func TestCommitDraftErrors(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	ctx := t.Context()
+
+	// Empty draft fails with ErrDraftEmpty.
+	emptyDraft, err := f.store.FindOrCreateDraftSlip(ctx, f.group.ID, f.week.ID, f.ada.ID)
+	require.NoError(t, err)
+	_, err = f.service.CommitDraft(ctx, f.ada.ID, emptyDraft.ID, "Empty", false)
+	require.ErrorIs(t, err, slips.ErrDraftEmpty)
+
+	// Non-member cannot commit.
+	_, err = f.service.CommitDraft(ctx, f.sam.ID, emptyDraft.ID, "Hijack", false)
+	require.ErrorIs(t, err, slips.ErrNotMember)
+
+	// Committing a non-draft slip fails with ErrNotDraft.
+	_, err = f.service.CommitDraft(ctx, f.ada.ID, f.slip.ID, "Not a draft", false)
+	require.ErrorIs(t, err, slips.ErrNotDraft)
+
+	// Add a leg, then test duplicate name conflict.
+	_, err = f.service.AddLeg(ctx, f.ada.ID, db.Leg{
+		SlipID:     emptyDraft.ID,
+		GameID:     &f.upcoming,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	_, err = f.service.CommitDraft(ctx, f.ada.ID, emptyDraft.ID, f.slip.Name, false)
+	require.ErrorIs(t, err, db.ErrSlipNameTaken)
+
+	// Add a leg on a game that kicks off before commit time -> ErrKickoffLocked naming the game.
+	lateDraft, err := f.store.FindOrCreateDraftSlip(ctx, f.group.ID, f.week.ID, f.sam.ID)
+	require.NoError(t, err)
+	_, err = f.service.AddLeg(ctx, f.sam.ID, db.Leg{
+		SlipID:     lateDraft.ID,
+		GameID:     &f.upcoming,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	lateService := slips.New(f.store, f.published, fixedClock{at: testNow.Add(7 * time.Hour)}.Now)
+	_, err = lateService.CommitDraft(ctx, f.sam.ID, lateDraft.ID, "Too Late", false)
+	require.ErrorIs(t, err, slips.ErrKickoffLocked)
+	assert.Contains(t, err.Error(), "@")
+}
+
+func TestDiscardDraft(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	ctx := t.Context()
+
+	draft, err := f.store.FindOrCreateDraftSlip(ctx, f.group.ID, f.week.ID, f.ada.ID)
+	require.NoError(t, err)
+	_, err = f.service.AddLeg(ctx, f.ada.ID, db.Leg{
+		SlipID:     draft.ID,
+		GameID:     &f.upcoming,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	f.published.topics = nil
+
+	// Non-member cannot discard.
+	require.ErrorIs(t, f.service.DiscardDraft(ctx, f.sam.ID, draft.ID), slips.ErrNotMember)
+
+	// Committed slip cannot be discarded via DiscardDraft.
+	require.ErrorIs(t, f.service.DiscardDraft(ctx, f.ada.ID, f.slip.ID), slips.ErrNotDraft)
+
+	// Owner discards the draft.
+	require.NoError(t, f.service.DiscardDraft(ctx, f.ada.ID, draft.ID))
+	assert.Equal(t, []string{fmt.Sprintf("slip:%d", draft.ID)}, f.published.topics)
+
+	_, err = f.store.SlipByID(ctx, draft.ID)
+	require.ErrorIs(t, err, db.ErrSlipNotFound)
+}

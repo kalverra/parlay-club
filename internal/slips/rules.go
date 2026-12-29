@@ -1199,6 +1199,149 @@ func (s *Service) DeleteLeg(ctx context.Context, actorID, legID int64) error {
 	return nil
 }
 
+// CommitDraft turns a non-empty DRAFT slip into a real OPEN or LOCKED
+// Single-Player slip, inferring legs_per_member from the leg count and custom
+// game scope from the legs' distinct games. When name is blank, it picks the
+// next default week label ("Week N", "Week N #2", ...).
+func (s *Service) CommitDraft(
+	ctx context.Context,
+	actorID, slipID int64,
+	name string,
+	lockNow bool,
+) (db.Slip, error) {
+	now := s.now()
+	var updated db.Slip
+	err := s.store.Tx(ctx, func(tx *db.Store) error {
+		slip, actor, members, err := loadSlip(ctx, tx, slipID, actorID)
+		if err != nil {
+			return err
+		}
+		if slip.Status != db.SlipDraft {
+			return ErrNotDraft
+		}
+		if len(members) != 1 || members[0].User.ID != actorID {
+			return ErrNotMember
+		}
+
+		legs, err := tx.LegsForSlip(ctx, slipID)
+		if err != nil {
+			return err
+		}
+		if len(legs) == 0 {
+			return ErrDraftEmpty
+		}
+		if len(legs) > MaxDraftLegs {
+			return ErrLegLimit
+		}
+
+		seenGames := make(map[string]struct{}, len(legs))
+		gameIDs := make([]string, 0, len(legs))
+		for _, leg := range legs {
+			gameID := strings.TrimSpace(db.StringValue(leg.GameID))
+			if gameID == "" {
+				continue
+			}
+			if _, seen := seenGames[gameID]; seen {
+				continue
+			}
+			seenGames[gameID] = struct{}{}
+			gameIDs = append(gameIDs, gameID)
+		}
+		slices.Sort(gameIDs)
+
+		for _, gameID := range gameIDs {
+			game, err := tx.GameByID(ctx, gameID)
+			if err != nil {
+				return err
+			}
+			if !now.Before(game.Kickoff) {
+				return fmt.Errorf("%s @ %s: %w", game.AwayTeam, game.HomeTeam, ErrKickoffLocked)
+			}
+		}
+
+		scope := db.SlateScopeFullWeek
+		if len(gameIDs) > 0 {
+			scope = db.SlateScopeCustom
+		}
+
+		trimmed := strings.TrimSpace(name)
+		if trimmed == "" {
+			trimmed, err = nextDefaultSlipName(ctx, tx, slip.GroupID, slip.WeekID)
+			if err != nil {
+				return err
+			}
+		}
+
+		status := db.SlipOpen
+		message := actor.User.Name + " created this slip"
+		if lockNow {
+			status = db.SlipLocked
+			message = actor.User.Name + " created and locked this slip"
+		}
+
+		updated, err = tx.CommitDraftSlip(ctx, slipID, trimmed, scope, gameIDs, len(legs), status)
+		if err != nil {
+			return err
+		}
+		_, err = tx.AddActivity(ctx, slipID, &actorID, message)
+		return err
+	})
+	if err != nil {
+		return db.Slip{}, fmt.Errorf("commit draft %d: %w", slipID, err)
+	}
+	s.notify(slipID)
+	return updated, nil
+}
+
+// DiscardDraft deletes the acting member's DRAFT slip and its legs.
+func (s *Service) DiscardDraft(ctx context.Context, actorID, slipID int64) error {
+	err := s.store.Tx(ctx, func(tx *db.Store) error {
+		slip, _, members, err := loadSlip(ctx, tx, slipID, actorID)
+		if err != nil {
+			return err
+		}
+		if slip.Status != db.SlipDraft {
+			return ErrNotDraft
+		}
+		if len(members) != 1 || members[0].User.ID != actorID {
+			return ErrNotMember
+		}
+		return tx.DeleteSlip(ctx, slipID)
+	})
+	if err != nil {
+		return fmt.Errorf("discard draft %d: %w", slipID, err)
+	}
+	s.notify(slipID)
+	return nil
+}
+
+// nextDefaultSlipName picks the first unused "Week N", "Week N #2", ... name
+// in the group and week.
+func nextDefaultSlipName(ctx context.Context, tx *db.Store, groupID, weekID int64) (string, error) {
+	week, err := tx.WeekByID(ctx, weekID)
+	if err != nil {
+		return "", err
+	}
+	existing, err := tx.SlipsForWeek(ctx, groupID, weekID)
+	if err != nil {
+		return "", err
+	}
+	used := make(map[string]bool, len(existing))
+	for _, slip := range existing {
+		used[slip.Name] = true
+	}
+	base := fmt.Sprintf("Week %d", week.WeekNum)
+	if !used[base] {
+		return base, nil
+	}
+	for n := 2; ; n++ {
+		candidate := fmt.Sprintf("%s #%d", base, n)
+		if !used[candidate] {
+			return candidate, nil
+		}
+	}
+}
+
 // Finalize moves an OPEN slip to LOCKED once every member has exactly
 // legs_per_member legs. Finalizing an already-LOCKED slip is a no-op.
 func (s *Service) Finalize(ctx context.Context, actorID, slipID int64) error {
