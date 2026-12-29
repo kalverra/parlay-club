@@ -1356,7 +1356,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	}
 	remainingSlots := loaded.Next.Need
 	if loaded.Next.Draft {
-		remainingSlots = max(pickLegLimit(slip)-len(loaded.Picks.Mine), 0)
+		remainingSlots = max(pickLegLimit(slip)-len(loaded.Mine), 0)
 	}
 	if loaded.Next.Step != slips.StepPick || remainingSlots <= 0 {
 		w.WriteHeader(http.StatusOK)
@@ -1398,7 +1398,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	visibleLegs := loaded.Visible
 	if gameID != "" {
 		signalRows := boardRows
-		if !(boostNeedsFullSlate(boost) && boost.NormalizedType() != board.BoostSGP) {
+		if !boostNeedsFullSlate(boost) || boost.NormalizedType() == board.BoostSGP {
 			gameRows := make([]board.Row, 0, len(boardRows))
 			for _, row := range boardRows {
 				if row.GameID == gameID {

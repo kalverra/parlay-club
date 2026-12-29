@@ -125,6 +125,7 @@ type LegReport struct {
 	LegID int64
 	Hit   HitChance
 	Value ValueGrade
+	EV    ExpectedValue
 }
 
 // Facts returns up to three rows that moved the score, largest impact first.
@@ -153,12 +154,17 @@ func (v ValueGrade) Facts() []Explanation {
 	return rows
 }
 
-// GradeLeg builds the hit chance and value grade for one leg. A leg without a
-// price, a known market, or an OTHER market gets no value grade.
+// GradeLeg builds the hit chance, value grade, and expected value for one leg.
+// A leg without a price, a known market, or an OTHER market gets no value grade.
 func GradeLeg(leg Leg, game Game, hasGame bool) LegReport {
+	var fair FairRef
+	if hasGame {
+		fair = ResolveFairRef(leg, game)
+	}
 	report := LegReport{
 		LegID: leg.ID,
-		Hit:   hitChanceFor(leg, game, hasGame),
+		Hit:   hitChanceFromRef(leg, fair),
+		EV:    ComputeEV(leg, fair),
 	}
 	if !hasGame || leg.Odds == 0 || normalizeSharpMarket(leg.Market) == marketOther {
 		return report
@@ -168,15 +174,21 @@ func GradeLeg(leg Leg, game Game, hasGame bool) LegReport {
 }
 
 func hitChanceFor(leg Leg, game Game, hasGame bool) HitChance {
+	var fair FairRef
+	if hasGame {
+		fair = ResolveFairRef(leg, game)
+	}
+	return hitChanceFromRef(leg, fair)
+}
+
+func hitChanceFromRef(leg Leg, fair FairRef) HitChance {
 	chance := HitChance{}
 	if leg.Odds != 0 {
 		chance.PayoutMult = parlay.AmericanToDecimal(leg.Odds)
 	}
-	if hasGame {
-		if ref := ResolveFairRef(leg, game); ref.Prob > 0 && ref.Prob < 1 {
-			chance.Prob = ref.Prob
-			chance.NoVig = true
-		}
+	if fair.Prob > 0 && fair.Prob < 1 {
+		chance.Prob = fair.Prob
+		chance.NoVig = true
 	}
 	if chance.Prob <= 0 && leg.Odds != 0 {
 		chance.Prob = parlay.ImpliedProb(leg.Odds)
