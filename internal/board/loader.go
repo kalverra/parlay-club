@@ -2,7 +2,10 @@ package board
 
 import (
 	"context"
+	"hash/fnv"
 	"maps"
+	"slices"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -12,16 +15,18 @@ import (
 )
 
 const (
-	gameBoardCacheTTL   = 5 * time.Minute
-	maxGameCacheEntries = 64
+	gameBoardCacheTTL      = 5 * time.Minute
+	maxGameCacheEntries    = 64
+	maxStarterCacheEntries = 64
 )
 
 // Loader owns OddsVersion-keyed week and game board caching, viewer-isolated
 // row assembly, and scoped single-game board loading over a db.Store.
 type Loader struct {
-	store     *db.Store
-	cache     weekBoardCache
-	gameCache gameBoardCache
+	store        *db.Store
+	cache        weekBoardCache
+	gameCache    gameBoardCache
+	starterCache starterBaseCache
 }
 
 // NewLoader constructs a board Loader backed by store.
@@ -37,6 +42,11 @@ func (l *Loader) CacheStats() (hits, misses uint64) {
 // GameCacheStats returns cumulative per-game board cache hit and miss counts.
 func (l *Loader) GameCacheStats() (hits, misses uint64) {
 	return l.gameCache.hits.Load(), l.gameCache.misses.Load()
+}
+
+// StarterCacheStats returns cumulative starter-base cache hit and miss counts.
+func (l *Loader) StarterCacheStats() (hits, misses uint64) {
+	return l.starterCache.hits.Load(), l.starterCache.misses.Load()
 }
 
 // WeekRequest configures a cached week-board load.
@@ -212,6 +222,191 @@ func (c *weekBoardCache) set(key weekCacheKey, version uint64, rows []Row) {
 		version: version,
 		rows:    rows,
 	}
+}
+
+type starterCacheKey struct {
+	weekID   int64
+	scopeKey string // sorted eligible game IDs hash, or a single gameID
+	homeBook string
+	sameGame bool
+	maxLegs  int
+	maxBases int
+}
+
+type starterCacheEntry struct {
+	version         uint64
+	earliestKickoff time.Time
+	bases           []StarterBase
+}
+
+type starterBaseCache struct {
+	mu      sync.RWMutex
+	version uint64
+	entries map[starterCacheKey]starterCacheEntry
+	hits    atomic.Uint64
+	misses  atomic.Uint64
+}
+
+func (c *starterBaseCache) get(key starterCacheKey, version uint64, now time.Time) (starterCacheEntry, bool) {
+	c.mu.RLock()
+	entry, ok := c.entries[key]
+	c.mu.RUnlock()
+	if !ok || entry.version != version {
+		c.misses.Add(1)
+		return starterCacheEntry{}, false
+	}
+	if !entry.earliestKickoff.IsZero() && !now.Before(entry.earliestKickoff) {
+		c.misses.Add(1)
+		return starterCacheEntry{}, false
+	}
+	c.hits.Add(1)
+	return entry, true
+}
+
+func (c *starterBaseCache) set(key starterCacheKey, entry starterCacheEntry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if entry.version < c.version {
+		return
+	}
+	if c.entries == nil {
+		c.entries = make(map[starterCacheKey]starterCacheEntry)
+	}
+	if c.version != entry.version {
+		clear(c.entries)
+		c.version = entry.version
+	}
+	if len(c.entries) >= maxStarterCacheEntries {
+		clear(c.entries)
+	}
+	c.entries[key] = entry
+}
+
+// StarterRequest configures a starter-base shelf load over already-loaded board
+// rows and analyzer games.
+type StarterRequest struct {
+	WeekID   int64
+	HomeBook string
+	Now      time.Time
+	Rows     []Row
+	Games    map[string]analyzer.Game
+	Options  StarterBaseOptions
+}
+
+// LoadStarterBases builds deterministic starter parlay bases for req. It
+// memoizes unconstrained requests keyed by week, scoped games, home book, and
+// shelf shape, invalidating entries when Store.OddsVersion advances or a
+// scoped game's kickoff arrives. Requests with existing slip legs, Versus leg
+// or ticket bounds, a locked leg count, an active Boost goal, or viewer-picked
+// rows bypass the cache.
+func (l *Loader) LoadStarterBases(req StarterRequest) []StarterBase {
+	if len(req.Rows) == 0 || len(req.Games) == 0 {
+		return nil
+	}
+	if !starterRequestCacheable(req) {
+		return BuildStarterBases(req.Rows, req.Games, req.Options)
+	}
+	now := req.Now
+	if now.IsZero() {
+		now = time.Now()
+	}
+	version := l.store.OddsVersion()
+	key := starterCacheKey{
+		weekID:   req.WeekID,
+		scopeKey: starterScopeKey(req.Games, req.Rows),
+		homeBook: req.HomeBook,
+		sameGame: req.Options.SameGameOnly,
+		maxLegs:  req.Options.MaxLegs,
+		maxBases: resolveLimit(req.Options.MaxBases, defaultStarterMaxBases),
+	}
+	if entry, ok := l.starterCache.get(key, version, now); ok {
+		return slices.Clone(entry.bases)
+	}
+	bases := BuildStarterBases(req.Rows, req.Games, req.Options)
+	if l.store.OddsVersion() == version {
+		l.starterCache.set(key, starterCacheEntry{
+			version:         version,
+			earliestKickoff: starterEarliestKickoff(req.Rows, req.Games, now),
+			bases:           slices.Clone(bases),
+		})
+	}
+	return bases
+}
+
+func starterRequestCacheable(req StarterRequest) bool {
+	opts := req.Options
+	if len(opts.SlipLegs) > 0 || opts.ExactLegs > 0 {
+		return false
+	}
+	if opts.MinHitPct > 0 || opts.MaxHitPct > 0 ||
+		opts.TicketMinHitPct > 0 || opts.TicketMaxHitPct > 0 {
+		return false
+	}
+	if opts.Boost != nil && opts.Boost.Active() {
+		return false
+	}
+	for _, row := range req.Rows {
+		if row.Picked != 0 {
+			return false
+		}
+	}
+	return true
+}
+
+func starterScopeKey(games map[string]analyzer.Game, rows []Row) string {
+	seen := make(map[string]struct{}, len(games))
+	ids := make([]string, 0, len(games))
+	for id := range games {
+		if id == "" {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	if len(ids) == 0 {
+		for _, row := range rows {
+			if row.GameID == "" {
+				continue
+			}
+			if _, ok := seen[row.GameID]; ok {
+				continue
+			}
+			seen[row.GameID] = struct{}{}
+			ids = append(ids, row.GameID)
+		}
+	}
+	slices.Sort(ids)
+	if len(ids) == 1 {
+		return ids[0]
+	}
+	h := fnv.New64a()
+	for _, id := range ids {
+		_, _ = h.Write([]byte(id))
+		_, _ = h.Write([]byte{0})
+	}
+	return strconv.FormatUint(h.Sum64(), 16)
+}
+
+func starterEarliestKickoff(rows []Row, games map[string]analyzer.Game, now time.Time) time.Time {
+	var earliest time.Time
+	consider := func(kickoff time.Time) {
+		if kickoff.IsZero() || !kickoff.After(now) {
+			return
+		}
+		if earliest.IsZero() || kickoff.Before(earliest) {
+			earliest = kickoff
+		}
+	}
+	for _, game := range games {
+		consider(game.Kickoff)
+	}
+	for _, row := range rows {
+		consider(row.Kickoff)
+	}
+	return earliest
 }
 
 // LoadWeek returns viewer-isolated dual-book rows for req.Games (or all games

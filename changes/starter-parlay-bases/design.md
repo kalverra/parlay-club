@@ -275,7 +275,7 @@ change yet)
       `Game-Script Stack`, `All-Day Sweat`, `Honest Longshot`), natural 2–3 leg sizing, Co-Op/Versus/Boost constraints,
       TD hold filtering, SGP-tax notes, and 50% overlap deduplication, with unit tests and a full-slate latency budget
       test.
-- [ ] Add `Loader.LoadStarterBases` and an `OddsVersion`- and kickoff-invalidated `starterBaseCache` to
+- [x] Add `Loader.LoadStarterBases` and an `OddsVersion`- and kickoff-invalidated `starterBaseCache` to
       `internal/board/loader.go` for unconstrained shelves (bypassing cache when `SlipLegs`, Versus bounds, or `Boost`
       are active), with cache hit, invalidation, and bypass tests.
 
