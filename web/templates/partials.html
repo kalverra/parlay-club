@@ -3939,13 +3939,25 @@
 </div>
 {{end}}
 
+{{define "pick-state-fields"}}
+  {{range .}}
+    <input type="hidden" name="{{.Name}}" value="{{.Value}}">
+  {{end}}
+{{end}}
+
+{{define "pick-state"}}
+<div id="pick-state" class="hidden"{{if .OOB}} hx-swap-oob="true"{{end}}>
+  {{template "pick-state-fields" .Fields}}
+</div>
+{{end}}
+
 {{define "pick-drift-strip"}}
   <div class="flex items-center justify-between gap-2 border-t border-line bg-warning-soft px-2.5 py-1 text-2xs text-warning-ink">
     <span class="truncate">{{.DriftNote}}</span>
     {{if .CanRefresh}}
       <form
         hx-put="/legs/{{.PickID}}"
-        {{if .FromDetail}}hx-include="#pick-q, #pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"{{end}}
+        {{if .FromDetail}}hx-include="#pick-state, #pick-q"{{end}}
         hx-target="{{if .FromDetail}}#pick-detail{{else}}closest .pick-line-group{{end}}"
         hx-swap="outerHTML"
       >
@@ -4042,7 +4054,7 @@
   data-keep-scroll
   hx-get="{{.RefreshURL}}"
   hx-trigger="board-updated from:body"
-  hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"
+  hx-include="#pick-state, #pick-q"
   hx-sync="this:drop"
   hx-disinherit="hx-include hx-sync"
   hx-swap="outerHTML"
@@ -4089,12 +4101,7 @@
           class="absolute left-0 right-0 top-full z-30"
         ></div>
       </div>
-      <input id="pick-group" type="hidden" name="group" value="{{.GroupBy}}">
-      <input id="pick-cat" type="hidden" name="cat" value="{{.Category}}">
-      <input id="pick-tf" type="hidden" name="tf" value="{{.TeamFilter}}">
-      <input id="pick-win" type="hidden" name="win" value="{{.Window}}">
-      <input id="pick-sort" type="hidden" name="sort" value="{{.Sort}}">
-      <input id="pick-game" type="hidden" name="game" value="{{.Game}}">
+      {{template "pick-state" (dict "Fields" .StateFields "OOB" false)}}
     </form>
 
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -4117,7 +4124,7 @@
           data-track="refresh-odds"
           type="button"
           hx-post="/slips/{{.SlipID}}/pick/refresh"
-          hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"
+          hx-include="#pick-state, #pick-q"
           hx-target="#pick-body"
           hx-indicator="#pick-body"
           hx-swap="outerHTML"
@@ -4299,7 +4306,7 @@
             data-track="refresh-odds"
             type="button"
             hx-post="/slips/{{.SlipID}}/pick/refresh"
-            hx-include="#pick-q, #pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"
+            hx-include="#pick-state, #pick-q"
             hx-target="#pick-body"
             hx-indicator="#pick-body"
             hx-swap="outerHTML"
@@ -4344,7 +4351,7 @@
       hx-indicator="#pick-detail"
       hx-swap="outerHTML"
       hx-trigger="input changed delay:200ms, search, submit"
-      hx-include="#pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"
+      hx-include="#pick-state"
       hx-sync="this:replace"
     >
       <label for="pick-detail-q" class="sr-only">Filter players or markets in this game</label>
@@ -4685,10 +4692,7 @@
   {{end}}
 
   {{if .OOB}}
-    <input id="pick-group" type="hidden" name="group" value="{{.GroupBy}}" hx-swap-oob="true">
-    <input id="pick-cat" type="hidden" name="cat" value="{{.Category}}" hx-swap-oob="true">
-    <input id="pick-tf" type="hidden" name="tf" value="{{.TeamFilter}}" hx-swap-oob="true">
-    <input id="pick-sort" type="hidden" name="sort" value="{{.Sort}}" hx-swap-oob="true">
+    {{template "pick-state" (dict "Fields" .StateFields "OOB" true)}}
   {{end}}
 </section>
 {{end}}
@@ -4844,7 +4848,7 @@
         <form
           class="shrink-0"
           hx-delete="/legs/{{.PickID}}?from={{$from}}"
-          {{if .FromDetail}}hx-include="#pick-q, #pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"{{end}}
+          {{if .FromDetail}}hx-include="#pick-state, #pick-q"{{end}}
           hx-target="{{if .FromDetail}}#pick-detail{{else}}closest .pick-line-group{{end}}"
           hx-swap="outerHTML"
         >
@@ -5012,7 +5016,7 @@
     <form
       class="h-full"
       hx-delete="/legs/{{.PickID}}?from={{$from}}"
-      {{if .FromDetail}}hx-include="#pick-q, #pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"{{end}}
+      {{if .FromDetail}}hx-include="#pick-state, #pick-q"{{end}}
       hx-target="{{if .FromDetail}}#pick-detail{{else}}closest .pick-line-group{{end}}"
       hx-swap="outerHTML"
     >
@@ -5044,7 +5048,7 @@
     <form
       class="h-full"
       hx-put="/legs/{{.UpdateID}}"
-      {{if .FromDetail}}hx-include="#pick-q, #pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"{{end}}
+      {{if .FromDetail}}hx-include="#pick-state, #pick-q"{{end}}
       hx-target="{{if .FromDetail}}#pick-detail{{else}}closest .pick-line-group{{end}}"
       hx-swap="outerHTML"
     >
@@ -5085,7 +5089,7 @@
     <form
       class="h-full"
       hx-post="/slips/{{.SlipID}}/legs"
-      {{if .FromDetail}}hx-include="#pick-q, #pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"{{end}}
+      {{if .FromDetail}}hx-include="#pick-state, #pick-q"{{end}}
       hx-target="{{if .FromDetail}}#pick-detail{{else}}closest .pick-line-group{{end}}"
       hx-swap="outerHTML"
     >
@@ -5423,13 +5427,9 @@
         hx-target="{{$.Target}}"
         hx-swap="outerHTML"
       >
-        <input type="hidden" name="from" value="{{if eq $.Group "grade"}}detail{{else}}board{{end}}">
-        <input type="hidden" name="q" value="{{$.Q}}">
-        <input type="hidden" name="group" value="{{$.Group}}">
-        <input type="hidden" name="cat" value="{{$.Cat}}">
-        <input type="hidden" name="win" value="{{$.Win}}">
-        <input type="hidden" name="sort" value="{{$.Sort}}">
-        <input type="hidden" name="game" value="{{$.Game}}">
+        <input type="hidden" name="from" value="{{$.From}}">
+        <input type="hidden" name="q" value="{{$.State.Q}}">
+        {{template "pick-state-fields" $.StateFields}}
         <input type="hidden" name="game_id" value="{{$.Fields.GameID}}">
         <input type="hidden" name="market_type" value="{{$.Fields.Market}}">
         <input type="hidden" name="team" value="{{$.Fields.Team}}">
@@ -5596,7 +5596,7 @@
     <form
       class="flex shrink-0 items-center border-l border-line bg-surface-2/40 px-2.5 py-2"
       hx-post="/slips/{{$slipID}}/legs"
-      {{if $fromBoard}}hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-game"{{end}}
+      {{if $fromBoard}}hx-include="#pick-state, #pick-q"{{end}}
       hx-target="{{$hxTarget}}"
       hx-swap="outerHTML"
     >
@@ -5746,7 +5746,7 @@
                 <form
                   class="shrink-0"
                   hx-post="/slips/{{$slipID}}/legs/batch"
-                  {{if $fromBoard}}hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-game"{{end}}
+                  {{if $fromBoard}}hx-include="#pick-state, #pick-q"{{end}}
                   hx-target="{{$hxTarget}}"
                   hx-swap="outerHTML"
                 >

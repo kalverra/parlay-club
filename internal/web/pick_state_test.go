@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -124,13 +125,28 @@ func findHighlightForm(t *testing.T, fullHTML, slipLegsPath string) parsedForm {
 
 func submitForm(t *testing.T, handler http.Handler, form parsedForm) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequestWithContext(
-		t.Context(),
-		form.method,
-		form.target,
-		strings.NewReader(form.values.Encode()),
-	)
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	target := form.target
+	var body *strings.Reader
+	if form.method == http.MethodGet || form.method == http.MethodDelete {
+		// HTMX sends hx-include values as query parameters on GET and DELETE.
+		parsed, err := url.Parse(target)
+		require.NoError(t, err)
+		q := parsed.Query()
+		for k, vs := range form.values {
+			for _, v := range vs {
+				q.Add(k, v)
+			}
+		}
+		parsed.RawQuery = q.Encode()
+		target = parsed.String()
+		body = strings.NewReader("")
+	} else {
+		body = strings.NewReader(form.values.Encode())
+	}
+	req := httptest.NewRequestWithContext(t.Context(), form.method, target, body)
+	if form.method != http.MethodGet && form.method != http.MethodDelete {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
 	req.Header.Set("Hx-Request", "true")
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -164,7 +180,6 @@ func newEligibleVersusSlip(t *testing.T, f *versusPickFixture) db.Slip {
 // Reset 1: adding, swapping, or removing a leg in the grade view drops "eligible only".
 func TestPickGradeViewKeepsEligibleOnLegMutations(t *testing.T) {
 	t.Parallel()
-	t.Skip("failing test confirmed in Task 1; remove skip when #pick-state lands in Phase 2")
 
 	t.Run("add", func(t *testing.T) {
 		t.Parallel()
@@ -272,7 +287,6 @@ func TestPickGradeViewKeepsEligibleOnLegMutations(t *testing.T) {
 // Reset 2: adding a highlight drops the team filter and the grouping.
 func TestPickHighlightAddKeepsTeamAndGroup(t *testing.T) {
 	t.Parallel()
-	t.Skip("failing test confirmed in Task 1; remove skip when #pick-state lands in Phase 2")
 
 	fixture := newSlipFixture(t, 2)
 	game := addGame(t, fixture, gameKickoff())
@@ -302,7 +316,6 @@ func TestPickHighlightAddKeepsTeamAndGroup(t *testing.T) {
 // Reset 3: the swap sheet drops the team filter.
 func TestPickSwapSheetKeepsTeamFilter(t *testing.T) {
 	t.Parallel()
-	t.Skip("failing test confirmed in Task 1; remove skip when pickState and #pick-state land")
 
 	f := newVersusPickFixture(t)
 	slip, err := f.store.CreateSlipWithOptions(
@@ -382,4 +395,359 @@ func TestPickSearchPushURLKeepsTeamFilter(t *testing.T) {
 	parsed, err := url.Parse(pushURL)
 	require.NoError(t, err)
 	assert.Equal(t, "BUF", parsed.Query().Get("tf"), "Hx-Push-Url must keep tf")
+}
+
+func TestPickTemplatesUseSharedInclude(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile("../../web/templates/partials.html")
+	require.NoError(t, err)
+	content := string(raw)
+
+	// Every <form> or <button> that writes to #pick-body or #pick-detail must
+	// include #pick-state so no filter is dropped on a mutation or refresh.
+	tagRe := regexp.MustCompile(`(?s)<(form|button)\b([^>]*)>`)
+	foundWrite := 0
+	for _, m := range tagRe.FindAllStringSubmatch(content, -1) {
+		attrs := htmlAttrs(m[2])
+		isWrite := attrs["hx-post"] != "" || attrs["hx-put"] != "" || attrs["hx-delete"] != ""
+		target := attrs["hx-target"]
+		targetsPick := strings.Contains(target, "#pick-body") || strings.Contains(target, "#pick-detail")
+		if !isWrite || !targetsPick {
+			continue
+		}
+		foundWrite++
+		include := attrs["hx-include"]
+		assert.Contains(t, include, "#pick-state",
+			"%s targeting %q (post=%q put=%q delete=%q) must include #pick-state",
+			m[1], target, attrs["hx-post"], attrs["hx-put"], attrs["hx-delete"])
+	}
+	assert.GreaterOrEqual(t, foundWrite, 7, "expected to inspect all pick write forms and buttons")
+
+	// The in-game search form sends its own q input, so it must include only #pick-state.
+	assert.Contains(t, content, `hx-include="#pick-state"`)
+	assert.NotContains(t, content, `hx-include="#pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"`)
+	assert.NotContains(t, content, `hx-include="#pick-q, #pick-cat`)
+}
+
+func TestPickActionsPreserveFullState(t *testing.T) {
+	t.Parallel()
+
+	type stateExpect struct {
+		group    string
+		cat      string
+		tf       string
+		win      string
+		sort     string
+		eligible string
+	}
+
+	assertStateInputs := func(t *testing.T, body string, want stateExpect) {
+		t.Helper()
+		re := regexp.MustCompile(fmt.Sprintf(divByIDReTmpl, "pick-state"))
+		match := re.FindStringSubmatch(body)
+		require.Greater(t, len(match), 1, "response must render #pick-state")
+		vals := url.Values{}
+		addInputs(vals, match[1])
+		assert.Equal(t, want.group, vals.Get("group"), "group")
+		assert.Equal(t, want.cat, vals.Get("cat"), "cat")
+		assert.Equal(t, want.tf, vals.Get("tf"), "tf")
+		assert.Equal(t, want.win, vals.Get("win"), "win")
+		assert.Equal(t, want.sort, vals.Get("sort"), "sort")
+		assert.Equal(t, want.eligible, vals.Get("eligible"), "eligible")
+	}
+
+	tests := []struct {
+		name string
+		run  func(t *testing.T) (string, stateExpect)
+	}{
+		{
+			name: "refresh",
+			run: func(t *testing.T) (string, stateExpect) {
+				t.Helper()
+				f := newVersusPickFixture(t)
+				slip := newEligibleVersusSlip(t, f)
+				h := f.handlerAs(f.ada)
+				query := fmt.Sprintf(
+					"game=%s&group=grade&cat=lines&tf=BUF&win=sun_early&sort=hit&eligible=1",
+					f.game.ID,
+				)
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, httptest.NewRequestWithContext(
+					t.Context(),
+					http.MethodGet,
+					fmt.Sprintf("/slips/%d/pick?%s", slip.ID, query),
+					nil,
+				))
+				require.Equal(t, http.StatusOK, rec.Code)
+
+				req := httptest.NewRequestWithContext(
+					t.Context(),
+					http.MethodPost,
+					fmt.Sprintf("/slips/%d/pick/refresh", slip.ID),
+					strings.NewReader(query+"&q=buf"),
+				)
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				req.Header.Set("Hx-Request", "true")
+				resp := httptest.NewRecorder()
+				h.ServeHTTP(resp, req)
+				require.Equal(t, http.StatusOK, resp.Code)
+				return resp.Body.String(), stateExpect{
+					group:    "grade",
+					cat:      "lines",
+					tf:       "BUF",
+					win:      "sun_early",
+					sort:     "hit",
+					eligible: "1",
+				}
+			},
+		},
+		{
+			name: "add",
+			run: func(t *testing.T) (string, stateExpect) {
+				t.Helper()
+				f := newVersusPickFixture(t)
+				slip := newEligibleVersusSlip(t, f)
+				h := f.handlerAs(f.ada)
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, httptest.NewRequestWithContext(
+					t.Context(),
+					http.MethodGet,
+					fmt.Sprintf(
+						"/slips/%d/pick?game=%s&group=grade&cat=lines&tf=BUF&sort=hit&eligible=1",
+						slip.ID,
+						f.game.ID,
+					),
+					nil,
+				))
+				require.Equal(t, http.StatusOK, rec.Code)
+				form := findFormWithField(
+					t,
+					rec.Body.String(),
+					"hx-post",
+					fmt.Sprintf("/slips/%d/legs", slip.ID),
+					"from",
+					"detail",
+				)
+				resp := submitForm(t, h, form)
+				require.Equal(t, http.StatusOK, resp.Code)
+				return resp.Body.String(), stateExpect{
+					group:    "grade",
+					cat:      "lines",
+					tf:       "BUF",
+					sort:     "hit",
+					eligible: "1",
+				}
+			},
+		},
+		{
+			name: "swap",
+			run: func(t *testing.T) (string, stateExpect) {
+				t.Helper()
+				f := newVersusPickFixture(t)
+				slip := newEligibleVersusSlip(t, f)
+				leg, err := f.svc.AddLeg(t.Context(), f.ada.ID, db.Leg{
+					SlipID:     slip.ID,
+					UserID:     f.ada.ID,
+					GameID:     new(f.game.ID),
+					MarketType: "TOTAL",
+					Side:       new("OVER"),
+					Line:       new(47.5),
+					Odds:       -110,
+				})
+				require.NoError(t, err)
+				h := f.handlerAs(f.ada)
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, httptest.NewRequestWithContext(
+					t.Context(),
+					http.MethodGet,
+					fmt.Sprintf("/slips/%d/pick?game=%s&group=grade&cat=lines&sort=hit&eligible=1", slip.ID, f.game.ID),
+					nil,
+				))
+				require.Equal(t, http.StatusOK, rec.Code)
+				form := findFormWithField(
+					t,
+					rec.Body.String(),
+					"hx-put",
+					fmt.Sprintf("/legs/%d", leg.ID),
+					"from",
+					"detail",
+				)
+				resp := submitForm(t, h, form)
+				require.Equal(t, http.StatusOK, resp.Code)
+				return resp.Body.String(), stateExpect{
+					group:    "grade",
+					cat:      "lines",
+					sort:     "hit",
+					eligible: "1",
+				}
+			},
+		},
+		{
+			name: "remove",
+			run: func(t *testing.T) (string, stateExpect) {
+				t.Helper()
+				f := newVersusPickFixture(t)
+				slip := newEligibleVersusSlip(t, f)
+				leg, err := f.svc.AddLeg(t.Context(), f.ada.ID, db.Leg{
+					SlipID:     slip.ID,
+					UserID:     f.ada.ID,
+					GameID:     new(f.game.ID),
+					MarketType: "SPREAD",
+					Team:       new("BUF"),
+					Side:       new("SPREAD"),
+					Line:       new(-2.5),
+					Odds:       -110,
+				})
+				require.NoError(t, err)
+				h := f.handlerAs(f.ada)
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, httptest.NewRequestWithContext(
+					t.Context(),
+					http.MethodGet,
+					fmt.Sprintf(
+						"/slips/%d/pick?game=%s&group=grade&cat=lines&tf=BUF&sort=hit&eligible=1",
+						slip.ID,
+						f.game.ID,
+					),
+					nil,
+				))
+				require.Equal(t, http.StatusOK, rec.Code)
+				form := findForm(t, rec.Body.String(), "hx-delete", fmt.Sprintf("/legs/%d", leg.ID))
+				resp := submitForm(t, h, form)
+				require.Equal(t, http.StatusOK, resp.Code)
+				return resp.Body.String(), stateExpect{
+					group:    "grade",
+					cat:      "lines",
+					tf:       "BUF",
+					sort:     "hit",
+					eligible: "1",
+				}
+			},
+		},
+		{
+			name: "highlight add",
+			run: func(t *testing.T) (string, stateExpect) {
+				t.Helper()
+				fixture := newSlipFixture(t, 2)
+				game := addGame(t, fixture, gameKickoff())
+				seedAGradeBoardForHubTest(t, fixture, game)
+				rec := httptest.NewRecorder()
+				fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+					t.Context(),
+					http.MethodGet,
+					fmt.Sprintf(
+						"/slips/%d/pick?game=%s&group=grade&tf=%s&sort=hit",
+						fixture.slip.ID,
+						game.ID,
+						game.HomeTeam,
+					),
+					nil,
+				))
+				require.Equal(t, http.StatusOK, rec.Code)
+				form := findHighlightForm(t, rec.Body.String(), fmt.Sprintf("/slips/%d/legs", fixture.slip.ID))
+				resp := submitForm(t, fixture.handler, form)
+				require.Equal(t, http.StatusOK, resp.Code)
+				return resp.Body.String(), stateExpect{
+					group: "grade",
+					tf:    game.HomeTeam,
+					sort:  "hit",
+				}
+			},
+		},
+		{
+			name: "batch add",
+			run: func(t *testing.T) (string, stateExpect) {
+				t.Helper()
+				fixture := newSlipFixture(t, 2)
+				game := addGame(t, fixture, gameKickoff())
+				seedAGradeBoardForHubTest(t, fixture, game)
+				rec := httptest.NewRecorder()
+				fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+					t.Context(),
+					http.MethodGet,
+					fmt.Sprintf(
+						"/slips/%d/pick?game=%s&group=grade&tf=%s&sort=hit",
+						fixture.slip.ID,
+						game.ID,
+						game.HomeTeam,
+					),
+					nil,
+				))
+				require.Equal(t, http.StatusOK, rec.Code)
+				form := findFormWithField(
+					t,
+					rec.Body.String(),
+					"hx-post",
+					fmt.Sprintf("/slips/%d/legs/batch", fixture.slip.ID),
+					"from",
+					"pick",
+				)
+				resp := submitForm(t, fixture.handler, form)
+				require.Equal(t, http.StatusOK, resp.Code)
+				return resp.Body.String(), stateExpect{
+					group: "grade",
+					tf:    game.HomeTeam,
+					sort:  "hit",
+				}
+			},
+		},
+		{
+			name: "sync line",
+			run: func(t *testing.T) (string, stateExpect) {
+				t.Helper()
+				f := newVersusPickFixture(t)
+				slip := newEligibleVersusSlip(t, f)
+				_, err := f.svc.AddLeg(t.Context(), f.ada.ID, db.Leg{
+					SlipID:     slip.ID,
+					UserID:     f.ada.ID,
+					GameID:     new(f.game.ID),
+					MarketType: "SPREAD",
+					Team:       new("BUF"),
+					Side:       new("SPREAD"),
+					Line:       new(-3.5),
+					Odds:       -110,
+				})
+				require.NoError(t, err)
+				h := f.handlerAs(f.ada)
+				rec := httptest.NewRecorder()
+				h.ServeHTTP(rec, httptest.NewRequestWithContext(
+					t.Context(),
+					http.MethodGet,
+					fmt.Sprintf(
+						"/slips/%d/pick?game=%s&group=grade&cat=lines&tf=BUF&sort=hit&eligible=1",
+						slip.ID,
+						f.game.ID,
+					),
+					nil,
+				))
+				require.Equal(t, http.StatusOK, rec.Code)
+				idx := strings.Index(rec.Body.String(), `data-track="sync-line"`)
+				require.NotEqual(t, -1, idx, "expected a drifted leg with a Sync line button")
+				before := rec.Body.String()[:idx]
+				formStart := strings.LastIndex(before, "<form")
+				require.NotEqual(t, -1, formStart)
+				form := findFormWithField(t, rec.Body.String()[formStart:], "hx-put", "/legs/", "from", "detail")
+				// Collect #pick-state and #pick-q from the full page HTML.
+				collectIncludeValues(form.values, rec.Body.String(), "#pick-state, #pick-q")
+				resp := submitForm(t, h, form)
+				require.Equal(t, http.StatusOK, resp.Code)
+				return resp.Body.String(), stateExpect{
+					group:    "grade",
+					cat:      "lines",
+					tf:       "BUF",
+					sort:     "hit",
+					eligible: "1",
+				}
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			body, want := tc.run(t)
+			assertStateInputs(t, body, want)
+		})
+	}
 }

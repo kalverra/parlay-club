@@ -186,6 +186,28 @@ func (s pickState) ForSlate() pickState {
 	return s
 }
 
+// PickHiddenField is one hidden input in #pick-state or the swap sheet form.
+type PickHiddenField struct {
+	Name  string
+	Value string
+}
+
+// HiddenFields returns every state field except q in table order, so forms and
+// the out-of-band #pick-state block share one field list.
+func (s pickState) HiddenFields() []PickHiddenField {
+	fields := make([]PickHiddenField, 0, len(pickFields)-1)
+	for _, f := range pickFields {
+		if f.field == fieldQ {
+			continue
+		}
+		fields = append(fields, PickHiddenField{
+			Name:  f.param,
+			Value: f.get(s),
+		})
+	}
+	return fields
+}
+
 func (s pickState) values() url.Values {
 	values := url.Values{}
 	for _, f := range pickFields {

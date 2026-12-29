@@ -402,8 +402,10 @@ human-first `Vegas Implied` percentage copy ahead of American odds (`52% implied
 Search filters the open game's rows. Sorts are Popular (default), Grade, Player, Odds, Line, and Matchup. `SortPopular`
 ranks game lines by visibility tier (spread, total, moneyline, team total) and player props by cached player usage,
 market breadth, and line/price prominence, breaking ties by grade and name. Grouping, category, and sort chips swap
-`#pick-detail` and out-of-band sync the hidden inputs for the next search; the back link drops game and category, keeps
-search and window, and swaps `#pick-body`. A live board signal refreshes detail and slate on their own URLs.
+`#pick-detail` and out-of-band sync the single hidden `#pick-state` block (every field except `q`) inside the slate's
+search form; pick forms and refresh buttons include `#pick-state, #pick-q`, while the in-game search form includes
+`#pick-state` alone. The back link drops game, grouping, category, team, and sort, keeps search, window, and eligible,
+and swaps `#pick-body`. A live board signal refreshes detail and slate on their own URLs.
 
 When open-slip legs are present, `internal/board` passes `BoardSignals` through `ApplySignals` to attach
 `Row.ComboWarning` on options that conflict with the current slip.

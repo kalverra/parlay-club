@@ -389,8 +389,10 @@ slots—sits the `"Top plays in this game"` strip (up to 3 `Good Price` legs and
 by the `Group by` switcher (`Category` default, `Player`, `Grade`) and sort chips (`Popular`, `Grade`, `Player`, `Odds`,
 `Line`, `Matchup`). Category, `Group by`, and sort chips swap `#pick-detail` and push the full page URL, leaving the
 slate and its scroll alone. `#pick-detail` re-fetches itself on `board-updated`, and a `#pick-detail` swap out-of-band
-syncs the search form's hidden `group`, `cat`, and `sort` (`#pick-group`, `#pick-cat`, `#pick-sort`). The "All games"
-back link drops `game` and `cat`, keeps `q` and `win`, and swaps `#pick-body`.
+syncs the single hidden `#pick-state` block inside the slate's search form (every filter field except `q`, which stays
+in `#pick-q` with `hx-preserve`). Pick forms and refresh buttons use `hx-include="#pick-state, #pick-q"`; the in-game
+search form uses `hx-include="#pick-state"` alone because it sends its own `q`. The "All games" back link drops `game`,
+`group`, `cat`, `tf`, and `sort`, keeps `q`, `win`, and `eligible`, and swaps `#pick-body`.
 
 `GET /slips/{id}/pick/detail` answers with `#pick-detail`: the open game's header, category chips, `Group by` and sort
 chips, and collapsible `<details data-section=... data-keep-open=...>` sections (`Lines` or `Players` in
@@ -405,8 +407,8 @@ popovers and a `Research ▾` `<details>` disclosure (`bet-research-control`, ou
 In `Category` and `Player` modes, options use `from=board` (`POST /slips/{id}/legs` with `quick=1&from=board`,
 `DELETE /legs/{id}?from=board`, `PUT /legs/{id}` with `from=board`) and swap `closest .pick-line-group` with the
 refreshed pair row (including pre-pick grade pills via `pickPairRow`) plus `Hx-Trigger: tray-updated`. In `Grade` mode,
-options use `from=detail` (carrying `#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game`) and return an
-out-of-band `#pick-detail` swap with `Hx-Trigger: tray-updated, slip-updated`.
+options use `from=detail` (carrying `#pick-state, #pick-q`) and return an out-of-band `#pick-detail` swap with
+`Hx-Trigger: tray-updated, slip-updated`.
 
 At the limit, an unpicked option opens `GET /slips/{id}/pick/swap`, which lists unlocked legs; choosing one sends
 `PUT /legs/{old}` with `from=board` (targeting `pick-line-...`) or `from=detail` in `Grade` mode (targeting

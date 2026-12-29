@@ -1675,9 +1675,11 @@ func TestPickDetailKeepsTheTabThroughALiveRefreshAndSearch(t *testing.T) {
 	boardBody := html.UnescapeString(pickBoard(t, fixture, query).Body.String())
 	assert.Contains(t, boardBody, `data-category="passing"`)
 	assert.Contains(t, boardBody, `data-sort="hit"`)
-	assert.Contains(t, boardBody, `id="pick-cat" type="hidden" name="cat" value="passing"`,
+	assert.Contains(t, boardBody, `<div id="pick-state" class="hidden">`,
+		"the search form wraps hidden state in #pick-state")
+	assert.Contains(t, boardBody, `<input type="hidden" name="cat" value="passing">`,
 		"the search form keeps the open tab")
-	assert.Contains(t, boardBody, `id="pick-sort" type="hidden" name="sort" value="hit"`,
+	assert.Contains(t, boardBody, `<input type="hidden" name="sort" value="hit">`,
 		"the search form keeps the open sort")
 	assert.Contains(
 		t,
@@ -1685,13 +1687,15 @@ func TestPickDetailKeepsTheTabThroughALiveRefreshAndSearch(t *testing.T) {
 		fmt.Sprintf(`hx-get="/slips/%d/pick/detail?cat=passing&game=%s&sort=hit"`, fixture.slip.ID, game.ID),
 		"the detail refreshes itself from the resolved tab and sort",
 	)
-	assert.Contains(t, boardBody, `hx-include="#pick-q, #pick-cat, #pick-win, #pick-sort, #pick-group, #pick-game"`,
+	assert.Contains(t, boardBody, `hx-include="#pick-state, #pick-q"`,
 		"the slate refresh sends the current filters")
 
 	detailBody := html.UnescapeString(pickDetail(t, fixture, query).Body.String())
-	assert.Contains(t, detailBody, `id="pick-cat" type="hidden" name="cat" value="passing" hx-swap-oob="true"`,
+	assert.Contains(t, detailBody, `<div id="pick-state" class="hidden" hx-swap-oob="true">`,
+		"a tab or sort swap syncs #pick-state out of band")
+	assert.Contains(t, detailBody, `<input type="hidden" name="cat" value="passing">`,
 		"a tab swap syncs the search form out of band")
-	assert.Contains(t, detailBody, `id="pick-sort" type="hidden" name="sort" value="hit" hx-swap-oob="true"`,
+	assert.Contains(t, detailBody, `<input type="hidden" name="sort" value="hit">`,
 		"a sort swap syncs the search form out of band")
 
 	slate := httptest.NewRecorder()
@@ -1701,9 +1705,9 @@ func TestPickDetailKeepsTheTabThroughALiveRefreshAndSearch(t *testing.T) {
 	require.Equal(t, http.StatusOK, slate.Code, slate.Body.String())
 	slateBody := html.UnescapeString(slate.Body.String())
 	assert.NotContains(t, slateBody, `id="pick-detail"`, "a slate refresh leaves the detail alone")
-	assert.Contains(t, slateBody, `id="pick-cat" type="hidden" name="cat" value="passing"`,
+	assert.Contains(t, slateBody, `<input type="hidden" name="cat" value="passing">`,
 		"a slate refresh keeps the open tab")
-	assert.Contains(t, slateBody, `id="pick-sort" type="hidden" name="sort" value="hit"`,
+	assert.Contains(t, slateBody, `<input type="hidden" name="sort" value="hit">`,
 		"a slate refresh keeps the open sort")
 
 	search := httptest.NewRecorder()
@@ -1714,7 +1718,7 @@ func TestPickDetailKeepsTheTabThroughALiveRefreshAndSearch(t *testing.T) {
 	searchBody := html.UnescapeString(search.Body.String())
 	assert.Contains(t, searchBody, `data-category="passing"`, "a search keeps the open tab")
 	assert.Contains(t, searchBody, `data-sort="hit"`, "a search keeps the open sort")
-	assert.Contains(t, searchBody, `id="pick-cat" type="hidden" name="cat" value="passing"`)
+	assert.Contains(t, searchBody, `<input type="hidden" name="cat" value="passing">`)
 }
 
 func TestPickSearchPushesTheFullPageURL(t *testing.T) {
@@ -2792,8 +2796,8 @@ func TestPickSlateSkipsDockAndDetail(t *testing.T) {
 	openBody := html.UnescapeString(recOpen.Body.String())
 	assert.Contains(t, openBody, `id="pick-slate"`)
 	assert.Contains(t, openBody, `hidden lg:block`)
-	assert.Contains(t, openBody, `id="pick-cat" type="hidden" name="cat" value="passing"`)
-	assert.Contains(t, openBody, `id="pick-sort" type="hidden" name="sort" value="hit"`)
+	assert.Contains(t, openBody, `<input type="hidden" name="cat" value="passing">`)
+	assert.Contains(t, openBody, `<input type="hidden" name="sort" value="hit">`)
 	assert.Contains(t, openBody, "MIA @ BUF")
 	assert.NotContains(t, openBody, `id="pick-detail"`)
 	assert.NotContains(t, openBody, `id="pick-dock"`)
@@ -4608,7 +4612,8 @@ func TestPickDetailGroupByAndSortGradePreserveQueryAndZeroExtraRefresh(t *testin
 			game.ID,
 		),
 	)
-	assert.Contains(t, detailBody, `id="pick-sort" type="hidden" name="sort" value="grade" hx-swap-oob="true"`)
+	assert.Contains(t, detailBody, `<div id="pick-state" class="hidden" hx-swap-oob="true">`)
+	assert.Contains(t, detailBody, `<input type="hidden" name="sort" value="grade">`)
 	assert.Empty(t, refresher.linesCalls, "detail view should not trigger line refresh")
 	assert.Empty(t, refresher.forceCalls, "detail view should not force refresh")
 	assert.Len(t, refresher.gameCalls, 1, "detail view kicks only the open upcoming game once")
@@ -4707,7 +4712,8 @@ func TestPickFromDetailAddUpdateDeleteSwapsAndZeroExtraRefresh(t *testing.T) {
 	addBody := html.UnescapeString(addRec.Body.String())
 	assert.Contains(t, addBody, `id="pick-detail"`)
 	assert.Contains(t, addBody, `group=grade`)
-	assert.Contains(t, addBody, `id="pick-sort" type="hidden" name="sort" value="popular" hx-swap-oob="true"`)
+	assert.Contains(t, addBody, `<div id="pick-state" class="hidden" hx-swap-oob="true">`)
+	assert.Contains(t, addBody, `<input type="hidden" name="sort" value="popular">`)
 	assert.Zero(t, refresher.totalCalls(), "from=detail add must not trigger external refresh")
 
 	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
@@ -4837,7 +4843,8 @@ func TestPickDetailRendersGroupBySwitcherAllChipsSectionsAndSiblingGradePopovers
 	assert.Equal(t, 1, strings.Count(playerBody, ">Josh Allen</h4>"))
 	assert.Contains(t, playerBody, "Pass Yds")
 	assert.Contains(t, playerBody, "Rush Yds")
-	assert.Contains(t, playerBody, `id="pick-group" type="hidden" name="group" value="player" hx-swap-oob="true"`)
+	assert.Contains(t, playerBody, `<div id="pick-state" class="hidden" hx-swap-oob="true">`)
+	assert.Contains(t, playerBody, `<input type="hidden" name="group" value="player">`)
 
 	// Group by Grade: single-side cards with from=detail and full-width popover anchor.
 	gradeRec := pickDetail(t, fixture, "game="+game.ID+"&group=grade")
@@ -4848,12 +4855,9 @@ func TestPickDetailRendersGroupBySwitcherAllChipsSectionsAndSiblingGradePopovers
 	assert.Contains(t, gradeBody, `class="pick-grade-row ui-ticket-row"`)
 	assert.Contains(t, gradeBody, `name="from" value="detail"`)
 	assert.Contains(t, gradeBody, `hx-target="#pick-detail"`)
-	assert.Contains(
-		t,
-		gradeBody,
-		`hx-include="#pick-q, #pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"`,
-	)
-	assert.Contains(t, gradeBody, `id="pick-group" type="hidden" name="group" value="grade" hx-swap-oob="true"`)
+	assert.Contains(t, gradeBody, `hx-include="#pick-state, #pick-q"`)
+	assert.Contains(t, gradeBody, `<div id="pick-state" class="hidden" hx-swap-oob="true">`)
+	assert.Contains(t, gradeBody, `<input type="hidden" name="group" value="grade">`)
 	assertNoReceiptInFormOrButton(t, gradeBody)
 }
 

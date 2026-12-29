@@ -128,6 +128,6 @@ Complexity: medium (HTMX include, inheritance, and out-of-band rules interact)
 
 Risk: medium (server tests see the markup but not every swap in a browser)
 
-- [ ] Render `#pick-state`, swap it as one element, point every pick form and the swap sheet at it, and add the action
+- [x] Render `#pick-state`, swap it as one element, point every pick form and the swap sheet at it, and add the action
       table and template tests. Update the pick board sections in `docs/reference/routes.md` and
       `docs/concepts/slips.md`.
