@@ -373,6 +373,17 @@ type TeamEPAContextView struct {
 	DefPass    string
 	DefRush    string
 	DefOverall string
+	Spectrum   []EPARankSpectrumView
+}
+
+// EPARankSpectrumView plots one EPA rank on the 1-32 soft-to-tough scale.
+type EPARankSpectrumView struct {
+	Key      string
+	Label    string
+	Rank     int
+	RankText string
+	Pct      int
+	HasRank  bool
 }
 
 // researchQuery is one explorer request. View selects the Build tab panel;
@@ -493,6 +504,7 @@ type PlayerResearchView struct {
 	BeatOwnLineTotal int
 	BeatOwnLineRate  string
 	RangeBullet      *RangeBulletView
+	ExpectedVsActual *ExpectedVsActualView
 	CorrelatedStats  []CorrelatedStatView
 	ChartScrollable  bool
 	ChartMinWidthPx  int
@@ -535,6 +547,16 @@ type RangeBulletView struct {
 	MedianLabel string
 	SeasonLabel string
 	LineLabel   string
+}
+
+// ExpectedVsActualView compares L5 actual production with expected production.
+type ExpectedVsActualView struct {
+	Label       string
+	Summary     string
+	ActualPct   int
+	ExpectedPct int
+	Delta       string
+	Over        bool
 }
 
 // CorrelatedStatView is one market-mapped usage trend row aligned with the
@@ -1186,6 +1208,13 @@ func mapTeamBetContextView(tc *research.TeamBetContext) *TeamBetContextView {
 			DefPass:    side.DefPass,
 			DefRush:    side.DefRush,
 			DefOverall: side.DefOverall,
+			Spectrum: []EPARankSpectrumView{
+				epaRankSpectrum("off_pass", "Off pass", side.OffPassRank),
+				epaRankSpectrum("off_rush", "Off rush", side.OffRushRank),
+				epaRankSpectrum("def_pass", "Def pass", side.DefPassRank),
+				epaRankSpectrum("def_rush", "Def rush", side.DefRushRank),
+				epaRankSpectrum("def_overall", "Def overall", side.DefOverallRank),
+			},
 		})
 	}
 	view := &TeamBetContextView{
@@ -1209,6 +1238,21 @@ func mapTeamBetContextView(tc *research.TeamBetContext) *TeamBetContextView {
 		)
 	}
 	return view
+}
+
+// epaRankSpectrum positions a 1-32 EPA rank on the soft-to-tough scale, with
+// #32 (soft) at the green left edge and #1 (tough) at the rose right edge.
+func epaRankSpectrum(key, label string, rank int) EPARankSpectrumView {
+	row := EPARankSpectrumView{Key: key, Label: label, RankText: "—"}
+	if rank <= 0 {
+		return row
+	}
+	clamped := max(1, min(32, rank))
+	row.HasRank = true
+	row.Rank = clamped
+	row.RankText = fmt.Sprintf("#%d", clamped)
+	row.Pct = int(math.Round(float64(32-clamped) / 31 * 100))
+	return row
 }
 
 func mapTeamInjuriesViews(src []research.TeamInjuries) []TeamInjuriesView {
@@ -2480,6 +2524,16 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 		view.BeatOwnLineRate = fmt.Sprintf("%d/%d", r.OwnLineHits, r.OwnLineTotal)
 	}
 	view.RangeBullet = buildRangeBullet(r)
+	if eva := r.ExpectedVsActual; eva != nil {
+		view.ExpectedVsActual = &ExpectedVsActualView{
+			Label:       eva.Label,
+			Summary:     eva.Summary,
+			ActualPct:   max(0, min(100, eva.ActualPct)),
+			ExpectedPct: max(0, min(100, eva.ExpectedPct)),
+			Delta:       fmt.Sprintf("%+.1f", eva.Delta),
+			Over:        eva.Delta > 0,
+		}
+	}
 	view.CorrelatedStats = mapCorrelatedStatViews(r.CorrelatedStats)
 	if n := len(r.PlayerChart.Bars); n > 5 {
 		view.ChartScrollable = true

@@ -62,14 +62,19 @@ type TeamBetContext struct {
 
 // TeamEPAContext holds one team's offensive and defensive EPA ranks.
 type TeamEPAContext struct {
-	Team       string
-	Logo       string
-	HasEPA     bool
-	OffPass    string
-	OffRush    string
-	DefPass    string
-	DefRush    string
-	DefOverall string
+	Team           string
+	Logo           string
+	HasEPA         bool
+	OffPass        string
+	OffRush        string
+	DefPass        string
+	DefRush        string
+	DefOverall     string
+	OffPassRank    int
+	OffRushRank    int
+	DefPassRank    int
+	DefRushRank    int
+	DefOverallRank int
 }
 
 // LoadBet loads the cached game, dual-book row, analyzer signals, pricing,
@@ -284,6 +289,11 @@ func teamEPAContext(team, logo string, analyzed analyzer.Game) TeamEPAContext {
 	ctx.DefPass = betRank(profile.DefPassEPAAllowedRank)
 	ctx.DefRush = betRank(profile.DefRushEPAAllowedRank)
 	ctx.DefOverall = betRank(profile.DefOverallEPARank)
+	ctx.OffPassRank = profile.OffPassEPARank
+	ctx.OffRushRank = profile.OffRushEPARank
+	ctx.DefPassRank = profile.DefPassEPAAllowedRank
+	ctx.DefRushRank = profile.DefRushEPAAllowedRank
+	ctx.DefOverallRank = profile.DefOverallEPARank
 	return ctx
 }
 

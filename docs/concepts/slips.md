@@ -556,9 +556,10 @@ plus Tier 2 sheets:
   [the routes](../reference/routes.md#research).
 - **Tier 2 — Detailed bet view & sheets:** `GET /research/bet` (and its preview) accepts an optional line parameter
   (emitted for alt rows/legs, omitted on primary links so they survive drift) to plot exact-line L5 charts and filter
-  book comparisons to that exact line, showing summary, FD vs. DK snapshot, shared thesis, player L5/opp-defense or team
-  EPA context, collapsed book comparison, and related bets. Standalone game and player research sheets remain mounted.
-  Logos and portraits fall back to initials or text.
+  book comparisons to that exact line, showing summary, FD vs. DK snapshot, the one-line thesis with driver rows tucked
+  in a collapsed toggle, player L5/opp-defense charts with an expected-vs-actual callout when the gap clears 10%, and
+  team EPA ranks plotted as 1–32 soft-to-tough spectrum bars, followed by collapsed book comparison and related bets.
+  Standalone game and player research sheets remain mounted. Logos and portraits fall back to initials or text.
 
 ## Live progress
 

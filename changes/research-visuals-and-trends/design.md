@@ -202,7 +202,7 @@ Risk: medium (UI/template overhaul across phone widths and multiple themes; must
       horizontal range bullet bar, L5/L10/Season window toggle, per-bar historical line ticks on the chart, and aligned
       correlated trend rows underneath (horizontally scrollable for L10/Season), registering new `data-track` names in
       `internal/web/engagement.go`.
-- [ ] Upgrade `web/templates/research_bet.html` to render 1–32 EPA spectrum bars for team context, the
+- [x] Upgrade `web/templates/research_bet.html` to render 1–32 EPA spectrum bars for team context, the
       expected-vs-actual visual callout when present, and collapse "Why this line is here" driver rows under the 1-line
       thesis headline, with handler/template tests in `internal/web/research_test.go` and doc updates in
       `docs/concepts/slips.md`.

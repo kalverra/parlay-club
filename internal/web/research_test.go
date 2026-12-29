@@ -2367,6 +2367,12 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	assert.Contains(t, body, "data-line-context")
 	assert.Contains(t, body, "Why this line is here")
 	assert.Contains(t, body, "data-bet-thesis")
+	assert.Contains(t, body, `data-track="research-why-toggle"`)
+	assert.Contains(t, body, "data-line-context-drivers")
+	driversIdx := strings.Index(body, "data-line-context-drivers")
+	require.Greater(t, driversIdx, -1)
+	assert.NotContains(t, body[driversIdx:driversIdx+60], " open", "driver rows start collapsed")
+	assert.NotContains(t, body, "data-expected-vs-actual")
 	assert.Contains(t, body, `data-line-context-row="Injury report"`)
 	assert.Contains(t, body, `data-line-context-row="Last-5 median"`)
 	assert.Contains(t, body, "265 vs. 265.5")
@@ -2579,6 +2585,10 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	assert.Contains(t, body, "EPA ranks")
 	assert.Contains(t, body, "Off pass")
 	assert.Contains(t, body, "Def overall")
+	assert.Contains(t, body, "data-epa-spectrum")
+	assert.Contains(t, body, `data-epa-rank="off_pass"`)
+	assert.Contains(t, body, `data-epa-rank="def_overall"`)
+	assert.Contains(t, body, "Soft #32")
 	assert.Contains(t, body, "BUF")
 	assert.Contains(t, body, "MIA")
 	assert.Contains(t, body, "Key injuries")
@@ -2600,6 +2610,61 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	assert.Contains(t, body, "More in this game", "the same game's other markets stay reachable")
 	assert.NotContains(t, body, "Player research")
 	assert.Empty(t, refresher.propsSynced)
+}
+
+func TestResearchBetExpectedVsActualCallout(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedBetResearchPlayer(t, fixture, game)
+	now := time.Now().UTC()
+
+	require.NoError(t, fixture.store.RecordSync(t.Context(), "nflverse:season:2026", now, nil))
+	weeks := make([]db.NFLversePlayerWeek, 0, 5)
+	for week := 1; week <= 5; week++ {
+		weeks = append(weeks, db.NFLversePlayerWeek{
+			Season:     2026,
+			SeasonType: 2,
+			WeekNum:    week,
+			ESPNID:     "3918298",
+			PlayerName: "Josh Allen",
+			Team:       "BUF",
+			Position:   "QB",
+			PassAtt:    35,
+			PassYds:    300,
+			ExpPassYds: 200,
+			OffensePct: 0.95,
+			TotalEPA:   0.4,
+			UpdatedAt:  now,
+		})
+	}
+	_, err := fixture.store.UpsertNFLversePlayerWeeks(t.Context(), weeks)
+	require.NoError(t, err)
+
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+	values := url.Values{
+		"game_id":   {game.ID},
+		"market":    {"PASS_YDS"},
+		"side":      {"OVER"},
+		"team":      {"BUF"},
+		"player_id": {"3918298"},
+	}
+	req := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/research/bet?"+values.Encode(), nil,
+	)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	body := rec.Body.String()
+	assert.Contains(t, body, "data-expected-vs-actual")
+	assert.Contains(t, body, "Actual 300 vs 200 exp yds")
+	assert.Contains(t, body, "Actual")
+	assert.Contains(t, body, "Expected")
+	assert.Contains(t, body, "width: 100%")
+	assert.Contains(t, body, "width: 67%")
+	assert.Less(t, strings.Index(body, "data-expected-vs-actual"), strings.Index(body, `id="research-panel"`))
 }
 
 func TestResearchBetMissingSelectionReturnsNotFound(t *testing.T) {

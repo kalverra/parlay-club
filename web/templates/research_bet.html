@@ -138,17 +138,26 @@
           {{end}}
         </div>
         {{if .View.Story.Drivers}}
-          <dl class="divide-y divide-line rounded-lg border border-line">
-            {{range .View.Story.Drivers}}
-              <div class="flex items-start justify-between gap-3 px-3 py-2" data-line-context-row="{{.Label}}">
-                <div class="min-w-0 flex-1">
-                  <dt class="text-xs font-medium text-ink">{{.Label}}</dt>
-                  {{if .Detail}}<dd class="mt-0.5 text-2xs text-ink-muted">{{.Detail}}</dd>{{end}}
+          <details class="group" data-line-context-drivers>
+            <summary
+              data-track="research-why-toggle"
+              class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-2xs font-semibold text-ink-muted [&::-webkit-details-marker]:hidden"
+            >
+              <span>Drivers behind this line ({{len .View.Story.Drivers}})</span>
+              <span class="shrink-0 text-ink-subtle transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+            </summary>
+            <dl class="mt-2 divide-y divide-line rounded-lg border border-line">
+              {{range .View.Story.Drivers}}
+                <div class="flex items-start justify-between gap-3 px-3 py-2" data-line-context-row="{{.Label}}">
+                  <div class="min-w-0 flex-1">
+                    <dt class="text-xs font-medium text-ink">{{.Label}}</dt>
+                    {{if .Detail}}<dd class="mt-0.5 text-2xs text-ink-muted">{{.Detail}}</dd>{{end}}
+                  </div>
+                  <dd class="min-w-0 max-w-[60%] break-words text-right font-mono text-xs font-semibold tabular-nums text-ink">{{.Value}}</dd>
                 </div>
-                <dd class="min-w-0 max-w-[60%] break-words text-right font-mono text-xs font-semibold tabular-nums text-ink">{{.Value}}</dd>
-              </div>
-            {{end}}
-          </dl>
+              {{end}}
+            </dl>
+          </details>
         {{end}}
       </div>
     {{end}}
@@ -157,6 +166,30 @@
     {{if .View.Player}}
       <div class="space-y-2">
         <h2 class="px-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">Player research</h2>
+        {{with .View.Player.ExpectedVsActual}}
+          <div class="ui-card p-3.5" data-expected-vs-actual>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Actual vs expected</span>
+              <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{if .Over}}border-positive bg-positive-soft text-positive-ink{{else}}border-warning bg-warning-soft text-warning-ink{{end}}">
+                {{.Summary}}
+              </span>
+            </div>
+            <div class="mt-2 space-y-1.5">
+              <div class="flex items-center gap-2 text-2xs">
+                <span class="w-14 shrink-0 text-ink-muted">Actual</span>
+                <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2">
+                  <div class="h-full rounded-full {{if .Over}}bg-positive{{else}}bg-danger{{end}}" style="width: {{.ActualPct}}%;"></div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 text-2xs">
+                <span class="w-14 shrink-0 text-ink-muted">Expected</span>
+                <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2">
+                  <div class="h-full rounded-full bg-ink-muted opacity-60" style="width: {{.ExpectedPct}}%;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        {{end}}
         <div id="research-panel">{{template "research-player" .View.Player}}</div>
       </div>
     {{end}}
@@ -182,7 +215,10 @@
         </div>
 
         <div>
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">EPA ranks</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">EPA ranks</h3>
+            <span class="text-2xs text-ink-subtle">Soft #32 &rarr; #1 Tough</span>
+          </div>
           <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
             {{range .Teams}}
               <div class="rounded-lg border border-line bg-surface-2 p-3">
@@ -191,13 +227,24 @@
                   <p class="text-xs font-semibold text-ink">{{.Team}}</p>
                 </div>
                 {{if .HasEPA}}
-                  <dl class="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-2xs">
-                    <div class="flex justify-between gap-2"><dt class="text-ink-muted">Off pass</dt><dd class="font-mono font-semibold tabular-nums text-ink">{{.OffPass}}</dd></div>
-                    <div class="flex justify-between gap-2"><dt class="text-ink-muted">Off rush</dt><dd class="font-mono font-semibold tabular-nums text-ink">{{.OffRush}}</dd></div>
-                    <div class="flex justify-between gap-2"><dt class="text-ink-muted">Def pass</dt><dd class="font-mono font-semibold tabular-nums text-ink">{{.DefPass}}</dd></div>
-                    <div class="flex justify-between gap-2"><dt class="text-ink-muted">Def rush</dt><dd class="font-mono font-semibold tabular-nums text-ink">{{.DefRush}}</dd></div>
-                    <div class="flex justify-between gap-2"><dt class="text-ink-muted">Def overall</dt><dd class="font-mono font-semibold tabular-nums text-ink">{{.DefOverall}}</dd></div>
-                  </dl>
+                  <div class="mt-2 space-y-1.5" data-epa-spectrum>
+                    {{range .Spectrum}}
+                      <div class="flex items-center gap-2 text-2xs" data-epa-rank="{{.Key}}">
+                        <span class="w-16 shrink-0 text-ink-muted">{{.Label}}</span>
+                        <div class="relative h-2 min-w-0 flex-1 rounded-full">
+                          <div class="absolute inset-0 rounded-full" style="background: linear-gradient(90deg, var(--positive) 0%, var(--line-strong) 50%, var(--danger) 100%); opacity: 0.35;"></div>
+                          {{if .HasRank}}
+                            <div
+                              class="absolute top-1/2 h-3 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-surface bg-ink"
+                              style="left: {{.Pct}}%;"
+                              title="{{.Label}} rank {{.Rank}}"
+                            ></div>
+                          {{end}}
+                        </div>
+                        <span class="w-8 shrink-0 text-right font-mono font-semibold tabular-nums text-ink">{{.RankText}}</span>
+                      </div>
+                    {{end}}
+                  </div>
                 {{else}}
                   <p class="mt-1 text-2xs text-ink-subtle">No fresh EPA data.</p>
                 {{end}}
