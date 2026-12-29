@@ -1,7 +1,9 @@
 package eval
 
 import (
+	"context"
 	"math/rand/v2"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -51,16 +53,14 @@ type parlayGradeAccum struct {
 	unitsPL     float64
 }
 
-func (a *parlayGradeAccum) add(legs []EvaluatedLeg, review analyzer.SlipReview, gamesMap map[string]analyzer.Game) {
+func (a *parlayGradeAccum) add(legs []EvaluatedLeg, hold float64) {
 	won := true
 	payout := 1.0
-	rawLegs := make([]analyzer.Leg, len(legs))
-	for i, leg := range legs {
+	for _, leg := range legs {
 		if leg.Result != parlay.Won {
 			won = false
 		}
 		payout *= leg.DecimalOdds
-		rawLegs[i] = leg.Leg
 	}
 
 	res := parlay.Lost
@@ -75,7 +75,7 @@ func (a *parlayGradeAccum) add(legs []EvaluatedLeg, review analyzer.SlipReview, 
 	a.payoutSum += payout
 	a.unitsPL += parlay.Units(res, payout)
 
-	if hold := analyzer.TicketHoldPct(rawLegs, review.Legs, gamesMap); hold > 0 {
+	if hold > 0 {
 		a.holdSum += hold * 100
 		a.holdSamples++
 	}
@@ -102,10 +102,10 @@ func (a *parlayGradeAccum) finish() ParlayGradeRow {
 	return row
 }
 
-// buildParlayGradeSummary deterministically samples 2-6 leg cross-game and
-// same-game parlays per week, grades each with analyzer.ReviewSlip, and
-// settles them by A-F Parlay grade.
-func buildParlayGradeSummary(slate MarketSlate) ParlayGradeSummary {
+// buildParlayGradeSummaryCtx deterministically samples 2-6 leg cross-game and
+// same-game parlays per week, grades each using precomputed leg reports and
+// holds, and settles them by A-F Parlay grade.
+func buildParlayGradeSummaryCtx(ctx context.Context, slate MarketSlate) (ParlayGradeSummary, error) {
 	weeks := groupWeeks(slate)
 
 	accums := make(map[string]*parlayGradeAccum, len(parlayGradeOrder))
@@ -118,25 +118,30 @@ func buildParlayGradeSummary(slate MarketSlate) ParlayGradeSummary {
 	sampledSlips := 0
 
 	for _, week := range weeks {
+		if err := ctx.Err(); err != nil {
+			return ParlayGradeSummary{}, err
+		}
 		//nolint:gosec // Deterministic seeded PRNG required for reproducible synthetic parlay sampling.
 		rng := rand.New(rand.NewPCG(uint64(max(week.key.season, 0)), uint64(max(week.key.weekNum, 0))))
 		indexedByGame := indexWeekPrimaryLegs(week)
 
 		for k := parlaySampleMinLegs; k <= parlaySampleMaxLegs; k++ {
+			if err := ctx.Err(); err != nil {
+				return ParlayGradeSummary{}, err
+			}
 			slips := sampleCrossGameParlays(rng, week, indexedByGame, k)
 			slips = append(slips, sampleSameGameParlays(rng, week, indexedByGame, k)...)
 
 			for _, slip := range slips {
-				rawLegs := make([]analyzer.Leg, len(slip))
-				for i, leg := range slip {
-					rawLegs[i] = leg.Leg
-				}
-				review := analyzer.ReviewSlip(rawLegs, week.gamesMap)
-				acc, ok := accums[review.Parlay.Letter]
+				letter, hold, ok := gradeSampledParlay(slip, week.gamesMap)
 				if !ok {
 					continue
 				}
-				acc.add(slip, review, week.gamesMap)
+				acc, ok := accums[letter]
+				if !ok {
+					continue
+				}
+				acc.add(slip, hold)
 				sampledSlips++
 				sampledWeeks[week.key] = true
 				for _, leg := range slip {
@@ -144,6 +149,7 @@ func buildParlayGradeSummary(slate MarketSlate) ParlayGradeSummary {
 				}
 			}
 		}
+		runtime.Gosched()
 	}
 
 	rows := make([]ParlayGradeRow, 0, len(parlayGradeOrder))
@@ -156,7 +162,50 @@ func buildParlayGradeSummary(slate MarketSlate) ParlayGradeSummary {
 		UniqueGames:    len(sampledGames),
 		SampledSlips:   sampledSlips,
 		Rows:           rows,
+	}, nil
+}
+
+func gradeSampledParlay(slip []EvaluatedLeg, gamesMap map[string]analyzer.Game) (letter string, hold float64, ok bool) {
+	rawLegs := make([]analyzer.Leg, len(slip))
+	gradedSum := 0
+	gradedCount := 0
+	pricedCount := 0
+	combinedDecimal := 1.0
+	for i, leg := range slip {
+		rawLegs[i] = leg.Leg
+		report := leg.Report
+		if report.Value.Tag == "" {
+			if game, hasGame := gamesMap[leg.GameID]; hasGame &&
+				(len(game.Sharp) > 0 || len(game.SharpByLine) > 0 || len(game.Quotes) > 0) {
+				report = analyzer.GradeLeg(leg.Leg, game, true)
+			}
+		}
+		if report.Value.Tag != "" {
+			gradedSum += report.Value.Score
+			gradedCount++
+		}
+		decimal := leg.DecimalOdds
+		if decimal <= 1 {
+			decimal = parlay.AmericanToDecimal(leg.Leg.Odds)
+		}
+		if decimal > 1 {
+			combinedDecimal *= decimal
+			pricedCount++
+		}
 	}
+	if gradedCount == 0 {
+		return "", 0, false
+	}
+
+	redCount := 0
+	for _, f := range analyzer.Lint(rawLegs, gamesMap) {
+		if f.Severity == analyzer.LintRed {
+			redCount++
+		}
+	}
+	hold = ticketHoldPctFromLegs(slip)
+	score := analyzer.ScoreParlay(gradedSum, gradedCount, pricedCount, combinedDecimal, hold, redCount)
+	return analyzer.ParlayLetter(score), hold, true
 }
 
 func indexWeekPrimaryLegs(week weekSlate) map[string][]indexedLeg {

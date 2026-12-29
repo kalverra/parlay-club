@@ -2,8 +2,10 @@ package eval
 
 import (
 	"cmp"
+	"context"
 	"fmt"
 	"math"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -48,6 +50,11 @@ func (acc *pairAccum) record(wonA, wonB bool, pI, pJ float64, findings []analyze
 }
 
 func buildPairDiscovery(slate MarketSlate, minSamples int) PairDiscoverySummary {
+	summary, _ := buildPairDiscoveryCtx(context.Background(), slate, minSamples)
+	return summary
+}
+
+func buildPairDiscoveryCtx(ctx context.Context, slate MarketSlate, minSamples int) (PairDiscoverySummary, error) {
 	if minSamples <= 0 {
 		minSamples = DefaultMinPairSamples
 	}
@@ -55,6 +62,9 @@ func buildPairDiscovery(slate MarketSlate, minSamples int) PairDiscoverySummary 
 	accums := make(map[string]*pairAccum)
 
 	for _, g := range slate.Games {
+		if err := ctx.Err(); err != nil {
+			return PairDiscoverySummary{}, err
+		}
 		primary := primaryMarketLegs(g.Legs, nil)
 		if len(primary) < 2 {
 			continue
@@ -96,6 +106,7 @@ func buildPairDiscovery(slate MarketSlate, minSamples int) PairDiscoverySummary 
 				acc.record(wonA, wonB, pI, pJ, findings)
 			}
 		}
+		runtime.Gosched()
 	}
 
 	redRows := make([]PairCorrelationRow, 0)
@@ -180,7 +191,7 @@ func buildPairDiscovery(slate MarketSlate, minSamples int) PairDiscoverySummary 
 		EvaluatedArchetypes: len(accums),
 		RedCandidates:       redRows,
 		GreenCandidates:     greenRows,
-	}
+	}, nil
 }
 
 func wilsonCI95(pHat float64, n int) (low, high float64) {

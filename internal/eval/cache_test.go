@@ -480,3 +480,62 @@ func TestSnapshotCacheParentCancelAbortsSave(t *testing.T) {
 		assert.False(t, saveCalled)
 	})
 }
+
+func TestEvaluateSlateWithContextCancellation(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, cleanup := openCacheTestStore(t)
+	defer cleanup()
+
+	seedGameCacheFixture(t, store)
+
+	slate, err := LoadMarketSlate(ctx, store, Filter{})
+	require.NoError(t, err)
+	require.NotEmpty(t, slate.Games)
+
+	got, err := EvaluateSlateWithContext(ctx, slate, Options{MinPairSamples: DefaultMinPairSamples})
+	require.NoError(t, err)
+	assert.Equal(t, EvaluateSlate(slate), got)
+
+	canceledCtx, cancel := context.WithCancel(ctx)
+	cancel()
+
+	_, err = EvaluateSlateWithContext(canceledCtx, slate, Options{MinPairSamples: DefaultMinPairSamples})
+	require.ErrorIs(t, err, context.Canceled)
+}
+
+func TestSnapshotCacheCombinedReplayAndEvaluateDeadline(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, cleanup := openCacheTestStore(t)
+	defer cleanup()
+
+	seedGameCacheFixture(t, store)
+	slate, err := LoadMarketSlate(ctx, store, Filter{})
+	require.NoError(t, err)
+
+	var saveCalled bool
+	cache := NewSnapshotCache(
+		WithReplayTimeout(80*time.Millisecond),
+		WithSaveTimeout(2*time.Second),
+	)
+	cache.loadSlate = func(rctx context.Context, _ *db.Store, _ Filter) (MarketSlate, error) {
+		deadline, ok := rctx.Deadline()
+		require.True(t, ok)
+		if wait := time.Until(deadline) + 15*time.Millisecond; wait > 0 {
+			time.Sleep(wait)
+		}
+		// Simulate a loader returning right as the combined deadline elapses;
+		// EvaluateSlateWithContext must still see the expired replayCtx.
+		return slate, nil
+	}
+	cache.saveSnapshot = func(context.Context, *db.Store, db.EvalSnapshotRow) error {
+		saveCalled = true
+		return nil
+	}
+
+	rebuilt, err := cache.RefreshIfStale(ctx, store, time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC))
+	assert.False(t, rebuilt)
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.False(t, saveCalled)
+}

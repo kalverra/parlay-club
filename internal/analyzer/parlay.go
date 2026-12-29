@@ -440,6 +440,11 @@ func floorRow(score int) Explanation {
 	}
 }
 
+// ParlayLetter maps a numeric parlay grade score to its A-F letter grade.
+func ParlayLetter(score int) string {
+	return parlayLetter(score)
+}
+
 func parlayLetter(score int) string {
 	switch {
 	case score >= 85:

@@ -254,7 +254,7 @@ through replay and aggregation)
 
 Risk: low (eval snapshot only feeds `/docs/market-eval` and is covered by deterministic replay parity tests)
 
-- [ ] Audit `EvaluateSlate` (`internal/eval`) to drop unused sharp/quote maps from `cachedAnalyzerGame` /
+- [x] Audit `EvaluateSlate` (`internal/eval`) to drop unused sharp/quote maps from `cachedAnalyzerGame` /
       `EvaluatedGame` once a game is evaluated, add `EvaluateSlateWithContext` with per-game context checks and
       cooperative yields, and enforce one combined deadline across replay and aggregation in
       `SnapshotCache.RefreshIfStale` (`internal/eval/cache.go`) with parity and cancellation tests.

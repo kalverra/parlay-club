@@ -185,6 +185,12 @@ func evaluateFinalGame(
 	if len(evalGame.Legs) == 0 {
 		return cov, nil
 	}
+	// Sharp and quote maps are only needed while grading legs and looking up
+	// per-leg hold above; drop them so neither RAM nor eval_game_cache retains
+	// them across the full season slate.
+	evalGame.Game.Sharp = nil
+	evalGame.Game.SharpByLine = nil
+	evalGame.Game.Quotes = nil
 	return cov, &evalGame
 }
 

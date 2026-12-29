@@ -2,7 +2,9 @@ package eval
 
 import (
 	"cmp"
+	"context"
 	"math"
+	"runtime"
 	"slices"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
@@ -53,21 +55,17 @@ type policyAccum struct {
 	unitsPL     float64
 }
 
-func (a *policyAccum) addSlip(legs []EvaluatedLeg, gamesMap map[string]analyzer.Game) {
+func (a *policyAccum) addSlip(legs []EvaluatedLeg) {
 	if len(legs) == 0 {
 		return
 	}
 	won := true
 	payout := 1.0
-	rawLegs := make([]analyzer.Leg, len(legs))
-	reports := make([]analyzer.LegReport, len(legs))
-	for i, leg := range legs {
+	for _, leg := range legs {
 		if leg.Result != parlay.Won {
 			won = false
 		}
 		payout *= leg.DecimalOdds
-		rawLegs[i] = leg.Leg
-		reports[i] = leg.Report
 	}
 
 	res := parlay.Lost
@@ -82,7 +80,7 @@ func (a *policyAccum) addSlip(legs []EvaluatedLeg, gamesMap map[string]analyzer.
 	a.payoutSum += payout
 	a.unitsPL += parlay.Units(res, payout)
 
-	if hold := analyzer.TicketHoldPct(rawLegs, reports, gamesMap); hold > 0 {
+	if hold := ticketHoldPctFromLegs(legs); hold > 0 {
 		a.holdSum += hold * 100
 		a.holdSamples++
 	}
@@ -120,9 +118,9 @@ type crossGamePolicySpec struct {
 	less     func(a, b EvaluatedLeg) int
 }
 
-// buildPolicyBacktests deterministically assembles and settles simulated
+// buildPolicyBacktestsCtx deterministically assembles and settles simulated
 // weekly parlays under named construction policies over archived closing odds.
-func buildPolicyBacktests(slate MarketSlate) []PolicyBacktestRow {
+func buildPolicyBacktestsCtx(ctx context.Context, slate MarketSlate) ([]PolicyBacktestRow, error) {
 	weeks := groupWeeks(slate)
 
 	crossSpecs := []crossGamePolicySpec{
@@ -297,21 +295,10 @@ func buildPolicyBacktests(slate MarketSlate) []PolicyBacktestRow {
 	}
 
 	for _, week := range weeks {
-		for _, spec := range crossSpecs {
-			acc := accums[spec.policy]
-			for _, slip := range assembleCrossGameSlips(week, spec) {
-				acc.addSlip(slip, week.gamesMap)
-			}
+		if err := accumulateWeekPolicies(ctx, week, crossSpecs, accums); err != nil {
+			return nil, err
 		}
-		for _, slip := range assembleSameGameSlips(week, true) {
-			accums["green_stack"].addSlip(slip, week.gamesMap)
-		}
-		for _, slip := range assembleSameGameSlips(week, false) {
-			accums["red_conflict"].addSlip(slip, week.gamesMap)
-		}
-		for _, slip := range assembleGreenHybridSlips(week, greenHybridLegCnt) {
-			accums["5leg_green_hybrid"].addSlip(slip, week.gamesMap)
-		}
+		runtime.Gosched()
 	}
 
 	order := []string{
@@ -337,7 +324,42 @@ func buildPolicyBacktests(slate MarketSlate) []PolicyBacktestRow {
 	for _, key := range order {
 		out = append(out, accums[key].finish())
 	}
-	return out
+	return out, nil
+}
+
+func accumulateWeekPolicies(
+	ctx context.Context,
+	week weekSlate,
+	crossSpecs []crossGamePolicySpec,
+	accums map[string]*policyAccum,
+) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	for _, spec := range crossSpecs {
+		acc := accums[spec.policy]
+		for _, slip := range assembleCrossGameSlips(week, spec) {
+			acc.addSlip(slip)
+		}
+	}
+	greenSlips, err := assembleSameGameSlipsCtx(ctx, week, true)
+	if err != nil {
+		return err
+	}
+	for _, slip := range greenSlips {
+		accums["green_stack"].addSlip(slip)
+	}
+	redSlips, err := assembleSameGameSlipsCtx(ctx, week, false)
+	if err != nil {
+		return err
+	}
+	for _, slip := range redSlips {
+		accums["red_conflict"].addSlip(slip)
+	}
+	for _, slip := range assembleGreenHybridSlips(week, greenHybridLegCnt) {
+		accums["5leg_green_hybrid"].addSlip(slip)
+	}
+	return nil
 }
 
 func groupWeeks(slate MarketSlate) []weekSlate {
@@ -465,8 +487,16 @@ func wouldAddRedLint(current []EvaluatedLeg, cand EvaluatedLeg, gamesMap map[str
 // assembleSameGameSlips picks at most one best 2-leg pair per game matching
 // either Green-stack (wantGreen=true, zero Red) or Red-conflict (wantGreen=false).
 func assembleSameGameSlips(week weekSlate, wantGreen bool) [][]EvaluatedLeg {
+	slips, _ := assembleSameGameSlipsCtx(context.Background(), week, wantGreen)
+	return slips
+}
+
+func assembleSameGameSlipsCtx(ctx context.Context, week weekSlate, wantGreen bool) ([][]EvaluatedLeg, error) {
 	var slips [][]EvaluatedLeg
 	for _, g := range week.games {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		legs := week.primary[g.Game.ID]
 		if len(legs) < 2 {
 			continue
@@ -502,8 +532,9 @@ func assembleSameGameSlips(week weekSlate, wantGreen bool) [][]EvaluatedLeg {
 		if bestPair != nil {
 			slips = append(slips, bestPair)
 		}
+		runtime.Gosched()
 	}
-	return slips
+	return slips, nil
 }
 
 // assembleGreenHybridSlips pairs one best Green same-game 2-leg stack with
@@ -588,6 +619,48 @@ func effectiveHold(l EvaluatedLeg) float64 {
 		return l.HoldPct
 	}
 	return analyzer.LegHold(l.Leg, nil)
+}
+
+// ticketHoldPctFromLegs computes the implied ticket hold using each leg's
+// precomputed HoldPct (or market baseline) so slate aggregation does not need
+// analyzer.Game.Quotes retained in memory.
+func ticketHoldPctFromLegs(legs []EvaluatedLeg) float64 {
+	product := 1.0
+	counted := 0
+	for _, leg := range legs {
+		decimal := leg.DecimalOdds
+		if decimal <= 1 {
+			decimal = parlay.AmericanToDecimal(leg.Leg.Odds)
+		}
+		if decimal <= 1 {
+			continue
+		}
+		h := effectiveHold(leg)
+		fair := fairEstimateFromLeg(leg, h)
+		if fair <= 0 || fair >= 1 {
+			continue
+		}
+		product *= fair * decimal
+		counted++
+	}
+	if counted == 0 {
+		return 0
+	}
+	return 1 - product
+}
+
+func fairEstimateFromLeg(leg EvaluatedLeg, hold float64) float64 {
+	if leg.Report.Hit.NoVig && leg.Report.Hit.Prob > 0 && leg.Report.Hit.Prob < 1 {
+		return leg.Report.Hit.Prob
+	}
+	implied := parlay.ImpliedProb(leg.Leg.Odds)
+	if implied <= 0 || implied >= 1 {
+		return 0
+	}
+	if hold > 0 {
+		return implied / (1 + hold)
+	}
+	return implied
 }
 
 func compareSafe(a, b EvaluatedLeg) int {

@@ -179,12 +179,25 @@ func (c *SnapshotCache) RefreshIfStale(ctx context.Context, store *db.Store, now
 		if loader == nil {
 			loader = LoadMarketSlateCached
 		}
-		slate, err := loader(replayCtx, store, Filter{GamePace: c.GamePace})
+		report, err := func() (Report, error) {
+			slate, loadErr := loader(replayCtx, store, Filter{GamePace: c.GamePace})
+			if loadErr != nil {
+				return Report{}, fmt.Errorf("eval snapshot cache load slate: %w", loadErr)
+			}
+			rep, evalErr := EvaluateSlateWithContext(
+				replayCtx,
+				slate,
+				Options{MinPairSamples: DefaultMinPairSamples},
+			)
+			if evalErr != nil {
+				return Report{}, fmt.Errorf("eval snapshot cache evaluate slate: %w", evalErr)
+			}
+			return rep, nil
+		}()
 		replayCancel()
 		if err != nil {
-			return false, fmt.Errorf("eval snapshot cache load slate: %w", err)
+			return false, err
 		}
-		report := EvaluateSlate(slate)
 		payload, err := json.Marshal(report)
 		if err != nil {
 			return false, fmt.Errorf("eval snapshot cache marshal: %w", err)

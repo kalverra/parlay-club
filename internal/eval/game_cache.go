@@ -2,14 +2,12 @@ package eval
 
 import (
 	"bytes"
-	"cmp"
 	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
-	"slices"
 	"strconv"
 	"time"
 
@@ -51,111 +49,26 @@ func (c *DataCoverage) addGame(gc gameCoverage) {
 	}
 }
 
-type sharpEntry struct {
-	Key   analyzer.SharpKey   `json:"key"`
-	Quote analyzer.SharpQuote `json:"quote"`
-}
-
-type sharpLineEntry struct {
-	Key   analyzer.SharpLineKey `json:"key"`
-	Quote analyzer.SharpQuote   `json:"quote"`
-}
-
-type marketQuoteEntry struct {
-	Key   analyzer.SharpLineKey `json:"key"`
-	Quote analyzer.MarketQuote  `json:"quote"`
-}
-
-// cachedAnalyzerGame serializes analyzer.Game including the struct-keyed maps
-// that analyzer.Game marks json:"-".
+// cachedAnalyzerGame serializes the subset of analyzer.Game fields needed
+// during slate aggregation. Sharp, SharpByLine, and Quotes are dropped once
+// evaluateFinalGame has graded each leg and stored HoldPct.
 type cachedAnalyzerGame struct {
 	analyzer.Game
-	Sharp       []sharpEntry       `json:"sharp,omitempty"`
-	SharpByLine []sharpLineEntry   `json:"sharp_by_line,omitempty"`
-	Quotes      []marketQuoteEntry `json:"quotes,omitempty"`
 }
 
 func encodeAnalyzerGame(g analyzer.Game) cachedAnalyzerGame {
-	cg := cachedAnalyzerGame{
-		Game: g,
-	}
-	if len(g.Sharp) > 0 {
-		cg.Sharp = make([]sharpEntry, 0, len(g.Sharp))
-		for k, q := range g.Sharp {
-			cg.Sharp = append(cg.Sharp, sharpEntry{Key: k, Quote: q})
-		}
-		slices.SortFunc(cg.Sharp, func(a, b sharpEntry) int {
-			return compareSharpKeys(a.Key, b.Key)
-		})
-	}
-	if len(g.SharpByLine) > 0 {
-		cg.SharpByLine = make([]sharpLineEntry, 0, len(g.SharpByLine))
-		for k, q := range g.SharpByLine {
-			cg.SharpByLine = append(cg.SharpByLine, sharpLineEntry{Key: k, Quote: q})
-		}
-		slices.SortFunc(cg.SharpByLine, func(a, b sharpLineEntry) int {
-			return compareSharpLineKeys(a.Key, b.Key)
-		})
-	}
-	if len(g.Quotes) > 0 {
-		cg.Quotes = make([]marketQuoteEntry, 0, len(g.Quotes))
-		for k, q := range g.Quotes {
-			cg.Quotes = append(cg.Quotes, marketQuoteEntry{Key: k, Quote: q})
-		}
-		slices.SortFunc(cg.Quotes, func(a, b marketQuoteEntry) int {
-			return compareSharpLineKeys(a.Key, b.Key)
-		})
-	}
-	return cg
+	g.Sharp = nil
+	g.SharpByLine = nil
+	g.Quotes = nil
+	return cachedAnalyzerGame{Game: g}
 }
 
 func (c cachedAnalyzerGame) toAnalyzerGame() analyzer.Game {
 	g := c.Game
-	if len(c.Sharp) > 0 {
-		g.Sharp = make(map[analyzer.SharpKey]analyzer.SharpQuote, len(c.Sharp))
-		for _, entry := range c.Sharp {
-			g.Sharp[entry.Key] = entry.Quote
-		}
-	}
-	if len(c.SharpByLine) > 0 {
-		g.SharpByLine = make(map[analyzer.SharpLineKey]analyzer.SharpQuote, len(c.SharpByLine))
-		for _, entry := range c.SharpByLine {
-			g.SharpByLine[entry.Key] = entry.Quote
-		}
-	}
-	if len(c.Quotes) > 0 {
-		g.Quotes = make(map[analyzer.SharpLineKey]analyzer.MarketQuote, len(c.Quotes))
-		for _, entry := range c.Quotes {
-			g.Quotes[entry.Key] = entry.Quote
-		}
-	}
+	g.Sharp = nil
+	g.SharpByLine = nil
+	g.Quotes = nil
 	return g
-}
-
-func compareSharpKeys(a, b analyzer.SharpKey) int {
-	if c := cmp.Compare(a.MarketType, b.MarketType); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(a.Team, b.Team); c != 0 {
-		return c
-	}
-	if c := cmp.Compare(a.PlayerName, b.PlayerName); c != 0 {
-		return c
-	}
-	return cmp.Compare(a.Side, b.Side)
-}
-
-func compareSharpLineKeys(a, b analyzer.SharpLineKey) int {
-	if c := compareSharpKeys(a.SharpKey, b.SharpKey); c != 0 {
-		return c
-	}
-	if a.HasLine != b.HasLine {
-		if !a.HasLine {
-			return -1
-		}
-		return 1
-	}
-	return cmp.Compare(a.LineScaled, b.LineScaled)
 }
 
 type cachedGamePayload struct {

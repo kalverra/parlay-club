@@ -2,7 +2,9 @@ package eval
 
 import (
 	"cmp"
+	"context"
 	"math"
+	"runtime"
 	"slices"
 	"strings"
 
@@ -21,21 +23,56 @@ func EvaluateSlate(slate MarketSlate) Report {
 // EvaluateSlateWithOptions computes the full evaluation report for slate with
 // caller-specified discovery thresholds.
 func EvaluateSlateWithOptions(slate MarketSlate, opts Options) Report {
+	report, _ := EvaluateSlateWithContext(context.Background(), slate, opts)
+	return report
+}
+
+// EvaluateSlateWithContext computes the full evaluation report for slate while
+// checking ctx and yielding cooperatively between games and weeks so HTTP
+// requests on single-vCPU deployments are not starved.
+func EvaluateSlateWithContext(ctx context.Context, slate MarketSlate, opts Options) (Report, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	if err := ctx.Err(); err != nil {
+		return Report{}, err
+	}
 	if opts.MinPairSamples <= 0 {
 		opts.MinPairSamples = DefaultMinPairSamples
 	}
 	allLegs := flattenLegs(slate)
 
+	overall := buildCalibrationSummary(allLegs)
+	families := buildFamilyCalibrations(allLegs)
+	priceTags := buildPriceTagEfficiency(allLegs)
+
+	linterRows, err := buildLinterCorrelationsCtx(ctx, slate)
+	if err != nil {
+		return Report{}, err
+	}
+	pairSummary, err := buildPairDiscoveryCtx(ctx, slate, opts.MinPairSamples)
+	if err != nil {
+		return Report{}, err
+	}
+	policyRows, err := buildPolicyBacktestsCtx(ctx, slate)
+	if err != nil {
+		return Report{}, err
+	}
+	parlayGrades, err := buildParlayGradeSummaryCtx(ctx, slate)
+	if err != nil {
+		return Report{}, err
+	}
+
 	return Report{
 		Coverage:           slate.Coverage,
-		OverallCalibration: buildCalibrationSummary(allLegs),
-		FamilyCalibrations: buildFamilyCalibrations(allLegs),
-		PriceTagEfficiency: buildPriceTagEfficiency(allLegs),
-		LinterCorrelations: buildLinterCorrelations(slate),
-		PairDiscovery:      buildPairDiscovery(slate, opts.MinPairSamples),
-		PolicyBacktests:    buildPolicyBacktests(slate),
-		ParlayGrades:       buildParlayGradeSummary(slate),
-	}
+		OverallCalibration: overall,
+		FamilyCalibrations: families,
+		PriceTagEfficiency: priceTags,
+		LinterCorrelations: linterRows,
+		PairDiscovery:      pairSummary,
+		PolicyBacktests:    policyRows,
+		ParlayGrades:       parlayGrades,
+	}, nil
 }
 
 func flattenLegs(slate MarketSlate) []EvaluatedLeg {
@@ -250,7 +287,7 @@ func buildPriceTagEfficiency(legs []EvaluatedLeg) []PriceTagEfficiencyRow {
 	return rows
 }
 
-func buildLinterCorrelations(slate MarketSlate) []LinterCorrelationRow {
+func buildLinterCorrelationsCtx(ctx context.Context, slate MarketSlate) ([]LinterCorrelationRow, error) {
 	type lintKey struct {
 		code     string
 		severity analyzer.LintSeverity
@@ -266,6 +303,9 @@ func buildLinterCorrelations(slate MarketSlate) []LinterCorrelationRow {
 	accums := make(map[lintKey]*lintAccum)
 
 	for _, g := range slate.Games {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		primary := primaryLinterLegs(g.Legs)
 		if len(primary) < 2 {
 			continue
@@ -329,6 +369,7 @@ func buildLinterCorrelations(slate MarketSlate) []LinterCorrelationRow {
 				}
 			}
 		}
+		runtime.Gosched()
 	}
 
 	rows := make([]LinterCorrelationRow, 0, len(accums))
@@ -362,7 +403,7 @@ func buildLinterCorrelations(slate MarketSlate) []LinterCorrelationRow {
 		}
 		return cmp.Compare(a.Code, b.Code)
 	})
-	return rows
+	return rows, nil
 }
 
 func lintSeverityLabel(s analyzer.LintSeverity) string {

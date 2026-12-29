@@ -272,11 +272,12 @@ func TestLoadMarketSlateCachedParity(t *testing.T) {
 	require.NoError(t, err)
 	assert.False(t, g2Payload.HasEvalGame)
 
-	// Sharp, SharpByLine, and Quotes maps survive the gzip/JSON round-trip.
+	// Sharp, SharpByLine, and Quotes maps are dropped once evaluateFinalGame
+	// has graded each leg and captured HoldPct.
 	require.NotEmpty(t, cold.Games)
-	assert.NotEmpty(t, cold.Games[0].Game.Sharp)
-	assert.NotEmpty(t, cold.Games[0].Game.SharpByLine)
-	assert.NotEmpty(t, cold.Games[0].Game.Quotes)
+	assert.Empty(t, cold.Games[0].Game.Sharp)
+	assert.Empty(t, cold.Games[0].Game.SharpByLine)
+	assert.Empty(t, cold.Games[0].Game.Quotes)
 
 	// Warm pass: all 3 final games hit with zero misses and identical report.
 	var warmStats gameCacheStats
@@ -286,6 +287,9 @@ func TestLoadMarketSlateCachedParity(t *testing.T) {
 	assert.Equal(t, 0, warmStats.misses)
 	assert.Equal(t, uncached, warm)
 	assert.Equal(t, wantReport, EvaluateSlate(warm))
+	assert.Empty(t, warm.Games[0].Game.Sharp)
+	assert.Empty(t, warm.Games[0].Game.SharpByLine)
+	assert.Empty(t, warm.Games[0].Game.Quotes)
 }
 
 func TestLoadMarketSlateCachedIncrementalNewFinalGame(t *testing.T) {
