@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Dynamic draft-first slip building for Single-Player](../slips/dynamic-single-player-slips.md) (2026-12-29): Dynamic draft-first slip building for Single-Player
 - [One source for live Hit chance](../slips/live-chance-evaluator.md) (2026-12-29): Build one live evaluator from a week's games and odds, and have every surface ask it about its legs.
 - [Show live implied odds and dollar payout while building parlays](../slips/parlay-odds-and-payout-preview.md) (2026-12-29): Show live implied odds and dollar payout while building parlays
 - [One slip, as this viewer may see it](../slips/slip-viewer-view.md) (2026-12-29): Give the slips module one deep read that returns a slip as one viewer may see it, and make screens use that instead of raw legs.
