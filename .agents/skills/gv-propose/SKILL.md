@@ -3,7 +3,7 @@ name: gv-propose
 description: Write or critique a good-vibes proposal in changes/<slug>/proposal.md. Use when the user wants to propose a change, start a new feature, asks for a proposal or a critique, or a consult opens on one.
 ---
 
-<!-- good-vibes v0.0.0-20261209185545-75def754b66c+dirty -->
+<!-- good-vibes v0.1.2-0.20261229144949-3ee5c40247d2 -->
 # Propose a change
 
 A person owns the proposal. `good-vibes propose <slug>` asks the questions in a plain terminal and writes each answer
@@ -36,7 +36,8 @@ words. Reply with the gaps as questions, grouped by the section that should answ
 - A lens section that is missing or waves at its guidance.
 - A `summary`, `complexity`, or `risk` that does not match the prose.
 
-Add a Mermaid **Before** and **After** pair to the proposal only when the person asks for one. Never accept the change.
+Add a Mermaid **Before** and **After** pair to the proposal only when the person asks for one. Put **Before** first and
+label each diagram as the Rules say. Never accept the change.
 
 ## Draft
 
@@ -82,10 +83,11 @@ Fill the proposal yourself; a person asked for this path. Never run the interact
      a Mermaid diagram when a picture is clearer than prose.
    - **Goals and non-goals** — why solve it now, what success looks like, and explicit non-goals to bound scope.
    - **Decision** — a few sentences of text, and let diagrams carry the shape. Lead with a Mermaid **Before** and
-     **After** pair that shows what the change moves, adds, or removes. Say why it beats obvious alternatives, and why
-     the `complexity` and `risk` ratings fit, in one sentence each. Name reasoning depth and context breadth for
-     `complexity`, and blast radius and automated verification coverage for `risk`—not file count, line count, or human
-     hours. When the change amends a high-level doc, say which edit needs it and why in one sentence.
+     **After** pair that shows what the change moves, adds, or removes, **Before** first and each diagram labeled as the
+     Rules say. Say why it beats obvious alternatives, and why the `complexity` and `risk` ratings fit, in one sentence
+     each. Name reasoning depth and context breadth for `complexity`, and blast radius and automated verification
+     coverage for `risk`—not file count, line count, or human hours. When the change amends a high-level doc, say which
+     edit needs it and why in one sentence.
    - **Lens sections** — fill every lens section the scaffold adds from its comment, and say why in one line when a lens
      does not apply.
 7. Delete the HTML comments once a section is done.
@@ -100,8 +102,8 @@ proposal, the Key decisions, the question, and the notes path. Answer only that 
 - Explore read-only: read files and run safe read commands, and edit nothing.
 - An advisor answers with Findings, Options (each with its trade-offs and a rough cost estimate), Recommendation, and
   Evidence (project-relative paths). Write only the notes path.
-- A critic lists the gaps as questions and does not rewrite. Add Mermaid diagrams only when the person asks, and only to
-  `proposal.md`.
+- A critic lists the gaps as questions and does not rewrite. Add Mermaid diagrams only when the person asks, only to
+  `proposal.md`, and in the format the Rules require.
 - Never edit `design.md`, and never touch the proposal as an advisor.
 
 ## Rules
@@ -109,6 +111,9 @@ proposal, the Key decisions, the question, and the notes path. Answer only that 
 - Prefer Mermaid diagrams to prose for structure, flow, and ownership. Keep each one high-level: boxes for parts, arrows
   for who calls or owns what. Mark what changed (a new node, a removed edge) so the reader sees it at a glance. Do not
   draw file-level detail; that belongs in the design.
+- Draw a **Before** and **After** pair in that order. Label each diagram with a Markdown heading (`### Before`,
+  `### After`) or a Mermaid title (`subgraph Before["Before"]`, `subgraph After["After"]`, or the chart's `title:`),
+  whichever fits, and never use a bare prose label like `Before:`.
 - Save detailed mechanics for the design: no file paths, schemas, or API signatures. The proposal gives the high-level
   shape and rationale; `design.md` specifies how it works.
 - Add `architecture` to `amends` only when the change alters a module's responsibility, an invariant, or a cross-cutting

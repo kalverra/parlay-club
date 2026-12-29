@@ -3,7 +3,7 @@ name: gv-design
 description: Write a good-vibes design in changes/<slug>/design.md, including the TODO phases. Use when a proposal is accepted and the user wants to plan the implementation.
 ---
 
-<!-- good-vibes v0.0.0-20261209185545-75def754b66c+dirty -->
+<!-- good-vibes v0.1.2-0.20261229144949-3ee5c40247d2 -->
 # Design a change
 
 The design says how the change works. A person settles the Key decisions; you work out the mechanics and write the TODO
@@ -51,12 +51,12 @@ past ADRs, then distill what a worker needs into the design. Workers work from t
      such as restructuring a concept doc. Do not add `Docs: none` placeholders.
    - When the change amends a high-level doc, name the edit in the task that causes it. The glossary only allows
      additions without an amendment, so a change that redefines a term must say so in its proposal.
-   - Rate each phase under its `### Phase N` heading, before its first task (alongside `Parallel:` in any order), with
-     `Complexity: <low|medium|high> (<reason>)` and `Risk: <low|medium|high> (<reason>)`. Put a blank line between the
-     two lines: the Markdown formatter reflows adjacent paragraphs, and a joined line is no longer a rating line. Do not
-     put `Complexity:` or `Risk:` under `## TODO` before Phase 1—`good-vibes check` rejects design-level ratings, and
-     the change's overall rating on each axis is the max across phases. Rate by agent failure modes and automated
-     verification coverage, not human hours or diff size:
+   - Rate each phase under its `### Phase N` heading, before its first task (alongside `Parallel:` and `Layer:` in any
+     order), with `Complexity: <low|medium|high> (<reason>)` and `Risk: <low|medium|high> (<reason>)`. Put a blank line
+     between the two lines: the Markdown formatter reflows adjacent paragraphs, and a joined line is no longer a rating
+     line. Do not put `Complexity:` or `Risk:` under `## TODO` before Phase 1—`good-vibes check` rejects design-level
+     ratings, and the change's overall rating on each axis is the max across phases. Rate by agent failure modes and
+     automated verification coverage, not human hours or diff size:
      - **Complexity** (reasoning depth and context breadth needed so the worker does not drift or miss invariants):
        - `low` — local, pattern-following work. Few files, clear existing pattern, no subtle state or cross-package
          invariants.
@@ -85,6 +85,10 @@ past ADRs, then distill what a worker needs into the design. Workers work from t
   `stateDiagram-v2` for lifecycles, `classDiagram` or `erDiagram` for types and schemas. Draw every new seam, state, and
   failure path. Add one diagram per idea, not one giant diagram.
 
+- Draw a **Before** and **After** pair in that order. Label each diagram with a Markdown heading (`### Before`,
+  `### After`) or a Mermaid title (`subgraph Before["Before"]`, `subgraph After["After"]`, or the chart's `title:`),
+  whichever fits, and never use a bare prose label like `Before:`.
+
 - Reuse the glossary's words in the design and the code it sketches. A new term goes in the glossary in the task that
   coins it. Add a glossary term only when a reader will meet the word in docs, command output, or config; a name that
   lives only in code belongs in a code comment. An existing term is not reworded without an accepted change that amends
@@ -110,6 +114,11 @@ past ADRs, then distill what a worker needs into the design. Workers work from t
 
 - A group needs at least two phases, its phases must be next to each other, and its name may mark only one group.
   `good-vibes check` rejects a malformed group.
+
+- To split the work into review layers, give each layer a name: its first phase gets
+  `Layer: <name> (<one-sentence intent>)`, and every later phase in the layer gets `Layer: <name>`. A layer's phases
+  must be next to each other, every phase in a layered design needs a layer, a parallel group cannot span layers, and a
+  design with layers needs at least two. `good-vibes check` rejects a broken layer.
 
 - Do not tick checkboxes. The implement flow owns them.
 

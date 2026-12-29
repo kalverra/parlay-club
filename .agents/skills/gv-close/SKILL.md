@@ -3,7 +3,7 @@ name: gv-close
 description: Write a good-vibes close-out in changes/<slug>/closeout.md before the change closes. Use when every phase of a change is done and the user wants to close it.
 ---
 
-<!-- good-vibes v0.0.0-20261209185545-75def754b66c+dirty -->
+<!-- good-vibes v0.1.2-0.20261229144949-3ee5c40247d2 -->
 # Close a change
 
 `good-vibes done` turns the proposal and the close-out into the ADR, then deletes the change folder. The ADR is the only
@@ -37,6 +37,9 @@ the ADR summary ahead of the Decision section's first sentence.
 - Distill; do not copy. Phase-by-phase logs, file lists, and task names stay out.
 - Keep a fact only if it is still true and not already in `docs/`. If it describes how the system works now, update the
   doc instead.
+- Draw a **Before** and **After** pair in that order. Label each diagram with a Markdown heading (`### Before`,
+  `### After`) or a Mermaid title (`subgraph Before["Before"]`, `subgraph After["After"]`, or the chart's `title:`),
+  whichever fits, and never use a bare prose label like `Before:`.
 
 ## Docs
 
