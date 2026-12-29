@@ -140,6 +140,131 @@ function restorePickDetailOpenState() {
   keptDetailOpenKeys = new Set();
 }
 
+// Keep /live UI state across #live-panel HTMX/SSE swaps:
+// - Manual slip expand/collapse overrides (only recorded when the user clicks a
+//   slip's <summary>), so newly busted slips the user never opened still
+//   auto-collapse on their own.
+// - "Alive only" filter toggle persisted in sessionStorage.
+// - Open per-leg research <details> panels that are still rendered after swap.
+const liveFilterAliveStorageKey = "pc_live_filter_alive";
+const liveSlipOpenOverrides = new Map();
+let liveFilterAlive = readLiveFilterAlive();
+let keptLiveLegResearchIDs = new Set();
+
+function readLiveFilterAlive() {
+  try {
+    return sessionStorage.getItem(liveFilterAliveStorageKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeLiveFilterAlive(value) {
+  try {
+    sessionStorage.setItem(liveFilterAliveStorageKey, value ? "1" : "0");
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
+
+function snapshotLivePanelState(target) {
+  const panel = document.getElementById("live-panel");
+  if (!panel || !target || (target.id !== "live-panel" && !target.contains(panel))) {
+    keptLiveLegResearchIDs = new Set();
+    return;
+  }
+
+  keptLiveLegResearchIDs = new Set(
+    Array.from(panel.querySelectorAll("details[data-live-leg-research][open]"))
+      .map((details) => details.getAttribute("data-live-leg-research"))
+      .filter(Boolean),
+  );
+}
+
+function applyLiveFilterAlive(panel) {
+  if (!panel) {
+    return;
+  }
+
+  const button = panel.querySelector("[data-live-filter-alive]");
+  if (button) {
+    button.setAttribute("aria-pressed", liveFilterAlive ? "true" : "false");
+    button.classList.toggle("border-accent", liveFilterAlive);
+    button.classList.toggle("bg-accent-soft", liveFilterAlive);
+    button.classList.toggle("border-line-strong", !liveFilterAlive);
+    button.classList.toggle("bg-surface", !liveFilterAlive);
+  }
+
+  for (const card of panel.querySelectorAll("details[data-live-slip-card]")) {
+    const state = card.getAttribute("data-live-slip-state") || "";
+    const isAlive = state === "alive" || state === "upcoming";
+    card.hidden = liveFilterAlive && !isAlive;
+  }
+}
+
+function restoreLivePanelState(target, swapRoot) {
+  const panel =
+    swapRoot && swapRoot.id === "live-panel"
+      ? swapRoot
+      : document.getElementById("live-panel");
+  const isLivePanelSwap =
+    panel &&
+    ((target && (target.id === "live-panel" || (target.contains && target.contains(panel)))) ||
+      (swapRoot && (swapRoot.id === "live-panel" || (swapRoot.contains && swapRoot.contains(panel)))));
+  if (!isLivePanelSwap) {
+    return;
+  }
+
+  for (const card of panel.querySelectorAll("details[data-live-slip-card]")) {
+    const slipID = card.getAttribute("data-live-slip-card");
+    if (!slipID || !liveSlipOpenOverrides.has(slipID)) {
+      continue;
+    }
+    if (liveSlipOpenOverrides.get(slipID)) {
+      card.setAttribute("open", "");
+    } else {
+      card.removeAttribute("open");
+    }
+  }
+
+  applyLiveFilterAlive(panel);
+
+  if (keptLiveLegResearchIDs.size > 0) {
+    for (const details of panel.querySelectorAll("details[data-live-leg-research]")) {
+      const legID = details.getAttribute("data-live-leg-research");
+      if (legID && keptLiveLegResearchIDs.has(legID)) {
+        details.setAttribute("open", "");
+      }
+    }
+  }
+  keptLiveLegResearchIDs.clear();
+}
+
+document.addEventListener("click", (event) => {
+  const target = event.target;
+  if (!target || !target.closest) {
+    return;
+  }
+
+  const filterButton = target.closest("[data-live-filter-alive]");
+  if (filterButton) {
+    liveFilterAlive = !liveFilterAlive;
+    writeLiveFilterAlive(liveFilterAlive);
+    applyLiveFilterAlive(filterButton.closest("#live-panel") || document.getElementById("live-panel"));
+    return;
+  }
+
+  const summary = target.closest("details[data-live-slip-card] > summary");
+  if (!summary || target.closest("a")) {
+    return;
+  }
+  const card = summary.parentElement;
+  const slipID = card ? card.getAttribute("data-live-slip-card") : "";
+  if (slipID) {
+    liveSlipOpenOverrides.set(slipID, !card.hasAttribute("open"));
+  }
+});
+
 // Live value flashes. Before a swap, remember the text of every [data-live-key]
 // in the target. After the swap, briefly flash only the keys that existed
 // before and changed. A key that turns up for the first time (a new game or
@@ -226,6 +351,7 @@ document.addEventListener("htmx:beforeSwap", (event) => {
   const target = event.detail && event.detail.target;
   snapshotScrollState(target);
   snapshotPickDetailOpenState(target);
+  snapshotLivePanelState(target);
 
   if (!event.detail || event.detail.shouldSwap !== false) {
     rememberLiveValues(event.detail && event.detail.target);
@@ -262,6 +388,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
 
   restoreScrollState(target);
   restorePickDetailOpenState();
+  restoreLivePanelState(target, swapRoot);
   restoreSlipChartOverlays(document);
   restoreTrayPayoutStake(swapRoot);
 
@@ -291,10 +418,12 @@ if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => {
     formatTimes(document);
     restoreTrayPayoutStake(document);
+    applyLiveFilterAlive(document.getElementById("live-panel"));
   });
 } else {
   formatTimes(document);
   restoreTrayPayoutStake(document);
+  applyLiveFilterAlive(document.getElementById("live-panel"));
 }
 
 // The service worker carries install support and push notifications. It has no

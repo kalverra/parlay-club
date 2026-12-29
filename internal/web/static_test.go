@@ -897,3 +897,45 @@ func TestAppJSKeepsClientTimingsFreeOfUserData(t *testing.T) {
 		assert.NotContains(t, section, unwanted)
 	}
 }
+
+func TestAppJSPreservesLivePanelStateAcrossSwaps(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`liveFilterAliveStorageKey = "pc_live_filter_alive"`,
+		"liveSlipOpenOverrides = new Map()",
+		"sessionStorage.getItem(liveFilterAliveStorageKey)",
+		"sessionStorage.setItem(liveFilterAliveStorageKey",
+		"function snapshotLivePanelState(target)",
+		"function applyLiveFilterAlive(panel)",
+		"function restoreLivePanelState(target, swapRoot)",
+		`"details[data-live-slip-card] > summary"`,
+		`if (!summary || target.closest("a"))`,
+		`liveSlipOpenOverrides.set(slipID, !card.hasAttribute("open"))`,
+		`"details[data-live-leg-research][open]"`,
+		`"details[data-live-leg-research]"`,
+		`"[data-live-filter-alive]"`,
+		`button.setAttribute("aria-pressed", liveFilterAlive ? "true" : "false")`,
+		`card.hidden = liveFilterAlive && !isAlive`,
+		`state === "alive" || state === "upcoming"`,
+		`card.setAttribute("open", "")`,
+		`card.removeAttribute("open")`,
+		`details.setAttribute("open", "")`,
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	before := strings.Index(script, `document.addEventListener("htmx:beforeSwap"`)
+	require.NotEqual(t, -1, before)
+	after := strings.Index(script, `document.addEventListener("htmx:afterSwap"`)
+	require.NotEqual(t, -1, after)
+	assert.Contains(t, script[before:after], "snapshotLivePanelState(target)")
+
+	oob := strings.Index(script[after:], `document.addEventListener("htmx:oobAfterSwap"`)
+	require.NotEqual(t, -1, oob)
+	assert.Contains(t, script[after:after+oob], "restoreLivePanelState(target, swapRoot)")
+}

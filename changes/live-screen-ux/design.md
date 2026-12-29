@@ -169,7 +169,7 @@ disrupt live Sunday tracking)
       last), wrap each slip in a collapsible `<details>` with summary header (auto-collapsing busted/settled slips), add
       the top alive/busted summary strip + `Alive only` toggle, dim `WON` legs inside active slips, and register new
       `data-track` names in `internal/web/engagement.go`, with handler tests in `internal/web/live_test.go`.
-- [ ] Update `web/static/app.js` to preserve manual slip expand/collapse overrides, `Alive only` filter state, and open
+- [x] Update `web/static/app.js` to preserve manual slip expand/collapse overrides, `Alive only` filter state, and open
       leg research panels across `#live-panel` HTMX swaps, with static/JS behavior tests.
 
 ### Phase 3: Live-safe per-leg research toggle on `/live`
