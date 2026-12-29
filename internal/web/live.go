@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/live"
+	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
@@ -20,6 +22,9 @@ type LivePage struct {
 	NextKickoffISO string
 	AnyLive        bool
 	HasStream      bool
+	AliveCount     int
+	BustedCount    int
+	CashedCount    int
 	LiveSlips      []LiveSlipCard
 	Upcoming       []UpcomingSlipCard
 }
@@ -37,6 +42,11 @@ type LiveSlipCard struct {
 	RulesSummary     string
 	Status           string
 	Result           string
+	State            string // "alive", "upcoming", "busted", "cashed", "settled"
+	DefaultOpen      bool
+	SummaryLine      string
+	StatusPillLabel  string
+	StatusPillClass  string
 	LiveUpdatedISO   string
 	LiveUpdatedLabel string
 	Live             SlipLiveView
@@ -249,17 +259,22 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 	}
 
 	hasLiveBySlip := make(map[int64]bool)
+	liveProbBySlip := make(map[int64]float64)
 	var earliestKickoff time.Time
 	for _, prep := range preps {
 		slip := prep.row.Slip
 		if prep.view.LiveMode && prep.view.Revealed {
-			card, err := h.buildLiveSlipCard(
+			card, liveProb, err := h.buildLiveSlipCard(
 				ctx, sh, prep, user.ID, media, snapshotsBySlip[slip.ID], fairByWeek[slip.WeekID], now,
 			)
 			if err != nil {
 				return LivePage{}, err
 			}
-			hasLiveBySlip[card.ID] = slipHasLiveGame(prep.view.Visible, prep.view.WeekGames)
+			hasLive := slipHasLiveGame(prep.view.Visible, prep.view.WeekGames)
+			hasLiveBySlip[card.ID] = hasLive
+			liveProbBySlip[card.ID] = liveProb
+			classifyLiveSlipCard(&card, hasLive)
+			tallyLiveSlipState(&out, card.State)
 			out.LiveSlips = append(out.LiveSlips, card)
 			continue
 		}
@@ -279,16 +294,7 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 		}
 	}
 
-	slices.SortStableFunc(out.LiveSlips, func(a, b LiveSlipCard) int {
-		aLive, bLive := hasLiveBySlip[a.ID], hasLiveBySlip[b.ID]
-		if aLive == bLive {
-			return 0
-		}
-		if aLive {
-			return -1
-		}
-		return 1
-	})
+	sortLiveSlips(out.LiveSlips, hasLiveBySlip, liveProbBySlip)
 
 	out.AnyLive = len(out.LiveSlips) > 0
 	out.HasStream = out.AnyLive || len(out.Upcoming) > 0
@@ -333,7 +339,7 @@ func (h *liveHandlers) buildLiveSlipCard(
 	snapshots []db.LiveProbSnapshot,
 	weekEval *progress.Week,
 	now time.Time,
-) (LiveSlipCard, error) {
+) (LiveSlipCard, float64, error) {
 	slip := prep.row.Slip
 	members := slipMemberRows(prep.view.Members)
 	visibleLegs := prep.view.Visible
@@ -398,21 +404,23 @@ func (h *liveHandlers) buildLiveSlipCard(
 			true,
 		)
 		if err != nil {
-			return LiveSlipCard{}, err
+			return LiveSlipCard{}, 0, err
 		}
 		card.Versus = board
 		card.LiveUpdatedISO = updatedISO
 		card.LiveUpdatedLabel = updatedLabel
+		var viewerProb float64
 		if board != nil {
 			for _, row := range board.Rows {
 				if row.IsCurrent && !row.IsHouse {
 					card.ViewerHasEntry = true
 					card.ViewerLiveGames = row.LiveGames
+					viewerProb = slipEval.Slip.LiveProb
 					break
 				}
 			}
 		}
-		return card, nil
+		return card, viewerProb, nil
 	}
 
 	charts := progress.BuildSlipChartsFromSnapshots(visibleLegs, slipEval, snapshots)
@@ -445,13 +453,13 @@ func (h *liveHandlers) buildLiveSlipCard(
 		slipEval.Legs,
 	)
 	if err != nil {
-		return LiveSlipCard{}, err
+		return LiveSlipCard{}, 0, err
 	}
 	card.Live = liveView
 	card.LiveGames = liveGames
 	card.LiveUpdatedISO = updatedISO
 	card.LiveUpdatedLabel = updatedLabel
-	return card, nil
+	return card, slipEval.Slip.LiveProb, nil
 }
 
 func buildUpcomingVersusCard(prep liveSlipPrep, now time.Time) (UpcomingSlipCard, time.Time) {
@@ -587,4 +595,205 @@ func (p LivePage) LiveCountLabel() string {
 		return "1 live slip"
 	}
 	return fmt.Sprintf("%d live slips", n)
+}
+
+// LiveSummaryStrip returns compact alive, busted, and cashed counts for /live.
+func (p LivePage) LiveSummaryStrip() string {
+	parts := make([]string, 0, 3)
+	if p.AliveCount > 0 || (p.BustedCount == 0 && p.CashedCount == 0) {
+		parts = append(parts, fmt.Sprintf("%d alive", p.AliveCount))
+	}
+	if p.BustedCount > 0 {
+		parts = append(parts, fmt.Sprintf("%d busted", p.BustedCount))
+	}
+	if p.CashedCount > 0 {
+		parts = append(parts, fmt.Sprintf("%d cashed", p.CashedCount))
+	}
+	return strings.Join(parts, " · ")
+}
+
+func liveStateRank(state string) int {
+	switch state {
+	case "alive":
+		return 0
+	case "upcoming":
+		return 1
+	case "cashed":
+		return 2
+	case "busted":
+		return 3
+	default:
+		return 4
+	}
+}
+
+func countLiveLegResults(games []LiveGameGroup) (won, lost, pushVoid, total int, anyFinalOrLive bool) {
+	for _, g := range games {
+		if g.Status == string(db.GameLive) || g.Status == string(db.GameFinal) {
+			anyFinalOrLive = true
+		}
+		for _, leg := range g.Legs {
+			total++
+			switch parlay.Result(leg.Result) {
+			case parlay.Won:
+				won++
+			case parlay.Lost:
+				lost++
+			case parlay.Push, parlay.Void:
+				pushVoid++
+			}
+		}
+	}
+	return won, lost, pushVoid, total, anyFinalOrLive
+}
+
+func formatLiveSummaryLine(won, lost, pushVoid, total int) string {
+	if total == 0 {
+		return ""
+	}
+	if lost > 0 {
+		return fmt.Sprintf("%d/%d hit · %d busted", won, total, lost)
+	}
+	if pushVoid > 0 && won+pushVoid == total {
+		return fmt.Sprintf("%d/%d hit · %d push", won, total, pushVoid)
+	}
+	return fmt.Sprintf("%d/%d hit", won, total)
+}
+
+const (
+	livePillBustedClass  = "border-danger bg-danger-soft text-danger-ink"
+	livePillCashedClass  = "border-positive bg-positive-soft text-positive-ink"
+	livePillSettledClass = "border-line-strong bg-surface-2 text-ink-muted"
+	livePillAliveClass   = "border-positive bg-positive-soft text-positive-ink"
+)
+
+func tallyLiveSlipState(out *LivePage, state string) {
+	switch state {
+	case "alive", "upcoming":
+		out.AliveCount++
+	case "busted":
+		out.BustedCount++
+	case "cashed":
+		out.CashedCount++
+	}
+}
+
+func sortLiveSlips(cards []LiveSlipCard, hasLiveBySlip map[int64]bool, liveProbBySlip map[int64]float64) {
+	slices.SortStableFunc(cards, func(a, b LiveSlipCard) int {
+		ra, rb := liveStateRank(a.State), liveStateRank(b.State)
+		if ra != rb {
+			if ra < rb {
+				return -1
+			}
+			return 1
+		}
+		aLive, bLive := hasLiveBySlip[a.ID], hasLiveBySlip[b.ID]
+		if aLive != bLive {
+			if aLive {
+				return -1
+			}
+			return 1
+		}
+		if a.State == "alive" {
+			ap, bp := liveProbBySlip[a.ID], liveProbBySlip[b.ID]
+			if ap != bp {
+				if ap > bp {
+					return -1
+				}
+				return 1
+			}
+		}
+		return 0
+	})
+}
+
+func classifyLiveSlipCard(card *LiveSlipCard, hasLiveGame bool) {
+	if card.IsVersus {
+		classifyVersusLiveSlipCard(card, hasLiveGame)
+		return
+	}
+	classifyParlayLiveSlipCard(card, hasLiveGame)
+}
+
+func findViewerVersusRow(board *VersusBoardView) *VersusStandingView {
+	if board == nil {
+		return nil
+	}
+	for i := range board.Rows {
+		r := &board.Rows[i]
+		if r.IsCurrent && !r.IsHouse {
+			return r
+		}
+	}
+	return nil
+}
+
+func classifyVersusLiveSlipCard(card *LiveSlipCard, hasLiveGame bool) {
+	viewerRow := findViewerVersusRow(card.Versus)
+	won, lost, pushVoid, total, anyStarted := countLiveLegResults(card.ViewerLiveGames)
+	if viewerRow != nil {
+		card.SummaryLine = formatLiveSummaryLine(viewerRow.LegsHit, lost, pushVoid, viewerRow.LegsTotal)
+	} else if card.Versus != nil {
+		card.SummaryLine = card.Versus.Headline
+	}
+
+	allSettled := card.Versus != nil && card.Versus.AllSettled
+	viewerBusted := viewerRow != nil && (lost > 0 || viewerRow.Status == string(slips.VersusStatusLost))
+	viewerCashed := viewerRow != nil && viewerRow.Status == string(slips.VersusStatusWon)
+	switch {
+	case card.Result == string(parlay.Lost) || viewerBusted:
+		card.State, card.StatusPillLabel, card.StatusPillClass = "busted", "BUSTED", livePillBustedClass
+	case card.Result == string(parlay.Won) || viewerCashed:
+		card.State, card.StatusPillLabel, card.StatusPillClass = "cashed", "CASHED", livePillCashedClass
+	case allSettled:
+		card.State, card.StatusPillLabel, card.StatusPillClass = "settled", "SETTLED", livePillSettledClass
+	case hasLiveGame || anyStarted || won > 0 || total > 0:
+		card.State = "alive"
+		card.StatusPillLabel = liveStatusLabelWithChance(viewerRowChance(viewerRow))
+		card.StatusPillClass = livePillAliveClass
+	default:
+		card.State, card.StatusPillLabel, card.StatusPillClass = "upcoming", "Upcoming", livePillSettledClass
+	}
+	card.DefaultOpen = card.State == "alive" || card.State == "upcoming"
+}
+
+func viewerRowChance(row *VersusStandingView) string {
+	if row == nil {
+		return ""
+	}
+	return row.LiveChance
+}
+
+func liveStatusLabelWithChance(chance string) string {
+	if chance != "" {
+		return "Live " + chance
+	}
+	return "Live"
+}
+
+func classifyParlayLiveSlipCard(card *LiveSlipCard, hasLiveGame bool) {
+	won, lost, pushVoid, total, anyStarted := countLiveLegResults(card.LiveGames)
+	card.SummaryLine = formatLiveSummaryLine(won, lost, pushVoid, total)
+
+	isSettledPushOrVoid := card.Result == string(parlay.Push) || card.Result == string(parlay.Void) ||
+		card.Live.State == string(progress.StatePush) || card.Live.State == string(progress.StateVoid)
+	switch {
+	case card.Result == string(parlay.Lost) || card.Live.State == string(progress.StateBusted):
+		card.State, card.StatusPillLabel, card.StatusPillClass = "busted", "BUSTED", livePillBustedClass
+	case card.Result == string(parlay.Won) || card.Live.State == string(progress.StateCashed):
+		card.State, card.StatusPillLabel, card.StatusPillClass = "cashed", "CASHED", livePillCashedClass
+	case isSettledPushOrVoid:
+		card.State, card.StatusPillLabel, card.StatusPillClass = "settled", "SETTLED", livePillSettledClass
+	case hasLiveGame || card.Live.State == string(progress.StateLive) || anyStarted || won > 0:
+		card.State = "alive"
+		card.StatusPillLabel = liveStatusLabelWithChance(card.Live.LiveChance)
+		if card.Live.BadgeClass != "" {
+			card.StatusPillClass = card.Live.BadgeClass
+		} else {
+			card.StatusPillClass = livePillAliveClass
+		}
+	default:
+		card.State, card.StatusPillLabel, card.StatusPillClass = "upcoming", "Upcoming", livePillSettledClass
+	}
+	card.DefaultOpen = card.State == "alive" || card.State == "upcoming"
 }

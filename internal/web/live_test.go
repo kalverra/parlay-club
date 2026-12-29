@@ -746,3 +746,207 @@ func TestLivePageRendersPlayerJersey(t *testing.T) {
 	require.Positive(t, tuaLiStart)
 	assert.NotContains(t, body[tuaLiStart:tuaIdx], "data-player-jersey")
 }
+
+func TestLivePageCollapsibleSlipsSortFilterAndDimWonLegs(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 9, 13, 18, 0, 0, 0, time.UTC)
+	env := newLiveTestEnv(t, now)
+
+	bob, err := env.store.CreateUserWithIdentity(ctx, "Bob Rival", "bob@example.com", "col-bob", "")
+	require.NoError(t, err)
+	group, err := env.store.Create(ctx, env.user.ID, "Collapse Club")
+	require.NoError(t, err)
+	addUserToGroup(t, env.store, group, bob.ID)
+	week, err := env.store.UpsertWeek(ctx, 2026, 2, 1)
+	require.NoError(t, err)
+
+	finalGame := seedLiveGame(
+		t,
+		env.store,
+		week.ID,
+		"c-final",
+		"DET",
+		"GB",
+		db.GameFinal,
+		now.Add(-4*time.Hour),
+		24,
+		20,
+		"",
+		"",
+	)
+	liveGame := seedLiveGame(
+		t,
+		env.store,
+		week.ID,
+		"c-live",
+		"KC",
+		"BUF",
+		db.GameLive,
+		now.Add(-time.Hour),
+		14,
+		10,
+		"Q2 05:00",
+		"",
+	)
+
+	// 1. Busted Co-Op slip (1 WON, 1 LOST) — should be collapsed and sorted after alive/cashed.
+	bustedSlip, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Busted Parlay", db.SlateScopeFullWeek, 1,
+		[]int64{env.user.ID}, db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	bustedWonLeg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: bustedSlip.ID, UserID: env.user.ID, GameID: &finalGame.ID,
+		Selection: "Busted Won Leg", Odds: -110, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetLegResult(ctx, bustedWonLeg.ID, parlay.Won, "test"))
+	bustedLostLeg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: bustedSlip.ID, UserID: env.user.ID, GameID: &finalGame.ID,
+		Selection: "Busted Lost Leg", Odds: -110, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetLegResult(ctx, bustedLostLeg.ID, parlay.Lost, "test"))
+	require.NoError(t, env.store.SetSlipStatus(ctx, bustedSlip.ID, db.SlipLocked))
+
+	// 2. Cashed Co-Op slip — should be collapsed and sorted after alive, before busted.
+	cashedSlip, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Cashed Parlay", db.SlateScopeFullWeek, 1,
+		[]int64{env.user.ID}, db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	cashedWonLeg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: cashedSlip.ID, UserID: env.user.ID, GameID: &finalGame.ID,
+		Selection: "Cashed Won Leg", Odds: -110, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetLegResult(ctx, cashedWonLeg.ID, parlay.Won, "test"))
+	require.NoError(t, env.store.SetSlipStatus(ctx, cashedSlip.ID, db.SlipLocked))
+
+	// 3. Alive Co-Op slip with lower odds (longshot) — open, after higher-chance alive slip.
+	lowAlive, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Longshot Live", db.SlateScopeFullWeek, 1,
+		[]int64{env.user.ID}, db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: lowAlive.ID, UserID: env.user.ID, GameID: &liveGame.ID,
+		Selection: "Longshot Pending", Odds: 400, MarketType: "SPREAD",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, lowAlive.ID, db.SlipLocked))
+
+	// 4. Alive Co-Op slip with 1 WON leg + 1 live pending favorite — open, first, WON leg dimmed.
+	highAlive, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Favorite Live", db.SlateScopeFullWeek, 1,
+		[]int64{env.user.ID}, db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	wonLeg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: highAlive.ID, UserID: env.user.ID, GameID: &finalGame.ID,
+		Selection: "Active Won Leg", Odds: -110, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetLegResult(ctx, wonLeg.ID, parlay.Won, "test"))
+	pendLeg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: highAlive.ID, UserID: env.user.ID, GameID: &liveGame.ID,
+		Selection: "Active Pending Leg", Odds: -400, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, highAlive.ID, db.SlipLocked))
+
+	// 5. Revealed Versus slip where viewer busted while Bob is still alive.
+	versusBusted, err := env.store.CreateSlipWithOptions(
+		ctx, group.ID, week.ID, nil, "Versus Viewer Busted", db.SlateScopeFullWeek, 1,
+		[]int64{env.user.ID, bob.ID}, db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+	viewerDeadLeg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: versusBusted.ID, UserID: env.user.ID, GameID: &finalGame.ID,
+		Selection: "Viewer Dead Leg", Odds: -110, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetLegResult(ctx, viewerDeadLeg.ID, parlay.Lost, "test"))
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: versusBusted.ID, UserID: bob.ID, GameID: &liveGame.ID,
+		Selection: "Bob Alive Leg", Odds: -110, MarketType: "ML",
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, versusBusted.ID, db.SlipLocked))
+
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	// Top summary strip and filter toggle.
+	assert.Contains(t, body, `data-live-summary-strip`)
+	assert.Contains(t, body, `>2 alive · 2 busted · 1 cashed</p>`)
+	assert.Contains(t, body, `data-live-filter-alive`)
+	assert.Contains(t, body, `data-track="live-filter-alive"`)
+
+	// Sort order: highAlive -> lowAlive -> cashedSlip -> busted slips.
+	highIdx := strings.Index(body, fmt.Sprintf(`data-live-slip-card="%d"`, highAlive.ID))
+	lowIdx := strings.Index(body, fmt.Sprintf(`data-live-slip-card="%d"`, lowAlive.ID))
+	cashedIdx := strings.Index(body, fmt.Sprintf(`data-live-slip-card="%d"`, cashedSlip.ID))
+	bustedIdx := strings.Index(body, fmt.Sprintf(`data-live-slip-card="%d"`, bustedSlip.ID))
+	vsBustedIdx := strings.Index(body, fmt.Sprintf(`data-live-slip-card="%d"`, versusBusted.ID))
+	require.NotEqual(t, -1, highIdx)
+	require.NotEqual(t, -1, lowIdx)
+	require.NotEqual(t, -1, cashedIdx)
+	require.NotEqual(t, -1, bustedIdx)
+	require.NotEqual(t, -1, vsBustedIdx)
+	assert.Less(t, highIdx, lowIdx)
+	assert.Less(t, lowIdx, cashedIdx)
+	assert.Less(t, cashedIdx, bustedIdx)
+	assert.Less(t, cashedIdx, vsBustedIdx)
+
+	// Helper to slice one <details> opening tag.
+	detailsTag := func(slipID int64) string {
+		marker := fmt.Sprintf(`data-live-slip-card="%d"`, slipID)
+		idx := strings.Index(body, marker)
+		require.NotEqual(t, -1, idx)
+		start := strings.LastIndex(body[:idx], "<details")
+		end := strings.Index(body[idx:], ">")
+		return body[start : idx+end+1]
+	}
+
+	assert.Contains(t, detailsTag(highAlive.ID), `data-live-slip-state="alive"`)
+	assert.Contains(t, detailsTag(highAlive.ID), `data-default-open="1"`)
+	assert.Regexp(t, `\sopen[\s>]`, detailsTag(highAlive.ID))
+
+	assert.Contains(t, detailsTag(lowAlive.ID), `data-live-slip-state="alive"`)
+	assert.Regexp(t, `\sopen[\s>]`, detailsTag(lowAlive.ID))
+
+	assert.Contains(t, detailsTag(cashedSlip.ID), `data-live-slip-state="cashed"`)
+	assert.Contains(t, detailsTag(cashedSlip.ID), `data-default-open="0"`)
+	assert.NotRegexp(t, `\sopen[\s>]`, detailsTag(cashedSlip.ID))
+
+	assert.Contains(t, detailsTag(bustedSlip.ID), `data-live-slip-state="busted"`)
+	assert.Contains(t, detailsTag(bustedSlip.ID), `data-default-open="0"`)
+	assert.NotRegexp(t, `\sopen[\s>]`, detailsTag(bustedSlip.ID))
+
+	assert.Contains(t, detailsTag(versusBusted.ID), `data-live-slip-state="busted"`)
+	assert.Contains(t, detailsTag(versusBusted.ID), `data-default-open="0"`)
+	assert.NotRegexp(t, `\sopen[\s>]`, detailsTag(versusBusted.ID))
+
+	// Summary lines and status pills.
+	assert.Contains(t, body, `data-live-slip-summary>1/2 hit · 1 busted</span>`)
+	assert.Contains(t, body, `data-live-slip-summary>1/1 hit</span>`)
+	assert.Contains(t, body, `data-live-slip-status-pill>BUSTED</span>`)
+	assert.Contains(t, body, `data-live-slip-status-pill>CASHED</span>`)
+
+	// WON leg inside active slip is dimmed; pending leg is not.
+	legTag := func(legID int64) string {
+		marker := fmt.Sprintf(`data-live-leg="%d"`, legID)
+		idx := strings.Index(body, marker)
+		require.NotEqual(t, -1, idx)
+		start := strings.LastIndex(body[:idx], "<li ")
+		end := strings.Index(body[idx:], ">")
+		return body[start : idx+end+1]
+	}
+	assert.Contains(t, legTag(wonLeg.ID), "opacity-70")
+	assert.NotContains(t, legTag(pendLeg.ID), "opacity-70")
+}

@@ -7347,12 +7347,31 @@
   </header>
 
   {{if .LiveSlips}}
+    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-2/60 px-3 py-2" data-live-summary-strip>
+      <p class="text-xs font-medium text-ink-muted" data-live-summary-counts>{{.LiveSummaryStrip}}</p>
+      <button
+        type="button"
+        class="rounded-full border border-line-strong bg-surface px-2.5 py-0.5 text-2xs font-semibold text-ink hover:border-accent"
+        data-live-filter-alive
+        data-track="live-filter-alive"
+        aria-pressed="false"
+      >Alive only</button>
+    </div>
     <div class="space-y-4" data-live-slips>
       {{range .LiveSlips}}
         {{$slip := .}}
         {{$slipID := .ID}}
-        <article class="space-y-2.5" data-live-slip="{{.ID}}" data-live-slip-mode="{{if .IsVersus}}versus{{else if .IsSinglePlayer}}single_player{{else}}coop{{end}}">
-          <div class="ui-slip-card overflow-hidden p-0" data-mode="{{.Mode.Key}}">
+        {{$isActiveSlip := or (eq .State "alive") (eq .State "upcoming")}}
+        <details
+          class="group space-y-2.5"
+          data-live-slip="{{.ID}}"
+          data-live-slip-card="{{.ID}}"
+          data-live-slip-state="{{.State}}"
+          data-live-slip-mode="{{if .IsVersus}}versus{{else if .IsSinglePlayer}}single_player{{else}}coop{{end}}"
+          data-default-open="{{if .DefaultOpen}}1{{else}}0{{end}}"
+          {{if .DefaultOpen}}open{{end}}
+        >
+          <summary class="ui-slip-card list-none cursor-pointer overflow-hidden p-0 [&::-webkit-details-marker]:hidden" data-mode="{{.Mode.Key}}">
             <div class="ui-mode-banner" data-mode="{{.Mode.Key}}">
               {{template "mode-emblem" .Mode}}
               <div class="min-w-0 flex-1">
@@ -7363,24 +7382,33 @@
                   {{if .WeekLabel}}
                     <span class="shrink-0 text-2xs text-ink-muted">{{.WeekLabel}}</span>
                   {{end}}
+                  {{if .StatusPillLabel}}
+                    <span class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold {{.StatusPillClass}}" data-live-slip-status-pill>{{.StatusPillLabel}}</span>
+                  {{end}}
                 </div>
                 <div class="mt-0.5 flex flex-wrap items-baseline gap-2">
-                  <h2 class="truncate font-display text-lg font-semibold text-ink">
-                    <a href="/slips/{{.ID}}" class="hover:underline">{{.Name}}</a>
-                  </h2>
+                  <h2 class="truncate font-display text-lg font-semibold text-ink">{{.Name}}</h2>
+                  {{if .SummaryLine}}
+                    <span class="text-2xs font-medium text-ink-muted" data-live-slip-summary>{{.SummaryLine}}</span>
+                  {{end}}
                   {{if .RulesSummary}}
                     <span class="text-2xs font-medium text-ink-muted">{{.RulesSummary}}</span>
                   {{end}}
                 </div>
               </div>
-              <a
-                href="/slips/{{.ID}}"
-                class="shrink-0 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
-              >
-                Open slip
-              </a>
+              <div class="flex shrink-0 items-center gap-1.5">
+                <a
+                  href="/slips/{{.ID}}"
+                  class="shrink-0 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
+                >
+                  Open slip
+                </a>
+                <span class="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">▾</span>
+              </div>
             </div>
-            <div class="p-3.5 sm:p-4">
+          </summary>
+          <div class="space-y-2.5" data-live-slip-body>
+            <div class="ui-slip-card overflow-hidden p-3.5 sm:p-4" data-mode="{{.Mode.Key}}">
               {{if .LiveUpdatedISO}}
                 <p class="text-2xs text-ink-muted">
                   Updated <time datetime="{{.LiveUpdatedISO}}">{{.LiveUpdatedLabel}}</time>
@@ -7424,7 +7452,6 @@
                 </div>
               {{end}}
             </div>
-          </div>
 
           {{if .IsVersus}}
             {{range .ViewerLiveGames}}
@@ -7436,7 +7463,7 @@
                 <ul class="ui-ticket-rows">
                   {{range .Legs}}
                     {{$leg := .}}
-                    <li class="ui-ticket-row px-3.5 py-2.5 sm:px-4" data-live-leg="{{.ID}}">
+                    <li class="ui-ticket-row px-3.5 py-2.5 sm:px-4{{if and $isActiveSlip (eq .Result "WON")}} opacity-70{{end}}" data-live-leg="{{.ID}}">
                       <div class="flex items-start justify-between gap-2">
                         <div class="flex min-w-0 flex-1 items-start gap-2">
                           {{- if .PlayerHeadshot -}}
@@ -7492,7 +7519,7 @@
                 <ul class="ui-ticket-rows">
                   {{range .Legs}}
                     {{$leg := .}}
-                    <li class="ui-ticket-row px-3.5 py-2.5 sm:px-4" data-live-leg="{{.ID}}">
+                    <li class="ui-ticket-row px-3.5 py-2.5 sm:px-4{{if and $isActiveSlip (eq .Result "WON")}} opacity-70{{end}}" data-live-leg="{{.ID}}">
                       <div class="flex items-start justify-between gap-2">
                         <div class="flex min-w-0 flex-1 items-start gap-2">
                           {{- if .PlayerHeadshot -}}
@@ -7547,7 +7574,8 @@
               </section>
             {{end}}
           {{end}}
-        </article>
+          </div>
+        </details>
       {{end}}
     </div>
   {{end}}

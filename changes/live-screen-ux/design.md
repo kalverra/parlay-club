@@ -165,7 +165,7 @@ in `partials.html`, and HTMX/SSE override preservation in `web/static/app.js`)
 Risk: medium (live page refreshes continuously over SSE; regressions in DOM preservation or Versus card rendering would
 disrupt live Sunday tracking)
 
-- [ ] Update `internal/web/live.go` and `web/templates/partials.html` to sort live slips (alive first, busted/settled
+- [x] Update `internal/web/live.go` and `web/templates/partials.html` to sort live slips (alive first, busted/settled
       last), wrap each slip in a collapsible `<details>` with summary header (auto-collapsing busted/settled slips), add
       the top alive/busted summary strip + `Alive only` toggle, dim `WON` legs inside active slips, and register new
       `data-track` names in `internal/web/engagement.go`, with handler tests in `internal/web/live_test.go`.
