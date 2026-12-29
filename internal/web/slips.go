@@ -196,6 +196,9 @@ type HighlightsView struct {
 	RiskMode          string
 	TargetLegs        int
 	GameID            string
+	BoostActive       bool
+	BoostSummary      string
+	BoostQuery        string
 	HighlightsBaseURL string
 	RemainingSlots    int
 	Legs              []LegHighlightView
@@ -230,6 +233,7 @@ type ParlayHighlightView struct {
 	CombinedImplied      string
 	CombinedImpliedHuman string
 	ProfitPreview        string
+	BoostedPreview       string
 	Label                string
 	Reason               string
 	LegCount             int
@@ -1370,12 +1374,16 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	}
 	targetLegs := parseTargetLegs(r.URL.Query().Get("legs"))
 	gameID := strings.TrimSpace(r.URL.Query().Get("game"))
+	boost := parsePickState(r, slip, now).Boost
 	if len(boardRows) == 0 {
 		if gameID == "" {
 			h.renderPartialCtx(ctx, w, "highlights-strip", HighlightsView{
-				SlipID:     slip.ID,
-				RiskMode:   string(riskMode),
-				TargetLegs: targetLegs,
+				SlipID:       slip.ID,
+				RiskMode:     string(riskMode),
+				TargetLegs:   targetLegs,
+				BoostActive:  boost.Active(),
+				BoostSummary: formatBoostGoalSummary(boost),
+				BoostQuery:   boostQuerySuffix(boost),
 			})
 			return
 		}
@@ -1409,12 +1417,13 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 			homeBook,
 			analyzerLegsForSlip(visibleLegs, names),
 			riskMode,
+			boost,
 		)
 		AddBoardTiming(ctx, time.Since(boardStart))
 		h.renderPartialCtx(ctx, w, "highlights-strip", view)
 		return
 	}
-	view := h.slipHighlights(
+	view := h.slipHighlightsWithBoost(
 		ctx,
 		slip,
 		loaded.Games,
@@ -1426,6 +1435,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		loaded.Next.Need,
 		riskMode,
 		targetLegs,
+		boost,
 	)
 	h.renderPartialCtx(ctx, w, "highlights-strip", view)
 }
@@ -1457,12 +1467,24 @@ func (h *slipHandlers) liveRefresh(w http.ResponseWriter, r *http.Request) {
 
 // getWager renders the signed-in user's "My wager" form partial for the
 // wager modal. Passing ?prompt=1 switches the header to the post-placed prompt.
+// Optional ?book= and ?boost= query parameters prefill new (unsaved) wagers.
 func (h *slipHandlers) getWager(w http.ResponseWriter, r *http.Request) {
 	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
 	if !ok {
 		return
 	}
-	view, err := h.wagerView(r.Context(), slip, user.ID)
+	prefillBook := (board.BoostGoal{Book: r.URL.Query().Get("book")}).NormalizedBook()
+	var prefillBoost float64
+	if rawBoost := strings.TrimSpace(r.URL.Query().Get("boost")); rawBoost != "" {
+		if parsed, err := strconv.ParseFloat(rawBoost, 64); err == nil &&
+			!math.IsNaN(parsed) && !math.IsInf(parsed, 0) && parsed > 0 {
+			if parsed > maxBoostPct {
+				parsed = maxBoostPct
+			}
+			prefillBoost = parsed
+		}
+	}
+	view, err := h.wagerViewWithPrefill(r.Context(), slip, user.ID, prefillBook, prefillBoost)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -3441,7 +3463,7 @@ func parseTargetLegs(raw string) int {
 	return n
 }
 
-func (h *slipHandlers) slipHighlights(
+func (h *slipHandlers) slipHighlightsWithBoost(
 	ctx context.Context,
 	slip db.Slip,
 	games []db.Game,
@@ -3453,6 +3475,7 @@ func (h *slipHandlers) slipHighlights(
 	remainingSlots int,
 	riskMode board.RiskMode,
 	targetLegs int,
+	boost board.BoostGoal,
 ) HighlightsView {
 	if len(games) == 0 || len(rows) == 0 || remainingSlots <= 0 {
 		return HighlightsView{}
@@ -3471,6 +3494,7 @@ func (h *slipHandlers) slipHighlights(
 		SlipLegs:      slipLegs,
 		MinHitPct:     minHitPct,
 		MaxHitPct:     maxHitPct,
+		Boost:         boostGoalPtr(boost),
 	})
 	AddBoardTiming(ctx, time.Since(boardStart))
 	view := highlightsView(
@@ -3483,6 +3507,7 @@ func (h *slipHandlers) slipHighlights(
 		riskMode,
 		targetLegs,
 		"",
+		boost,
 	)
 	view.SlipID = slip.ID
 	return view
@@ -3508,11 +3533,19 @@ func highlightsView(
 	riskMode board.RiskMode,
 	targetLegs int,
 	gameID string,
+	boost board.BoostGoal,
 ) HighlightsView {
 	resolvedMode := board.ParseRiskMode(string(riskMode))
 	baseURL := fmt.Sprintf("/slips/%d/highlights", slipID)
+	boostActive := boost.Active()
+	boostSummary := ""
+	boostQuery := ""
+	if boostActive {
+		boostSummary = formatBoostGoalSummary(boost)
+		boostQuery = boostQuerySuffix(boost)
+	}
 	if len(set.Legs) == 0 && len(set.Parlays) == 0 {
-		if resolvedMode == board.RiskBalanced && targetLegs == 0 {
+		if resolvedMode == board.RiskBalanced && targetLegs == 0 && !boostActive {
 			return HighlightsView{}
 		}
 		return HighlightsView{
@@ -3522,6 +3555,9 @@ func highlightsView(
 			RiskMode:          string(resolvedMode),
 			TargetLegs:        targetLegs,
 			GameID:            gameID,
+			BoostActive:       boostActive,
+			BoostSummary:      boostSummary,
+			BoostQuery:        boostQuery,
 			HighlightsBaseURL: baseURL,
 			RemainingSlots:    remainingSlots,
 		}
@@ -3537,6 +3573,16 @@ func highlightsView(
 			pLegs = append(pLegs, legHighlightView(leg, homeBook, slipID, from))
 		}
 		combinedDec := parlay.AmericanToDecimal(p.CombinedOdds)
+		boostedPreview := ""
+		if boostActive && boost.BoostPct > 0 && combinedDec > 1 {
+			boostedReturn := parlay.Payout(parlay.DefaultPreviewStake, combinedDec, boost.BoostPct)
+			boostedPreview = fmt.Sprintf(
+				"%s \u2192 %s w/ +%s%%",
+				parlay.FormatDollars(parlay.DefaultPreviewStake),
+				parlay.FormatDollars(boostedReturn),
+				formatBoostPctInput(boost.BoostPct),
+			)
+		}
 		parlays = append(parlays, ParlayHighlightView{
 			Legs:                 pLegs,
 			Grade:                parlayGradeView(p.Grade),
@@ -3544,6 +3590,7 @@ func highlightsView(
 			CombinedImplied:      parlay.FormatChance(parlay.ImpliedProb(p.CombinedOdds)),
 			CombinedImpliedHuman: formatImpliedHuman(parlay.ImpliedProb(p.CombinedOdds)),
 			ProfitPreview:        parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
+			BoostedPreview:       boostedPreview,
 			Label:                p.Label,
 			Reason:               p.Reason,
 			LegCount:             len(pLegs),
@@ -3556,6 +3603,9 @@ func highlightsView(
 		RiskMode:          string(resolvedMode),
 		TargetLegs:        targetLegs,
 		GameID:            gameID,
+		BoostActive:       boostActive,
+		BoostSummary:      boostSummary,
+		BoostQuery:        boostQuery,
 		HighlightsBaseURL: baseURL,
 		RemainingSlots:    remainingSlots,
 		Legs:              legs,
@@ -4056,6 +4106,16 @@ func slipCombinedOdds(legs []db.Leg) (odds, decimal string, rawDecimal float64, 
 // player has a configured bankroll it also attaches the suggested stake, soft
 // limit/balance heads-ups, and the data the browser uses for live previews.
 func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64) (WagerView, error) {
+	return h.wagerViewWithPrefill(ctx, slip, userID, "", 0)
+}
+
+func (h *slipHandlers) wagerViewWithPrefill(
+	ctx context.Context,
+	slip db.Slip,
+	userID int64,
+	prefillBook string,
+	prefillBoost float64,
+) (WagerView, error) {
 	now := h.deps.now()
 	loaded, err := slips.LoadView(ctx, h.deps.Store, slip, userID, now)
 	if err != nil {
@@ -4124,6 +4184,9 @@ func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64
 			return WagerView{}, err
 		}
 		book := prefillWagerBook(user, latest, hasLatest)
+		if prefillBook != "" {
+			book = prefillBook
+		}
 		stakeStr := ""
 		if hasLatest && latest.Stake > 0 {
 			stakeStr = formatFloat(latest.Stake)
@@ -4137,12 +4200,17 @@ func (h *slipHandlers) wagerView(ctx context.Context, slip db.Slip, userID int64
 		if parsed, parseErr := strconv.Atoi(strings.TrimSpace(oddsStr)); parseErr == nil {
 			odds = parsed
 		}
+		boostStr := "0"
+		if prefillBoost > 0 {
+			boost = prefillBoost
+			boostStr = formatFloat(prefillBoost)
+		}
 		view = WagerView{
 			SlipID: slip.ID,
 			Book:   book,
 			Stake:  stakeStr,
 			Odds:   oddsStr,
-			Boost:  "0",
+			Boost:  boostStr,
 		}
 	}
 

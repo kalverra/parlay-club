@@ -5174,3 +5174,120 @@ if (document.readyState === "loading") {
 } else {
   startClientTimingNavigation();
 }
+
+// Profit-boost wager prefill handoff. The pick board tracks the active Boost
+// goal in sessionStorage keyed by slip ID, preserves it when a Draft slip is
+// committed, and passes ?book=&boost= when opening My wager.
+const boostGoalStoragePrefix = "pc_boost_goal_";
+
+function boostGoalStorageKey(slipId) {
+  return `${boostGoalStoragePrefix}${slipId}`;
+}
+
+function readBoostGoalPrefill(slipId) {
+  if (!slipId) {
+    return null;
+  }
+  try {
+    const raw = sessionStorage.getItem(boostGoalStorageKey(slipId));
+    if (!raw) {
+      return null;
+    }
+    const parsed = JSON.parse(raw);
+    if (!parsed || !parsed.book) {
+      return null;
+    }
+    return {
+      book: String(parsed.book),
+      boostPct: parsed.boostPct ? String(parsed.boostPct) : "",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeBoostGoalPrefill(slipId, prefill) {
+  if (!slipId) {
+    return;
+  }
+  try {
+    if (!prefill || !prefill.book) {
+      sessionStorage.removeItem(boostGoalStorageKey(slipId));
+      return;
+    }
+    sessionStorage.setItem(
+      boostGoalStorageKey(slipId),
+      JSON.stringify({ book: prefill.book, boostPct: prefill.boostPct || "" }),
+    );
+  } catch {
+    // Ignore storage errors in restricted contexts.
+  }
+}
+
+function syncBoostGoalPrefillFromDOM() {
+  const dock = document.getElementById("pick-dock");
+  const bar = document.getElementById("pick-boost-bar");
+  if (!dock || !bar) {
+    return;
+  }
+  const slipId = dock.getAttribute("data-slip-id") || "";
+  if (!slipId) {
+    return;
+  }
+  const book = dock.getAttribute("data-boost-book") || "";
+  const boostPct = dock.getAttribute("data-boost-pct") || "";
+  if (book) {
+    writeBoostGoalPrefill(slipId, { book, boostPct });
+  } else if (!bar.hasAttribute("data-boost-active")) {
+    writeBoostGoalPrefill(slipId, null);
+  }
+}
+
+document.addEventListener("DOMContentLoaded", syncBoostGoalPrefillFromDOM);
+document.addEventListener("htmx:afterSwap", syncBoostGoalPrefillFromDOM);
+document.addEventListener("htmx:oobAfterSwap", syncBoostGoalPrefillFromDOM);
+
+document.addEventListener("htmx:configRequest", (event) => {
+  const detail = event && event.detail;
+  if (!detail || !detail.path || String(detail.verb || "").toLowerCase() !== "get") {
+    return;
+  }
+  const match = /^\/slips\/(\d+)\/wagers\/me(?:\?.*)?$/.exec(detail.path);
+  if (!match) {
+    return;
+  }
+  const prefill = readBoostGoalPrefill(match[1]);
+  if (!prefill) {
+    return;
+  }
+  detail.parameters = detail.parameters || {};
+  if (!detail.parameters.book && !/[?&]book=/.test(detail.path)) {
+    detail.parameters.book = prefill.book;
+  }
+  if (prefill.boostPct && !detail.parameters.boost && !/[?&]boost=/.test(detail.path)) {
+    detail.parameters.boost = prefill.boostPct;
+  }
+});
+
+document.addEventListener("htmx:beforeOnLoad", (event) => {
+  const detail = event && event.detail;
+  const elt = detail && detail.elt;
+  const xhr = detail && detail.xhr;
+  if (!elt || !xhr || !elt.matches || !elt.matches("[data-draft-commit-form]")) {
+    return;
+  }
+  const action = elt.getAttribute("hx-post") || "";
+  const draftMatch = /^\/slips\/(\d+)\/commit$/.exec(action);
+  const redirect = xhr.getResponseHeader && xhr.getResponseHeader("Hx-Redirect");
+  const targetMatch = redirect && /^\/slips\/(\d+)$/.exec(redirect.trim());
+  if (!draftMatch || !targetMatch) {
+    return;
+  }
+  const prefill = readBoostGoalPrefill(draftMatch[1]);
+  if (prefill) {
+    writeBoostGoalPrefill(targetMatch[1], prefill);
+    if (draftMatch[1] !== targetMatch[1]) {
+      writeBoostGoalPrefill(draftMatch[1], null);
+    }
+  }
+});

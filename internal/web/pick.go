@@ -264,6 +264,7 @@ type VersusTicketChanceView struct {
 // price, and the tray sheet's legs, warnings, and one next step.
 type PickDockView struct {
 	SlipID               int64
+	OOB                  bool
 	IsDraft              bool
 	DefaultSlipName      string
 	DraftName            string
@@ -280,6 +281,11 @@ type PickDockView struct {
 	ProfitPreview        string
 	ReturnPreview        string
 	HasSameGameLegs      bool
+	BoostGoal            board.BoostGoal
+	BoostPctInput        string
+	BoostSummary         string
+	BoostPreview         string
+	BoostStatus          board.BoostStatus
 	VersusTicket         VersusTicketChanceView
 	Bankroll             TrayBankrollView
 	Breakdown            SlipCompoundingView
@@ -436,6 +442,8 @@ func (h *slipHandlers) pickResults(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("boost_sync") == "1" && data.Boost.Show {
 		data.Boost.OOB = true
 		h.renderPartialCtx(r.Context(), w, "pick-boost-bar", data.Boost)
+		data.Dock.OOB = true
+		h.renderPartialCtx(r.Context(), w, "pick-dock", data.Dock)
 	}
 }
 
@@ -584,7 +592,8 @@ func (h *slipHandlers) pickTray(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	dock, err := h.pickDockData(r.Context(), slip)
+	state := parsePickState(r, slip, h.deps.now())
+	dock, err := h.pickDockDataWithBoost(r.Context(), slip, state.Boost)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -599,7 +608,8 @@ func (h *slipHandlers) pickDock(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	dock, err := h.pickDockData(r.Context(), slip)
+	state := parsePickState(r, slip, h.deps.now())
+	dock, err := h.pickDockDataWithBoost(r.Context(), slip, state.Boost)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -723,6 +733,7 @@ func (h *slipHandlers) pickPageData(
 	if err != nil {
 		return PickPage{}, err
 	}
+	attachDockBoost(&dock, state.Boost, view.Mine, rows)
 
 	slateStart := time.Now()
 	slateModel := board.BuildSlate(view.Games, rows, roster, state.ForSlate().Query)
@@ -1066,6 +1077,7 @@ func (h *slipHandlers) buildPickDetail(
 			homeBook,
 			analyzerLegsForSlip(legs, nil),
 			riskMode,
+			state.Boost,
 		)
 	}
 	AddBoardTiming(ctx, time.Since(boardStart))
@@ -1600,6 +1612,14 @@ func kickoffFallback(kickoff time.Time) string {
 
 // pickDockData loads the dock and tray for a request.
 func (h *slipHandlers) pickDockData(ctx context.Context, slip db.Slip) (PickDockView, error) {
+	return h.pickDockDataWithBoost(ctx, slip, board.BoostGoal{})
+}
+
+func (h *slipHandlers) pickDockDataWithBoost(
+	ctx context.Context,
+	slip db.Slip,
+	boost board.BoostGoal,
+) (PickDockView, error) {
 	user, homeBook, q := h.pickViewer(ctx, board.Query{})
 	now := q.Now
 	dbStart := time.Now()
@@ -1626,7 +1646,12 @@ func (h *slipHandlers) pickDockData(ctx context.Context, slip db.Slip) (PickDock
 		}
 		boardRows = loaded.Rows
 	}
-	return h.dockFrom(ctx, view, boardRows, homeBook, now)
+	dock, err := h.dockFrom(ctx, view, boardRows, homeBook, now)
+	if err != nil {
+		return PickDockView{}, err
+	}
+	attachDockBoost(&dock, boost, view.Mine, boardRows)
+	return dock, nil
 }
 
 // dockFrom shapes the viewer's legs, their analyzer warnings, and the combined
@@ -2536,6 +2561,7 @@ func gameHighlightsView(
 	homeBook string,
 	slipLegs []analyzer.Leg,
 	riskMode board.RiskMode,
+	boost board.BoostGoal,
 ) HighlightsView {
 	if !slip.Status.IsEditable() || remainingSlots <= 0 || len(rows) == 0 || len(boardGames) == 0 {
 		return HighlightsView{}
@@ -2559,6 +2585,7 @@ func gameHighlightsView(
 		SlipLegs:      slipLegs,
 		MinHitPct:     minHitPct,
 		MaxHitPct:     maxHitPct,
+		Boost:         boostGoalPtr(boost),
 	})
 	view := highlightsView(
 		set,
@@ -2570,6 +2597,7 @@ func gameHighlightsView(
 		riskMode,
 		0,
 		gameID,
+		boost,
 	)
 	view.SlipID = slip.ID
 	view.FromBoard = true

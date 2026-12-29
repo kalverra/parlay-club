@@ -5,7 +5,7 @@ type: concept
 summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg pills, construction review, live progress, Good Price highlights, the pick board, votes, wagers, and editing rules.
 tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
 budget:
-  max_lines: 825
+  max_lines: 840
   max_spans_per_100_lines: 105
   reason: Covers the full slip lifecycle, slip modes and Versus parlays, the player market table, pick board with its alternate-line drawers, the exact-line binding rules for alternate and multi-TD legs, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, and the post-commit live and push seams in one concept doc; the bankroll tray and wager mentions need the room.
 ---
@@ -497,7 +497,12 @@ receipts, and remove buttons (or "Locked" after kickoff). Below the legs sit pro
 wrapping tag strip (`slip-review-tags`) for **Parlay grade**, **Sweat pacing**, and **Construction review** flags that
 name one of the viewer's legs; friend-only findings stay on the hub. The sheet ends with "Done", "Back to slip" while
 waiting on others, or "Review & finalize" at the limit. Both the dock (`GET /slips/{id}/pick/dock`) and tray watch
-`tray-updated` and `slip-updated` so any leg change updates the count, the price, and the review without a reload.
+`tray-updated` and `slip-updated` so any leg change updates the count, the price, and the review without a reload. When
+a **Boost goal** is active on the pick board (via the boost query params, or started from the solo
+**+ Use a profit boost** link with `boost_open=1`), the dock, tray, and highlights include `#pick-state`, render live
+pass/fail rule chips and boosted return previews, and note that sportsbooks price SGP odds lower than straight math. The
+client mirrors book and boost % in sessionStorage keyed by slip ID (preserving it across Draft commit) and passes them
+when opening `GET /slips/{id}/wagers/me`, prefilling **My wager** only when no wager is saved yet.
 
 `GET /games` is a 303 to the active group's week, so old links still land somewhere useful. `GET /games/{id}/props`
 without `?slip=` still renders the standalone prop partial for one game, with team totals and player props grouped under

@@ -5552,6 +5552,7 @@
   class="ui-card overflow-hidden p-0"
   hx-get="/slips/{{.SlipID}}/tray"
   hx-trigger="tray-updated from:body, slip-updated from:body"
+  hx-include="#pick-state"
   hx-swap="outerHTML"
 >
   <div class="ui-ticket-header flex items-center justify-between gap-3 px-4 py-3">
@@ -5633,6 +5634,49 @@
       {{end}}
       {{if .HasSameGameLegs}}
         <p class="mt-1.5 text-2xs text-ink-muted" data-sgp-straight-math-note>Straight math &mdash; books price same-game parlays lower.</p>
+      {{end}}
+    </div>
+  {{end}}
+
+  {{if .BoostStatus.Active}}
+    <div
+      class="space-y-2 border-b border-line bg-accent-soft/30 px-4 py-2.5"
+      data-tray-boost-checklist
+      data-boost-eligible="{{if .BoostStatus.Eligible}}true{{else}}false{{end}}"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <span class="font-semibold text-ink">{{.BoostSummary}}</span>
+        <span class="rounded-full px-2 py-0.5 text-2xs font-semibold {{if .BoostStatus.Eligible}}bg-positive-soft text-positive-ink{{else}}bg-warning-soft text-warning-ink{{end}}">
+          {{if .BoostStatus.Eligible}}Eligible{{else}}In progress{{end}}
+        </span>
+      </div>
+      {{if .BoostStatus.Rules}}
+        <div class="flex flex-wrap items-center gap-1.5" data-boost-rule-chips>
+          {{range .BoostStatus.Rules}}
+            <span
+              class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-semibold {{if .Passed}}border-positive bg-positive-soft text-positive-ink{{else}}border-warning bg-warning-soft text-warning-ink{{end}}"
+              data-boost-rule="{{.Key}}"
+              data-boost-rule-passed="{{if .Passed}}true{{else}}false{{end}}"
+              {{if .Detail}}title="{{.Detail}}"{{end}}
+            >
+              <span>{{.Label}}</span>
+              <span aria-hidden="true">{{if .Passed}}&#10003;{{else}}&middot;{{end}}</span>
+            </span>
+          {{end}}
+        </div>
+      {{end}}
+      {{if .BoostStatus.BelowFloorLegs}}
+        <p class="text-2xs text-warning-ink" data-boost-below-floor>
+          Below leg odds floor: {{range $i, $leg := .BoostStatus.BelowFloorLegs}}{{if $i}}, {{end}}{{$leg}}{{end}}
+        </p>
+      {{end}}
+      {{if .BoostPreview}}
+        <p class="font-mono text-xs font-semibold text-ink tabular-nums" data-tray-boost-preview>
+          {{.BoostPreview}}
+        </p>
+      {{end}}
+      {{if .BoostStatus.HasSGP}}
+        <p class="text-2xs text-ink-muted" data-boost-sgp-note>{{.BoostStatus.SGPNote}}</p>
       {{end}}
     </div>
   {{end}}
@@ -5794,10 +5838,13 @@
 
 {{define "pick-dock"}}
 <div
-  id="pick-dock"
+  id="pick-dock"{{if .OOB}} hx-swap-oob="true"{{end}}
   class="fixed inset-x-0 bottom-0 z-20 border-t border-chrome-border bg-chrome/95 text-chrome-ink pb-[env(safe-area-inset-bottom)] backdrop-blur"
+  data-slip-id="{{.SlipID}}"
+  {{if .BoostStatus.Active}}data-boost-book="{{.BoostGoal.NormalizedBook}}" data-boost-pct="{{.BoostPctInput}}"{{end}}
   hx-get="/slips/{{.SlipID}}/pick/dock"
   hx-trigger="tray-updated from:body, slip-updated from:body"
+  hx-include="#pick-state"
   hx-swap="outerHTML"
 >
   <div class="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-2">
@@ -5810,6 +5857,20 @@
         <p class="truncate font-mono text-xs text-chrome-muted tabular-nums" data-dock-odds>
           {{.CombinedAmerican}}{{if .CombinedImplied}} &middot; {{.CombinedImplied}} implied{{end}}{{if .ProfitPreview}} &middot; <span data-dock-payout>{{.ProfitPreview}}</span>{{end}}
         </p>
+      {{end}}
+      {{if .BoostStatus.Active}}
+        <div class="mt-1 flex flex-wrap items-center gap-1" data-dock-boost-rules>
+          {{range .BoostStatus.Rules}}
+            <span
+              class="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{if .Passed}}border-positive bg-positive-soft text-positive-ink{{else}}border-warning bg-warning-soft text-warning-ink{{end}}"
+              data-boost-rule="{{.Key}}"
+              data-boost-rule-passed="{{if .Passed}}true{{else}}false{{end}}"
+            >{{.Label}}{{if .Passed}} &#10003;{{end}}</span>
+          {{end}}
+          {{if .BoostPreview}}
+            <span class="font-mono text-2xs font-semibold text-chrome-ink tabular-nums" data-dock-boost-preview>{{.BoostPreview}}</span>
+          {{end}}
+        </div>
       {{end}}
       {{if .VersusTicket.Show}}
         <p
@@ -5851,6 +5912,7 @@
       class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
       hx-get="/slips/{{.SlipID}}/tray"
       hx-trigger="click"
+      hx-include="#pick-state"
       hx-target="#pick-tray-body"
       hx-swap="innerHTML"
     >
@@ -6144,7 +6206,8 @@
 {{if gt $targetLegs 0}}{{$legsQuery = printf "&legs=%d" $targetLegs}}{{end}}
 {{$baseURL := .HighlightsBaseURL}}
 {{if not $baseURL}}{{$baseURL = printf "/slips/%d/highlights" $slipID}}{{end}}
-{{$showEmptyMode := and (not .Has) $slipID (or (ne $targetLegs 0) (and (ne .RiskMode "") (ne .RiskMode "balanced")))}}
+{{$boostQuery := .BoostQuery}}
+{{$showEmptyMode := and (not .Has) $slipID (or .BoostActive (ne $targetLegs 0) (and (ne .RiskMode "") (ne .RiskMode "balanced")))}}
 {{if or .Has $showEmptyMode}}
   {{$gameQuery := ""}}
   {{if .GameID}}{{$gameQuery = printf "&game=%s" (urlquery .GameID)}}{{end}}
@@ -6154,7 +6217,7 @@
     id="{{if $fromBoard}}game-highlights{{else}}slip-highlights{{end}}"
     data-highlights-wrap
     {{if not $fromBoard}}
-      hx-get="{{$baseURL}}?risk={{$riskMode}}{{$legsQuery}}"
+      hx-get="{{$baseURL}}?risk={{$riskMode}}{{$legsQuery}}{{$boostQuery}}"
       hx-trigger="board-updated from:body"
       hx-swap="outerHTML"
       hx-sync="this:drop"
@@ -6187,23 +6250,23 @@
     </div>
     <div class="mt-2.5 flex flex-wrap items-center gap-2">
       <div class="inline-flex rounded-lg border border-line-strong bg-surface-2 p-0.5" role="group" aria-label="Risk mode">
-        {{template "highlight-risk-btn" (dict "Value" "safe" "Label" "Safe" "Active" (eq $riskMode "safe") "Href" (printf "%s?risk=safe%s%s" $baseURL $gameQuery $legsQuery))}}
-        {{template "highlight-risk-btn" (dict "Value" "balanced" "Label" "Balanced" "Active" (eq $riskMode "balanced") "Href" (printf "%s?risk=balanced%s%s" $baseURL $gameQuery $legsQuery))}}
-        {{template "highlight-risk-btn" (dict "Value" "longshot" "Label" "Longshot" "Active" (eq $riskMode "longshot") "Href" (printf "%s?risk=longshot%s%s" $baseURL $gameQuery $legsQuery))}}
+        {{template "highlight-risk-btn" (dict "Value" "safe" "Label" "Safe" "Active" (eq $riskMode "safe") "Href" (printf "%s?risk=safe%s%s%s" $baseURL $gameQuery $legsQuery $boostQuery))}}
+        {{template "highlight-risk-btn" (dict "Value" "balanced" "Label" "Balanced" "Active" (eq $riskMode "balanced") "Href" (printf "%s?risk=balanced%s%s%s" $baseURL $gameQuery $legsQuery $boostQuery))}}
+        {{template "highlight-risk-btn" (dict "Value" "longshot" "Label" "Longshot" "Active" (eq $riskMode "longshot") "Href" (printf "%s?risk=longshot%s%s%s" $baseURL $gameQuery $legsQuery $boostQuery))}}
       </div>
       {{if not $fromBoard}}
         <div class="inline-flex rounded-lg border border-line-strong bg-surface-2 p-0.5" role="group" aria-label="Target legs" data-legs-toggle>
-          {{template "highlight-legs-btn" (dict "Value" 0 "Label" "Auto" "Active" (eq $targetLegs 0) "Href" (printf "%s?risk=%s" $baseURL $riskMode))}}
-          {{template "highlight-legs-btn" (dict "Value" 2 "Label" "2" "Active" (eq $targetLegs 2) "Href" (printf "%s?risk=%s&legs=2" $baseURL $riskMode))}}
-          {{template "highlight-legs-btn" (dict "Value" 3 "Label" "3" "Active" (eq $targetLegs 3) "Href" (printf "%s?risk=%s&legs=3" $baseURL $riskMode))}}
-          {{template "highlight-legs-btn" (dict "Value" 4 "Label" "4" "Active" (eq $targetLegs 4) "Href" (printf "%s?risk=%s&legs=4" $baseURL $riskMode))}}
-          {{template "highlight-legs-btn" (dict "Value" 5 "Label" "5" "Active" (eq $targetLegs 5) "Href" (printf "%s?risk=%s&legs=5" $baseURL $riskMode))}}
-          {{template "highlight-legs-btn" (dict "Value" 6 "Label" "6" "Active" (eq $targetLegs 6) "Href" (printf "%s?risk=%s&legs=6" $baseURL $riskMode))}}
+          {{template "highlight-legs-btn" (dict "Value" 0 "Label" "Auto" "Active" (eq $targetLegs 0) "Href" (printf "%s?risk=%s%s" $baseURL $riskMode $boostQuery))}}
+          {{template "highlight-legs-btn" (dict "Value" 2 "Label" "2" "Active" (eq $targetLegs 2) "Href" (printf "%s?risk=%s&legs=2%s" $baseURL $riskMode $boostQuery))}}
+          {{template "highlight-legs-btn" (dict "Value" 3 "Label" "3" "Active" (eq $targetLegs 3) "Href" (printf "%s?risk=%s&legs=3%s" $baseURL $riskMode $boostQuery))}}
+          {{template "highlight-legs-btn" (dict "Value" 4 "Label" "4" "Active" (eq $targetLegs 4) "Href" (printf "%s?risk=%s&legs=4%s" $baseURL $riskMode $boostQuery))}}
+          {{template "highlight-legs-btn" (dict "Value" 5 "Label" "5" "Active" (eq $targetLegs 5) "Href" (printf "%s?risk=%s&legs=5%s" $baseURL $riskMode $boostQuery))}}
+          {{template "highlight-legs-btn" (dict "Value" 6 "Label" "6" "Active" (eq $targetLegs 6) "Href" (printf "%s?risk=%s&legs=6%s" $baseURL $riskMode $boostQuery))}}
         </div>
       {{end}}
     </div>
     {{if not .Has}}
-      <p class="mt-3 text-xs text-ink-muted">No plays match this mode right now.</p>
+      <p class="mt-3 text-xs text-ink-muted">{{if .BoostActive}}No combos match {{.BoostSummary}} right now.{{else}}No plays match this mode right now.{{end}}</p>
     {{end}}
     {{if .Legs}}
       <div class="ui-ticket-card mt-3">
@@ -6228,6 +6291,7 @@
                   {{if .CombinedImplied}}<span class="font-medium text-ink" title="Implied chance from combined odds">{{.CombinedImplied}} implied</span>{{end}}
                   <span class="ui-odds">{{.CombinedOdds}}</span>
                   {{if .ProfitPreview}}<span class="font-medium text-ink tabular-nums" data-highlight-profit-preview>{{.ProfitPreview}}</span>{{end}}
+                  {{if .BoostedPreview}}<span class="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-2xs font-semibold text-ink tabular-nums" data-highlight-boost-preview>{{.BoostedPreview}}</span>{{end}}
                 </div>
                 {{if .Reason}}<p class="mt-1 text-xs text-ink-muted">{{.Reason}}</p>{{end}}
               </div>

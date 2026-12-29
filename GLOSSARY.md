@@ -196,3 +196,11 @@ A bankroll sizing mode that spreads available balance across the current week, E
 season and the person's chosen bets per week, suggesting a per-bet stake such as `$10/bet · $20/wk to last 10 wks`.
 
 _Avoid:_ budget mode, schedule sizing
+
+## Boost goal
+
+A stateless set of DraftKings or FanDuel profit-boost rules (book, boost %, `SGP`/`SGP+` shape, minimum legs, odds
+floors, and optional required game) carried in pick-board query params. It surfaces live rule chips, boosted payout
+previews, qualifying combos, and **My wager** prefill without blocking any pick.
+
+_Avoid:_ promo wallet, boost mode, bonus token

@@ -20,6 +20,9 @@ type SuggestionOptions struct {
 	// Hit chance (1..99 inclusive). Zero leaves that side unbounded.
 	MinHitPct int
 	MaxHitPct int
+	// Boost optionally filters candidate rows and combos to satisfy a
+	// sportsbook profit-boost token's rules.
+	Boost *BoostGoal
 }
 
 // Suggestions dispatches between SelectHighlights (TargetLegs == 0) and
@@ -43,6 +46,7 @@ func Suggestions(
 				SlipLegs:      opts.SlipLegs,
 				MinHitPct:     opts.MinHitPct,
 				MaxHitPct:     opts.MaxHitPct,
+				Boost:         opts.Boost,
 			}),
 		}
 	}
@@ -57,5 +61,6 @@ func Suggestions(
 		SlipLegs:      opts.SlipLegs,
 		MinHitPct:     opts.MinHitPct,
 		MaxHitPct:     opts.MaxHitPct,
+		Boost:         opts.Boost,
 	})
 }

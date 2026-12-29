@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 	"time"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	webstatic "github.com/kalverra/parlay-club/web"
 )
 
 func TestSoloWeekBoostShortcutAndDraftRedirect(t *testing.T) {
@@ -124,4 +126,164 @@ func TestPickBoostBarHiddenOnLockedSlip(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.NotContains(t, rec.Body.String(), `id="pick-boost-bar"`)
+}
+
+func TestPickDockAndTrayRenderBoostChecklistAndOOBUpdate(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+	seedUpcomingDraftGames(t, fixture, now.Add(24*time.Hour))
+
+	draft, err := fixture.store.FindOrCreateDraftSlip(t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID)
+	require.NoError(t, err)
+
+	// Add two same-game legs to trigger the SGP cushion heads-up on SGP+.
+	games, err := fixture.store.GamesForWeek(t.Context(), fixture.week.ID)
+	require.NoError(t, err)
+	require.NotEmpty(t, games)
+	gameID := games[0].ID
+	_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     draft.ID,
+		UserID:     fixture.user.ID,
+		GameID:     &gameID,
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Side:       new("HOME"),
+		Selection:  "BUF ML",
+		Odds:       -120,
+	})
+	require.NoError(t, err)
+	_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     draft.ID,
+		UserID:     fixture.user.ID,
+		GameID:     &gameID,
+		MarketType: "TOTAL",
+		Side:       new("OVER"),
+		Line:       new(47.5),
+		Selection:  "Over 47.5",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	query := "bb=draftkings&bp=25&bt=sgp_plus&bl=3&bo=300"
+
+	// Applying via /pick/results?boost_sync=1 swaps #pick-dock OOB alongside #pick-boost-bar.
+	resRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		resRec,
+		httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/pick/results?%s&boost_sync=1", draft.ID, query),
+			nil,
+		),
+	)
+	require.Equal(t, http.StatusOK, resRec.Code)
+	resBody := resRec.Body.String()
+	assert.Contains(t, resBody, `id="pick-dock" hx-swap-oob="true"`)
+	assert.Contains(t, resBody, `data-boost-book="draftkings"`)
+	assert.Contains(t, resBody, `data-boost-pct="25"`)
+	assert.Contains(t, resBody, `data-dock-boost-rules`)
+	assert.Contains(t, resBody, `data-dock-boost-preview`)
+
+	// Direct /pick/dock carries the same rule chips and payout preview.
+	dockRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		dockRec,
+		httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/pick/dock?%s", draft.ID, query),
+			nil,
+		),
+	)
+	require.Equal(t, http.StatusOK, dockRec.Code)
+	dockBody := dockRec.Body.String()
+	assert.Contains(t, dockBody, `2/3 legs`)
+	assert.Contains(t, dockBody, `SGP&#43;`)
+	assert.Contains(t, dockBody, `w/ &#43;25%`)
+
+	// Tray shows checklist, boosted return preview, and SGP cushion heads-up.
+	trayRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		trayRec,
+		httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/tray?%s", draft.ID, query),
+			nil,
+		),
+	)
+	require.Equal(t, http.StatusOK, trayRec.Code)
+	trayBody := trayRec.Body.String()
+	assert.Contains(t, trayBody, `data-tray-boost-checklist`)
+	assert.Contains(t, trayBody, `data-boost-eligible="false"`)
+	assert.Contains(t, trayBody, `data-tray-boost-preview`)
+	assert.Contains(t, trayBody, `data-boost-sgp-note`)
+	assert.Contains(t, trayBody, `SGP odds on the book may be lower than straight math`)
+}
+
+func TestWagerPrefillFromBoostQueryRespectsSavedWager(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+
+	// No saved wager yet: ?book= and ?boost= prefill book and boost_pct.
+	prefillRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		prefillRec,
+		httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/wagers/me?book=draftkings&boost=25", fixture.slip.ID),
+			nil,
+		),
+	)
+	require.Equal(t, http.StatusOK, prefillRec.Code)
+	prefillBody := prefillRec.Body.String()
+	assert.Contains(t, prefillBody, `value="draftkings"`)
+	assert.Contains(t, prefillBody, `name="boost"`)
+	assert.Contains(t, prefillBody, `value="25"`)
+
+	// Save a wager with a different book and boost.
+	saveRec := putForm(t, fixture.handler, fmt.Sprintf("/slips/%d/wagers/me", fixture.slip.ID), url.Values{
+		"book":  {"fanduel"},
+		"stake": {"20"},
+		"odds":  {"350"},
+		"boost": {"50"},
+	})
+	require.Equal(t, http.StatusOK, saveRec.Code)
+
+	// Reopening with ?book=&boost= never overwrites the saved wager.
+	savedRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		savedRec,
+		httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			fmt.Sprintf("/slips/%d/wagers/me?book=draftkings&boost=25", fixture.slip.ID),
+			nil,
+		),
+	)
+	require.Equal(t, http.StatusOK, savedRec.Code)
+	savedBody := savedRec.Body.String()
+	assert.Contains(t, savedBody, `value="fanduel"`)
+	assert.Contains(t, savedBody, `value="50"`)
+	assert.NotContains(t, savedBody, `value="25"`)
+}
+
+func TestBoostWagerPrefillWiredInAppJS(t *testing.T) {
+	t.Parallel()
+
+	raw, err := webstatic.Static.ReadFile("static/app.js")
+	require.NoError(t, err)
+	script := string(raw)
+
+	assert.Contains(t, script, `pc_boost_goal_`)
+	assert.Contains(t, script, `data-boost-book`)
+	assert.Contains(t, script, `data-draft-commit-form`)
+	assert.Contains(t, script, `String(detail.verb || "").toLowerCase() !== "get"`)
+	assert.Contains(t, script, `/^\/slips\/(\d+)\/wagers\/me(?:\?.*)?$/`)
 }

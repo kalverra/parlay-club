@@ -178,7 +178,7 @@ and JS mismatches need handler and layout tests)
       presets and clear action) on `web/templates/pick.html` / `partials.html`, add the solo "+ Use a profit boost"
       shortcut on `web/templates/week.html`, and register all new `data-track` names in `internal/web/engagement.go`,
       with handler tests in `internal/web/`.
-- [ ] Surface the live Boost Goal eligibility checklist, boosted payout preview, and SGP cushion heads-up in the pick
+- [x] Surface the live Boost Goal eligibility checklist, boosted payout preview, and SGP cushion heads-up in the pick
       dock, tray, and highlights (`internal/web/pick.go`, `web/templates/partials.html`), wire `sessionStorage` +
       `?book=&boost=` prefill into `GET /slips/{id}/wagers/me` (`internal/web/wagers.go`, `web/static/app.js`), and
       update `docs/concepts/slips.md` and `GLOSSARY.md` (`Boost goal`).

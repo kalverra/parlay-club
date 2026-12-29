@@ -8,6 +8,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
 // PickBoostPresetView is one quick-select DK/FD promo preset chip in the
@@ -217,4 +218,76 @@ func withBoostSyncParam(rawURL string) string {
 	q.Set("boost_sync", "1")
 	parsed.RawQuery = q.Encode()
 	return parsed.String()
+}
+
+func boostQuerySuffix(goal board.BoostGoal) string {
+	if !goal.Active() {
+		return ""
+	}
+	s := (pickState{}).WithBoost(goal)
+	q := s.values()
+	if len(q) == 0 {
+		return ""
+	}
+	return "&" + q.Encode()
+}
+
+func boostGoalPtr(goal board.BoostGoal) *board.BoostGoal {
+	if !goal.Active() {
+		return nil
+	}
+	g := goal
+	return &g
+}
+
+func attachDockBoost(dock *PickDockView, goal board.BoostGoal, mine []db.Leg, boardRows []board.Row) {
+	if !goal.Active() {
+		return
+	}
+	rowByLegID := make(map[int64]board.Row, len(mine))
+	for _, row := range boardRows {
+		if row.Picked != 0 {
+			rowByLegID[row.Picked] = row
+		}
+	}
+	boostLegs := make([]board.BoostLeg, 0, len(mine))
+	for _, leg := range mine {
+		gameID := ""
+		if leg.GameID != nil {
+			gameID = *leg.GameID
+		}
+		bl := board.BoostLeg{
+			GameID: gameID,
+			Label:  leg.Selection,
+			Odds:   leg.Odds,
+		}
+		if row, ok := rowByLegID[leg.ID]; ok {
+			bl.DKOdds = row.DK.Odds
+			bl.FDOdds = row.FD.Odds
+		}
+		boostLegs = append(boostLegs, bl)
+	}
+	stake := dock.PreviewStake
+	if stake <= 0 {
+		stake = parlay.DefaultPreviewStake
+	}
+	status := board.EvaluateBoostGoalWithStake(goal, boostLegs, stake)
+	dock.BoostGoal = goal
+	dock.BoostPctInput = formatBoostPctInput(goal.BoostPct)
+	dock.BoostSummary = formatBoostGoalSummary(goal)
+	dock.BoostStatus = status
+	if status.BoostedReturn > 0 && goal.BoostPct > 0 {
+		dock.BoostPreview = fmt.Sprintf(
+			"%s \u2192 %s w/ +%s%%",
+			parlay.FormatDollars(status.Stake),
+			parlay.FormatDollars(status.BoostedReturn),
+			formatBoostPctInput(goal.BoostPct),
+		)
+	} else if status.BoostedReturn > 0 {
+		dock.BoostPreview = fmt.Sprintf(
+			"%s \u2192 %s",
+			parlay.FormatDollars(status.Stake),
+			parlay.FormatDollars(status.BoostedReturn),
+		)
+	}
 }
