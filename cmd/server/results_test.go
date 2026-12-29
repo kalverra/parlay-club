@@ -10,6 +10,7 @@ import (
 
 	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/push"
@@ -267,14 +268,33 @@ func TestConfigureReminderSchedulerGatesResultsByPushAndSandbox(t *testing.T) {
 		BaseURL:       "https://parlay.example.com",
 		ReminderToken: "secret",
 	}
+	prodBase := config.Config{
+		AppEnv:        config.EnvProd,
+		BaseURL:       "https://parlay.example.com",
+		ReminderToken: "secret",
+		ReminderQueue: "projects/parlay/locations/us-central1/queues/parlay-club-reminders",
+	}
+
+	const (
+		wantNoScheduler = "none"
+		wantLocal       = "local"
+		wantCloud       = "cloud"
+	)
 
 	tests := []struct {
 		name        string
 		cfg         config.Config
 		pushEnabled bool
-		want        bool
+		wantKind    string
+		wantResults bool
 	}{
-		{name: "push off", cfg: devBase, pushEnabled: false, want: false},
+		{
+			name:        "development push off keeps local timers but results off",
+			cfg:         devBase,
+			pushEnabled: false,
+			wantKind:    wantLocal,
+			wantResults: false,
+		},
 		{
 			name: "sandbox",
 			cfg: config.Config{
@@ -284,13 +304,15 @@ func TestConfigureReminderSchedulerGatesResultsByPushAndSandbox(t *testing.T) {
 				Sandbox:       true,
 			},
 			pushEnabled: true,
-			want:        false,
+			wantKind:    wantNoScheduler,
+			wantResults: false,
 		},
 		{
 			name:        "development token with push on",
 			cfg:         devBase,
 			pushEnabled: true,
-			want:        true,
+			wantKind:    wantLocal,
+			wantResults: true,
 		},
 		{
 			name: "no token",
@@ -299,7 +321,56 @@ func TestConfigureReminderSchedulerGatesResultsByPushAndSandbox(t *testing.T) {
 				BaseURL: devBase.BaseURL,
 			},
 			pushEnabled: true,
-			want:        false,
+			wantKind:    wantNoScheduler,
+			wantResults: false,
+		},
+		{
+			name:        "production valid queue with push on",
+			cfg:         prodBase,
+			pushEnabled: true,
+			wantKind:    wantCloud,
+			wantResults: true,
+		},
+		{
+			name:        "production valid queue with push off",
+			cfg:         prodBase,
+			pushEnabled: false,
+			wantKind:    wantCloud,
+			wantResults: false,
+		},
+		{
+			name: "production bad queue path still boots",
+			cfg: config.Config{
+				AppEnv:        config.EnvProd,
+				BaseURL:       prodBase.BaseURL,
+				ReminderToken: prodBase.ReminderToken,
+				ReminderQueue: "parlay-club-reminders",
+			},
+			pushEnabled: true,
+			wantKind:    wantNoScheduler,
+			wantResults: false,
+		},
+		{
+			name: "production missing queue",
+			cfg: config.Config{
+				AppEnv:        config.EnvProd,
+				BaseURL:       prodBase.BaseURL,
+				ReminderToken: prodBase.ReminderToken,
+			},
+			pushEnabled: true,
+			wantKind:    wantNoScheduler,
+			wantResults: false,
+		},
+		{
+			name: "production missing token",
+			cfg: config.Config{
+				AppEnv:        config.EnvProd,
+				BaseURL:       prodBase.BaseURL,
+				ReminderQueue: prodBase.ReminderQueue,
+			},
+			pushEnabled: true,
+			wantKind:    wantNoScheduler,
+			wantResults: false,
 		},
 	}
 
@@ -316,8 +387,15 @@ func TestConfigureReminderSchedulerGatesResultsByPushAndSandbox(t *testing.T) {
 			scheduler := configureReminderScheduler(tt.cfg, reminderService, zerolog.Nop())
 			reminderService.SetScheduler(scheduler)
 
-			assert.Equal(t, tt.want, reminderService.ResultsEnabled())
-			if tt.cfg.Sandbox || tt.cfg.ReminderToken == "" {
+			assert.Equal(t, tt.wantResults, reminderService.ResultsEnabled())
+			switch tt.wantKind {
+			case wantCloud:
+				require.IsType(t, &reminders.CloudTasks{}, scheduler)
+				assert.True(t, scheduler.Durable())
+			case wantLocal:
+				require.IsType(t, &reminders.LocalTimers{}, scheduler)
+				assert.False(t, scheduler.Durable())
+			default:
 				assert.Nil(t, scheduler)
 			}
 		})
