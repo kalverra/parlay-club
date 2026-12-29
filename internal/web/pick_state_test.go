@@ -363,7 +363,6 @@ func TestPickSwapSheetKeepsTeamFilter(t *testing.T) {
 // Reset 4: a search drops the team filter from the page address, so a reload loses it.
 func TestPickSearchPushURLKeepsTeamFilter(t *testing.T) {
 	t.Parallel()
-	t.Skip("failing test confirmed in Task 1; remove skip when pickState lands in Task 2")
 
 	f := newVersusPickFixture(t)
 	slip := newEligibleVersusSlip(t, f)

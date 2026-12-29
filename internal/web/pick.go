@@ -359,13 +359,12 @@ func (h *slipHandlers) pickBoard(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	q := pickQuery(r, h.deps.now())
-	hideIneligible := pickHideIneligible(r)
-	if err := h.kickPickIfOpen(r.Context(), slip, q, true); err != nil {
+	state := parsePickState(r, slip, h.deps.now())
+	if err := h.kickPickIfOpen(r.Context(), slip, state.Query, true); err != nil {
 		h.serverError(w, err)
 		return
 	}
-	data, err := h.pickPageData(r.Context(), slip, q, hideIneligible)
+	data, err := h.pickPageData(r.Context(), slip, state)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -385,32 +384,26 @@ func (h *slipHandlers) pickResults(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	q := pickQuery(r, h.deps.now())
-	hideIneligible := pickHideIneligible(r)
-	if err := h.kickPickIfOpen(r.Context(), slip, q, false); err != nil {
+	state := parsePickState(r, slip, h.deps.now())
+	if err := h.kickPickIfOpen(r.Context(), slip, state.Query, false); err != nil {
 		h.serverError(w, err)
 		return
 	}
-	data, err := h.pickPageData(r.Context(), slip, q, hideIneligible)
+	data, err := h.pickPageData(r.Context(), slip, state)
 	if err != nil {
 		h.serverError(w, err)
 		return
 	}
 	// A search or filter swap replaces the body, so the browser should carry the
 	// full page URL rather than the partial URL the request used.
-	self := board.Query{
-		Q:        data.Body.Search,
-		GroupBy:  q.GroupBy,
-		Category: board.Category(data.Body.Category),
-		Window:   board.Window(data.Body.Window),
-		Sort:     board.Sort(data.Body.Sort),
-		GameID:   data.Body.Game,
-	}
-	pushURL := pickPushURL(slip.ID, self, "", "")
-	if hideIneligible && slip.Mode.IsVersus() && slip.Rules.ChanceRule == db.ChanceRulePerLeg {
-		pushURL = setEligibleParam(pushURL, true)
-	}
-	w.Header().Set("Hx-Push-Url", pushURL)
+	self := state.
+		With(fieldQ, data.Body.Search).
+		With(fieldCat, data.Body.Category).
+		With(fieldTeam, data.Body.TeamFilter).
+		With(fieldWindow, data.Body.Window).
+		With(fieldSort, data.Body.Sort).
+		With(fieldGame, data.Body.Game)
+	w.Header().Set("Hx-Push-Url", self.PageURL(slip.ID))
 	h.renderPartialCtx(r.Context(), w, "pick-body", data.Body)
 }
 
@@ -421,7 +414,8 @@ func (h *slipHandlers) pickSlate(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	slate, err := h.pickSlateData(r.Context(), slip, pickQuery(r, h.deps.now()))
+	state := parsePickState(r, slip, h.deps.now()).ForSlate()
+	slate, err := h.pickSlateData(r.Context(), slip, state)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -436,13 +430,12 @@ func (h *slipHandlers) pickDetail(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	q := pickQuery(r, h.deps.now())
-	hideIneligible := pickHideIneligible(r)
-	if err := h.kickPickIfOpen(r.Context(), slip, q, false); err != nil {
+	state := parsePickState(r, slip, h.deps.now())
+	if err := h.kickPickIfOpen(r.Context(), slip, state.Query, false); err != nil {
 		h.serverError(w, err)
 		return
 	}
-	detail, ok, err := h.pickDetailData(r.Context(), slip, q, hideIneligible)
+	detail, ok, err := h.pickDetailData(r.Context(), slip, state)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -472,9 +465,9 @@ func (h *slipHandlers) pickRefresh(w http.ResponseWriter, r *http.Request) {
 		h.writeFormError(w, "Bad form")
 		return
 	}
-	q := pickQuery(r, h.deps.now())
+	state := parsePickState(r, slip, h.deps.now())
 	if h.deps.Refresh != nil {
-		hasUpcoming, gameUpcoming, err := h.syncPickScope(r.Context(), slip, q.GameID, q.Now)
+		hasUpcoming, gameUpcoming, err := h.syncPickScope(r.Context(), slip, state.GameID, state.Now)
 		if err != nil {
 			h.serverError(w, err)
 			return
@@ -482,7 +475,7 @@ func (h *slipHandlers) pickRefresh(w http.ResponseWriter, r *http.Request) {
 		if hasUpcoming {
 			refreshGameID := ""
 			if gameUpcoming {
-				refreshGameID = q.GameID
+				refreshGameID = state.GameID
 			}
 			if err := h.deps.Refresh.ForcePickRefresh(r.Context(), slip.WeekID, refreshGameID); err != nil {
 				h.deps.Logger.Warn().
@@ -493,8 +486,7 @@ func (h *slipHandlers) pickRefresh(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	hideIneligible := pickHideIneligible(r)
-	data, err := h.pickPageData(r.Context(), slip, q, hideIneligible)
+	data, err := h.pickPageData(r.Context(), slip, state)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -619,16 +611,17 @@ func (h *slipHandlers) pickSwap(w http.ResponseWriter, r *http.Request) {
 			legs = append(legs, leg)
 		}
 	}
+	state := parsePickState(r, slip, h.deps.now())
 	view := PickSwapView{
 		SlipID: slip.ID,
 		Text:   r.URL.Query().Get("text"),
 		Legs:   legs,
-		Q:      r.URL.Query().Get("q"),
-		Group:  r.URL.Query().Get("group"),
-		Cat:    r.URL.Query().Get("cat"),
-		Win:    r.URL.Query().Get("win"),
-		Sort:   r.URL.Query().Get("sort"),
-		Game:   r.URL.Query().Get("game"),
+		Q:      state.Q,
+		Group:  string(state.GroupBy),
+		Cat:    string(state.Category),
+		Win:    string(state.Window),
+		Sort:   string(state.Sort),
+		Game:   state.GameID,
 	}
 	view.Fields = PickRowView{
 		SlipID:     slip.ID,
@@ -661,10 +654,10 @@ func (h *slipHandlers) pickSwap(w http.ResponseWriter, r *http.Request) {
 func (h *slipHandlers) pickPageData(
 	ctx context.Context,
 	slip db.Slip,
-	q board.Query,
-	hideIneligible bool,
+	state pickState,
 ) (PickPage, error) {
-	user, homeBook, q := h.pickViewer(ctx, q)
+	user, homeBook, q := h.pickViewer(ctx, state.Query)
+	state.Query = q
 	now := q.Now
 	dbStart := time.Now()
 	view, err := slips.LoadView(ctx, h.deps.Store, slip, user.ID, now)
@@ -702,26 +695,26 @@ func (h *slipHandlers) pickPageData(
 	}
 
 	slateStart := time.Now()
-	slateModel := board.BuildSlate(view.Games, rows, roster, q)
+	slateModel := board.BuildSlate(view.Games, rows, roster, state.Query)
 	var insights map[string]gameCardInsights
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
 		insights = gameCardInsightsByGame(view.Games, rows, boardGames)
 	}
-	slate := buildPickSlate(slip, slateModel, rows, homeBook, q, insights)
+	slate := buildPickSlate(slip, slateModel, rows, homeBook, state, insights)
 	AddBoardTiming(ctx, time.Since(slateStart))
-	q.GameID = slateModel.ResolvedGameID
+	state.GameID = slateModel.ResolvedGameID
 
 	remainingSlots := max(slip.LegsPerMember-len(view.Mine), 0)
 	atLimit := remainingSlots == 0
 	body := PickBodyView{
 		SlipID:     slip.ID,
-		Search:     q.Q,
-		GroupBy:    string(q.GroupBy),
-		Category:   string(q.Category),
-		TeamFilter: q.Team,
-		Window:     string(q.Window),
-		Sort:       string(q.Sort),
-		Game:       q.GameID,
+		Search:     state.Q,
+		GroupBy:    string(state.GroupBy),
+		Category:   string(state.Category),
+		TeamFilter: state.Team,
+		Window:     string(state.Window),
+		Sort:       string(state.Sort),
+		Game:       state.GameID,
 		Slate:      slate,
 	}
 	if slateModel.OpenGame != nil {
@@ -731,8 +724,8 @@ func (h *slipHandlers) pickPageData(
 		}
 		game := gamesByID[slateModel.OpenGame.ID]
 		detail := h.buildPickDetail(
-			ctx, slip, game, *slateModel.OpenGame, rows, view.Visible, q, now,
-			atLimit, remainingSlots, boardGames, boardStats, homeBook, hideIneligible,
+			ctx, slip, game, *slateModel.OpenGame, rows, view.Visible, state, now,
+			atLimit, remainingSlots, boardGames, boardStats, homeBook,
 		)
 		body.Detail = &detail
 		body.GroupBy = detail.GroupBy
@@ -762,9 +755,10 @@ func (h *slipHandlers) pickPageData(
 func (h *slipHandlers) pickSlateData(
 	ctx context.Context,
 	slip db.Slip,
-	q board.Query,
+	state pickState,
 ) (PickSlateView, error) {
-	user, homeBook, q := h.pickViewer(ctx, q)
+	user, homeBook, q := h.pickViewer(ctx, state.Query)
+	state.Query = q
 	now := q.Now
 	dbStart := time.Now()
 	picks, err := slips.LoadPicks(ctx, h.deps.Store, slip, user.ID, now, slips.GamesAlways)
@@ -796,7 +790,14 @@ func (h *slipHandlers) pickSlateData(
 	if slip.Status == db.SlipOpen && len(rows) > 0 {
 		insights = gameCardInsightsByGame(picks.Games, rows, loaded.Games)
 	}
-	slate := buildPickSlate(slip, board.BuildSlate(picks.Games, rows, roster, q), rows, homeBook, q, insights)
+	slate := buildPickSlate(
+		slip,
+		board.BuildSlate(picks.Games, rows, roster, state.Query),
+		rows,
+		homeBook,
+		state,
+		insights,
+	)
 	AddBoardTiming(ctx, time.Since(boardStart))
 	return slate, nil
 }
@@ -805,16 +806,16 @@ func (h *slipHandlers) pickSlateData(
 func (h *slipHandlers) pickDetailData(
 	ctx context.Context,
 	slip db.Slip,
-	q board.Query,
-	hideIneligible bool,
+	state pickState,
 ) (PickDetailView, bool, error) {
-	if q.GameID == "" {
+	if state.GameID == "" {
 		return PickDetailView{}, false, nil
 	}
-	user, homeBook, q := h.pickViewer(ctx, q)
+	user, homeBook, q := h.pickViewer(ctx, state.Query)
+	state.Query = q
 	now := q.Now
 	dbStart := time.Now()
-	game, err := h.deps.Store.GameByID(ctx, q.GameID)
+	game, err := h.deps.Store.GameByID(ctx, state.GameID)
 	if errors.Is(err, db.ErrGameNotFound) {
 		return PickDetailView{}, false, nil
 	}
@@ -837,7 +838,7 @@ func (h *slipHandlers) pickDetailData(
 		HomeBook:    homeBook,
 		Mine:        picks.Mine,
 		Now:         now,
-		IncludeAlts: q.GroupBy != board.GroupByGrade,
+		IncludeAlts: state.GroupBy != board.GroupByGrade,
 		WithSignals: slip.Status == db.SlipOpen,
 		SignalGames: picks.Games,
 		SlipLegs:    picks.Visible,
@@ -846,7 +847,7 @@ func (h *slipHandlers) pickDetailData(
 		return PickDetailView{}, false, err
 	}
 	rows := loaded.Rows
-	openCards := board.Slates([]db.Game{game}, rows, loaded.Roster, board.Query{Window: q.Window, Now: now})
+	openCards := board.Slates([]db.Game{game}, rows, loaded.Roster, board.Query{Window: state.Window, Now: now})
 	AddBoardTiming(ctx, time.Since(boardStart))
 	if len(openCards) == 0 {
 		return PickDetailView{}, false, nil
@@ -855,8 +856,8 @@ func (h *slipHandlers) pickDetailData(
 	remainingSlots := max(slip.LegsPerMember-len(picks.Mine), 0)
 	atLimit := remainingSlots == 0
 	detail := h.buildPickDetail(
-		ctx, slip, game, openCards[0], rows, picks.Visible, q, now,
-		atLimit, remainingSlots, loaded.Games, loaded.Stats, homeBook, hideIneligible,
+		ctx, slip, game, openCards[0], rows, picks.Visible, state, now,
+		atLimit, remainingSlots, loaded.Games, loaded.Stats, homeBook,
 	)
 	return detail, true, nil
 }
@@ -878,20 +879,20 @@ func buildPickSlate(
 	model board.Slate,
 	rows []board.Row,
 	homeBook string,
-	q board.Query,
+	state pickState,
 	insightsByGame map[string]gameCardInsights,
 ) PickSlateView {
-	q.GameID = model.ResolvedGameID
+	state.GameID = model.ResolvedGameID
 	slate := PickSlateView{
 		SlipID:     slip.ID,
-		Search:     q.Q,
-		GroupBy:    string(q.GroupBy),
-		Category:   string(q.Category),
-		Window:     string(q.Window),
-		Sort:       string(q.Sort),
+		Search:     state.Q,
+		GroupBy:    string(state.GroupBy),
+		Category:   string(state.Category),
+		Window:     string(state.Window),
+		Sort:       string(state.Sort),
 		Game:       model.ResolvedGameID,
 		RefreshURL: slateHref(slip.ID),
-		Windows:    windowChips(slip.ID, model.WindowCounts, q),
+		Windows:    windowChips(slip.ID, model.WindowCounts, state),
 		Started:    model.Started,
 		NoGames:    model.NoGames,
 		AllStarted: model.AllStarted,
@@ -902,7 +903,7 @@ func buildPickSlate(
 	}
 	splitsByGame := gameCardSplitLines(model.Cards, rows, homeBook)
 	for _, card := range model.Cards {
-		view := pickGameCardView(slip.ID, card, q)
+		view := pickGameCardView(slip.ID, card, state)
 		if split, ok := splitsByGame[card.ID]; ok {
 			view.SpreadSplit = split.spread
 			view.TotalSplit = split.total
@@ -988,14 +989,13 @@ func (h *slipHandlers) buildPickDetail(
 	card board.GameCard,
 	rows []board.Row,
 	legs []db.Leg,
-	q board.Query,
+	state pickState,
 	now time.Time,
 	atLimit bool,
 	remainingSlots int,
 	boardGames map[string]analyzer.Game,
 	boardStats map[string]analyzer.PlayerStats,
 	homeBook string,
-	hideIneligible bool,
 ) PickDetailView {
 	dbStart := time.Now()
 	signals := h.boardSignalsForGame(ctx, slip.WeekID, game, legs, boardRowPlayerIDs(game.ID, rows))
@@ -1003,29 +1003,29 @@ func (h *slipHandlers) buildPickDetail(
 
 	boardStart := time.Now()
 	detailRows := rows
-	if hideIneligible && slip.Mode.IsVersus() && slip.Rules.ChanceRule == db.ChanceRulePerLeg {
+	if state.Eligible && pickEligibleAllowed(slip) {
 		detailRows = filterIneligibleRows(rows, slip)
 	}
 	model := board.Detail(game, detailRows, board.Query{
-		Q:        q.Q,
-		GroupBy:  q.GroupBy,
-		Category: q.Category,
-		Team:     q.Team,
-		Sort:     q.Sort,
+		Q:        state.Q,
+		GroupBy:  state.GroupBy,
+		Category: state.Category,
+		Team:     state.Team,
+		Sort:     state.Sort,
 		Now:      now,
 		Signals:  signals,
 	})
 	detail := pickDetailView(
 		slip.ID,
 		model,
-		q,
+		state,
 		atLimit,
 		card.Unloaded,
 		slip.Status == db.SlipOpen,
 		homeBook,
 	)
 	detail.CanRefresh = slip.Status == db.SlipOpen
-	applyVersusDetailMeta(&detail, slip, rows, q, hideIneligible)
+	applyVersusDetailMeta(&detail, slip, rows, state)
 	riskMode := board.RiskBalanced
 	detail.Highlights = gameHighlightsView(
 		slip,
@@ -1047,23 +1047,24 @@ func (h *slipHandlers) buildPickDetail(
 func pickDetailView(
 	slipID int64,
 	model board.GameDetail,
-	q board.Query,
+	state pickState,
 	atLimit bool,
 	unloaded bool,
 	canRefresh bool,
 	homeBook string,
 ) PickDetailView {
-	activeCategory := q.Category
+	activeCategory := state.Category
 	if activeCategory == board.CategoryTeamTotals {
 		activeCategory = board.CategoryLines
 	}
 
-	linkQuery := q
-	linkQuery.GroupBy = q.GroupBy
-	linkQuery.Category = activeCategory
-	linkQuery.Team = model.Team
-	linkQuery.Sort = model.Sort
+	linkState := state
+	linkState.GroupBy = state.GroupBy
+	linkState.Category = activeCategory
+	linkState.Team = model.Team
+	linkState.Sort = model.Sort
 
+	backState := state.Back()
 	view := PickDetailView{
 		SlipID:          slipID,
 		GameID:          model.Game.ID,
@@ -1075,26 +1076,42 @@ func pickDetailView(
 		Venue:           model.Game.Venue,
 		KickoffISO:      kickoffISO(model.Game.Kickoff),
 		KickoffFallback: kickoffFallback(model.Game.Kickoff),
-		Search:          q.Q,
+		Search:          state.Q,
 		GroupBy:         string(model.GroupBy),
 		Category:        string(activeCategory),
 		TeamFilter:      model.Team,
 		Sort:            string(model.Sort),
-		RefreshURL:      detailHref(slipID, linkQuery, "", ""),
-		BackHref:        pickBackHref(slipID, q),
-		BackPushURL:     pickBackPushURL(slipID, q),
+		RefreshURL:      linkState.DetailURL(slipID),
+		BackHref:        backState.ResultsURL(slipID),
+		BackPushURL:     backState.PageURL(slipID),
 		FlatSection:     model.GroupBy == board.GroupByCategory && activeCategory != "" && len(model.Sections) == 1,
 		Unloaded:        unloaded,
 	}
 	for _, option := range board.DetailGroupBys {
 		view.Groups = append(view.Groups, detailChip(
-			slipID, linkQuery, "group", string(option), option.Label(), 0, option == model.GroupBy))
+			slipID, linkState, fieldGroup, string(option), option.Label(), 0, option == model.GroupBy))
 	}
 	if model.Game.Away != "" && model.Game.Home != "" {
 		view.Teams = []PickChip{
-			detailChip(slipID, linkQuery, "tf", "", "All", 0, model.Team == ""),
-			detailChip(slipID, linkQuery, "tf", model.Game.Away, model.Game.Away, 0, model.Team == model.Game.Away),
-			detailChip(slipID, linkQuery, "tf", model.Game.Home, model.Game.Home, 0, model.Team == model.Game.Home),
+			detailChip(slipID, linkState, fieldTeam, "", "All", 0, model.Team == ""),
+			detailChip(
+				slipID,
+				linkState,
+				fieldTeam,
+				model.Game.Away,
+				model.Game.Away,
+				0,
+				model.Team == model.Game.Away,
+			),
+			detailChip(
+				slipID,
+				linkState,
+				fieldTeam,
+				model.Game.Home,
+				model.Game.Home,
+				0,
+				model.Team == model.Game.Home,
+			),
 		}
 	}
 	totalCount := 0
@@ -1102,17 +1119,17 @@ func pickDetailView(
 		totalCount += tab.Count
 	}
 	view.Tabs = append(view.Tabs, detailChip(
-		slipID, linkQuery, "cat", "", "All", totalCount, activeCategory == ""))
+		slipID, linkState, fieldCat, "", "All", totalCount, activeCategory == ""))
 	for _, tab := range model.Tabs {
 		view.Tabs = append(view.Tabs, detailChip(
-			slipID, linkQuery, "cat", string(tab.Category), tab.Label, tab.Count, tab.Category == activeCategory))
+			slipID, linkState, fieldCat, string(tab.Category), tab.Label, tab.Count, tab.Category == activeCategory))
 	}
 	for _, option := range board.DetailSorts {
 		if model.GroupBy == board.GroupByGrade && option == board.SortGrade {
 			continue
 		}
 		view.Sorts = append(view.Sorts, detailChip(
-			slipID, linkQuery, "sort", string(option), option.Label(), 0, option == model.Sort))
+			slipID, linkState, fieldSort, string(option), option.Label(), 0, option == model.Sort))
 	}
 
 	var pickedByLine map[string]int64
@@ -1139,14 +1156,14 @@ func pickDetailView(
 			Count:         sec.Count,
 			IsMarketTable: isMarketTable,
 			IsOU:          isMarketTable && sec.Market != "ANYTIME_TD",
-			OpenByDefault: activeCategory != "" || q.Q != "" || i < 2,
+			OpenByDefault: activeCategory != "" || state.Q != "" || i < 2,
 		}
 		if sec.Badge != "" {
 			secView.BadgeClass = gameGradeBadgeClass(sec.Badge)
 		}
 		for _, group := range sec.Lines {
 			lineView := pickLineGroupView(
-				slipID, group, atLimit, linkQuery, isMarketTable, canRefresh, homeBook,
+				slipID, group, atLimit, linkState, isMarketTable, canRefresh, homeBook,
 			)
 			if isMarketTable {
 				attachMarketRowMeta(&lineView, group, model.Game)
@@ -1156,11 +1173,11 @@ func pickDetailView(
 		for _, player := range sec.Players {
 			secView.Players = append(
 				secView.Players,
-				pickPlayerView(slipID, player, model.Game, atLimit, linkQuery, canRefresh, homeBook),
+				pickPlayerView(slipID, player, model.Game, atLimit, linkState, canRefresh, homeBook),
 			)
 		}
 		for _, row := range sec.Options {
-			option := pickRowView(slipID, row, atLimit, linkQuery, canRefresh, homeBook)
+			option := pickRowView(slipID, row, atLimit, linkState, canRefresh, homeBook)
 			option.FromDetail = model.GroupBy == board.GroupByGrade
 			if option.PickID == 0 && model.GroupBy == board.GroupByGrade {
 				key := row.PlayerID + "|" + board.LineKey(row.Market, row.Team, row.PlayerName, row.Line)
@@ -1203,7 +1220,7 @@ func pickPlayerView(
 	player board.PlayerGroup,
 	game board.GameCard,
 	atLimit bool,
-	linkQuery board.Query,
+	linkState pickState,
 	canRefresh bool,
 	homeBook string,
 ) PickPlayerView {
@@ -1218,7 +1235,7 @@ func pickPlayerView(
 	for _, group := range player.Lines {
 		card.Lines = append(
 			card.Lines,
-			pickLineGroupView(slipID, group, atLimit, linkQuery, true, canRefresh, homeBook),
+			pickLineGroupView(slipID, group, atLimit, linkState, true, canRefresh, homeBook),
 		)
 	}
 	return card
@@ -1241,16 +1258,18 @@ func teamLogoForGame(team string, game board.GameCard) string {
 // detailChip builds one tab or sort link for the open game's detail.
 func detailChip(
 	slipID int64,
-	q board.Query,
-	key, value, label string,
+	state pickState,
+	field pickField,
+	value, label string,
 	count int,
 	active bool,
 ) PickChip {
+	next := state.With(field, value)
 	return PickChip{
 		Value:   value,
 		Label:   label,
-		Href:    detailHref(slipID, q, key, value),
-		PushURL: detailPushURL(slipID, q, key, value),
+		Href:    next.DetailURL(slipID),
+		PushURL: next.PageURL(slipID),
 		Count:   count,
 		Active:  active,
 	}
@@ -1284,7 +1303,7 @@ func pickAltGroupViews(
 	slipID int64,
 	alts []board.LineGroup,
 	atLimit bool,
-	q board.Query,
+	state pickState,
 	prop bool,
 	canRefresh bool,
 	homeBook string,
@@ -1295,7 +1314,7 @@ func pickAltGroupViews(
 	for _, altGroup := range alts {
 		altView := PickAltGroupView{Label: lineGroupLabel(altGroup)}
 		for _, row := range altGroup.Options {
-			option := pickRowView(slipID, row, atLimit, q, canRefresh, homeBook)
+			option := pickRowView(slipID, row, atLimit, state, canRefresh, homeBook)
 			if option.PickID == 0 && picked == 1 {
 				option.UpdateID = pickedID
 			}
@@ -1323,7 +1342,7 @@ func pickLineGroupView(
 	slipID int64,
 	group board.LineGroup,
 	atLimit bool,
-	q board.Query,
+	state pickState,
 	prop bool,
 	canRefresh bool,
 	homeBook string,
@@ -1331,7 +1350,7 @@ func pickLineGroupView(
 	view := PickLineGroupView{Label: lineGroupLabel(group), ID: lineGroupID(group)}
 	pickedID, picked := countPickedGroupLegs(group)
 	for _, row := range group.Options {
-		option := pickRowView(slipID, row, atLimit, q, canRefresh, homeBook)
+		option := pickRowView(slipID, row, atLimit, state, canRefresh, homeBook)
 		if option.PickID == 0 && picked == 1 {
 			option.UpdateID = pickedID
 		}
@@ -1363,11 +1382,11 @@ func pickLineGroupView(
 		}
 	}
 	view.Alts = pickAltGroupViews(
-		slipID, group.Alts, atLimit, q, prop, canRefresh, homeBook, pickedID, picked,
+		slipID, group.Alts, atLimit, state, prop, canRefresh, homeBook, pickedID, picked,
 	)
 	view.AltToggleLabel = altToggleLabel(group.Market, len(view.Alts))
 	if group.PickedAlt != nil {
-		pickedAlt := pickRowView(slipID, *group.PickedAlt, atLimit, q, canRefresh, homeBook)
+		pickedAlt := pickRowView(slipID, *group.PickedAlt, atLimit, state, canRefresh, homeBook)
 		pickedAlt.Text = propOptionText(*group.PickedAlt)
 		view.PickedAlt = &pickedAlt
 	}
@@ -1399,7 +1418,8 @@ func propOptionText(row board.Row) string {
 }
 
 // pickGameCardView maps one slate card to the template's fields.
-func pickGameCardView(slipID int64, card board.GameCard, q board.Query) PickGameCardView {
+func pickGameCardView(slipID int64, card board.GameCard, state pickState) PickGameCardView {
+	open := state.OpenGame(card.ID)
 	return PickGameCardView{
 		SlipID:          slipID,
 		ID:              card.ID,
@@ -1418,9 +1438,9 @@ func pickGameCardView(slipID int64, card board.GameCard, q board.Query) PickGame
 		Props:           card.Props,
 		HasProps:        card.HasProps,
 		Unloaded:        card.Unloaded,
-		Href:            pickHref(slipID, q, "game", card.ID),
-		PushURL:         pickPushURL(slipID, q, "game", card.ID),
-		Active:          q.GameID == card.ID,
+		Href:            open.ResultsURL(slipID),
+		PushURL:         open.PageURL(slipID),
+		Active:          state.GameID == card.ID,
 	}
 }
 
@@ -1765,25 +1785,27 @@ func buildSwapChancePreview(
 }
 
 // windowChips builds the kickoff-window filter links.
-func windowChips(slipID int64, counts map[board.Window]int, q board.Query) []PickChip {
+func windowChips(slipID int64, counts map[board.Window]int, state pickState) []PickChip {
+	anyTime := state.With(fieldWindow, "")
 	chips := []PickChip{{
 		Value:   "",
 		Label:   "Any time",
-		Href:    pickHref(slipID, q, "win", ""),
-		PushURL: pickPushURL(slipID, q, "win", ""),
-		Active:  q.Window == "",
+		Href:    anyTime.ResultsURL(slipID),
+		PushURL: anyTime.PageURL(slipID),
+		Active:  state.Window == "",
 	}}
 	for _, window := range board.Windows {
-		if counts[window] == 0 && q.Window != window {
+		if counts[window] == 0 && state.Window != window {
 			continue
 		}
+		next := state.With(fieldWindow, string(window))
 		chips = append(chips, PickChip{
 			Value:   string(window),
 			Label:   window.Label(),
-			Href:    pickHref(slipID, q, "win", string(window)),
-			PushURL: pickPushURL(slipID, q, "win", string(window)),
+			Href:    next.ResultsURL(slipID),
+			PushURL: next.PageURL(slipID),
 			Count:   counts[window],
-			Active:  q.Window == window,
+			Active:  state.Window == window,
 		})
 	}
 	return chips
@@ -1793,111 +1815,6 @@ func windowChips(slipID int64, counts map[board.Window]int, q board.Query) []Pic
 // form's current values, so a tab or sort swap reaches the slate too.
 func slateHref(slipID int64) string {
 	return fmt.Sprintf("/slips/%d/pick/slate", slipID)
-}
-
-// pickHref builds a results URL that changes one filter and keeps the rest.
-func pickHref(slipID int64, q board.Query, key, value string) string {
-	values := url.Values{}
-	if q.Q != "" {
-		values.Set("q", q.Q)
-	}
-	set := func(name, current string) {
-		if name == key {
-			if value != "" {
-				values.Set(name, value)
-			}
-			return
-		}
-		if current != "" {
-			values.Set(name, current)
-		}
-	}
-	set("group", string(q.GroupBy))
-	set("cat", string(q.Category))
-	set("tf", q.Team)
-	set("win", string(q.Window))
-	set("sort", string(q.Sort))
-	set("game", q.GameID)
-	encoded := values.Encode()
-	target := fmt.Sprintf("/slips/%d/pick/results", slipID)
-	if encoded != "" {
-		target += "?" + encoded
-	}
-	return target
-}
-
-// pickPushURL is the full page URL a chip pushes into the address bar.
-func pickPushURL(slipID int64, q board.Query, key, value string) string {
-	return strings.Replace(
-		pickHref(slipID, q, key, value),
-		"/pick/results",
-		"/pick",
-		1,
-	)
-}
-
-// detailHref builds a detail URL that changes one tab or sort and keeps the
-// rest of the query, so the open game and its search stay put.
-func detailHref(slipID int64, q board.Query, key, value string) string {
-	values := url.Values{}
-	if q.Q != "" {
-		values.Set("q", q.Q)
-	}
-	set := func(name, current string) {
-		if name == key {
-			if value != "" {
-				values.Set(name, value)
-			}
-			return
-		}
-		if current != "" {
-			values.Set(name, current)
-		}
-	}
-	set("group", string(q.GroupBy))
-	set("cat", string(q.Category))
-	set("tf", q.Team)
-	set("sort", string(q.Sort))
-	set("win", string(q.Window))
-	set("game", q.GameID)
-	encoded := values.Encode()
-	target := fmt.Sprintf("/slips/%d/pick/detail", slipID)
-	if encoded != "" {
-		target += "?" + encoded
-	}
-	return target
-}
-
-// detailPushURL is the full page URL a tab or sort chip pushes.
-func detailPushURL(slipID int64, q board.Query, key, value string) string {
-	return strings.Replace(
-		detailHref(slipID, q, key, value),
-		"/pick/detail",
-		"/pick",
-		1,
-	)
-}
-
-// pickBackHref returns to the slate, dropping the open game and its category
-// while keeping the search and kickoff window.
-func pickBackHref(slipID int64, q board.Query) string {
-	values := url.Values{}
-	if q.Q != "" {
-		values.Set("q", q.Q)
-	}
-	if q.Window != "" {
-		values.Set("win", string(q.Window))
-	}
-	target := fmt.Sprintf("/slips/%d/pick/results", slipID)
-	if encoded := values.Encode(); encoded != "" {
-		target += "?" + encoded
-	}
-	return target
-}
-
-// pickBackPushURL is the full page URL the back link pushes.
-func pickBackPushURL(slipID int64, q board.Query) string {
-	return strings.Replace(pickBackHref(slipID, q), "/pick/results", "/pick", 1)
 }
 
 // pickLineID is the DOM id of one line's pair row. The swap sheet targets it so
@@ -1958,7 +1875,7 @@ func pickRowView(
 	slipID int64,
 	row board.Row,
 	atLimit bool,
-	q board.Query,
+	state pickState,
 	canRefresh bool,
 	homeBook string,
 ) PickRowView {
@@ -2001,7 +1918,7 @@ func pickRowView(
 		view.CanRefresh = canRefresh
 	}
 	if atLimit && row.Picked == 0 {
-		view.SwapURL = swapURL(slipID, view, q)
+		view.SwapURL = state.SwapURL(slipID, view)
 	}
 	return view
 }
@@ -2034,46 +1951,6 @@ func formatBookQuote(label, market string, quote *board.BookQuote) string {
 
 // timeRFC3339 is the layout every time element uses.
 const timeRFC3339 = time.RFC3339
-
-// swapURL names one row for the swap sheet, keeping the current search so the
-// results come back the same way after the swap.
-func swapURL(slipID int64, row PickRowView, q board.Query) string {
-	values := url.Values{}
-	values.Set("game_id", row.GameID)
-	values.Set("market", row.Market)
-	values.Set("team", row.Team)
-	values.Set("player_name", row.PlayerName)
-	values.Set("player_id", row.PlayerID)
-	values.Set("side", row.Side)
-	values.Set("line", row.Line)
-	values.Set("odds", strconv.Itoa(row.Odds))
-	values.Set("text", row.Text)
-	if row.IsAlt {
-		values.Set("is_alt", "1")
-	}
-	if q.Q != "" {
-		values.Set("q", q.Q)
-	}
-	if q.GroupBy != "" {
-		values.Set("group", string(q.GroupBy))
-	}
-	if q.Category != "" {
-		values.Set("cat", string(q.Category))
-	}
-	if q.Team != "" {
-		values.Set("tf", q.Team)
-	}
-	if q.Window != "" {
-		values.Set("win", string(q.Window))
-	}
-	if q.Sort != "" {
-		values.Set("sort", string(q.Sort))
-	}
-	if q.GameID != "" {
-		values.Set("game", q.GameID)
-	}
-	return fmt.Sprintf("/slips/%d/pick/swap?%s", slipID, values.Encode())
-}
 
 // pickRowFromLeg shapes one option from a stored leg. It is the fallback for a
 // line the board can no longer rebuild, such as a custom pick with no odds.
@@ -2166,7 +2043,7 @@ func (h *slipHandlers) pickPairRow(
 			slip.ID,
 			group,
 			len(picks.Mine) >= slip.LegsPerMember,
-			board.Query{},
+			pickState{},
 			isPlayerMarket(group.Market),
 			slip.Status == db.SlipOpen,
 			homeBook,
@@ -2246,70 +2123,6 @@ func refreshViewFromRow(row board.Row) *LegRefreshView {
 // player, or game leaves a stale row behind, and the board needs a full refresh.
 func sameBoardLine(left, right db.Leg) bool {
 	return db.SameLineGroup(db.LegSelection(left), db.LegSelection(right))
-}
-
-// pickQuery reads the board's query from the URL or a submitted form.
-func pickQuery(r *http.Request, now time.Time) board.Query {
-	value := func(key string) string {
-		if raw := r.URL.Query().Get(key); raw != "" {
-			return raw
-		}
-		if r.PostForm != nil {
-			return r.PostForm.Get(key)
-		}
-		return ""
-	}
-	q := board.Query{
-		Q:        strings.TrimSpace(value("q")),
-		GroupBy:  board.GroupBy(value("group")),
-		Category: board.Category(value("cat")),
-		Team:     strings.TrimSpace(value("tf")),
-		Window:   board.Window(value("win")),
-		Sort:     board.Sort(value("sort")),
-		GameID:   strings.TrimSpace(value("game")),
-		Now:      now,
-	}
-	if !knownGroupBy(q.GroupBy) {
-		q.GroupBy = ""
-	}
-	if !knownCategory(q.Category) {
-		q.Category = ""
-	}
-	if !knownWindow(q.Window) {
-		q.Window = ""
-	}
-	if !knownSort(q.Sort) {
-		q.Sort = ""
-	}
-	return q
-}
-
-func knownGroupBy(groupBy board.GroupBy) bool {
-	if groupBy == "" {
-		return true
-	}
-	return slices.Contains(board.DetailGroupBys, groupBy)
-}
-
-func knownCategory(category board.Category) bool {
-	if category == "" {
-		return true
-	}
-	return slices.Contains(board.Categories, category)
-}
-
-func knownWindow(window board.Window) bool {
-	if window == "" {
-		return true
-	}
-	return slices.Contains(board.Windows, window)
-}
-
-func knownSort(sort board.Sort) bool {
-	if sort == "" {
-		return true
-	}
-	return slices.Contains(board.DetailSorts, sort)
 }
 
 // legsForUser returns one person's legs.
@@ -2588,14 +2401,6 @@ func gameHighlightsView(
 	return view
 }
 
-func pickHideIneligible(r *http.Request) bool {
-	raw := strings.TrimSpace(r.URL.Query().Get("eligible"))
-	if raw == "" && r.PostForm != nil {
-		raw = strings.TrimSpace(r.PostForm.Get("eligible"))
-	}
-	return raw == "1" || strings.EqualFold(raw, "true")
-}
-
 func versusRuleBounds(slip db.Slip) (minPct, maxPct int) {
 	if !slip.Mode.IsVersus() || slip.Rules.ChanceRule != db.ChanceRulePerLeg {
 		return 0, 0
@@ -2638,8 +2443,7 @@ func applyVersusDetailMeta(
 	detail *PickDetailView,
 	slip db.Slip,
 	rows []board.Row,
-	q board.Query,
-	hideIneligible bool,
+	state pickState,
 ) {
 	if !slip.Mode.IsVersus() {
 		return
@@ -2651,16 +2455,15 @@ func applyVersusDetailMeta(
 	if slip.Rules.ChanceRule != db.ChanceRulePerLeg {
 		return
 	}
-	detail.HideIneligible = hideIneligible
-	detail.HideIneligibleHref = setEligibleParam(detailHref(slip.ID, q, "", ""), !hideIneligible)
-	detail.HideIneligiblePushURL = setEligibleParam(detailPushURL(slip.ID, q, "", ""), !hideIneligible)
+	detail.HideIneligible = state.Eligible
+	toggled := state.With(fieldEligible, "")
+	if !state.Eligible {
+		toggled = state.With(fieldEligible, "1")
+	}
+	detail.HideIneligibleHref = toggled.DetailURL(slip.ID)
+	detail.HideIneligiblePushURL = toggled.PageURL(slip.ID)
 
-	if hideIneligible {
-		detail.RefreshURL = setEligibleParam(detail.RefreshURL, true)
-		preserveEligibleParam(detail.Tabs)
-		preserveEligibleParam(detail.Groups)
-		preserveEligibleParam(detail.Teams)
-		preserveEligibleParam(detail.Sorts)
+	if state.Eligible {
 		return
 	}
 	outsideByKey := make(map[string]bool, len(rows))
@@ -2733,28 +2536,6 @@ func versusRowKey(gameID, market, team, playerName, side string, line *float64) 
 		lineStr = formatFloat(*line)
 	}
 	return gameID + "|" + market + "|" + team + "|" + playerName + "|" + side + "|" + lineStr
-}
-
-func preserveEligibleParam(chips []PickChip) {
-	for i := range chips {
-		chips[i].Href = setEligibleParam(chips[i].Href, true)
-		chips[i].PushURL = setEligibleParam(chips[i].PushURL, true)
-	}
-}
-
-func setEligibleParam(rawURL string, enabled bool) string {
-	parsed, err := url.Parse(rawURL)
-	if err != nil {
-		return rawURL
-	}
-	q := parsed.Query()
-	if !enabled {
-		q.Del("eligible")
-	} else {
-		q.Set("eligible", "1")
-	}
-	parsed.RawQuery = q.Encode()
-	return parsed.String()
 }
 
 func buildVersusTicketChance(slip db.Slip, mine []db.Leg) VersusTicketChanceView {

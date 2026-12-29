@@ -119,7 +119,7 @@ Complexity: medium (deliberate resets must be told apart from accidental ones)
 Risk: medium (every pick link changes, though URL tests cover them)
 
 - [x] Write failing tests for the four resets named in the proposal. If one does not fail, say so in the handoff.
-- [ ] Add `pickState` with its field table and named changes, and move request parsing, chips, tabs, sorts, Back, push
+- [x] Add `pickState` with its field table and named changes, and move request parsing, chips, tabs, sorts, Back, push
       URLs, and swap links to it. Delete the four builders and the eligible URL patching.
 
 ### Phase 2: One form block

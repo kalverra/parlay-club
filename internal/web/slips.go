@@ -1542,7 +1542,7 @@ func (h *slipHandlers) addLeg(w http.ResponseWriter, r *http.Request) {
 		h.renderPickDetailSwap(w, r, slip, db.StringValue(created.GameID))
 		return
 	case "pick":
-		data, err := h.pickPageData(r.Context(), slip, pickQuery(r, h.deps.now()), pickHideIneligible(r))
+		data, err := h.pickPageData(r.Context(), slip, parsePickState(r, slip, h.deps.now()))
 		if err != nil {
 			h.serverError(w, err)
 			return
@@ -1588,7 +1588,7 @@ func (h *slipHandlers) addLegsBatch(w http.ResponseWriter, r *http.Request) {
 
 	switch r.PostForm.Get("from") {
 	case "board", "pick":
-		data, err := h.pickPageData(r.Context(), slip, pickQuery(r, h.deps.now()), pickHideIneligible(r))
+		data, err := h.pickPageData(r.Context(), slip, parsePickState(r, slip, h.deps.now()))
 		if err != nil {
 			h.serverError(w, err)
 			return
@@ -1761,11 +1761,11 @@ func (h *slipHandlers) renderPickDetailSwap(
 	slip db.Slip,
 	fallbackGameID string,
 ) {
-	q := pickQuery(r, h.deps.now())
-	if q.GameID == "" {
-		q.GameID = fallbackGameID
+	state := parsePickState(r, slip, h.deps.now())
+	if state.GameID == "" {
+		state.GameID = fallbackGameID
 	}
-	detail, ok, err := h.pickDetailData(r.Context(), slip, q, pickHideIneligible(r))
+	detail, ok, err := h.pickDetailData(r.Context(), slip, state)
 	if err != nil {
 		h.serverError(w, err)
 		return

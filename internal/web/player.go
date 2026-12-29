@@ -412,7 +412,7 @@ func buildPlayerLinesBodyView(
 			for _, group := range sec.Lines {
 				secView.PickLines = append(
 					secView.PickLines,
-					pickLineGroupView(slipID, group, atLimit, board.Query{}, true, canRefresh, homeBook),
+					pickLineGroupView(slipID, group, atLimit, pickState{}, true, canRefresh, homeBook),
 				)
 			}
 		} else {
