@@ -147,6 +147,7 @@ var nonScreenRoutes = map[string]string{
 	"/analyzer/results":                        "redirect to /docs/grading",
 	"/games":                                   "redirect to the active group's week",
 	"/groups/{id}/schedules":                   "JSON schedule list",
+	"/slips/draft":                             "redirect to solo draft pick board",
 	"/slips/new/games":                         "HTMX partial",
 	"/slips/{id}/pick/results":                 "HTMX partial",
 	"/slips/{id}/pick/slate":                   "HTMX partial",

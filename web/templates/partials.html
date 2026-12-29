@@ -5195,7 +5195,7 @@
 >
   <div class="ui-ticket-header flex items-center justify-between gap-3 px-4 py-3">
     <h2 class="text-sm font-semibold text-ink">Your picks</h2>
-    <span class="text-xs text-ink-muted">{{.Picked}} of {{.Limit}}</span>
+    <span class="text-xs text-ink-muted">{{if .IsDraft}}{{.Picked}} {{if eq .Picked 1}}pick{{else}}picks{{end}}{{else}}{{.Picked}} of {{.Limit}}{{end}}</span>
   </div>
 
   {{if and .Legs .ProfitPreview}}
@@ -5339,19 +5339,73 @@
         {{end}}
       </li>
     {{else}}
-      <li class="ui-ticket-row px-4 py-2.5 text-sm text-ink-subtle">No picks yet.</li>
+      <li class="ui-ticket-row px-4 py-2.5 text-sm text-ink-subtle">{{if .IsDraft}}Tap any line on the board to start building your parlay.{{else}}No picks yet.{{end}}</li>
     {{end}}
   </ul>
 
   <div class="space-y-3 border-t border-line p-4">
-    {{template "slip-review" .Review}}
+    {{if .IsDraft}}
+      {{if .Legs}}
+        {{template "slip-review" .Review}}
+      {{end}}
+      {{if .DraftError}}
+        <div
+          class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-xs font-medium text-danger-ink"
+          role="alert"
+          data-draft-error
+        >{{.DraftError}}</div>
+      {{end}}
+      {{if .Legs}}
+        <form
+          hx-post="/slips/{{.SlipID}}/commit"
+          hx-target="#pick-tray"
+          hx-swap="outerHTML"
+          class="space-y-2"
+          data-draft-commit-form
+        >
+          <label class="block space-y-1">
+            <span class="text-xs font-medium text-ink-muted">Slip name</span>
+            <input
+              type="text"
+              name="name"
+              value="{{if .DraftName}}{{.DraftName}}{{else}}{{.DefaultSlipName}}{{end}}"
+              placeholder="{{.DefaultSlipName}}"
+              class="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+            >
+          </label>
+          <div class="grid grid-cols-2 gap-2">
+            <button
+              type="submit"
+              name="lock"
+              value="1"
+              data-track="commit-draft-lock"
+              class="w-full rounded-lg bg-accent px-3 py-2 text-center text-sm font-semibold text-accent-ink hover:opacity-90"
+            >Save &amp; lock</button>
+            <button
+              type="submit"
+              data-track="commit-draft"
+              class="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-center text-sm font-semibold text-ink hover:bg-surface-2"
+            >Save open</button>
+          </div>
+        </form>
+      {{end}}
+      <form hx-post="/slips/{{.SlipID}}/discard" data-draft-discard-form>
+        <button
+          type="submit"
+          data-track="discard-draft"
+          class="w-full rounded-lg px-3 py-1.5 text-center text-xs font-medium text-ink-muted hover:bg-surface-2 hover:text-danger-ink"
+        >Clear draft</button>
+      </form>
+    {{else}}
+      {{template "slip-review" .Review}}
 
-    <a
-      href="{{.ActionHref}}"
-      class="block w-full rounded-lg bg-accent px-3 py-2 text-center text-sm font-semibold text-accent-ink hover:opacity-90"
-    >
-      {{.ActionLabel}}
-    </a>
+      <a
+        href="{{.ActionHref}}"
+        class="block w-full rounded-lg bg-accent px-3 py-2 text-center text-sm font-semibold text-accent-ink hover:opacity-90"
+      >
+        {{.ActionLabel}}
+      </a>
+    {{end}}
   </div>
 </div>
 {{end}}
@@ -5368,7 +5422,7 @@
     <div class="min-w-0 flex-1">
       <div class="flex items-center justify-between gap-2">
         <p class="truncate text-sm font-semibold text-chrome-ink">Your picks</p>
-        <span class="shrink-0 font-mono text-xs text-chrome-muted tabular-nums">{{.Picked}} of {{.Limit}}</span>
+        <span class="shrink-0 font-mono text-xs text-chrome-muted tabular-nums">{{if .IsDraft}}{{.Picked}} {{if eq .Picked 1}}pick{{else}}picks{{end}}{{else}}{{.Picked}} of {{.Limit}}{{end}}</span>
       </div>
       {{if .Legs}}
         <p class="truncate font-mono text-xs text-chrome-muted tabular-nums" data-dock-odds>
@@ -5418,7 +5472,7 @@
       hx-target="#pick-tray-body"
       hx-swap="innerHTML"
     >
-      Slip
+      {{if .IsDraft}}{{if .Legs}}Make slip{{else}}Review{{end}}{{else}}Slip{{end}}
     </button>
   </div>
 </div>

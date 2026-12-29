@@ -298,7 +298,7 @@ Complexity: medium (spans `home.go`, `pick.go`, `slips.go`, `research.go`, templ
 Risk: medium (touches the main solo navigation, pick dock/tray, and Research add sheet; handler, template, and
 engagement tests verify every route and button)
 
-- [ ] Add `GET /slips/draft`, `POST /slips/{id}/commit`, `POST /slips/{id}/discard`, and `GET /slips/{id}` draft
+- [x] Add `GET /slips/draft`, `POST /slips/{id}/commit`, `POST /slips/{id}/discard`, and `GET /slips/{id}` draft
       redirect in `internal/web/slips.go` and `routes.go`; adapt `pick.go`, `pick.html`, `pick-dock`, and `pick-tray`
       for `SlipDraft` (unbounded pick count, live odds/payout preview, inline Save/Lock and Clear draft controls); and
       register routes/actions in `engagement.go` and `client_timing.go` with handler tests.

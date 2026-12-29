@@ -6,6 +6,12 @@
   <div class="flex items-center justify-between gap-3">
     <div class="flex min-w-0 items-center gap-2">
       <h1 class="min-w-0 truncate font-display text-lg font-semibold">{{.SlipName}}</h1>
+      {{if .IsDraft}}
+        <span
+          class="inline-flex shrink-0 items-center rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide text-ink-muted"
+          data-draft-badge
+        >Draft</span>
+      {{end}}
       {{if .LiveURL}}
         <span
           class="inline-flex shrink-0 items-center rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-positive-ink"

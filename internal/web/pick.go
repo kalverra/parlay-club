@@ -28,6 +28,7 @@ type PickPage struct {
 	LiveURL       string
 	SlipID        int64
 	SlipName      string
+	IsDraft       bool
 	IsVersus      bool
 	LegsPerMember int
 	RulesSummary  string
@@ -261,6 +262,10 @@ type VersusTicketChanceView struct {
 // price, and the tray sheet's legs, warnings, and one next step.
 type PickDockView struct {
 	SlipID               int64
+	IsDraft              bool
+	DefaultSlipName      string
+	DraftName            string
+	DraftError           string
 	Picked               int
 	Limit                int
 	Combined             string
@@ -347,6 +352,13 @@ type PickSwapView struct {
 	StateFields []PickHiddenField
 }
 
+func pickLegLimit(slip db.Slip) int {
+	if slip.Status == db.SlipDraft {
+		return slips.MaxDraftLegs
+	}
+	return slip.LegsPerMember
+}
+
 // pickBoard shows the focused pick screen.
 func (h *slipHandlers) pickBoard(w http.ResponseWriter, r *http.Request) {
 	slip, _, _, ok := h.loadSlip(w, r, r.PathValue("id"))
@@ -363,10 +375,16 @@ func (h *slipHandlers) pickBoard(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	page := h.pageForGroup(r, "Pick", slip.GroupID)
+	title := "Pick"
+	back := backLink("/slips/" + strconv.FormatInt(slip.ID, 10))
+	if slip.Status == db.SlipDraft {
+		title = "Build a slip"
+		back = backLink(groupWeekHref(slip.GroupID))
+	}
+	page := h.pageForGroup(r, title, slip.GroupID)
 	page.Tab = ""
 	page.Wide = true
-	page.Back = backLink("/slips/" + strconv.FormatInt(slip.ID, 10))
+	page.Back = back
 	data.Page = page
 	h.renderPageCtx(r.Context(), w, "pick", data)
 }
@@ -444,7 +462,7 @@ func (h *slipHandlers) pickRefresh(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if slip.Status != db.SlipOpen {
+	if !slip.Status.IsEditable() {
 		h.respondError(w, slips.ErrSlipNotOpen)
 		return
 	}
@@ -486,7 +504,7 @@ func (h *slipHandlers) pickRefresh(w http.ResponseWriter, r *http.Request) {
 // rows. When kickLines is false, it refreshes only when an upcoming game is
 // selected.
 func (h *slipHandlers) kickPickIfOpen(ctx context.Context, slip db.Slip, q board.Query, kickLines bool) error {
-	if h.deps.Refresh == nil || slip.Status != db.SlipOpen {
+	if h.deps.Refresh == nil || !slip.Status.IsEditable() {
 		return nil
 	}
 	if !kickLines && q.GameID == "" {
@@ -514,7 +532,7 @@ func (h *slipHandlers) syncPickScope(
 	gameID string,
 	now time.Time,
 ) (hasUpcoming, gameUpcoming bool, err error) {
-	if slip.Status != db.SlipOpen || h.deps.Store == nil {
+	if !slip.Status.IsEditable() || h.deps.Store == nil {
 		return false, false, nil
 	}
 	allGames, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
@@ -664,7 +682,7 @@ func (h *slipHandlers) pickPageData(
 		HomeBook:    homeBook,
 		Mine:        view.Mine,
 		Now:         now,
-		WithSignals: slip.Status == db.SlipOpen,
+		WithSignals: slip.Status.IsEditable(),
 	})
 	if err != nil {
 		return PickPage{}, err
@@ -682,14 +700,14 @@ func (h *slipHandlers) pickPageData(
 	slateStart := time.Now()
 	slateModel := board.BuildSlate(view.Games, rows, roster, state.ForSlate().Query)
 	var insights map[string]gameCardInsights
-	if slip.Status == db.SlipOpen && len(rows) > 0 {
+	if slip.Status.IsEditable() && len(rows) > 0 {
 		insights = gameCardInsightsByGame(view.Games, rows, boardGames)
 	}
 	slate := buildPickSlate(slip, slateModel, rows, homeBook, state, insights)
 	AddBoardTiming(ctx, time.Since(slateStart))
 	state.GameID = slateModel.ResolvedGameID
 
-	remainingSlots := max(slip.LegsPerMember-len(view.Mine), 0)
+	remainingSlots := max(pickLegLimit(slip)-len(view.Mine), 0)
 	atLimit := remainingSlots == 0
 	body := PickBodyView{
 		SlipID: slip.ID,
@@ -711,12 +729,18 @@ func (h *slipHandlers) pickPageData(
 		body.Slate.StateFields = detail.StateFields
 	}
 	body.Slate.Detail = body.Detail != nil
+	isDraft := slip.Status == db.SlipDraft
+	slipName := slip.Name
+	if isDraft {
+		slipName = "Build a slip"
+	}
 	return PickPage{
 		LiveURL:       pickLiveURL(slip),
 		SlipID:        slip.ID,
-		SlipName:      slip.Name,
-		IsVersus:      slip.Mode.IsVersus(),
-		LegsPerMember: slip.LegsPerMember,
+		SlipName:      slipName,
+		IsDraft:       isDraft,
+		IsVersus:      slip.Mode.IsVersus() && !isDraft,
+		LegsPerMember: pickLegLimit(slip),
 		RulesSummary:  slips.VersusRuleSummary(slip.Rules),
 		ChanceRule:    string(slip.Rules.ChanceRule),
 		Body:          body,
@@ -753,14 +777,14 @@ func (h *slipHandlers) pickSlateData(
 		HomeBook:    homeBook,
 		Mine:        picks.Mine,
 		Now:         now,
-		WithSignals: slip.Status == db.SlipOpen,
+		WithSignals: slip.Status.IsEditable(),
 	})
 	if err != nil {
 		return PickSlateView{}, err
 	}
 	rows := loaded.Rows
 	var insights map[string]gameCardInsights
-	if slip.Status == db.SlipOpen && len(rows) > 0 {
+	if slip.Status.IsEditable() && len(rows) > 0 {
 		insights = gameCardInsightsByGame(picks.Games, rows, loaded.Games)
 	}
 	slate := buildPickSlate(
@@ -812,7 +836,7 @@ func (h *slipHandlers) pickDetailData(
 		Mine:        picks.Mine,
 		Now:         now,
 		IncludeAlts: state.GroupBy != board.GroupByGrade,
-		WithSignals: slip.Status == db.SlipOpen,
+		WithSignals: slip.Status.IsEditable(),
 		SignalGames: picks.Games,
 		SlipLegs:    picks.Visible,
 	})
@@ -826,7 +850,7 @@ func (h *slipHandlers) pickDetailData(
 		return PickDetailView{}, false, nil
 	}
 
-	remainingSlots := max(slip.LegsPerMember-len(picks.Mine), 0)
+	remainingSlots := max(pickLegLimit(slip)-len(picks.Mine), 0)
 	atLimit := remainingSlots == 0
 	signals := boardSignalsFromPreloaded(picks.Visible, loaded.Roster, loaded.TeamEPA, loaded.PlayerUsage)
 	detail := h.buildPickDetail(
@@ -868,7 +892,7 @@ func buildPickSlate(
 		AllStarted:  model.AllStarted,
 		NoLines:     model.NoLines,
 		Empty:       model.Empty,
-		CanRefresh:  slip.Status == db.SlipOpen && !model.NoGames && !model.AllStarted,
+		CanRefresh:  slip.Status.IsEditable() && !model.NoGames && !model.AllStarted,
 		Detail:      model.ResolvedGameID != "",
 	}
 	splitsByGame := gameCardSplitLines(model.Cards, rows, homeBook)
@@ -997,10 +1021,10 @@ func (h *slipHandlers) buildPickDetail(
 		state,
 		atLimit,
 		card.Unloaded,
-		slip.Status == db.SlipOpen,
+		slip.Status.IsEditable(),
 		homeBook,
 	)
-	detail.CanRefresh = slip.Status == db.SlipOpen
+	detail.CanRefresh = slip.Status.IsEditable()
 	applyVersusDetailMeta(&detail, slip, rows, state)
 	if state.Category == "" {
 		riskMode := board.RiskBalanced
@@ -1558,7 +1582,7 @@ func (h *slipHandlers) pickDockData(ctx context.Context, slip db.Slip) (PickDock
 	}
 
 	var boardRows []board.Row
-	if slip.Status == db.SlipOpen && len(view.Mine) > 0 {
+	if slip.Status.IsEditable() && len(view.Mine) > 0 {
 		boardStart := time.Now()
 		loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
 			WeekID:   slip.WeekID,
@@ -1611,53 +1635,27 @@ func (h *slipHandlers) dockFrom(
 		}
 	}
 
+	isDraft := slip.Status == db.SlipDraft
 	dock := PickDockView{
 		SlipID:       slip.ID,
+		IsDraft:      isDraft,
 		Picked:       len(view.Mine),
-		Limit:        slip.LegsPerMember,
+		Limit:        pickLegLimit(slip),
 		VersusTicket: buildVersusTicketChance(slip, view.Mine),
 	}
-	combinedLegs := make([]parlay.Leg, 0, len(view.Mine))
-	gameLegCounts := make(map[string]int, len(view.Mine))
-	for _, leg := range view.Mine {
-		locked := false
-		if leg.GameID != nil && lockedGames[*leg.GameID] {
-			locked = true
+	if isDraft && h.deps.Store != nil {
+		defaultName, nameErr := slips.NextDefaultSlipName(ctx, h.deps.Store, slip.GroupID, slip.WeekID)
+		if nameErr != nil {
+			return PickDockView{}, nameErr
 		}
-		if leg.Result.Counts() && leg.GameID != nil && *leg.GameID != "" {
-			gameLegCounts[*leg.GameID]++
-		}
-		sideBadge, sideClass := legSideBadge(leg.Side)
-		trayLeg := TrayLegView{
-			ID:        leg.ID,
-			Selection: leg.Selection,
-			SideBadge: sideBadge,
-			SideClass: sideClass,
-			Odds:      formatOdds(leg.Odds),
-			RawOdds:   leg.Odds,
-			Locked:    locked,
-		}
-		if row, ok := rowByLegID[leg.ID]; ok {
-			trayLeg.SplitLine = splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook)
-			if row.Drifted {
-				trayLeg.DriftNote = row.TrayDriftNote
-				if !locked && slip.Status == db.SlipOpen {
-					trayLeg.Refresh = refreshViewFromRow(row)
-				}
-			}
-		}
-		dock.Legs = append(dock.Legs, trayLeg)
-		combinedLegs = append(combinedLegs, parlay.Leg{
-			Decimal: parlay.AmericanToDecimal(leg.Odds),
-			Result:  leg.Result,
-		})
+		dock.DefaultSlipName = defaultName
+		dock.DraftName = defaultName
 	}
-	for _, count := range gameLegCounts {
-		if count >= 2 {
-			dock.HasSameGameLegs = true
-			break
-		}
-	}
+	trayLegs, combinedLegs, hasSameGame := buildTrayLegs(
+		slip, view.Mine, lockedGames, rowByLegID, homeBook, isDraft,
+	)
+	dock.Legs = trayLegs
+	dock.HasSameGameLegs = hasSameGame
 	stakeStart := time.Now()
 	previewStake, err := viewerPreviewStake(ctx, h.deps.Store, viewerID)
 	AddDBTiming(ctx, time.Since(stakeStart))
@@ -1720,6 +1718,57 @@ func (h *slipHandlers) dockFrom(
 		dock.ActionLabel = "Done"
 	}
 	return dock, nil
+}
+
+func buildTrayLegs(
+	slip db.Slip,
+	mine []db.Leg,
+	lockedGames map[string]bool,
+	rowByLegID map[int64]board.Row,
+	homeBook string,
+	isDraft bool,
+) ([]TrayLegView, []parlay.Leg, bool) {
+	trayLegs := make([]TrayLegView, 0, len(mine))
+	combinedLegs := make([]parlay.Leg, 0, len(mine))
+	gameLegCounts := make(map[string]int, len(mine))
+	for _, leg := range mine {
+		locked := !isDraft && leg.GameID != nil && lockedGames[*leg.GameID]
+		if leg.Result.Counts() && leg.GameID != nil && *leg.GameID != "" {
+			gameLegCounts[*leg.GameID]++
+		}
+		sideBadge, sideClass := legSideBadge(leg.Side)
+		trayLeg := TrayLegView{
+			ID:        leg.ID,
+			Selection: leg.Selection,
+			SideBadge: sideBadge,
+			SideClass: sideClass,
+			Odds:      formatOdds(leg.Odds),
+			RawOdds:   leg.Odds,
+			Locked:    locked,
+		}
+		if row, ok := rowByLegID[leg.ID]; ok {
+			trayLeg.SplitLine = splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook)
+			if row.Drifted {
+				trayLeg.DriftNote = row.TrayDriftNote
+				if !locked && slip.Status.IsEditable() {
+					trayLeg.Refresh = refreshViewFromRow(row)
+				}
+			}
+		}
+		trayLegs = append(trayLegs, trayLeg)
+		combinedLegs = append(combinedLegs, parlay.Leg{
+			Decimal: parlay.AmericanToDecimal(leg.Odds),
+			Result:  leg.Result,
+		})
+	}
+	hasSameGame := false
+	for _, count := range gameLegCounts {
+		if count >= 2 {
+			hasSameGame = true
+			break
+		}
+	}
+	return trayLegs, combinedLegs, hasSameGame
 }
 
 // viewerPreviewStake returns the viewer's most recently logged positive wager
@@ -2048,7 +2097,7 @@ func (h *slipHandlers) pickPairRow(
 		Mine:        picks.Mine,
 		Now:         now,
 		IncludeAlts: true,
-		WithSignals: slip.Status == db.SlipOpen,
+		WithSignals: slip.Status.IsEditable(),
 	})
 	if err != nil {
 		return fallback()
@@ -2062,10 +2111,10 @@ func (h *slipHandlers) pickPairRow(
 		groupView := pickLineGroupView(
 			slip.ID,
 			group,
-			len(picks.Mine) >= slip.LegsPerMember,
+			len(picks.Mine) >= pickLegLimit(slip),
 			pickState{},
 			isPlayerMarket(group.Market),
-			slip.Status == db.SlipOpen,
+			slip.Status.IsEditable(),
 			homeBook,
 		)
 		applyVersusLineGroupRules(&groupView, group, slip)
@@ -2393,7 +2442,7 @@ func gameHighlightsView(
 	slipLegs []analyzer.Leg,
 	riskMode board.RiskMode,
 ) HighlightsView {
-	if slip.Status != db.SlipOpen || remainingSlots <= 0 || len(rows) == 0 || len(boardGames) == 0 {
+	if !slip.Status.IsEditable() || remainingSlots <= 0 || len(rows) == 0 || len(boardGames) == 0 {
 		return HighlightsView{}
 	}
 	var gameRows []board.Row

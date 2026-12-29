@@ -266,5 +266,6 @@ var nonPageGETRoutes = map[string]bool{
 	"/slips/{id}/share-card":                   true,
 	"/slips/{id}/tray":                         true,
 	"/slips/{id}/wagers/me":                    true,
+	"/slips/draft":                             true,
 	"/slips/new/games":                         true,
 }

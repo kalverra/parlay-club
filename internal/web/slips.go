@@ -73,6 +73,9 @@ var ruleErrors = []error{
 	slips.ErrVersusPricedPickRequired,
 	slips.ErrChanceOutOfRange,
 	slips.ErrTicketChanceOutOfRange,
+	slips.ErrDraftNotCommitted,
+	slips.ErrDraftEmpty,
+	slips.ErrNotDraft,
 }
 
 // slipHandlers serves the Slip tab and the profile screen.
@@ -107,10 +110,13 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("PATCH /groups/{id}/schedules/{scheduleID}", h.updateSchedule)
 	mux.HandleFunc("DELETE /groups/{id}/schedules/{scheduleID}", h.deleteSchedule)
 
+	mux.HandleFunc("GET /slips/draft", h.startDraftSlip)
 	mux.HandleFunc("GET /slips/new", h.newSlipForm)
 	mux.HandleFunc("GET /slips/new/games", h.newSlipGames)
 	mux.HandleFunc("POST /slips", h.createSlip)
 	mux.HandleFunc("GET /slips/{id}", h.slipPage)
+	mux.HandleFunc("POST /slips/{id}/commit", h.commitDraft)
+	mux.HandleFunc("POST /slips/{id}/discard", h.discardDraft)
 	mux.HandleFunc("GET /slips/{id}/manage", h.manageSlipPage)
 	mux.HandleFunc("POST /slips/{id}/rename", h.renameSlip)
 	mux.HandleFunc("POST /slips/{id}/settings", h.updateSlipSettings)
@@ -1061,10 +1067,142 @@ func containsWeekID(weeks []db.Week, weekID int64) bool {
 	return false
 }
 
-// slipPage shows one slip in full.
+// startDraftSlip lazily finds or creates the viewer's solo draft slip for an
+// upcoming week and redirects straight to its pick board. Multiplayer groups
+// fall back gracefully to /slips/new.
+func (h *slipHandlers) startDraftSlip(w http.ResponseWriter, r *http.Request) {
+	user, group, ok := h.requireActor(w, r)
+	if !ok {
+		return
+	}
+	if h.deps.Store == nil {
+		h.redirect(w, r, "/slips/new")
+		return
+	}
+	members, err := h.deps.Store.GroupMembers(r.Context(), group.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	if len(members) != 1 {
+		h.redirect(w, r, "/slips/new")
+		return
+	}
+	upcoming, err := h.deps.Store.UpcomingWeeks(r.Context(), h.deps.now())
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	var week *db.Week
+	if raw := r.URL.Query().Get("week"); raw != "" {
+		id, valid := parseID(raw)
+		if !valid {
+			http.NotFound(w, r)
+			return
+		}
+		for i := range upcoming {
+			if upcoming[i].ID == id {
+				week = &upcoming[i]
+				break
+			}
+		}
+	}
+	if week == nil && len(upcoming) > 0 {
+		week = &upcoming[0]
+	}
+	if week == nil {
+		h.redirect(w, r, "/slips/new")
+		return
+	}
+	draft, err := h.deps.Store.FindOrCreateDraftSlip(r.Context(), group.ID, week.ID, user.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	h.redirect(w, r, fmt.Sprintf("/slips/%d/pick", draft.ID))
+}
+
+// commitDraft promotes a DRAFT slip to a real OPEN or LOCKED Single-Player slip.
+// Validation errors re-render #pick-tray inline with HTTP 422.
+func (h *slipHandlers) commitDraft(w http.ResponseWriter, r *http.Request) {
+	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if err := readForm(w, r); err != nil {
+		h.writeFormError(w, "Bad form")
+		return
+	}
+	name := r.FormValue("name")
+	lockNow := parseBoolFormValue(r.FormValue("lock"))
+	committed, err := h.deps.Slips.CommitDraft(r.Context(), user.ID, slip.ID, name, lockNow)
+	if err != nil {
+		if msg, fixable := draftCommitErrorMessage(err); fixable {
+			dock, dockErr := h.pickDockData(r.Context(), slip)
+			if dockErr != nil {
+				h.serverError(w, dockErr)
+				return
+			}
+			dock.DraftName = name
+			dock.DraftError = msg
+			h.renderPartialStatus(r.Context(), w, http.StatusUnprocessableEntity, "pick-tray", dock)
+			return
+		}
+		h.respondError(w, err)
+		return
+	}
+	h.syncReminders(r.Context())
+	if lockNow && h.deps.Refresh != nil {
+		h.deps.Refresh.KickSlipExportEnrich(r.Context(), committed.ID)
+	}
+	h.redirect(w, r, fmt.Sprintf("/slips/%d", committed.ID))
+}
+
+func draftCommitErrorMessage(err error) (string, bool) {
+	switch {
+	case errors.Is(err, slips.ErrKickoffLocked):
+		// Preserve the detailed matchup suffix attached by CommitDraft.
+		msg := err.Error()
+		if _, after, ok := strings.Cut(msg, "commit draft slip "); ok {
+			if _, detail, ok2 := strings.Cut(after, ": "); ok2 {
+				return detail, true
+			}
+		}
+		return msg, true
+	case errors.Is(err, slips.ErrDraftEmpty):
+		return slips.ErrDraftEmpty.Error(), true
+	case errors.Is(err, slips.ErrNotDraft):
+		return slips.ErrNotDraft.Error(), true
+	case errors.Is(err, db.ErrSlipNameTaken):
+		return db.ErrSlipNameTaken.Error(), true
+	case errors.Is(err, db.ErrSlipNameRequired):
+		return db.ErrSlipNameRequired.Error(), true
+	default:
+		return "", false
+	}
+}
+
+// discardDraft deletes the viewer's draft slip and redirects to the group week page.
+func (h *slipHandlers) discardDraft(w http.ResponseWriter, r *http.Request) {
+	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if err := h.deps.Slips.DiscardDraft(r.Context(), user.ID, slip.ID); err != nil {
+		h.respondError(w, err)
+		return
+	}
+	h.redirect(w, r, groupWeekHref(slip.GroupID))
+}
+
+// slipPage shows one slip in full. Draft slips redirect to their pick board.
 func (h *slipHandlers) slipPage(w http.ResponseWriter, r *http.Request) {
 	slip, _, _, ok := h.loadSlip(w, r, r.PathValue("id"))
 	if !ok {
+		return
+	}
+	if slip.Status == db.SlipDraft {
+		http.Redirect(w, r, fmt.Sprintf("/slips/%d/pick", slip.ID), http.StatusSeeOther)
 		return
 	}
 	page := h.pageForGroup(r, slip.Name, slip.GroupID)
@@ -1920,7 +2058,7 @@ func (h *slipHandlers) events(w http.ResponseWriter, r *http.Request) {
 	// can still change, and the board already holds this stream open. Locked
 	// slips and the slip page never spend Parlay API credits this way.
 	opts := live.ServeSlipOptions{
-		PreGameOdds: slip.Status == db.SlipOpen && r.URL.Query().Get("mode") == "pick",
+		PreGameOdds: slip.Status.IsEditable() && r.URL.Query().Get("mode") == "pick",
 	}
 	h.deps.Stream.ServeSlipWithOptions(w, r, slip.ID, slip.WeekID, opts)
 }
@@ -3101,7 +3239,7 @@ func (h *slipHandlers) slipBoardRows(
 	now time.Time,
 ) ([]board.Row, error) {
 	slip := picks.Slip
-	if slip.Status != db.SlipOpen || len(picks.Games) == 0 {
+	if !slip.Status.IsEditable() || len(picks.Games) == 0 {
 		return nil, nil
 	}
 	boardStart := time.Now()
@@ -3379,11 +3517,11 @@ func slipLiveURL(slip db.Slip) string {
 	return fmt.Sprintf("/slips/%d/events", slip.ID)
 }
 
-// pickLiveURL is the pick board's SSE endpoint. An open slip adds mode=pick so
+// pickLiveURL is the pick board's SSE endpoint. An open or draft slip adds mode=pick so
 // the server runs the pre-game odds tick only where lines can still change.
 func pickLiveURL(slip db.Slip) string {
 	liveURL := slipLiveURL(slip)
-	if liveURL == "" || slip.Status != db.SlipOpen {
+	if liveURL == "" || !slip.Status.IsEditable() {
 		return liveURL
 	}
 	return liveURL + "?mode=pick"
@@ -4453,6 +4591,18 @@ func (h *slipHandlers) renderPartial(w http.ResponseWriter, name string, data an
 
 // renderPartialCtx writes one HTMX fragment and records render phase timing on ctx.
 func (h *slipHandlers) renderPartialCtx(ctx context.Context, w http.ResponseWriter, name string, data any) {
+	h.renderPartialStatus(ctx, w, http.StatusOK, name, data)
+}
+
+// renderPartialStatus writes one HTMX fragment with an explicit HTTP status
+// code and records render phase timing on ctx.
+func (h *slipHandlers) renderPartialStatus(
+	ctx context.Context,
+	w http.ResponseWriter,
+	status int,
+	name string,
+	data any,
+) {
 	start := time.Now()
 	html, err := h.deps.Renderer.RenderPartial(name, data)
 	AddRenderTiming(ctx, time.Since(start))
@@ -4463,6 +4613,7 @@ func (h *slipHandlers) renderPartialCtx(ctx context.Context, w http.ResponseWrit
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
 	_, _ = w.Write(html)
 }
 

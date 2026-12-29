@@ -239,6 +239,10 @@ document.addEventListener("htmx:beforeSwap", (event) => {
       event.detail.isError = false;
     }
   }
+  if (event.detail?.xhr?.status === 422 && event.detail?.target?.id === "pick-tray") {
+    event.detail.shouldSwap = true;
+    event.detail.isError = false;
+  }
 });
 
 // HTMX swaps in partials, so format whatever arrived and whatever was there
@@ -4450,6 +4454,7 @@ const clientTimingRoutePatterns = [
   [/^\/games$/, "/games"],
   [/^\/games\/\d+\/props$/, "/games/{id}/props"],
   [/^\/players\/\d+$/, "/players/{id}"],
+  [/^\/slips\/draft$/, "/slips/draft"],
   [/^\/slips\/new$/, "/slips/new"],
   [/^\/slips\/new\/games$/, "/slips/new/games"],
   [/^\/slips\/\d+$/, "/slips/{id}"],

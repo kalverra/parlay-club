@@ -32,6 +32,7 @@ var clientTimingRoutes = map[string]bool{
 	"/games":                            true,
 	"/games/{id}/props":                 true,
 	"/players/{id}":                     true,
+	"/slips/draft":                      true,
 	"/slips/new":                        true,
 	"/slips/new/games":                  true,
 	"/slips/{id}":                       true,

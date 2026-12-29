@@ -1317,6 +1317,12 @@ func (s *Service) DiscardDraft(ctx context.Context, actorID, slipID int64) error
 	return nil
 }
 
+// NextDefaultSlipName picks the first unused "Week N", "Week N #2", ... name
+// in the group and week.
+func NextDefaultSlipName(ctx context.Context, store *db.Store, groupID, weekID int64) (string, error) {
+	return nextDefaultSlipName(ctx, store, groupID, weekID)
+}
+
 // nextDefaultSlipName picks the first unused "Week N", "Week N #2", ... name
 // in the group and week.
 func nextDefaultSlipName(ctx context.Context, tx *db.Store, groupID, weekID int64) (string, error) {
