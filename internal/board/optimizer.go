@@ -6,6 +6,7 @@ import (
 	"math"
 	"math/bits"
 	"slices"
+	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
@@ -47,6 +48,9 @@ type OptimizeOptions struct {
 	// Hit chance (1..99 inclusive). Zero leaves that side unbounded.
 	MinHitPct int
 	MaxHitPct int
+	// Boost optionally constrains candidate rows and returned combos to
+	// satisfy a sportsbook profit-boost token's rules.
+	Boost *BoostGoal
 }
 
 type optCandidate struct {
@@ -65,6 +69,21 @@ func OptimizeParlays(
 	games map[string]analyzer.Game,
 	opts OptimizeOptions,
 ) []ParlayHighlight {
+	boostActive := opts.Boost != nil && opts.Boost.Active()
+	boostType := BoostAny
+	reqGame := ""
+	if boostActive {
+		boostType = opts.Boost.NormalizedType()
+		reqGame = strings.TrimSpace(opts.Boost.RequiredGameID)
+		opts.TargetLegs = resolveBoostTargetLegs(opts.TargetLegs, *opts.Boost)
+		if boostType == BoostSGP {
+			opts.SameGameOnly = true
+		}
+		if !slipLegsMeetBoostFloor(opts.SlipLegs, *opts.Boost) {
+			return nil
+		}
+	}
+
 	need := opts.TargetLegs - len(opts.SlipLegs)
 	if opts.TargetLegs < minOptTargetLegs || opts.TargetLegs > maxOptTargetLegs || need <= 0 {
 		return nil
@@ -78,15 +97,13 @@ func OptimizeParlays(
 
 	multiGame := !opts.SameGameOnly && len(games) > 1
 	maxPerGame := resolveOptimizerMaxPerGame(opts.MaxPerGame, opts.SameGameOnly, multiGame)
+	if boostActive && boostType == BoostSGPPlus && opts.MaxPerGame == 0 {
+		maxPerGame = defaultOptMaxPerGame
+	}
 
-	lockedGameID := ""
-	if opts.SameGameOnly && len(opts.SlipLegs) > 0 {
-		lockedGameID = opts.SlipLegs[0].GameID
-		for _, leg := range opts.SlipLegs[1:] {
-			if leg.GameID != lockedGameID {
-				return nil
-			}
-		}
+	lockedGameID, ok := resolveLockedGameID(opts.SameGameOnly, boostActive, boostType, reqGame, opts.SlipLegs)
+	if !ok {
+		return nil
 	}
 
 	mode := ParseRiskMode(string(opts.RiskMode))
@@ -97,7 +114,7 @@ func OptimizeParlays(
 
 	modePool := selectModePool(scored, mode, need, false)
 	candidates := runOptimizerSearch(modePool, games, opts, mode, need, maxPerPlayer, maxPerGame)
-	if len(candidates) == 0 && opts.MaxPerGame == 0 && multiGame {
+	if len(candidates) == 0 && opts.MaxPerGame == 0 && multiGame && (!boostActive || boostType != BoostSGPPlus) {
 		candidates = runOptimizerSearch(modePool, games, opts, mode, need, maxPerPlayer, defaultOptMaxPerGame)
 	}
 	if len(candidates) == 0 {
@@ -117,6 +134,61 @@ func OptimizeParlays(
 		}
 	}
 	return out
+}
+
+func resolveBoostTargetLegs(requested int, goal BoostGoal) int {
+	if requested == 0 {
+		minForType := minOptTargetLegs
+		if goal.NormalizedType() == BoostSGPPlus {
+			minForType = 3
+		}
+		return max(goal.MinLegs, minForType)
+	}
+	return max(requested, goal.MinLegs)
+}
+
+func resolveLockedGameID(
+	sameGameOnly, boostActive bool,
+	boostType BoostType,
+	reqGame string,
+	slipLegs []analyzer.Leg,
+) (string, bool) {
+	lockedGameID := ""
+	if boostActive && boostType == BoostSGP && reqGame != "" {
+		lockedGameID = reqGame
+	} else if sameGameOnly && len(slipLegs) > 0 {
+		lockedGameID = slipLegs[0].GameID
+	}
+	if lockedGameID != "" {
+		for _, leg := range slipLegs {
+			if leg.GameID != lockedGameID {
+				return "", false
+			}
+		}
+	}
+	if boostActive && sameGameOnly && reqGame != "" && lockedGameID != "" && lockedGameID != reqGame {
+		return "", false
+	}
+	return lockedGameID, true
+}
+
+func slipLegsMeetBoostFloor(slipLegs []analyzer.Leg, goal BoostGoal) bool {
+	if len(slipLegs) == 0 || goal.MinLegOdd == 0 {
+		return true
+	}
+	for _, leg := range slipLegs {
+		if !meetsBoostMinLegOdd(leg.Odds, goal.MinLegOdd) {
+			return false
+		}
+	}
+	return true
+}
+
+func analyzerLegToBoostLeg(leg analyzer.Leg) BoostLeg {
+	return BoostLeg{
+		GameID: leg.GameID,
+		Odds:   leg.Odds,
+	}
 }
 
 func resolveOptimizerMaxPerGame(requested int, sameGameOnly, multiGame bool) int {
@@ -139,7 +211,7 @@ func runOptimizerSearch(
 	mode RiskMode,
 	need, maxPerPlayer, maxPerGame int,
 ) []optCandidate {
-	pool := buildOptimizerPool(modePool, opts.SlipLegs, games, opts.SameGameOnly, maxPerPlayer, maxPerGame)
+	pool := buildOptimizerPool(modePool, opts.SlipLegs, games, opts.SameGameOnly, maxPerPlayer, maxPerGame, opts.Boost)
 	if len(pool) < need {
 		return nil
 	}
@@ -154,6 +226,11 @@ func scoreOptimizerRows(
 ) []LegHighlight {
 	scored := make([]LegHighlight, 0, len(rows))
 	hasSlip := len(opts.SlipLegs) > 0
+	boostActive := opts.Boost != nil && opts.Boost.Active()
+	boostBook := ""
+	if boostActive {
+		boostBook = opts.Boost.NormalizedBook()
+	}
 	for _, row := range rows {
 		if opts.ExcludePicked && row.Picked != 0 {
 			continue
@@ -162,6 +239,9 @@ func scoreOptimizerRows(
 			continue
 		}
 		if lockedGameID != "" && row.GameID != lockedGameID {
+			continue
+		}
+		if boostActive && !meetsBoostMinLegOdd(rowBookOdds(row, boostBook), opts.Boost.MinLegOdd) {
 			continue
 		}
 		game, ok := games[row.GameID]
@@ -193,37 +273,113 @@ func buildOptimizerPool(
 	games map[string]analyzer.Game,
 	sameGameOnly bool,
 	maxPerPlayer, maxPerGame int,
+	boost *BoostGoal,
 ) []LegHighlight {
 	pool := make([]LegHighlight, 0, min(maxOptPool, len(modePool)))
 	gameCounts := make(map[string]int)
 	hasSlip := len(slipLegs) > 0
 
-	for _, cand := range modePool {
+	canAdd := func(cand LegHighlight) bool {
 		if cand.Report.Value.Tag == analyzer.PriceTagRipOff {
-			continue
+			return false
 		}
 		if !sameGameOnly && gameCounts[cand.Row.GameID] >= maxOptPoolPerGame {
-			continue
+			return false
 		}
-		key := rowSelectionKey(cand.Row)
-		if inLineGroupPool(key, pool) {
-			continue
+		if inLineGroupPool(rowSelectionKey(cand.Row), pool) {
+			return false
 		}
 		if hasSlip {
 			if conflictsWithSlip(cand.Row, slipLegs, maxPerPlayer, maxPerGame) {
-				continue
+				return false
 			}
 			if red, _ := candidateLint(slipLegs, cand.Row, games); red {
-				continue
+				return false
 			}
 		}
-		pool = append(pool, cand)
-		gameCounts[cand.Row.GameID]++
+		return true
+	}
+
+	addFromGame := func(targetGame string, limit int) {
+		for _, cand := range modePool {
+			if len(pool) == maxOptPool || gameCounts[targetGame] >= limit {
+				return
+			}
+			if cand.Row.GameID != targetGame || !canAdd(cand) {
+				continue
+			}
+			pool = append(pool, cand)
+			gameCounts[targetGame]++
+		}
+	}
+
+	if boost != nil && boost.Active() && !sameGameOnly {
+		reqGame := strings.TrimSpace(boost.RequiredGameID)
+		if reqGame != "" && !slipLegsHaveGame(slipLegs, reqGame) {
+			addFromGame(reqGame, maxOptPoolPerGame)
+		}
+		if boost.NormalizedType() == BoostSGPPlus {
+			if sgpGame := pickSGPPlusSeedGame(modePool, slipLegs, canAdd, reqGame); sgpGame != "" {
+				addFromGame(sgpGame, 2)
+			}
+		}
+	}
+
+	for _, cand := range modePool {
 		if len(pool) == maxOptPool {
 			break
 		}
+		if !canAdd(cand) {
+			continue
+		}
+		pool = append(pool, cand)
+		gameCounts[cand.Row.GameID]++
 	}
 	return pool
+}
+
+func slipLegsHaveGame(slipLegs []analyzer.Leg, gameID string) bool {
+	for _, leg := range slipLegs {
+		if leg.GameID == gameID {
+			return true
+		}
+	}
+	return false
+}
+
+func pickSGPPlusSeedGame(
+	modePool []LegHighlight,
+	slipLegs []analyzer.Leg,
+	canAdd func(LegHighlight) bool,
+	reqGame string,
+) string {
+	slipCounts := make(map[string]int, len(slipLegs))
+	for _, leg := range slipLegs {
+		if leg.GameID != "" {
+			slipCounts[leg.GameID]++
+			if slipCounts[leg.GameID] >= 2 {
+				return ""
+			}
+		}
+	}
+	candCounts := make(map[string]int)
+	for _, cand := range modePool {
+		if !canAdd(cand) {
+			continue
+		}
+		gid := cand.Row.GameID
+		candCounts[gid]++
+		if candCounts[gid]+slipCounts[gid] >= 2 && (reqGame == "" || gid == reqGame) {
+			return gid
+		}
+	}
+	for _, cand := range modePool {
+		gid := cand.Row.GameID
+		if candCounts[gid]+slipCounts[gid] >= 2 {
+			return gid
+		}
+	}
+	return ""
 }
 
 func inLineGroupPool(key db.SelectionKey, pool []LegHighlight) bool {
@@ -263,6 +419,7 @@ func conflictsWithSlip(row Row, slipLegs []analyzer.Leg, maxPerPlayer, maxPerGam
 
 type optPoolItem struct {
 	leg             analyzer.Leg
+	boostLeg        BoostLeg
 	report          analyzer.LegReport
 	decimal         float64
 	hitProb         float64
@@ -281,6 +438,7 @@ type optLeaf struct {
 type optSearchState struct {
 	items           []optPoolItem
 	ticketLegs      []analyzer.Leg
+	ticketBoostLegs []BoostLeg
 	ticketReports   []analyzer.LegReport
 	gameCounts      [maxOptPool + maxOptTargetLegs]int
 	pairGreen       [maxOptPool][maxOptPool]int
@@ -303,11 +461,12 @@ func newOptSearchState(
 ) *optSearchState {
 	poolLen := len(pool)
 	s := &optSearchState{
-		items:         make([]optPoolItem, poolLen),
-		ticketLegs:    make([]analyzer.Leg, len(slipLegs)+need),
-		ticketReports: make([]analyzer.LegReport, len(slipLegs)+need),
-		slipDec:       1.0,
-		slipProb:      1.0,
+		items:           make([]optPoolItem, poolLen),
+		ticketLegs:      make([]analyzer.Leg, len(slipLegs)+need),
+		ticketBoostLegs: make([]BoostLeg, len(slipLegs)+need),
+		ticketReports:   make([]analyzer.LegReport, len(slipLegs)+need),
+		slipDec:         1.0,
+		slipProb:        1.0,
 	}
 	gameIndex := make(map[string]int, poolLen+len(slipLegs))
 
@@ -334,6 +493,7 @@ func (s *optSearchState) initSlipLegs(
 	for i, leg := range slipLegs {
 		leg.ID = int64(i + 1)
 		s.ticketLegs[i] = leg
+		s.ticketBoostLegs[i] = analyzerLegToBoostLeg(leg)
 		game, ok := games[leg.GameID]
 		rep := analyzer.GradeLeg(leg, game, ok && leg.GameID != "")
 		s.ticketReports[i] = rep
@@ -383,6 +543,7 @@ func (s *optSearchState) initPoolItems(
 		}
 		s.items[i] = optPoolItem{
 			leg:             al,
+			boostLeg:        rowToBoostLeg(cand.Row),
 			report:          cand.Report,
 			decimal:         parlay.AmericanToDecimal(al.Odds),
 			hitProb:         prob,
@@ -557,6 +718,7 @@ func searchOptimizerCombos(
 			nextLeg := item.leg
 			nextLeg.ID = int64(slipLen + depth + 1)
 			s.ticketLegs[slipLen+depth] = nextLeg
+			s.ticketBoostLegs[slipLen+depth] = item.boostLeg
 			s.ticketReports[slipLen+depth] = item.report
 
 			nextGradedSum, nextGradedCount := gradedSum, gradedCount
@@ -577,6 +739,10 @@ func searchOptimizerCombos(
 
 			if depth+1 == need {
 				leafEvaluations++
+				if opts.Boost != nil && opts.Boost.Active() &&
+					!EvaluateBoostGoal(*opts.Boost, s.ticketBoostLegs).Eligible {
+					goto backtrack
+				}
 				greenStacks, yellowCount := s.leafPairCounts(&chosenIdx, need)
 				ticketHold := analyzer.TicketHoldPct(s.ticketLegs, s.ticketReports, games)
 				parlayScore := analyzer.ScoreParlay(
@@ -596,6 +762,7 @@ func searchOptimizerCombos(
 				)
 			}
 
+		backtrack:
 			s.gameCounts[item.gameIdx]--
 			chosenMask &^= uint32(1) << i
 		}
@@ -612,8 +779,9 @@ func searchOptimizerCombos(
 			al := s.items[idx].leg
 			al.ID = int64(slipLen + d + 1)
 			s.ticketLegs[slipLen+d] = al
+			s.ticketBoostLegs[slipLen+d] = s.items[idx].boostLeg
 		}
-		if scored, ok := scoreOptimizerCombo(chosen, s.ticketLegs, games, opts, mode); ok {
+		if scored, ok := scoreOptimizerCombo(chosen, s.ticketLegs, s.ticketBoostLegs, games, opts, mode); ok {
 			candidates = append(candidates, scored)
 		}
 	}
@@ -648,10 +816,20 @@ func hasRedLint(findings []analyzer.LintFinding) bool {
 func scoreOptimizerCombo(
 	added []LegHighlight,
 	ticketLegs []analyzer.Leg,
+	ticketBoostLegs []BoostLeg,
 	games map[string]analyzer.Game,
 	opts OptimizeOptions,
 	mode RiskMode,
 ) (optCandidate, bool) {
+	boostActive := opts.Boost != nil && opts.Boost.Active()
+	var boostStatus BoostStatus
+	if boostActive {
+		boostStatus = EvaluateBoostGoal(*opts.Boost, ticketBoostLegs)
+		if !boostStatus.Eligible {
+			return optCandidate{}, false
+		}
+	}
+
 	review := analyzer.ReviewSlip(ticketLegs, games)
 	if review.Parlay.Letter == "" || hasRedLint(review.Lints) {
 		return optCandidate{}, false
@@ -666,15 +844,22 @@ func scoreOptimizerCombo(
 	ticketHold := analyzer.TicketHoldPct(ticketLegs, review.Legs, games)
 	greenStacks, yellowCount := countLintStacksAndYellows(review.Lints)
 
-	parlayLegs := make([]parlay.Leg, len(ticketLegs))
-	for i, leg := range ticketLegs {
-		parlayLegs[i] = parlay.Leg{
-			Decimal: parlay.AmericanToDecimal(leg.Odds),
-			Result:  parlay.Pending,
+	var combinedDecimal float64
+	var combinedOdds int
+	if boostActive {
+		combinedDecimal = boostStatus.CombinedDecimal
+		combinedOdds = boostStatus.CombinedAmerican
+	} else {
+		parlayLegs := make([]parlay.Leg, len(ticketLegs))
+		for i, leg := range ticketLegs {
+			parlayLegs[i] = parlay.Leg{
+				Decimal: parlay.AmericanToDecimal(leg.Odds),
+				Result:  parlay.Pending,
+			}
 		}
+		combinedDecimal = parlay.CombinedOdds(parlayLegs)
+		combinedOdds = parlay.DecimalToAmerican(combinedDecimal)
 	}
-	combinedDecimal := parlay.CombinedOdds(parlayLegs)
-	combinedOdds := parlay.DecimalToAmerican(combinedDecimal)
 
 	score := optimizerObjectiveScore(
 		mode,

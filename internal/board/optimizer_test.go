@@ -467,3 +467,289 @@ func TestOptimizeParlaysLatencyBudget(t *testing.T) {
 		}
 	}
 }
+
+func assertBoostEligibleCombo(
+	t *testing.T,
+	goal board.BoostGoal,
+	slipLegs []analyzer.Leg,
+	p board.ParlayHighlight,
+	games map[string]analyzer.Game,
+) {
+	t.Helper()
+	boostLegs := make([]board.BoostLeg, 0, len(slipLegs)+len(p.Legs))
+	analyzerLegs := make([]analyzer.Leg, 0, len(slipLegs)+len(p.Legs))
+	for i, sl := range slipLegs {
+		boostLegs = append(boostLegs, board.BoostLeg{GameID: sl.GameID, Odds: sl.Odds})
+		sl.ID = int64(i + 1)
+		analyzerLegs = append(analyzerLegs, sl)
+	}
+	for i, l := range p.Legs {
+		bl := board.BoostLeg{GameID: l.Row.GameID, Odds: l.Row.Odds}
+		if l.Row.DK != nil {
+			bl.DKOdds = l.Row.DK.Odds
+		}
+		if l.Row.FD != nil {
+			bl.FDOdds = l.Row.FD.Odds
+		}
+		boostLegs = append(boostLegs, bl)
+		al := board.RowToAnalyzerLeg(l.Row)
+		al.ID = int64(len(slipLegs) + i + 1)
+		analyzerLegs = append(analyzerLegs, al)
+	}
+	status := board.EvaluateBoostGoal(goal, boostLegs)
+	assert.True(t, status.Eligible, "expected combo to satisfy boost goal; rules=%+v", status.Rules)
+	assert.Equal(t, status.CombinedAmerican, p.CombinedOdds)
+	assertNoRedLint(t, analyzerLegs, games)
+}
+
+func TestOptimizeParlaysBoostSGPAndSGPPlus(t *testing.T) {
+	t.Parallel()
+
+	rows, games := optimizerFixture()
+
+	t.Run("SGP locks to one game and respects required game", func(t *testing.T) {
+		t.Parallel()
+
+		goal := board.BoostGoal{
+			Book:           "draftkings",
+			BoostPct:       50,
+			Type:           board.BoostSGP,
+			MinLegs:        3,
+			MinCombinedOdd: 300,
+			RequiredGameID: "g2",
+		}
+		got := board.OptimizeParlays(rows, games, board.OptimizeOptions{
+			RiskMode: board.RiskBalanced,
+			Boost:    &goal,
+		})
+		require.NotEmpty(t, got)
+		for _, p := range got {
+			assert.Len(t, p.Legs, 3)
+			for _, l := range p.Legs {
+				assert.Equal(t, "g2", l.Row.GameID)
+			}
+			assertBoostEligibleCombo(t, goal, nil, p, games)
+		}
+	})
+
+	t.Run("SGP+ defaults to 3 legs with 2 in one game and 1 in another", func(t *testing.T) {
+		t.Parallel()
+
+		goal := board.BoostGoal{
+			Book:           "fanduel",
+			BoostPct:       25,
+			Type:           board.BoostSGPPlus,
+			MinLegs:        3,
+			MinCombinedOdd: 300,
+			RequiredGameID: "g5",
+		}
+		got := board.OptimizeParlays(rows, games, board.OptimizeOptions{
+			RiskMode: board.RiskBalanced,
+			Boost:    &goal,
+		})
+		require.NotEmpty(t, got)
+		for _, p := range got {
+			assert.Len(t, p.Legs, 3)
+			assertBoostEligibleCombo(t, goal, nil, p, games)
+		}
+	})
+
+	t.Run("SGP+ completes partial slip across games", func(t *testing.T) {
+		t.Parallel()
+
+		slipLegs := []analyzer.Leg{
+			{
+				ID:         1,
+				GameID:     "g0",
+				Market:     "RECEPTIONS",
+				Team:       "H0",
+				PlayerID:   "p_safe_0",
+				PlayerName: "Safe WR 0",
+				Position:   "WR",
+				Side:       "OVER",
+				Line:       new(4.5),
+				Odds:       -145,
+			},
+		}
+		goal := board.BoostGoal{
+			Book:           "draftkings",
+			BoostPct:       25,
+			Type:           board.BoostSGPPlus,
+			MinLegs:        3,
+			MinCombinedOdd: 250,
+		}
+		got := board.OptimizeParlays(rows, games, board.OptimizeOptions{
+			TargetLegs: 4,
+			RiskMode:   board.RiskBalanced,
+			SlipLegs:   slipLegs,
+			Boost:      &goal,
+		})
+		require.NotEmpty(t, got)
+		for _, p := range got {
+			assert.Len(t, p.Legs, 3)
+			assertBoostEligibleCombo(t, goal, slipLegs, p, games)
+		}
+	})
+
+	t.Run("TargetLegs raised to Boost.MinLegs when lower", func(t *testing.T) {
+		t.Parallel()
+
+		goal := board.BoostGoal{
+			Book:    "fanduel",
+			Type:    board.BoostAny,
+			MinLegs: 4,
+		}
+		got := board.OptimizeParlays(rows, games, board.OptimizeOptions{
+			TargetLegs: 2,
+			RiskMode:   board.RiskBalanced,
+			Boost:      &goal,
+		})
+		require.NotEmpty(t, got)
+		for _, p := range got {
+			assert.Len(t, p.Legs, 4)
+			assertBoostEligibleCombo(t, goal, nil, p, games)
+		}
+	})
+}
+
+func TestOptimizeParlaysBoostMinLegOddUsesBookQuote(t *testing.T) {
+	t.Parallel()
+
+	rows, games := optimizerFixture()
+	// Give g0's safe leg a DK quote below -200 and an FD quote above -200.
+	for i := range rows {
+		if rows[i].GameID == "g0" && rows[i].PlayerID == "p_safe_0" {
+			rows[i].DK = &board.BookQuote{Book: "draftkings", Odds: -250}
+			rows[i].FD = &board.BookQuote{Book: "fanduel", Odds: -150}
+		}
+	}
+
+	dkGoal := board.BoostGoal{
+		Book:           "draftkings",
+		Type:           board.BoostSGP,
+		MinLegs:        3,
+		MinLegOdd:      -200,
+		RequiredGameID: "g0",
+	}
+	assert.Empty(t, board.OptimizeParlays(rows, games, board.OptimizeOptions{
+		RiskMode: board.RiskBalanced,
+		Boost:    &dkGoal,
+	}), "g0 only has 2 legs meeting DK -200 floor")
+
+	fdGoal := board.BoostGoal{
+		Book:           "fanduel",
+		Type:           board.BoostSGP,
+		MinLegs:        3,
+		MinLegOdd:      -200,
+		RequiredGameID: "g0",
+	}
+	got := board.OptimizeParlays(rows, games, board.OptimizeOptions{
+		RiskMode: board.RiskBalanced,
+		Boost:    &fdGoal,
+	})
+	require.NotEmpty(t, got)
+	for _, p := range got {
+		assertBoostEligibleCombo(t, fdGoal, nil, p, games)
+	}
+}
+
+func TestOptimizeParlaysBoostImpossibleConstraints(t *testing.T) {
+	t.Parallel()
+
+	rows, games := optimizerFixture()
+	singleGames := map[string]analyzer.Game{"g0": games["g0"]}
+	var singleRows []board.Row
+	for _, r := range rows {
+		if r.GameID == "g0" {
+			singleRows = append(singleRows, r)
+		}
+	}
+
+	cases := []struct {
+		name  string
+		rows  []board.Row
+		games map[string]analyzer.Game
+		opts  board.OptimizeOptions
+	}{
+		{
+			name:  "SGP+ on single-game slate",
+			rows:  singleRows,
+			games: singleGames,
+			opts: board.OptimizeOptions{
+				TargetLegs: 3,
+				Boost:      &board.BoostGoal{Book: "draftkings", Type: board.BoostSGPPlus},
+			},
+		},
+		{
+			name:  "SGP+ with TargetLegs 2",
+			rows:  rows,
+			games: games,
+			opts: board.OptimizeOptions{
+				TargetLegs: 2,
+				Boost:      &board.BoostGoal{Book: "draftkings", Type: board.BoostSGPPlus},
+			},
+		},
+		{
+			name:  "SGP with slip legs from two games",
+			rows:  rows,
+			games: games,
+			opts: board.OptimizeOptions{
+				TargetLegs: 3,
+				SlipLegs: []analyzer.Leg{
+					{GameID: "g0", Market: "SPREAD", Team: "H0", Side: "TEAM", Odds: -110},
+					{GameID: "g1", Market: "SPREAD", Team: "H1", Side: "TEAM", Odds: -110},
+				},
+				Boost: &board.BoostGoal{Book: "draftkings", Type: board.BoostSGP},
+			},
+		},
+		{
+			name:  "SGP with required game conflicting with slip leg",
+			rows:  rows,
+			games: games,
+			opts: board.OptimizeOptions{
+				TargetLegs: 3,
+				SlipLegs: []analyzer.Leg{
+					{GameID: "g0", Market: "SPREAD", Team: "H0", Side: "TEAM", Odds: -110},
+				},
+				Boost: &board.BoostGoal{Book: "draftkings", Type: board.BoostSGP, RequiredGameID: "g1"},
+			},
+		},
+		{
+			name:  "unreachable MinCombinedOdd",
+			rows:  rows,
+			games: games,
+			opts: board.OptimizeOptions{
+				TargetLegs: 3,
+				Boost:      &board.BoostGoal{Book: "fanduel", Type: board.BoostAny, MinCombinedOdd: 50000},
+			},
+		},
+		{
+			name:  "unreachable MinLegOdd",
+			rows:  rows,
+			games: games,
+			opts: board.OptimizeOptions{
+				TargetLegs: 3,
+				Boost:      &board.BoostGoal{Book: "fanduel", Type: board.BoostAny, MinLegOdd: 1000},
+			},
+		},
+		{
+			name:  "existing slip leg below MinLegOdd",
+			rows:  rows,
+			games: games,
+			opts: board.OptimizeOptions{
+				TargetLegs: 3,
+				SlipLegs: []analyzer.Leg{
+					{GameID: "g0", Market: "ML", Team: "H0", Side: "TEAM", Odds: -250},
+				},
+				Boost: &board.BoostGoal{Book: "fanduel", Type: board.BoostAny, MinLegOdd: -200},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Nil(t, board.OptimizeParlays(tc.rows, tc.games, tc.opts))
+		})
+	}
+}

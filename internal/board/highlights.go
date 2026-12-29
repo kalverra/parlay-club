@@ -91,6 +91,9 @@ type HighlightOptions struct {
 	// Hit chance (1..99 inclusive). Zero leaves that side unbounded.
 	MinHitPct int
 	MaxHitPct int
+	// Boost optionally filters candidate rows and combos to satisfy a
+	// sportsbook profit-boost token's rules.
+	Boost *BoostGoal
 }
 
 // HighlightSet holds the top single legs and parlay combos for a board slice.
@@ -146,13 +149,94 @@ func SelectHighlights(
 		return HighlightSet{}
 	}
 
-	scored := make([]LegHighlight, 0, len(rows))
+	boostCtx := resolveHighlightBoost(opts.Boost, opts.SameGameOnly)
+	scored := scoreHighlightRows(rows, games, opts, fitRanked, boostCtx)
 
+	targetCount := maxLegs
+	if !fitRanked && maxParlays > 0 && targetCount < 2 {
+		targetCount = 2
+	}
+	pool := selectModePool(scored, mode, targetCount, fitRanked)
+
+	multiGame := !boostCtx.sameGameOnly && len(games) > 1
+	if boostCtx.active && boostCtx.typ == BoostSGPPlus {
+		multiGame = false
+	}
+
+	var selectedLegs []LegHighlight
+	if fitRanked {
+		if len(pool) > maxFitCandidatePool {
+			pool = pool[:maxFitCandidatePool]
+		}
+		selectedLegs = selectTopFitLegs(pool, opts.SlipLegs, games, multiGame, maxLegs, maxPerPlayer, mode)
+	} else {
+		selectedLegs = selectTopLegs(pool, maxLegs, maxPerPlayer)
+	}
+
+	var selectedParlays []ParlayHighlight
+	if maxParlays > 0 {
+		allow3Leg := mode != RiskSafe || (boostCtx.active && (opts.Boost.MinLegs >= 3 || boostCtx.typ == BoostSGPPlus))
+		selectedParlays = selectTopParlays(
+			pool,
+			games,
+			boostCtx.sameGameOnly,
+			multiGame,
+			maxParlays,
+			allow3Leg,
+			opts.Boost,
+		)
+	}
+
+	return HighlightSet{
+		Legs:    selectedLegs,
+		Parlays: selectedParlays,
+	}
+}
+
+type highlightBoostCtx struct {
+	active       bool
+	book         string
+	typ          BoostType
+	reqGame      string
+	minLegOdd    int
+	sameGameOnly bool
+}
+
+func resolveHighlightBoost(boost *BoostGoal, sameGameOnly bool) highlightBoostCtx {
+	ctx := highlightBoostCtx{sameGameOnly: sameGameOnly}
+	if boost == nil || !boost.Active() {
+		return ctx
+	}
+	ctx.active = true
+	ctx.book = boost.NormalizedBook()
+	ctx.typ = boost.NormalizedType()
+	ctx.reqGame = strings.TrimSpace(boost.RequiredGameID)
+	ctx.minLegOdd = boost.MinLegOdd
+	if ctx.typ == BoostSGP {
+		ctx.sameGameOnly = true
+	}
+	return ctx
+}
+
+func scoreHighlightRows(
+	rows []Row,
+	games map[string]analyzer.Game,
+	opts HighlightOptions,
+	fitRanked bool,
+	boostCtx highlightBoostCtx,
+) []LegHighlight {
+	scored := make([]LegHighlight, 0, len(rows))
 	for _, row := range rows {
 		if opts.ExcludePicked && row.Picked != 0 {
 			continue
 		}
 		if row.GameID == "" || row.Market == "OTHER" {
+			continue
+		}
+		if boostCtx.active && boostCtx.typ == BoostSGP && boostCtx.reqGame != "" && row.GameID != boostCtx.reqGame {
+			continue
+		}
+		if boostCtx.active && !meetsBoostMinLegOdd(rowBookOdds(row, boostCtx.book), boostCtx.minLegOdd) {
 			continue
 		}
 		game, ok := games[row.GameID]
@@ -175,35 +259,48 @@ func SelectHighlights(
 			Reason: valueReason(report),
 		})
 	}
+	return scored
+}
 
-	targetCount := maxLegs
-	if !fitRanked && maxParlays > 0 && targetCount < 2 {
-		targetCount = 2
-	}
-	pool := selectModePool(scored, mode, targetCount, fitRanked)
-
-	multiGame := !opts.SameGameOnly && len(games) > 1
-
-	var selectedLegs []LegHighlight
-	if fitRanked {
-		if len(pool) > maxFitCandidatePool {
-			pool = pool[:maxFitCandidatePool]
+func rowBookOdds(row Row, book string) int {
+	switch strings.ToLower(strings.TrimSpace(book)) {
+	case "draftkings":
+		if row.DK != nil && row.DK.Odds != 0 {
+			return row.DK.Odds
 		}
-		selectedLegs = selectTopFitLegs(pool, opts.SlipLegs, games, multiGame, maxLegs, maxPerPlayer, mode)
-	} else {
-		selectedLegs = selectTopLegs(pool, maxLegs, maxPerPlayer)
+	case "fanduel":
+		if row.FD != nil && row.FD.Odds != 0 {
+			return row.FD.Odds
+		}
 	}
+	return row.Odds
+}
 
-	var selectedParlays []ParlayHighlight
-	if maxParlays > 0 {
-		allow3Leg := mode != RiskSafe
-		selectedParlays = selectTopParlays(pool, games, opts.SameGameOnly, multiGame, maxParlays, allow3Leg)
+func rowToBoostLeg(row Row) BoostLeg {
+	leg := BoostLeg{
+		GameID: row.GameID,
+		Label:  row.Text,
+		Odds:   row.Odds,
 	}
+	if row.DK != nil {
+		leg.DKOdds = row.DK.Odds
+	}
+	if row.FD != nil {
+		leg.FDOdds = row.FD.Odds
+	}
+	return leg
+}
 
-	return HighlightSet{
-		Legs:    selectedLegs,
-		Parlays: selectedParlays,
+func meetsBoostMinLegOdd(odds, minLegOdd int) bool {
+	if minLegOdd == 0 {
+		return true
 	}
+	floorDec := parlay.AmericanToDecimal(minLegOdd)
+	if floorDec <= 1 {
+		return true
+	}
+	dec := parlay.AmericanToDecimal(odds)
+	return dec > 1 && dec+boostFloatEps >= floorDec
 }
 
 func selectModePool(scored []LegHighlight, mode RiskMode, targetCount int, fitRanked bool) []LegHighlight {
@@ -507,13 +604,14 @@ func selectTopParlays(
 	sameGameOnly, multiGame bool,
 	maxParlays int,
 	allow3Leg bool,
+	boost *BoostGoal,
 ) []ParlayHighlight {
 	aPool := boundedUniqueLinePool(aLegs, maxComboPoolA)
 	if len(aPool) < 2 {
 		return nil
 	}
 
-	candidates := collectAParlayCandidates(aPool, games, sameGameOnly, multiGame, allow3Leg)
+	candidates := collectAParlayCandidates(aPool, games, sameGameOnly, multiGame, allow3Leg, boost)
 	if len(candidates) == 0 {
 		return nil
 	}
@@ -538,6 +636,7 @@ func collectAParlayCandidates(
 	games map[string]analyzer.Game,
 	sameGameOnly, multiGame bool,
 	allow3Leg bool,
+	boost *BoostGoal,
 ) []parlayCandidate {
 	var candidates []parlayCandidate
 
@@ -548,7 +647,7 @@ func collectAParlayCandidates(
 			if !validCombo(legs, sameGameOnly, multiGame) {
 				continue
 			}
-			if cand, ok := scoreCombo(legs, games); ok {
+			if cand, ok := scoreCombo(legs, games, boost); ok {
 				candidates = append(candidates, cand)
 			}
 		}
@@ -575,7 +674,7 @@ func collectAParlayCandidates(
 				if !validCombo(legs, sameGameOnly, multiGame) {
 					continue
 				}
-				if cand, ok := scoreCombo(legs, games); ok {
+				if cand, ok := scoreCombo(legs, games, boost); ok {
 					candidates = append(candidates, cand)
 				}
 			}
@@ -635,7 +734,22 @@ func validCombo(legs []LegHighlight, sameGameOnly, multiGame bool) bool {
 func scoreCombo(
 	legs []LegHighlight,
 	games map[string]analyzer.Game,
+	boost *BoostGoal,
 ) (parlayCandidate, bool) {
+	boostActive := boost != nil && boost.Active()
+	var combinedOdds int
+	if boostActive {
+		boostLegs := make([]BoostLeg, len(legs))
+		for i, leg := range legs {
+			boostLegs[i] = rowToBoostLeg(leg.Row)
+		}
+		status := EvaluateBoostGoal(*boost, boostLegs)
+		if !status.Eligible {
+			return parlayCandidate{}, false
+		}
+		combinedOdds = status.CombinedAmerican
+	}
+
 	analyzerLegs := make([]analyzer.Leg, len(legs))
 	parlayLegs := make([]parlay.Leg, len(legs))
 	for i, leg := range legs {
@@ -677,7 +791,9 @@ func scoreCombo(
 		label = "Clock-drain stack"
 	}
 
-	combinedOdds := parlay.DecimalToAmerican(parlay.CombinedOdds(parlayLegs))
+	if !boostActive {
+		combinedOdds = parlay.DecimalToAmerican(parlay.CombinedOdds(parlayLegs))
+	}
 
 	return parlayCandidate{
 		hasStack: stackRule != "",

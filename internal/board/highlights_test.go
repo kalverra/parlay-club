@@ -844,3 +844,94 @@ func TestSelectHighlightsRiskModes(t *testing.T) {
 		assert.Equal(t, "Travis Kelce", longFit.Legs[0].Row.PlayerName)
 	})
 }
+
+func TestSelectHighlightsBoostConstraints(t *testing.T) {
+	t.Parallel()
+
+	games := map[string]analyzer.Game{
+		"g1": {ID: "g1", Home: "CIN", Away: "BAL"},
+		"g2": {ID: "g2", Home: "KC", Away: "LV"},
+	}
+	addAQuote(games, "g1", "PASS_YDS", "CIN", "Joe Burrow", 245.5)
+	addAQuote(games, "g1", "REC_YDS", "CIN", "Ja'Marr Chase", 42.5)
+	addAQuote(games, "g2", "REC_YDS", "KC", "Xavier Worthy", 44.5)
+	rows := []board.Row{
+		{
+			GameID: "g1", Market: "PASS_YDS", Team: "CIN", PlayerID: "qb", PlayerName: "Joe Burrow",
+			Side: "OVER", Line: new(245.5), Odds: -110,
+			DK: &board.BookQuote{Book: "draftkings", Odds: -110},
+			FD: &board.BookQuote{Book: "fanduel", Odds: -250},
+		},
+		{
+			GameID: "g1", Market: "REC_YDS", Team: "CIN", PlayerID: "wr", PlayerName: "Ja'Marr Chase",
+			Side: "OVER", Line: new(42.5), Odds: -110,
+			DK: &board.BookQuote{Book: "draftkings", Odds: -110},
+			FD: &board.BookQuote{Book: "fanduel", Odds: -110},
+		},
+		{
+			GameID: "g2", Market: "REC_YDS", Team: "KC", PlayerID: "wr2", PlayerName: "Xavier Worthy",
+			Side: "OVER", Line: new(44.5), Odds: -110,
+			DK: &board.BookQuote{Book: "draftkings", Odds: -110},
+			FD: &board.BookQuote{Book: "fanduel", Odds: -110},
+		},
+	}
+
+	t.Run("SGP+ builds 3-leg SGP+ combo even in Safe mode", func(t *testing.T) {
+		t.Parallel()
+
+		goal := board.BoostGoal{
+			Book:           "draftkings",
+			BoostPct:       25,
+			Type:           board.BoostSGPPlus,
+			MinLegs:        3,
+			MinCombinedOdd: 400,
+			MinLegOdd:      -200,
+		}
+		got := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:    3,
+			MaxParlays: 2,
+			RiskMode:   board.RiskSafe,
+			Boost:      &goal,
+		})
+		require.Len(t, got.Parlays, 1)
+		assert.Len(t, got.Parlays[0].Legs, 3)
+	})
+
+	t.Run("book-matched MinLegOdd filters FD row below floor", func(t *testing.T) {
+		t.Parallel()
+
+		goal := board.BoostGoal{
+			Book:      "fanduel",
+			Type:      board.BoostSGPPlus,
+			MinLegs:   3,
+			MinLegOdd: -200,
+		}
+		got := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:    3,
+			MaxParlays: 2,
+			Boost:      &goal,
+		})
+		assert.Empty(t, got.Parlays)
+		assert.Len(t, got.Legs, 2)
+	})
+
+	t.Run("SGP locks combos to required game", func(t *testing.T) {
+		t.Parallel()
+
+		goal := board.BoostGoal{
+			Book:           "draftkings",
+			Type:           board.BoostSGP,
+			MinLegs:        2,
+			RequiredGameID: "g1",
+		}
+		got := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:    3,
+			MaxParlays: 2,
+			Boost:      &goal,
+		})
+		require.Len(t, got.Parlays, 1)
+		for _, leg := range got.Parlays[0].Legs {
+			assert.Equal(t, "g1", leg.Row.GameID)
+		}
+	})
+}

@@ -162,7 +162,7 @@ radius)
 - [x] Add `BoostGoal`, `BoostType`, `BoostStatus`, and `EvaluateBoostGoal` in `internal/board/boost.go` with tests
       covering `any`, `sgp`, `sgp_plus`, per-leg odds floors, combined odds minimums, required game checks, and boosted
       payout math.
-- [ ] Extend `board.OptimizeOptions`, `OptimizeParlays`, and `SelectHighlights` in `internal/board/optimizer.go` and
+- [x] Extend `board.OptimizeOptions`, `OptimizeParlays`, and `SelectHighlights` in `internal/board/optimizer.go` and
       `internal/board/highlights.go` to filter and complete Red-conflict-free qualifying combos when a `BoostGoal` is
       active, with unit tests for SGP, SGP+, min-odds floors, required games, and impossible constraints.
 
