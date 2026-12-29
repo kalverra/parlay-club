@@ -169,7 +169,7 @@ Risk: low (read-only display with strong unit and template test coverage and zer
 
 - [x] Add `DefaultPreviewStake`, `PayoutPreview`, `FormatDollars`, and `FormatProfitPreview` to
       `internal/parlay/parlay.go` with unit tests, and document them in `docs/reference/odds-math.md`.
-- [ ] Extend `PickDockView` in `internal/web/pick.go` with combined decimal odds, viewer preview stake (last wager or
+- [x] Extend `PickDockView` in `internal/web/pick.go` with combined decimal odds, viewer preview stake (last wager or
       `$10`), `ProfitPreview`, `ReturnPreview`, and `HasSameGameLegs`; update `pick-dock` and `pick-tray` in
       `web/templates/partials.html`, add the stake-preset switcher in `web/static/app.js`, register `preview-stake` in
       `internal/web/engagement.go`, and add handler/template tests in `internal/web/pick_test.go`.

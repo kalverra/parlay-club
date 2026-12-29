@@ -264,9 +264,15 @@ type PickDockView struct {
 	Picked               int
 	Limit                int
 	Combined             string
+	CombinedDecimal      float64
 	CombinedAmerican     string
 	CombinedImplied      string
 	CombinedImpliedHuman string
+	PreviewStake         float64
+	PreviewStakeLabel    string
+	ProfitPreview        string
+	ReturnPreview        string
+	HasSameGameLegs      bool
 	VersusTicket         VersusTicketChanceView
 	Breakdown            SlipCompoundingView
 	Legs                 []TrayLegView
@@ -1603,10 +1609,14 @@ func (h *slipHandlers) dockFrom(
 		VersusTicket: buildVersusTicketChance(slip, view.Mine),
 	}
 	combinedLegs := make([]parlay.Leg, 0, len(view.Mine))
+	gameLegCounts := make(map[string]int, len(view.Mine))
 	for _, leg := range view.Mine {
 		locked := false
 		if leg.GameID != nil && lockedGames[*leg.GameID] {
 			locked = true
+		}
+		if leg.Result.Counts() && leg.GameID != nil && *leg.GameID != "" {
+			gameLegCounts[*leg.GameID]++
 		}
 		sideBadge, sideClass := legSideBadge(leg.Side)
 		trayLeg := TrayLegView{
@@ -1633,11 +1643,30 @@ func (h *slipHandlers) dockFrom(
 			Result:  leg.Result,
 		})
 	}
+	for _, count := range gameLegCounts {
+		if count >= 2 {
+			dock.HasSameGameLegs = true
+			break
+		}
+	}
+	stakeStart := time.Now()
+	previewStake, err := viewerPreviewStake(ctx, h.deps.Store, viewerID)
+	AddDBTiming(ctx, time.Since(stakeStart))
+	if err != nil {
+		return PickDockView{}, err
+	}
 	combined := parlay.CombinedOdds(combinedLegs)
 	dock.Combined = fmt.Sprintf("%.2fx", combined)
+	dock.CombinedDecimal = combined
 	dock.CombinedAmerican = formatOdds(parlay.DecimalToAmerican(combined))
 	dock.CombinedImplied = parlay.FormatChance(parlay.DecimalImpliedProb(combined))
 	dock.CombinedImpliedHuman = formatImpliedHuman(parlay.DecimalImpliedProb(combined))
+	dock.PreviewStake = previewStake
+	dock.PreviewStakeLabel = parlay.FormatDollars(previewStake)
+	if profit, totalReturn, ok := parlay.PayoutPreview(previewStake, combined); ok {
+		dock.ProfitPreview = fmt.Sprintf("%s profits %s", dock.PreviewStakeLabel, parlay.FormatDollars(profit))
+		dock.ReturnPreview = parlay.FormatDollars(totalReturn) + " back"
+	}
 
 	// On Co-Op slips, review every member's legs because the ticket is shared.
 	// On unrevealed Versus slips, the view holds only the viewer's legs so
@@ -1682,6 +1711,23 @@ func (h *slipHandlers) dockFrom(
 		dock.ActionLabel = "Done"
 	}
 	return dock, nil
+}
+
+// viewerPreviewStake returns the viewer's most recently logged positive wager
+// stake, falling back to parlay.DefaultPreviewStake when unavailable or for an
+// unauthenticated viewer.
+func viewerPreviewStake(ctx context.Context, store *db.Store, userID int64) (float64, error) {
+	if store == nil || userID <= 0 {
+		return parlay.DefaultPreviewStake, nil
+	}
+	latest, hasLatest, err := store.LatestWagerForUser(ctx, userID)
+	if err != nil {
+		return 0, err
+	}
+	if hasLatest && latest.Stake > 0 {
+		return latest.Stake, nil
+	}
+	return parlay.DefaultPreviewStake, nil
 }
 
 func trayLintBadgesForLeg(legID int64, lints []LintView) []TrayLintBadgeView {

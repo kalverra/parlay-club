@@ -197,7 +197,9 @@ func TestPickDockShowsTheCombinedPriceOfYourLegs(t *testing.T) {
 	body := html.UnescapeString(recorder.Body.String())
 
 	assert.Contains(t, body, "2 of 3", "the dock counts only the viewer's legs")
-	assert.Contains(t, body, "4.39x (+339)", "the combined price multiplies the viewer's legs")
+	assert.Contains(t, body, "+339", "the combined American price multiplies the viewer's legs")
+	assert.Contains(t, body, "23% implied", "the dock shows inline implied chance")
+	assert.Contains(t, body, "$10 profits $33.91", "the dock shows the default $10 payout preview")
 	assert.Contains(t, body, "Slip", "the dock keeps the way into the tray")
 }
 
@@ -4243,8 +4245,8 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	require.Equal(t, http.StatusOK, dockResp.Code)
 	dockBody := dockResp.Body.String()
 	assert.Contains(t, dockBody, "2 of 2")
-	assert.Contains(t, dockBody, "Implied chance from combined odds")
 	assert.Contains(t, dockBody, "31% implied")
+	assert.Contains(t, dockBody, "$10 profits $21.82")
 }
 
 func TestPickBoardGameCardsCondenseLinesWeatherGradesAndPlayers(t *testing.T) {
@@ -6007,4 +6009,153 @@ func TestPickSwapPreservesIsAltAtLegLimit(t *testing.T) {
 	assert.True(t, legs[0].IsAlt)
 	require.NotNil(t, legs[0].Line)
 	assert.InDelta(t, 199.5, *legs[0].Line, 0.001)
+}
+
+func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	gameA := addGame(t, fixture, gameKickoff())
+	gameB, err := fixture.store.UpsertGame(t.Context(), db.Game{
+		ID:       "game-kc-den",
+		WeekID:   fixture.week.ID,
+		HomeTeam: "KC",
+		AwayTeam: "DEN",
+		Kickoff:  gameKickoff().Add(3 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	// Empty slip: omit payout preview in both dock and tray.
+	emptyDock := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(emptyDock, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, emptyDock.Code, emptyDock.Body.String())
+	assert.NotContains(t, emptyDock.Body.String(), `data-dock-payout`)
+	assert.NotContains(t, emptyDock.Body.String(), `data-dock-odds`)
+
+	emptyTray := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(emptyTray, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, emptyTray.Code, emptyTray.Body.String())
+	assert.NotContains(t, emptyTray.Body.String(), `data-payout-preview`)
+	assert.NotContains(t, emptyTray.Body.String(), `data-track="preview-stake"`)
+
+	// Two legs on different games: +100 (2.0) * -110 (~1.9091) => +282 (~3.8182x, 26% implied).
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(gameA.ID),
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Selection:  "BUF ML",
+		Odds:       100,
+	})
+	legB := addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(gameB.ID),
+		MarketType: "SPREAD",
+		Team:       new("KC"),
+		Side:       new("TEAM"),
+		Selection:  "KC -3.5",
+		Line:       new(-3.5),
+		Odds:       -110,
+	})
+
+	dock := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(dock, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, dock.Code, dock.Body.String())
+	dockBody := html.UnescapeString(dock.Body.String())
+	assert.Contains(t, dockBody, `data-dock-odds`)
+	assert.Contains(t, dockBody, `+282`)
+	assert.Contains(t, dockBody, `26% implied`)
+	assert.Contains(t, dockBody, `$10 profits $28.18`)
+
+	tray := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(tray, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
+	trayBody := html.UnescapeString(tray.Body.String())
+	assert.Contains(t, trayBody, `data-tray-payout`)
+	assert.Contains(t, trayBody, `data-payout-preview`)
+	assert.Contains(t, trayBody, `data-decimal-odds="3.818182"`)
+	assert.Contains(t, trayBody, `$10 profits $28.18 ($38.18 back)`)
+	assert.Contains(t, trayBody, `26% implied`)
+	assert.Contains(t, trayBody, `data-payout-stake="5"`)
+	assert.Contains(t, trayBody, `data-payout-stake="10"`)
+	assert.Contains(t, trayBody, `data-payout-stake="25"`)
+	assert.Contains(t, trayBody, `data-payout-stake="50"`)
+	assert.Contains(t, trayBody, `data-track="preview-stake"`)
+	assert.NotContains(t, trayBody, `data-sgp-straight-math-note`)
+
+	// Same-game legs show the straight-math disclaimer.
+	require.NoError(t, fixture.store.DeleteLeg(t.Context(), legB.ID))
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(gameA.ID),
+		MarketType: "TOTAL",
+		Team:       new("BUF"),
+		Side:       new("OVER"),
+		Selection:  "Over 47.5",
+		Line:       new(47.5),
+		Odds:       -110,
+	})
+	sgpTray := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(sgpTray, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, sgpTray.Code, sgpTray.Body.String())
+	sgpBody := html.UnescapeString(sgpTray.Body.String())
+	assert.Contains(t, sgpBody, `data-sgp-straight-math-note`)
+	assert.Contains(t, sgpBody, `Straight math`)
+	assert.Contains(t, sgpBody, `same-game parlays lower`)
+
+	// Prior saved wager stake overrides the default $10 preview stake.
+	priorSlip, err := fixture.store.CreateSlip(
+		t.Context(),
+		fixture.group.ID,
+		fixture.week.ID,
+		nil,
+		"Prior Week",
+		db.SlateScopeSundayMain,
+		2,
+		[]int64{fixture.user.ID},
+	)
+	require.NoError(t, err)
+	_, err = fixture.store.UpsertWager(t.Context(), db.Wager{
+		SlipID: priorSlip.ID,
+		UserID: fixture.user.ID,
+		Stake:  25,
+		Odds:   200,
+	})
+	require.NoError(t, err)
+
+	wagerDock := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(wagerDock, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, wagerDock.Code, wagerDock.Body.String())
+	assert.Contains(t, html.UnescapeString(wagerDock.Body.String()), `$25 profits $70.45`)
+
+	wagerTray := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(wagerTray, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, wagerTray.Code, wagerTray.Body.String())
+	wagerTrayBody := html.UnescapeString(wagerTray.Body.String())
+	assert.Contains(t, wagerTrayBody, `$25 profits $70.45 ($95.45 back)`)
+	assert.Regexp(t, `data-payout-stake="25"\s+data-track="preview-stake"\s+aria-pressed="true"`, wagerTrayBody)
+
+	// Unpriced leg omits payout preview and data-decimal-odds.
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+	unpricedTray, err := renderer.RenderPartial("pick-tray", webui.PickDockView{
+		SlipID: fixture.slip.ID,
+		Picked: 1,
+		Limit:  4,
+		Legs: []webui.TrayLegView{
+			{ID: 99, Selection: "Unpriced leg", Odds: "0"},
+		},
+	})
+	require.NoError(t, err)
+	assert.NotContains(t, string(unpricedTray), `data-payout-preview`)
+	assert.NotContains(t, string(unpricedTray), `data-decimal-odds`)
 }

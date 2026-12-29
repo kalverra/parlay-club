@@ -267,6 +267,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
   restoreScrollState(target);
   restorePickDetailOpenState();
   restoreSlipChartOverlays(document);
+  restoreTrayPayoutStake(flashRoot);
 
   if (target && target.id === "leg-sheet-body") {
     openLegSheet();
@@ -291,9 +292,13 @@ document.addEventListener("htmx:oobAfterSwap", (event) => {
 });
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", () => formatTimes(document));
+  document.addEventListener("DOMContentLoaded", () => {
+    formatTimes(document);
+    restoreTrayPayoutStake(document);
+  });
 } else {
   formatTimes(document);
+  restoreTrayPayoutStake(document);
 }
 
 // The service worker carries install support and push notifications. It has no
@@ -2534,8 +2539,114 @@ document.addEventListener("click", (event) => {
       input.value = boostPresetBtn.getAttribute("data-boost-preset") || "0";
       input.dispatchEvent(new Event("input", { bubbles: true }));
     }
+    return;
+  }
+
+  const payoutStakeBtn = target.closest("[data-payout-stake]");
+  if (payoutStakeBtn) {
+    const container = payoutStakeBtn.closest("[data-tray-payout]");
+    const stake = Number.parseFloat(payoutStakeBtn.getAttribute("data-payout-stake") || "");
+    if (container && Number.isFinite(stake) && stake > 0) {
+      savePreviewStake(stake);
+      applyPreviewStake(container, stake);
+    }
   }
 });
+
+const PREVIEW_STAKE_STORAGE_KEY = "pc_preview_stake";
+const PAYOUT_CHIP_ACTIVE = ["border-accent", "bg-accent", "text-accent-ink"];
+const PAYOUT_CHIP_IDLE = [
+  "border-line-strong",
+  "bg-surface",
+  "text-ink-muted",
+  "hover:border-ink-muted",
+  "hover:text-ink",
+];
+
+function formatPreviewDollars(amount) {
+  if (!Number.isFinite(amount) || amount < 0) {
+    return "";
+  }
+  const cents = Math.round(amount * 100);
+  if (cents % 100 === 0) {
+    return `$${Math.trunc(cents / 100)}`;
+  }
+  return `$${(cents / 100).toFixed(2)}`;
+}
+
+function formatPayoutPreviewLine(stake, decimalOdds) {
+  if (!Number.isFinite(stake) || stake <= 0 || !Number.isFinite(decimalOdds) || decimalOdds <= 1) {
+    return "";
+  }
+  const totalReturn = stake * decimalOdds;
+  const profit = totalReturn - stake;
+  return `${formatPreviewDollars(stake)} profits ${formatPreviewDollars(profit)} (${formatPreviewDollars(totalReturn)} back)`;
+}
+
+function readSavedPreviewStake() {
+  try {
+    const raw = window.sessionStorage.getItem(PREVIEW_STAKE_STORAGE_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = Number.parseFloat(raw);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePreviewStake(stake) {
+  try {
+    window.sessionStorage.setItem(PREVIEW_STAKE_STORAGE_KEY, String(stake));
+  } catch {
+    // Storage may be blocked in private browsing; ignore.
+  }
+}
+
+function setPayoutChipState(container, activeStake) {
+  const activeLabel = formatPreviewDollars(activeStake);
+  container.querySelectorAll("[data-payout-stake]").forEach((btn) => {
+    const btnStake = Number.parseFloat(btn.getAttribute("data-payout-stake") || "");
+    const isActive = Number.isFinite(btnStake) && formatPreviewDollars(btnStake) === activeLabel;
+    btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+    if (isActive) {
+      btn.classList.remove(...PAYOUT_CHIP_IDLE);
+      btn.classList.add(...PAYOUT_CHIP_ACTIVE);
+    } else {
+      btn.classList.remove(...PAYOUT_CHIP_ACTIVE);
+      btn.classList.add(...PAYOUT_CHIP_IDLE);
+    }
+  });
+}
+
+function applyPreviewStake(container, stake) {
+  const previewEl = container.querySelector("[data-payout-preview]");
+  if (!previewEl) {
+    return;
+  }
+  const decimalOdds = Number.parseFloat(previewEl.getAttribute("data-decimal-odds") || "");
+  const line = formatPayoutPreviewLine(stake, decimalOdds);
+  if (!line) {
+    return;
+  }
+  previewEl.textContent = line;
+  setPayoutChipState(container, stake);
+}
+
+function restoreTrayPayoutStake(root) {
+  const stake = readSavedPreviewStake();
+  if (!stake) {
+    return;
+  }
+  const scope = root && root.querySelectorAll ? root : document;
+  scope.querySelectorAll("[data-tray-payout]").forEach((container) => {
+    applyPreviewStake(container, stake);
+  });
+  if (root && root.matches && root.matches("[data-tray-payout]")) {
+    applyPreviewStake(root, stake);
+  }
+}
 
 document.addEventListener("change", (event) => {
   const target = event.target instanceof Element ? event.target : null;

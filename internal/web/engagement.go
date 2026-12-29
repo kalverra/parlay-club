@@ -87,6 +87,7 @@ var engagementTapNames = map[string]bool{
 	"pickem-away":          true,
 	"pickem-home":          true,
 	"play-marker":          true,
+	"preview-stake":        true,
 	"profile-push-off":     true,
 	"profile-push-on":      true,
 	"profile-push-test":    true,

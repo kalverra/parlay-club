@@ -5174,6 +5174,63 @@
     <span class="text-xs text-ink-muted">{{.Picked}} of {{.Limit}}</span>
   </div>
 
+  {{if and .Legs .ProfitPreview}}
+    <div class="border-b border-line bg-surface-2/40 px-4 py-2.5" data-tray-payout>
+      <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
+        <div class="flex flex-wrap items-baseline gap-1.5 font-mono tabular-nums">
+          <span class="text-sm font-semibold text-ink">{{.CombinedAmerican}}</span>
+          <span class="text-ink-muted">{{.Combined}}</span>
+          {{if .CombinedImplied}}
+            <span class="text-ink-muted">&middot; {{.CombinedImplied}} implied</span>
+          {{end}}
+        </div>
+        {{if .Breakdown.CombinedPercent}}
+          <span class="font-mono text-xs text-ink-muted tabular-nums">
+            <span class="font-sans text-2xs font-semibold uppercase tracking-wide">Hit chance</span> {{.Breakdown.CombinedPercent}}
+          </span>
+        {{end}}
+      </div>
+      <p
+        class="mt-1 font-mono text-sm font-semibold text-ink tabular-nums"
+        data-payout-preview
+        data-decimal-odds="{{printf "%.6f" .CombinedDecimal}}"
+      >{{.ProfitPreview}} ({{.ReturnPreview}})</p>
+      <div class="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Preview stake">
+        <button
+          type="button"
+          data-payout-stake="5"
+          data-track="preview-stake"
+          aria-pressed="{{if eq .PreviewStakeLabel "$5"}}true{{else}}false{{end}}"
+          class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$5"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
+        >$5</button>
+        <button
+          type="button"
+          data-payout-stake="10"
+          data-track="preview-stake"
+          aria-pressed="{{if eq .PreviewStakeLabel "$10"}}true{{else}}false{{end}}"
+          class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$10"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
+        >$10</button>
+        <button
+          type="button"
+          data-payout-stake="25"
+          data-track="preview-stake"
+          aria-pressed="{{if eq .PreviewStakeLabel "$25"}}true{{else}}false{{end}}"
+          class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$25"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
+        >$25</button>
+        <button
+          type="button"
+          data-payout-stake="50"
+          data-track="preview-stake"
+          aria-pressed="{{if eq .PreviewStakeLabel "$50"}}true{{else}}false{{end}}"
+          class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$50"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
+        >$50</button>
+      </div>
+      {{if .HasSameGameLegs}}
+        <p class="mt-1.5 text-2xs text-ink-muted" data-sgp-straight-math-note>Straight math &mdash; books price same-game parlays lower.</p>
+      {{end}}
+    </div>
+  {{end}}
+
   {{if .VersusTicket.Show}}
     <div
       class="border-b border-line px-4 py-2 text-xs font-medium {{if .VersusTicket.InBounds}}bg-positive-soft text-positive-ink{{else}}bg-warning-soft text-warning-ink{{end}}"
@@ -5285,10 +5342,15 @@
 >
   <div class="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-2">
     <div class="min-w-0 flex-1">
-      <p class="truncate text-sm font-semibold text-chrome-ink">Your picks</p>
-      <p class="truncate font-mono text-xs text-chrome-muted tabular-nums">
-        {{.Picked}} of {{.Limit}}{{if .Legs}}{{if .CombinedImpliedHuman}} &middot; <span title="Implied chance from combined odds"><span class="text-2xs font-sans font-semibold uppercase tracking-wide opacity-80" data-provenance="Vegas Implied">Vegas Implied</span> {{.CombinedImpliedHuman}}</span>{{end}} &middot; {{.Combined}} ({{.CombinedAmerican}}){{end}}
-      </p>
+      <div class="flex items-center justify-between gap-2">
+        <p class="truncate text-sm font-semibold text-chrome-ink">Your picks</p>
+        <span class="shrink-0 font-mono text-xs text-chrome-muted tabular-nums">{{.Picked}} of {{.Limit}}</span>
+      </div>
+      {{if .Legs}}
+        <p class="truncate font-mono text-xs text-chrome-muted tabular-nums" data-dock-odds>
+          {{.CombinedAmerican}}{{if .CombinedImplied}} &middot; {{.CombinedImplied}} implied{{end}}{{if .ProfitPreview}} &middot; <span data-dock-payout>{{.ProfitPreview}}</span>{{end}}
+        </p>
+      {{end}}
       {{if .VersusTicket.Show}}
         <p
           class="mt-0.5 truncate text-2xs font-semibold {{if .VersusTicket.InBounds}}text-positive-ink{{else}}text-warning-ink{{end}}"
