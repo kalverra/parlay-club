@@ -389,3 +389,162 @@ func TestDiscardDraftHandler(t *testing.T) {
 	_, err = fixture.store.SlipByID(t.Context(), draft.ID)
 	assert.ErrorIs(t, err, db.ErrSlipNotFound)
 }
+
+func TestSoloWeekPageShowsBuildSlipAndResumeDraftCard(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+	games := seedUpcomingDraftGames(t, fixture, now.Add(24*time.Hour))
+
+	weekURL := fmt.Sprintf("/groups/%d/week", fixture.group.ID)
+	rec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, weekURL, nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, "+ Build a slip")
+	assert.Contains(t, body, fmt.Sprintf("/slips/draft?week=%d", fixture.week.ID))
+	assert.Contains(t, body, "Custom / recurring")
+	assert.NotContains(t, body, "Draft in progress")
+
+	// Once a draft has picks, the Resume draft card appears with odds and profit preview.
+	draft, err := fixture.store.FindOrCreateDraftSlip(t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID)
+	require.NoError(t, err)
+	svc := slips.New(fixture.store, fixture.hub, func() time.Time { return now })
+	gid := games[0].ID
+	team := "KC"
+	_, err = svc.AddLeg(t.Context(), fixture.user.ID, db.Leg{
+		SlipID:     draft.ID,
+		GameID:     &gid,
+		MarketType: "ML",
+		Team:       &team,
+		Odds:       -110,
+		Selection:  "KC ML",
+	})
+	require.NoError(t, err)
+
+	recDraft := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(recDraft, httptest.NewRequestWithContext(t.Context(), http.MethodGet, weekURL, nil))
+	require.Equal(t, http.StatusOK, recDraft.Code)
+	draftBody := recDraft.Body.String()
+	assert.Contains(t, draftBody, "Draft in progress")
+	assert.Contains(t, draftBody, "Resume draft")
+	assert.Contains(t, draftBody, "1 pick")
+	assert.Contains(t, draftBody, "$10 profits")
+	assert.Contains(t, draftBody, fmt.Sprintf("/slips/%d/pick", draft.ID))
+	assert.Contains(t, draftBody, fmt.Sprintf("/slips/%d/discard", draft.ID))
+
+	// Multiplayer groups keep "+ New slip" and do not render solo draft chrome.
+	bob, err := fixture.store.CreateUserWithIdentity(t.Context(), "Bob", "bob@example.com", "google-bob", "")
+	require.NoError(t, err)
+	_, err = fixture.store.JoinByToken(t.Context(), bob.ID, fixture.group.InviteToken)
+	require.NoError(t, err)
+
+	recMulti := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(recMulti, httptest.NewRequestWithContext(t.Context(), http.MethodGet, weekURL, nil))
+	require.Equal(t, http.StatusOK, recMulti.Code)
+	multiBody := recMulti.Body.String()
+	assert.Contains(t, multiBody, "+ New slip")
+	assert.NotContains(t, multiBody, "Draft in progress")
+	assert.NotContains(t, multiBody, "Custom / recurring")
+}
+
+func TestResearchBetAddSheetAndPostDraftLeg(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+	games := seedUpcomingDraftGames(t, fixture, now.Add(24*time.Hour))
+
+	// With zero slips in a solo group, bet-add-sheet offers "+ Start a draft".
+	sheetURL := fmt.Sprintf(
+		"/bets/add-sheet?game_id=%s&market=ML&team=KC&odds=-110&return=%s",
+		url.QueryEscape(games[0].ID),
+		url.QueryEscape("/research"),
+	)
+	recSheet := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(recSheet, httptest.NewRequestWithContext(t.Context(), http.MethodGet, sheetURL, nil))
+	require.Equal(t, http.StatusOK, recSheet.Code)
+	sheetBody := recSheet.Body.String()
+	assert.Contains(t, sheetBody, "+ Start a draft")
+	assert.Contains(t, sheetBody, `data-track="add-to-draft"`)
+	assert.Contains(t, sheetBody, "/slips/draft/legs")
+
+	// Posting the first leg creates the draft and redirects straight to its pick board.
+	form1 := url.Values{
+		"game_id":     {games[0].ID},
+		"market_type": {"ML"},
+		"team":        {"KC"},
+		"odds":        {"-110"},
+		"return":      {"/research"},
+	}
+	req1 := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		"/slips/draft/legs",
+		strings.NewReader(form1.Encode()),
+	)
+	req1.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req1.Header.Set("Hx-Request", "true")
+	rec1 := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(rec1, req1)
+	require.Equal(t, http.StatusOK, rec1.Code)
+
+	draft, found, err := fixture.store.DraftSlipForWeek(t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, fmt.Sprintf("/slips/%d/pick", draft.ID), rec1.Header().Get("Hx-Redirect"))
+
+	// Now bet-add-sheet shows "+ Add to draft (1 pick)".
+	recSheet2 := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(recSheet2, httptest.NewRequestWithContext(t.Context(), http.MethodGet, sheetURL, nil))
+	require.Equal(t, http.StatusOK, recSheet2.Code)
+	assert.Contains(t, recSheet2.Body.String(), "+ Add to draft (1 pick)")
+
+	// Adding a second leg to the existing draft honors return=/research.
+	form2 := url.Values{
+		"game_id":     {games[1].ID},
+		"market_type": {"ML"},
+		"team":        {"PHI"},
+		"odds":        {"-120"},
+		"return":      {"/research"},
+	}
+	req2 := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		"/slips/draft/legs",
+		strings.NewReader(form2.Encode()),
+	)
+	req2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req2.Header.Set("Hx-Request", "true")
+	rec2 := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(rec2, req2)
+	require.Equal(t, http.StatusOK, rec2.Code)
+	assert.Equal(t, "/research", rec2.Header().Get("Hx-Redirect"))
+
+	legs, err := fixture.store.LegsForSlip(t.Context(), draft.ID)
+	require.NoError(t, err)
+	assert.Len(t, legs, 2)
+
+	// Passing open=1 redirects back to the draft pick board even when the draft exists.
+	form3 := url.Values{
+		"game_id":     {games[2].ID},
+		"market_type": {"ML"},
+		"team":        {"SF"},
+		"odds":        {"-130"},
+		"return":      {"/research"},
+		"open":        {"1"},
+	}
+	req3 := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		"/slips/draft/legs",
+		strings.NewReader(form3.Encode()),
+	)
+	req3.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req3.Header.Set("Hx-Request", "true")
+	rec3 := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(rec3, req3)
+	require.Equal(t, http.StatusOK, rec3.Code)
+	assert.Equal(t, fmt.Sprintf("/slips/%d/pick", draft.ID), rec3.Header().Get("Hx-Redirect"))
+}

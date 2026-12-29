@@ -302,7 +302,7 @@ engagement tests verify every route and button)
       redirect in `internal/web/slips.go` and `routes.go`; adapt `pick.go`, `pick.html`, `pick-dock`, and `pick-tray`
       for `SlipDraft` (unbounded pick count, live odds/payout preview, inline Save/Lock and Clear draft controls); and
       register routes/actions in `engagement.go` and `client_timing.go` with handler tests.
-- [ ] Wire solo group week pages (`internal/web/home.go`, `web/templates/week.html`) to lead with "+ Build a slip" and a
+- [x] Wire solo group week pages (`internal/web/home.go`, `web/templates/week.html`) to lead with "+ Build a slip" and a
       "Resume draft" card when picks exist, add `POST /slips/draft/legs` and "+ Add to draft" in Research's
       `bet-add-sheet` (`internal/web/research.go`, `partials.html`), and update `docs/concepts/slips.md` and
       `docs/reference/routes.md` (plus add `Draft slip` to `GLOSSARY.md`).

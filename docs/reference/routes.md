@@ -214,10 +214,14 @@ slip outside every group is 404.
 
 | Method + path                              | Purpose                                                         | Request and response |
 | ------------------------------------------ | --------------------------------------------------------------- | -------------------- |
+| `GET /slips/draft`                         | Lazily find or create a solo group's `DRAFT` slip for a week    | Optional `?week=`; 303 to `/slips/{draftID}/pick` (or `/slips/new` for multiplayer groups / no upcoming week). |
+| `POST /slips/draft/legs`                   | Add a leg to a solo group's draft (creating it if needed)       | Accepts leg form fields, optional `return`, and `open=1`; `HX-Redirect` or 303 to `/slips/{draftID}/pick` (or `return` when adding to an existing draft). |
 | `GET /slips/new`                           | Unified one-off / recurring create-slip page                    | Lists `UpcomingWeeks`; optional `?week=`, `?mode=recurring`, and `?slate_scope=` (or `?scope=`). Full page, carries `data-trail-skip`. |
 | `GET /slips/new/games`                     | `#slip-create-games` partial for an upcoming week               | Query `?week_id=` (or `?week=`); 404 when not an upcoming week. |
 | `POST /slips`                              | Create a one-off `custom` slip (`mode=one_off` with upcoming `week_id` and `game_id`s) or a recurring schedule (`mode=recurring` with repeating `slate_scope`); accepts `slip_mode` (`coop`/`versus`) and Versus rule fields (`chance_rule`, `chance_min_pct`, `chance_max_pct`) | 303 to `/slips/{id}` (or `/groups/{id}/week` for recurring with no upcoming match); 422 on validation errors. |
-| `GET /slips/{id}`                          | Full slip page (runs `AutoLockVersusIfDue` on due Versus slips) | Full page, with inline combined odds (or Versus lobby / House leaderboard). |
+| `GET /slips/{id}`                          | Full slip page (runs `AutoLockVersusIfDue` on due Versus slips) | Full page, with inline combined odds (or Versus lobby / House leaderboard). `DRAFT` slips 303 to `/slips/{id}/pick`. |
+| `POST /slips/{id}/commit`                  | Promote a `DRAFT` slip to `OPEN` or `LOCKED` (`name`, opt. `lock=1`) | `HX-Redirect` or 303 to `/slips/{id}`; 422 re-renders `#pick-tray` inline on empty draft, kicked-off leg, or duplicate name. |
+| `POST /slips/{id}/discard`                 | Delete the viewer's `DRAFT` slip and its legs                   | `HX-Redirect` or 303 to `/groups/{groupID}/week`. |
 | `GET /slips/{id}/manage`                   | Manage slip page (rename, settings, and risk-tiered delete)     | Full page (`slip-manage`); 404 for non-members. |
 | `POST /slips/{id}/rename`                  | Rename a slip at any status (`name`)                            | Updated Manage slip page; 422 on blank or duplicate name. |
 | `POST /slips/{id}/settings`                | Update `legs_per_member`, `member_id`, `slate_scope`, and `game_id` on an `OPEN` slip (`ack_recurring=1` on active recurring group slips) | Updated Manage slip page (calls `reminders.Sync` when scope changes); 422 on validation or rule errors. |
@@ -472,7 +476,7 @@ SQLite only and never kick metered odds syncs. See [Pick-Em](../concepts/pick-em
 | `GET /research/suggest`           | Live player/game autofill suggestions (`#research-suggestions`)             | `search-suggestions` partial (zero paid API calls) |
 | `GET /research/bet/preview`       | Inline bet preview: thesis, drivers, FD vs. DK snapshot, and detail link   | `research-bet-preview` partial from cached SQLite tables; empty note if missing/kicked off |
 | `GET /research/bet`               | Per-bet research: cached prices, grade, shared thesis, and market charts   | Full page; 404 for a selection not on the cached slate or kicked off |
-| `GET /bets/add-sheet`             | Eligible-slip chooser sheet for a bet selection                            | `bet-add-sheet` partial into `#bet-add-dialog-body`; 404 if missing game or `OTHER` |
+| `GET /bets/add-sheet`             | Eligible-slip chooser sheet for a bet selection (plus solo `+ Start a draft` / `+ Add to draft` action) | `bet-add-sheet` partial into `#bet-add-dialog-body`; 404 if missing game or `OTHER` |
 | `GET /research/games/{id}`        | Game research: filtered injuries and prop player match list                | Partial |
 | `GET /research/players/{espnID}`  | Player research: matchup strip, L5 and opp-defense charts, hit rates, usage | Partial |
 | `GET /players/{playerID}`         | Standalone player lines page for the latest week                           | Full page (`TabResearch`); 404 if missing or off-slate |

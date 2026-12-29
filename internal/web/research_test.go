@@ -2981,7 +2981,7 @@ func TestBetAddSheetListsEligibleSlipsAndEmptyState(t *testing.T) {
 	require.Len(t, legs, 1)
 	assert.Equal(t, "PASS_YDS", legs[0].MarketType)
 
-	// 4. Empty state when no eligible open slip remains.
+	// 4. When no eligible open slip remains in a solo group, the sheet offers to start a draft.
 	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
 	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), eligibleSlip.ID, db.SlipLocked))
 
@@ -2989,8 +2989,9 @@ func TestBetAddSheetListsEligibleSlipsAndEmptyState(t *testing.T) {
 	handler.ServeHTTP(emptyRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, sheetURL, nil))
 	require.Equal(t, http.StatusOK, emptyRec.Code)
 	emptyBody := emptyRec.Body.String()
-	assert.Contains(t, emptyBody, "No open slips in your pick step have room for this game.")
-	assert.Contains(t, emptyBody, fmt.Sprintf(`/slips/new?week=%d`, fixture.week.ID))
+	assert.Contains(t, emptyBody, "+ Start a draft")
+	assert.Contains(t, emptyBody, `/slips/draft/legs`)
+	assert.NotContains(t, emptyBody, `data-track="add-to-slip"`)
 
 	// 5. Kicked-off game shows closed-lines empty state.
 	startedGame, err := fixture.store.UpsertGame(t.Context(), db.Game{

@@ -38,6 +38,7 @@ var engagementTapNames = map[string]bool{
 	"add-bet":              true,
 	"add-leg":              true,
 	"add-quick-leg":        true,
+	"add-to-draft":         true,
 	"add-to-slip":          true,
 	"boost-preset":         true,
 	"book-preset":          true,

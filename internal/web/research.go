@@ -283,21 +283,25 @@ type BetAddSlipView struct {
 // BetAddSheetView is the #bet-add-dialog-body partial for choosing an
 // eligible open slip to add a bet to.
 type BetAddSheetView struct {
-	GameID     string
-	MarketType string
-	Team       string
-	Side       string
-	PlayerID   string
-	PlayerName string
-	Line       string
-	Odds       string
-	IsAlt      bool
-	Selection  string
-	Matchup    string
-	ReturnURL  string
-	WeekID     int64
-	KickedOff  bool
-	AddSlips   []BetAddSlipView
+	GameID         string
+	MarketType     string
+	Team           string
+	Side           string
+	PlayerID       string
+	PlayerName     string
+	Line           string
+	Odds           string
+	IsAlt          bool
+	Selection      string
+	Matchup        string
+	ReturnURL      string
+	WeekID         int64
+	KickedOff      bool
+	IsSolo         bool
+	HasDraft       bool
+	DraftPickCount int
+	DraftAction    string
+	AddSlips       []BetAddSlipView
 }
 
 // TeamBetContextView is the cached game context a game-market bet shows: the
@@ -1123,6 +1127,30 @@ func (h *researchHandlers) betAddSheet(w http.ResponseWriter, r *http.Request) {
 		WeekID:     game.WeekID,
 		KickedOff:  !now.Before(game.Kickoff),
 		AddSlips:   h.betAddSlips(ctx, game),
+	}
+	if !view.KickedOff && h.deps.UserFrom != nil && h.deps.GroupFrom != nil {
+		if user, ok := h.deps.UserFrom(ctx); ok {
+			if group, ok := h.deps.GroupFrom(ctx); ok {
+				members, err := h.deps.Store.GroupMembers(ctx, group.ID)
+				if err == nil && len(members) == 1 {
+					view.IsSolo = true
+					view.DraftAction = "Start a draft"
+					draft, found, err := h.deps.Store.DraftSlipForWeek(ctx, group.ID, game.WeekID, user.ID)
+					if err == nil && found {
+						view.HasDraft = true
+						picks, err := slips.LoadPicks(ctx, h.deps.Store, draft, user.ID, now, slips.GamesNever)
+						if err == nil {
+							view.DraftPickCount = len(picks.Mine)
+							if len(picks.Mine) == 1 {
+								view.DraftAction = "Add to draft (1 pick)"
+							} else if len(picks.Mine) > 1 {
+								view.DraftAction = fmt.Sprintf("Add to draft (%d picks)", len(picks.Mine))
+							}
+						}
+					}
+				}
+			}
+		}
 	}
 	h.renderPartial(ctx, w, "bet-add-sheet", view)
 }

@@ -7,13 +7,55 @@
         <p class="text-sm text-page-muted">{{.Page.WeekLabel}}</p>
       {{end}}
     </div>
-    <a
-      href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
-      class="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink shadow-sm hover:opacity-90"
-    >
-      + New slip
-    </a>
+    {{if .DraftHref}}
+      <a
+        href="{{.DraftHref}}"
+        class="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink shadow-sm hover:opacity-90"
+      >
+        + Build a slip
+      </a>
+    {{else}}
+      <a
+        href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
+        class="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink shadow-sm hover:opacity-90"
+      >
+        + New slip
+      </a>
+    {{end}}
   </div>
+
+  {{if .Draft}}
+    <article class="ui-card border-dashed p-4 space-y-3" data-draft-card>
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0 space-y-0.5">
+          <div class="flex items-center gap-2">
+            <h2 class="text-sm font-semibold text-ink">Draft in progress</h2>
+            <span class="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
+              Draft
+            </span>
+          </div>
+          <p class="text-xs font-medium tabular-nums text-ink-muted">{{.Draft.Summary}}</p>
+        </div>
+        <button
+          data-track="discard-draft"
+          type="button"
+          hx-post="{{.Draft.DiscardURL}}"
+          hx-swap="none"
+          class="shrink-0 text-xs font-medium text-ink-muted hover:text-danger-ink"
+        >
+          Discard
+        </button>
+      </div>
+      <div>
+        <a
+          href="{{.Draft.ContinueHref}}"
+          class="inline-flex items-center rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-ink shadow-sm hover:opacity-90"
+        >
+          Resume draft
+        </a>
+      </div>
+    </article>
+  {{end}}
 
   {{if .Spotlight}}
     <div class="space-y-3">
@@ -103,12 +145,21 @@
         {{end}}
       </div>
       <div>
-        <a
-          href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
-          class="inline-flex items-center rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-accent-ink shadow-sm hover:opacity-90"
-        >
-          + Start a slip
-        </a>
+        {{if .DraftHref}}
+          <a
+            href="{{.DraftHref}}"
+            class="inline-flex items-center rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-accent-ink shadow-sm hover:opacity-90"
+          >
+            + Build a slip
+          </a>
+        {{else}}
+          <a
+            href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
+            class="inline-flex items-center rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-accent-ink shadow-sm hover:opacity-90"
+          >
+            + Start a slip
+          </a>
+        {{end}}
       </div>
     </div>
   {{end}}
@@ -211,12 +262,22 @@
           Automatically create slips each week for recurring game slates.
         </p>
       </div>
-      <a
-        href="/slips/new?mode=recurring"
-        class="shrink-0 rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink hover:opacity-90"
-      >
-        + Add recurring slip
-      </a>
+      <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        {{if .IsSolo}}
+          <a
+            href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
+            class="text-xs font-medium text-ink-muted hover:text-ink hover:underline"
+          >
+            Custom / recurring
+          </a>
+        {{end}}
+        <a
+          href="/slips/new?mode=recurring"
+          class="shrink-0 rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink hover:opacity-90"
+        >
+          + Add recurring slip
+        </a>
+      </div>
     </div>
 
     {{if .Schedules}}

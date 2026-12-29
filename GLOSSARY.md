@@ -130,6 +130,14 @@ automatically whenever a `Co-Op` slip belongs to a one-person group or has one m
 
 _Avoid:_ game type, group mode
 
+## Draft slip
+
+An uncommitted Single-Player parlay (`status = 'DRAFT'`) created lazily in a solo group so a person can pick up to 20
+legs across any upcoming game in a week before naming and saving it. Drafts stay out of reminders, Live, Record Book,
+recent slips, and share links until committed as `OPEN` or `LOCKED`.
+
+_Avoid:_ scratch slip, local draft
+
 ## Versus slip
 
 A head-to-head slip where each member builds a private ticket of the same length under optional Hit chance rules.

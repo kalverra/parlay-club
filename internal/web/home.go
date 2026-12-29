@@ -52,6 +52,15 @@ type ScheduleView struct {
 
 const recentSlipsLimit = 5
 
+// DraftSlipCard summarizes an uncommitted solo draft on the group week page.
+type DraftSlipCard struct {
+	ID           int64
+	PickCount    int
+	Summary      string
+	ContinueHref string
+	DiscardURL   string
+}
+
 // GroupOverviewPage is the per-group landing page showing active/upcoming
 // spotlight slips, a group record snapshot, recent slips, recurring schedules,
 // and members.
@@ -60,6 +69,9 @@ type GroupOverviewPage struct {
 	Group         db.Group
 	Week          *db.Week
 	NextWeekLabel string
+	IsSolo        bool
+	DraftHref     string
+	Draft         *DraftSlipCard
 	Spotlight     []SpotlightSlipCard
 	PickEm        PickEmOverviewCard
 	Record        GroupRecordSnapshot
@@ -175,6 +187,8 @@ type groupOverviewInput struct {
 	LatestRecap     *RecapLinkView
 	Schedules       []db.GroupSlipSchedule
 	GroupMembers    []db.User
+	DraftSlip       *db.Slip
+	DraftLegs       []db.Leg
 	ViewerID        int64
 	Now             time.Time
 }
@@ -311,12 +325,20 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 	if in.NextWeek != nil {
 		nextWeekLabel = weekLabel(*in.NextWeek)
 	}
+	isSolo := len(in.GroupMembers) == 1
+	var draftHref string
+	if isSolo && in.NextWeek != nil {
+		draftHref = fmt.Sprintf("/slips/draft?week=%d", in.NextWeek.ID)
+	}
 
 	return GroupOverviewPage{
 		Page:          in.Page,
 		Group:         in.Group,
 		Week:          in.ActiveWeek,
 		NextWeekLabel: nextWeekLabel,
+		IsSolo:        isSolo,
+		DraftHref:     draftHref,
+		Draft:         buildDraftSlipCard(in.DraftSlip, in.DraftLegs),
 		Spotlight:     spotlight,
 		PickEm:        buildPickEmOverviewCard(in.ActiveWeek, in.WeekGames, in.PickEmPicks, in.ViewerID),
 		Record:        buildGroupRecordSnapshot(in.RecordSeason, in.GradedSlips),
@@ -324,6 +346,46 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		RecentSlips:   recent,
 		Schedules:     buildScheduleViews(in.Schedules, len(in.GroupMembers)),
 		Members:       members,
+	}
+}
+
+func buildDraftSlipCard(draft *db.Slip, legs []db.Leg) *DraftSlipCard {
+	if draft == nil || len(legs) == 0 {
+		return nil
+	}
+	pickWord := "picks"
+	if len(legs) == 1 {
+		pickWord = "pick"
+	}
+	parts := []string{fmt.Sprintf("%d %s", len(legs), pickWord)}
+	combinedLegs := make([]parlay.Leg, 0, len(legs))
+	for _, leg := range legs {
+		if leg.Odds == 0 {
+			continue
+		}
+		combinedLegs = append(combinedLegs, parlay.Leg{
+			Decimal: parlay.AmericanToDecimal(leg.Odds),
+			Result:  leg.Result,
+		})
+	}
+	if len(combinedLegs) > 0 {
+		combined := parlay.CombinedOdds(combinedLegs)
+		if combined > 1 {
+			parts = append(parts, formatOdds(parlay.DecimalToAmerican(combined)))
+			if profit, _, ok := parlay.PayoutPreview(parlay.DefaultPreviewStake, combined); ok {
+				parts = append(parts, fmt.Sprintf("%s profits %s",
+					parlay.FormatDollars(parlay.DefaultPreviewStake),
+					parlay.FormatDollars(profit),
+				))
+			}
+		}
+	}
+	return &DraftSlipCard{
+		ID:           draft.ID,
+		PickCount:    len(legs),
+		Summary:      strings.Join(parts, " · "),
+		ContinueHref: fmt.Sprintf("/slips/%d/pick", draft.ID),
+		DiscardURL:   fmt.Sprintf("/slips/%d/discard", draft.ID),
 	}
 }
 
@@ -932,6 +994,29 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	}
 	AddDBTiming(ctx, time.Since(dbStart))
 
+	var draftSlip *db.Slip
+	var draftLegs []db.Leg
+	if len(groupMembers) == 1 && nextWeek != nil {
+		dbStart = time.Now()
+		draft, found, err := h.deps.Store.DraftSlipForWeek(ctx, group.ID, nextWeek.ID, user.ID)
+		AddDBTiming(ctx, time.Since(dbStart))
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		if found {
+			dbStart = time.Now()
+			picks, err := slips.LoadPicks(ctx, h.deps.Store, draft, user.ID, now, slips.GamesNever)
+			AddDBTiming(ctx, time.Since(dbStart))
+			if err != nil {
+				h.serverError(w, err)
+				return
+			}
+			draftSlip = &draft
+			draftLegs = picks.Mine
+		}
+	}
+
 	overview := buildGroupOverviewPage(groupOverviewInput{
 		Page:            page,
 		Group:           group,
@@ -948,6 +1033,8 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 		LatestRecap:     latestRecap,
 		Schedules:       schedules,
 		GroupMembers:    groupMembers,
+		DraftSlip:       draftSlip,
+		DraftLegs:       draftLegs,
 		ViewerID:        user.ID,
 		Now:             now,
 	})

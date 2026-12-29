@@ -5,7 +5,7 @@ type: concept
 summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg pills, construction review, live progress, Good Price highlights, the pick board, votes, wagers, and editing rules.
 tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, highlights, live-progress, docs, help-bubbles]
 budget:
-  max_lines: 790
+  max_lines: 815
   max_spans_per_100_lines: 105
   reason: Covers the full slip lifecycle, slip modes and Versus parlays, the player market table, pick board with its alternate-line drawers, the exact-line binding rules for alternate and multi-TD legs, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, and the post-commit live and push seams in one concept doc.
 ---
@@ -140,7 +140,22 @@ schedules with no upcoming non-final game when games already exist; cold weeks c
   with an eligible live or upcoming game, sorted by urgency (`live` first) and deadline. Cards show a compact live bar
   and `Live X%` once live/settled, with a primary button ("Pick N more", "Watch live", or "Open slip").
 - **Quiet state & overview:** Without spotlight slips, the hero shows "No active slip right now" and "+ Start a slip"
-  (`/slips/new`). Below sit the record snapshot (`/record`), recent slips, recurring schedules, and members (`/groups`).
+  (`/slips/new`), or "+ Build a slip" (`/slips/draft?week={id}`) on a solo group with an upcoming week. Solo groups also
+  show a "Draft in progress" card with a "Resume draft" button when their uncommitted draft has picks, and link "Custom
+  / recurring" under Recurring schedules to `/slips/new`. Below sit the record snapshot (`/record`), recent slips,
+  recurring schedules, and members (`/groups`).
+
+### Draft slips (Single-Player)
+
+In a solo group (`len(groupMembers) == 1`), tapping **+ Build a slip** (`GET /slips/draft?week={id}`) or Research's
+**+ Start a draft** / **+ Add to draft** (`POST /slips/draft/legs`) lazily creates at most one `DRAFT` slip per
+`(group_id, week_id, user_id)` with `slate_scope = full_week` and redirects straight to `/slips/{draftID}/pick` with no
+upfront create form. Drafts reuse the full pick board, dock, tray, highlights, and analyzer review up to 20 legs with no
+push notifications and stay hidden from reminders, Live, Record Book, recent slips, and share links (`GET /slips/{id}`
+redirects to the pick board). From the tray, **Save & lock** or **Save open** (`POST /slips/{id}/commit`) promotes the
+draft into a real `OPEN` or `LOCKED` Single-Player slip whose `legs_per_member` and custom `slip_games` scope are
+inferred from its legs; **Clear draft** or **Discard** (`POST /slips/{id}/discard`) deletes it, and `PruneSettledWeeks`
+cleans up abandoned past-week drafts.
 
 A member can create either a one-off slip or a recurring schedule at `/slips/new` (with optional `?week=`, `?mode=`, and
 `?slate_scope=` or `?scope=`). `GET /slips/new` queries `Store.UpcomingWeeks` (`kickoff_utc > now`, soonest first) and

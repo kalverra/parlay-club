@@ -5497,8 +5497,8 @@
     </button>
   </div>
 
-  {{if .AddSlips}}
-    <form action="{{(index .AddSlips 0).PostURL}}" method="post" class="space-y-2">
+  {{if or .AddSlips (and .IsSolo (not .KickedOff))}}
+    <form action="{{if and .IsSolo (not .KickedOff)}}/slips/draft/legs{{else}}{{(index .AddSlips 0).PostURL}}{{end}}" method="post" class="space-y-2">
       <input type="hidden" name="quick" value="1">
       <input type="hidden" name="from" value="research">
       <input type="hidden" name="return" value="{{.ReturnURL}}">
@@ -5511,6 +5511,19 @@
       {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
       {{if .Odds}}<input type="hidden" name="odds" value="{{.Odds}}">{{end}}
       {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
+      {{if and .IsSolo (not .KickedOff)}}
+        <button
+          data-track="add-to-draft"
+          type="submit"
+          formaction="/slips/draft/legs"
+          hx-post="/slips/draft/legs"
+          hx-include="closest form"
+          class="flex w-full items-center justify-between gap-3 rounded-lg border border-accent bg-accent/10 px-3 py-2.5 text-left text-sm font-semibold text-ink hover:opacity-90"
+        >
+          <span class="min-w-0 truncate">+ {{.DraftAction}}</span>
+          <span class="shrink-0 text-xs font-normal text-ink-muted">Draft</span>
+        </button>
+      {{end}}
       {{range .AddSlips}}
         <button
           data-track="add-to-slip"

@@ -111,6 +111,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /groups/{id}/schedules/{scheduleID}", h.deleteSchedule)
 
 	mux.HandleFunc("GET /slips/draft", h.startDraftSlip)
+	mux.HandleFunc("POST /slips/draft/legs", h.addDraftLeg)
 	mux.HandleFunc("GET /slips/new", h.newSlipForm)
 	mux.HandleFunc("GET /slips/new/games", h.newSlipGames)
 	mux.HandleFunc("POST /slips", h.createSlip)
@@ -1120,6 +1121,73 @@ func (h *slipHandlers) startDraftSlip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.redirect(w, r, fmt.Sprintf("/slips/%d/pick", draft.ID))
+}
+
+// addDraftLeg lazily creates or reuses the viewer's solo draft slip for the
+// posted game's week and adds the posted leg.
+func (h *slipHandlers) addDraftLeg(w http.ResponseWriter, r *http.Request) {
+	user, group, ok := h.requireActor(w, r)
+	if !ok {
+		return
+	}
+	if h.deps.Store == nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := readForm(w, r); err != nil {
+		h.writeFormError(w, "Bad form")
+		return
+	}
+	members, err := h.deps.Store.GroupMembers(r.Context(), group.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	if len(members) != 1 {
+		h.writeFormError(w, "Draft slips are only available in solo groups.")
+		return
+	}
+	gameID := strings.TrimSpace(r.PostForm.Get("game_id"))
+	if gameID == "" {
+		h.writeFormError(w, "Pick a game.")
+		return
+	}
+	game, err := h.deps.Store.GameByID(r.Context(), gameID)
+	if errors.Is(err, db.ErrGameNotFound) {
+		http.NotFound(w, r)
+		return
+	}
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	leg, valid := h.legFromForm(w, r, 0)
+	if !valid {
+		return
+	}
+	_, existed, err := h.deps.Store.DraftSlipForWeek(r.Context(), group.ID, game.WeekID, user.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	draft, err := h.deps.Store.FindOrCreateDraftSlip(r.Context(), group.ID, game.WeekID, user.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	leg.SlipID = draft.ID
+	if _, err := h.deps.Slips.AddLeg(r.Context(), user.ID, leg); err != nil {
+		h.respondError(w, err)
+		return
+	}
+	w.Header().Set("Hx-Trigger", "slip-updated")
+	target := fmt.Sprintf("/slips/%d/pick", draft.ID)
+	if r.PostForm.Get("open") != "1" && existed {
+		if ret := safeReturnPath(r.PostForm.Get("return")); ret != "" {
+			target = ret
+		}
+	}
+	h.redirect(w, r, target)
 }
 
 // commitDraft promotes a DRAFT slip to a real OPEN or LOCKED Single-Player slip.
