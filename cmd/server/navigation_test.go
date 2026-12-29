@@ -59,7 +59,6 @@ func TestFullPageRoutesHaveOneHeaderNavigationControl(t *testing.T) {
 		{name: "live", pattern: "/live", path: "/live", wantStatus: http.StatusOK},
 		{name: "pickem", pattern: "/pickem", path: "/pickem", wantStatus: http.StatusOK},
 		{name: "build", pattern: "/build", path: "/build", wantStatus: http.StatusOK},
-		{name: "research", pattern: "/research", path: "/research", wantStatus: http.StatusOK},
 		{name: "record", pattern: "/record", path: "/record", wantStatus: http.StatusOK},
 		{
 			name: "join", pattern: "/join/{token}",
@@ -124,11 +123,11 @@ func TestFullPageRoutesHaveOneHeaderNavigationControl(t *testing.T) {
 		},
 		{
 			name: "standalone player", pattern: "/players/{playerID}",
-			path: "/players/3915511", parent: "/research", wantStatus: http.StatusOK,
+			path: "/players/3915511", parent: "/build", wantStatus: http.StatusOK,
 		},
 		{
-			name: "bet research", pattern: "/research/bet", path: "/research/bet",
-			parent: "/research", wantStatus: http.StatusNotFound,
+			name: "bet research", pattern: "/build/bet", path: "/build/bet",
+			parent: "/build", wantStatus: http.StatusNotFound,
 		},
 		{
 			name: "sandbox", pattern: "/dev/sandbox", path: "/dev/sandbox",
@@ -145,13 +144,13 @@ func TestFullPageRoutesHaveOneHeaderNavigationControl(t *testing.T) {
 			wantStatus: http.StatusOK,
 		},
 		{
-			name: "bet outside from", pattern: "/research/bet",
-			path: "/research/bet?from=https://evil.example/phish", parent: "/research",
+			name: "bet outside from", pattern: "/build/bet",
+			path: "/build/bet?from=https://evil.example/phish", parent: "/build",
 			wantStatus: http.StatusNotFound,
 		},
 		{
 			name: "player outside return", pattern: "/players/{playerID}",
-			path: "/players/3915511?return=//evil.example/phish", parent: "/research",
+			path: "/players/3915511?return=//evil.example/phish", parent: "/build",
 			wantStatus: http.StatusOK,
 		},
 	}
@@ -250,12 +249,12 @@ var nonPageGETRoutes = map[string]bool{
 	"/live/panel":                              true,
 	"/record/members/{id}/parts/{part}":        true,
 	"/record/parts/{part}":                     true,
-	"/research/bet/preview":                    true,
-	"/research/explore":                        true,
-	"/research/games/{id}":                     true,
-	"/research/legs/{id}/preview":              true,
-	"/research/players/{espnID}":               true,
-	"/research/suggest":                        true,
+	"/build/bet/preview":                       true,
+	"/build/view":                              true,
+	"/build/games/{id}":                        true,
+	"/build/legs/{id}/preview":                 true,
+	"/build/players/{espnID}":                  true,
+	"/build/suggest":                           true,
 	"/slips/{id}/activity":                     true,
 	"/slips/{id}/events":                       true,
 	"/slips/{id}/export":                       true,

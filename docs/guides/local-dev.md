@@ -80,7 +80,7 @@ normally.
 Sign in, then tap the stage/persona pill in the top bar (or open
 [http://localhost:8080/dev/sandbox](http://localhost:8080/dev/sandbox) for the full-page view). The header pill opens a
 bottom-sheet drawer (`GET /dev/sandbox/drawer`) on any screen so you can switch stages or personas in place without
-leaving `/record`, `/research`, or `/slips/{id}`. Both the drawer and `/dev/sandbox` show the active stage, the scenario
+leaving `/record`, `/build`, or `/slips/{id}`. Both the drawer and `/dev/sandbox` show the active stage, the scenario
 time, who the browser is signed in as, and the active group, alongside the four stages and the four seeded people.
 
 The stage buttons post to `/dev/sandbox/stage`. Each one rebuilds the Sunday morning baseline first, so every button

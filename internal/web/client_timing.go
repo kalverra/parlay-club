@@ -28,7 +28,7 @@ var clientTimingRoutes = map[string]bool{
 	"/record/parts/{part}":              true,
 	"/record/members/{id}":              true,
 	"/record/members/{id}/parts/{part}": true,
-	"/research":                         true,
+	"/build":                            true,
 	"/games":                            true,
 	"/games/{id}/props":                 true,
 	"/players/{id}":                     true,

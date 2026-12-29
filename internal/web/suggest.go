@@ -19,7 +19,7 @@ type suggestHandlers struct {
 // Routes registers the Pick board and Research autofill suggestion endpoints.
 func (h *suggestHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /slips/{id}/pick/suggest", h.pickSuggest)
-	mux.HandleFunc("GET /research/suggest", h.researchSuggest)
+	mux.HandleFunc("GET /build/suggest", h.researchSuggest)
 }
 
 // SearchSuggestionsView is the search-suggestions partial rendered inside the
@@ -187,7 +187,7 @@ func (h *suggestHandlers) researchSuggest(w http.ResponseWriter, r *http.Request
 			return "/players/" + url.PathEscape(playerID)
 		},
 		func(gameID string) string {
-			return "/research?game_id=" + url.QueryEscape(gameID)
+			return "/build?game_id=" + url.QueryEscape(gameID)
 		},
 	)
 	sh.renderPartialCtx(ctx, w, "search-suggestions", view)

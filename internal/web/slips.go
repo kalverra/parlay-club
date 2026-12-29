@@ -2051,7 +2051,7 @@ func (h *slipHandlers) addLeg(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Hx-Trigger", "slip-updated")
 		target := safeReturnPath(r.PostForm.Get("return"))
 		if target == "" {
-			target = "/research"
+			target = "/build"
 		}
 		h.redirect(w, r, target)
 		return
@@ -3976,7 +3976,7 @@ func starterShelfView(
 	}
 	from := fmt.Sprintf("/slips/%d", slip.ID)
 	if slip.ID == 0 {
-		from = "/research"
+		from = "/build"
 	}
 	baseViews := make([]StarterBaseView, 0, len(bases))
 	for _, base := range bases {
@@ -4436,7 +4436,7 @@ func legHasBetResearch(leg db.Leg, media legMediaIndex, now time.Time) bool {
 }
 
 // legResearchPreviewURL builds the inline preview URL for an upcoming non-OTHER
-// leg so slip rows can expand line drivers in place before linking to /research/bet.
+// leg so slip rows can expand line drivers in place before linking to /build/bet.
 func legResearchPreviewURL(leg db.Leg, media legMediaIndex, slipID int64, now time.Time) string {
 	if !legHasBetResearch(leg, media, now) {
 		return ""
@@ -4455,10 +4455,10 @@ func legLiveResearchURL(leg db.Leg) string {
 	if !hasPlayer && !hasGame {
 		return ""
 	}
-	return fmt.Sprintf("/research/legs/%d/preview", leg.ID)
+	return fmt.Sprintf("/build/legs/%d/preview", leg.ID)
 }
 
-// legResearchURL links an active non-OTHER leg to /research/bet and falls back
+// legResearchURL links an active non-OTHER leg to /build/bet and falls back
 // to the player or game research sheet once kicked off or for OTHER legs.
 func legResearchURL(leg db.Leg, media legMediaIndex, slipID int64, now time.Time) string {
 	if legHasBetResearch(leg, media, now) {
@@ -4482,13 +4482,13 @@ func legResearchURL(leg db.Leg, media legMediaIndex, slipID int64, now time.Time
 		if leg.Line != nil {
 			u.Set("line", fmt.Sprintf("%g", *leg.Line))
 		}
-		return "/research?" + u.Encode()
+		return "/build?" + u.Encode()
 	}
 	if leg.GameID != nil && *leg.GameID != "" {
 		u := url.Values{}
 		u.Set("game_id", *leg.GameID)
 		u.Set("leg_id", strconv.FormatInt(leg.ID, 10))
-		return "/research?" + u.Encode()
+		return "/build?" + u.Encode()
 	}
 	return ""
 }

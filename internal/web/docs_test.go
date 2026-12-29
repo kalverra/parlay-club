@@ -215,13 +215,13 @@ func TestFilterGlossary(t *testing.T) {
 func TestTermTipHelper(t *testing.T) {
 	t.Parallel()
 
-	tip := termTip("ev", "+EV", "/research")
+	tip := termTip("ev", "+EV", "/build")
 	assert.Equal(t, "ev", tip.Slug)
 	assert.Equal(t, "+EV", tip.Label)
 	assert.Equal(t, "Positive expected value (+EV)", tip.Term)
 	assert.NotEmpty(t, tip.Summary)
 	assert.NotEmpty(t, tip.Example)
-	assert.Equal(t, "/docs/glossary?from=%2Fresearch#term-ev", tip.Href)
+	assert.Equal(t, "/docs/glossary?from=%2Fbuild#term-ev", tip.Href)
 
 	defaultLabel := termTip("vig", "", "")
 	assert.Equal(t, "Vig (hold)", defaultLabel.Label)
@@ -230,7 +230,7 @@ func TestTermTipHelper(t *testing.T) {
 	unsafeFrom := termTip("sgp-tax", "SGP Tax", "https://evil.example/phish")
 	assert.Equal(t, "/docs/glossary#term-sgp-tax", unsafeFrom.Href)
 
-	unknown := termTip("no-such-term", "Fallback", "/research")
+	unknown := termTip("no-such-term", "Fallback", "/build")
 	assert.Equal(t, "Fallback", unknown.Label)
 	assert.Empty(t, unknown.Href)
 	assert.Empty(t, unknown.Summary)

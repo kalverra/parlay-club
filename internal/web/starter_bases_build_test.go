@@ -73,7 +73,7 @@ func TestBuildScreenEmptyStarterBasesLoadAndSwitchToAutoFinish(t *testing.T) {
 	afterBody := after.Body.String()
 	assert.NotContains(t, afterBody, "data-starter-bases", "loaded legs switch Build to completion mode")
 	assert.Contains(t, afterBody, "data-auto-finish")
-	assert.Contains(t, afterBody, "Auto-Finish Slip")
+	assert.Contains(t, afterBody, "Finish my slip")
 }
 
 func TestBuildScreenNoSlipUsesDraftBatchAndReusesDraft(t *testing.T) {
@@ -87,7 +87,7 @@ func TestBuildScreenNoSlipUsesDraftBatchAndReusesDraft(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(
 		rec,
-		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research/explore?view=fits", nil),
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build/view?view=slip", nil),
 	)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()

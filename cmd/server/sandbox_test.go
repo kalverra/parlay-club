@@ -2056,7 +2056,7 @@ func TestSandboxInPlaceStageAndPersonaSwitching(t *testing.T) {
 		"/groups",
 		"/join/" + seed.SharedGroup.InviteToken,
 		"/record",
-		"/research",
+		"/build",
 	} {
 		page := app.request(t, client, http.MethodGet, path, nil, false)
 		require.Equal(t, http.StatusOK, page.status, "GET %s", path)
@@ -2168,7 +2168,7 @@ func TestNonSandboxModeOmitsSandboxMarkupAndRoutes(t *testing.T) {
 		"/groups",
 		"/join/" + group.InviteToken,
 		"/record",
-		"/research",
+		"/build",
 	} {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+path, nil)
 		require.NoError(t, err)

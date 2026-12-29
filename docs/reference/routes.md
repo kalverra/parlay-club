@@ -111,9 +111,8 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /live/events`        | Single continuous SSE stream (`ServeMany`) across all active/upcoming slips and weeks for the user |
 | `GET /pickem`             | Pick-Em tab: weekly straight-up winner picks from cached game lines and weather                     |
 | `GET /games`              | 303 to the active group's week; the pick board owns the week                                     |
-| `GET /build`              | Build tab (Slip Builder): Draft-first workbench, Starter Bases for empty targets, Best Fits, Game Scripts, and Explore |
+| `GET /build`              | Build tab (Slip Builder): Draft-first workbench, Starter Bases for empty targets, and the For your slip, By game, and Search all views |
 | `GET /build/workbench`    | `#build-workbench` partial for live HTMX refreshes and slip switching                            |
-| `GET /research`           | Alias for `GET /build` preserving existing bookmarks, filters, and targeted sheets               |
 | `GET /record`             | Record Book for the active group, all time or one season (optional `?season=`)                   |
 | `GET /recap`              | Weekly Club Recap for the active group's newest or selected settled week (`?week=`)              |
 | `GET /docs`               | Docs hub: quick jumps, "How systems work" explainers, and common questions                       |
@@ -126,22 +125,22 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 
 The bottom bar has six destinations: Groups (`/`), This week (`/groups/{active}/week`), Live (`/live`), Pick-Em
 (`/pickem`), Build (`/build`), and Record (`/record`; the page keeps the title "Record Book"). Build hosts the Slip
-Builder (`Best Fits`, `Game Scripts`, and `Explore`); the hub links to the pick board, and pick rows link to Research.
+Builder (`For your slip`, `By game`, and `Search all`); the hub links to the pick board, and pick rows link to Research.
 
 ### Header navigation
 
 The layout marks the app header `data-app-header` and draws it only when there is a user, group, week label, or back
 arrow. Its left control is the home button on main screens (`/`, `/groups/{id}/week`, `/live`, `/pickem`, `/build`,
-`/research`, `/record`) and `/join/{token}`, and a back arrow (`data-back`) when `Page.Back` sets a parent. The arrow is
-a plain link to that parent, so it works without JavaScript.
+`/build`, `/record`) and `/join/{token}`, and a back arrow (`data-back`) when `Page.Back` sets a parent. The arrow is a
+plain link to that parent, so it works without JavaScript.
 
 | Screen | Parent |
 | ------ | ------ |
 | `/slips/{id}`, `/slips/new` | The group's week page |
 | `/slips/{id}/manage`, `/slips/{id}/pick` | The slip |
 | `/slips/{id}/pick/players/{id}` | The pick board, with its filters |
-| `/players/{id}` | Safe `?return=` path, or `/research` |
-| `/research/bet` | Safe `?from=` path, or `/research` |
+| `/players/{id}` | Safe `?return=` path, or `/build` |
+| `/build/bet` | Safe `?from=` path, or `/build` |
 | `/record/members/{id}` | `/record` with the same mode and season |
 | `/recap` | `/record` |
 | `/docs` | Safe `?from=` path, or `/` |
@@ -149,8 +148,8 @@ a plain link to that parent, so it works without JavaScript.
 | `/me`, `/bankroll`, `/groups`, `/dev/sandbox` | `/` |
 
 `web/static/app.js` keeps `pc_trail` in `sessionStorage` as a list of `{path, url}` entries, oldest first, one per
-screen and capped at 20. A screen's `path` is its pathname, except `/research/bet`, which uses pathname plus search so
-two bets stay separate; screens that change filters in place stay keyed by pathname. A main screen resets the trail to
+screen and capped at 20. A screen's `path` is its pathname, except `/build/bet`, which uses pathname plus search so two
+bets stay separate; screens that change filters in place stay keyed by pathname. A main screen resets the trail to
 itself. An inner screen already in the trail drops everything after it; otherwise it is appended. The back arrow then
 points at the entry before the current screen when there is one, keeping the server's parent link otherwise. On a plain
 click of `[data-back]`, the current screen's entry and anything after it are removed before navigation, so following the
@@ -245,7 +244,7 @@ slip outside every group is 404.
 | `POST /slips/{id}/members`                 | Add a group member from `user_id`                               | Panel partial. |
 | `DELETE /slips/{id}/members/{userID}`      | Remove a member                                                 | Panel partial. |
 | `PATCH /slips/{id}`                        | Change `name` or `legs_per_member`                              | Panel partial. |
-| `POST /slips/{id}/legs`                    | Add the signed-in member's leg                                  | Panel partial, `leg-added` for quick add, refreshed pair row for `from=board` (`Hx-Trigger: tray-updated`), OOB `#pick-detail` for `from=detail` (`Hx-Trigger: tray-updated, slip-updated`), `#pick-body` for `from=pick` (`Hx-Trigger: tray-updated, slip-updated`), `#build-workbench` for `from=build` (OOB by default unless `oob=0`, `Hx-Trigger: build-updated, slip-updated`; `#research-explore` refreshes on `build-updated`), or `HX-Redirect` to `return` (default `/research`) for `from=research` (`Hx-Trigger: slip-updated`). |
+| `POST /slips/{id}/legs`                    | Add the signed-in member's leg                                  | Panel partial, `leg-added` for quick add, refreshed pair row for `from=board` (`Hx-Trigger: tray-updated`), OOB `#pick-detail` for `from=detail` (`Hx-Trigger: tray-updated, slip-updated`), `#pick-body` for `from=pick` (`Hx-Trigger: tray-updated, slip-updated`), `#build-workbench` for `from=build` (OOB by default unless `oob=0`, `Hx-Trigger: build-updated, slip-updated`; `#research-explore` refreshes on `build-updated`), or `HX-Redirect` to `return` (default `/build`) for `from=research` (`Hx-Trigger: slip-updated`). |
 | `POST /slips/{id}/legs/batch`              | Atomically add a combo of legs for the signed-in member         | Panel partial (`Hx-Trigger: slip-updated`), `#pick-body` for `from=board` or `from=pick`, `#build-workbench` for `from=build` (OOB by default unless `oob=0`, `Hx-Trigger: build-updated, slip-updated`; `#research-explore` refreshes on `build-updated`), or `pick-dock` for `from=dock` (`Hx-Trigger: tray-updated, board-updated, slip-updated`). |
 | `GET /legs/{id}/edit`                      | Edit form filled from the leg with player autocomplete          | Leg form partial. |
 | `PUT /legs/{id}`                           | Save the leg's pick fields                                      | Panel partial with `Hx-Trigger: leg-saved`, refreshed pair row with `Hx-Trigger: tray-updated` for `from=board` (plus `board-updated` when moving lines), or OOB `#pick-detail` with `Hx-Trigger: tray-updated, slip-updated` for `from=detail`. |
@@ -268,8 +267,8 @@ provides a `<datalist>` of player names (`WeekPlayerNames`) populated from the w
 player market leg is saved, the handler automatically resolves `player_id` (ESPN athlete ID) and `team` via
 `ResolvePlayerMatch`. The game picker lists the week's games that have not kicked off; a past week lists them all and
 allows no game. When `selection` is blank, the handler builds the display text from the market fields. Each leg row on
-the slip panel carries an `OVER`/`UNDER` badge on O/U legs, a "Research &rarr;" link (`/research/bet` for upcoming
-non-`OTHER` legs, falling back to `/research` for kicked-off or `OTHER` legs), and `+ Add` on `OPEN` slips to open
+the slip panel carries an `OVER`/`UNDER` badge on O/U legs, a "Research &rarr;" link (`/build/bet` for upcoming
+non-`OTHER` legs, falling back to `/build` for kicked-off or `OTHER` legs), and `+ Add` on `OPEN` slips to open
 `GET /bets/add-sheet` (pre-kickoff `LOCKED` leg rows omit `+ Add`). An unreadable number is 422 with "Odds need to be a
 number.", "Line needs to be a number.", or a similar short message.
 
@@ -418,7 +417,7 @@ chips, and collapsible `<details data-section=... data-keep-open=...>` sections 
 above compact `Over`/`Under` buttons. `board.ScoreRows` scores every gradable row from cached SQLite signals (even at
 `remainingSlots == 0`) so options and highlight rows (Starter Bases or legacy game highlights) render sibling Price tag
 `<details>` popovers and a `Research ▾` `<details>` disclosure (`bet-research-control`, outside the pick `<form>`) that
-lazy-loads `GET /research/bet/preview` on first tap (`open:basis-full` on phone, falling back to `Research ->` when
+lazy-loads `GET /build/bet/preview` on first tap (`open:basis-full` on phone, falling back to `Research ->` when
 `ResearchPreviewURL` is empty). Without an open game the route renders the "Pick a game" placeholder, not the slate.
 
 In `Category` and `Player` modes, options use `from=board` (`POST /slips/{id}/legs` with `quick=1&from=board`,
@@ -487,35 +486,33 @@ SQLite only and never kick metered odds syncs. See [Pick-Em](../concepts/pick-em
 | --------------------------------- | -------------------------------------------------------------------------- | -------- |
 | `GET /build`                      | Build tab (Slip Builder): `#build-workbench` plus active view or sheet     | Full page (`Page.Wide = true`), or HTMX sheet partial |
 | `GET /build/workbench`            | Persistent `#build-workbench` (dock/sheet on phone, column on desktop)     | `build-workbench` partial (`?slip_id=`, `?draft=1`) |
-| `GET /research`                   | Alias for `GET /build` preserving bookmarks and deep links                 | Same as `GET /build` |
-| `GET /research/explore`           | `#research-explore` for view switch, search, chip, or sort change          | Partial with `HX-Push-Url` (`view=fits\|scripts\|explore`) |
-| `GET /research/suggest`           | Live player/game autofill suggestions (`#research-suggestions`)             | `search-suggestions` partial (zero paid API calls) |
-| `GET /research/bet/preview`       | Inline bet preview: thesis, drivers, FD vs. DK snapshot, and detail link   | `research-bet-preview` partial from cached SQLite tables; empty note if missing/kicked off |
-| `GET /research/legs/{id}/preview` | Live-safe inline leg preview: cached L5 chart or team EPA/weather/injuries | `research-leg-preview` partial from cached SQLite tables; 404 if missing, wrong group, or hidden pre-reveal Versus leg |
-| `GET /research/bet`               | Per-bet research: cached prices, grade, collapsed drivers, and market visuals | Full page; optional `?window=l5\|l10\|season`; 404 for a selection not on the cached slate or kicked off |
+| `GET /build/view`           | `#research-explore` for view switch, search, chip, or sort change          | Partial with `HX-Push-Url` (`view=slip\|games\|search`) |
+| `GET /build/suggest`           | Live player/game autofill suggestions (`#research-suggestions`)             | `search-suggestions` partial (zero paid API calls) |
+| `GET /build/bet/preview`       | Inline bet preview: thesis, drivers, FD vs. DK snapshot, and detail link   | `research-bet-preview` partial from cached SQLite tables; empty note if missing/kicked off |
+| `GET /build/legs/{id}/preview` | Live-safe inline leg preview: cached L5 chart or team EPA/weather/injuries | `research-leg-preview` partial from cached SQLite tables; 404 if missing, wrong group, or hidden pre-reveal Versus leg |
+| `GET /build/bet`               | Per-bet research: cached prices, grade, collapsed drivers, and market visuals | Full page; optional `?window=l5\|l10\|season`; 404 for a selection not on the cached slate or kicked off |
 | `GET /bets/add-sheet`             | Eligible-slip chooser sheet for a bet selection (plus solo `+ Start a draft` / `+ Add to draft` action) | `bet-add-sheet` partial into `#bet-add-dialog-body`; 404 if missing game or `OTHER` |
-| `GET /research/games/{id}`        | Game research: filtered injuries and prop player match list                | Partial |
-| `GET /research/players/{espnID}`  | Player research: matchup strip, L5/L10/Season chart, hit dots, correlated trends | Partial; optional `?window=l5\|l10\|season` |
+| `GET /build/games/{id}`        | Game research: filtered injuries and prop player match list                | Partial |
+| `GET /build/players/{espnID}`  | Player research: matchup strip, L5/L10/Season chart, hit dots, correlated trends | Partial; optional `?window=l5\|l10\|season` |
 | `GET /players/{playerID}`         | Standalone player lines page for the latest week                           | Full page (`TabResearch`); 404 if missing or off-slate |
 | `POST /players/{playerID}/props`  | Load the player's game props on demand (`SyncGameProps`)                   | `#player-lines-body` partial; accepts optional `slip_id` |
-| `POST /research/games/{id}/props` | Load one game's props from an explicit tap                                 | Explorer partial with `HX-Push-Url` |
-| `POST /research/matches`          | Save manual player match from `odds_name`, `team`, and `athlete_id`        | Partial (refreshed game research) |
+| `POST /build/games/{id}/props` | Load one game's props from an explicit tap                                 | Explorer partial with `HX-Push-Url` |
+| `POST /build/matches`          | Save manual player match from `odds_name`, `team`, and `athlete_id`        | Partial (refreshed game research) |
 
-`GET /build` (and `GET /research`) renders the Slip Builder shell (`#build-workbench` bound to `?slip_id=`, an active
-open slip, or a Draft slip via `FindOrCreateDraftSlip`; `?draft=1` forces a Draft) alongside the active view
-(`view=fits` default, `scripts`, or `explore`) and targeted sheet. When the target slip is empty (viewer has no legs and
-2+ open slots) or a solo viewer has no slip yet, `#research-explore` renders `#build-starter-bases`
-(`starter-bases-shelf`) above the active view and replaces the empty-slip Auto-Finish bar; Load base / Start draft with
-base posts to `POST /slips/{id}/legs/batch` or `POST /slips/draft/legs/batch` with `from=build` and refreshes
-`#build-workbench`. Explicit non-balanced `risk` or `legs` on an empty target keeps the legacy Auto-Finish path.
-Requested with `Hx-Request` and a `player_id` or `game_id`, it renders the matching sheet partial. Zero paid API calls
-run on load, view switch, search, filter, or sort.
+`GET /build` renders the Slip Builder shell (`#build-workbench` bound to `?slip_id=`, an active open slip, or a Draft
+slip via `FindOrCreateDraftSlip`; `?draft=1` forces a Draft) alongside the active view (`view=slip` default, `games`, or
+`search`) and targeted sheet. When the target slip is empty (viewer has no legs and 2+ open slots) or a solo viewer has
+no slip yet, `#research-explore` renders `#build-starter-bases` (`starter-bases-shelf`) above the active view and
+replaces the empty-slip Finish my slip bar; Load base / Start draft with base posts to `POST /slips/{id}/legs/batch` or
+`POST /slips/draft/legs/batch` with `from=build` and refreshes `#build-workbench`. Explicit non-balanced `risk` or
+`legs` on an empty target keeps the legacy Finish my slip path. Requested with `Hx-Request` and a `player_id` or
+`game_id`, it renders the matching sheet partial. Zero paid API calls run on load, view switch, search, filter, or sort.
 
 | Parameter | Meaning |
 | --------- | ------- |
-| `view`    | Build view: `fits` (Best Fits, default), `scripts` (Game Scripts), or `explore` (Explore). |
+| `view`    | Build view: `fits` (For your slip, default), `scripts` (By game), or `explore` (Search all). |
 | `slip_id`, `draft` | Target editable slip ID (loaded via `slips.LoadView`); `draft=1` binds/creates a solo Draft slip. |
-| `fit`, `risk`, `legs` | Best Fits filter chip, Auto-Finish `RiskMode` (`safe`, `balanced`, `longshot`), and target legs (`2`–`6`). |
+| `fit`, `risk`, `legs` | For your slip filter chip, Finish my slip `RiskMode` (`safe`, `balanced`, `longshot`), and target legs (`2`–`6`). |
 | `q`       | Case- and accent-insensitive search over player, team, matchup, and market. |
 | `game_id`, `player_id` | Target one game or one ESPN athlete. Unknown ids match nothing. |
 | `cat`     | Bet type: `lines`, `team_totals`, `passing`, `rushing`, `receiving`, `tds`, `kicking`, or `defense`. An unknown value filters nothing. |
@@ -525,28 +522,28 @@ run on load, view switch, search, filter, or sort.
 
 Each chip shows a count tallied as if only that chip's own filter were cleared. Each card shows the selection, market,
 price beside the hit-chance and Value pills, matchup, kickoff, `+ Add`, and a `"Why this line?"` `<details>` disclosure
-whose `<summary>` triggers `GET /research/bet/preview` with `hx-trigger="click"` and `data-load-once` (keyed by
+whose `<summary>` triggers `GET /build/bet/preview` with `hx-trigger="click"` and `data-load-once` (keyed by
 `db.SelectionKey`: `game_id`, `market`, `side`, `team`, `player_id`, `player_name`, plus `from` and optional `slip_id`,
 never line or price, so links survive drift); failed loads retry on the next tap until one succeeds, and subsequent taps
 toggle locally.
 
-The search input debounces at 300 ms for `GET /research/explore` and at 150 ms for `GET /research/suggest`
-(`#research-suggestions`, `hx-preserve`), linking players to `/players/{playerID}` and games to `/research?game_id=`. A
-search, chip, or sort calls `GET /research/explore`, swaps `#research-explore` with `outerHTML`, and sets `HX-Push-Url`
-to the matching `/research?...` URL. Empty states name why: no stored games, no lines, every game started, or nothing
-matches. A targeted game with lines but no props offers `Load props`, which posts `POST /research/games/{id}/props`,
-runs `SyncGameProps` for that one game with the usual credit floors, and answers the refreshed explorer partial with
+The search input debounces at 300 ms for `GET /build/view` and at 150 ms for `GET /build/suggest`
+(`#research-suggestions`, `hx-preserve`), linking players to `/players/{playerID}` and games to `/build?game_id=`. A
+search, chip, or sort calls `GET /build/view`, swaps `#research-explore` with `outerHTML`, and sets `HX-Push-Url` to the
+matching `/build?...` URL. Empty states name why: no stored games, no lines, every game started, or nothing matches. A
+targeted game with lines but no props offers `Load props`, which posts `POST /build/games/{id}/props`, runs
+`SyncGameProps` for that one game with the usual credit floors, and answers the refreshed explorer partial with
 `HX-Push-Url`. Together with `POST /players/{playerID}/props`, these are the paid on-demand prop-load routes, both
 guarded by the CSRF check (a non-HTMX post is refused).
 
-`GET /research/bet/preview` is Tier 1 of the consolidated two-tier Research flow. It reads cached SQLite tables only
-(zero paid API calls) via `resolveBetContext` and `buildBetLineStory`, rendering the `research-bet-preview` partial: the
+`GET /build/bet/preview` is Tier 1 of the consolidated two-tier Research flow. It reads cached SQLite tables only (zero
+paid API calls) via `resolveBetContext` and `buildBetLineStory`, rendering the `research-bet-preview` partial: the
 one-sentence *"Why this line is here"* thesis, up to 6 compact driver rows, a home-book-first FD vs. DK price snapshot
-(plus fair no-vig estimate when available), `+ Add`, and `"Full breakdown & charts ->"` linking to `/research/bet`. When
+(plus fair no-vig estimate when available), `+ Add`, and `"Full breakdown & charts ->"` linking to `/build/bet`. When
 the selection is missing or its game has kicked off, it returns an inline empty message.
 
-`GET /research/bet` is Tier 2. It matches the query's selection via `db.SameSelection`, ignoring `odds`. Without `line`
-(and `/research/bet/preview` works the same way), it matches primary rows only. With an optional `line`, it matches that
+`GET /build/bet` is Tier 2. It matches the query's selection via `db.SameSelection`, ignoring `odds`. Without `line`
+(and `/build/bet/preview` works the same way), it matches primary rows only. With an optional `line`, it matches that
 exact rung across primary and alt rows (`board.BuildDualBookWithAlts` plus `db.SameLine`) and narrows the price snapshot
 and "Compare all N books" to that line. It returns HTTP `404` with a `"Bet not found"` state when the game is unknown,
 kicked off, or absent from the board. An optional `window` (`l5`, `l10`, or `season`, default `l5`) sets the player
@@ -558,21 +555,21 @@ then the visual player research panel (hit dots, range bullet, `L5`/`L10`/`Seaso
 aligned correlated trend rows) or `TeamBetContextView` (1–32 soft-to-tough EPA spectrum bars and key injuries), with an
 expected-vs-actual callout above the player panel when the L5 actual/expected gap clears 10%; followed by a collapsed
 `"Book prices (N)"` `<details>` and up to 5 related bets with `Research ->` and `+ Add`. Redundant *Full player sheet*
-and *Full game sheet* exit links are omitted, while standalone `GET /research/games/{id}` and
-`GET /research/players/{espnID}` remain mounted.
+and *Full game sheet* exit links are omitted, while standalone `GET /build/games/{id}` and `GET /build/players/{espnID}`
+remain mounted.
 
 `GET /bets/add-sheet` reads `game_id`, `market` (or `market_type`), `side`, `team`, `player_id`, `player_name`, `line`,
-`is_alt` (forced on for 2+/3+ TD lines), `odds`, `selection`, and `return` (`safeReturnPath`, default `/research`),
+`is_alt` (forced on for 2+/3+ TD lines), `odds`, `selection`, and `return` (`safeReturnPath`, default `/build`),
 returning 404 if `game_id`, `market`, or the game is missing or `market=OTHER`. It renders `bet-add-sheet` into
 `#bet-add-dialog-body` with eligible `OPEN` slips in `StepPick` (`POST /slips/{id}/legs` with `quick=1&from=research`),
 or an empty state linking to `/slips/new?week={weekID}`.
 
-`GET /research/games/{id}` reads cached injuries and rosters and renders injuries filtered to key positions (`QB`, `RB`,
-`WR`, `TE`, `LT`, `OT`, `C`, `CB`, `S`), plus sportsbook prop names against their matched athlete.
-`POST /research/matches` saves a manual match from `odds_name`, `team`, and `athlete_id`, removes conflicting non-manual
-matches, backfills `player_id` and `team` on matching odds and legs, and returns the refreshed game research partial.
+`GET /build/games/{id}` reads cached injuries and rosters and renders injuries filtered to key positions (`QB`, `RB`,
+`WR`, `TE`, `LT`, `OT`, `C`, `CB`, `S`), plus sportsbook prop names against their matched athlete. `POST /build/matches`
+saves a manual match from `odds_name`, `team`, and `athlete_id`, removes conflicting non-manual matches, backfills
+`player_id` and `team` on matching odds and legs, and returns the refreshed game research partial.
 
-`GET /research/players/{espnID}` reads the cached game log and renders the matchup strip, a visual summary (L5 hit-dot
+`GET /build/players/{espnID}` reads the cached game log and renders the matchup strip, a visual summary (L5 hit-dot
 strip, season-hit progress bar, a `"Beat own line X/N"` pill when historical lines exist, and a horizontal range bullet
 marking the L5 min–max, median, season mean, and today's line), and the chart window toggle (`?window=l5|l10|season`,
 default `l5`). The player and opposing-defense charts share a dotted O/U line when available, with per-bar `Def #N` and
@@ -600,9 +597,8 @@ matching empty or **Load props** state. Both GET routes read cached SQLite table
 - `GET /slips/{id}/pick/players/{playerID}/body` returns `#player-lines-body` with the same group/slip/game scope;
   `#player-lines-body` polls this endpoint on `board-updated from:body` in slip context.
 - `GET /players/{playerID}` renders inside the Build tab for the latest week, using `player-line-group` cards with Price
-  tag popovers, lazy `Research ▾` disclosures (`GET /research/bet/preview`), `Research ->` links, and `+ Add` triggers
-  targeting `GET /bets/add-sheet`. An optional `?return=` (`safeReturnPath`) overrides the default parent link
-  `/research`.
+  tag popovers, lazy `Research ▾` disclosures (`GET /build/bet/preview`), `Research ->` links, and `+ Add` triggers
+  targeting `GET /bets/add-sheet`. An optional `?return=` (`safeReturnPath`) overrides the default parent link `/build`.
 - `POST /players/{playerID}/props` is an HTMX-only (CSRF-guarded) on-demand prop load. It accepts an optional `slip_id`
   (query or form field); when set, it verifies group/slip membership and scopes games via `slips.FilterGamesForSlip`.
   When the player's game has not kicked off and `Refresher` is configured, it calls `SyncGameProps` for that game and
@@ -855,7 +851,7 @@ directly in `web/static/` with versioned filenames for the one-year immutable st
 | 400  | A malformed form body, a bug report validation error, a refused client timing or engagement beacon, an unknown alert kind or bad value on a notification switch, a bad `slip` or `start` on the reminder post, or a failed Google round trip. |
 | 401  | Missing or invalid bearer token on `POST /internal/prefill` or `POST /internal/reminders`. |
 | 403  | A non-GET request without `HX-Request: true`, outside the exempt writes. |
-| 404  | A missing slip, leg, member, or group; a resource in another group; an unknown invite token; a selection not on the cached slate at `/research/bet`; or either internal post when its token is empty. |
+| 404  | A missing slip, leg, member, or group; a resource in another group; an unknown invite token; a selection not on the cached slate at `/build/bet`; or either internal post when its token is empty. |
 | 409  | A locked Pick-Em pick mutation (`PUT /pickem/picks` or `DELETE /pickem/picks/{gameID}`) after kickoff or once the game leaves `SCHEDULED`. |
 | 422  | A fixable rule refusal or form error. The body is the short message shown in the form. |
 | 500  | An unexpected store or render failure, a signed-in user with no group, a failed `RunPrefill` pass, or a failed reminder fire. |

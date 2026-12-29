@@ -236,20 +236,20 @@ func TestResearchSuggestEndpoint(t *testing.T) {
 		func() time.Time { return gameKickoff().Add(-2 * time.Hour) },
 	)
 
-	t.Run("links players to /players/{id} and games to /research?game_id={id}", func(t *testing.T) {
+	t.Run("links players to /players/{id} and games to /build?game_id={id}", func(t *testing.T) {
 		t.Parallel()
 
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research/suggest?q=kc", nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build/suggest?q=kc", nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
 		require.Equal(t, http.StatusOK, rec.Code)
 		body := rec.Body.String()
-		assert.Contains(t, body, `href="/research?game_id=`+kcGame.ID+`"`)
+		assert.Contains(t, body, `href="/build?game_id=`+kcGame.ID+`"`)
 		assert.Contains(t, body, "BUF @ KC")
 		assert.Zero(t, spy.totalCalls())
 
-		playerReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research/suggest?q=mah", nil)
+		playerReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build/suggest?q=mah", nil)
 		playerRec := httptest.NewRecorder()
 		handler.ServeHTTP(playerRec, playerReq)
 
@@ -266,7 +266,7 @@ func TestResearchSuggestEndpoint(t *testing.T) {
 	t.Run("resolves alias in research suggest", func(t *testing.T) {
 		t.Parallel()
 
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research/suggest?q=chigoziem", nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build/suggest?q=chigoziem", nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 
@@ -279,7 +279,7 @@ func TestResearchSuggestEndpoint(t *testing.T) {
 	t.Run("blank query returns empty 200 fragment", func(t *testing.T) {
 		t.Parallel()
 
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research/suggest?q=", nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build/suggest?q=", nil)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
 

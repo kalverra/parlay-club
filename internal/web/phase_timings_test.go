@@ -54,7 +54,7 @@ func TestMainPagesRecordPhaseTimings(t *testing.T) {
 		{"recap", "/recap"},
 		{"live", "/live"},
 		{"pickem", "/pickem"},
-		{"research", "/research"},
+		{"research", "/build"},
 	}
 
 	for _, route := range routes {

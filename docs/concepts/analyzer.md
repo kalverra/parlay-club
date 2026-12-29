@@ -203,9 +203,9 @@ and highlights strip render `leg-review-pills` from one too. Each leg shows the 
 as `<details>` toggles, so both receipts open in place with no JavaScript. No other grading chip sits on a leg.
 
 The board sorts, groups, and falls back to the Price tag and Value score. In
-[Build and Research](slips.md#build-and-research), the inline preview (`GET /research/bet/preview`) and detailed bet
-page (`GET /research/bet`) share a **"Why this line is here"** thesis and neutral driver list built from cached SQLite
-data: recent form vs. the line, role and usage (including same-position `Out` teammates), **Signal vs. noise**
+[Build and Research](slips.md#build-and-research), the inline preview (`GET /build/bet/preview`) and detailed bet page
+(`GET /build/bet`) share a **"Why this line is here"** thesis and neutral driver list built from cached SQLite data:
+recent form vs. the line, role and usage (including same-position `Out` teammates), **Signal vs. noise**
 (recency-weighted actual vs. expected opportunity and QB `CPOE` when 3+ `nflverse` weeks exist), injury status, matchup
 rank, and weather. Those are facts, not scores. On the research bet page, the fair edge is `HitChance.Prob` minus the
 best cached price's implied chance, shown only when a real market reference exists (the same sharp, consensus, or
@@ -265,7 +265,8 @@ prefilters 24 candidates by Value score, drops Red findings, and shows single le
 cross-game legs first without promoting Green stacks; single-game slates and `#pick-detail` let Green stacks lead with
 the finding's title as the reason. `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under 100 ms.
 
-A **Safe / Balanced / Longshot** toggle stays on the legacy strip and Best Fits; the legacy empty-slip hub strip also
+A **Safe / Balanced / Longshot** toggle stays on the legacy strip and the For your slip view; the legacy empty-slip hub
+strip also
 keeps its **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar via `GET /slips/{id}/highlights?risk=&legs=`. With `legs` set,
 `board.OptimizeParlays` (`internal/board/optimizer.go`) runs a bounded search over open-slip legs without Red findings,
 returning only new legs for one-tap batch add (cross-game by default on multi-game slates, with a 2-leg fallback on a

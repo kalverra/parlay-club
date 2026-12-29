@@ -90,7 +90,7 @@ CLIENT_TIMING_ROUTES = frozenset(
         "/record/parts/{part}",
         "/record/members/{id}",
         "/record/members/{id}/parts/{part}",
-        "/research",
+        "/build",
         "/games",
         "/games/{id}/props",
         "/players/{id}",

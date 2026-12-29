@@ -3049,7 +3049,7 @@
   <div class="flex items-center justify-between">
     <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Props</p>
     <a
-      href="/research?game_id={{.GameID}}"
+      href="/build?game_id={{.GameID}}"
       class="text-xs font-medium text-ink-muted underline hover:text-ink"
     >
       Game research &rarr;
@@ -3102,7 +3102,7 @@
             </div>
             {{if .PlayerID}}
               <a
-                href="/research?player_id={{.PlayerID}}"
+                href="/build?player_id={{.PlayerID}}"
                 class="shrink-0 font-medium text-ink-muted underline hover:text-ink"
               >
                 Research &rarr;
@@ -3202,42 +3202,46 @@
     {{end}}
   </nav>
 
+  <p class="px-1 text-2xs text-ink-muted" data-build-view-explainer>
+    {{if eq .View "slip"}}Legs picked for the slip you are building, best first.{{else if eq .View "games"}}One clean leg per game, with the story behind each game.{{else}}Search and filter every bet we have.{{end}}
+  </p>
+
   {{if .Starter}}
     <div id="build-starter-bases" data-build-starter-bases>
       {{template "starter-bases-shelf" .Starter}}
     </div>
   {{end}}
 
-  {{if eq .View "fits"}}
+  {{if eq .View "slip"}}
     {{if .BestFits}}
       {{template "research-best-fits" .BestFits}}
     {{else}}
-      <div class="ui-card space-y-2 p-4 text-center" data-build-view-panel="fits">
-        <p class="text-sm font-semibold text-ink">Best Fits</p>
-        <p class="text-xs text-ink-muted">No cached lines ready yet.</p>
+      <div class="ui-card space-y-2 p-4 text-center" data-build-view-panel="slip">
+        <p class="text-sm font-semibold text-ink">For your slip</p>
+        <p class="text-xs text-ink-muted">No lines for this week yet. Check back game day.</p>
         <a
           href="{{.ExplorePushURL}}"
           hx-get="{{.ExploreHref}}"
           hx-target="#research-explore"
           hx-swap="outerHTML"
           class="inline-flex min-h-9 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
-        >Browse Explore</a>
+        >Search all bets</a>
       </div>
     {{end}}
-  {{else if eq .View "scripts"}}
+  {{else if eq .View "games"}}
     {{if .GameScripts}}
       {{template "research-game-scripts" .GameScripts}}
     {{else}}
-      <div class="ui-card space-y-2 p-4 text-center" data-build-view-panel="scripts">
-        <p class="text-sm font-semibold text-ink">Game Scripts</p>
-        <p class="text-xs text-ink-muted">No upcoming game scripts ready yet.</p>
+      <div class="ui-card space-y-2 p-4 text-center" data-build-view-panel="games">
+        <p class="text-sm font-semibold text-ink">By game</p>
+        <p class="text-xs text-ink-muted">No upcoming games to break down yet.</p>
         <a
           href="{{.ExplorePushURL}}"
           hx-get="{{.ExploreHref}}"
           hx-target="#research-explore"
           hx-swap="outerHTML"
           class="inline-flex min-h-9 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
-        >Browse Explore</a>
+        >Search all bets</a>
       </div>
     {{end}}
   {{else}}
@@ -3246,7 +3250,7 @@
     action="/build"
     method="get"
     class="ui-card space-y-3 p-3"
-    hx-get="/research/explore"
+    hx-get="/build/view"
     hx-target="#research-explore"
     hx-swap="outerHTML"
     hx-trigger="input changed delay:300ms from:find input[type='search'], change from:find select, submit"
@@ -3263,7 +3267,7 @@
           name="q"
           value="{{.Search}}"
           hx-preserve
-          hx-get="/research/suggest"
+          hx-get="/build/suggest"
           hx-target="#research-suggestions"
           hx-swap="innerHTML"
           hx-trigger="input changed delay:150ms"
@@ -3345,10 +3349,10 @@
 
   {{if .GameNoProps}}
     <form
-      action="/research/games/{{.PropsGameID}}/props"
+      action="/build/games/{{.PropsGameID}}/props"
       method="post"
       class="ui-card flex items-center justify-between gap-3 p-3"
-      hx-post="/research/games/{{.PropsGameID}}/props"
+      hx-post="/build/games/{{.PropsGameID}}/props"
       hx-target="#research-explore"
       hx-swap="outerHTML"
       hx-disabled-elt="find button"
@@ -3869,7 +3873,7 @@
                       {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                       <span class="shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-2xs font-semibold text-ink-muted">{{.Position}}</span>
                       {{if .AthleteID}}
-                        <a href="/research?player_id={{.AthleteID}}" class="min-w-0 truncate font-medium text-ink hover:underline">{{.FullName}}</a>
+                        <a href="/build?player_id={{.AthleteID}}" class="min-w-0 truncate font-medium text-ink hover:underline">{{.FullName}}</a>
                       {{else}}
                         <span class="min-w-0 truncate font-medium text-ink">{{.FullName}}</span>
                       {{end}}
@@ -3912,7 +3916,7 @@
                 {{if .Matched}}
                   {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                   <span class="text-ink-muted">
-                    &rarr; <a href="/research?player_id={{.ESPNAthleteID}}" class="font-medium text-ink underline hover:text-ink-muted">{{.AthleteName}} ({{.Position}})</a>
+                    &rarr; <a href="/build?player_id={{.ESPNAthleteID}}" class="font-medium text-ink underline hover:text-ink-muted">{{.AthleteName}} ({{.Position}})</a>
                   </span>
                   {{if .Manual}}
                     <span class="rounded border border-accent bg-accent-soft px-1.5 py-0.5 text-2xs font-semibold text-ink">Manual</span>
@@ -3929,9 +3933,9 @@
 
         <!-- Manual match fix form -->
         <form
-          action="/research/matches"
+          action="/build/matches"
           method="POST"
-          hx-post="/research/matches"
+          hx-post="/build/matches"
           hx-target="#research-panel"
           class="mt-4 rounded-lg border border-line bg-surface-2 p-3 space-y-3"
         >
@@ -4909,7 +4913,7 @@
           </button>
         {{end}}
         <a
-          href="/research?game_id={{.GameID}}"
+          href="/build?game_id={{.GameID}}"
           class="inline-flex min-h-9 items-center text-xs font-medium text-page-ink underline decoration-accent decoration-2 underline-offset-2 hover:opacity-80"
           >Research &rarr;</a
         >
@@ -8330,43 +8334,34 @@
 {{end}}
 
 {{define "research-best-fits"}}
-<div class="space-y-3" data-build-view-panel="fits">
+<div class="space-y-3" data-build-view-panel="slip">
   {{if and (not .NoGames) (not .AllStarted) (not .NoLines) (not .HideAutoFinish) .TargetChips}}
-    <section class="ui-card space-y-2.5 p-3" aria-label="Auto-Finish Slip" data-auto-finish>
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="min-w-0">
-          <p class="text-xs font-semibold text-ink">Auto-Finish Slip</p>
-          <p class="text-2xs text-ink-muted">Red-free cross-game finish from cached lines.</p>
-        </div>
-        {{if .AutoFinish}}
-          <div class="flex items-center gap-1.5">
-            {{if .AutoFinish.GradeLetter}}
-              <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-2xs font-semibold {{.AutoFinish.GradeClass}}">Grade {{.AutoFinish.GradeLetter}}</span>
-            {{end}}
-            {{if .AutoFinish.CombinedOdds}}
-              {{template "price-chance" .AutoFinish.CombinedPriceChance}}
-            {{end}}
-          </div>
-        {{end}}
+    <section class="ui-card space-y-2.5 p-3" aria-label="Finish my slip" data-auto-finish>
+      <div class="min-w-0">
+        <p class="text-xs font-semibold text-ink">Finish my slip</p>
+        <p class="text-2xs text-ink-muted">Fill your open slots with legs that don't clash with the ones you have.</p>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-2 p-0.5" role="group" aria-label="Risk mode">
-          {{range .RiskChips}}
-            <a
-              href="{{.PushURL}}"
-              hx-get="{{.Href}}"
-              hx-target="#research-explore"
-              hx-swap="outerHTML"
-              {{if .Active}}aria-current="true"{{end}}
-              class="inline-flex min-h-7 items-center rounded-md px-2 py-0.5 text-2xs font-semibold {{if .Active}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
-            >{{.Label}}</a>
-          {{end}}
+        <div class="flex items-center gap-1.5">
+          <span class="text-2xs text-ink-muted">Style</span>
+          <div class="inline-flex items-center gap-1 rounded-lg border border-line bg-surface-2 p-0.5" role="group" aria-label="Style">
+            {{range .RiskChips}}
+              <a
+                href="{{.PushURL}}"
+                hx-get="{{.Href}}"
+                hx-target="#research-explore"
+                hx-swap="outerHTML"
+                {{if .Active}}aria-current="true"{{end}}
+                class="inline-flex min-h-7 items-center rounded-md px-2 py-0.5 text-2xs font-semibold {{if .Active}}bg-surface text-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
+              >{{.Label}}</a>
+            {{end}}
+          </div>
         </div>
 
         {{if .TargetChips}}
           <div class="flex items-center gap-1" role="group" aria-label="Total legs">
-            <span class="text-2xs text-ink-muted">Legs</span>
+            <span class="text-2xs text-ink-muted">Total legs</span>
             {{range .TargetChips}}
               <a
                 href="{{.PushURL}}"
@@ -8398,8 +8393,10 @@
           {{end}}
         </ul>
 
-        <div class="flex items-center justify-between gap-2">
-          <span class="truncate text-2xs text-ink-muted">{{.AutoFinish.Label}}</span>
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <p class="min-w-0 text-2xs text-ink-muted">
+            Your slip:{{if .AutoFinish.GradeLetter}} Grade {{.AutoFinish.GradeLetter}} &middot;{{end}} {{.AutoFinish.TotalLegs}} legs{{if .AutoFinish.CombinedOdds}} &middot; {{template "price-chance" .AutoFinish.CombinedPriceChance}}{{end}}
+          </p>
           {{if .AutoFinish.CanAddAll}}
             <form
               hx-post="{{.AutoFinish.AddPostURL}}"
@@ -8423,7 +8420,7 @@
                 data-track="add-all-legs"
                 type="submit"
                 class="inline-flex min-h-8 items-center rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-accent-ink hover:opacity-90"
-              >Add all {{.AutoFinish.LegCount}}</button>
+              >{{if eq .AutoFinish.LegCount 1}}Add 1 leg{{else}}Add all {{.AutoFinish.LegCount}}{{end}}</button>
             </form>
           {{else if .AutoFinish.NeedsSlots}}
             <button
@@ -8435,7 +8432,7 @@
           {{end}}
         </div>
       {{else}}
-        <p class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink-muted" data-auto-finish-empty>No clean Red-free combo fits this risk and leg count. Try another setting.</p>
+        <p class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink-muted" data-auto-finish-empty>No clean combo fits this style and leg count. Try another setting.</p>
       {{end}}
     </section>
   {{end}}
@@ -8456,24 +8453,20 @@
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-1 text-2xs text-ink-muted" aria-label="Term explainers">
-      <span class="font-medium">Terms:</span>
-      {{template "term-tip" (termTip "ev" "+EV" "/build")}}
-      {{template "term-tip" (termTip "vig" "Vig" "/build")}}
-      {{template "term-tip" (termTip "fair-odds" "Fair Odds" "/build")}}
-      {{template "term-tip" (termTip "sgp-tax" "SGP Tax" "/build")}}
-      {{template "term-tip" (termTip "xyds" "xYds" "/build")}}
-      {{template "term-tip" (termTip "epa" "EPA" "/build")}}
-      {{template "term-tip" (termTip "wopr" "WOPR" "/build")}}
-      {{template "term-tip" (termTip "cpoe" "CPOE" "/build")}}
+    <div class="flex justify-end px-1">
+      <a
+        href="/docs/glossary?from=%2Fbuild"
+        class="text-2xs text-ink-muted underline underline-offset-2 hover:text-ink"
+        data-terms-link
+      >What do these words mean?</a>
     </div>
   </div>
 
   {{if .NoPropsHint}}
     <p class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink-muted">
-      Showing game lines only — open a game in
-      <a href="{{.ExplorePushURL}}" hx-get="{{.ExploreHref}}" hx-target="#research-explore" hx-swap="outerHTML" class="font-medium text-ink underline underline-offset-2">Explore</a>
-      to load props.
+      Game lines only so far. Open a game in
+      <a href="{{.ExplorePushURL}}" hx-get="{{.ExploreHref}}" hx-target="#research-explore" hx-swap="outerHTML" class="font-medium text-ink underline underline-offset-2">Search all</a>
+      to load player props.
     </p>
   {{end}}
 
@@ -8492,11 +8485,11 @@
                 {{if .Price.PositiveEV}}
                   <span class="inline-flex items-center rounded-full border border-grade-clean bg-grade-clean-soft px-1.5 py-0.5 font-mono text-2xs font-semibold tabular-nums text-grade-clean-ink" data-ev-badge>{{.Price.EVText}}</span>
                 {{else if .Price.LowVig}}
-                  <span class="inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">Low vig</span>
+                  <div class="inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">{{template "term-tip" (termTip "vig" "Low vig" "/build")}}</div>
                 {{end}}
               </div>
               <p class="mt-0.5 text-2xs text-ink-muted">
-                {{.Matchup}} &middot; {{.Market}}{{if .Review.Value.Tag}} &middot; {{.Review.Value.Tag}}{{end}}
+                {{.Context}} &middot; {{.Market}}{{if and .Review.Value.Tag (not .Price.PositiveEV) (not .Price.LowVig)}} &middot; {{.Review.Value.Tag}}{{end}}{{if .KickoffFallback}} &middot; {{.KickoffFallback}}{{end}}
               </p>
             </div>
             <div class="flex shrink-0 items-center gap-1.5">
@@ -8532,17 +8525,22 @@
             </div>
           </div>
 
+          {{if .Impact.Text}}
+            <p class="text-2xs font-medium {{if eq .Impact.Tone "positive"}}text-grade-clean-ink{{else if eq .Impact.Tone "warning"}}text-warning-ink{{else if eq .Impact.Tone "danger"}}text-danger-ink{{else}}text-ink-muted{{end}}" data-fit-impact>
+              {{if eq .Impact.Tone "positive"}}&#10003; {{else if eq .Impact.Tone "warning"}}Heads up: {{end}}{{.Impact.Text}}
+            </p>
+          {{end}}
+
+          {{if or .Price.HasSpectrum .L5 .Opportunity .Defense .Vacated}}
+            <details class="group rounded-md border border-line bg-surface-2/40 px-2.5 py-1.5" data-fit-detail>
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-2xs font-semibold text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+                <span>Price and stats</span>
+                <span class="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+              </summary>
+              <div class="mt-2 space-y-2">
           {{if .Price.HasSpectrum}}
-            <div class="space-y-1 rounded-md bg-surface-2 px-2.5 py-1.5" data-price-spectrum>
-              <div class="flex flex-wrap items-center justify-between gap-2 text-2xs text-ink-muted">
-                <span class="inline-flex flex-wrap items-baseline gap-1">
-                  Book {{template "price-chance" .Price.OfferedPriceChance}}{{if .Price.FairPriceChance.Price}} &middot; Fair {{template "price-chance" .Price.FairPriceChance}}{{if .Price.FairLabel}} ({{.Price.FairLabel}}){{end}}{{end}}
-                </span>
-                <span>
-                  {{if .Price.HasHold}}Hold {{.Price.HoldText}}{{end}}{{if and .Price.HasHold .Price.BookCount}} &middot; {{end}}{{if .Price.BookCount}}{{.Price.BookCount}} bk{{end}}
-                </span>
-              </div>
-              <div class="relative h-2 w-full rounded-full bg-surface" role="img" aria-label="Price spectrum">
+            <div class="space-y-1.5 rounded-md bg-surface-2 px-2.5 py-1.5" data-price-spectrum>
+              <div class="relative h-2 w-full rounded-full bg-surface" role="img" aria-label="This price against the typical book price and the fair price">
                 {{if .Price.MedianOdds}}
                   <span class="absolute top-0 h-2 w-0.5 bg-ink-subtle" style="left: {{.Price.MedianPct}}%"></span>
                 {{end}}
@@ -8551,6 +8549,34 @@
                 {{end}}
                 <span class="absolute -top-0.5 h-3 w-2 -translate-x-1/2 rounded-full {{if .Price.PositiveEV}}bg-grade-clean{{else}}bg-accent{{end}}" style="left: {{.Price.OfferedPct}}%"></span>
               </div>
+              <div class="flex justify-between text-2xs text-ink-muted">
+                <span>worse for you</span>
+                <span>better for you</span>
+              </div>
+              <dl class="space-y-0.5 text-2xs text-ink-muted">
+                <div class="flex items-baseline justify-between gap-2">
+                  <dt>This book</dt>
+                  <dd>{{template "price-chance" .Price.OfferedPriceChance}}</dd>
+                </div>
+                {{if .Price.MedianPriceChance.Price}}
+                  <div class="flex items-baseline justify-between gap-2">
+                    <dt>Typical book</dt>
+                    <dd>{{template "price-chance" .Price.MedianPriceChance}}</dd>
+                  </div>
+                {{end}}
+                {{if .Price.FairPriceChance.Price}}
+                  <div class="flex items-baseline justify-between gap-2">
+                    <dt>{{template "term-tip" (termTip "fair-odds" "Fair price" "/build")}}</dt>
+                    <dd>{{template "price-chance" .Price.FairPriceChance}}</dd>
+                  </div>
+                {{end}}
+                {{if or .Price.HasHold .Price.BookCount}}
+                  <div class="flex items-baseline justify-between gap-2">
+                    <dt>{{template "term-tip" (termTip "vig" "Book's cut" "/build")}}</dt>
+                    <dd>{{if .Price.HasHold}}{{.Price.HoldText}}{{end}}{{if and .Price.HasHold .Price.BookCount}} &middot; {{end}}{{if .Price.BookCount}}{{.Price.BookCount}} books compared{{end}}</dd>
+                  </div>
+                {{end}}
+              </dl>
             </div>
           {{end}}
 
@@ -8615,11 +8641,8 @@
               {{end}}
             </div>
           {{end}}
-
-          {{if .Impact.Text}}
-            <p class="text-2xs font-medium {{if eq .Impact.Tone "positive"}}text-grade-clean-ink{{else if eq .Impact.Tone "warning"}}text-warning-ink{{else if eq .Impact.Tone "danger"}}text-danger-ink{{else}}text-ink-muted{{end}}" data-fit-impact>
-              {{.Impact.Text}}
-            </p>
+              </div>
+            </details>
           {{end}}
         </article>
       {{end}}
@@ -8641,27 +8664,27 @@
   {{else if .AllStarted}}
     <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">All games this week have already kicked off.</p>
   {{else if .NoLines}}
-    <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">No cached lines yet for this week.</p>
+    <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">No lines for this week yet. Check back game day.</p>
   {{else if eq .Filter "ev"}}
     <div class="ui-card space-y-2 px-4 py-5 text-center">
-      <p class="text-sm font-medium text-ink">No strict +EV lines right now.</p>
+      <p class="text-sm font-medium text-ink">No +EV lines right now.</p>
       <p class="text-xs text-ink-muted">A +EV badge only appears when a book beats a real sharp, consensus, or two-way fair line by at least 0.5%.</p>
     </div>
   {{else}}
-    <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">No fits match this filter.</p>
+    <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">No legs match this filter.</p>
   {{end}}
 </div>
 {{end}}
 
 {{define "research-game-scripts"}}
-<div class="space-y-3" data-build-view-panel="scripts" data-game-scripts-view>
+<div class="space-y-3" data-build-view-panel="games" data-game-scripts-view>
   <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-2xs text-ink-muted">
     <p class="leading-snug">
-      One clean single leg per game to avoid the {{template "term-tip" (termTip "sgp-tax" "SGP tax" "/build?view=scripts")}}.
+      One clean leg per game, because {{template "term-tip" (termTip "sgp-tax" "the book trims same-game stacks" "/build?view=games")}}.
     </p>
     <div class="flex items-center gap-2">
-      {{template "term-tip" (termTip "epa" "EPA" "/build?view=scripts")}}
-      {{template "term-tip" (termTip "ev" "+EV" "/build?view=scripts")}}
+      {{template "term-tip" (termTip "epa" "EPA" "/build?view=games")}}
+      {{template "term-tip" (termTip "ev" "+EV" "/build?view=games")}}
     </div>
   </div>
 
@@ -8719,8 +8742,13 @@
                     <p class="mt-0.5 text-sm font-semibold leading-tight text-ink">{{.TopLeg.Selection}}</p>
                   {{end}}
                   <p class="mt-0.5 text-2xs text-ink-muted">
-                    {{.TopLeg.Market}}{{if .TopLeg.Review.Value.Tag}} &middot; {{.TopLeg.Review.Value.Tag}}{{end}}{{if .TopLeg.Impact.Text}} &middot; <span class="{{if eq .TopLeg.Impact.Tone "positive"}}text-grade-clean-ink{{else if eq .TopLeg.Impact.Tone "warning"}}text-warning-ink{{else if eq .TopLeg.Impact.Tone "danger"}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.TopLeg.Impact.Text}}</span>{{end}}
+                    {{.TopLeg.Market}}{{if and .TopLeg.Review.Value.Tag (not .TopLeg.Price.PositiveEV) (not .TopLeg.Price.LowVig)}} &middot; {{.TopLeg.Review.Value.Tag}}{{end}}
                   </p>
+                  {{if .TopLeg.Impact.Text}}
+                    <p class="mt-0.5 text-2xs font-medium {{if eq .TopLeg.Impact.Tone "positive"}}text-grade-clean-ink{{else if eq .TopLeg.Impact.Tone "warning"}}text-warning-ink{{else if eq .TopLeg.Impact.Tone "danger"}}text-danger-ink{{else}}text-ink-muted{{end}}" data-fit-impact>
+                      {{if eq .TopLeg.Impact.Tone "positive"}}&#10003; {{else if eq .TopLeg.Impact.Tone "warning"}}Heads up: {{end}}{{.TopLeg.Impact.Text}}
+                    </p>
+                  {{end}}
                 </div>
                 <div class="flex shrink-0 items-center gap-1.5">
                   {{template "price-chance" .TopLeg.PriceChance}}
@@ -8757,19 +8785,19 @@
             </div>
           {{else}}
             <p class="rounded-lg border border-dashed border-line bg-surface-2/60 px-3 py-2 text-2xs text-ink-muted">
-              No conflict-free single leg available from cached lines yet.
+              No clean single leg for this game yet.
             </p>
           {{end}}
 
           {{if .SGPPair}}
             <details class="group rounded-lg border border-line bg-surface-2/40 px-2.5 py-2" data-script-sgp-stack>
               <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-2xs font-semibold text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
-                <span>Same-game stack &mdash; SGP tax applies</span>
+                <span>Same-game stack: the book trims the payout</span>
                 <span class="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
               </summary>
               <div class="mt-2 space-y-2 border-t border-line pt-2 text-xs">
                 <p class="text-2xs leading-snug text-ink-muted" data-sgp-tax-disclaimer>
-                  {{.SGPPair.Disclaimer}} {{template "term-tip" (termTip "sgp-tax" "SGP Tax" "/build?view=scripts")}}
+                  {{.SGPPair.Disclaimer}} {{template "term-tip" (termTip "sgp-tax" "SGP Tax" "/build?view=games")}}
                 </p>
                 {{if .SGPPair.Detail}}
                   <p class="text-2xs text-ink">{{.SGPPair.Detail}}</p>
@@ -8822,9 +8850,9 @@
   {{else if .AllStarted}}
     <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">All games this week have already kicked off.</p>
   {{else if .NoLines}}
-    <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">No cached lines yet for this week.</p>
+    <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">No lines for this week yet. Check back game day.</p>
   {{else}}
-    <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">No game scripts ready yet.</p>
+    <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">No games to break down yet.</p>
   {{end}}
 </div>
 {{end}}

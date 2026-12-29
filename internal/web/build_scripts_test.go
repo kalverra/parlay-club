@@ -175,15 +175,15 @@ func TestBuildGameScriptsViewRendersCardsTopLegAndCollapsedSGP(t *testing.T) {
 	require.NoError(t, err)
 	handler := researchHandlerWithRefresher(t, fixture, dkUser, &researchTestRefresher{})
 
-	// Full page render on /build?view=scripts.
-	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/build?view=scripts", nil)
+	// Full page render on /build?view=games.
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/build?view=games", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	body := rec.Body.String()
 	assert.Contains(t, body, `data-game-scripts-view`)
-	assert.Contains(t, body, `data-build-view-panel="scripts"`)
+	assert.Contains(t, body, `data-build-view-panel="games"`)
 
 	// All three game environment cards render with their script badges.
 	assert.Contains(t, body, fmt.Sprintf(`data-game-script-card="%s"`, shootoutGame.ID))
@@ -203,18 +203,18 @@ func TestBuildGameScriptsViewRendersCardsTopLegAndCollapsedSGP(t *testing.T) {
 	// Collapsed same-game stack disclosure with SGP-tax disclaimer and term-tip.
 	assert.Contains(t, body, `data-script-sgp-stack`)
 	assert.NotContains(t, body, `data-script-sgp-stack open`)
-	assert.Contains(t, body, "Same-game stack &mdash; SGP tax applies")
+	assert.Contains(t, body, "Same-game stack: the book trims the payout")
 	assert.Contains(t, body, `data-sgp-tax-disclaimer`)
 	assert.Contains(t, body, `data-term-tip="sgp-tax"`)
 	assert.Contains(t, body, "Add pair")
 	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs/batch"`, fixture.slip.ID))
 
-	// HTMX view-switcher partial endpoint pushes view=scripts.
-	htmxReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/explore?view=scripts", nil)
+	// HTMX view-switcher partial endpoint pushes view=games.
+	htmxReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/build/view?view=games", nil)
 	htmxRec := httptest.NewRecorder()
 	handler.ServeHTTP(htmxRec, htmxReq)
 	require.Equal(t, http.StatusOK, htmxRec.Code)
-	assert.Contains(t, htmxRec.Header().Get("Hx-Push-Url"), "view=scripts")
+	assert.Contains(t, htmxRec.Header().Get("Hx-Push-Url"), "view=games")
 	assert.Contains(t, htmxRec.Body.String(), `data-game-scripts-view`)
 	assert.Less(t, len(body), 150*1024, "Build Game Scripts page should stay under 150 KB")
 }
@@ -226,7 +226,7 @@ func TestBuildGameScriptsEmptyState(t *testing.T) {
 	fixture := newSlipFixture(t, 4)
 	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
 
-	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/explore?view=scripts", nil)
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/build/view?view=games", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)

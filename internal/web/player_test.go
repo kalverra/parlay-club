@@ -154,7 +154,7 @@ func TestSlipPlayerLinesPageRendersAndScoping(t *testing.T) {
 	assert.Contains(t, body, `id="pick-tray-sheet"`)
 	assert.Contains(t, body, `data-live-url="/slips/`+strconv.FormatInt(fixture.slip.ID, 10)+`/events?mode=pick"`)
 	assert.Contains(t, body, `name="from" value="board"`)
-	assert.Contains(t, body, `hx-get="/research/bet/preview?`)
+	assert.Contains(t, body, `hx-get="/build/bet/preview?`)
 	assert.Empty(t, spy.syncCalls, "GET must not call SyncGameProps")
 	assert.Zero(t, spy.totalCalls(), "GET must not call Refresher")
 
@@ -324,7 +324,7 @@ func TestStandalonePlayerLinesPage(t *testing.T) {
 	req := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodGet,
-		"/players/3139477?return=/research?game_id="+game.ID,
+		"/players/3139477?return=/build?game_id="+game.ID,
 		nil,
 	)
 	rec := httptest.NewRecorder()
@@ -337,12 +337,12 @@ func TestStandalonePlayerLinesPage(t *testing.T) {
 	assert.Contains(t, body, "Pass Yds")
 	assert.Contains(t, body, `hx-get="/bets/add-sheet?`)
 	assert.Contains(t, body, `hx-target="#bet-add-dialog-body"`)
-	assert.Contains(t, body, `hx-get="/research/bet/preview?`)
-	assert.Contains(t, body, `href="/research?game_id=`+game.ID+`"`)
+	assert.Contains(t, body, `hx-get="/build/bet/preview?`)
+	assert.Contains(t, body, `href="/build?game_id=`+game.ID+`"`)
 	assert.Empty(t, spy.syncCalls, "GET must not call SyncGameProps")
 	assert.Zero(t, spy.totalCalls(), "GET must not call Refresher")
 
-	t.Run("unsafe return path falls back to /research", func(t *testing.T) {
+	t.Run("unsafe return path falls back to /build", func(t *testing.T) {
 		t.Parallel()
 
 		unsafeReq := httptest.NewRequestWithContext(
@@ -354,7 +354,7 @@ func TestStandalonePlayerLinesPage(t *testing.T) {
 		unsafeRec := httptest.NewRecorder()
 		handler.ServeHTTP(unsafeRec, unsafeReq)
 		require.Equal(t, http.StatusOK, unsafeRec.Code)
-		assert.Contains(t, unsafeRec.Body.String(), `href="/research"`)
+		assert.Contains(t, unsafeRec.Body.String(), `href="/build"`)
 		assert.NotContains(t, unsafeRec.Body.String(), `evil.example.com`)
 	})
 

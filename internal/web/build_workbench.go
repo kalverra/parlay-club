@@ -678,25 +678,25 @@ func formatSlipImpact(
 	baseLetter := baseReview.Parlay.Letter
 	afterLetter := after.Parlay.Letter
 	if baseLetter != "" && afterLetter != "" && baseLetter != afterLetter {
-		parts = append(parts, fmt.Sprintf("Grade %s \u2192 %s", baseLetter, afterLetter))
+		parts = append(parts, fmt.Sprintf("Your slip goes from Grade %s to Grade %s", baseLetter, afterLetter))
 		if after.Parlay.Score > baseReview.Parlay.Score {
 			tone = "positive"
 		}
 	} else if baseCount == 0 && afterLetter != "" {
-		parts = append(parts, "Starts Grade "+afterLetter)
+		parts = append(parts, "Starts your slip at Grade "+afterLetter)
 	}
 
 	switch {
 	case afterRed > baseRed:
-		parts = append(parts, "Red conflict")
+		parts = append(parts, "Clashes with a leg already on your slip")
 		tone = "danger"
 	case candGameID != "" && baseGameIDs[candGameID]:
-		parts = append(parts, "Same game (SGP tax)")
+		parts = append(parts, "Same game as another leg, so the book trims the payout")
 		if tone != "danger" {
 			tone = "warning"
 		}
 	case baseCount > 0 && candGameID != "":
-		parts = append(parts, "Cross-game fit")
+		parts = append(parts, "Different game from your other legs")
 		if tone == "" {
 			tone = "positive"
 		}
@@ -705,7 +705,9 @@ func formatSlipImpact(
 	if baseCount > 0 && !candKickoff.IsZero() {
 		label := analyzer.PacingLabel(candKickoff)
 		if label != "" && !baseWindows[label] {
-			parts = append(parts, "Adds "+label)
+			if plain := analyzer.PacingPlainLabel(label); plain != "" {
+				parts = append(parts, "Adds "+plain)
+			}
 		}
 	}
 

@@ -114,7 +114,7 @@ func TestHolidayThemeShownOnEveryPage(t *testing.T) {
 		{name: "shared slip", path: "/s/" + shareToken},
 		{name: "groups", path: "/groups", signed: true},
 		{name: "slip", path: fmt.Sprintf("/slips/%d", slip.ID), signed: true},
-		{name: "research", path: "/research", signed: true},
+		{name: "research", path: "/build", signed: true},
 		{name: "pick-em", path: "/pickem", signed: true},
 	}
 

@@ -63,6 +63,7 @@ type BuildAutoFinishView struct {
 	CombinedOdds        string
 	CombinedPriceChance PriceChanceView
 	LegCount            int
+	TotalLegs           int
 	CanAddAll           bool
 	NeedsSlots          bool
 	SlipID              int64
@@ -101,6 +102,7 @@ type BestFitCardView struct {
 	PlayerID        string
 	Position        string
 	Matchup         string
+	Context         string
 	KickoffISO      string
 	KickoffFallback string
 	Odds            string
@@ -130,6 +132,7 @@ type BestFitPriceView struct {
 	MedianOdds         string
 	FairOdds           string
 	OfferedPriceChance PriceChanceView
+	MedianPriceChance  PriceChanceView
 	FairPriceChance    PriceChanceView
 	OfferedPct         int
 	MedianPct          int
@@ -644,11 +647,30 @@ func buildAutoFinishView(
 		CombinedOdds:        combinedText,
 		CombinedPriceChance: combinedPriceChance,
 		LegCount:            len(legs),
+		TotalLegs:           len(slipLegs) + len(legs),
 		CanAddAll:           canAddAll,
 		NeedsSlots:          needsSlots,
 		SlipID:              slipID,
 		AddPostURL:          addPostURL,
 		Legs:                legs,
+	}
+}
+
+// fitContextLine names the game a leg belongs to in the reader's terms: "at
+// CAR" for an away team, "vs MIA" for a home team, and the whole matchup for a
+// player prop.
+func fitContextLine(g db.Game, team string) string {
+	matchup := g.AwayTeam + " at " + g.HomeTeam
+	if matchup == " at " {
+		return ""
+	}
+	switch {
+	case team != "" && strings.EqualFold(team, g.AwayTeam):
+		return "at " + g.HomeTeam
+	case team != "" && strings.EqualFold(team, g.HomeTeam):
+		return "vs " + g.AwayTeam
+	default:
+		return matchup
 	}
 }
 
@@ -694,6 +716,7 @@ func mapBestFitCard(
 		PlayerID:        row.PlayerID,
 		Position:        row.Position,
 		Matchup:         matchup,
+		Context:         fitContextLine(g, row.Team),
 		KickoffISO:      kickoffISO(row.Kickoff),
 		KickoffFallback: kickoffFallback(row.Kickoff),
 		Odds:            oddsText,
@@ -776,6 +799,9 @@ func mapBestFitPrice(p research.PriceSpectrum, hit analyzer.HitChance) BestFitPr
 	}
 	if p.MedianOdds != 0 {
 		v.MedianOdds = formatOdds(p.MedianOdds)
+		v.MedianPriceChance = newPriceChanceView(p.MedianOdds, analyzer.HitChanceFromPrice(p.MedianOdds))
+		v.MedianPriceChance.PriceClass = "font-semibold text-ink"
+		v.MedianPriceChance.Class = "text-2xs"
 	}
 	if p.FairOdds != 0 {
 		v.FairOdds = formatOdds(p.FairOdds)

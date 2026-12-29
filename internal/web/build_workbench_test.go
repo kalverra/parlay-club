@@ -342,16 +342,16 @@ func TestBuildViewSwitcherAndExploreSlipImpact(t *testing.T) {
 	require.True(t, found)
 
 	assert.Contains(t, body, `data-build-view-switcher`)
-	assert.Contains(t, body, "Best Fits")
-	assert.Contains(t, body, "Game Scripts")
-	assert.Contains(t, body, "Explore")
-	assert.Contains(t, body, fmt.Sprintf(`hx-get="/research/explore?slip_id=%d"`, draft.ID))
-	assert.Contains(t, body, fmt.Sprintf(`hx-get="/research/explore?slip_id=%d&amp;view=scripts"`, draft.ID))
-	assert.Contains(t, body, fmt.Sprintf(`hx-get="/research/explore?slip_id=%d&amp;view=explore"`, draft.ID))
+	assert.Contains(t, body, "For your slip")
+	assert.Contains(t, body, "By game")
+	assert.Contains(t, body, "Search all")
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/build/view?slip_id=%d"`, draft.ID))
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/build/view?slip_id=%d&amp;view=games"`, draft.ID))
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/build/view?slip_id=%d&amp;view=search"`, draft.ID))
 	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs"`, draft.ID))
-	assert.Contains(t, body, `data-build-view-panel="fits"`)
+	assert.Contains(t, body, `data-build-view-panel="slip"`)
 	assert.Contains(t, body, `data-fit-impact`)
-	assert.Contains(t, body, "Starts Grade")
+	assert.Contains(t, body, "Starts your slip at Grade")
 
 	// 2. Switching to Best Fits and Game Scripts via HTMX swaps cleanly and keeps slip_id.
 	fitsRec := httptest.NewRecorder()
@@ -360,13 +360,13 @@ func TestBuildViewSwitcherAndExploreSlipImpact(t *testing.T) {
 		httptest.NewRequestWithContext(
 			ctx,
 			http.MethodGet,
-			fmt.Sprintf("/research/explore?view=fits&slip_id=%d", draft.ID),
+			fmt.Sprintf("/build/view?view=slip&slip_id=%d", draft.ID),
 			nil,
 		),
 	)
 	require.Equal(t, http.StatusOK, fitsRec.Code)
-	assert.Equal(t, fmt.Sprintf("/research?slip_id=%d", draft.ID), fitsRec.Header().Get("Hx-Push-Url"))
-	assert.Contains(t, fitsRec.Body.String(), `data-build-view-panel="fits"`)
+	assert.Equal(t, fmt.Sprintf("/build?slip_id=%d", draft.ID), fitsRec.Header().Get("Hx-Push-Url"))
+	assert.Contains(t, fitsRec.Body.String(), `data-build-view-panel="slip"`)
 	assert.Contains(t, fitsRec.Body.String(), `data-best-fit-card`)
 
 	scriptsRec := httptest.NewRecorder()
@@ -375,13 +375,13 @@ func TestBuildViewSwitcherAndExploreSlipImpact(t *testing.T) {
 		httptest.NewRequestWithContext(
 			ctx,
 			http.MethodGet,
-			fmt.Sprintf("/research/explore?view=scripts&slip_id=%d", draft.ID),
+			fmt.Sprintf("/build/view?view=games&slip_id=%d", draft.ID),
 			nil,
 		),
 	)
 	require.Equal(t, http.StatusOK, scriptsRec.Code)
-	assert.Equal(t, fmt.Sprintf("/research?slip_id=%d&view=scripts", draft.ID), scriptsRec.Header().Get("Hx-Push-Url"))
-	assert.Contains(t, scriptsRec.Body.String(), `data-build-view-panel="scripts"`)
+	assert.Equal(t, fmt.Sprintf("/build?slip_id=%d&view=games", draft.ID), scriptsRec.Header().Get("Hx-Push-Url"))
+	assert.Contains(t, scriptsRec.Body.String(), `data-build-view-panel="games"`)
 
 	// 3. Adding a leg from game1 marks that card "On slip" in Explore, warns
 	// same-game cards about SGP tax, and marks game2 cards as cross-game fit.
@@ -411,15 +411,15 @@ func TestBuildViewSwitcherAndExploreSlipImpact(t *testing.T) {
 		httptest.NewRequestWithContext(
 			ctx,
 			http.MethodGet,
-			fmt.Sprintf("/research/explore?view=explore&slip_id=%d", draft.ID),
+			fmt.Sprintf("/build/view?view=search&slip_id=%d", draft.ID),
 			nil,
 		),
 	)
 	require.Equal(t, http.StatusOK, afterRec.Code)
 	afterBody := afterRec.Body.String()
 	assert.Contains(t, afterBody, "On slip")
-	assert.Contains(t, afterBody, "Same game (SGP tax)")
-	assert.Contains(t, afterBody, "Cross-game fit")
+	assert.Contains(t, afterBody, "Same game as another leg")
+	assert.Contains(t, afterBody, "Different game from your other legs")
 	assert.Contains(t, afterBody, "Adds ")
 }
 
@@ -475,7 +475,7 @@ func TestExploreSlipImpactRespectsVersusPrivacy(t *testing.T) {
 		httptest.NewRequestWithContext(
 			ctx,
 			http.MethodGet,
-			fmt.Sprintf("/research/explore?slip_id=%d", versusSlip.ID),
+			fmt.Sprintf("/build/view?slip_id=%d", versusSlip.ID),
 			nil,
 		),
 	)
@@ -485,10 +485,10 @@ func TestExploreSlipImpactRespectsVersusPrivacy(t *testing.T) {
 	assert.NotContains(
 		t,
 		body,
-		"Same game (SGP tax)",
+		"Same game as another leg",
 		"opponent's unrevealed Versus leg must not influence Slip Impact",
 	)
-	assert.Contains(t, body, "Starts Grade")
+	assert.Contains(t, body, "Starts your slip at Grade")
 }
 
 func TestBuildWorkbenchEndpoint(t *testing.T) {
@@ -601,22 +601,22 @@ func TestBuildRejectsUnjoinedSlipAndNormalizesStaleSlipID(t *testing.T) {
 	assert.Contains(
 		t,
 		pageBody,
-		fmt.Sprintf(`hx-get="/research/explore?slip_id=%d"`, fixture.slip.ID),
+		fmt.Sprintf(`hx-get="/build/view?slip_id=%d"`, fixture.slip.ID),
 	)
 	assert.NotContains(t, pageBody, fmt.Sprintf(`slip_id=%d`, unjoinedSlip.ID))
 
-	// HTMX GET /research/explore?slip_id=<unjoined> normalizes Hx-Push-Url and tabs.
+	// HTMX GET /build/view?slip_id=<unjoined> normalizes Hx-Push-Url and tabs.
 	expRec := httptest.NewRecorder()
 	handler.ServeHTTP(
 		expRec,
 		httptest.NewRequestWithContext(
-			ctx, http.MethodGet, fmt.Sprintf("/research/explore?slip_id=%d&view=explore", unjoinedSlip.ID), nil,
+			ctx, http.MethodGet, fmt.Sprintf("/build/view?slip_id=%d&view=search", unjoinedSlip.ID), nil,
 		),
 	)
 	require.Equal(t, http.StatusOK, expRec.Code)
 	assert.Equal(
 		t,
-		fmt.Sprintf("/research?slip_id=%d&view=explore", fixture.slip.ID),
+		fmt.Sprintf("/build?slip_id=%d&view=search", fixture.slip.ID),
 		expRec.Header().Get("Hx-Push-Url"),
 	)
 	assert.NotContains(t, expRec.Body.String(), fmt.Sprintf(`slip_id=%d`, unjoinedSlip.ID))
@@ -637,7 +637,7 @@ func TestBuildRejectsUnjoinedSlipAndNormalizesStaleSlipID(t *testing.T) {
 	assert.Contains(
 		t,
 		draftRec.Body.String(),
-		fmt.Sprintf(`hx-get="/research/explore?slip_id=%d"`, draft.ID),
+		fmt.Sprintf(`hx-get="/build/view?slip_id=%d"`, draft.ID),
 	)
 }
 

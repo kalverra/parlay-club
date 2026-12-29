@@ -83,11 +83,11 @@ func TestResearchBetSnapshotsPairEachBookPriceWithItsOwnChance(t *testing.T) {
 		"side":      {"OVER"},
 		"team":      {"BUF"},
 		"player_id": {"3918298"},
-		"from":      {"/research"},
+		"from":      {"/build"},
 	}
 	previewRec := httptest.NewRecorder()
 	handler.ServeHTTP(previewRec, httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/research/bet/preview?"+values.Encode(), nil,
+		t.Context(), http.MethodGet, "/build/bet/preview?"+values.Encode(), nil,
 	))
 	require.Equal(t, http.StatusOK, previewRec.Code, previewRec.Body.String())
 	preview := html.UnescapeString(previewRec.Body.String())
@@ -101,7 +101,7 @@ func TestResearchBetSnapshotsPairEachBookPriceWithItsOwnChance(t *testing.T) {
 
 	betRec := httptest.NewRecorder()
 	handler.ServeHTTP(betRec, httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/research/bet?"+values.Encode(), nil,
+		t.Context(), http.MethodGet, "/build/bet?"+values.Encode(), nil,
 	))
 	require.Equal(t, http.StatusOK, betRec.Code, betRec.Body.String())
 	body := html.UnescapeString(betRec.Body.String())
@@ -140,7 +140,7 @@ func TestResearchPricesRenderThroughTheSharedPair(t *testing.T) {
 
 	exploreRec := httptest.NewRecorder()
 	handler.ServeHTTP(exploreRec, httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/research?view=explore", nil,
+		t.Context(), http.MethodGet, "/build?view=search", nil,
 	))
 	require.Equal(t, http.StatusOK, exploreRec.Code, exploreRec.Body.String())
 	explore := html.UnescapeString(exploreRec.Body.String())

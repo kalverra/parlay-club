@@ -119,9 +119,9 @@ syncs:
 - **Prop load and research:** Tapping "Load them" on the pick board (or requesting standalone `GET /games/{id}/props`)
   calls `KickGameProps(ctx, gameID)` off the request path, coalescing duplicate taps via `singleflight` and publishing
   `board-updated` over SSE for the game's week when `SyncGameProps` finishes. Tapping "Load props" on a targeted game in
-  Research (`POST /research/games/{id}/props`) or "Load props" on a player lines page (`POST /players/{playerID}/props`)
-  still calls `SyncGameProps(ctx, gameID)` synchronously. Research sheets, the explorer, `/research/bet`, player lines
-  GET views, and autofill suggest endpoints read cached SQLite only and never sync.
+  Research (`POST /build/games/{id}/props`) or "Load props" on a player lines page (`POST /players/{playerID}/props`)
+  still calls `SyncGameProps(ctx, gameID)` synchronously. Research sheets, the explorer, `/build/bet`, player lines GET
+  views, and autofill suggest endpoints read cached SQLite only and never sync.
 - **Slip-lock export enrichment:** When `POST /slips/{id}/finalize` transitions a slip to `LOCKED`,
   `slipHandlers.finalize` calls `KickSlipExportEnrich(ctx, slipID)`. It runs in the background (`context.WithoutCancel`,
   tracked in `s.wg`, 30-second timeout) and inspects upcoming legs for missing DraftKings links or non-`42` FanDuel

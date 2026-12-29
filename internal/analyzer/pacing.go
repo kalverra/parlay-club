@@ -110,6 +110,29 @@ func PacingLabel(kickoff time.Time) string {
 	}
 }
 
+// PacingPlainLabel turns a PacingLabel code into words a reader knows without
+// a glossary, for surfaces that explain a slip in plain language.
+func PacingPlainLabel(label string) string {
+	switch label {
+	case "":
+		return ""
+	case "TNF":
+		return "a Thursday night game"
+	case "Sat":
+		return "a Saturday game"
+	case "Intl", "Early":
+		return "an early Sunday game"
+	case "Late":
+		return "a late Sunday game"
+	case "SNF":
+		return "a Sunday night game"
+	case "MNF":
+		return "a Monday night game"
+	default:
+		return "a " + label + " game"
+	}
+}
+
 func hasEligibleWindowOutsideEarly(games map[string]Game) bool {
 	for _, game := range games {
 		if game.Kickoff.IsZero() {

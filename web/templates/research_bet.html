@@ -112,10 +112,10 @@
         </div>
       {{else if .View.Pricing.HasPrices}}
         <p class="mt-2 text-xs text-ink-muted">
-          Best cached price: <span class="font-semibold text-ink">{{template "price-chance" .View.Pricing.BestPriceChance}}</span> ({{.View.Pricing.BestBook}})
+          Best price we have: <span class="font-semibold text-ink">{{template "price-chance" .View.Pricing.BestPriceChance}}</span> ({{.View.Pricing.BestBook}})
         </p>
       {{else}}
-        <p class="mt-2 text-sm text-ink-muted">No book prices are cached for this bet.</p>
+        <p class="mt-2 text-sm text-ink-muted">No book has a price for this bet yet.</p>
       {{end}}
 
       {{if .View.Pricing.DevigEdge}}
@@ -301,7 +301,7 @@
               {{template "price-chance" .View.Pricing.ConsensusPriceChance}}
             </p>
             <p class="text-2xs text-ink-muted">
-              {{if .View.Pricing.ConsensusLine}}{{.View.Pricing.ConsensusLine}}{{else}}Median cached price{{end}}
+              {{if .View.Pricing.ConsensusLine}}{{.View.Pricing.ConsensusLine}}{{else}}Typical book price{{end}}
             </p>
           </div>
           <div class="rounded-lg border border-accent bg-accent-soft p-2.5">

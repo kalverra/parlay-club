@@ -460,7 +460,7 @@ func TestResearchBetAddSheetAndPostDraftLeg(t *testing.T) {
 	sheetURL := fmt.Sprintf(
 		"/bets/add-sheet?game_id=%s&market=ML&team=KC&odds=-110&return=%s",
 		url.QueryEscape(games[0].ID),
-		url.QueryEscape("/research"),
+		url.QueryEscape("/build"),
 	)
 	recSheet := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(recSheet, httptest.NewRequestWithContext(t.Context(), http.MethodGet, sheetURL, nil))
@@ -476,7 +476,7 @@ func TestResearchBetAddSheetAndPostDraftLeg(t *testing.T) {
 		"market_type": {"ML"},
 		"team":        {"KC"},
 		"odds":        {"-110"},
-		"return":      {"/research"},
+		"return":      {"/build"},
 	}
 	req1 := httptest.NewRequestWithContext(
 		t.Context(),
@@ -507,7 +507,7 @@ func TestResearchBetAddSheetAndPostDraftLeg(t *testing.T) {
 		"market_type": {"ML"},
 		"team":        {"PHI"},
 		"odds":        {"-120"},
-		"return":      {"/research"},
+		"return":      {"/build"},
 	}
 	req2 := httptest.NewRequestWithContext(
 		t.Context(),
@@ -520,7 +520,7 @@ func TestResearchBetAddSheetAndPostDraftLeg(t *testing.T) {
 	rec2 := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(rec2, req2)
 	require.Equal(t, http.StatusOK, rec2.Code)
-	assert.Equal(t, "/research", rec2.Header().Get("Hx-Redirect"))
+	assert.Equal(t, "/build", rec2.Header().Get("Hx-Redirect"))
 
 	legs, err := fixture.store.LegsForSlip(t.Context(), draft.ID)
 	require.NoError(t, err)
@@ -532,7 +532,7 @@ func TestResearchBetAddSheetAndPostDraftLeg(t *testing.T) {
 		"market_type": {"ML"},
 		"team":        {"SF"},
 		"odds":        {"-130"},
-		"return":      {"/research"},
+		"return":      {"/build"},
 		"open":        {"1"},
 	}
 	req3 := httptest.NewRequestWithContext(

@@ -176,7 +176,7 @@ func TestBuildBestFitsRanksCrossGameAndStrictEVFirst(t *testing.T) {
 	assert.True(t, res.Cards[0].Price.PositiveEV)
 	assert.Equal(t, "+EV", res.Cards[0].Price.PriceLabel)
 	assert.True(t, res.Cards[0].Price.HasSpectrum)
-	assert.Contains(t, res.Cards[0].Impact.Text, "Cross-game fit")
+	assert.Contains(t, res.Cards[0].Impact.Text, "Different game from your other legs")
 
 	// Cross-game non-+EV ranks ahead of same-game +EV.
 	assert.Equal(t, "g3", res.Cards[1].Row.GameID)
@@ -197,7 +197,7 @@ func TestBuildBestFitsRanksCrossGameAndStrictEVFirst(t *testing.T) {
 	last := res.Cards[len(res.Cards)-1]
 	assert.Equal(t, "g1", last.Row.GameID)
 	assert.True(t, last.SameGame)
-	assert.Contains(t, last.Impact.Text, "SGP tax")
+	assert.Contains(t, last.Impact.Text, "the book trims the payout")
 }
 
 func TestBuildBestFitsVisualProofsAndHonestNonEV(t *testing.T) {

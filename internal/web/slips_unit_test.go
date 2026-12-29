@@ -1885,7 +1885,7 @@ func TestResearchBetUsesScopedLoadGame(t *testing.T) {
 	req := httptest.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
-		"/research/bet?game_id="+game.ID+"&market=SPREAD&team=BUF&side=TEAM",
+		"/build/bet?game_id="+game.ID+"&market=SPREAD&team=BUF&side=TEAM",
 		nil,
 	)
 	rec := httptest.NewRecorder()
@@ -1966,7 +1966,7 @@ func TestSuggestReusesSharedBoardCache(t *testing.T) {
 	require.Equal(t, http.StatusOK, pickRec.Code)
 	assert.Contains(t, pickRec.Body.String(), "Josh Allen")
 
-	researchReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/suggest?q=allen", nil)
+	researchReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/build/suggest?q=allen", nil)
 	researchRec := httptest.NewRecorder()
 	handler.ServeHTTP(researchRec, researchReq)
 	require.Equal(t, http.StatusOK, researchRec.Code)

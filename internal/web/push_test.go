@@ -461,7 +461,7 @@ func TestAuthenticatedPagesRenderPushPromptOnlyWhenPushIsOn(t *testing.T) {
 	t.Parallel()
 
 	enabled := newPushFixture(t, true)
-	for _, path := range []string{"/record", "/me", "/research", "/docs"} {
+	for _, path := range []string{"/record", "/me", "/build", "/docs"} {
 		recorder := httptest.NewRecorder()
 		enabled.handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 		require.Equal(t, http.StatusOK, recorder.Code, "path %s", path)
@@ -471,7 +471,7 @@ func TestAuthenticatedPagesRenderPushPromptOnlyWhenPushIsOn(t *testing.T) {
 	}
 
 	disabled := newPushFixture(t, false)
-	for _, path := range []string{"/record", "/me", "/research", "/docs"} {
+	for _, path := range []string{"/record", "/me", "/build", "/docs"} {
 		recorder := httptest.NewRecorder()
 		disabled.handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 		require.Equal(t, http.StatusOK, recorder.Code, "path %s", path)
@@ -497,7 +497,7 @@ func TestAuthenticatedPagesRenderPushPromptOnlyWhenPushIsOn(t *testing.T) {
 		}),
 	})
 	recorder := httptest.NewRecorder()
-	anonHandler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/research", nil))
+	anonHandler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build", nil))
 	require.Equal(t, http.StatusOK, recorder.Code)
 	assert.NotContains(t, recorder.Body.String(), "data-push-prompt")
 }

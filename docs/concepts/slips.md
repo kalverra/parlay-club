@@ -17,9 +17,9 @@ budget:
 ```mermaid
 flowchart LR
   Week["Week & Slate Scope"] --> Hub["Slip Hub (GET /slips/{id})"]
-  Hub -->|"Pick step + Open slots"| Highlights["Starter Bases / Best Fits"]
+  Hub -->|"Pick step + Open slots"| Highlights["Starter Bases / For your slip"]
   Hub -->|"Primary action"| Pick["Pick Board (/slips/{id}/pick)"]
-  Pick -->|"Game card + detail"| GameHighlights["Starter Bases / Best Fits in This Game"]
+  Pick -->|"Game card + detail"| GameHighlights["Starter Bases / For your slip in This Game"]
   Highlights -->|"+ Add / Batch"| Hub
   GameHighlights -->|"+ Add / Batch"| Pick
   Pick -->|"All legs picked"| Lock["Finalize -> Export & Placed -> Grade"]
@@ -70,8 +70,8 @@ caps, Versus per-leg and ticket Hit chance rules, and an active **Boost goal** c
 1-slot empty slip falls back to clean single legs). Once the viewer has legs, the strip becomes
 **"Best fits for this slip"**, scoring a 24-candidate pool with `analyzer.Lint` and hiding combos; on multi-game slates,
 cross-game legs rank ahead of same-game legs without promoting Green stacks. A **Safe / Balanced / Longshot** toggle
-(defaulting to Balanced) and an **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar stay on Best Fits and the legacy empty-slip
-strip via `GET /slips/{id}/highlights?risk=&legs=` (see
+(defaulting to Balanced) and an **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar stay on the For your slip view and the legacy
+empty-slip strip via `GET /slips/{id}/highlights?risk=&legs=` (see
 [Starter Bases and highlights](analyzer.md#starter-bases-and-highlights)): an explicit `risk` or `legs` query on an
 empty slip keeps the legacy Cleanest builds strip, and choosing a target leg count (2–6) calls `board.OptimizeParlays`
 to build or complete 2–6 leg combos even when legs are already on the slip, adding only the missing legs via
@@ -311,17 +311,17 @@ line, American odds, and a display `selection` generated from those fields.
 
 The slip panel draws each leg as a row: a leading media badge when available, then the selection with an Over/Under
 badge on totals and O/U props, the shared price-chance pair (the fair hit chance ahead of the American price, or
-`52% implied` when it comes only from the raw price), a "Research &rarr;" link (to `/research/bet` for upcoming
-non-`OTHER` legs, falling back to player or game research for kicked-off or `OTHER` legs), `+ Add` on open slips
-(opening the eligible-slip chooser on other slips; omitted on pre-kickoff locked slips), the leg's two grading pills,
-and the result. Rows that already show a chance pill keep that pill as their one visible chance. The **chance pill** is
-the tinted chance to hit; its receipt names the source, the band's summary, the leg's decimal payout, and its share of
-the ticket ("Carries 31% of the ticket's payout"). The **Price pill** shows the single-leg Price tag (`Good Price`,
-`Fair Price`, or `Rip Off`) for the price against the market; its receipt lists the signed rows that moved it. Each is a
-`<details>` toggle, so both open in place with no JavaScript. A graded leg has no other grading chip. A matched player
-shows a portrait (with their `#NN` jersey number underneath when stored, or beneath a team-logo fallback), a team leg a
-logo, and a `TOTAL` leg paired away and home logos; an unlinked leg stays plain text. `db.Store.CreateLeg` starts every
-leg `PENDING` and treats odds 0 as -110.
+`52% implied` when it comes only from the raw price), a "Research &rarr;" link (to `/build/bet` for upcoming non-`OTHER`
+legs, falling back to player or game research for kicked-off or `OTHER` legs), `+ Add` on open slips (opening the
+eligible-slip chooser on other slips; omitted on pre-kickoff locked slips), the leg's two grading pills, and the result.
+Rows that already show a chance pill keep that pill as their one visible chance. The **chance pill** is the tinted
+chance to hit; its receipt names the source, the band's summary, the leg's decimal payout, and its share of the ticket
+("Carries 31% of the ticket's payout"). The **Price pill** shows the single-leg Price tag (`Good Price`, `Fair Price`,
+or `Rip Off`) for the price against the market; its receipt lists the signed rows that moved it. Each is a `<details>`
+toggle, so both open in place with no JavaScript. A graded leg has no other grading chip. A matched player shows a
+portrait (with their `#NN` jersey number underneath when stored, or beneath a team-logo fallback), a team leg a logo,
+and a `TOTAL` leg paired away and home logos; an unlinked leg stays plain text. `db.Store.CreateLeg` starts every leg
+`PENDING` and treats odds 0 as -110.
 
 When a slip has priced non-void legs, the slip view computes inline combined odds (using the parlay package's combined
 odds, American conversion, and payout preview) and displays the combined price beside its combined fair hit chance
@@ -435,9 +435,9 @@ keys across HTMX swaps and resets them when the game changes. Every gradable opt
 / `"Best fits"` highlight row) carries the two [review pills](analyzer.md#what-the-slip-panel-shows) with their receipts
 and a compact `"Research ▾"` `<details>` disclosure outside the pick button and form, powered by `board.ScoreRows` and
 `analyzer.GradeLeg` over cached SQLite signals with zero external API calls. Opening the disclosure lazy-loads
-`GET /research/bet/preview` on first tap (with a full-width preview panel on phone screens and a link to
-`/research/bet`), falling back to a direct `"Research &rarr;"` link when no preview URL is set. Option buttons show the
-price beside the Hit chance pill, with no separate implied line.
+`GET /build/bet/preview` on first tap (with a full-width preview panel on phone screens and a link to `/build/bet`),
+falling back to a direct `"Research &rarr;"` link when no preview URL is set. Option buttons show the price beside the
+Hit chance pill, with no separate implied line.
 
 Search filters the open game's rows. Sorts are Popular (default), Grade, Player, Odds, Line, and Matchup. `SortPopular`
 ranks game lines by visibility tier (spread, total, moneyline, team total) and player props by cached player usage,
@@ -549,35 +549,35 @@ for the Record Book.
 
 ## Build and Research
 
-The **Build** tab (`GET /build`, with `GET /research` kept as an alias) is the **Slip Builder** shell
-(`Page.Wide = true`). It keeps zero-credit cached SQLite reads and pairs a persistent workbench with three HTMX views
-plus Tier 2 sheets:
+The **Build** tab (`GET /build`, with `GET /build` kept as an alias) is the **Slip Builder** shell (`Page.Wide = true`).
+It keeps zero-credit cached SQLite reads and pairs a persistent workbench with three HTMX views plus Tier 2 sheets:
 
 - **Draft-first workbench (`#build-workbench`):** Binds a requested slip through `slips.LoadView` (preserving group and
   Versus privacy), falls back to the viewer's active open slip, or lazily creates/reuses a solo Draft slip via
   `FindOrCreateDraftSlip` (passing draft=1 forces a Draft). On phones it renders as a sticky bottom dock with a slide-up
   sheet; on desktop it sits in a right-hand column. It shows live **Parlay grade**, **Hit chance by legs**, pacing,
   linter flags, and one-tap add/remove via HTMX out-of-band swaps.
-- **Best Fits (default view):** `research.BuildBestFits` ranks cached candidates against the active slip (cross-game
-  first, strict Positive expected value (+EV) first when EV is at least 0.5% against a sharp, consensus, or two-way fair
-  reference, and honest low-vig plus stats otherwise). When the target slip is empty (viewer has no legs and 2+ open
-  slots) or a solo viewer has no slip yet, **Starter Bases** sits at the top of `research-explore` above the cards,
-  replacing the empty-slip Auto-Finish bar; **Load base** or **Start draft with base** batch-adds the picks
+- **For your slip (default view, `fits`):** `research.BuildBestFits` ranks cached candidates against the active slip
+  (cross-game first, strict Positive expected value (+EV) first when EV is at least 0.5% against a sharp, consensus, or
+  two-way fair reference, and honest low-vig plus stats otherwise). When the target slip is empty (viewer has no legs
+  and 2+ open slots) or a solo viewer has no slip yet, **Starter Bases** sits at the top of `research-explore` above the
+  cards, replacing the empty-slip Finish my slip bar; **Load base** or **Start draft with base** batch-adds the picks
   (`POST /slips/{id}/legs/batch` or `POST /slips/draft/legs/batch` with `from=build`) and updates `#build-workbench` for
   immediate tweaks. The shelf follows the target slip's game scope, Co-Op remaining slots, Versus per-leg/ticket Hit
-  chance bounds, and viewer-visible legs. Once the target slip has legs, **Auto-Finish Slip** sits above the cards
-  (using the optimizer for Safe, Balanced, or Longshot modes, 2–6 legs, and one-tap batch add). Cards carry compact
-  CSS/SVG proofs (price spectrum, L5 vs. line, FFOpportunity, opponent EPA rank, vacated usage, and prefiltered review
-  impact delta), a shared term-tip legend strip (see [Docs hub](docs-hub.md#inline-term-explainers)), and filter chips
-  (All, +EV Only, Stats Edge, Game Lines, Props).
-- **Game Scripts:** `research.ClassifyGameScripts` labels each upcoming game (Shootout, Wind Under, Clock Drain, Vacated
-  Usage, or Matchup Spot), promotes one conflict-free **Top single leg**, and tucks any Green-lint correlated pair
-  behind a collapsed "Same-game stack — SGP tax applies" disclosure with an SGP-tax disclaimer and term-tip pop-up.
-- **Explore:** Keeps dual-book exploration with live **Slip Impact** lines, direct one-tap + Add into the active slip
-  (keeping the add-sheet fallback), and "Why this line?" disclosures lazy-loading `GET /research/bet/preview` (keyed by
-  selection identity) for thesis, drivers, FD vs. DK snapshot, and full breakdown link. Filters and sorts are in
-  [the routes](../reference/routes.md#research).
-- **Tier 2 — Detailed bet view & sheets:** `GET /research/bet` (and its preview) accepts an optional line parameter
+  chance bounds, and viewer-visible legs. Once the target slip has legs, **Finish my slip** sits above the cards (using
+  the optimizer for Safe, Balanced, or Longshot modes, 2–6 legs, and one-tap batch add). Cards carry compact CSS/SVG
+  proofs (price spectrum, L5 vs. line, FFOpportunity, opponent EPA rank, vacated usage, and prefiltered review impact
+  delta) behind a **Price and stats** tap, one glossary link instead of an upfront term-tip strip (see
+  [Docs hub](docs-hub.md#inline-term-explainers)), and filter chips (All, +EV Only, Stats Edge, Game Lines, Props).
+- **By game (`scripts`):** `research.ClassifyGameScripts` labels each upcoming game (Shootout, Wind Under, Clock Drain,
+  Vacated Usage, or Matchup Spot), promotes one conflict-free **Top single leg**, and tucks any Green-lint correlated
+  pair behind a collapsed "Same-game stack: the book trims the payout" disclosure with an SGP-tax disclaimer and
+  term-tip pop-up.
+- **Search all (`explore`):** Keeps dual-book exploration with live **Slip Impact** lines, direct one-tap + Add into the
+  active slip (keeping the add-sheet fallback), and "Why this line?" disclosures lazy-loading `GET /build/bet/preview`
+  (keyed by selection identity) for thesis, drivers, FD vs. DK snapshot, and full breakdown link. Filters and sorts are
+  in [the routes](../reference/routes.md#research).
+- **Tier 2 — Detailed bet view & sheets:** `GET /build/bet` (and its preview) accepts an optional line parameter
   (emitted for alt rows/legs, omitted on primary links so they survive drift) to plot exact-line L5 charts and filter
   book comparisons to that exact line, showing summary, FD vs. DK snapshot, the one-line thesis with driver rows tucked
   in a collapsed toggle, player L5/opp-defense charts with an expected-vs-actual callout when the gap clears 10%, and
@@ -634,7 +634,7 @@ credits:
   strip (N alive · M busted · K cashed) and Alive only toggle filter non-alive cards, WON legs dim (opacity-70) inside
   active slips, and `app.js` keeps manual toggle overrides, Alive only (sessionStorage), and open research disclosures
   across `#live-panel` swaps. On `/live` and single-slip live views, linked non-`OTHER` legs carry a lazy "Research ▾"
-  disclosure (`GET /research/legs/{id}/preview`, cached SQLite stats post-kickoff, `slips.LegVisible` returning 404 on
+  disclosure (`GET /build/legs/{id}/preview`, cached SQLite stats post-kickoff, `slips.LegVisible` returning 404 on
   hidden Versus legs). Co-Op and Single-Player cards reuse the hero chart, sparklines, and live game cards; revealed
   Versus cards show the House-anchored leaderboard plus the viewer's own live games (leaderboard-only when DNS).
   Pre-reveal Versus and pre-kickoff locked slips sit in Upcoming without exposing opponent picks.

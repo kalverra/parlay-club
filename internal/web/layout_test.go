@@ -257,7 +257,7 @@ func TestPlaceholderPages(t *testing.T) {
 		message string
 	}{
 		{"slip", "slip", webui.TabWeek, "Slip", "Slip contents show up here once the season starts."},
-		{"research", "research", "", "Slip Builder", "Find a leg across every cached line this week."},
+		{"research", "research", "", "Slip Builder", "Pick legs for your slip. We rank every line this week."},
 		{"record", "record", webui.TabRecord, "Record Book", "Join or create a group to see its Record Book."},
 	}
 

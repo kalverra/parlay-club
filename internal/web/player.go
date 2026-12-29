@@ -136,7 +136,7 @@ func (h *playerHandlers) standalonePlayer(w http.ResponseWriter, r *http.Request
 
 	page := h.slip().pageWithTab(r, body.Name, TabResearch)
 	page.WeekLabel = weekLabel(week)
-	page.Back = backOrDefault(r.URL.Query().Get("return"), "/research")
+	page.Back = backOrDefault(r.URL.Query().Get("return"), "/build")
 	h.slip().renderPageCtx(r.Context(), w, "player", PlayerPage{
 		Page: page,
 		Body: body,

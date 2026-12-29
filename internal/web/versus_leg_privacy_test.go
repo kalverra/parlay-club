@@ -46,7 +46,7 @@ func TestVersusHiddenLegAnswersNotFoundOnEveryLegRoute(t *testing.T) {
 	}
 
 	editPath := fmt.Sprintf("/legs/%d/edit", leg.ID)
-	previewPath := fmt.Sprintf("/research/legs/%d/preview", leg.ID)
+	previewPath := fmt.Sprintf("/build/legs/%d/preview", leg.ID)
 	legPath := fmt.Sprintf("/legs/%d", leg.ID)
 	updateForm := url.Values{
 		"game_id":     {f.game1.ID},

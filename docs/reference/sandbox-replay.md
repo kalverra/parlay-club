@@ -100,7 +100,7 @@ or personas in place without navigating to `/dev/sandbox`:
     `/dev/sandbox`.
 
 Because the stage, persona, and reset forms return `HX-Refresh: true`, triggering them from the drawer reloads the
-current screen (`/record`, `/research`, `/slips/{id}`, etc.) in place with the updated cookies and scenario state.
+current screen (`/record`, `/build`, `/slips/{id}`, etc.) in place with the updated cookies and scenario state.
 
 ## Reset and seeded people
 

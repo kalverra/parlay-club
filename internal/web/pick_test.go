@@ -5299,7 +5299,7 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 				PriceChance: webui.PriceChanceView{Price: "-111"},
 			}},
 		},
-		ResearchPreviewURL: "/research/bet/preview?game_id=g1",
+		ResearchPreviewURL: "/build/bet/preview?game_id=g1",
 		Review: webui.LegReviewView{
 			Hit:   webui.HitChanceView{Has: true, Percent: "62%", Band: 3},
 			Value: webui.ValuePillView{Has: true, Tag: "Good Price", Slug: "good", Score: 88},

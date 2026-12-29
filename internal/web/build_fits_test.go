@@ -250,9 +250,9 @@ func TestBuildBestFitsAutoFinishFiltersAndTermTips(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 
-	assert.Contains(t, body, `data-build-view-panel="fits"`)
+	assert.Contains(t, body, `data-build-view-panel="slip"`)
 	assert.Contains(t, body, `data-auto-finish`)
-	assert.Contains(t, body, "Auto-Finish Slip")
+	assert.Contains(t, body, "Finish my slip")
 	assert.Contains(t, body, "Safe")
 	assert.Contains(t, body, "Balanced")
 	assert.Contains(t, body, "Longshot")
@@ -263,15 +263,19 @@ func TestBuildBestFitsAutoFinishFiltersAndTermTips(t *testing.T) {
 	assert.Contains(t, body, "Props")
 	assert.Contains(t, body, `data-price-spectrum`)
 	assert.Contains(t, body, `data-ev-badge`)
+	assert.Contains(t, body, `data-fit-detail`)
 
-	// Term-tip pop-ups are mounted for all key glossary terms.
-	for _, slug := range []string{"ev", "vig", "fair-odds", "sgp-tax", "xyds", "epa", "wopr", "cpoe"} {
+	// One glossary link replaces the upfront term strip, and the terms a card
+	// still shows keep their pop-ups inside the detail tap.
+	assert.Contains(t, body, `href="/docs/glossary?from=%2Fbuild"`)
+	for _, slug := range []string{"vig", "fair-odds"} {
 		assert.Contains(t, body, fmt.Sprintf(`data-term-tip="%s"`, slug))
 	}
+	assert.NotContains(t, body, `data-term-tip="xyds"`)
 
 	// Filter to +EV Only keeps strict +EV rows and excludes one-way ATD props.
 	evRec := httptest.NewRecorder()
-	handler.ServeHTTP(evRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/explore?fit=ev", nil))
+	handler.ServeHTTP(evRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build/view?fit=ev", nil))
 	require.Equal(t, http.StatusOK, evRec.Code)
 	evBody := evRec.Body.String()
 	assert.Contains(t, evBody, `data-ev-badge`)
@@ -342,7 +346,7 @@ func TestBuildAutoFinishEmptyComboKeepsControlsVisible(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(
 		rec,
-		httptest.NewRequestWithContext(ctx, http.MethodGet, "/research/explore?risk=safe&legs=6", nil),
+		httptest.NewRequestWithContext(ctx, http.MethodGet, "/build/view?risk=safe&legs=6", nil),
 	)
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
@@ -380,7 +384,7 @@ func TestBuildTemplatesPreserveIsAltHiddenInputs(t *testing.T) {
 	}
 
 	fitsBytes, err := renderer.RenderPartial("research-explore", &web.ResearchExploreView{
-		View: "fits",
+		View: "slip",
 		BestFits: &web.BestFitsView{
 			Filter:      "all",
 			TargetChips: []web.ResearchChip{{Label: "3", Active: true}},
@@ -414,7 +418,7 @@ func TestBuildTemplatesPreserveIsAltHiddenInputs(t *testing.T) {
 
 	altPairLeg := altCard
 	scriptsBytes, err := renderer.RenderPartial("research-explore", &web.ResearchExploreView{
-		View: "scripts",
+		View: "games",
 		GameScripts: &web.GameScriptsView{
 			Cards: []web.GameScriptCardView{
 				{

@@ -1042,7 +1042,7 @@ func TestLiveLegResearchPreviewAndDisclosure(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 	assert.Contains(t, body, fmt.Sprintf(`data-live-leg-research="%d"`, playerLeg.ID))
-	assert.Contains(t, body, fmt.Sprintf(`hx-get="/research/legs/%d/preview"`, playerLeg.ID))
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/build/legs/%d/preview"`, playerLeg.ID))
 	assert.Contains(t, body, `hx-trigger="toggle once"`)
 	assert.Contains(t, body, `data-track="live-leg-research"`)
 	assert.Contains(t, body, fmt.Sprintf(`data-live-leg-research="%d"`, teamLeg.ID))
@@ -1063,7 +1063,7 @@ func TestLiveLegResearchPreviewAndDisclosure(t *testing.T) {
 	// 2. Player prop leg preview returns 200 after kickoff with cached data.
 	rec = httptest.NewRecorder()
 	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
-		ctx, http.MethodGet, fmt.Sprintf("/research/legs/%d/preview", playerLeg.ID), nil,
+		ctx, http.MethodGet, fmt.Sprintf("/build/legs/%d/preview", playerLeg.ID), nil,
 	))
 	require.Equal(t, http.StatusOK, rec.Code)
 	pBody := rec.Body.String()
@@ -1075,7 +1075,7 @@ func TestLiveLegResearchPreviewAndDisclosure(t *testing.T) {
 	// 3. Team/game market leg preview returns 200 after kickoff with cached EPA/weather table.
 	rec = httptest.NewRecorder()
 	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
-		ctx, http.MethodGet, fmt.Sprintf("/research/legs/%d/preview", teamLeg.ID), nil,
+		ctx, http.MethodGet, fmt.Sprintf("/build/legs/%d/preview", teamLeg.ID), nil,
 	))
 	require.Equal(t, http.StatusOK, rec.Code)
 	tBody := rec.Body.String()
@@ -1086,9 +1086,9 @@ func TestLiveLegResearchPreviewAndDisclosure(t *testing.T) {
 
 	// 4. Foreign-group and malformed IDs return 404.
 	for _, path := range []string{
-		fmt.Sprintf("/research/legs/%d/preview", foreignLeg.ID),
-		"/research/legs/not-an-id/preview",
-		"/research/legs/999999/preview",
+		fmt.Sprintf("/build/legs/%d/preview", foreignLeg.ID),
+		"/build/legs/not-an-id/preview",
+		"/build/legs/999999/preview",
 	} {
 		rec = httptest.NewRecorder()
 		env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil))

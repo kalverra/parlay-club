@@ -3990,9 +3990,9 @@ function clearNavigationTrail() {
 function currentTrailScreen() {
   const pathname = window.location.pathname;
   const url = pathname + window.location.search;
-  // Every bet shares /research/bet and differs only by query, so two bets are
+  // Every bet shares /build/bet and differs only by query, so two bets are
   // two screens. Screens that change filters in place stay keyed by pathname.
-  const path = pathname === "/research/bet" ? url : pathname;
+  const path = pathname === "/build/bet" ? url : pathname;
   return { path, url };
 }
 
@@ -4748,7 +4748,7 @@ const clientTimingRoutePatterns = [
   [/^\/record\/parts\/(?:graded|closest|report|history)$/, "/record/parts/{part}"],
   [/^\/record\/members\/\d+$/, "/record/members/{id}"],
   [/^\/record\/members\/\d+\/parts\/(?:graded|closest|report|history)$/, "/record/members/{id}/parts/{part}"],
-  [/^\/research$/, "/research"],
+  [/^\/build$/, "/build"],
   [/^\/games$/, "/games"],
   [/^\/games\/\d+\/props$/, "/games/{id}/props"],
   [/^\/players\/\d+$/, "/players/{id}"],

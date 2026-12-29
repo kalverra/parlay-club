@@ -864,20 +864,23 @@ func buildFitImpact(
 
 	var parts []string
 	if impact.BaseGrade != "" && impact.AfterGrade != "" && impact.BaseGrade != impact.AfterGrade {
-		parts = append(parts, fmt.Sprintf("Grade %s → %s", impact.BaseGrade, impact.AfterGrade))
+		parts = append(
+			parts,
+			fmt.Sprintf("Your slip goes from Grade %s to Grade %s", impact.BaseGrade, impact.AfterGrade),
+		)
 		if impact.ScoreDelta > 0 {
 			impact.Tone = "positive"
 		}
 	} else if baseCount == 0 && impact.AfterGrade != "" {
-		parts = append(parts, "Starts Grade "+impact.AfterGrade)
+		parts = append(parts, "Starts your slip at Grade "+impact.AfterGrade)
 	}
 
 	switch {
 	case sameGame:
-		parts = append(parts, "SGP tax")
+		parts = append(parts, "Same game as another leg, so the book trims the payout")
 		impact.Tone = "warning"
 	case crossGame:
-		parts = append(parts, "Cross-game fit")
+		parts = append(parts, "Different game from your other legs")
 		if impact.Tone == "" {
 			impact.Tone = "positive"
 		}
@@ -886,7 +889,9 @@ func buildFitImpact(
 	if baseCount > 0 && !kickoff.IsZero() {
 		if label := analyzer.PacingLabel(kickoff); label != "" && !baseWindows[label] {
 			impact.AddsWindow = label
-			parts = append(parts, "Adds "+label)
+			if plain := analyzer.PacingPlainLabel(label); plain != "" {
+				parts = append(parts, "Adds "+plain)
+			}
 		}
 	}
 

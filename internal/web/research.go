@@ -36,15 +36,14 @@ func (h *researchHandlers) researchService() *research.Service {
 func (h *researchHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /build", h.research)
 	mux.HandleFunc("GET /build/workbench", h.buildWorkbench)
-	mux.HandleFunc("GET /research", h.research)
-	mux.HandleFunc("GET /research/bet", h.researchBet)
-	mux.HandleFunc("GET /research/bet/preview", h.researchBetPreview)
-	mux.HandleFunc("GET /research/legs/{id}/preview", h.researchLegPreview)
-	mux.HandleFunc("GET /research/explore", h.researchExplore)
-	mux.HandleFunc("GET /research/games/{id}", h.researchGame)
-	mux.HandleFunc("POST /research/games/{id}/props", h.researchGameProps)
-	mux.HandleFunc("GET /research/players/{espnID}", h.researchPlayer)
-	mux.HandleFunc("POST /research/matches", h.saveMatch)
+	mux.HandleFunc("GET /build/bet", h.researchBet)
+	mux.HandleFunc("GET /build/bet/preview", h.researchBetPreview)
+	mux.HandleFunc("GET /build/legs/{id}/preview", h.researchLegPreview)
+	mux.HandleFunc("GET /build/view", h.researchExplore)
+	mux.HandleFunc("GET /build/games/{id}", h.researchGame)
+	mux.HandleFunc("POST /build/games/{id}/props", h.researchGameProps)
+	mux.HandleFunc("GET /build/players/{espnID}", h.researchPlayer)
+	mux.HandleFunc("POST /build/matches", h.saveMatch)
 	mux.HandleFunc("GET /bets/add-sheet", h.betAddSheet)
 }
 
@@ -63,9 +62,9 @@ type BuildView string
 
 // Valid views inside the Build tab switcher.
 const (
-	BuildViewFits    BuildView = "fits"
-	BuildViewScripts BuildView = "scripts"
-	BuildViewExplore BuildView = "explore"
+	BuildViewFits    BuildView = "slip"
+	BuildViewScripts BuildView = "games"
+	BuildViewExplore BuildView = "search"
 )
 
 func normalizeBuildView(raw string) BuildView {
@@ -853,7 +852,7 @@ func (h *researchHandlers) buildLegResearchPreview(
 			if leg.Line != nil {
 				u.Set("line", fmt.Sprintf("%g", *leg.Line))
 			}
-			view.DetailHref = "/research?" + u.Encode()
+			view.DetailHref = "/build?" + u.Encode()
 			return view
 		}
 	}
@@ -875,7 +874,7 @@ func (h *researchHandlers) buildLegResearchPreview(
 			u := url.Values{}
 			u.Set("game_id", *leg.GameID)
 			u.Set("leg_id", strconv.FormatInt(leg.ID, 10))
-			view.DetailHref = "/research?" + u.Encode()
+			view.DetailHref = "/build?" + u.Encode()
 			return view
 		}
 	}
@@ -929,7 +928,7 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 
 	from := safeReturnPath(query.Get("from"))
 	if from == "" {
-		from = "/research"
+		from = "/build"
 	}
 	var slipID int64
 	if parsed, err := strconv.ParseInt(strings.TrimSpace(query.Get("slip_id")), 10, 64); err == nil && parsed > 0 {
@@ -984,7 +983,7 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 		MissingMessage: "We couldn't match that bet to this week's cached lines.",
 	}
 	if view.BackHref == "" {
-		view.BackHref = "/research"
+		view.BackHref = "/build"
 	}
 
 	wantLine := lineFromQuery(query)
@@ -1389,7 +1388,7 @@ func (h *researchHandlers) betAddSheet(w http.ResponseWriter, r *http.Request) {
 	}
 	returnURL := safeReturnPath(query.Get("return"))
 	if returnURL == "" {
-		returnURL = "/research"
+		returnURL = "/build"
 	}
 	matchup := game.AwayTeam + " @ " + game.HomeTeam
 	if matchup == " @ " {
@@ -1700,12 +1699,12 @@ func researchURL(path string, q researchQuery) string {
 
 // researchPushURL is the full page URL the explorer pushes into the address bar.
 func researchPushURL(q researchQuery) string {
-	return researchURL("/research", q)
+	return researchURL("/build", q)
 }
 
 // researchExploreURL is the HTMX partial URL for one query.
 func researchExploreURL(q researchQuery) string {
-	return researchURL("/research/explore", q)
+	return researchURL("/build/view", q)
 }
 
 // queryFromExplore returns the request a rendered explorer stands for, using
@@ -2117,13 +2116,13 @@ func betSelectionHrefWithLine(
 // betResearchHrefWithLine builds a per-bet research link, attaching exact line
 // when isAlt is true so alternate and multi-TD rows resolve their exact rung.
 func betResearchHrefWithLine(sel db.SelectionKey, from string, slipID int64, line *float64, isAlt bool) string {
-	return betSelectionHrefWithLine("/research/bet", sel, from, slipID, line, isAlt)
+	return betSelectionHrefWithLine("/build/bet", sel, from, slipID, line, isAlt)
 }
 
 // betPreviewHrefWithLine builds the HTMX lazy-load URL for a bet's inline
 // preview, attaching exact line when isAlt is true.
 func betPreviewHrefWithLine(sel db.SelectionKey, from string, slipID int64, line *float64, isAlt bool) string {
-	return betSelectionHrefWithLine("/research/bet/preview", sel, from, slipID, line, isAlt)
+	return betSelectionHrefWithLine("/build/bet/preview", sel, from, slipID, line, isAlt)
 }
 
 // betAddSheetHref builds the HTMX URL for the eligible-slip chooser dialog.
@@ -2233,9 +2232,9 @@ func buildViewTabs(q researchQuery) []ResearchChip {
 		view  BuildView
 		label string
 	}{
-		{view: BuildViewFits, label: "Best Fits"},
-		{view: BuildViewScripts, label: "Game Scripts"},
-		{view: BuildViewExplore, label: "Explore"},
+		{view: BuildViewFits, label: "For your slip"},
+		{view: BuildViewScripts, label: "By game"},
+		{view: BuildViewExplore, label: "Search all"},
 	}
 	chips := make([]ResearchChip, 0, len(tabs))
 	for _, t := range tabs {
@@ -2353,10 +2352,10 @@ func (h *researchHandlers) saveMatch(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if gameID != "" {
-		http.Redirect(w, r, "/research?game_id="+url.QueryEscape(gameID), http.StatusSeeOther)
+		http.Redirect(w, r, "/build?game_id="+url.QueryEscape(gameID), http.StatusSeeOther)
 		return
 	}
-	http.Redirect(w, r, "/research", http.StatusSeeOther)
+	http.Redirect(w, r, "/build", http.StatusSeeOther)
 }
 
 // loadGameResearch builds the GameResearchView for one game from cached data.
@@ -2578,7 +2577,7 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 		opts := make([]MarketOptionView, len(r.AvailableMarkets))
 		for i, m := range r.AvailableMarkets {
 			href := fmt.Sprintf(
-				"/research/players/%s?market=%s",
+				"/build/players/%s?market=%s",
 				url.PathEscape(r.AthleteID),
 				url.QueryEscape(m.Market),
 			)
@@ -2676,7 +2675,7 @@ func buildPlayerWindowOptions(r *research.PlayerReport) []WindowOptionView {
 		if r.ComparisonLine != nil {
 			values.Set("line", strconv.FormatFloat(*r.ComparisonLine, 'f', -1, 64))
 		}
-		href := "/research/players/" + url.PathEscape(r.AthleteID)
+		href := "/build/players/" + url.PathEscape(r.AthleteID)
 		if encoded := values.Encode(); encoded != "" {
 			href += "?" + encoded
 		}

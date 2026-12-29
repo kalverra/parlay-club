@@ -101,7 +101,7 @@ func TestVersusHiddenLegLeaksOnNoSlipOrLegRoute(t *testing.T) {
 		hiddenSelection,
 		"revealed slip page shows the opponent leg, proving the walk can see leaks",
 	)
-	researchPattern := "/research/players/{espnID}"
+	researchPattern := "/build/players/{espnID}"
 	require.Equal(t, http.StatusOK, responses[researchPattern].status)
 	assert.Contains(
 		t,
@@ -166,7 +166,7 @@ func TestResearchLegOverrideIgnoresOtherGroups(t *testing.T) {
 	req := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodGet,
-		"/research/players/"+playerID+"?leg_id="+strconv.FormatInt(leg.ID, 10),
+		"/build/players/"+playerID+"?leg_id="+strconv.FormatInt(leg.ID, 10),
 		nil,
 	)
 	rec := httptest.NewRecorder()
@@ -315,13 +315,13 @@ func fillGETRoute(t *testing.T, pattern string, seed routeWalkSeed) string {
 		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.slipID))
 	case strings.HasPrefix(pattern, "/legs/"):
 		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.legID))
-	case strings.HasPrefix(pattern, "/research/legs/"):
+	case strings.HasPrefix(pattern, "/build/legs/"):
 		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.legID))
 	case strings.HasPrefix(pattern, "/groups/"):
 		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.groupID))
 	case strings.HasPrefix(pattern, "/games/"):
 		path = strings.ReplaceAll(path, "/{id}", "/"+seed.gameID)
-	case strings.HasPrefix(pattern, "/research/games/"):
+	case strings.HasPrefix(pattern, "/build/games/"):
 		path = strings.ReplaceAll(path, "/{id}", "/"+seed.gameID)
 	case strings.HasPrefix(pattern, "/record/members/"):
 		path = strings.ReplaceAll(path, "/{id}", fmt.Sprintf("/%d", seed.userID))
