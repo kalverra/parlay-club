@@ -45,8 +45,17 @@ func TestBuildBestFitsAndAutoFinishShowChances(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 4)
-	seedBestFitsSlate(t, fixture)
-	require.NoError(t, fixture.store.DeleteSlip(t.Context(), fixture.slip.ID))
+	_, game2 := seedBestFitsSlate(t, fixture)
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game2.ID),
+		MarketType: "SPREAD",
+		Team:       new("KC"),
+		Side:       new("TEAM"),
+		Line:       new(-6.5),
+		Odds:       -110,
+		Selection:  "KC -6.5",
+	})
 	dkUser, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("draftkings"))
 	require.NoError(t, err)
 	handler := researchHandlerWithRefresher(t, fixture, dkUser, &researchTestRefresher{})

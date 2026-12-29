@@ -3202,6 +3202,12 @@
     {{end}}
   </nav>
 
+  {{if .Starter}}
+    <div id="build-starter-bases" data-build-starter-bases>
+      {{template "starter-bases-shelf" .Starter}}
+    </div>
+  {{end}}
+
   {{if eq .View "fits"}}
     {{if .BestFits}}
       {{template "research-best-fits" .BestFits}}
@@ -6451,8 +6457,8 @@
               class="flex justify-end"
               hx-post="{{$shelf.PostURL}}"
               {{if $shelf.Include}}hx-include="{{$shelf.Include}}"{{end}}
-              hx-target="{{$shelf.HxTarget}}"
-              hx-swap="{{$shelf.HxSwap}}"
+              {{if $shelf.HxTarget}}hx-target="{{$shelf.HxTarget}}"{{end}}
+              {{if $shelf.HxSwap}}hx-swap="{{$shelf.HxSwap}}"{{end}}
             >
               {{if $shelf.From}}<input type="hidden" name="from" value="{{$shelf.From}}">{{end}}
               {{range $i, $leg := $base.Legs}}
@@ -8325,7 +8331,7 @@
 
 {{define "research-best-fits"}}
 <div class="space-y-3" data-build-view-panel="fits">
-  {{if and (not .NoGames) (not .AllStarted) (not .NoLines) .TargetChips}}
+  {{if and (not .NoGames) (not .AllStarted) (not .NoLines) (not .HideAutoFinish) .TargetChips}}
     <section class="ui-card space-y-2.5 p-3" aria-label="Auto-Finish Slip" data-auto-finish>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="min-w-0">

@@ -113,6 +113,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /slips/draft", h.startDraftSlip)
 	mux.HandleFunc("POST /slips/draft/legs", h.addDraftLeg)
+	mux.HandleFunc("POST /slips/draft/legs/batch", h.addDraftLegsBatch)
 	mux.HandleFunc("GET /slips/new", h.newSlipForm)
 	mux.HandleFunc("GET /slips/new/games", h.newSlipGames)
 	mux.HandleFunc("POST /slips", h.createSlip)
@@ -1270,6 +1271,112 @@ func (h *slipHandlers) addDraftLeg(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	h.redirect(w, r, target)
+}
+
+// addDraftLegsBatch lazily creates or reuses the viewer's solo draft slip for
+// the posted legs' week and adds the batch. From the Build screen it answers
+// with an out-of-band workbench refresh so the player can tweak the loaded
+// draft immediately.
+func (h *slipHandlers) addDraftLegsBatch(w http.ResponseWriter, r *http.Request) {
+	user, group, ok := h.requireActor(w, r)
+	if !ok {
+		return
+	}
+	if h.deps.Store == nil {
+		http.NotFound(w, r)
+		return
+	}
+	members, err := h.deps.Store.GroupMembers(r.Context(), group.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	if len(members) != 1 {
+		h.writeFormError(w, "Draft slips are only available in solo groups.")
+		return
+	}
+	legs, valid := h.legsFromBatchForm(w, r, 0)
+	if !valid {
+		return
+	}
+	weekID, valid := h.draftBatchWeekID(w, r, legs)
+	if !valid {
+		return
+	}
+	_, existed, err := h.deps.Store.DraftSlipForWeek(r.Context(), group.ID, weekID, user.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	draft, err := h.deps.Store.FindOrCreateDraftSlip(r.Context(), group.ID, weekID, user.ID)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	if _, err := h.deps.Slips.AddLegs(r.Context(), user.ID, draft.ID, legs); err != nil {
+		h.respondError(w, err)
+		return
+	}
+	if r.PostForm.Get("from") == "build" && strings.EqualFold(r.Header.Get("Hx-Request"), "true") {
+		oob := parseBoolFormValue(r.PostForm.Get("oob")) || r.PostForm.Get("oob") == ""
+		wb, err := buildWorkbenchForSlip(r.Context(), h.deps, draft, user, group, oob)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		w.Header().Set("Hx-Trigger", "build-updated, slip-updated")
+		h.renderPartial(w, "build-workbench", wb)
+		return
+	}
+	w.Header().Set("Hx-Trigger", "slip-updated")
+	target := fmt.Sprintf("/slips/%d/pick", draft.ID)
+	if r.PostForm.Get("from") == "build" {
+		target = fmt.Sprintf("/build?slip_id=%d", draft.ID)
+	}
+	if r.PostForm.Get("open") != "1" && existed {
+		if ret := safeReturnPath(r.PostForm.Get("return")); ret != "" {
+			target = ret
+		}
+	}
+	h.redirect(w, r, target)
+}
+
+// draftBatchWeekID resolves the single week a batch of draft legs belongs to.
+func (h *slipHandlers) draftBatchWeekID(
+	w http.ResponseWriter,
+	r *http.Request,
+	legs []db.Leg,
+) (int64, bool) {
+	var weekID int64
+	for i := range legs {
+		gameID := db.StringValue(legs[i].GameID)
+		if gameID == "" {
+			h.writeFormError(w, "Pick a game.")
+			return 0, false
+		}
+		game, err := h.deps.Store.GameByID(r.Context(), gameID)
+		if errors.Is(err, db.ErrGameNotFound) {
+			http.NotFound(w, r)
+			return 0, false
+		}
+		if err != nil {
+			h.serverError(w, err)
+			return 0, false
+		}
+		if weekID == 0 {
+			weekID = game.WeekID
+			continue
+		}
+		if game.WeekID != weekID {
+			h.writeFormError(w, "Legs must be from the same week.")
+			return 0, false
+		}
+	}
+	if weekID == 0 {
+		h.writeFormError(w, "Pick a game.")
+		return 0, false
+	}
+	return weekID, true
 }
 
 // commitDraft promotes a DRAFT slip to a real OPEN or LOCKED Single-Player slip.
@@ -3854,11 +3961,15 @@ func starterShelfView(
 		}
 		matchups[game.ID] = matchup
 	}
+	from := fmt.Sprintf("/slips/%d", slip.ID)
+	if slip.ID == 0 {
+		from = "/research"
+	}
 	baseViews := make([]StarterBaseView, 0, len(bases))
 	for _, base := range bases {
 		legViews := make([]LegHighlightView, 0, len(base.Legs))
 		for _, leg := range base.Legs {
-			view := legHighlightView(leg, homeBook, slip.ID, fmt.Sprintf("/slips/%d", slip.ID))
+			view := legHighlightView(leg, homeBook, slip.ID, from)
 			view.Matchup = matchups[view.GameID]
 			legViews = append(legViews, view)
 		}

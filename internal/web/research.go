@@ -128,6 +128,7 @@ type ResearchExploreView struct {
 	GameScripts    *GameScriptsView
 	GameResearch   *GameResearchView
 	PlayerResearch *PlayerResearchView
+	Starter        *StarterShelfView
 	OOB            bool
 }
 
@@ -1840,6 +1841,13 @@ func (h *researchHandlers) buildExploreWithSlip(
 	view.AllStarted = !view.NoGames && board.StartedCount(games, now) == len(games)
 	view.NoLines = !view.NoGames && !view.AllStarted && len(rows) == 0
 
+	legacyEmptyQuery := (q.RiskMode != "" && q.RiskMode != board.RiskBalanced) || q.TargetLegs > 0
+	if !legacyEmptyQuery {
+		view.Starter = h.buildExploreStarterShelf(
+			ctx, week, activeSlip, games, rows, boardGames, homeBook, now,
+		)
+	}
+
 	if view.View == string(BuildViewExplore) {
 		result = board.Explore(rows, boardGames, boardStats, board.ExploreQuery{
 			Q:         view.Search,
@@ -1877,6 +1885,7 @@ func (h *researchHandlers) buildExploreWithSlip(
 			view.NoGames,
 			view.NoLines,
 			view.AllStarted,
+			view.Starter != nil,
 		)
 	}
 

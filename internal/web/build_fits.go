@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
@@ -29,6 +30,7 @@ type BestFitsView struct {
 	RiskChips      []ResearchChip
 	TargetLegs     int
 	TargetChips    []ResearchChip
+	HideAutoFinish bool
 	AutoFinish     *BuildAutoFinishView
 	Cards          []BestFitCardView
 	TotalCount     int
@@ -225,7 +227,7 @@ func buildBestFitsView(
 	boardStats map[string]analyzer.PlayerStats,
 	activeSlip *slips.View,
 	now time.Time,
-	noGames, noLines, allStarted bool,
+	noGames, noLines, allStarted, starterActive bool,
 ) *BestFitsView {
 	filter := research.ParseBestFitsFilter(string(q.FitFilter))
 	riskMode := board.ParseRiskMode(string(q.RiskMode))
@@ -288,17 +290,24 @@ func buildBestFitsView(
 		cards = append(cards, mapBestFitCard(c, gamesByID, returnURL, slipID, canAdd, addPostURL))
 	}
 
-	view := &BestFitsView{
-		Filter:        string(filter),
-		FilterChips:   buildBestFitsFilterChips(current, res),
-		HasPositiveEV: res.HasPositiveEV,
-		RiskMode:      string(riskMode),
-		RiskChips:     buildAutoFinishRiskChips(current),
-		TargetLegs:    targetLegs,
-		TargetChips:   buildAutoFinishTargetChips(current, targetLegs, len(slipLegs)),
-		AutoFinish: buildAutoFinishView(
+	var targetChips []ResearchChip
+	var autoFinish *BuildAutoFinishView
+	if !starterActive {
+		targetChips = buildAutoFinishTargetChips(current, targetLegs, len(slipLegs))
+		autoFinish = buildAutoFinishView(
 			rows, boardGames, gamesByID, slipLegs, activeSlip, riskMode, targetLegs, returnURL, slipID,
-		),
+		)
+	}
+	view := &BestFitsView{
+		Filter:         string(filter),
+		FilterChips:    buildBestFitsFilterChips(current, res),
+		HasPositiveEV:  res.HasPositiveEV,
+		RiskMode:       string(riskMode),
+		RiskChips:      buildAutoFinishRiskChips(current),
+		TargetLegs:     targetLegs,
+		TargetChips:    targetChips,
+		HideAutoFinish: starterActive,
+		AutoFinish:     autoFinish,
 		Cards:          cards,
 		TotalCount:     res.TotalCount,
 		EVCount:        res.EVCount,
@@ -328,6 +337,154 @@ func buildBestFitsView(
 		view.MorePushURL = researchPushURL(next)
 	}
 	return view
+}
+
+// buildExploreStarterShelf builds Starter Bases for the Build screen when the
+// active target slip is empty or a solo viewer has no slip yet. Constraints
+// come from the target slip's scope, Co-Op open slots, Versus rules, and the
+// viewer-visible legs (never opponent picks before reveal).
+func (h *researchHandlers) buildExploreStarterShelf(
+	ctx context.Context,
+	week db.Week,
+	activeSlip *slips.View,
+	games []db.Game,
+	rows []board.Row,
+	boardGames map[string]analyzer.Game,
+	homeBook string,
+	now time.Time,
+) *StarterShelfView {
+	if h.deps.Board == nil {
+		return nil
+	}
+	if activeSlip != nil {
+		slip := activeSlip.Slip
+		if !slip.Status.IsEditable() || len(activeSlip.Mine) > 0 {
+			return nil
+		}
+		remaining := pickLegLimit(slip) - len(activeSlip.Mine)
+		if remaining < 2 {
+			return nil
+		}
+		scopedGames := activeSlip.Games
+		if len(scopedGames) == 0 {
+			scopedGames = games
+		}
+		scopedRows, scopedBoardGames := scopeStarterBoard(scopedGames, rows, boardGames)
+		if len(scopedRows) == 0 || len(scopedBoardGames) == 0 {
+			return nil
+		}
+		minHitPct, maxHitPct, ticketMinHitPct, ticketMaxHitPct := versusRuleBounds(slip)
+		opts := board.StarterBaseOptions{
+			MaxBases:        4,
+			MaxLegs:         remaining,
+			ExcludePicked:   true,
+			SlipLegs:        analyzerLegsForSlip(activeSlip.Visible, nil),
+			MinHitPct:       minHitPct,
+			MaxHitPct:       maxHitPct,
+			TicketMinHitPct: ticketMinHitPct,
+			TicketMaxHitPct: ticketMaxHitPct,
+		}
+		if slip.Mode.IsVersus() {
+			opts.ExactLegs = remaining
+		}
+		bases := h.deps.Board.LoadStarterBases(board.StarterRequest{
+			WeekID:   slip.WeekID,
+			HomeBook: homeBook,
+			Now:      now,
+			Rows:     scopedRows,
+			Games:    scopedBoardGames,
+			Options:  opts,
+		})
+		if len(bases) == 0 {
+			return nil
+		}
+		shelf := starterShelfView(bases, slip, scopedGames, homeBook, remaining, board.BoostGoal{})
+		shelf.PostURL = fmt.Sprintf("/slips/%d/legs/batch", slip.ID)
+		shelf.BoardURL = fmt.Sprintf("/slips/%d/pick", slip.ID)
+		shelf.ActionLabel = "Load base"
+		if slip.Status == db.SlipDraft {
+			shelf.PostURL = "/slips/draft/legs/batch"
+			shelf.ActionLabel = "Start draft with base"
+		}
+		shelf.From = "build"
+		shelf.HxTarget = "#build-workbench"
+		shelf.HxSwap = "none"
+		return shelf
+	}
+
+	if h.deps.Store == nil || h.deps.GroupFrom == nil {
+		return nil
+	}
+	group, ok := h.deps.GroupFrom(ctx)
+	if !ok {
+		return nil
+	}
+	members, err := h.deps.Store.GroupMembers(ctx, group.ID)
+	if err != nil || len(members) != 1 {
+		return nil
+	}
+	if len(games) == 0 || len(rows) == 0 || len(boardGames) == 0 {
+		return nil
+	}
+	bases := h.deps.Board.LoadStarterBases(board.StarterRequest{
+		WeekID:   week.ID,
+		HomeBook: homeBook,
+		Now:      now,
+		Rows:     rows,
+		Games:    boardGames,
+		Options: board.StarterBaseOptions{
+			MaxBases:      4,
+			MaxLegs:       slips.MaxDraftLegs,
+			ExcludePicked: true,
+		},
+	})
+	if len(bases) == 0 {
+		return nil
+	}
+	shelf := starterShelfView(
+		bases,
+		db.Slip{WeekID: week.ID},
+		games,
+		homeBook,
+		slips.MaxDraftLegs,
+		board.BoostGoal{},
+	)
+	shelf.PostURL = "/slips/draft/legs/batch"
+	shelf.BoardURL = ""
+	shelf.ActionLabel = "Start draft with base"
+	shelf.From = "build"
+	shelf.HxTarget = "#build-workbench"
+	shelf.HxSwap = "none"
+	return shelf
+}
+
+// scopeStarterBoard narrows board rows and analyzed games to the target slip's
+// game scope.
+func scopeStarterBoard(
+	games []db.Game,
+	rows []board.Row,
+	boardGames map[string]analyzer.Game,
+) ([]board.Row, map[string]analyzer.Game) {
+	if len(games) == 0 {
+		return nil, nil
+	}
+	allowed := make(map[string]bool, len(games))
+	for _, game := range games {
+		allowed[game.ID] = true
+	}
+	scopedRows := make([]board.Row, 0, len(rows))
+	for _, row := range rows {
+		if allowed[row.GameID] {
+			scopedRows = append(scopedRows, row)
+		}
+	}
+	scopedGames := make(map[string]analyzer.Game, len(games))
+	for id, game := range boardGames {
+		if allowed[id] {
+			scopedGames[id] = game
+		}
+	}
+	return scopedRows, scopedGames
 }
 
 func buildBestFitsFilterChips(q researchQuery, res research.BestFitsResult) []ResearchChip {

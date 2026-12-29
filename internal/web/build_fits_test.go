@@ -228,9 +228,18 @@ func TestBuildBestFitsAutoFinishFiltersAndTermTips(t *testing.T) {
 	ctx := t.Context()
 
 	fixture := newSlipFixture(t, 4)
-	seedBestFitsSlate(t, fixture)
-	// Remove default open slip so /build binds directly to a solo Draft slip.
-	require.NoError(t, fixture.store.DeleteSlip(ctx, fixture.slip.ID))
+	_, game2 := seedBestFitsSlate(t, fixture)
+	// Give the target slip a leg so Auto-Finish stays in completion mode.
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game2.ID),
+		MarketType: "SPREAD",
+		Team:       new("KC"),
+		Side:       new("TEAM"),
+		Line:       new(-6.5),
+		Odds:       -110,
+		Selection:  "KC -6.5",
+	})
 	dkUser, err := fixture.store.SetUserHomeBook(ctx, fixture.user.ID, new("draftkings"))
 	require.NoError(t, err)
 

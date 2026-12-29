@@ -303,7 +303,7 @@ lazy-draft batch-add route while keeping Auto-Finish for non-empty slips)
 Risk: medium (adds a new solo-draft POST endpoint and updates top-of-page Slip Builder templates and living docs;
 verified by web integration tests and docs lint)
 
-- [ ] Render `starter-bases-shelf` at the top of the Build screen (`GET /research`, `internal/web/build_fits.go`,
+- [x] Render `starter-bases-shelf` at the top of the Build screen (`GET /research`, `internal/web/build_fits.go`,
       `web/templates/research.html` / `partials.html`) when the target slip is empty or no slip exists yet, and add
       `POST /slips/draft/legs/batch` (`internal/web/slips.go`) to lazily create or reuse a solo Draft slip and fill its
       legs for tweaking, with Build screen and Draft batch-add integration tests.
