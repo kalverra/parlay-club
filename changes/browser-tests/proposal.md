@@ -1,10 +1,10 @@
 ---
 slug: browser-tests
-status: proposed
-created: 2026-12-24
+status: designed
+created: "2026-12-24"
+area: infra-and-dev
 complexity: medium
 risk: low
-area: infra-and-dev
 ---
 
 # Run the browser code in tests

@@ -1,11 +1,14 @@
 ---
 slug: front-door-docs
-status: proposed
-created: 2026-12-24
-amends: [architecture, glossary, readme]
+status: designed
+created: "2026-12-24"
+area: infra-and-dev
+amends:
+    - architecture
+    - glossary
+    - readme
 complexity: low
 risk: low
-area: infra-and-dev
 ---
 
 # Finish the README and architecture doc
