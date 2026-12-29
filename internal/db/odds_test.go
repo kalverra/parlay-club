@@ -1720,3 +1720,123 @@ func TestOddsCacheWeekScopedInvalidation(t *testing.T) {
 	require.Len(t, rowsB, 1)
 	assert.Equal(t, -777, rowsB[0].Price)
 }
+
+func TestPruneSupersededOdds(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, database := openTestStore(t)
+	week := createTestWeek(t, store, 14)
+
+	g1 := testSlateGame(week)
+	g2 := testSlateGame(week)
+	g2.ID = "401772002"
+	g2.HomeTeam = "KC"
+	g2.AwayTeam = "LV"
+	_, err := store.UpsertGame(ctx, g1)
+	require.NoError(t, err)
+	_, err = store.UpsertGame(ctx, g2)
+	require.NoError(t, err)
+
+	tOld := time.Date(2026, time.December, 6, 10, 0, 0, 0, time.UTC)
+	tNew := time.Date(2026, time.December, 6, 12, 0, 0, 0, time.UTC)
+
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		// g1 old and new game lines (different line_key so both coexist until pruned).
+		{
+			GameID:     g1.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.5),
+			Price:      -110,
+			FetchedAt:  tOld,
+		},
+		{
+			GameID:     g1.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-4.5),
+			Price:      -110,
+			FetchedAt:  tNew,
+		},
+		// g1 old and new props (including TEAM_TOTAL which belongs to the prop bucket).
+		{
+			GameID:     g1.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(245.5),
+			Price:      -110,
+			FetchedAt:  tOld,
+		},
+		{
+			GameID:     g1.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			PlayerName: "Josh Allen",
+			Side:       "OVER",
+			Line:       new(250.5),
+			Price:      -110,
+			FetchedAt:  tNew,
+		},
+		{
+			GameID:     g1.ID,
+			Book:       "draftkings",
+			MarketType: "TEAM_TOTAL",
+			Team:       "BUF",
+			Side:       "OVER",
+			Line:       new(23.5),
+			Price:      -110,
+			FetchedAt:  tOld,
+		},
+		// g2 old game line and prop must remain untouched when pruning g1.
+		{GameID: g2.ID, Book: "draftkings", MarketType: "ML", Team: "KC", Side: "TEAM", Price: -180, FetchedAt: tOld},
+		{
+			GameID:     g2.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			PlayerName: "Patrick Mahomes",
+			Side:       "OVER",
+			Line:       new(265.5),
+			Price:      -110,
+			FetchedAt:  tOld,
+		},
+	})
+	require.NoError(t, err)
+
+	// Warm the week odds cache so we verify pruning invalidates OddsVersion.
+	_, err = store.OddsForWeek(ctx, week.ID)
+	require.NoError(t, err)
+	verBeforeLines := store.OddsVersion()
+
+	deleted, err := store.PruneSupersededOdds(ctx, g1.ID, false, tNew)
+	require.NoError(t, err)
+	assert.Equal(t, int64(1), deleted, "only g1 stale game line should be deleted")
+	assert.Greater(t, store.OddsVersion(), verBeforeLines)
+
+	// g1 stale props and TEAM_TOTAL, plus g2 rows, must survive line pruning.
+	var total int
+	require.NoError(t, database.QueryRowContext(ctx, `SELECT count(*) FROM odds`).Scan(&total))
+	assert.Equal(t, 6, total)
+
+	deleted, err = store.PruneSupersededOdds(ctx, g1.ID, true, tNew)
+	require.NoError(t, err)
+	assert.Equal(t, int64(2), deleted, "g1 stale PASS_YDS and TEAM_TOTAL should be deleted")
+
+	// Remaining rows: g1 new SPREAD, g1 new PASS_YDS, g2 ML, g2 PASS_YDS.
+	require.NoError(t, database.QueryRowContext(ctx, `SELECT count(*) FROM odds`).Scan(&total))
+	assert.Equal(t, 4, total)
+
+	// Guarded no-op cases.
+	deleted, err = store.PruneSupersededOdds(ctx, "", true, tNew)
+	require.NoError(t, err)
+	assert.Zero(t, deleted)
+	deleted, err = store.PruneSupersededOdds(ctx, g1.ID, true, time.Time{})
+	require.NoError(t, err)
+	assert.Zero(t, deleted)
+}

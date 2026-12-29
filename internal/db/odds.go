@@ -501,6 +501,79 @@ func (s *Store) upsertOddsBatch(ctx context.Context, rows []Odds) (bool, error) 
 	return changed, nil
 }
 
+// PruneSupersededOdds deletes older odds rows for one (gameID, isProp) sync
+// group whose fetched_at is strictly before keepFetchedAt. The isProp boundary
+// matches IsPropRow so pruning game lines never touches props and vice versa.
+// Callers must only invoke this after a full-bucket sync (never after a
+// partial-market enrichment) so sibling markets remain intact.
+func (s *Store) PruneSupersededOdds(
+	ctx context.Context,
+	gameID string,
+	isProp bool,
+	keepFetchedAt time.Time,
+) (int64, error) {
+	if gameID == "" || keepFetchedAt.IsZero() {
+		return 0, nil
+	}
+	propMarkets := propMarketIDs()
+	placeholders := strings.Repeat("?,", len(propMarkets))
+	placeholders = placeholders[:len(placeholders)-1]
+
+	predicate := "(player_name = '' AND market_type NOT IN (" + placeholders + "))"
+	if isProp {
+		predicate = "(player_name != '' OR market_type IN (" + placeholders + "))"
+	}
+
+	args := make([]any, 0, len(propMarkets)+2)
+	args = append(args, gameID, formatTimestamp(keepFetchedAt))
+	for _, id := range propMarkets {
+		args = append(args, id)
+	}
+
+	var deleted int64
+	err := s.TxNamed(ctx, "prune_superseded_odds", func(tx *Store) error {
+		result, err := tx.conn().ExecContext(ctx, `
+			DELETE FROM odds
+			WHERE game_id = ?
+				AND fetched_at < ?
+				AND `+predicate, args...)
+		if err != nil {
+			return fmt.Errorf("prune superseded odds %s (is_prop=%t): %w", gameID, isProp, err)
+		}
+		deleted, err = result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("prune superseded odds %s (is_prop=%t): %w", gameID, isProp, err)
+		}
+		if deleted > 0 && tx.txOddsInv != nil {
+			weekIDs, err := tx.weekIDsForGames(ctx, []string{gameID})
+			if err != nil {
+				return err
+			}
+			if len(weekIDs) > 0 {
+				tx.markOddsWeeksDirty(weekIDs...)
+			} else {
+				tx.markOddsAllDirty()
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return deleted, nil
+}
+
+func propMarketIDs() []string {
+	all := market.All()
+	ids := make([]string, 0, len(all))
+	for _, spec := range all {
+		if market.IsProp(spec.ID) {
+			ids = append(ids, spec.ID)
+		}
+	}
+	return ids
+}
+
 func (s *Store) weekIDsForGames(ctx context.Context, gameIDs []string) ([]int64, error) {
 	unique := make([]string, 0, len(gameIDs))
 	seen := make(map[string]struct{}, len(gameIDs))

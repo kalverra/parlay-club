@@ -15,7 +15,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 43
+const latestSchemaVersion = 44
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -1562,6 +1562,75 @@ func TestMigration0041SlipModesVersus(t *testing.T) {
 		`INSERT INTO legs (slip_id, user_id, market_type, selection, odds, pick_hit_pct) VALUES (20, 10, 'OTHER', 'X', -110, 100)`,
 	)
 	require.Error(t, err)
+}
+
+func TestMigration0044PruneStaleOdds(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0043 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0044" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 43")
+	require.NoError(t, err)
+
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO weeks (id, season, season_type, week_num) VALUES (2026214, 2026, 2, 14);
+		INSERT INTO games (
+			id, week_id, home_team, away_team, home_name, away_name,
+			home_espn_id, away_espn_id, kickoff_utc, status, is_indoor, updated_at
+		) VALUES
+			('g1', 2026214, 'BUF', 'MIA', 'Buffalo Bills', 'Miami Dolphins',
+			 '2', '15', '2026-12-06T18:00:00Z', 'SCHEDULED', 0, '2026-12-06T10:00:00Z'),
+			('g2', 2026214, 'KC', 'LV', 'Kansas City Chiefs', 'Las Vegas Raiders',
+			 '12', '13', '2026-12-06T18:00:00Z', 'SCHEDULED', 0, '2026-12-06T10:00:00Z');
+		INSERT INTO odds (game_id, book, market_type, team, player_name, side, line, line_key, is_alt, price, fetched_at)
+		VALUES
+			-- g1 stale and current game lines
+			('g1', 'draftkings', 'SPREAD', 'BUF', '', 'TEAM', -3.5, '-3.5', 0, -110, '2026-12-06T10:00:00Z'),
+			('g1', 'draftkings', 'SPREAD', 'BUF', '', 'TEAM', -4.5, '-4.5', 0, -110, '2026-12-06T12:00:00Z'),
+			-- g1 stale team total and current player prop (different bucket from game lines)
+			('g1', 'draftkings', 'TEAM_TOTAL', 'BUF', '', 'OVER', 23.5, '23.5', 0, -110, '2026-12-06T11:00:00Z'),
+			('g1', 'draftkings', 'PASS_YDS', 'BUF', 'Josh Allen', 'OVER', 250.5, '250.5', 0, -110, '2026-12-06T13:00:00Z'),
+			-- g2 older timestamps survive because they are newest for g2
+			('g2', 'draftkings', 'ML', 'KC', '', 'TEAM', NULL, '', 0, -180, '2026-12-06T09:00:00Z'),
+			('g2', 'draftkings', 'PASS_YDS', 'KC', 'Patrick Mahomes', 'OVER', 265.5, '265.5', 0, -110, '2026-12-06T09:30:00Z');
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	rows, err := database.QueryContext(t.Context(), `
+		SELECT game_id, market_type, fetched_at
+		FROM odds
+		ORDER BY game_id, market_type, fetched_at`)
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, rows.Close()) }()
+
+	type rowSummary struct{ gameID, market, fetchedAt string }
+	var got []rowSummary
+	for rows.Next() {
+		var r rowSummary
+		require.NoError(t, rows.Scan(&r.gameID, &r.market, &r.fetchedAt))
+		got = append(got, r)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []rowSummary{
+		{gameID: "g1", market: "PASS_YDS", fetchedAt: "2026-12-06T13:00:00Z"},
+		{gameID: "g1", market: "SPREAD", fetchedAt: "2026-12-06T12:00:00Z"},
+		{gameID: "g2", market: "ML", fetchedAt: "2026-12-06T09:00:00Z"},
+		{gameID: "g2", market: "PASS_YDS", fetchedAt: "2026-12-06T09:30:00Z"},
+	}, got)
 }
 
 func userCount(t *testing.T, database *sql.DB) int {

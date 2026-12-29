@@ -284,6 +284,21 @@ func (c *Coordinator) writeOdds(
 	}
 	changed = changed || rowsChanged
 
+	newestLineFetch := make(map[string]time.Time)
+	for _, row := range rows {
+		if row.GameID == "" || row.FetchedAt.IsZero() || db.IsPropRow(row) {
+			continue
+		}
+		if row.FetchedAt.After(newestLineFetch[row.GameID]) {
+			newestLineFetch[row.GameID] = row.FetchedAt
+		}
+	}
+	for gameID, keepAt := range newestLineFetch {
+		if _, err := c.store.PruneSupersededOdds(ctx, gameID, false, keepAt); err != nil {
+			return changed, err
+		}
+	}
+
 	err = c.store.TxNamed(ctx, "record_odds_sync", func(tx *db.Store) error {
 		if err := tx.RecordSync(ctx, OddsLinesSource, now, remaining); err != nil {
 			return err
@@ -560,6 +575,20 @@ func (c *Coordinator) writeOddsProps(
 			return changed, err
 		}
 		changed = rowsChanged
+		if len(enrichMarkets) == 0 {
+			var newestPropFetch time.Time
+			for _, row := range rows {
+				if row.GameID == game.ID && !row.FetchedAt.IsZero() && db.IsPropRow(row) &&
+					row.FetchedAt.After(newestPropFetch) {
+					newestPropFetch = row.FetchedAt
+				}
+			}
+			if !newestPropFetch.IsZero() {
+				if _, err := c.store.PruneSupersededOdds(ctx, game.ID, true, newestPropFetch); err != nil {
+					return changed, err
+				}
+			}
+		}
 	}
 	err := c.store.TxNamed(ctx, "record_odds_props_sync", func(tx *db.Store) error {
 		if len(enrichMarkets) == 0 {

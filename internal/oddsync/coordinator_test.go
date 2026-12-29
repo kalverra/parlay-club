@@ -743,3 +743,150 @@ func TestEnrichWeekLinesAndGamePropsScopedKeys(t *testing.T) {
 		t.Fatalf("EnrichGameProps must not bump %s, got %v", OddsPropsSource(game.ID), err)
 	}
 }
+
+func TestFullSyncPrunesSupersededOddsAndEnrichDoesNot(t *testing.T) {
+	t.Parallel()
+	store, database := dbtest.OpenStore(t)
+	ctx := context.Background()
+	now := time.Date(2025, 9, 4, 18, 0, 0, 0, time.UTC)
+	kickoff := now.Add(6 * time.Hour)
+	eventID := "parlay-evt"
+	game := seedTestGame(t, store, kickoff, &eventID)
+
+	oldTime := now.Add(-time.Hour)
+	oldSpread := -3.0
+	oldPassLine := 240.5
+	oldRecLine := 60.5
+	if _, err := store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: odds.MarketSpread,
+			Team:       "PHI",
+			Side:       "TEAM",
+			Line:       &oldSpread,
+			Price:      -110,
+			FetchedAt:  oldTime,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			PlayerName: "Jalen Hurts",
+			Side:       "OVER",
+			Line:       &oldPassLine,
+			Price:      -110,
+			FetchedAt:  oldTime,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			PlayerName: "A.J. Brown",
+			Side:       "OVER",
+			Line:       &oldRecLine,
+			Price:      -110,
+			FetchedAt:  oldTime,
+		},
+	}); err != nil {
+		t.Fatalf("seed stale odds: %v", err)
+	}
+
+	// EnrichGameProps updates only one prop market and merges existing props,
+	// so sibling markets must survive.
+	enrichTime := now.Add(-10 * time.Minute)
+	fall := &MemoryProvider{
+		OnEventPropsForMarkets: func(
+			context.Context, string, []string, []string,
+		) ([]odds.Prop, odds.Credits, error) {
+			return []odds.Prop{
+				{Book: "draftkings", MarketType: odds.MarketTeamTotal, Team: "PHI Eagles", Side: "over", Price: -112},
+			}, odds.Credits{Remaining: 80}, nil
+		},
+	}
+	coordEnrich := New(Config{Store: store, Fallback: fall, Logger: zerolog.Nop()})
+	if _, err := coordEnrich.EnrichGameProps(ctx, game, "toa-evt", []string{"team_totals"}, enrichTime); err != nil {
+		t.Fatalf("EnrichGameProps: %v", err)
+	}
+
+	var propCount int
+	if err := database.QueryRowContext(
+		ctx, `SELECT count(*) FROM odds WHERE game_id = ? AND market_type IN ('PASS_YDS', 'REC_YDS', 'TEAM_TOTAL')`,
+		game.ID,
+	).Scan(&propCount); err != nil {
+		t.Fatalf("count enriched props: %v", err)
+	}
+	if propCount != 3 {
+		t.Fatalf("EnrichGameProps must keep sibling prop markets, got %d rows", propCount)
+	}
+
+	// Full SyncWeekLines prunes the stale -3.0 spread while leaving props intact.
+	primary := &MemoryProvider{
+		OnEvents: func(context.Context) ([]odds.Event, odds.Credits, error) {
+			return []odds.Event{testEvent(eventID, kickoff)}, odds.Credits{Remaining: PropsFloor + 10}, nil
+		},
+		OnLines: func(context.Context) ([]odds.Line, odds.Credits, error) {
+			return []odds.Line{
+				testLine(eventID, "draftkings", "", "", -4.5, -110),
+			}, odds.Credits{Remaining: PropsFloor + 9}, nil
+		},
+		OnProps: func(context.Context, string) ([]odds.Prop, odds.Credits, error) {
+			return []odds.Prop{
+				{
+					Book:       "draftkings",
+					MarketType: "PASS_YDS",
+					PlayerName: "Jalen Hurts",
+					Side:       "OVER",
+					Line:       new(255.5),
+					Price:      -115,
+				},
+			}, odds.Credits{Remaining: PropsFloor + 5}, nil
+		},
+	}
+	coord := New(Config{Store: store, Primary: primary, Logger: zerolog.Nop()})
+	if _, err := coord.SyncWeekLines(ctx, []db.Game{game}, now); err != nil {
+		t.Fatalf("SyncWeekLines: %v", err)
+	}
+
+	var spreadCount int
+	if err := database.QueryRowContext(
+		ctx, `SELECT count(*) FROM odds WHERE game_id = ? AND market_type = 'SPREAD'`, game.ID,
+	).Scan(&spreadCount); err != nil {
+		t.Fatalf("count spreads: %v", err)
+	}
+	if spreadCount != 1 {
+		t.Fatalf("expected SyncWeekLines to prune stale spread, got %d rows", spreadCount)
+	}
+	if err := database.QueryRowContext(
+		ctx, `SELECT count(*) FROM odds WHERE game_id = ? AND market_type IN ('PASS_YDS', 'REC_YDS', 'TEAM_TOTAL')`,
+		game.ID,
+	).Scan(&propCount); err != nil {
+		t.Fatalf("count props after line sync: %v", err)
+	}
+	if propCount != 3 {
+		t.Fatalf("SyncWeekLines must not prune props, got %d rows", propCount)
+	}
+
+	// Full SyncGameProps prunes superseded prop rows while leaving spreads intact.
+	propSyncTime := now.Add(time.Minute)
+	if _, err := coord.SyncGameProps(ctx, game, propSyncTime); err != nil {
+		t.Fatalf("SyncGameProps: %v", err)
+	}
+	if err := database.QueryRowContext(
+		ctx, `SELECT count(*) FROM odds WHERE game_id = ? AND market_type IN ('PASS_YDS', 'REC_YDS', 'TEAM_TOTAL')`,
+		game.ID,
+	).Scan(&propCount); err != nil {
+		t.Fatalf("count props after prop sync: %v", err)
+	}
+	if propCount != 1 {
+		t.Fatalf("expected SyncGameProps to prune superseded props, got %d rows", propCount)
+	}
+	if err := database.QueryRowContext(
+		ctx, `SELECT count(*) FROM odds WHERE game_id = ? AND market_type = 'SPREAD'`, game.ID,
+	).Scan(&spreadCount); err != nil {
+		t.Fatalf("count spreads after prop sync: %v", err)
+	}
+	if spreadCount != 1 {
+		t.Fatalf("SyncGameProps must not prune game lines, got %d rows", spreadCount)
+	}
+}

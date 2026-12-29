@@ -225,7 +225,7 @@ both)
 - [x] Set `GOMEMLIMIT=700MiB` in `Dockerfile`, remove the `slices.Clone` allocation in `oddsCache.get`
       (`internal/db/store.go`) after auditing `OddsForWeek` callers for read-only use, and add race tests covering
       concurrent `OddsForWeek` reads and invalidations.
-- [ ] Add `Store.PruneSupersededOdds` (`internal/db/odds.go`), wire full-bucket lines and game-props syncs in
+- [x] Add `Store.PruneSupersededOdds` (`internal/db/odds.go`), wire full-bucket lines and game-props syncs in
       `internal/oddsync` to prune older `fetched_at` rows per touched `(game_id, is_prop)` bucket while keeping
       partial-market enrichments untouched, and add migration `0044_prune_stale_odds.sql` with migration and sync tests.
 
@@ -261,3 +261,7 @@ Risk: low (eval snapshot only feeds `/docs/market-eval` and is covered by determ
 - [ ] Update `refresh.Service.RunKick` (`internal/refresh/refresh.go`) so a pass that ran `sync_nflverse` defers
       `refreshEvalSnapshotSync` to the next pass instead of stacking both memory peaks in one cold-start request, with
       unit tests and updated operational notes in `docs/concepts/data-refresh.md`.
+
+## Reviews
+
+- [x] Phase 1 review: agy@gemini-4-neon-medium
