@@ -5628,63 +5628,17 @@
 </div>
 {{end}}
 
-{{define "bug-report-dialog"}}
-<dialog id="bug-report-dialog" class="leg-sheet" aria-label="Report a bug">
-  <div
-    class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl sm:rounded-2xl"
-  >
-    <div class="flex items-center justify-between gap-3">
-      <h2 class="font-display text-lg font-semibold">Report a bug</h2>
-      <button
-        data-track="bug-close"
-        type="button"
-        class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
-        data-bug-dialog-close
-      >
-        Close
-      </button>
-    </div>
-    <div id="bug-report-body" class="mt-3">
-      <div id="bug-report-error" class="mb-3 empty:hidden"></div>
-      <form
-        id="bug-report-form"
-        data-own-error
-        class="space-y-3"
-        hx-post="/bug-reports"
-        hx-target="#bug-report-body"
-        hx-swap="innerHTML"
-        hx-disabled-elt="find button[type=submit]"
-      >
-        <input type="hidden" name="screenshot" id="bug-input-screenshot">
-        <input type="hidden" name="page_url" id="bug-input-page-url">
-        <input type="hidden" name="screen_size" id="bug-input-screen-size">
-        <input type="hidden" name="user_agent" id="bug-input-user-agent">
-        <div
-          id="bug-preview-slot"
-          class="hidden overflow-hidden rounded-lg border border-line bg-surface-2"
-        ></div>
-        <label class="block text-xs text-ink-muted">
-          What broke or looks wrong?
-          <textarea
-            name="description"
-            id="bug-input-description"
-            required
-            rows="3"
-            placeholder="Describe what happened..."
-            class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
-          ></textarea>
-        </label>
-        <button
-          data-track="bug-submit"
-          type="submit"
-          class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:opacity-50"
-        >
-          Submit Bug Report
-        </button>
-      </form>
-    </div>
-  </div>
-</dialog>
+{{define "header-bankroll-link"}}
+<a
+  id="header-bankroll-link"
+  href="/bankroll"
+  hx-get="/bankroll/badge"
+  hx-trigger="wager-saved from:body, bankroll-updated from:body"
+  hx-swap="outerHTML"
+  class="flex shrink-0 items-center justify-center rounded-md border border-chrome-border bg-chrome px-2 py-1.5 text-xs font-medium tabular-nums text-chrome-muted hover:bg-chrome-border/40 hover:text-chrome-ink"
+  title="Bankroll"
+  aria-label="{{if .Configured}}Bankroll: {{.BalanceLabel}}{{else}}Bankroll{{end}}"
+>{{.BalanceLabel}}</a>
 {{end}}
 
 {{define "bug-report-success"}}
@@ -5710,7 +5664,6 @@
   <button
     data-track="bug-close"
     type="button"
-    data-bug-dialog-close
     class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-medium text-ink hover:opacity-90"
   >
     Done

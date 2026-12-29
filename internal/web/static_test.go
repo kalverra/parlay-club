@@ -98,7 +98,7 @@ func TestAppJSOpensAndClosesThePickDock(t *testing.T) {
 	assert.Contains(t, script, "data-close-dock", "the sheet has a close control")
 }
 
-func TestAppJSHandlesBugReportCaptureAndSubmission(t *testing.T) {
+func TestAppJSLoadsShareCaptureFromBodyAndDropsBugModal(t *testing.T) {
 	t.Parallel()
 
 	source, err := fs.ReadFile(assets.Static, "static/app.js")
@@ -106,6 +106,17 @@ func TestAppJSHandlesBugReportCaptureAndSubmission(t *testing.T) {
 	script := string(source)
 
 	for _, want := range []string{
+		`document.body?.getAttribute("data-html2canvas-src")`,
+		"html2canvas",
+		`"image/png"`,
+		"loadHtml2Canvas()",
+		"hideClosedDetailsInClone",
+		"htmx:beforeSwap",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	for _, gone := range []string{
 		`"bug-report-trigger"`,
 		`"bug-report-dialog"`,
 		`"bug-report-form"`,
@@ -116,12 +127,11 @@ func TestAppJSHandlesBugReportCaptureAndSubmission(t *testing.T) {
 		`"bug-input-page-url"`,
 		`"bug-input-screen-size"`,
 		`"bug-input-user-agent"`,
-		"html2canvas",
-		`"image/jpeg"`,
 		"data-bug-dialog-close",
-		"htmx:beforeSwap",
+		"showBugReportError",
+		"handleBugReportFailure",
 	} {
-		assert.Contains(t, script, want)
+		assert.NotContains(t, script, gone)
 	}
 }
 
@@ -636,11 +646,6 @@ func TestAppJSHandlesFailedTapsAndToastsInSheets(t *testing.T) {
 		`document.body.addEventListener("htmx:sendError"`,
 		`document.body.addEventListener("htmx:timeout"`,
 		"function failedTapMessage(kind)",
-		"function showBugReportError(message)",
-		"function handleBugReportFailure(event, kind)",
-		`handleBugReportFailure(event, "responseError")`,
-		`handleBugReportFailure(event, "sendError")`,
-		`handleBugReportFailure(event, "timeout")`,
 		`"That didn't go through. Try again."`,
 		`"No connection. Check your signal and try again."`,
 		`"That took too long. Check your picks before trying again."`,
@@ -657,10 +662,14 @@ func TestAppJSHandlesFailedTapsAndToastsInSheets(t *testing.T) {
 	layout, err := fs.ReadFile(assets.Templates, "templates/layout.html")
 	require.NoError(t, err)
 	assert.Contains(t, string(layout), `<meta name="htmx-config" content='{"timeout":30000}'>`)
+	assert.NotContains(t, string(layout), `id="bug-report-trigger"`)
+	assert.NotContains(t, string(layout), `{{template "bug-report-dialog" .}}`)
 
 	partials, err := fs.ReadFile(assets.Templates, "templates/partials.html")
 	require.NoError(t, err)
-	assert.Contains(t, string(partials), "id=\"bug-report-form\"\n        data-own-error")
+	assert.NotContains(t, string(partials), `id="bug-report-dialog"`)
+	assert.NotContains(t, string(partials), `id="bug-report-form"`)
+	assert.Contains(t, string(partials), `id="header-bankroll-link"`)
 
 	recordParts, err := fs.ReadFile(assets.Templates, "templates/record_parts.html")
 	require.NoError(t, err)

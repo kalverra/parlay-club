@@ -1,14 +1,21 @@
 package web_test
 
 import (
+	"context"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/rs/zerolog"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kalverra/parlay-club/internal/bankroll"
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	webui "github.com/kalverra/parlay-club/internal/web"
 	assets "github.com/kalverra/parlay-club/web"
 )
@@ -266,10 +273,11 @@ func TestPlaceholderPages(t *testing.T) {
 	}
 }
 
-func TestLayoutBugReportTriggerAndDialog(t *testing.T) {
+func TestLayoutHeaderBankrollAndShareCapture(t *testing.T) {
 	t.Parallel()
 
 	anon := renderPage(t, "slip", webui.Page{Title: "Slip", Tab: webui.TabWeek})
+	assert.NotContains(t, anon, `id="header-bankroll-link"`)
 	assert.NotContains(t, anon, `id="bug-report-trigger"`)
 	assert.NotContains(t, anon, `id="bug-report-dialog"`)
 	assert.NotContains(t, anon, "html2canvas")
@@ -278,17 +286,90 @@ func TestLayoutBugReportTriggerAndDialog(t *testing.T) {
 		Title: "Slip",
 		Tab:   webui.TabWeek,
 		User:  &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+		Bankroll: &webui.BankrollChrome{
+			Configured:   true,
+			BalanceLabel: "$142",
+		},
 	})
-	assert.Contains(t, authed, `id="bug-report-trigger"`)
+	assert.NotContains(t, authed, `id="bug-report-trigger"`)
+	assert.NotContains(t, authed, `id="bug-report-dialog"`)
+	assert.NotContains(t, authed, `<dialog id="bug-report-dialog"`)
+	assert.Contains(t, authed, `id="header-bankroll-link"`)
+	assert.Contains(t, authed, `href="/bankroll"`)
+	assert.Contains(t, authed, `hx-get="/bankroll/badge"`)
+	assert.Contains(t, authed, `hx-trigger="wager-saved from:body, bankroll-updated from:body"`)
+	assert.Contains(t, authed, `hx-swap="outerHTML"`)
+	assert.Contains(t, authed, `aria-label="Bankroll: $142"`)
+	assert.Contains(t, authed, `>$142</a>`)
 	assert.Contains(t, authed, `data-html2canvas-src="/static/html2canvas-pro.min.js`)
-	assert.Contains(t, authed, `<dialog id="bug-report-dialog" class="leg-sheet"`)
-	assert.Contains(t, authed, `hx-post="/bug-reports"`)
-	assert.Contains(t, authed, `hx-disabled-elt="find button[type=submit]"`)
-	assert.Contains(t, authed, `id="bug-preview-slot"`)
-	assert.Contains(t, authed, `id="bug-input-screenshot"`)
-	assert.Contains(t, authed, `id="bug-input-page-url"`)
-	assert.Contains(t, authed, `id="bug-input-screen-size"`)
-	assert.Contains(t, authed, `id="bug-input-user-agent"`)
+
+	bodyTag := regexp.MustCompile(`<body[^>]*>`).FindString(authed)
+	require.NotEmpty(t, bodyTag)
+	assert.Contains(t, bodyTag, `data-html2canvas-src="/static/html2canvas-pro.min.js`)
+
+	bankrollIdx := strings.Index(authed, `id="header-bankroll-link"`)
+	avatarIdx := strings.Index(authed, `href="/me"`)
+	require.Greater(t, bankrollIdx, -1)
+	require.Greater(t, avatarIdx, -1)
+	assert.Less(t, bankrollIdx, avatarIdx, "the balance pill sits immediately before the avatar")
+
+	unconfigured := renderPage(t, "slip", webui.Page{
+		Title:    "Slip",
+		Tab:      webui.TabWeek,
+		User:     &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+		Bankroll: &webui.BankrollChrome{BalanceLabel: "Bankroll"},
+	})
+	assert.Contains(t, unconfigured, `id="header-bankroll-link"`)
+	assert.Contains(t, unconfigured, `aria-label="Bankroll"`)
+	assert.Contains(t, unconfigured, `>Bankroll</a>`)
+}
+
+func TestHeaderBankrollLinkReflectsStore(t *testing.T) {
+	t.Parallel()
+
+	store, _ := dbtest.OpenStore(t)
+	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "google-ada", "")
+	require.NoError(t, err)
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	handler := webui.NewWithDeps(webui.Dependencies{
+		Logger:   zerolog.Nop(),
+		Renderer: renderer,
+		Store:    store,
+		Bankroll: bankroll.New(store),
+		UserFrom: func(context.Context) (db.User, bool) {
+			return user, true
+		},
+	})
+	get := func() string {
+		recorder := httptest.NewRecorder()
+		handler.ServeHTTP(recorder, httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			"/docs",
+			nil,
+		))
+		require.Equal(t, http.StatusOK, recorder.Code)
+		return recorder.Body.String()
+	}
+
+	before := get()
+	assert.Contains(t, before, `id="header-bankroll-link"`)
+	assert.Contains(t, before, `aria-label="Bankroll"`)
+	assert.Contains(t, before, `>Bankroll</a>`)
+
+	_, err = store.CreateBankrollEntry(t.Context(), db.BankrollEntry{
+		UserID: user.ID,
+		Kind:   db.BankrollEntryDeposit,
+		Amount: 200,
+	})
+	require.NoError(t, err)
+
+	after := get()
+	assert.Contains(t, after, `aria-label="Bankroll: $200"`)
+	assert.Contains(t, after, `>$200</a>`)
 }
 
 func TestLayoutPushPromptBanner(t *testing.T) {
@@ -327,31 +408,23 @@ func TestLayoutPushPromptBanner(t *testing.T) {
 	assert.Less(t, promptIdx, mainIdx, "push prompt should render above <main>")
 }
 
-func TestLayoutMatchesAppJSBugReportIDs(t *testing.T) {
+func TestLayoutMatchesAppJSBodyHTML2CanvasSource(t *testing.T) {
 	t.Parallel()
 
 	source, err := fs.ReadFile(assets.Static, "static/app.js")
 	require.NoError(t, err)
+	script := string(source)
 
-	matches := regexp.MustCompile(`getElementById\("(bug-[^"]+)"\)`).FindAllStringSubmatch(string(source), -1)
-	require.NotEmpty(t, matches)
+	assert.Contains(t, script, `document.body?.getAttribute("data-html2canvas-src")`)
+	assert.NotContains(t, script, `getElementById("bug-report-trigger")`)
+	assert.NotContains(t, script, `getElementById("bug-report-dialog")`)
 
 	authed := renderPage(t, "slip", webui.Page{
 		Title: "Slip",
 		Tab:   webui.TabWeek,
 		User:  &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
 	})
-
-	for _, match := range matches {
-		id := match[1]
-		assert.Contains(
-			t,
-			authed,
-			`id="`+id+`"`,
-			"app.js references #%s which is missing from rendered layout/dialog",
-			id,
-		)
-	}
+	assert.Contains(t, authed, `data-html2canvas-src="/static/html2canvas-pro.min.js`)
 }
 
 func TestLayoutSandboxDrawerTriggerAndDialog(t *testing.T) {

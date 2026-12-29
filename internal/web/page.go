@@ -2,9 +2,14 @@
 package web
 
 import (
+	"context"
 	"fmt"
+	"math"
+	"net/http"
 	"strings"
 	"unicode"
+
+	"github.com/kalverra/parlay-club/internal/bankroll"
 )
 
 // SandboxChrome holds the compact header trigger state rendered only when
@@ -12,6 +17,14 @@ import (
 type SandboxChrome struct {
 	StageLabel  string
 	PersonaName string
+}
+
+// BankrollChrome is the compact top-bar bankroll link state. BalanceLabel is
+// the visible pill text: the available balance once configured, or "Bankroll"
+// before setup.
+type BankrollChrome struct {
+	Configured   bool
+	BalanceLabel string
 }
 
 // Tab identifies a bottom-bar destination.
@@ -68,6 +81,62 @@ type Page struct {
 	// Sandbox holds the header drawer trigger state when SUNDAY_SANDBOX=1.
 	// Outside sandbox mode it is nil and no sandbox markup renders.
 	Sandbox *SandboxChrome
+	// Bankroll holds the top-bar balance pill for signed-in pages. Public
+	// share pages and signed-out pages leave it nil so no private balance
+	// renders there.
+	Bankroll *BankrollChrome
+}
+
+// buildPage builds the shell's data for a page. Every full-page handler uses
+// this seam so signed-in chrome agrees across screens, including the bankroll
+// balance pill. Public share pages bypass it and keep User and Bankroll nil.
+func (d Dependencies) buildPage(r *http.Request, title string, tab Tab) Page {
+	page := Page{Title: title, Tab: tab, Theme: ThemeFromRequest(r)}
+	if r == nil {
+		return page
+	}
+	if d.UserFrom != nil {
+		if user, ok := d.UserFrom(r.Context()); ok {
+			view := NewUser(user)
+			page.User = &view
+			if d.Push != nil && d.Push.Enabled() {
+				page.PushPublicKey = d.Push.PublicKey()
+			}
+			if d.Store != nil {
+				page.Bankroll = d.bankrollChrome(r.Context(), user.ID)
+			}
+		}
+	}
+	if d.GroupsFrom != nil {
+		page.Groups = d.GroupsFrom(r.Context())
+	}
+	if d.SandboxChrome != nil {
+		page.Sandbox = d.SandboxChrome(r.Context())
+	}
+	return page
+}
+
+// bankrollChrome loads the lightweight header balance state for one signed-in
+// player. Store errors fall back to the generic label so the header keeps
+// working without blocking the page.
+func (d Dependencies) bankrollChrome(ctx context.Context, userID int64) *BankrollChrome {
+	service := d.Bankroll
+	if service == nil {
+		service = bankroll.New(d.Store)
+	}
+	summary, err := service.Summary(ctx, userID, d.now())
+	if err != nil || !summary.Configured {
+		return &BankrollChrome{BalanceLabel: "Bankroll"}
+	}
+	available := summary.Balance.Available
+	if math.Abs(available) < 0.005 {
+		available = 0
+	}
+	label := bankroll.FormatDollars(available)
+	if math.Abs(available) >= 100 {
+		label = bankroll.FormatDollars(math.Round(available))
+	}
+	return &BankrollChrome{Configured: true, BalanceLabel: label}
 }
 
 // backLink builds a parent link for the header back arrow.

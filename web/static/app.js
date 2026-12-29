@@ -231,14 +231,6 @@ document.addEventListener("htmx:beforeSwap", (event) => {
     rememberLiveValues(event.detail && event.detail.target);
   }
 
-  if (formForEvent(event)?.id === "bug-report-form" && event.detail?.xhr?.status === 400) {
-    const errorSlot = document.getElementById("bug-report-error");
-    if (errorSlot) {
-      event.detail.shouldSwap = true;
-      event.detail.target = errorSlot;
-      event.detail.isError = false;
-    }
-  }
   if (event.detail?.xhr?.status === 422 && event.detail?.target?.id === "pick-tray") {
     event.detail.shouldSwap = true;
     event.detail.isError = false;
@@ -1100,10 +1092,6 @@ document.addEventListener("click", (event) => {
     closeWagerDialog();
     return;
   }
-  if (event.target.closest("[data-bug-dialog-close]")) {
-    closeBugDialog();
-    return;
-  }
   if (event.target.closest("[data-close-sandbox-drawer]")) {
     closeSandboxDrawer();
     return;
@@ -1588,13 +1576,6 @@ function showFormError(form, message) {
 }
 
 document.body.addEventListener("htmx:beforeRequest", (event) => {
-  if (formForEvent(event)?.id === "bug-report-form") {
-    const bugError = document.getElementById("bug-report-error");
-    if (bugError) {
-      bugError.replaceChildren();
-    }
-  }
-
   const error = formForEvent(event)?.querySelector("[data-form-error]");
   if (error) {
     error.textContent = "";
@@ -1659,37 +1640,6 @@ function failedTapMessage(kind) {
   return "That didn't go through. Try again.";
 }
 
-function showBugReportError(message) {
-  const bugError = document.getElementById("bug-report-error");
-  if (!bugError) {
-    return;
-  }
-  const alert = document.createElement("div");
-  alert.setAttribute("role", "alert");
-  alert.className = "rounded-lg border border-rose-800 bg-rose-950/60 p-3 text-sm text-rose-200";
-  alert.textContent = message;
-  bugError.replaceChildren(alert);
-}
-
-function handleBugReportFailure(event, kind) {
-  if (formForEvent(event)?.id !== "bug-report-form") {
-    return false;
-  }
-  if (pageClosing) {
-    return true;
-  }
-  if (kind === "responseError") {
-    const xhr = event.detail && event.detail.xhr;
-    if (!xhr || xhr.status === 400) {
-      return false;
-    }
-    showBugReportError("Could not submit bug report. Please try again.");
-    return true;
-  }
-  showBugReportError(failedTapMessage(kind));
-  return true;
-}
-
 function handleFailedTap(event, kind) {
   if (pageClosing) {
     return;
@@ -1719,25 +1669,14 @@ document.body.addEventListener("htmx:responseError", (event) => {
   if (!xhr) {
     return;
   }
-
-  if (handleBugReportFailure(event, "responseError")) {
-    return;
-  }
-
   handleFailedTap(event, "responseError");
 });
 
 document.body.addEventListener("htmx:sendError", (event) => {
-  if (handleBugReportFailure(event, "sendError")) {
-    return;
-  }
   handleFailedTap(event, "sendError");
 });
 
 document.body.addEventListener("htmx:timeout", (event) => {
-  if (handleBugReportFailure(event, "timeout")) {
-    return;
-  }
   handleFailedTap(event, "timeout");
 });
 
@@ -2190,17 +2129,10 @@ window.addEventListener("focus", () => {
 
 window.addEventListener("pagehide", teardownLive);
 
-// Bug report modal: captures the current viewport with html2canvas (downscaled
-// to at most 1280px wide as JPEG), populates the preview and diagnostic fields,
-// and resets back to the initial form when closed.
-const bugTrigger = document.getElementById("bug-report-trigger");
-const bugDialog = document.getElementById("bug-report-dialog");
-const bugReportBody = document.getElementById("bug-report-body");
-const initialBugBodyHTML = bugReportBody ? bugReportBody.innerHTML : "";
-const maxBugScreenshotWidth = 1280;
-const maxBugScreenshotDataURLLength = 1300000;
 let html2canvasPromise = null;
 
+// loadHtml2Canvas lazily loads the vendored html2canvas-pro script named on
+// <body>, so share cards render without paying for the script on every page.
 function loadHtml2Canvas() {
   if (typeof window.html2canvas === "function") {
     return Promise.resolve(window.html2canvas);
@@ -2209,7 +2141,7 @@ function loadHtml2Canvas() {
     return html2canvasPromise;
   }
 
-  const src = bugTrigger?.getAttribute("data-html2canvas-src");
+  const src = document.body?.getAttribute("data-html2canvas-src");
   if (!src) {
     return Promise.resolve(null);
   }
@@ -2228,143 +2160,10 @@ function loadHtml2Canvas() {
   return html2canvasPromise;
 }
 
-function scaleBugCanvas(canvas) {
-  if (!canvas || !canvas.width || !canvas.height) {
-    return canvas;
-  }
-  if (canvas.width <= maxBugScreenshotWidth) {
-    return canvas;
-  }
-
-  const ratio = maxBugScreenshotWidth / canvas.width;
-  const scaled = document.createElement("canvas");
-  scaled.width = maxBugScreenshotWidth;
-  scaled.height = Math.max(1, Math.round(canvas.height * ratio));
-
-  const ctx = scaled.getContext("2d");
-  if (!ctx) {
-    return canvas;
-  }
-  ctx.drawImage(canvas, 0, 0, scaled.width, scaled.height);
-  return scaled;
-}
-
 function hideClosedDetailsInClone(clonedDoc) {
   for (const child of clonedDoc.querySelectorAll("details:not([open]) > :not(summary)")) {
     child.style.display = "none";
   }
-}
-
-async function captureBugScreenshot() {
-  const capture = await loadHtml2Canvas();
-  if (typeof capture !== "function") {
-    return "";
-  }
-
-  try {
-    const canvas = await capture(document.body, {
-      useCORS: true,
-      logging: false,
-      x: window.scrollX,
-      y: window.scrollY,
-      width: window.innerWidth,
-      height: window.innerHeight,
-      onclone: hideClosedDetailsInClone,
-    });
-    const output = scaleBugCanvas(canvas);
-    let dataURL = output.toDataURL("image/jpeg", 0.8);
-    if (dataURL.length > maxBugScreenshotDataURLLength) {
-      dataURL = output.toDataURL("image/jpeg", 0.5);
-    }
-    if (!dataURL.startsWith("data:image/jpeg;base64,") || dataURL.length > maxBugScreenshotDataURLLength) {
-      return "";
-    }
-    return dataURL;
-  } catch {
-    return "";
-  }
-}
-
-function renderBugPreview(dataURL) {
-  const slot = document.getElementById("bug-preview-slot");
-  if (!slot) {
-    return;
-  }
-  if (!dataURL) {
-    slot.replaceChildren();
-    slot.classList.add("hidden");
-    return;
-  }
-
-  const img = document.createElement("img");
-  img.id = "bug-preview";
-  img.alt = "Screenshot preview";
-  img.className = "max-h-48 w-full object-contain";
-  img.src = dataURL;
-  slot.replaceChildren(img);
-  slot.classList.remove("hidden");
-}
-
-function populateBugDiagnostics(dataURL) {
-  const screenshotInput = document.getElementById("bug-input-screenshot");
-  const pageURLInput = document.getElementById("bug-input-page-url");
-  const screenSizeInput = document.getElementById("bug-input-screen-size");
-  const userAgentInput = document.getElementById("bug-input-user-agent");
-
-  if (screenshotInput) {
-    screenshotInput.value = dataURL;
-  }
-  if (pageURLInput) {
-    pageURLInput.value = window.location.href;
-  }
-  if (screenSizeInput) {
-    screenSizeInput.value = `${window.innerWidth}x${window.innerHeight}`;
-  }
-  if (userAgentInput) {
-    userAgentInput.value = navigator.userAgent || "";
-  }
-  renderBugPreview(dataURL);
-}
-
-function resetBugDialog() {
-  if (bugReportBody && initialBugBodyHTML) {
-    bugReportBody.innerHTML = initialBugBodyHTML;
-    if (window.htmx) {
-      window.htmx.process(bugReportBody);
-    }
-  }
-  renderBugPreview("");
-}
-
-function closeBugDialog() {
-  if (bugDialog && bugDialog.open) {
-    bugDialog.close();
-  }
-}
-
-async function openBugDialog() {
-  if (!bugDialog || bugDialog.open) {
-    return;
-  }
-  if (bugTrigger) {
-    bugTrigger.disabled = true;
-  }
-  try {
-    const dataURL = await captureBugScreenshot();
-    populateBugDiagnostics(dataURL);
-    if (!bugDialog.open) {
-      bugDialog.showModal();
-    }
-  } finally {
-    if (bugTrigger) {
-      bugTrigger.disabled = false;
-    }
-  }
-}
-
-if (bugTrigger && bugDialog) {
-  bugTrigger.addEventListener("click", openBugDialog);
-  bugDialog.addEventListener("close", resetBugDialog);
 }
 
 // Sandbox control drawer: opens the bottom-sheet dialog when the header pill

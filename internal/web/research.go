@@ -2254,23 +2254,7 @@ func formatSignedNumber(val float64) string {
 }
 
 func (h *researchHandlers) page(r *http.Request) Page {
-	p := Page{Title: "Research", Tab: TabResearch, Theme: ThemeFromRequest(r)}
-	if h.deps.UserFrom != nil {
-		if user, ok := h.deps.UserFrom(r.Context()); ok {
-			view := NewUser(user)
-			p.User = &view
-			if h.deps.Push != nil && h.deps.Push.Enabled() {
-				p.PushPublicKey = h.deps.Push.PublicKey()
-			}
-		}
-	}
-	if h.deps.GroupsFrom != nil {
-		p.Groups = h.deps.GroupsFrom(r.Context())
-	}
-	if h.deps.SandboxChrome != nil {
-		p.Sandbox = h.deps.SandboxChrome(r.Context())
-	}
-	return p
+	return h.deps.buildPage(r, "Research", TabResearch)
 }
 
 func (h *researchHandlers) render(ctx context.Context, w http.ResponseWriter, data any) {

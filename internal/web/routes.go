@@ -7,6 +7,7 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"github.com/kalverra/parlay-club/internal/bankroll"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/bugs"
 	"github.com/kalverra/parlay-club/internal/db"
@@ -73,6 +74,7 @@ type Dependencies struct {
 	ReplayCache *replay.Cache
 	Record      *record.Service
 	Research    *research.Service
+	Bankroll    *bankroll.Service
 	EvalCache   *eval.SnapshotCache
 	// Push stores browser subscriptions and sends notifications. A nil or
 	// disabled service leaves the profile card hidden and the push routes 404.
@@ -123,6 +125,9 @@ func NewWithDeps(deps Dependencies) http.Handler {
 	}
 	if deps.Research == nil && deps.Store != nil {
 		deps.Research = research.New(deps.Store, deps.Now, deps.Logger).WithBoard(deps.Board)
+	}
+	if deps.Bankroll == nil && deps.Store != nil {
+		deps.Bankroll = bankroll.New(deps.Store)
 	}
 	if deps.EvalCache == nil {
 		deps.EvalCache = &eval.SnapshotCache{}

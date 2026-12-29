@@ -353,7 +353,7 @@ without breaking Share card PNG capture, and builds the phone-first `/bankroll` 
 Risk: medium (modifies the shared authenticated header, layout script, and engagement allowlists across all screens,
 requiring layout, static, route-table, and cross-user privacy tests)
 
-- [ ] Extract `Dependencies.buildPage` in `internal/web/page.go` so `slipHandlers`, `pickEmHandlers`, and
+- [x] Extract `Dependencies.buildPage` in `internal/web/page.go` so `slipHandlers`, `pickEmHandlers`, and
       `researchHandlers` populate `Page.Bankroll` (`*BankrollChrome`) from one seam; replace `#bug-report-trigger` and
       `bug-report-dialog` in `web/templates/layout.html` and `web/templates/partials.html` with `#header-bankroll-link`
       (auto-refreshing via `GET /bankroll/badge` on `wager-saved` and `bankroll-updated`), move `data-html2canvas-src`
