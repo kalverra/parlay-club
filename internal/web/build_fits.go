@@ -79,6 +79,7 @@ type BuildAutoFinishLegView struct {
 	Line       string
 	Odds       string
 	OddsValue  int
+	IsAlt      bool
 	Selection  string
 	Matchup    string
 	BetHref    string
@@ -437,6 +438,7 @@ func buildAutoFinishView(
 			Line:       researchLineText(row.Line),
 			Odds:       oddsText,
 			OddsValue:  row.Odds,
+			IsAlt:      row.IsAlt,
 			Selection:  row.Text,
 			Matchup:    matchup,
 			BetHref:    betResearchHrefWithLine(sel, returnURL, slipID, row.Line, row.IsAlt),

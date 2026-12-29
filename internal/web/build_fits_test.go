@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/web"
 )
 
 func seedBestFitsSlate(t *testing.T, fixture *slipFixture) (db.Game, db.Game) {
@@ -344,4 +345,89 @@ func TestBuildAutoFinishEmptyComboKeepsControlsVisible(t *testing.T) {
 	assert.Contains(t, body, "Longshot")
 	assert.Contains(t, body, `aria-label="Total legs"`)
 	assert.NotContains(t, body, "Add all")
+}
+
+func TestBuildTemplatesPreserveIsAltHiddenInputs(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	altCard := web.BestFitCardView{
+		GameID:     "g1",
+		Market:     "Receiving Yards",
+		MarketType: "REC_YDS",
+		Team:       "BUF",
+		Side:       "OVER",
+		PlayerName: "Khalil Shakir",
+		PlayerID:   "p1",
+		Line:       "75.5",
+		Selection:  "Khalil Shakir Over 75.5 Rec Yds",
+		Odds:       "+180",
+		OddsValue:  180,
+		IsAlt:      true,
+		CanAdd:     true,
+		AddPostURL: "/slips/1/legs",
+	}
+
+	fitsBytes, err := renderer.RenderPartial("research-explore", &web.ResearchExploreView{
+		View: "fits",
+		BestFits: &web.BestFitsView{
+			Filter:      "all",
+			TargetChips: []web.ResearchChip{{Label: "3", Active: true}},
+			Cards:       []web.BestFitCardView{altCard},
+			AutoFinish: &web.BuildAutoFinishView{
+				CanAddAll:  true,
+				LegCount:   1,
+				AddPostURL: "/slips/1/legs/batch",
+				Legs: []web.BuildAutoFinishLegView{
+					{
+						GameID:     "g1",
+						Market:     "REC_YDS",
+						Team:       "BUF",
+						Side:       "OVER",
+						PlayerName: "Khalil Shakir",
+						PlayerID:   "p1",
+						Line:       "75.5",
+						Odds:       "+180",
+						OddsValue:  180,
+						IsAlt:      true,
+						Selection:  "Khalil Shakir Over 75.5 Rec Yds",
+					},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+	fitsHTML := string(fitsBytes)
+	assert.Contains(t, fitsHTML, `<input type="hidden" name="is_alt" value="1">`)
+	assert.Contains(t, fitsHTML, `<input type="hidden" name="legs[0][is_alt]" value="1">`)
+
+	altPairLeg := altCard
+	scriptsBytes, err := renderer.RenderPartial("research-explore", &web.ResearchExploreView{
+		View: "scripts",
+		GameScripts: &web.GameScriptsView{
+			Cards: []web.GameScriptCardView{
+				{
+					GameID:  "g1",
+					Matchup: "MIA @ BUF",
+					Script:  "shootout",
+					Label:   "Shootout",
+					TopLeg:  &altCard,
+					SGPPair: &web.GameScriptStackView{
+						Title:      "Stack",
+						Disclaimer: "SGP tax applies.",
+						Legs:       [2]web.BestFitCardView{altPairLeg, altCard},
+						CanAddPair: true,
+						AddPostURL: "/slips/1/legs/batch",
+					},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+	scriptsHTML := string(scriptsBytes)
+	assert.Contains(t, scriptsHTML, `<input type="hidden" name="is_alt" value="1">`)
+	assert.Contains(t, scriptsHTML, `<input type="hidden" name="legs[0][is_alt]" value="1">`)
+	assert.Contains(t, scriptsHTML, `<input type="hidden" name="legs[1][is_alt]" value="1">`)
 }

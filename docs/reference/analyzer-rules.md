@@ -15,8 +15,8 @@ I/O, no clock, no network, and no LLM calls. The same code runs on the slip pane
 explorer, research, highlights, and the Record Book replay.
 
 `ReviewSlip` returns a `SlipReview` with one `LegReport` per leg, the `ParlayGrade`, the `SweatPacing`, and the
-`LintFinding` list. A `LegReport` carries a `HitChance` and a `ValueGrade`. Every number and sentence a pill, receipt,
-or banner shows is written in the analyzer; the web layer only maps fields to template slots.
+`LintFinding` list. A `LegReport` carries a `HitChance`, a `ValueGrade`, and an `ExpectedValue` (`EV`). Every number and
+sentence a pill, receipt, or banner shows is written in the analyzer; the web layer only maps fields to template slots.
 
 `Catalog()` lists every guide section, Value and Parlay explanation code, and lint code with its label, rule, points,
 and anchor. `/docs/grading` renders that slice, so the guide and the engine cannot drift apart. Anchors are
@@ -243,6 +243,18 @@ A two-way quote pairs when its overround falls in `[0.95, 1.25]` and carries mul
 
 No source caps a Price tag. A `one_way_est` leg grades on its price like any other, and a leg with no reference still
 shows a hit chance.
+
+### Expected value
+
+`GradeLeg` populates `LegReport.EV` via `ComputeEV(leg, fair)` using the `FairRef` resolved above:
+
+- `Valid` is `true` only when `leg.Odds != 0`, `0 < fair.Prob < 1`, `decimal > 1`, and `fair.Source` is a market-derived
+  reference (`sharp`, `consensus`, or `two_way`). Estimated one-way holds (`one_way_est`) and missing references
+  (`none`) never produce `Valid` or `Positive` EV.
+- `EVPct` is `(fair.Prob * DecimalOdds - 1) * 100`, and `FairOdds` converts `1 / fair.Prob` to American odds alongside
+  `FairLabel` and `Source`.
+- `Positive` is `true` strictly when `Valid` and `EVPct >= 0.5` (with a `1e-9` floating-point slack so exact boundaries
+  do not miss). Expected value never changes `ValueGrade` / `Price tag` or `ParlayGrade` scores.
 
 ## Process vs. Outcome
 

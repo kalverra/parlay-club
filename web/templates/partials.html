@@ -8215,6 +8215,7 @@
                 <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
                 {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
                 {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
+                {{if $leg.IsAlt}}<input type="hidden" name="legs[{{$i}}][is_alt]" value="1">{{end}}
                 <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.OddsValue}}">
               {{end}}
               <button
@@ -8310,6 +8311,7 @@
                   <input type="hidden" name="player_name" value="{{.PlayerName}}">
                   {{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}
                   {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
+                  {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
                   <input type="hidden" name="odds" value="{{.OddsValue}}">
                   <button
                     data-track="add-leg"
@@ -8532,6 +8534,7 @@
                       <input type="hidden" name="player_name" value="{{.TopLeg.PlayerName}}">
                       {{if .TopLeg.PlayerID}}<input type="hidden" name="player_id" value="{{.TopLeg.PlayerID}}">{{end}}
                       {{if .TopLeg.Line}}<input type="hidden" name="line" value="{{.TopLeg.Line}}">{{end}}
+                      {{if .TopLeg.IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
                       <input type="hidden" name="odds" value="{{.TopLeg.OddsValue}}">
                       <button
                         data-track="add-leg"
@@ -8594,6 +8597,7 @@
                         <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
                         {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
                         {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
+                        {{if $leg.IsAlt}}<input type="hidden" name="legs[{{$i}}][is_alt]" value="1">{{end}}
                         <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.OddsValue}}">
                       {{end}}
                       <button

@@ -513,22 +513,19 @@ func rankGameScriptCandidates(
 		return nil
 	}
 	hasSlip := len(input.SlipLegs) > 0
-	nextBuf := make([]analyzer.Leg, len(input.SlipLegs)+1)
-	copy(nextBuf, input.SlipLegs)
+	type scoredCandidate struct {
+		card    BestFitCard
+		leg     analyzer.Leg
+		kickoff time.Time
+	}
 
-	candidates := make([]BestFitCard, 0, len(rows))
+	scored := make([]scoredCandidate, 0, len(rows))
 	for _, row := range rows {
 		if isBestFitRowKickedOff(row, game, input.Now) || matchesAnySlipLeg(row, input.SlipLegs) {
 			continue
 		}
 		leg := board.RowToAnalyzerLeg(row)
 		leg.ID = -1
-		nextBuf[len(input.SlipLegs)] = leg
-		after := analyzer.ReviewSlip(nextBuf, input.Games)
-		if countBestFitRedLints(after.Lints) > baseRed {
-			continue
-		}
-
 		report := analyzer.GradeLeg(leg, game, true)
 		quote, hasQuote := analyzer.MarketQuoteForLeg(game, leg)
 		stats := lookupPlayerStats(row, input.Stats)
@@ -555,57 +552,77 @@ func rankGameScriptCandidates(
 			kickoff = game.Kickoff
 		}
 
-		candidates = append(candidates, BestFitCard{
-			Row:           row,
-			Report:        report,
-			IsGameLine:    !db.IsPlayerMarket(row.Market),
-			HasStatsProof: hasStats,
-			CrossGame:     crossGame,
-			SameGame:      sameGame,
-			Score:         score,
-			Price:         price,
-			L5:            l5,
-			Opportunity:   opp,
-			Defense:       def,
-			Vacated:       vacated,
-			Impact: buildFitImpact(
-				baseReview,
-				after,
-				len(input.SlipLegs),
-				crossGame,
-				sameGame,
-				kickoff,
-				baseWindows,
-			),
+		scored = append(scored, scoredCandidate{
+			card: BestFitCard{
+				Row:           row,
+				Report:        report,
+				IsGameLine:    !db.IsPlayerMarket(row.Market),
+				HasStatsProof: hasStats,
+				CrossGame:     crossGame,
+				SameGame:      sameGame,
+				Score:         score,
+				Price:         price,
+				L5:            l5,
+				Opportunity:   opp,
+				Defense:       def,
+				Vacated:       vacated,
+			},
+			leg:     leg,
+			kickoff: kickoff,
 		})
 	}
 
-	slices.SortStableFunc(candidates, func(a, b BestFitCard) int {
-		if a.Price.PositiveEV != b.Price.PositiveEV {
-			if a.Price.PositiveEV {
+	slices.SortStableFunc(scored, func(a, b scoredCandidate) int {
+		if a.card.Price.PositiveEV != b.card.Price.PositiveEV {
+			if a.card.Price.PositiveEV {
 				return -1
 			}
 			return 1
 		}
-		if c := cmp.Compare(b.Score, a.Score); c != 0 {
+		if c := cmp.Compare(b.card.Score, a.card.Score); c != 0 {
 			return c
 		}
-		if c := cmp.Compare(b.Report.Value.Score, a.Report.Value.Score); c != 0 {
+		if c := cmp.Compare(b.card.Report.Value.Score, a.card.Report.Value.Score); c != 0 {
 			return c
 		}
-		if a.Price.HasHold != b.Price.HasHold {
-			if a.Price.HasHold {
+		if a.card.Price.HasHold != b.card.Price.HasHold {
+			if a.card.Price.HasHold {
 				return -1
 			}
 			return 1
 		}
-		if a.Price.HasHold && b.Price.HasHold {
-			if c := cmp.Compare(a.Price.HoldPct, b.Price.HoldPct); c != 0 {
+		if a.card.Price.HasHold && b.card.Price.HasHold {
+			if c := cmp.Compare(a.card.Price.HoldPct, b.card.Price.HoldPct); c != 0 {
 				return c
 			}
 		}
-		return compareBestFitRows(a.Row, b.Row)
+		return compareBestFitRows(a.card.Row, b.card.Row)
 	})
+
+	nextBuf := make([]analyzer.Leg, len(input.SlipLegs)+1)
+	copy(nextBuf, input.SlipLegs)
+	poolCap := min(len(scored), maxScriptStackPool)
+	candidates := make([]BestFitCard, 0, poolCap)
+	for _, item := range scored {
+		nextBuf[len(input.SlipLegs)] = item.leg
+		after := analyzer.ReviewSlip(nextBuf, input.Games)
+		if countBestFitRedLints(after.Lints) > baseRed {
+			continue
+		}
+		item.card.Impact = buildFitImpact(
+			baseReview,
+			after,
+			len(input.SlipLegs),
+			item.card.CrossGame,
+			item.card.SameGame,
+			item.kickoff,
+			baseWindows,
+		)
+		candidates = append(candidates, item.card)
+		if len(candidates) >= maxScriptStackPool {
+			break
+		}
+	}
 	return candidates
 }
 

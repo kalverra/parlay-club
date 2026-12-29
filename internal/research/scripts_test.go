@@ -1,6 +1,7 @@
 package research
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -308,4 +309,87 @@ func TestClassifyGameScriptsEmptyInput(t *testing.T) {
 	t.Parallel()
 
 	assert.Nil(t, ClassifyGameScripts(GameScriptsInput{}))
+}
+
+func TestClassifyGameScriptsLargeSlateLatency(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 10, 4, 12, 0, 0, 0, time.UTC)
+	games := make(map[string]analyzer.Game, 16)
+	rows := make([]board.Row, 0, 16*40)
+
+	for g := range 16 {
+		gameID := fmt.Sprintf("g-%02d", g)
+		home := fmt.Sprintf("H%02d", g)
+		away := fmt.Sprintf("A%02d", g)
+		kickoff := now.Add(time.Duration(g+1) * time.Hour)
+		games[gameID] = analyzer.Game{
+			ID:      gameID,
+			Home:    home,
+			Away:    away,
+			Kickoff: kickoff,
+		}
+		rows = append(rows,
+			board.Row{
+				GameID:  gameID,
+				Kickoff: kickoff,
+				Market:  market.Total,
+				Side:    "OVER",
+				Line:    new(47.5),
+				Odds:    -110,
+				Text:    "Over 47.5",
+			},
+			board.Row{
+				GameID:  gameID,
+				Kickoff: kickoff,
+				Market:  market.Spread,
+				Team:    home,
+				Side:    "TEAM",
+				Line:    new(-3.5),
+				Odds:    -110,
+				Text:    home + " -3.5",
+			},
+		)
+		for p := range 38 {
+			rows = append(rows, board.Row{
+				GameID:     gameID,
+				Kickoff:    kickoff,
+				Market:     market.RecYds,
+				Team:       home,
+				PlayerID:   fmt.Sprintf("p-%02d-%02d", g, p),
+				PlayerName: fmt.Sprintf("WR %02d-%02d", g, p),
+				Side:       "OVER",
+				Line:       new(float64(45+p) + 0.5),
+				Odds:       -110,
+				Text:       fmt.Sprintf("WR %02d-%02d Over %d.5 Rec Yds", g, p, 45+p),
+			})
+		}
+	}
+
+	slipLegs := []analyzer.Leg{
+		{
+			ID:     1,
+			GameID: "g-00",
+			Market: market.Spread,
+			Team:   "H00",
+			Side:   "TEAM",
+			Line:   new(-3.5),
+			Odds:   -110,
+		},
+	}
+
+	start := time.Now()
+	cards := ClassifyGameScripts(GameScriptsInput{
+		Games:    games,
+		Rows:     rows,
+		SlipLegs: slipLegs,
+		Now:      now,
+	})
+	elapsed := time.Since(start)
+
+	require.Len(t, cards, 16)
+	for _, card := range cards {
+		assert.NotNil(t, card.TopLeg, "game %s should have a top leg", card.Game.ID)
+	}
+	assert.Less(t, elapsed, time.Second, "ClassifyGameScripts on 16 games x 40 rows should stay well under 1s")
 }
