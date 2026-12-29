@@ -263,7 +263,7 @@ Versus, and engagement tests plus phone/desktop layout checks)
 - [x] Rename the Research bottom-nav tab to **Build** (page title **Slip Builder**, keeping `/research` working and
       adding `/build` route support), register routes and new `data-track` names in `internal/web/engagement.go`, and
       enable `Page.Wide = true` for the two-column desktop layout.
-- [ ] Implement target-slip resolution in `internal/web/research.go` (selected `?slip_id=` via `slips.LoadView`, active
+- [x] Implement target-slip resolution in `internal/web/research.go` (selected `?slip_id=` via `slips.LoadView`, active
       open slip, or seamless `FindOrCreateDraftSlip` fallback) and render the persistent `#build-workbench` (sticky
       bottom dock + slide-up sheet on phones, right-hand column on desktop) with live Parlay grade, Hit-chance
       staircase, pacing, linter, and one-tap leg add/remove via HTMX OOB swaps.

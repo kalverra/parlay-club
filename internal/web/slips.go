@@ -1833,6 +1833,17 @@ func (h *slipHandlers) addLeg(w http.ResponseWriter, r *http.Request) {
 		}
 		h.redirect(w, r, target)
 		return
+	case "build":
+		group, _ := h.deps.GroupFrom(r.Context())
+		oob := parseBoolFormValue(r.PostForm.Get("oob")) || r.PostForm.Get("oob") == ""
+		wb, err := buildWorkbenchForSlip(r.Context(), h.deps, slip, user, group, oob)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		w.Header().Set("Hx-Trigger", "build-updated, slip-updated")
+		h.renderPartial(w, "build-workbench", wb)
+		return
 	}
 	// Tell the browser the bottom sheet can close now that the leg landed.
 	w.Header().Set("Hx-Trigger", "leg-saved")
@@ -2023,6 +2034,17 @@ func (h *slipHandlers) deleteLeg(w http.ResponseWriter, r *http.Request) {
 		return
 	case "detail":
 		h.renderPickDetailSwap(w, r, slip, db.StringValue(leg.GameID))
+		return
+	case "build":
+		group, _ := h.deps.GroupFrom(r.Context())
+		oob := parseBoolFormValue(r.URL.Query().Get("oob"))
+		wb, err := buildWorkbenchForSlip(r.Context(), h.deps, slip, user, group, oob)
+		if err != nil {
+			h.serverError(w, err)
+			return
+		}
+		w.Header().Set("Hx-Trigger", "build-updated, slip-updated")
+		h.renderPartial(w, "build-workbench", wb)
 		return
 	}
 	h.renderPanel(w, r, slip)

@@ -1,0 +1,281 @@
+package web_test
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/live"
+	"github.com/kalverra/parlay-club/internal/slips"
+	webui "github.com/kalverra/parlay-club/internal/web"
+)
+
+func buildWorkbenchTestHandler(
+	t *testing.T,
+	fixture *slipFixture,
+	user db.User,
+	group db.Group,
+) http.Handler {
+	t.Helper()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	hub := &live.Hub{}
+	return webui.NewWithDeps(webui.Dependencies{
+		Logger:   zerolog.Nop(),
+		Renderer: renderer,
+		UserFrom: func(context.Context) (db.User, bool) {
+			return user, true
+		},
+		GroupsFrom: func(context.Context) []webui.GroupOption {
+			return []webui.GroupOption{{ID: group.ID, Name: group.Name, Current: true}}
+		},
+		GroupFrom: func(context.Context) (db.Group, bool) {
+			return group, true
+		},
+		Store:  fixture.store,
+		Slips:  slips.New(fixture.store, hub, nil),
+		Stream: live.NewStream(hub, func(int64) bool { return false }),
+	})
+}
+
+func TestBuildWorkbenchDraftFallbackAndReuse(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	fixture := newSlipFixture(t, 2)
+	addGame(t, fixture, gameKickoff())
+	// Close the fixture's default open slip so no editable open slip exists.
+	require.NoError(t, fixture.store.SetSlipStatus(ctx, fixture.slip.ID, db.SlipLocked))
+	handler := buildWorkbenchTestHandler(t, fixture, fixture.user, fixture.group)
+
+	// No open slip exists: GET /build seamlessly creates and binds a Draft slip.
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	assert.Contains(t, body, `id="build-workbench"`)
+	assert.Contains(t, body, `data-build-dock`)
+	assert.Contains(t, body, `data-build-sheet-toggle`)
+	assert.Contains(t, body, "Draft slip")
+	assert.Contains(t, body, "No legs on this slip yet.")
+
+	draft, found, err := fixture.store.DraftSlipForWeek(ctx, fixture.group.ID, fixture.week.ID, fixture.user.ID)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Contains(t, body, fmt.Sprintf(`data-slip-id="%d"`, draft.ID))
+
+	// A second visit reuses the same Draft slip without creating a duplicate.
+	rec2 := httptest.NewRecorder()
+	handler.ServeHTTP(rec2, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build", nil))
+	require.Equal(t, http.StatusOK, rec2.Code)
+	assert.Contains(t, rec2.Body.String(), fmt.Sprintf(`data-slip-id="%d"`, draft.ID))
+}
+
+func TestBuildWorkbenchSelectsActiveOpenSlipAndSwitches(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	fixture := newSlipFixture(t, 2)
+	addGame(t, fixture, gameKickoff())
+
+	openSlip, err := fixture.store.CreateSlip(
+		ctx, fixture.group.ID, fixture.week.ID, nil,
+		"Club Main", db.SlateScopeSundayMain, 3, []int64{fixture.user.ID},
+	)
+	require.NoError(t, err)
+
+	// Another group's slip must not be selectable via ?slip_id=.
+	otherUser, err := fixture.store.CreateUserWithIdentity(ctx, "Other", "other@example.com", "google-other", "")
+	require.NoError(t, err)
+	otherGroup, err := fixture.store.Create(ctx, otherUser.ID, "Other Group")
+	require.NoError(t, err)
+	otherSlip, err := fixture.store.CreateSlip(
+		ctx, otherGroup.ID, fixture.week.ID, nil,
+		"Private Other Slip", db.SlateScopeSundayMain, 2, []int64{otherUser.ID},
+	)
+	require.NoError(t, err)
+
+	handler := buildWorkbenchTestHandler(t, fixture, fixture.user, fixture.group)
+
+	// Default prefers the editable open slip.
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, fmt.Sprintf(`data-slip-id="%d"`, openSlip.ID))
+	assert.Contains(t, body, "Club Main")
+	assert.Contains(t, body, "New Draft")
+
+	// ?slip_id= pointing to another group's slip falls back safely to own open slip.
+	crossRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		crossRec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/build?slip_id=%d", otherSlip.ID), nil),
+	)
+	require.Equal(t, http.StatusOK, crossRec.Code)
+	assert.Contains(t, crossRec.Body.String(), fmt.Sprintf(`data-slip-id="%d"`, openSlip.ID))
+	assert.NotContains(t, crossRec.Body.String(), "Private Other Slip")
+
+	// ?draft=1 creates and switches to a Draft slip.
+	draftRec := httptest.NewRecorder()
+	handler.ServeHTTP(draftRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build?draft=1", nil))
+	require.Equal(t, http.StatusOK, draftRec.Code)
+	draft, found, err := fixture.store.DraftSlipForWeek(ctx, fixture.group.ID, fixture.week.ID, fixture.user.ID)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Contains(t, draftRec.Body.String(), fmt.Sprintf(`data-slip-id="%d"`, draft.ID))
+	assert.Contains(t, draftRec.Body.String(), `id="build-slip-select"`)
+}
+
+func TestBuildWorkbenchAddAndRemoveLegHTMX(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	fixture := newSlipFixture(t, 2)
+	game1 := addGame(t, fixture, gameKickoff())
+	game2, err := fixture.store.UpsertGame(ctx, db.Game{
+		ID:         "401772002",
+		WeekID:     fixture.week.ID,
+		HomeTeam:   "DEN",
+		AwayTeam:   "KC",
+		HomeName:   "Denver Broncos",
+		AwayName:   "Kansas City Chiefs",
+		HomeESPNID: "7",
+		AwayESPNID: "12",
+		Kickoff:    gameKickoff().Add(3 * time.Hour),
+		Status:     db.GameScheduled,
+		UpdatedAt:  time.Now().UTC(),
+	})
+	require.NoError(t, err)
+
+	draft, err := fixture.store.FindOrCreateDraftSlip(ctx, fixture.group.ID, fixture.week.ID, fixture.user.ID)
+	require.NoError(t, err)
+	handler := buildWorkbenchTestHandler(t, fixture, fixture.user, fixture.group)
+
+	// Add first leg via POST /slips/{id}/legs with from=build.
+	form1 := url.Values{
+		"from":        {"build"},
+		"game_id":     {game1.ID},
+		"market_type": {"SPREAD"},
+		"team":        {game1.HomeTeam},
+		"line":        {"-3.5"},
+		"odds":        {"-110"},
+	}
+	addReq1 := httptest.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		fmt.Sprintf("/slips/%d/legs", draft.ID),
+		strings.NewReader(form1.Encode()),
+	)
+	addReq1.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	addRec1 := httptest.NewRecorder()
+	handler.ServeHTTP(addRec1, addReq1)
+	require.Equal(t, http.StatusOK, addRec1.Code)
+	assert.Equal(t, "build-updated, slip-updated", addRec1.Header().Get("Hx-Trigger"))
+	addBody1 := addRec1.Body.String()
+	assert.Contains(t, addBody1, `hx-swap-oob="outerHTML:#build-workbench"`)
+	assert.Contains(t, addBody1, game1.HomeTeam+" -3.5")
+	assert.Contains(t, addBody1, `data-slip-compounding`)
+	assert.Contains(t, addBody1, `data-pacing-line`)
+
+	// Add second leg to exercise Parlay grade and hit-chance staircase.
+	form2 := url.Values{
+		"from":        {"build"},
+		"game_id":     {game2.ID},
+		"market_type": {"TOTAL"},
+		"side":        {"OVER"},
+		"line":        {"46.5"},
+		"odds":        {"-110"},
+	}
+	addReq2 := httptest.NewRequestWithContext(
+		ctx,
+		http.MethodPost,
+		fmt.Sprintf("/slips/%d/legs", draft.ID),
+		strings.NewReader(form2.Encode()),
+	)
+	addReq2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	addRec2 := httptest.NewRecorder()
+	handler.ServeHTTP(addRec2, addReq2)
+	require.Equal(t, http.StatusOK, addRec2.Code)
+	addBody2 := addRec2.Body.String()
+	assert.Contains(t, addBody2, "2 legs")
+	assert.Contains(t, addBody2, "Over 46.5")
+	assert.Contains(t, addBody2, `data-compounding-staircase`)
+
+	// Fetch leg ID through slips.LoadPicks and delete it via DELETE /legs/{id}?from=build.
+	picks, err := slips.LoadPicks(ctx, fixture.store, draft, fixture.user.ID, time.Now().UTC(), slips.GamesNever)
+	require.NoError(t, err)
+	require.Len(t, picks.Mine, 2)
+
+	delReq := httptest.NewRequestWithContext(
+		ctx,
+		http.MethodDelete,
+		fmt.Sprintf("/legs/%d?from=build", picks.Mine[1].ID),
+		nil,
+	)
+	delRec := httptest.NewRecorder()
+	handler.ServeHTTP(delRec, delReq)
+	require.Equal(t, http.StatusOK, delRec.Code)
+	assert.Equal(t, "build-updated, slip-updated", delRec.Header().Get("Hx-Trigger"))
+	delBody := delRec.Body.String()
+	assert.Contains(t, delBody, `id="build-workbench"`)
+	assert.NotContains(t, delBody, "hx-swap-oob")
+	assert.Contains(t, delBody, "1 leg")
+	assert.NotContains(t, delBody, "Over 46.5")
+}
+
+func TestBuildWorkbenchHidesOpponentVersusLegs(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	opponent, err := fixture.store.CreateUserWithIdentity(ctx, "Opponent", "opp@example.com", "google-opp", "")
+	require.NoError(t, err)
+
+	versusSlip, err := fixture.store.CreateSlipWithOptions(
+		ctx, fixture.group.ID, fixture.week.ID, nil,
+		"Head to Head", db.SlateScopeSundayMain, 2,
+		[]int64{fixture.user.ID, opponent.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+
+	line := -3.5
+	oppTeam := "SUPERSECRET_TEAM"
+	_, err = fixture.store.CreateLeg(ctx, db.Leg{
+		SlipID:     versusSlip.ID,
+		UserID:     opponent.ID,
+		GameID:     &game.ID,
+		MarketType: "SPREAD",
+		Team:       &oppTeam,
+		Line:       &line,
+		Selection:  "SUPERSECRET_PICK -3.5",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	handler := buildWorkbenchTestHandler(t, fixture, fixture.user, fixture.group)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		rec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/build?slip_id=%d", versusSlip.ID), nil),
+	)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, "Head to Head")
+	assert.NotContains(t, body, "SUPERSECRET_PICK")
+}

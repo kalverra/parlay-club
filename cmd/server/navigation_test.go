@@ -239,6 +239,7 @@ var nonPageGETRoutes = map[string]bool{
 	"/analyzer/results":                        true,
 	"/bankroll/badge":                          true,
 	"/bets/add-sheet":                          true,
+	"/build/workbench":                         true,
 	"/dev/sandbox/drawer":                      true,
 	"/docs/evals":                              true,
 	"/games":                                   true,

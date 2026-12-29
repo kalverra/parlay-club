@@ -36,6 +36,7 @@ func (h *researchHandlers) researchService() *research.Service {
 // Routes mounts the Research tab and endpoints.
 func (h *researchHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /build", h.research)
+	mux.HandleFunc("GET /build/workbench", h.buildWorkbench)
 	mux.HandleFunc("GET /research", h.research)
 	mux.HandleFunc("GET /research/bet", h.researchBet)
 	mux.HandleFunc("GET /research/bet/preview", h.researchBetPreview)
@@ -53,6 +54,7 @@ func (h *researchHandlers) Routes(mux *http.ServeMux) {
 type ResearchPage struct {
 	Page
 	Explore        ResearchExploreView
+	Workbench      *BuildWorkbenchView
 	GameResearch   *GameResearchView
 	PlayerResearch *PlayerResearchView
 }
@@ -532,6 +534,16 @@ func (h *researchHandlers) research(w http.ResponseWriter, r *http.Request) {
 	if h.deps.Store == nil {
 		h.render(ctx, w, page)
 		return
+	}
+
+	if week, err := h.deps.Store.LatestWeek(ctx); err == nil {
+		requestedSlipID := parsePositiveInt64(r.URL.Query().Get("slip_id"))
+		forceNewDraft := parseBoolFormValue(r.URL.Query().Get("draft"))
+		if wb, wbErr := h.resolveBuildWorkbench(ctx, week.ID, requestedSlipID, forceNewDraft); wbErr != nil {
+			h.deps.Logger.Error().Err(wbErr).Msg("resolve build workbench")
+		} else if wb != nil {
+			page.Workbench = wb
+		}
 	}
 
 	gameID := explore.GameID

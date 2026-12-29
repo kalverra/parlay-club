@@ -18,22 +18,6 @@
 >?</a>
 {{end}}
 
-{{define "term-tip"}}
-{{- if .Href -}}
-<details class="relative inline-block align-baseline" data-term-tip="{{.Slug}}">
-  <summary class="inline cursor-pointer list-none underline decoration-dotted decoration-line-strong underline-offset-2 hover:text-ink [&::-webkit-details-marker]:hidden">{{.Label}}</summary>
-  <div class="absolute left-0 top-full z-40 mt-1 w-64 max-w-[calc(100vw-2rem)] rounded-lg border border-line bg-surface p-2.5 text-left text-xs font-normal normal-case tracking-normal text-ink shadow-lg" data-term-tip-body>
-    <p class="font-semibold text-ink">{{.Term}}</p>
-    <p class="mt-0.5 leading-snug text-ink-muted">{{.Summary}}</p>
-    {{if .Example}}<p class="mt-1 leading-snug italic text-ink-subtle">{{.Example}}</p>{{end}}
-    <a href="{{.Href}}" class="mt-1.5 inline-block font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-accent">Full glossary &rarr;</a>
-  </div>
-</details>
-{{- else -}}
-<span>{{.Label}}</span>
-{{- end -}}
-{{end}}
-
 {{define "notification-switch"}}
 <form
   class="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2.5"
@@ -8049,4 +8033,176 @@
     </section>
   {{end}}
 </div>
+{{end}}
+
+{{define "term-tip"}}
+{{- if .Href -}}
+<details class="relative inline-block align-baseline" data-term-tip="{{.Slug}}">
+  <summary class="cursor-pointer list-none border-b border-dotted border-ink-muted/70 text-inherit hover:border-accent [&::-webkit-details-marker]:hidden">{{.Label}}</summary>
+  <span
+    class="absolute left-0 top-full z-40 mt-1 block w-64 max-w-[85vw] rounded-lg border border-line bg-surface p-2.5 text-left text-xs font-normal leading-snug text-ink shadow-xl"
+    data-term-tip-body
+  >
+    <span class="block font-semibold text-ink">{{.Term}}</span>
+    <span class="mt-1 block text-ink-muted">{{.Summary}}</span>
+    {{if .Example}}<span class="mt-1 block text-2xs text-ink-muted">{{.Example}}</span>{{end}}
+    <a href="{{.Href}}" class="mt-1.5 inline-block text-2xs font-medium text-accent hover:underline">Full glossary &rarr;</a>
+  </span>
+</details>
+{{- else -}}
+<span>{{.Label}}</span>
+{{- end -}}
+{{end}}
+
+{{define "build-workbench"}}
+<aside
+  id="build-workbench"{{if .OOB}} hx-swap-oob="outerHTML:#build-workbench"{{end}}
+  data-build-workbench
+  data-slip-id="{{.SlipID}}"
+  aria-label="Active slip workbench"
+  class="min-w-0 lg:h-full lg:overflow-y-auto lg:pb-16"
+>
+  {{if .Active}}
+    <div
+      class="fixed inset-x-0 bottom-[calc(2.5rem+env(safe-area-inset-bottom))] z-20 border-t border-chrome-border bg-chrome/95 text-chrome-ink backdrop-blur lg:hidden"
+      data-build-dock
+    >
+      <div class="mx-auto flex w-full max-w-3xl items-center gap-3 px-4 py-2">
+        <div class="min-w-0 flex-1">
+          <p class="truncate text-xs font-semibold text-chrome-ink" data-build-dock-title>
+            {{.Picked}} {{if eq .Picked 1}}leg{{else}}legs{{end}}{{if .Review.Parlay.Has}} &middot; Grade {{.Review.Parlay.Letter}}{{end}}{{if .CombinedAmerican}} &middot; {{.CombinedAmerican}}{{end}}
+          </p>
+          <p class="truncate text-2xs text-chrome-muted">
+            {{.SlipName}}{{if .Review.Pacing.Line}} &middot; {{.Review.Pacing.Line}}{{end}}
+          </p>
+        </div>
+        <button
+          data-track="build-open-tray"
+          type="button"
+          data-build-sheet-toggle
+          aria-expanded="false"
+          aria-controls="build-workbench-panel"
+          class="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+        >
+          View <span aria-hidden="true">&#9650;</span>
+        </button>
+      </div>
+    </div>
+
+    <div
+      id="build-workbench-panel"
+      class="hidden max-h-[75dvh] overflow-y-auto rounded-t-2xl border border-line bg-surface text-ink shadow-2xl lg:block lg:max-h-none lg:overflow-visible lg:rounded-xl lg:shadow-none"
+      data-build-panel
+    >
+      <div class="ui-ticket-header flex items-center justify-between gap-2 px-4 py-3">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-2">
+            <h2 class="truncate text-sm font-semibold text-ink">{{.SlipName}}</h2>
+            {{if .IsDraft}}
+              <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">Draft</span>
+            {{end}}
+          </div>
+          <p class="mt-0.5 text-2xs text-ink-muted tabular-nums">
+            {{if .IsDraft}}{{.Picked}} {{if eq .Picked 1}}leg{{else}}legs{{end}}{{else}}{{.Picked}} of {{.Limit}} legs{{end}}{{if .CombinedAmerican}} &middot; {{.CombinedAmerican}}{{end}}{{if .CombinedImplied}} ({{.CombinedImplied}}){{end}}
+          </p>
+        </div>
+        <button
+          data-track="build-close-tray"
+          type="button"
+          data-build-sheet-close
+          aria-label="Close slip workbench"
+          class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink lg:hidden"
+        >
+          Close
+        </button>
+      </div>
+
+      {{if or (gt (len .Options) 1) (not .IsDraft)}}
+        <div class="flex items-center gap-2 border-b border-line bg-surface-2/40 px-4 py-2">
+          {{if gt (len .Options) 1}}
+            <label for="build-slip-select" class="sr-only">Active slip</label>
+            <select
+              id="build-slip-select"
+              data-track="build-switch-slip"
+              data-build-slip-select
+              class="min-w-0 flex-1 rounded-md border border-line-strong bg-surface px-2 py-1 text-xs text-ink"
+            >
+              {{range .Options}}
+                <option value="{{.Href}}"{{if .Selected}} selected{{end}}>
+                  {{.Name}} ({{if .IsDraft}}{{.PickCount}} legs{{else}}{{.PickCount}}/{{.Limit}}{{end}})
+                </option>
+              {{end}}
+            </select>
+          {{end}}
+          {{if not .IsDraft}}
+            <a
+              href="{{.NewDraftHref}}"
+              class="shrink-0 rounded-md border border-line-strong bg-surface px-2 py-1 text-2xs font-medium text-ink hover:bg-surface-2"
+            >
+              New Draft
+            </a>
+          {{end}}
+        </div>
+      {{end}}
+
+      {{if or .Review.Parlay.Has .Review.Pacing.Line .Review.Lints}}
+        <div class="border-b border-line px-4 py-2.5" data-build-review>
+          {{template "slip-review-tags" .Review}}
+        </div>
+      {{end}}
+
+      {{if .Breakdown.Show}}
+        <div class="border-b border-line">
+          {{template "slip-compounding-card" .Breakdown}}
+        </div>
+      {{end}}
+
+      {{if .Legs}}
+        <ul class="divide-y divide-line" data-build-legs>
+          {{range .Legs}}
+            <li class="flex items-start justify-between gap-2 px-4 py-2.5" data-build-leg="{{.ID}}">
+              <div class="min-w-0 flex-1">
+                <p class="truncate text-xs font-medium text-ink">{{.Selection}}</p>
+                <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-2xs text-ink-muted tabular-nums">
+                  <span class="font-mono font-semibold text-ink">{{.Odds}}</span>
+                  {{if .Review.Hit.Has}}<span>{{.Review.Hit.Percent}} hit</span>{{end}}
+                  {{if .Review.Value.Has}}<span class="pill {{.Review.Value.Class}}">{{.Review.Value.Tag}}</span>{{end}}
+                  {{range .LintBadges}}
+                    <span class="inline-flex items-center rounded-full border px-1.5 py-0.5 text-2xs font-medium {{.Class}}">{{.Label}}</span>
+                  {{end}}
+                </div>
+              </div>
+              {{if .CanDelete}}
+                <button
+                  data-track="build-remove-leg"
+                  type="button"
+                  hx-delete="{{.DeleteURL}}"
+                  hx-target="#build-workbench"
+                  hx-swap="outerHTML"
+                  aria-label="Remove {{.Selection}}"
+                  class="shrink-0 rounded-md border border-line-strong px-2 py-1 text-2xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+                >
+                  &times;
+                </button>
+              {{end}}
+            </li>
+          {{end}}
+        </ul>
+      {{else}}
+        <p class="px-4 py-5 text-center text-xs text-ink-muted" data-build-empty>
+          No legs on this slip yet. Tap a bet to add it here.
+        </p>
+      {{end}}
+
+      <div class="border-t border-line px-4 py-3">
+        <a
+          href="{{.OpenHref}}"
+          class="flex w-full items-center justify-center rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
+        >
+          {{if .IsDraft}}{{if .Legs}}Review &amp; save draft{{else}}Open draft board{{end}}{{else}}Open slip{{end}}
+        </a>
+      </div>
+    </div>
+  {{end}}
+</aside>
 {{end}}

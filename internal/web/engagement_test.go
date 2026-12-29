@@ -175,6 +175,7 @@ var nonScreenRoutes = map[string]string{
 	"/research/players/{espnID}":               "HTMX partial",
 	"/research/suggest":                        "HTMX partial",
 	"/bets/add-sheet":                          "HTMX partial",
+	"/build/workbench":                         "HTMX partial",
 	"/bankroll/badge":                          "HTMX partial",
 	"/live/panel":                              "HTMX partial",
 	"/live/events":                             "SSE stream",

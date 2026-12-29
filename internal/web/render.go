@@ -94,6 +94,7 @@ var partialFiles = map[string]string{
 	"research-explore":             partialsFile,
 	"research-bet-preview":         partialsFile,
 	"research-leg-preview":         partialsFile,
+	"build-workbench":              partialsFile,
 	"term-tip":                     partialsFile,
 	"bet-add-sheet":                partialsFile,
 	"header-bankroll-link":         partialsFile,
