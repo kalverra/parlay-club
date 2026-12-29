@@ -82,3 +82,85 @@ func TestPickStateRoundTrip(t *testing.T) {
 	coop := db.Slip{Mode: db.SlipModeCoOp}
 	assert.False(t, parsePickState(req, coop, now).Eligible)
 }
+
+func TestPickStateBoostRoundTripAndValidation(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 8, 15, 0, 0, 0, time.UTC)
+	slip := db.Slip{Mode: db.SlipModeCoOp}
+
+	// Default state omits all boost params from PageURL.
+	base := pickState{Now: now}
+	assert.Equal(t, "/slips/42/pick", base.PageURL(42))
+
+	want := pickState{
+		Q:      "mahomes",
+		Window: board.WindowSundayEarly,
+		GameID: "2026-wk9-buf-kc",
+		Now:    now,
+		Boost: board.BoostGoal{
+			Book:           "draftkings",
+			BoostPct:       25,
+			Type:           board.BoostSGPPlus,
+			MinLegs:        3,
+			MinCombinedOdd: 300,
+			MinLegOdd:      -200,
+			RequiredGameID: "2026-wk9-buf-kc",
+		},
+	}
+
+	pageURL := want.PageURL(42)
+	assert.Contains(t, pageURL, "bb=draftkings")
+	assert.Contains(t, pageURL, "bp=25")
+	assert.Contains(t, pageURL, "bt=sgp_plus")
+	assert.Contains(t, pageURL, "bl=3")
+	assert.Contains(t, pageURL, "bo=300")
+	assert.Contains(t, pageURL, "blo=-200")
+	assert.Contains(t, pageURL, "bg=2026-wk9-buf-kc")
+
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, pageURL, nil)
+	assert.Equal(t, want, parsePickState(req, slip, now))
+
+	// HiddenFields carries boost params; NonBoostHiddenFields excludes them and q.
+	form := url.Values{}
+	for _, field := range want.HiddenFields() {
+		form.Set(field.Name, field.Value)
+	}
+	assert.Equal(t, "draftkings", form.Get("bb"))
+	assert.Equal(t, "sgp_plus", form.Get("bt"))
+	for _, field := range want.NonBoostHiddenFields() {
+		assert.NotEqual(t, "q", field.Name)
+		assert.NotEqual(t, "bb", field.Name)
+		assert.NotEqual(t, "bp", field.Name)
+		assert.NotEqual(t, "bt", field.Name)
+		assert.NotEqual(t, "bl", field.Name)
+		assert.NotEqual(t, "bo", field.Name)
+		assert.NotEqual(t, "blo", field.Name)
+		assert.NotEqual(t, "bg", field.Name)
+	}
+
+	// Back preserves Boost goal because it is slip-level.
+	assert.Equal(t, want.Boost, want.Back().Boost)
+
+	// Invalid values are dropped and out-of-range numbers are clamped.
+	badReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		"/slips/42/pick?bb=caesars&bp=999&bt=unknown&bl=50&bo=50&blo=-250000&bg=%20g1%20",
+		nil,
+	)
+	gotBad := parsePickState(badReq, slip, now)
+	assert.Empty(t, gotBad.Boost.Book)
+	assert.InDelta(t, 500.0, gotBad.Boost.BoostPct, 1e-9)
+	assert.Equal(t, board.BoostType(""), gotBad.Boost.Type)
+	assert.Equal(t, 20, gotBad.Boost.MinLegs)
+	assert.Equal(t, 0, gotBad.Boost.MinCombinedOdd)
+	assert.Equal(t, -100000, gotBad.Boost.MinLegOdd)
+	assert.Equal(t, "g1", gotBad.Boost.RequiredGameID)
+
+	// WithBoost clears default type to empty so bt is omitted from URLs.
+	anyBoost := want.WithBoost(board.BoostGoal{Book: "FanDuel", BoostPct: 30, Type: board.BoostAny})
+	assert.Equal(t, "fanduel", anyBoost.Boost.Book)
+	assert.Equal(t, board.BoostType(""), anyBoost.Boost.Type)
+	assert.NotContains(t, anyBoost.PageURL(42), "bt=")
+}

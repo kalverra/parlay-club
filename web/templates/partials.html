@@ -4163,6 +4163,167 @@
 </div>
 {{end}}
 
+{{define "pick-boost-bar"}}
+{{if .Show}}
+<div id="pick-boost-bar"{{if .OOB}} hx-swap-oob="true"{{end}} data-boost-goal-bar{{if .Active}} data-boost-active="1"{{end}}>
+  <details class="group"{{if .Open}} open{{end}}>
+    <summary
+      data-track="boost-goal-toggle"
+      class="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition {{if .Active}}border-accent bg-accent-soft text-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
+    >
+      <span>{{.Summary}}</span>
+      {{if .Active}}
+        <span class="rounded-full bg-accent px-1.5 py-0.5 text-2xs font-bold text-accent-ink">Active</span>
+      {{end}}
+      <span class="text-2xs opacity-70 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+    </summary>
+
+    <div class="mt-2 space-y-3 rounded-xl border border-line bg-surface p-3 shadow-sm">
+      <div class="flex flex-wrap items-center gap-1.5">
+        {{range .Presets}}
+          <button
+            data-track="boost-goal-preset"
+            type="button"
+            hx-get="{{.Href}}"
+            hx-target="#pick-body"
+            hx-indicator="#pick-body"
+            hx-swap="outerHTML"
+            hx-push-url="{{.PushURL}}"
+            class="inline-flex min-h-8 items-center rounded-full border px-2.5 py-1 text-xs font-semibold transition {{if .Active}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface-2 text-ink hover:bg-surface{{end}}"
+          >
+            {{.Label}}
+          </button>
+        {{end}}
+        <button
+          data-track="boost-goal-clear"
+          type="button"
+          hx-get="{{.ClearHref}}"
+          hx-target="#pick-body"
+          hx-indicator="#pick-body"
+          hx-swap="outerHTML"
+          hx-push-url="{{.ClearPushURL}}"
+          class="inline-flex min-h-8 items-center rounded-full border border-line px-2.5 py-1 text-xs font-medium text-ink-muted hover:bg-surface-2 hover:text-ink"
+        >
+          Clear
+        </button>
+      </div>
+
+      <form
+        hx-get="/slips/{{.SlipID}}/pick/results"
+        hx-target="#pick-body"
+        hx-indicator="#pick-body"
+        hx-swap="outerHTML"
+        hx-include="#pick-q"
+        class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-7"
+      >
+        <input type="hidden" name="boost_sync" value="1">
+        {{template "pick-state-fields" .NonBoostFields}}
+
+        <label class="space-y-1 text-2xs font-medium text-ink-muted">
+          <span>Book</span>
+          <select
+            name="bb"
+            class="w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1.5 text-xs text-ink"
+          >
+            <option value="">Off</option>
+            <option value="draftkings"{{if eq .SelectedBook "draftkings"}} selected{{end}}>DraftKings</option>
+            <option value="fanduel"{{if eq .SelectedBook "fanduel"}} selected{{end}}>FanDuel</option>
+          </select>
+        </label>
+
+        <label class="space-y-1 text-2xs font-medium text-ink-muted">
+          <span>Boost %</span>
+          <input
+            type="number"
+            name="bp"
+            min="1"
+            max="500"
+            step="1"
+            value="{{.BoostPctInput}}"
+            placeholder="25"
+            class="w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1.5 text-xs text-ink placeholder:text-ink-subtle"
+          >
+        </label>
+
+        <label class="space-y-1 text-2xs font-medium text-ink-muted">
+          <span>Type</span>
+          <select
+            name="bt"
+            class="w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1.5 text-xs text-ink"
+          >
+            <option value="any"{{if eq .SelectedType "any"}} selected{{end}}>Any</option>
+            <option value="sgp"{{if eq .SelectedType "sgp"}} selected{{end}}>SGP</option>
+            <option value="sgp_plus"{{if eq .SelectedType "sgp_plus"}} selected{{end}}>SGP+</option>
+          </select>
+        </label>
+
+        <label class="space-y-1 text-2xs font-medium text-ink-muted">
+          <span>Min legs</span>
+          <input
+            type="number"
+            name="bl"
+            min="1"
+            max="20"
+            step="1"
+            value="{{.MinLegsInput}}"
+            placeholder="3"
+            class="w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1.5 text-xs text-ink placeholder:text-ink-subtle"
+          >
+        </label>
+
+        <label class="space-y-1 text-2xs font-medium text-ink-muted">
+          <span>Min odds</span>
+          <input
+            type="text"
+            name="bo"
+            inputmode="text"
+            value="{{.MinOddsInput}}"
+            placeholder="+300"
+            class="w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1.5 text-xs text-ink placeholder:text-ink-subtle"
+          >
+        </label>
+
+        <label class="space-y-1 text-2xs font-medium text-ink-muted">
+          <span>Leg floor</span>
+          <input
+            type="text"
+            name="blo"
+            inputmode="text"
+            value="{{.MinLegOddInput}}"
+            placeholder="-200"
+            class="w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1.5 text-xs text-ink placeholder:text-ink-subtle"
+          >
+        </label>
+
+        <label class="col-span-2 space-y-1 text-2xs font-medium text-ink-muted sm:col-span-3 lg:col-span-1">
+          <span>Game</span>
+          <select
+            name="bg"
+            class="w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1.5 text-xs text-ink"
+          >
+            <option value="">Any game</option>
+            {{range .Games}}
+              <option value="{{.ID}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>
+            {{end}}
+          </select>
+        </label>
+
+        <div class="col-span-2 flex items-center justify-end gap-2 sm:col-span-3 lg:col-span-7">
+          <button
+            data-track="boost-goal-apply"
+            type="submit"
+            class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink shadow-sm hover:opacity-90"
+          >
+            Apply boost goal
+          </button>
+        </div>
+      </form>
+    </div>
+  </details>
+</div>
+{{end}}
+{{end}}
+
 {{define "pick-state-fields"}}
   {{range .}}
     <input type="hidden" name="{{.Name}}" value="{{.Value}}">

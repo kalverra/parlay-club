@@ -174,7 +174,7 @@ draft entry, and wager prefill)
 Risk: medium (touches pick-board HTMX state, engagement allowlists, and client `sessionStorage` handoff where template
 and JS mismatches need handler and layout tests)
 
-- [ ] Add boost query fields to `internal/web/pick_state.go`, render the collapsible 3-tap Boost Goal bar (with DK/FD
+- [x] Add boost query fields to `internal/web/pick_state.go`, render the collapsible 3-tap Boost Goal bar (with DK/FD
       presets and clear action) on `web/templates/pick.html` / `partials.html`, add the solo "+ Use a profit boost"
       shortcut on `web/templates/week.html`, and register all new `data-track` names in `internal/web/engagement.go`,
       with handler tests in `internal/web/`.

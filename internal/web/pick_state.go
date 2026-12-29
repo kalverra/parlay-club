@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -24,6 +25,13 @@ const (
 	fieldSort
 	fieldGame
 	fieldEligible
+	fieldBoostBook
+	fieldBoostPct
+	fieldBoostType
+	fieldBoostMinLegs
+	fieldBoostMinOdds
+	fieldBoostMinLegOdd
+	fieldBoostGame
 )
 
 type pickFieldDef struct {
@@ -118,12 +126,161 @@ var pickFields = []pickFieldDef{
 			s.Eligible = raw == "1" || strings.EqualFold(raw, "true")
 		},
 	},
+	{
+		field: fieldBoostBook,
+		param: "bb",
+		get:   func(s pickState) string { return s.Boost.NormalizedBook() },
+		set:   func(s *pickState, v string) { s.Boost.Book = (board.BoostGoal{Book: v}).NormalizedBook() },
+	},
+	{
+		field: fieldBoostPct,
+		param: "bp",
+		get: func(s pickState) string {
+			if s.Boost.BoostPct <= 0 {
+				return ""
+			}
+			return strconv.FormatFloat(s.Boost.BoostPct, 'f', -1, 64)
+		},
+		set: func(s *pickState, v string) {
+			raw := strings.TrimSpace(v)
+			if raw == "" {
+				s.Boost.BoostPct = 0
+				return
+			}
+			pct, err := strconv.ParseFloat(raw, 64)
+			if err != nil || math.IsNaN(pct) || math.IsInf(pct, 0) || pct <= 0 {
+				s.Boost.BoostPct = 0
+				return
+			}
+			if pct > maxBoostPct {
+				pct = maxBoostPct
+			}
+			s.Boost.BoostPct = pct
+		},
+	},
+	{
+		field: fieldBoostType,
+		param: "bt",
+		get: func(s pickState) string {
+			typ := s.Boost.NormalizedType()
+			if typ == board.BoostAny {
+				return ""
+			}
+			return string(typ)
+		},
+		set: func(s *pickState, v string) {
+			typ := board.ParseBoostType(v)
+			if typ == board.BoostAny {
+				s.Boost.Type = ""
+				return
+			}
+			s.Boost.Type = typ
+		},
+	},
+	{
+		field: fieldBoostMinLegs,
+		param: "bl",
+		get: func(s pickState) string {
+			if s.Boost.MinLegs <= 0 {
+				return ""
+			}
+			return strconv.Itoa(s.Boost.MinLegs)
+		},
+		set: func(s *pickState, v string) {
+			raw := strings.TrimSpace(v)
+			if raw == "" {
+				s.Boost.MinLegs = 0
+				return
+			}
+			n, err := strconv.Atoi(raw)
+			if err != nil || n <= 0 {
+				s.Boost.MinLegs = 0
+				return
+			}
+			if n > maxBoostMinLegs {
+				n = maxBoostMinLegs
+			}
+			s.Boost.MinLegs = n
+		},
+	},
+	{
+		field: fieldBoostMinOdds,
+		param: "bo",
+		get: func(s pickState) string {
+			if s.Boost.MinCombinedOdd == 0 {
+				return ""
+			}
+			return strconv.Itoa(s.Boost.MinCombinedOdd)
+		},
+		set: func(s *pickState, v string) { s.Boost.MinCombinedOdd = parseBoostAmericanOdds(v) },
+	},
+	{
+		field: fieldBoostMinLegOdd,
+		param: "blo",
+		get: func(s pickState) string {
+			if s.Boost.MinLegOdd == 0 {
+				return ""
+			}
+			return strconv.Itoa(s.Boost.MinLegOdd)
+		},
+		set: func(s *pickState, v string) { s.Boost.MinLegOdd = parseBoostAmericanOdds(v) },
+	},
+	{
+		field: fieldBoostGame,
+		param: "bg",
+		get:   func(s pickState) string { return strings.TrimSpace(s.Boost.RequiredGameID) },
+		set:   func(s *pickState, v string) { s.Boost.RequiredGameID = strings.TrimSpace(v) },
+	},
 }
 
-// pickState holds every filter, sort, search, and game selection for the pick board.
+const (
+	maxBoostPct          = 500
+	maxBoostMinLegs      = 20
+	minBoostAmericanOdds = 100
+	maxBoostAmericanOdds = 100000
+)
+
+func parseBoostAmericanOdds(raw string) int {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return 0
+	}
+	odds, err := strconv.Atoi(trimmed)
+	if err != nil {
+		return 0
+	}
+	if odds > -minBoostAmericanOdds && odds < minBoostAmericanOdds {
+		return 0
+	}
+	if odds > maxBoostAmericanOdds {
+		return maxBoostAmericanOdds
+	}
+	if odds < -maxBoostAmericanOdds {
+		return -maxBoostAmericanOdds
+	}
+	return odds
+}
+
+func isBoostField(field pickField) bool {
+	switch field {
+	case fieldBoostBook,
+		fieldBoostPct,
+		fieldBoostType,
+		fieldBoostMinLegs,
+		fieldBoostMinOdds,
+		fieldBoostMinLegOdd,
+		fieldBoostGame:
+		return true
+	default:
+		return false
+	}
+}
+
+// pickState holds every filter, sort, search, boost goal, and game selection for the pick board.
 type pickState struct {
 	board.Query
 	Eligible bool
+	Boost    board.BoostGoal
 }
 
 func pickEligibleAllowed(slip db.Slip) bool {
@@ -184,6 +341,38 @@ func (s pickState) ForSlate() pickState {
 	s.Team = ""
 	s.Eligible = false
 	return s
+}
+
+func (s pickState) WithBoost(goal board.BoostGoal) pickState {
+	s.Boost = board.BoostGoal{
+		Book:           goal.NormalizedBook(),
+		BoostPct:       goal.BoostPct,
+		Type:           goal.NormalizedType(),
+		MinLegs:        goal.MinLegs,
+		MinCombinedOdd: goal.MinCombinedOdd,
+		MinLegOdd:      goal.MinLegOdd,
+		RequiredGameID: strings.TrimSpace(goal.RequiredGameID),
+	}
+	if s.Boost.Type == board.BoostAny {
+		s.Boost.Type = ""
+	}
+	return s
+}
+
+// NonBoostHiddenFields returns every state field except q and the boost fields
+// so the Boost Goal form preserves search/filter state while overwriting boost params.
+func (s pickState) NonBoostHiddenFields() []PickHiddenField {
+	fields := make([]PickHiddenField, 0, len(pickFields))
+	for _, f := range pickFields {
+		if f.field == fieldQ || isBoostField(f.field) {
+			continue
+		}
+		fields = append(fields, PickHiddenField{
+			Name:  f.param,
+			Value: f.get(s),
+		})
+	}
+	return fields
 }
 
 // PickHiddenField is one hidden input in #pick-state or the swap sheet form.

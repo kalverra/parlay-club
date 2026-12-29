@@ -34,6 +34,7 @@ type PickPage struct {
 	LegsPerMember int
 	RulesSummary  string
 	ChanceRule    string
+	Boost         PickBoostBarView
 	Body          PickBodyView
 	Dock          PickDockView
 }
@@ -394,6 +395,9 @@ func (h *slipHandlers) pickBoard(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
+	if r.URL.Query().Get("boost_open") == "1" {
+		data.Boost.Open = true
+	}
 	title := "Pick"
 	back := backLink("/slips/" + strconv.FormatInt(slip.ID, 10))
 	if slip.Status == db.SlipDraft {
@@ -429,6 +433,10 @@ func (h *slipHandlers) pickResults(w http.ResponseWriter, r *http.Request) {
 	// full page URL rather than the partial URL the request used.
 	w.Header().Set("Hx-Push-Url", data.Body.State.PageURL(slip.ID))
 	h.renderPartialCtx(r.Context(), w, "pick-body", data.Body)
+	if r.URL.Query().Get("boost_sync") == "1" && data.Boost.Show {
+		data.Boost.OOB = true
+		h.renderPartialCtx(r.Context(), w, "pick-boost-bar", data.Boost)
+	}
 }
 
 // pickSlate returns the slate alone, so a live board signal refreshes the game
@@ -762,6 +770,7 @@ func (h *slipHandlers) pickPageData(
 		LegsPerMember: pickLegLimit(slip),
 		RulesSummary:  slips.VersusRuleSummary(slip.Rules),
 		ChanceRule:    string(slip.Rules.ChanceRule),
+		Boost:         buildPickBoostBar(slip, body.State, view.Games, false, false),
 		Body:          body,
 		Dock:          dock,
 	}, nil

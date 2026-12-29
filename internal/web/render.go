@@ -77,6 +77,7 @@ var partialFiles = map[string]string{
 	"leg-form":                     partialsFile,
 	"leg-added":                    partialsFile,
 	"game-props":                   partialsFile,
+	"pick-boost-bar":               partialsFile,
 	"pick-body":                    partialsFile,
 	"pick-slate":                   partialsFile,
 	"pick-detail":                  partialsFile,

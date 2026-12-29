@@ -1153,7 +1153,11 @@ func (h *slipHandlers) startDraftSlip(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	h.redirect(w, r, fmt.Sprintf("/slips/%d/pick", draft.ID))
+	target := fmt.Sprintf("/slips/%d/pick", draft.ID)
+	if r.URL.Query().Get("boost_open") == "1" {
+		target += "?boost_open=1"
+	}
+	h.redirect(w, r, target)
 }
 
 // addDraftLeg lazily creates or reuses the viewer's solo draft slip for the

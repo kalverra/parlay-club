@@ -332,8 +332,11 @@ func TestPickBoardWiresHTMXIndicators(t *testing.T) {
 
 	// The /pick/results search form must not pass hx-indicator="#pick-body"
 	// down to #pick-q's /pick/suggest autocomplete request.
-	formStart := strings.Index(body, resultsPrefix)
-	require.GreaterOrEqual(t, formStart, 0)
+	slateStart := strings.Index(body, `id="pick-slate"`)
+	require.GreaterOrEqual(t, slateStart, 0)
+	formRel := strings.Index(body[slateStart:], resultsPrefix)
+	require.GreaterOrEqual(t, formRel, 0)
+	formStart := slateStart + formRel
 	formOpen := body[formStart:min(len(body), formStart+260)]
 	assert.Contains(
 		t,

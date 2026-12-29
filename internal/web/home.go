@@ -66,19 +66,20 @@ type DraftSlipCard struct {
 // and members.
 type GroupOverviewPage struct {
 	Page
-	Group         db.Group
-	Week          *db.Week
-	NextWeekLabel string
-	IsSolo        bool
-	DraftHref     string
-	Draft         *DraftSlipCard
-	Spotlight     []SpotlightSlipCard
-	PickEm        PickEmOverviewCard
-	Record        GroupRecordSnapshot
-	LatestRecap   *RecapLinkView
-	RecentSlips   []RecentSlipCard
-	Schedules     []ScheduleView
-	Members       []User
+	Group          db.Group
+	Week           *db.Week
+	NextWeekLabel  string
+	IsSolo         bool
+	DraftHref      string
+	BoostDraftHref string
+	Draft          *DraftSlipCard
+	Spotlight      []SpotlightSlipCard
+	PickEm         PickEmOverviewCard
+	Record         GroupRecordSnapshot
+	LatestRecap    *RecapLinkView
+	RecentSlips    []RecentSlipCard
+	Schedules      []ScheduleView
+	Members        []User
 }
 
 // PickEmOverviewCard is the compact weekly Pick-Em status card on the group
@@ -327,25 +328,28 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 	}
 	isSolo := len(in.GroupMembers) == 1
 	var draftHref string
+	var boostDraftHref string
 	if isSolo && in.NextWeek != nil {
 		draftHref = fmt.Sprintf("/slips/draft?week=%d", in.NextWeek.ID)
+		boostDraftHref = fmt.Sprintf("/slips/draft?week=%d&boost_open=1", in.NextWeek.ID)
 	}
 
 	return GroupOverviewPage{
-		Page:          in.Page,
-		Group:         in.Group,
-		Week:          in.ActiveWeek,
-		NextWeekLabel: nextWeekLabel,
-		IsSolo:        isSolo,
-		DraftHref:     draftHref,
-		Draft:         buildDraftSlipCard(in.DraftSlip, in.DraftLegs),
-		Spotlight:     spotlight,
-		PickEm:        buildPickEmOverviewCard(in.ActiveWeek, in.WeekGames, in.PickEmPicks, in.ViewerID),
-		Record:        buildGroupRecordSnapshot(in.RecordSeason, in.GradedSlips),
-		LatestRecap:   in.LatestRecap,
-		RecentSlips:   recent,
-		Schedules:     buildScheduleViews(in.Schedules, len(in.GroupMembers)),
-		Members:       members,
+		Page:           in.Page,
+		Group:          in.Group,
+		Week:           in.ActiveWeek,
+		NextWeekLabel:  nextWeekLabel,
+		IsSolo:         isSolo,
+		DraftHref:      draftHref,
+		BoostDraftHref: boostDraftHref,
+		Draft:          buildDraftSlipCard(in.DraftSlip, in.DraftLegs),
+		Spotlight:      spotlight,
+		PickEm:         buildPickEmOverviewCard(in.ActiveWeek, in.WeekGames, in.PickEmPicks, in.ViewerID),
+		Record:         buildGroupRecordSnapshot(in.RecordSeason, in.GradedSlips),
+		LatestRecap:    in.LatestRecap,
+		RecentSlips:    recent,
+		Schedules:      buildScheduleViews(in.Schedules, len(in.GroupMembers)),
+		Members:        members,
 	}
 }
 

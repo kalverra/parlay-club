@@ -8,12 +8,23 @@
       {{end}}
     </div>
     {{if .DraftHref}}
-      <a
-        href="{{.DraftHref}}"
-        class="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink shadow-sm hover:opacity-90"
-      >
-        + Build a slip
-      </a>
+      <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+        {{if .BoostDraftHref}}
+          <a
+            href="{{.BoostDraftHref}}"
+            class="shrink-0 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-semibold text-ink hover:opacity-90"
+            data-boost-shortcut
+          >
+            + Use a profit boost
+          </a>
+        {{end}}
+        <a
+          href="{{.DraftHref}}"
+          class="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink shadow-sm hover:opacity-90"
+        >
+          + Build a slip
+        </a>
+      </div>
     {{else}}
       <a
         href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
