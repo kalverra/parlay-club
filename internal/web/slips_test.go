@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
@@ -37,6 +38,7 @@ import (
 type slipFixture struct {
 	handler     http.Handler
 	store       *db.Store
+	board       *board.Loader
 	hub         *live.Hub
 	user        db.User
 	group       db.Group
@@ -122,6 +124,7 @@ func newSlipFixtureAtWithStream(
 	stream := live.NewStream(hub, func(int64) bool { return false }, streamOpts...)
 	reminders := &recordingReminderScheduler{}
 	replayCache := replay.NewCache()
+	boardLoader := board.NewLoader(store)
 
 	signedIn := user
 	handler := webui.NewWithDeps(webui.Dependencies{
@@ -137,6 +140,7 @@ func newSlipFixtureAtWithStream(
 			return group, true
 		},
 		Store:       store,
+		Board:       boardLoader,
 		Slips:       service,
 		Stream:      stream,
 		Reminders:   reminders,
@@ -147,6 +151,7 @@ func newSlipFixtureAtWithStream(
 	return &slipFixture{
 		handler:     handler,
 		store:       store,
+		board:       boardLoader,
 		hub:         hub,
 		user:        user,
 		group:       group,

@@ -704,7 +704,7 @@ func (h *slipHandlers) pickPageData(
 		game := gamesByID[slateModel.OpenGame.ID]
 		detail := h.buildPickDetail(
 			ctx, slip, game, *slateModel.OpenGame, rows, view.Visible, state, now,
-			atLimit, remainingSlots, boardGames, boardStats, homeBook,
+			atLimit, remainingSlots, boardGames, boardStats, homeBook, nil,
 		)
 		body.Detail = &detail
 		body.State = detail.State
@@ -828,9 +828,10 @@ func (h *slipHandlers) pickDetailData(
 
 	remainingSlots := max(slip.LegsPerMember-len(picks.Mine), 0)
 	atLimit := remainingSlots == 0
+	signals := boardSignalsFromPreloaded(picks.Visible, loaded.Roster, loaded.TeamEPA, loaded.PlayerUsage)
 	detail := h.buildPickDetail(
 		ctx, slip, game, openCards[0], rows, picks.Visible, state, now,
-		atLimit, remainingSlots, loaded.Games, loaded.Stats, homeBook,
+		atLimit, remainingSlots, loaded.Games, loaded.Stats, homeBook, &signals,
 	)
 	return detail, true, nil
 }
@@ -965,10 +966,16 @@ func (h *slipHandlers) buildPickDetail(
 	boardGames map[string]analyzer.Game,
 	boardStats map[string]analyzer.PlayerStats,
 	homeBook string,
+	preloadedSignals *board.BoardSignals,
 ) PickDetailView {
-	dbStart := time.Now()
-	signals := h.boardSignalsForGame(ctx, slip.WeekID, game, legs, boardRowPlayerIDs(game.ID, rows))
-	AddDBTiming(ctx, time.Since(dbStart))
+	var signals board.BoardSignals
+	if preloadedSignals != nil {
+		signals = *preloadedSignals
+	} else {
+		dbStart := time.Now()
+		signals = h.boardSignalsForGame(ctx, slip.WeekID, game, legs, boardRowPlayerIDs(game.ID, rows))
+		AddDBTiming(ctx, time.Since(dbStart))
+	}
 
 	boardStart := time.Now()
 	detailRows := rows
@@ -995,18 +1002,20 @@ func (h *slipHandlers) buildPickDetail(
 	)
 	detail.CanRefresh = slip.Status == db.SlipOpen
 	applyVersusDetailMeta(&detail, slip, rows, state)
-	riskMode := board.RiskBalanced
-	detail.Highlights = gameHighlightsView(
-		slip,
-		game.ID,
-		rows,
-		remainingSlots,
-		boardGames,
-		boardStats,
-		homeBook,
-		analyzerLegsForSlip(legs, nil),
-		riskMode,
-	)
+	if state.Category == "" {
+		riskMode := board.RiskBalanced
+		detail.Highlights = gameHighlightsView(
+			slip,
+			game.ID,
+			rows,
+			remainingSlots,
+			boardGames,
+			boardStats,
+			homeBook,
+			analyzerLegsForSlip(legs, nil),
+			riskMode,
+		)
+	}
 	AddBoardTiming(ctx, time.Since(boardStart))
 	return detail
 }
@@ -2197,23 +2206,17 @@ func boardRowPlayerIDs(gameID string, rows []board.Row) []string {
 	return ids
 }
 
-// boardSignalsForGame loads optional nflverse team EPA, player usage, game
-// injuries, and open-slip legs for one game's pick board. Missing or stale
-// nflverse data fails soft with nil maps.
-func (h *slipHandlers) boardSignalsForGame(
-	ctx context.Context,
-	weekID int64,
-	game db.Game,
+// boardSignalsFromPreloaded builds board.BoardSignals from already-loaded
+// roster, team EPA, and player usage maps without querying SQLite.
+func boardSignalsFromPreloaded(
 	legs []db.Leg,
-	playerIDs []string,
+	rosters []db.RosterPlayer,
+	teamEPA map[string]*analyzer.TeamDefenseProfile,
+	playerUsage map[string]*analyzer.PlayerUsage,
 ) board.BoardSignals {
 	slipLegs := make([]analyzer.Leg, 0, len(legs))
 	for _, leg := range legs {
 		slipLegs = append(slipLegs, analyzer.LegFromDB(leg, ""))
-	}
-	var rosters []db.RosterPlayer
-	if loaded, err := h.deps.Store.RosterForTeams(ctx, []string{game.AwayTeam, game.HomeTeam}); err == nil {
-		rosters = loaded
 	}
 	positionByID := make(map[string]string, len(rosters))
 	for _, player := range rosters {
@@ -2226,7 +2229,6 @@ func (h *slipHandlers) boardSignalsForGame(
 			slipLegs[i].Position = positionByID[slipLegs[i].PlayerID]
 		}
 	}
-	teamEPA, playerUsage := analyzer.LoadGameSignals(ctx, h.deps.Store, h.deps.now(), weekID, playerIDs)
 	signals := board.BoardSignals{
 		TeamEPA:  teamEPA,
 		SlipLegs: slipLegs,
@@ -2235,6 +2237,24 @@ func (h *slipHandlers) boardSignalsForGame(
 		signals.PlayerUsage = playerUsage
 	}
 	return signals
+}
+
+// boardSignalsForGame loads optional nflverse team EPA, player usage, game
+// injuries, and open-slip legs for one game's pick board. Missing or stale
+// nflverse data fails soft with nil maps.
+func (h *slipHandlers) boardSignalsForGame(
+	ctx context.Context,
+	weekID int64,
+	game db.Game,
+	legs []db.Leg,
+	playerIDs []string,
+) board.BoardSignals {
+	var rosters []db.RosterPlayer
+	if loaded, err := h.deps.Store.RosterForTeams(ctx, []string{game.AwayTeam, game.HomeTeam}); err == nil {
+		rosters = loaded
+	}
+	teamEPA, playerUsage := analyzer.LoadGameSignals(ctx, h.deps.Store, h.deps.now(), weekID, playerIDs)
+	return boardSignalsFromPreloaded(legs, rosters, teamEPA, playerUsage)
 }
 
 func (h *slipHandlers) loadBoardSignalsForRows(

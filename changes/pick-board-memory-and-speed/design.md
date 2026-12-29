@@ -242,7 +242,7 @@ tests cover isolation)
       `PlayerUsage`, overlays `req.Mine` on a shallow copy per request, and avoids `store.OddsForWeek` inside
       `analyzer.LoadBoardSignals` (`internal/analyzer/signals.go`) when only one game's odds are needed; include
       cache-hit, invalidation, and viewer-isolation tests.
-- [ ] Update `pickDetailData` and `buildPickDetail` (`internal/web/pick.go`) to reuse `loaded.Games`, `TeamEPA`,
+- [x] Update `pickDetailData` and `buildPickDetail` (`internal/web/pick.go`) to reuse `loaded.Games`, `TeamEPA`,
       `PlayerUsage`, and `loaded.Roster` instead of calling `boardSignalsForGame` a second time, skip redundant
       highlight recomputation on narrowed category taps (while preserving `All` and `/highlights`), and add benchmarks
       plus tests verifying fast category switches.

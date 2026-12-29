@@ -19,12 +19,14 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/oddsync"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/refresh"
+	"github.com/kalverra/parlay-club/internal/replay"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
 )
@@ -3211,7 +3213,7 @@ func TestPickBoardCollapsesPlayerPropRowsAndSwapsAcrossLines(t *testing.T) {
 	body := html.UnescapeString(detail.Body.String())
 	assert.Equal(t, 1, strings.Count(body, `class="pick-line-group"`),
 		"all books and name spellings collapse into one pick-line-group row")
-	assert.Contains(t, body, "Rush Yds")
+	assert.Contains(t, body, "Rushing Yards O/U")
 	assert.Contains(t, body, "72.5")
 	assert.Contains(t, body, ">Over<")
 	assert.Contains(t, body, ">Under<")
@@ -6161,4 +6163,151 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, string(unpricedTray), `data-payout-preview`)
 	assert.NotContains(t, string(unpricedTray), `data-decimal-odds`)
+}
+
+func TestPickDetailCategorySwitchSkipsHighlightsAndReusesCache(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedAGradeBoardForHubTest(t, fixture, game)
+
+	get := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil)
+		fixture.handler.ServeHTTP(rec, req)
+		return rec
+	}
+
+	// All overview (empty cat) computes highlights and populates the game cache.
+	allRec := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game.ID))
+	require.Equal(t, http.StatusOK, allRec.Code, allRec.Body.String())
+	assert.Contains(t, allRec.Body.String(), "data-highlight-leg")
+	hits, misses := fixture.board.GameCacheStats()
+	assert.Equal(t, uint64(0), hits)
+	assert.Equal(t, uint64(1), misses)
+
+	// Narrowed category taps reuse the cached board/signals and skip highlights.
+	for _, cat := range []string{"passing", "rushing", "receiving"} {
+		rec := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=%s", fixture.slip.ID, game.ID, cat))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.NotContains(t, rec.Body.String(), "data-highlight-leg", "cat=%s should skip highlights", cat)
+	}
+	hits, misses = fixture.board.GameCacheStats()
+	assert.Equal(t, uint64(3), hits)
+	assert.Equal(t, uint64(1), misses)
+
+	// The dedicated /highlights endpoint continues to render highlights.
+	hlRec := get(fmt.Sprintf("/slips/%d/highlights?game=%s", fixture.slip.ID, game.ID))
+	require.Equal(t, http.StatusOK, hlRec.Code, hlRec.Body.String())
+	assert.Contains(t, hlRec.Body.String(), "data-highlight-leg")
+}
+
+func BenchmarkPickDetailCategorySwitch(b *testing.B) {
+	ctx := b.Context()
+	sqlDB, err := db.Open(filepath.Join(b.TempDir(), "bench.db"))
+	require.NoError(b, err)
+	b.Cleanup(func() { _ = sqlDB.Close() })
+	require.NoError(b, db.Migrate(ctx, sqlDB))
+	store := db.NewStore(sqlDB)
+	renderer, err := sharedTestRenderer()
+	require.NoError(b, err)
+
+	now := func() time.Time { return gameKickoff().Add(-24 * time.Hour) }
+	user, err := store.CreateUserWithIdentity(ctx, "Bench User", "bench@example.com", "google-bench", "")
+	require.NoError(b, err)
+	group, err := store.Create(ctx, user.ID, "Bench Group")
+	require.NoError(b, err)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 9)
+	require.NoError(b, err)
+	slip, err := store.CreateSlip(
+		ctx, group.ID, week.ID, nil, "Bench Slip", db.SlateScopeFullWeek, 2, []int64{user.ID},
+	)
+	require.NoError(b, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:       "401772001",
+		WeekID:   week.ID,
+		AwayTeam: "BAL",
+		HomeTeam: "BUF",
+		AwayName: "Baltimore Ravens",
+		HomeName: "Buffalo Bills",
+		Kickoff:  gameKickoff(),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(b, err)
+
+	fetchedAt := now()
+	rows := make([]db.Odds, 0, 20)
+	for i := range 5 {
+		player := fmt.Sprintf("Player %d", i)
+		line := 45.5 + float64(i)*10
+		rows = append(rows,
+			db.Odds{
+				GameID: game.ID, Book: "draftkings", MarketType: "PASS_YDS",
+				PlayerName: player, Side: "OVER",
+				Line: new(line), Price: -105, FetchedAt: fetchedAt,
+			},
+			db.Odds{
+				GameID: game.ID, Book: "fanduel", MarketType: "PASS_YDS",
+				PlayerName: player, Side: "OVER",
+				Line: new(line), Price: -115, FetchedAt: fetchedAt,
+			},
+			db.Odds{
+				GameID: game.ID, Book: "draftkings", MarketType: "RUSH_YDS",
+				PlayerName: player, Side: "OVER",
+				Line: new(line), Price: -105, FetchedAt: fetchedAt,
+			},
+			db.Odds{
+				GameID: game.ID, Book: "fanduel", MarketType: "RUSH_YDS",
+				PlayerName: player, Side: "OVER",
+				Line: new(line), Price: -115, FetchedAt: fetchedAt,
+			},
+		)
+	}
+	_, err = store.UpsertOdds(ctx, rows)
+	require.NoError(b, err)
+
+	boardLoader := board.NewLoader(store)
+	hub := &live.Hub{}
+	handler := webui.NewWithDeps(webui.Dependencies{
+		Logger:   zerolog.Nop(),
+		Renderer: renderer,
+		UserFrom: func(context.Context) (db.User, bool) {
+			return user, true
+		},
+		GroupsFrom: func(context.Context) []webui.GroupOption {
+			return []webui.GroupOption{{ID: group.ID, Name: group.Name, Current: true}}
+		},
+		GroupFrom: func(context.Context) (db.Group, bool) {
+			return group, true
+		},
+		Store:       store,
+		Board:       boardLoader,
+		Slips:       slips.New(store, hub, now),
+		Stream:      live.NewStream(hub, func(int64) bool { return false }),
+		ReplayCache: replay.NewCache(),
+		Now:         now,
+	})
+
+	cats := []string{"passing", "rushing"}
+	warm := httptest.NewRecorder()
+	handler.ServeHTTP(warm, httptest.NewRequestWithContext(
+		ctx, http.MethodGet, fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=passing", slip.ID, game.ID), nil,
+	))
+	require.Equal(b, http.StatusOK, warm.Code)
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := range b.N {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			ctx, http.MethodGet,
+			fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=%s", slip.ID, game.ID, cats[i%len(cats)]),
+			nil,
+		)
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			b.Fatalf("unexpected status %d", rec.Code)
+		}
+	}
 }
