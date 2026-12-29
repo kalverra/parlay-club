@@ -45,7 +45,17 @@
               Draft
             </span>
           </div>
-          <p class="text-xs font-medium tabular-nums text-ink-muted">{{.Draft.Summary}}</p>
+          <p class="flex flex-wrap items-center gap-x-1.5 text-xs font-medium tabular-nums text-ink-muted">
+            <span>{{.Draft.Summary}}</span>
+            {{if .Draft.PriceChance.Price}}
+              <span aria-hidden="true">&middot;</span>
+              {{template "price-chance" .Draft.PriceChance}}
+            {{end}}
+            {{if .Draft.ProfitPreview}}
+              <span aria-hidden="true">&middot;</span>
+              <span>{{.Draft.ProfitPreview}}</span>
+            {{end}}
+          </p>
         </div>
         <button
           data-track="discard-draft"

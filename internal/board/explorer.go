@@ -30,10 +30,9 @@ type ExploreQuery struct {
 
 // ScoredRow is one candidate bet with its leg report and a concise reason.
 type ScoredRow struct {
-	Row        Row
-	Report     analyzer.LegReport
-	Reason     string // concise top value factor
-	ImpliedPct int
+	Row    Row
+	Report analyzer.LegReport
+	Reason string // concise top value factor
 }
 
 // ExploreResult is one explorer page plus the facet counts and paging state its
@@ -196,10 +195,9 @@ func (f exploreFilters) match(
 	report := analyzer.GradeLeg(RowToAnalyzerLeg(row), game, hasGame)
 	return exploreCandidate{
 		scored: ScoredRow{
-			Row:        row,
-			Report:     report,
-			Reason:     ValueReason(report.Value),
-			ImpliedPct: impliedPct(row.Odds),
+			Row:    row,
+			Report: report,
+			Reason: ValueReason(report.Value),
 		},
 		categoryOK: f.category == "" || row.Category == f.category,
 		priceTagOK: len(f.priceTags) == 0 || f.priceTags[report.Value.Tag],
@@ -324,15 +322,6 @@ func ValueReason(value analyzer.ValueGrade) string {
 		return "Balanced profile"
 	}
 	return best.Label
-}
-
-// impliedPct is a price's implied probability as a whole percentage.
-func impliedPct(odds int) int {
-	prob := parlay.ImpliedProb(odds)
-	if prob <= 0 {
-		return 0
-	}
-	return int(math.Round(prob * 100))
 }
 
 // absInt is the absolute value of v.

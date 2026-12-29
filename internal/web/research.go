@@ -167,6 +167,7 @@ type ResearchCardView struct {
 	OddsValue       int
 	Implied         string
 	ImpliedHuman    string
+	PriceChance     PriceChanceView
 	Review          LegReviewView
 	Reason          string
 	SplitLine       string
@@ -216,6 +217,7 @@ type BetResearchView struct {
 	OddsText        string
 	Implied         string
 	ImpliedHuman    string
+	PriceChance     PriceChanceView
 	LineInput       string
 	IsAlt           bool
 	Reason          string
@@ -245,7 +247,7 @@ type BetPreviewView struct {
 	Selection      string
 	Matchup        string
 	Thesis         string
-	ImpliedChance  string
+	PriceChance    PriceChanceView
 	PropBar        *BetPreviewPropBarView
 	Drivers        []LineContextView
 	TileDrivers    []LineContextView
@@ -295,15 +297,18 @@ type BetPricingView struct {
 	HomeBook              string
 	HomeLine              string
 	HomePrice             string
+	HomePriceChance       PriceChanceView
 	ConsensusLine         string
 	ConsensusPrice        string
 	ConsensusImplied      string
 	ConsensusImpliedHuman string
+	ConsensusPriceChance  PriceChanceView
 	BestBook              string
 	BestLine              string
 	BestPrice             string
 	BestImplied           string
 	BestImpliedHuman      string
+	BestPriceChance       PriceChanceView
 	DevigEdge             string
 	DevigNote             string
 	SnapshotBooks         []BetBookView
@@ -318,6 +323,7 @@ type BetBookView struct {
 	Price        string
 	Implied      string
 	ImpliedHuman string
+	PriceChance  PriceChanceView
 	Home         bool
 	Best         bool
 }
@@ -875,16 +881,16 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 	}
 	sel := betRowSelection(bet)
 	return BetPreviewView{
-		Selection:     bet.Text,
-		Matchup:       report.Game.AwayTeam + " @ " + report.Game.HomeTeam,
-		Thesis:        story.Thesis,
-		ImpliedChance: parlay.FormatChance(parlay.ImpliedProb(bet.Odds)),
-		PropBar:       propBar,
-		Drivers:       story.Drivers,
-		TileDrivers:   tileDrivers,
-		Pricing:       mapBetPricingView(report.Pricing),
-		DetailHref:    betResearchHrefWithLine(sel, from, slipID, bet.Line, bet.IsAlt),
-		AddHref:       betAddSheetHref(sel, researchLineText(bet.Line), bet.Odds, from, bet.IsAlt),
+		Selection:   bet.Text,
+		Matchup:     report.Game.AwayTeam + " @ " + report.Game.HomeTeam,
+		Thesis:      story.Thesis,
+		PriceChance: newPriceChanceView(bet.Odds, report.Report.Hit),
+		PropBar:     propBar,
+		Drivers:     story.Drivers,
+		TileDrivers: tileDrivers,
+		Pricing:     mapBetPricingView(report.Pricing),
+		DetailHref:  betResearchHrefWithLine(sel, from, slipID, bet.Line, bet.IsAlt),
+		AddHref:     betAddSheetHref(sel, researchLineText(bet.Line), bet.Odds, from, bet.IsAlt),
 	}
 }
 
@@ -948,8 +954,10 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	view.KickoffFallback = kickoffFallback(bet.Kickoff)
 	view.Odds = bet.Odds
 	view.OddsText = formatOdds(bet.Odds)
-	view.Implied = parlay.FormatChance(parlay.ImpliedProb(bet.Odds))
-	view.ImpliedHuman = formatImpliedHuman(parlay.ImpliedProb(bet.Odds))
+	implied := analyzer.HitChanceFromPrice(bet.Odds)
+	view.Implied = parlay.FormatChance(implied.Prob)
+	view.ImpliedHuman = formatImpliedHuman(implied.Prob)
+	view.PriceChance = newPriceChanceView(bet.Odds, report.Report.Hit)
 	view.LineInput = researchLineText(bet.Line)
 	view.IsAlt = bet.IsAlt
 	view.SplitLine = splitLineBadge(bet.Market, bet.DK, bet.FD, bet.LinesDiffer, homeBook)
@@ -1044,15 +1052,21 @@ func mapBetPricingView(p research.BetPricing) BetPricingView {
 	if !p.HasPrices {
 		return BetPricingView{}
 	}
+	consensusImplied := analyzer.HitChanceFromPrice(p.ConsensusOdds)
+	bestImplied := analyzer.HitChanceFromPrice(p.BestOdds)
+	homeImplied := analyzer.HitChanceFromPrice(p.HomeOdds)
 	view := BetPricingView{
 		HasPrices:             true,
 		HomeBook:              p.HomeBook,
 		HomeLine:              researchLineText(p.HomeLine),
+		HomePriceChance:       newPriceChanceView(p.HomeOdds, homeImplied),
 		ConsensusLine:         researchLineText(p.ConsensusLine),
-		ConsensusImpliedHuman: formatImpliedHuman(parlay.ImpliedProb(p.ConsensusOdds)),
+		ConsensusImpliedHuman: formatImpliedHuman(consensusImplied.Prob),
+		ConsensusPriceChance:  newPriceChanceView(p.ConsensusOdds, consensusImplied),
 		BestBook:              p.BestBook,
 		BestLine:              researchLineText(p.BestLine),
-		BestImpliedHuman:      formatImpliedHuman(parlay.ImpliedProb(p.BestOdds)),
+		BestImpliedHuman:      formatImpliedHuman(bestImplied.Prob),
+		BestPriceChance:       newPriceChanceView(p.BestOdds, bestImplied),
 		DevigEdge:             p.DevigEdge,
 		DevigNote:             p.DevigNote,
 		BookCount:             p.BookCount,
@@ -1075,12 +1089,14 @@ func mapBetPricingView(p research.BetPricing) BetPricingView {
 
 func mapBetBookView(b research.BookQuote) BetBookView {
 	price, implied := betPriceTexts(b.Odds)
+	hit := analyzer.HitChanceFromPrice(b.Odds)
 	return BetBookView{
 		Book:         b.Book,
 		Line:         researchLineText(b.Line),
 		Price:        price,
 		Implied:      implied,
-		ImpliedHuman: formatImpliedHuman(parlay.ImpliedProb(b.Odds)),
+		ImpliedHuman: formatImpliedHuman(hit.Prob),
+		PriceChance:  newPriceChanceView(b.Odds, hit),
 		Home:         b.Home,
 		Best:         b.Best,
 	}
@@ -1179,7 +1195,8 @@ func betPriceTexts(odds int) (string, string) {
 	if odds == 0 {
 		return "", ""
 	}
-	return formatOdds(odds), parlay.FormatChance(parlay.ImpliedProb(odds))
+	implied := analyzer.HitChanceFromPrice(odds)
+	return formatOdds(odds), parlay.FormatChance(implied.Prob)
 }
 
 // relatedBetCards lists the next-best cached bets in the same game, putting the
@@ -1888,6 +1905,10 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 	for _, scored := range rows {
 		row := scored.Row
 		game := byID[row.GameID]
+		implied := analyzer.HitChanceFromPrice(row.Odds)
+		priceChance := newPriceChanceView(row.Odds, scored.Report.Hit)
+		priceChance.Class = "shrink-0"
+		priceChance.PriceClass = "ui-odds text-xs font-semibold text-ink"
 		card := ResearchCardView{
 			GameID:          row.GameID,
 			Market:          researchMarketLabel(row.Market),
@@ -1906,8 +1927,9 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 			KickoffFallback: kickoffFallback(row.Kickoff),
 			Odds:            formatOdds(row.Odds),
 			OddsValue:       row.Odds,
-			Implied:         parlay.FormatChance(parlay.ImpliedProb(row.Odds)),
-			ImpliedHuman:    formatImpliedHuman(parlay.ImpliedProb(row.Odds)),
+			Implied:         parlay.FormatChance(implied.Prob),
+			ImpliedHuman:    formatImpliedHuman(implied.Prob),
+			PriceChance:     priceChance,
 			Review:          legReviewView(scored.Report),
 			Reason:          scored.Reason,
 			SplitLine:       splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
@@ -1926,12 +1948,6 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 		card.BetHref = betResearchHrefWithLine(sel, from, slipID, row.Line, row.IsAlt)
 		card.PreviewHref = betPreviewHrefWithLine(sel, from, slipID, row.Line, row.IsAlt)
 		card.AddHref = betAddSheetHref(sel, card.Line, row.Odds, from, row.IsAlt)
-		if row.Odds == 0 {
-			card.Odds = "—"
-		}
-		if scored.ImpliedPct > 0 {
-			card.Implied = fmt.Sprintf("%d%%", scored.ImpliedPct)
-		}
 		if card.Matchup == " @ " {
 			card.Matchup = game.ID
 		}

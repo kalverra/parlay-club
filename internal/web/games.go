@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/market"
@@ -50,15 +51,16 @@ type GamePlayerPropsView struct {
 
 // GameLineView is one market selection with the price quick-add posts.
 type GameLineView struct {
-	Text       string
-	Price      string
-	Market     string
-	Team       string
-	PlayerName string
-	PlayerID   string
-	Side       string
-	Line       string
-	Odds       int
+	Text        string
+	Price       string
+	PriceChance PriceChanceView
+	Market      string
+	Team        string
+	PlayerName  string
+	PlayerID    string
+	Side        string
+	Line        string
+	Odds        int
 }
 
 // games sends an old Games link to the active group's week. The pick board is
@@ -141,19 +143,23 @@ func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	view.TeamTotals, view.Players = groupProps(game, loaded.Rows)
+	view.TeamTotals, view.Players = groupProps(game, loaded.Rows, analyzer.NewFairProbResolver(loaded.Odds))
 	AddBoardTiming(r.Context(), time.Since(boardStart))
 
 	h.renderPartialCtx(r.Context(), w, "game-props", view)
 }
 
 // groupProps splits built rows into team totals and per-player pills.
-func groupProps(game db.Game, rows []board.Row) ([]GameLineView, []GamePlayerPropsView) {
+func groupProps(
+	game db.Game,
+	rows []board.Row,
+	resolver *analyzer.FairProbResolver,
+) ([]GameLineView, []GamePlayerPropsView) {
 	var totals []GameLineView
 	byPlayer := make(map[string]*GamePlayerPropsView)
 	var order []string
 	for _, row := range rows {
-		line := gameLineView(row)
+		line := gameLineView(row, resolver)
 		switch {
 		case row.Category == board.CategoryTeamTotals:
 			// The card groups by team, so the pill reads "BUF Over 24.5".
@@ -220,21 +226,41 @@ func propMarketRank(m string) int {
 }
 
 // gameLineView maps a built row to the quick-add pill's fields.
-func gameLineView(row board.Row) GameLineView {
+func gameLineView(row board.Row, resolver *analyzer.FairProbResolver) GameLineView {
 	view := GameLineView{
-		Text:       row.Text,
-		Price:      formatOdds(row.Odds),
-		Market:     row.Market,
-		Team:       row.Team,
-		PlayerName: row.PlayerName,
-		PlayerID:   row.PlayerID,
-		Side:       row.Side,
-		Odds:       row.Odds,
+		Text:        row.Text,
+		Price:       formatOdds(row.Odds),
+		PriceChance: newPriceChanceView(row.Odds, rowHitChance(row, resolver)),
+		Market:      row.Market,
+		Team:        row.Team,
+		PlayerName:  row.PlayerName,
+		PlayerID:    row.PlayerID,
+		Side:        row.Side,
+		Odds:        row.Odds,
 	}
 	if row.Line != nil {
 		view.Line = formatFloat(*row.Line)
 	}
 	return view
+}
+
+// rowHitChance reads a scored row's chance, resolving it from the game's
+// cached odds when the props load did not grade rows.
+func rowHitChance(row board.Row, resolver *analyzer.FairProbResolver) analyzer.HitChance {
+	if row.Report.Hit.Percent != "" {
+		return row.Report.Hit
+	}
+	gameID, team, side, playerID, playerName := row.GameID, row.Team, row.Side, row.PlayerID, row.PlayerName
+	return resolver.HitChance(db.Leg{
+		GameID:     &gameID,
+		MarketType: row.Market,
+		Team:       &team,
+		Side:       &side,
+		PlayerID:   &playerID,
+		PlayerName: &playerName,
+		Line:       row.Line,
+		Odds:       row.Odds,
+	})
 }
 
 // user returns the signed-in person.

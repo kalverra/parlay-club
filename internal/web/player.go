@@ -9,7 +9,6 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/research"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
@@ -103,7 +102,7 @@ type PlayerResearchOptionView struct {
 	Label              string
 	Line               string
 	Price              string
-	ImpliedChance      string
+	PriceChance        PriceChanceView
 	SplitLine          string
 	AddHref            string
 	ResearchURL        string
@@ -488,12 +487,15 @@ func playerResearchOptionView(row board.Row, returnURL, homeBook string) PlayerR
 	if row.Line != nil {
 		lineText = formatFloat(*row.Line)
 	}
+	priceChance := newPriceChanceView(row.Odds, row.Report.Hit)
+	priceChance.Class = "shrink-0"
+	priceChance.PriceClass = "ui-odds text-xs font-semibold text-ink"
 	return PlayerResearchOptionView{
 		Side:               row.Side,
 		Label:              propOptionSideLabel(row),
 		Line:               lineText,
 		Price:              formatOdds(row.Odds),
-		ImpliedChance:      parlay.FormatChance(parlay.ImpliedProb(row.Odds)),
+		PriceChance:        priceChance,
 		SplitLine:          splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
 		AddHref:            betAddSheetHref(sel, lineText, row.Odds, returnURL, row.IsAlt),
 		ResearchURL:        betResearchHrefWithLine(sel, returnURL, 0, row.Line, row.IsAlt),

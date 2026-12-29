@@ -26,7 +26,6 @@ func TestOnlyTheAnalyzerTurnsPricesIntoChances(t *testing.T) {
 	allowed := map[string]string{
 		"internal/bankroll/sizing.go":     "Kelly stake sizing falls back to a raw price when no fair probability is supplied",
 		"internal/board/board.go":         "popularity sorting uses a price's implied chance as a prominence input",
-		"internal/board/explorer.go":      "research explorer card implied percent is converted to the shared price-chance display in Phase 3",
 		"internal/eval/loader.go":         "offline eval canonicalizes archived odds rows by raw implied price validity",
 		"internal/eval/picks/evaluate.go": "offline pick eval groups closing odds and resolves default break-even from a pick's own price",
 		"internal/eval/policies.go":       "weekly policy backtest estimates fair chance from raw implied price when no fair hit chance is stored",
@@ -35,9 +34,6 @@ func TestOnlyTheAnalyzerTurnsPricesIntoChances(t *testing.T) {
 		"internal/record/record.go":       "Record Book vs odds lift compares results with the price actually paid",
 		"internal/research/builder.go":    "research price spectrum markers plot raw implied prices against the market and fair price",
 		"internal/sandbox/snapshots.go":   "sandbox live-probability snapshot seeding multiplies raw pre-game implied chances",
-		"internal/web/player.go":          "Phase 3: player research option implied label moves to a resolved HitChance",
-		"internal/web/research.go":        "Phase 3: research cards, bet preview, and book snapshots move to a resolved HitChance",
-		"internal/web/slips.go":           "Phase 3: slip, combo, and share implied labels move to a resolved HitChance",
 	}
 
 	devigNames := map[string]bool{

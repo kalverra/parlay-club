@@ -239,7 +239,7 @@ Risk: medium (touches shared slip rows and Versus tickets, where layout on a pho
 - [x] Use the partial on locked, live, finished, Versus, and share leg rows and on combined prices, following the flow
       above and the live rule, with handler tests for each state and the Versus leak tests passing. Update the live and
       settled card rules in `docs/concepts/slips.md`.
-- [ ] Convert quick-add chips, book snapshots, research prices, the sportsbook export list, and home cards, with handler
+- [x] Convert quick-add chips, book snapshots, research prices, the sportsbook export list, and home cards, with handler
       tests.
 
 ### Phase 4: Record Book and recap

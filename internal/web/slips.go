@@ -3709,12 +3709,13 @@ func highlightsView(
 		if combinedChance.Percent == "" {
 			combinedChance = analyzer.HitChanceFromPrice(p.CombinedOdds)
 		}
+		combinedImplied := analyzer.HitChanceFromPrice(p.CombinedOdds)
 		parlays = append(parlays, ParlayHighlightView{
 			Legs:                 pLegs,
 			Grade:                parlayGradeView(p.Grade),
 			CombinedOdds:         formatOdds(p.CombinedOdds),
-			CombinedImplied:      parlay.FormatChance(parlay.ImpliedProb(p.CombinedOdds)),
-			CombinedImpliedHuman: formatImpliedHuman(parlay.ImpliedProb(p.CombinedOdds)),
+			CombinedImplied:      parlay.FormatChance(combinedImplied.Prob),
+			CombinedImpliedHuman: formatImpliedHuman(combinedImplied.Prob),
 			CombinedPriceChance:  newPriceChanceView(p.CombinedOdds, combinedChance).withPriceSuffix("combined"),
 			ProfitPreview:        parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
 			BoostedPreview:       boostedPreview,
@@ -3963,14 +3964,15 @@ func legViews(
 		if legLivePairShowing(lv) {
 			priceChance = newPriceChanceView(leg.Odds, analyzer.HitChance{})
 		}
+		implied := analyzer.HitChanceFromPrice(leg.Odds)
 		view := LegView{
 			ID:                 leg.ID,
 			Selection:          leg.Selection,
 			SideBadge:          sideBadge,
 			SideClass:          sideClass,
 			Odds:               formatOdds(leg.Odds),
-			ImpliedChance:      parlay.FormatChance(parlay.ImpliedProb(leg.Odds)),
-			ImpliedHuman:       formatImpliedHuman(parlay.ImpliedProb(leg.Odds)),
+			ImpliedChance:      parlay.FormatChance(implied.Prob),
+			ImpliedHuman:       formatImpliedHuman(implied.Prob),
 			PriceChance:        priceChance,
 			Hit:                hit,
 			SplitLine:          splitLines[leg.ID],
@@ -4243,7 +4245,7 @@ func slipCombinedOdds(
 		formatOdds(american),
 		fmt.Sprintf("%.2fx", combined),
 		combined,
-		parlay.FormatChance(parlay.DecimalImpliedProb(combined)),
+		parlay.FormatChance(analyzer.HitChanceFromPrice(american).Prob),
 		true
 }
 

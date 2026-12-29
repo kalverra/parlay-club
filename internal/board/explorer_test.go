@@ -581,12 +581,11 @@ func TestExploreScoresRows(t *testing.T) {
 	assert.Equal(t, analyzer.PriceTagRipOff, allen.Report.Value.Tag)
 	assert.Positive(t, allen.Report.Value.Score)
 	assert.Equal(t, "Hold drag", allen.Reason)
-	assert.Equal(t, 51, allen.ImpliedPct, "-105 implies 51%")
 	assert.Equal(t, "62%", allen.Report.Hit.Percent, "the sharp benchmark sets the chance")
 
 	shakir := byText["Shakir REC_YDS"]
 	assert.Equal(t, analyzer.PriceTagRipOff, shakir.Report.Value.Tag)
-	assert.Equal(t, 53, shakir.ImpliedPct, "-115 implies 53%")
+	assert.Equal(t, "54%", shakir.Report.Hit.Percent, "the seam resolves the benchmark chance")
 
 	hollins := byText["Hollins REC_YDS"]
 	assert.Equal(t, analyzer.PriceTagRipOff, hollins.Report.Value.Tag)
@@ -601,7 +600,7 @@ func TestExploreScoresRows(t *testing.T) {
 	}
 }
 
-func TestExploreImpliedPct(t *testing.T) {
+func TestExploreHitChancePercent(t *testing.T) {
 	t.Parallel()
 
 	_, games, stats := exploreFixture()
@@ -612,14 +611,14 @@ func TestExploreImpliedPct(t *testing.T) {
 		{GameID: "g1", Market: "ML", Team: "BUF", Side: "TEAM", Odds: 0, Text: "unpriced"},
 	}
 	got := board.Explore(rows, games, stats, board.ExploreQuery{})
-	want := map[string]int{
-		"minus110": 52,
-		"plus150":  40,
-		"minus400": 80,
-		"unpriced": 0,
+	want := map[string]string{
+		"minus110": "52%",
+		"plus150":  "40%",
+		"minus400": "80%",
+		"unpriced": "",
 	}
 	for _, row := range got.Rows {
-		assert.Equal(t, want[row.Row.Text], row.ImpliedPct, row.Row.Text)
+		assert.Equal(t, want[row.Row.Text], row.Report.Hit.Percent, row.Row.Text)
 	}
 }
 

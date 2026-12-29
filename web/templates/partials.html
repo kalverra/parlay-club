@@ -2525,7 +2525,7 @@
                                 <span class="mt-0.5 block text-xs text-warning-ink">{{$link.DriftNote}}</span>
                               {{end}}
                             </span>
-                            <span class="ui-odds shrink-0">{{$link.Price}}</span>
+                            {{template "price-chance" $link.PriceChance}}
                           </a>
                         </li>
                       {{end}}
@@ -3075,12 +3075,12 @@
                 type="submit"
                 class="rounded-full border border-accent bg-accent-soft px-3 py-1.5 text-xs font-medium text-ink hover:opacity-90"
               >
-                {{.Text}} <span class="font-mono tabular-nums text-ink-muted">{{.Price}}</span>
+                {{.Text}} {{template "price-chance" .PriceChance}}
               </button>
             </form>
           {{else}}
             <span class="rounded-full border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink-muted">
-              {{.Text}} <span class="font-mono tabular-nums text-ink-subtle">{{.Price}}</span>
+              {{.Text}} {{template "price-chance" .PriceChance}}
             </span>
           {{end}}
         {{end}}
@@ -3127,12 +3127,12 @@
                     type="submit"
                     class="rounded-full border border-accent bg-accent-soft px-3 py-1.5 text-xs font-medium text-ink hover:opacity-90"
                   >
-                    {{.Text}} <span class="font-mono tabular-nums text-ink-muted">{{.Price}}</span>
+                    {{.Text}} {{template "price-chance" .PriceChance}}
                   </button>
                 </form>
               {{else}}
                 <span class="rounded-full border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink-muted">
-                  {{.Text}} <span class="font-mono tabular-nums text-ink-subtle">{{.Price}}</span>
+                  {{.Text}} {{template "price-chance" .PriceChance}}
                 </span>
               {{end}}
             {{end}}
@@ -3482,7 +3482,7 @@
               </div>
               <div class="{{$cellClass}} flex shrink-0 flex-col items-end justify-between gap-1.5 border-l border-line px-2.5 py-2.5 text-right">
                 <div class="flex flex-col items-end gap-1">
-                  <span class="ui-odds text-xs font-semibold text-ink">{{.Odds}}</span>
+                  {{template "price-chance" (withoutChance .PriceChance)}}
                   {{template "leg-review-pills" .Review}}
                 </div>
                 {{if .AlreadyOnSlip}}
@@ -3644,16 +3644,16 @@
             {{if $i}}<span class="text-ink-subtle" aria-hidden="true">|</span>{{end}}
             <span class="inline-flex items-baseline gap-1" data-snapshot-book="{{$b.Book}}">
               <span class="font-semibold capitalize text-ink-muted">{{$b.Book}}</span>
-              <span class="font-mono text-xs font-bold tabular-nums text-ink">{{$b.Price}}</span>
+              <span class="text-xs font-bold text-ink">{{template "price-chance" $b.PriceChance}}</span>
               {{if $b.Home}}<span class="rounded border border-accent bg-accent-soft px-1 text-2xs font-semibold text-ink">Yours</span>{{end}}
             </span>
           {{end}}
         </div>
-        {{if or .ImpliedChance .Pricing.DevigEdge}}
+        {{if or .PriceChance.Price .Pricing.DevigEdge}}
           <div class="flex flex-wrap items-center gap-1.5">
-            {{if .ImpliedChance}}
-              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink" data-preview-implied title="Implied chance from odds">
-                {{.ImpliedChance}} implied
+            {{if .PriceChance.Price}}
+              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-xs" data-preview-hit title="{{.PriceChance.AriaLabel}}">
+                {{template "price-chance" .PriceChance}}
               </span>
             {{end}}
             {{if .Pricing.DevigEdge}}
@@ -3667,13 +3667,13 @@
     {{else if .Pricing.HasPrices}}
       <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-2xs">
         <span class="text-ink-muted">
-          Best: <span class="font-mono text-xs font-semibold text-ink">{{.Pricing.BestPrice}}</span> ({{.Pricing.BestBook}})
+          Best: <span class="text-xs font-semibold text-ink">{{template "price-chance" .Pricing.BestPriceChance}}</span> ({{.Pricing.BestBook}})
         </span>
-        {{if or .ImpliedChance .Pricing.DevigEdge}}
+        {{if or .PriceChance.Price .Pricing.DevigEdge}}
           <div class="flex flex-wrap items-center gap-1.5">
-            {{if .ImpliedChance}}
-              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink" data-preview-implied title="Implied chance from odds">
-                {{.ImpliedChance}} implied
+            {{if .PriceChance.Price}}
+              <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-xs" data-preview-hit title="{{.PriceChance.AriaLabel}}">
+                {{template "price-chance" .PriceChance}}
               </span>
             {{end}}
             {{if .Pricing.DevigEdge}}
@@ -3684,10 +3684,10 @@
           </div>
         {{end}}
       </div>
-    {{else if .ImpliedChance}}
+    {{else if .PriceChance.Price}}
       <div class="flex flex-wrap items-center justify-end gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-2xs">
-        <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums text-ink" data-preview-implied title="Implied chance from odds">
-          {{.ImpliedChance}} implied
+        <span class="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-xs" data-preview-hit title="{{.PriceChance.AriaLabel}}">
+          {{template "price-chance" .PriceChance}}
         </span>
       </div>
     {{end}}
@@ -7501,11 +7501,8 @@
                 <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
                 <span>{{.Label}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
               </span>
-              <span class="ui-odds shrink-0 text-xs font-semibold text-ink">{{.Price}}</span>
+              {{template "price-chance" (withoutChance .PriceChance)}}
             </div>
-            {{if .ImpliedChance}}
-              <p class="text-xs text-ink-muted" title="Implied chance from odds">{{.ImpliedChance}} implied</p>
-            {{end}}
             {{if or .Review.Hit.Has .Review.Value.Has}}
               <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {{template "leg-review-pills" .Review}}
@@ -7546,11 +7543,8 @@
           <div class="space-y-1">
             <div class="flex items-center justify-between gap-2">
               <span class="truncate text-sm font-semibold text-ink">{{.Label}}</span>
-              <span class="ui-odds shrink-0 text-xs font-semibold text-ink">{{.Price}}</span>
+              {{template "price-chance" (withoutChance .PriceChance)}}
             </div>
-            {{if .ImpliedChance}}
-              <p class="text-xs text-ink-muted" title="Implied chance from odds">{{.ImpliedChance}} implied</p>
-            {{end}}
             {{if .SplitLine}}
               <div>{{template "split-line-badge" .SplitLine}}</div>
             {{end}}
@@ -7596,11 +7590,8 @@
                 <div class="space-y-1">
                   <div class="flex items-center justify-between gap-1.5">
                     <span class="truncate text-xs font-semibold text-ink">{{.Label}}{{if ne .Side "YES"}}{{if and (not $altSharedLine) .Line}} {{.Line}}{{else if $altSharedLine}} {{$altSharedLine}}{{end}}{{end}}</span>
-                    <span class="ui-odds shrink-0 text-xs font-semibold text-ink">{{.Price}}</span>
+                    {{template "price-chance" (withoutChance .PriceChance)}}
                   </div>
-                  {{if .ImpliedChance}}
-                    <p class="text-xs text-ink-muted">{{.ImpliedChance}} implied</p>
-                  {{end}}
                   {{if or .Review.Hit.Has .Review.Value.Has}}
                     <div class="flex flex-wrap items-center gap-1 pt-0.5">
                       {{template "leg-review-pills" .Review}}

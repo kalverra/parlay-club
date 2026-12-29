@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
@@ -54,11 +55,13 @@ const recentSlipsLimit = 5
 
 // DraftSlipCard summarizes an uncommitted solo draft on the group week page.
 type DraftSlipCard struct {
-	ID           int64
-	PickCount    int
-	Summary      string
-	ContinueHref string
-	DiscardURL   string
+	ID            int64
+	PickCount     int
+	Summary       string
+	PriceChance   PriceChanceView
+	ProfitPreview string
+	ContinueHref  string
+	DiscardURL    string
 }
 
 // GroupOverviewPage is the per-group landing page showing active/upcoming
@@ -342,7 +345,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		IsSolo:         isSolo,
 		DraftHref:      draftHref,
 		BoostDraftHref: boostDraftHref,
-		Draft:          buildDraftSlipCard(in.DraftSlip, in.DraftLegs),
+		Draft:          buildDraftSlipCard(in.DraftSlip, in.DraftLegs, in.WeekOdds),
 		Spotlight:      spotlight,
 		PickEm:         buildPickEmOverviewCard(in.ActiveWeek, in.WeekGames, in.PickEmPicks, in.ViewerID),
 		Record:         buildGroupRecordSnapshot(in.RecordSeason, in.GradedSlips),
@@ -353,7 +356,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 	}
 }
 
-func buildDraftSlipCard(draft *db.Slip, legs []db.Leg) *DraftSlipCard {
+func buildDraftSlipCard(draft *db.Slip, legs []db.Leg, weekOdds []db.Odds) *DraftSlipCard {
 	if draft == nil || len(legs) == 0 {
 		return nil
 	}
@@ -372,24 +375,33 @@ func buildDraftSlipCard(draft *db.Slip, legs []db.Leg) *DraftSlipCard {
 			Result:  leg.Result,
 		})
 	}
+	var priceChance PriceChanceView
+	var profitPreview string
 	if len(combinedLegs) > 0 {
 		combined := parlay.CombinedOdds(combinedLegs)
 		if combined > 1 {
-			parts = append(parts, formatOdds(parlay.DecimalToAmerican(combined)))
+			american := parlay.DecimalToAmerican(combined)
+			chance := combineLegHitsForOdds(legs, resolverLegHits(legs, analyzer.NewFairProbResolver(weekOdds)))
+			if chance.Percent == "" {
+				chance = analyzer.HitChanceFromPrice(american)
+			}
+			priceChance = newPriceChanceView(american, chance)
 			if profit, _, ok := parlay.PayoutPreview(parlay.DefaultPreviewStake, combined); ok {
-				parts = append(parts, fmt.Sprintf("%s profits %s",
+				profitPreview = fmt.Sprintf("%s profits %s",
 					parlay.FormatDollars(parlay.DefaultPreviewStake),
 					parlay.FormatDollars(profit),
-				))
+				)
 			}
 		}
 	}
 	return &DraftSlipCard{
-		ID:           draft.ID,
-		PickCount:    len(legs),
-		Summary:      strings.Join(parts, " · "),
-		ContinueHref: fmt.Sprintf("/slips/%d/pick", draft.ID),
-		DiscardURL:   fmt.Sprintf("/slips/%d/discard", draft.ID),
+		ID:            draft.ID,
+		PickCount:     len(legs),
+		Summary:       strings.Join(parts, " · "),
+		PriceChance:   priceChance,
+		ProfitPreview: profitPreview,
+		ContinueHref:  fmt.Sprintf("/slips/%d/pick", draft.ID),
+		DiscardURL:    fmt.Sprintf("/slips/%d/discard", draft.ID),
 	}
 }
 

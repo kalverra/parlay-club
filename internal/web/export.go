@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/export"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -89,11 +90,12 @@ type ExportBookView struct {
 
 // ExportLinkView is one linked leg's tap.
 type ExportLinkView struct {
-	Selection string
-	URL       string
-	Price     string
-	LineMoved bool
-	DriftNote string
+	Selection   string
+	URL         string
+	Price       string
+	PriceChance PriceChanceView
+	LineMoved   bool
+	DriftNote   string
 }
 
 // ExportManualView is one manual leg and the friendly note that says why.
@@ -213,11 +215,12 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 
 	view.Inline = !loaded.LiveMode
 
+	resolver := analyzer.NewFairProbResolver(oddsRows)
 	plans := make([]export.BookPlan, 0, len(exportBooks))
 	for _, book := range exportBooksForHomeBook(homeBook) {
 		plan := export.Plan(slip, exportLegs, oddsRows, book.key, now)
 		plans = append(plans, plan)
-		view.Books = append(view.Books, exportBookView(plan, book))
+		view.Books = append(view.Books, exportBookView(plan, book, resolver))
 	}
 	view.LegDrifts = mergeExportDrifts(plans)
 	view.MovedLegCount = countMovedLegs(legs, view.LegDrifts)
@@ -240,13 +243,17 @@ func (h *slipHandlers) exportView(ctx context.Context, slip db.Slip) (ExportView
 
 // exportBookView shapes one book's plan and turns each manual reason into a
 // short note in the app's voice.
-func exportBookView(plan export.BookPlan, spec exportBookSpec) ExportBookView {
+func exportBookView(
+	plan export.BookPlan,
+	spec exportBookSpec,
+	resolver *analyzer.FairProbResolver,
+) ExportBookView {
 	book := ExportBookView{
 		Label:     spec.label,
 		LogoAsset: spec.logoAsset,
 		OpenURL:   plan.Combined,
 	}
-	book.Linked = exportLinkViews(plan.Linked)
+	book.Linked = exportLinkViews(plan.Linked, resolver)
 	for _, manual := range plan.Manual {
 		book.Manual = append(book.Manual, ExportManualView{
 			Selection: manual.Leg.Selection,
@@ -256,18 +263,29 @@ func exportBookView(plan export.BookPlan, spec exportBookSpec) ExportBookView {
 	return book
 }
 
-func exportLinkViews(links []export.LegLink) []ExportLinkView {
+func exportLinkViews(
+	links []export.LegLink,
+	resolver *analyzer.FairProbResolver,
+) []ExportLinkView {
 	if len(links) == 0 {
 		return nil
 	}
 	out := make([]ExportLinkView, 0, len(links))
 	for _, link := range links {
+		leg := link.Leg.Leg
+		leg.Odds = link.Price
+		leg.Line = link.Line
+		priceChance := newPriceChanceView(link.Price, resolver.HitChance(leg))
+		priceChance.Class = "shrink-0"
+		priceChance.PriceClass = "ui-odds"
+		priceChance.ChanceClass = "text-xs text-ink-muted"
 		out = append(out, ExportLinkView{
-			Selection: link.Leg.Selection,
-			URL:       link.URL,
-			Price:     formatOdds(link.Price),
-			LineMoved: link.LineMoved,
-			DriftNote: driftNote(link),
+			Selection:   link.Leg.Selection,
+			URL:         link.URL,
+			Price:       formatOdds(link.Price),
+			PriceChance: priceChance,
+			LineMoved:   link.LineMoved,
+			DriftNote:   driftNote(link),
 		})
 	}
 	return out
