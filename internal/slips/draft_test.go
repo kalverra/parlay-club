@@ -132,6 +132,8 @@ func TestDraftRejectsNonDraftMutations(t *testing.T) {
 	require.ErrorIs(t, f.service.RemoveMember(ctx, f.ada.ID, draft.ID, f.ada.ID), slips.ErrDraftNotCommitted)
 	_, err = f.service.UpdateSlip(ctx, f.ada.ID, draft.ID, "Renamed", 2)
 	require.ErrorIs(t, err, slips.ErrDraftNotCommitted)
+	_, err = f.service.RenameSlip(ctx, f.ada.ID, draft.ID, "Renamed")
+	require.ErrorIs(t, err, slips.ErrDraftNotCommitted)
 	_, err = f.service.UpdateSlipSettings(ctx, f.ada.ID, draft.ID, slips.UpdateSettingsInput{
 		Name:          "Renamed",
 		LegsPerMember: 2,
@@ -174,6 +176,52 @@ func TestDraftKickoffAndOwnershipGuards(t *testing.T) {
 	_, err = f.service.UpdateLeg(ctx, f.sam.ID, leg)
 	require.ErrorIs(t, err, slips.ErrNotMember)
 	require.ErrorIs(t, f.service.DeleteLeg(ctx, f.sam.ID, leg.ID), slips.ErrNotMember)
+}
+
+func TestDraftDeleteKickedOffLegAndCommitRemaining(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	ctx := t.Context()
+
+	laterGame := createGame(t, f.database, f.week, "later-game", "2026-11-08T22:00:00Z")
+
+	draft, err := f.store.FindOrCreateDraftSlip(ctx, f.group.ID, f.week.ID, f.ada.ID)
+	require.NoError(t, err)
+
+	kickedLeg, err := f.service.AddLeg(ctx, f.ada.ID, db.Leg{
+		SlipID:     draft.ID,
+		GameID:     &f.upcoming,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	_, err = f.service.AddLeg(ctx, f.ada.ID, db.Leg{
+		SlipID:     draft.ID,
+		GameID:     &laterGame,
+		MarketType: "ML",
+		Selection:  "SF ML",
+		Odds:       -120,
+	})
+	require.NoError(t, err)
+
+	// Advance time past f.upcoming kickoff while laterGame is still upcoming.
+	laterService := slips.New(f.store, f.published, fixedClock{at: testNow.Add(7 * time.Hour)}.Now)
+
+	// Commit fails because kickedLeg's game has started.
+	_, err = laterService.CommitDraft(ctx, f.ada.ID, draft.ID, "Recovered Draft", false)
+	require.ErrorIs(t, err, slips.ErrKickoffLocked)
+
+	// Draft owner can still delete the kicked-off leg and commit the rest.
+	require.NoError(t, laterService.DeleteLeg(ctx, f.ada.ID, kickedLeg.ID))
+
+	committed, err := laterService.CommitDraft(ctx, f.ada.ID, draft.ID, "Recovered Draft", false)
+	require.NoError(t, err)
+	assert.Equal(t, db.SlipOpen, committed.Status)
+	assert.Equal(t, 1, committed.LegsPerMember)
+	assert.Equal(t, db.SlateScopeCustom, committed.SlateScope)
+	assert.Equal(t, []string{laterGame}, committed.GameIDs)
 }
 
 func TestNextStepForDraftSlip(t *testing.T) {

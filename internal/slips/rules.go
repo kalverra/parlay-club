@@ -1162,8 +1162,10 @@ func (s *Service) DeleteLeg(ctx context.Context, actorID, legID int64) error {
 		if err := checkLegEditable(ctx, tx, slip, now, false); err != nil {
 			return err
 		}
-		if err := checkKickoff(ctx, tx, slip, existing.GameID, now); err != nil {
-			return err
+		if !isDraft {
+			if err := checkKickoff(ctx, tx, slip, existing.GameID, now); err != nil {
+				return err
+			}
 		}
 		if err := tx.DeleteLeg(ctx, legID); err != nil {
 			return err

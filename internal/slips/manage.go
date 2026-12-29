@@ -122,8 +122,8 @@ func EvaluateManageImpact(
 	}
 }
 
-// RenameSlip changes a slip's name for any group member regardless of slip
-// status. Unchanged names are a no-op with no activity entry.
+// RenameSlip changes a committed slip's name for any group member regardless of
+// slip status. Unchanged names are a no-op with no activity entry.
 func (s *Service) RenameSlip(ctx context.Context, actorID, slipID int64, name string) (db.Slip, error) {
 	var (
 		updated db.Slip
@@ -133,6 +133,9 @@ func (s *Service) RenameSlip(ctx context.Context, actorID, slipID int64, name st
 		slip, err := tx.SlipByID(ctx, slipID)
 		if err != nil {
 			return err
+		}
+		if slip.Status == db.SlipDraft {
+			return ErrDraftNotCommitted
 		}
 		isMember, err := tx.IsMember(ctx, slip.GroupID, actorID)
 		if err != nil {
