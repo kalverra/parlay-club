@@ -303,3 +303,7 @@ budget changes)
   `term-tip` pop-up) with handler tests.
 - [ ] Update `docs/concepts/slips.md`, `docs/concepts/docs-hub.md`, and `docs/reference/routes.md` to document the Build
   tab, dynamic views, Draft-first workbench, and inline term explainers.
+
+## Reviews
+
+- [x] Phase 2 review: agy@gemini-4-neon-medium

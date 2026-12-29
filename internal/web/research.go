@@ -583,7 +583,7 @@ func (h *researchHandlers) research(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if targetView != nil && query.SlipID == 0 {
+	if targetView != nil {
 		query.SlipID = targetView.Slip.ID
 	}
 
@@ -636,7 +636,7 @@ func (h *researchHandlers) researchExplore(w http.ResponseWriter, r *http.Reques
 			targetView = h.resolveBuildTargetView(ctx, week.ID, query.SlipID)
 		}
 	}
-	if targetView != nil && query.SlipID == 0 {
+	if targetView != nil {
 		query.SlipID = targetView.Slip.ID
 	}
 	explore := h.buildExploreWithSlip(ctx, query, playerName, targetView)

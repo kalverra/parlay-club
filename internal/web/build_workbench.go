@@ -136,25 +136,35 @@ func (h *researchHandlers) resolveBuildWorkbenchWithView(
 	}
 	now := h.deps.now()
 
-	editableViews, err := h.loadEditableOpenViews(ctx, group.ID, weekID, user.ID, now)
+	editableViews, err := loadEditableOpenViews(ctx, h.deps.Store, group.ID, weekID, user.ID, now, nil)
 	if err != nil {
 		return nil, nil, err
 	}
-	draftView, err := h.loadDraftSlipView(ctx, group.ID, weekID, user.ID, now, forceNewDraft)
+	draftView, err := loadDraftSlipView(ctx, h.deps.Store, group.ID, weekID, user.ID, now, forceNewDraft)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	target := h.pickBuildTarget(ctx, group.ID, user.ID, now, editableViews, draftView, requestedSlipID, forceNewDraft)
+	target := h.pickBuildTarget(
+		ctx,
+		group.ID,
+		weekID,
+		user.ID,
+		now,
+		editableViews,
+		draftView,
+		requestedSlipID,
+		forceNewDraft,
+	)
 	if target == nil {
-		draftView, err = h.loadDraftSlipView(ctx, group.ID, weekID, user.ID, now, true)
+		draftView, err = loadDraftSlipView(ctx, h.deps.Store, group.ID, weekID, user.ID, now, true)
 		if err != nil {
 			return nil, nil, err
 		}
 		target = draftView
 	}
 
-	options := buildSlipOptions(editableViews, draftView, target.Slip.ID)
+	options := buildSlipOptions(editableViews, draftView, *target)
 	wb := buildWorkbenchFromView(ctx, h.deps.Store, *target, user.ID, now, options)
 	return &wb, target, nil
 }
@@ -178,30 +188,34 @@ func (h *researchHandlers) resolveBuildTargetView(
 		return nil
 	}
 	now := h.deps.now()
-	editableViews, err := h.loadEditableOpenViews(ctx, group.ID, weekID, user.ID, now)
+	editableViews, err := loadEditableOpenViews(ctx, h.deps.Store, group.ID, weekID, user.ID, now, nil)
 	if err != nil {
 		return nil
 	}
-	draftView, _ := h.loadDraftSlipView(ctx, group.ID, weekID, user.ID, now, false)
-	return h.pickBuildTarget(ctx, group.ID, user.ID, now, editableViews, draftView, requestedSlipID, false)
+	draftView, _ := loadDraftSlipView(ctx, h.deps.Store, group.ID, weekID, user.ID, now, false)
+	return h.pickBuildTarget(ctx, group.ID, weekID, user.ID, now, editableViews, draftView, requestedSlipID, false)
 }
 
-func (h *researchHandlers) loadEditableOpenViews(
+func loadEditableOpenViews(
 	ctx context.Context,
+	store *db.Store,
 	groupID, weekID, userID int64,
 	now time.Time,
+	weekGames []db.Game,
 ) ([]slips.View, error) {
 	dbStart := time.Now()
-	weekSlips, err := h.deps.Store.SlipsForWeek(ctx, groupID, weekID)
+	weekSlips, err := store.SlipsForWeek(ctx, groupID, weekID)
 	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return nil, err
 	}
-	dbStart = time.Now()
-	weekGames, err := h.deps.Store.GamesForWeek(ctx, weekID)
-	AddDBTiming(ctx, time.Since(dbStart))
-	if err != nil {
-		return nil, err
+	if weekGames == nil {
+		dbStart = time.Now()
+		weekGames, err = store.GamesForWeek(ctx, weekID)
+		AddDBTiming(ctx, time.Since(dbStart))
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	openCandidates := make([]db.Slip, 0, len(weekSlips))
@@ -217,7 +231,7 @@ func (h *researchHandlers) loadEditableOpenViews(
 	dbStart = time.Now()
 	loaded, err := slips.LoadViews(
 		ctx,
-		h.deps.Store,
+		store,
 		openCandidates,
 		userID,
 		now,
@@ -236,8 +250,9 @@ func (h *researchHandlers) loadEditableOpenViews(
 	return editable, nil
 }
 
-func (h *researchHandlers) loadDraftSlipView(
+func loadDraftSlipView(
 	ctx context.Context,
+	store *db.Store,
 	groupID, weekID, userID int64,
 	now time.Time,
 	create bool,
@@ -248,14 +263,14 @@ func (h *researchHandlers) loadDraftSlipView(
 	)
 	dbStart := time.Now()
 	if create {
-		draftSlip, err = h.deps.Store.FindOrCreateDraftSlip(ctx, groupID, weekID, userID)
+		draftSlip, err = store.FindOrCreateDraftSlip(ctx, groupID, weekID, userID)
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil {
 			return nil, err
 		}
 	} else {
 		var found bool
-		draftSlip, found, err = h.deps.Store.DraftSlipForWeek(ctx, groupID, weekID, userID)
+		draftSlip, found, err = store.DraftSlipForWeek(ctx, groupID, weekID, userID)
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err != nil || !found {
 			return nil, err
@@ -263,7 +278,7 @@ func (h *researchHandlers) loadDraftSlipView(
 	}
 
 	dbStart = time.Now()
-	dv, err := slips.LoadView(ctx, h.deps.Store, draftSlip, userID, now)
+	dv, err := slips.LoadView(ctx, store, draftSlip, userID, now)
 	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return nil, err
@@ -273,7 +288,7 @@ func (h *researchHandlers) loadDraftSlipView(
 
 func (h *researchHandlers) pickBuildTarget(
 	ctx context.Context,
-	groupID, userID int64,
+	groupID, weekID, userID int64,
 	now time.Time,
 	editableViews []slips.View,
 	draftView *slips.View,
@@ -292,7 +307,7 @@ func (h *researchHandlers) pickBuildTarget(
 		if draftView != nil && draftView.Slip.ID == requestedSlipID {
 			return draftView
 		}
-		if rv := h.loadRequestedSlipView(ctx, groupID, userID, now, requestedSlipID); rv != nil {
+		if rv := h.loadRequestedSlipView(ctx, groupID, weekID, userID, now, requestedSlipID); rv != nil {
 			return rv
 		}
 	}
@@ -304,14 +319,14 @@ func (h *researchHandlers) pickBuildTarget(
 
 func (h *researchHandlers) loadRequestedSlipView(
 	ctx context.Context,
-	groupID, userID int64,
+	groupID, weekID, userID int64,
 	now time.Time,
 	requestedSlipID int64,
 ) *slips.View {
 	dbStart := time.Now()
 	reqSlip, err := h.deps.Store.SlipByID(ctx, requestedSlipID)
 	AddDBTiming(ctx, time.Since(dbStart))
-	if err != nil || reqSlip.GroupID != groupID || !reqSlip.Status.IsEditable() {
+	if err != nil || reqSlip.GroupID != groupID || reqSlip.WeekID != weekID || !reqSlip.Status.IsEditable() {
 		return nil
 	}
 	if reqSlip.Status == db.SlipDraft && reqSlip.Name != db.DraftSlipName(userID) {
@@ -320,7 +335,7 @@ func (h *researchHandlers) loadRequestedSlipView(
 	dbStart = time.Now()
 	rv, err := slips.LoadView(ctx, h.deps.Store, reqSlip, userID, now)
 	AddDBTiming(ctx, time.Since(dbStart))
-	if err != nil {
+	if err != nil || rv.Next.Step == slips.StepJoin {
 		return nil
 	}
 	return &rv
@@ -344,71 +359,73 @@ func buildWorkbenchForSlip(
 		return BuildWorkbenchView{}, err
 	}
 
-	var editableViews []slips.View
-	weekSlips, err := deps.Store.SlipsForWeek(ctx, group.ID, slip.WeekID)
-	if err == nil {
-		openCandidates := make([]db.Slip, 0, len(weekSlips))
-		for _, s := range weekSlips {
-			if s.Status == db.SlipOpen {
-				openCandidates = append(openCandidates, s)
-			}
-		}
-		if len(openCandidates) > 0 {
-			loaded, loadErr := slips.LoadViews(
-				ctx, deps.Store, openCandidates, user.ID, now,
-				map[int64][]db.Game{slip.WeekID: target.WeekGames},
-			)
-			if loadErr == nil {
-				for _, v := range loaded {
-					if v.Next.Step == slips.StepPick {
-						editableViews = append(editableViews, v)
-					}
-				}
-			}
-		}
-	}
+	editableViews, _ := loadEditableOpenViews(ctx, deps.Store, group.ID, slip.WeekID, user.ID, now, target.WeekGames)
 
 	var draftView *slips.View
 	if slip.Status == db.SlipDraft {
 		draftView = &target
-	} else if d, found, dErr := deps.Store.DraftSlipForWeek(ctx, group.ID, slip.WeekID, user.ID); dErr == nil && found {
-		if dv, lErr := slips.LoadView(ctx, deps.Store, d, user.ID, now); lErr == nil {
-			draftView = &dv
-		}
+	} else {
+		draftView, _ = loadDraftSlipView(ctx, deps.Store, group.ID, slip.WeekID, user.ID, now, false)
 	}
 
-	options := buildSlipOptions(editableViews, draftView, target.Slip.ID)
+	options := buildSlipOptions(editableViews, draftView, target)
 	wb := buildWorkbenchFromView(ctx, deps.Store, target, user.ID, now, options)
 	wb.OOB = oob
 	return wb, nil
 }
 
-func buildSlipOptions(editable []slips.View, draft *slips.View, activeID int64) []BuildSlipOption {
-	capLen := len(editable)
+func buildSlipOptions(editable []slips.View, draft *slips.View, active slips.View) []BuildSlipOption {
+	activeID := active.Slip.ID
+	capLen := len(editable) + 1
 	if draft != nil {
 		capLen++
 	}
 	options := make([]BuildSlipOption, 0, capLen)
+	foundActive := false
 	for _, v := range editable {
+		selected := v.Slip.ID == activeID
+		if selected {
+			foundActive = true
+		}
 		options = append(options, BuildSlipOption{
 			SlipID:    v.Slip.ID,
 			Name:      v.Slip.Name,
 			IsDraft:   false,
 			PickCount: len(v.Mine),
 			Limit:     pickLegLimit(v.Slip),
-			Selected:  v.Slip.ID == activeID,
+			Selected:  selected,
 			Href:      buildSlipSwitchHref(v.Slip.ID),
 		})
 	}
 	if draft != nil {
+		selected := draft.Slip.ID == activeID
+		if selected {
+			foundActive = true
+		}
 		options = append(options, BuildSlipOption{
 			SlipID:    draft.Slip.ID,
 			Name:      "Draft slip",
 			IsDraft:   true,
 			PickCount: len(draft.Mine),
 			Limit:     pickLegLimit(draft.Slip),
-			Selected:  draft.Slip.ID == activeID,
+			Selected:  selected,
 			Href:      buildSlipSwitchHref(draft.Slip.ID),
+		})
+	}
+	if !foundActive && activeID > 0 {
+		isDraft := active.Slip.Status == db.SlipDraft
+		name := active.Slip.Name
+		if isDraft {
+			name = "Draft slip"
+		}
+		options = append(options, BuildSlipOption{
+			SlipID:    activeID,
+			Name:      name,
+			IsDraft:   isDraft,
+			PickCount: len(active.Mine),
+			Limit:     pickLegLimit(active.Slip),
+			Selected:  true,
+			Href:      buildSlipSwitchHref(activeID),
 		})
 	}
 	return options
@@ -564,7 +581,11 @@ func attachCardSlipImpact(
 
 	baseReview := analyzer.ReviewSlip(baseLegs, boardGames)
 	baseRed := countRedLints(baseReview.Lints)
-	postURL := fmt.Sprintf("/slips/%d/legs", activeSlip.Slip.ID)
+	canPick := activeSlip.Next.Step == slips.StepPick
+	postURL := ""
+	if canPick {
+		postURL = fmt.Sprintf("/slips/%d/legs", activeSlip.Slip.ID)
+	}
 	nextBuf := make([]analyzer.Leg, len(baseLegs)+1)
 	copy(nextBuf, baseLegs)
 
@@ -576,7 +597,7 @@ func attachCardSlipImpact(
 		kickedOff := !row.Kickoff.IsZero() && !now.Before(row.Kickoff)
 		onSlip := rowMatchesAnyLeg(row, activeSlip.Mine)
 		cards[i].AlreadyOnSlip = onSlip
-		if !onSlip && !kickedOff && row.Market != "" && row.Market != "OTHER" {
+		if canPick && !onSlip && !kickedOff && row.Market != "" && row.Market != "OTHER" {
 			cards[i].AddPostURL = postURL
 		}
 		if i >= maxSlipImpactCandidates {
