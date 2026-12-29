@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
@@ -186,7 +185,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		next slips.Next
 	}
 
-	fairResolver := analyzer.NewFairProbResolver(in.WeekOdds)
+	weekEval := progress.NewWeek(in.WeekGames, in.WeekOdds)
 	spotlightItems := make([]spotlightItem, 0, len(in.WeekSlips))
 	spotlightIDs := make(map[int64]bool, len(in.WeekSlips))
 	for _, ws := range in.WeekSlips {
@@ -206,7 +205,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		placedCount, progressSummary := slipProgressSummary(
 			displayMode, ws.Members, ws.LegCount, ws.Slip.LegsPerMember,
 		)
-		slipEval := progress.EvaluateSlipFromGames(ws.Visible, in.WeekGames, fairResolver.ForLegs(ws.Visible))
+		slipEval := weekEval.Evaluate(ws.Visible)
 		actionLabel := "Open slip"
 		actionHref := fmt.Sprintf("/slips/%d", ws.Slip.ID)
 		switch next.Step {

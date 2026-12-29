@@ -1,10 +1,10 @@
 ---
 slug: live-chance-evaluator
-status: proposed
-created: 2026-12-24
+status: implementing
+created: "2026-12-24"
+area: slips
 complexity: medium
 risk: medium
-area: slips
 ---
 
 # One source for live Hit chance
@@ -18,6 +18,9 @@ That has gone wrong twice. The group overview left it out and was fixed. The Liv
 and in a test one leg read 55% on Live and 50% on its slip page. The Live page was patched on 2026-12-24, but the next
 caller can make the same mistake.
 
+The group overview has a second problem. It treats a Versus slip as one parlay and multiplies every opponent's picks
+together. In a test on 2026-12-24, two members with opposite 50% picks saw "Live 25%" on This week.
+
 The code that records chart snapshots also keeps its own copy of the evaluation loop, so the chart and the number beside
 it can drift apart.
 
@@ -29,6 +32,7 @@ it can drift apart.
 
 - The slip page, group overview, Live page, and chart snapshots all get live Hit chance from one evaluator.
 - A caller cannot leave out the fair reference by accident.
+- On This week, a Versus slip shows the viewer's own ticket, never every ticket multiplied together.
 - A leg with no fair reference still falls back to its own implied chance, decided in one place.
 - One test checks that all four agree on the same leg.
 

@@ -4,45 +4,81 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 )
 
 // SlipEvaluation holds per-leg and aggregate live progress for a slip.
 type SlipEvaluation struct {
-	Legs map[int64]LegProgress
-	Slip SlipProgress
+	Legs                map[int64]LegProgress
+	Slip                SlipProgress
+	EarliestLiveKickoff time.Time
 }
 
-// EvaluateSlipFromGames indexes games, decodes BoxScoreJSON once per live or
-// final game (failing soft on invalid JSON), evaluates each leg with optional
-// FairProb overrides, and aggregates slip-level progress.
-func EvaluateSlipFromGames(
-	legs []db.Leg,
-	games []db.Game,
-	fairProbs map[int64]float64,
-) SlipEvaluation {
-	gameByID, boxByGame := indexGamesAndBoxes(games)
+// Week evaluates live progress for legs in one week's games. It belongs to one
+// request or one refresh pass and is not safe to share between goroutines.
+type Week struct {
+	games map[string]*db.Game
+	boxes map[string]*espn.BoxScore
+	fair  *analyzer.FairProbResolver
+}
 
+// NewWeek indexes a week's games and decodes BoxScoreJSON once per live or
+// final game (failing soft on invalid JSON). Nil or empty odds mean no fair
+// reference this week, so every leg uses its own implied chance.
+func NewWeek(games []db.Game, odds []db.Odds) *Week {
+	gameByID, boxByGame := indexGamesAndBoxes(games)
+	return &Week{
+		games: gameByID,
+		boxes: boxByGame,
+		fair:  analyzer.NewFairProbResolver(odds),
+	}
+}
+
+// Game returns the indexed game and decoded box score for gameID, if present.
+func (w *Week) Game(gameID string) (*db.Game, *espn.BoxScore) {
+	if w == nil || gameID == "" {
+		return nil, nil
+	}
+	return w.games[gameID], w.boxes[gameID]
+}
+
+// Evaluate computes per-leg and aggregate live progress for legs using the
+// week's games, box scores, and lazily resolved fair references.
+func (w *Week) Evaluate(legs []db.Leg) SlipEvaluation {
 	legProgs := make(map[int64]LegProgress, len(legs))
 	allProgs := make([]LegProgress, 0, len(legs))
+	var fairProbs map[int64]float64
+	if w != nil && w.fair != nil {
+		fairProbs = w.fair.ForLegs(legs)
+	}
+	var earliestLiveKickoff time.Time
+
 	for _, leg := range legs {
 		var game *db.Game
 		var box *espn.BoxScore
-		if leg.GameID != nil && *leg.GameID != "" {
-			game = gameByID[*leg.GameID]
-			box = boxByGame[*leg.GameID]
+		if w != nil && leg.GameID != nil && *leg.GameID != "" {
+			game = w.games[*leg.GameID]
+			box = w.boxes[*leg.GameID]
 		}
 		lp := EvaluateLegWithOptions(leg, game, box, EvalOptions{
 			FairProb: fairProbs[leg.ID],
 		})
+		if lp.HasLive && game != nil && !game.Kickoff.IsZero() {
+			if earliestLiveKickoff.IsZero() || game.Kickoff.Before(earliestLiveKickoff) {
+				earliestLiveKickoff = game.Kickoff
+			}
+		}
 		legProgs[leg.ID] = lp
 		allProgs = append(allProgs, lp)
 	}
 	return SlipEvaluation{
-		Legs: legProgs,
-		Slip: EvaluateSlip(allProgs),
+		Legs:                legProgs,
+		Slip:                EvaluateSlip(allProgs),
+		EarliestLiveKickoff: earliestLiveKickoff,
 	}
 }
 

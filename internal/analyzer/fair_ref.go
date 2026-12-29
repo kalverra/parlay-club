@@ -198,37 +198,45 @@ func HasSharpBenchmark(game Game, leg Leg) bool {
 	return ok
 }
 
-// FairProbsFromReview extracts each leg's resolved HitChance.Prob keyed by
-// leg ID for feeding into progress.EvaluateLegWithOptions.
-func FairProbsFromReview(review SlipReview) map[int64]float64 {
-	if len(review.Legs) == 0 {
-		return nil
-	}
-	out := make(map[int64]float64, len(review.Legs))
-	for _, report := range review.Legs {
-		if report.Hit.Prob > 0 && report.Hit.Prob < 1 {
-			out[report.LegID] = report.Hit.Prob
-		}
-	}
-	return out
-}
-
-// FairProbResolver caches pre-built sharp benchmark maps for a week's odds so
-// callers evaluating multiple slips avoid rebuilding benchmarks per slip.
+// FairProbResolver caches per-game sharp benchmark maps for a week's odds,
+// building each game's benchmarks the first time a leg needs them. It belongs
+// to one request or refresh pass and is not safe to share between goroutines.
 type FairProbResolver struct {
+	oddsByGame      map[string][]db.Odds
+	built           map[string]bool
 	sharpByGame     map[string]map[SharpKey]SharpQuote
 	sharpLineByGame map[string]map[SharpLineKey]SharpQuote
 }
 
-// NewFairProbResolver indexes odds once for resolving leg fair probabilities
-// across multiple slips in the same week.
+// NewFairProbResolver groups odds by game ID so fair probabilities are built
+// per game on first use instead of indexing the whole week up front.
 func NewFairProbResolver(odds []db.Odds) *FairProbResolver {
 	if len(odds) == 0 {
 		return &FairProbResolver{}
 	}
+	byGame := make(map[string][]db.Odds)
+	for i := range odds {
+		gid := odds[i].GameID
+		byGame[gid] = append(byGame[gid], odds[i])
+	}
 	return &FairProbResolver{
-		sharpByGame:     BuildSharpBenchmarks(odds),
-		sharpLineByGame: BuildSharpLineBenchmarks(odds),
+		oddsByGame:      byGame,
+		built:           make(map[string]bool, len(byGame)),
+		sharpByGame:     make(map[string]map[SharpKey]SharpQuote, len(byGame)),
+		sharpLineByGame: make(map[string]map[SharpLineKey]SharpQuote, len(byGame)),
+	}
+}
+
+func (r *FairProbResolver) ensureGame(gameID string) {
+	if r == nil || r.built[gameID] || r.oddsByGame == nil {
+		return
+	}
+	r.built[gameID] = true
+	rows := r.oddsByGame[gameID]
+	if len(rows) > 0 {
+		r.sharpByGame[gameID] = BuildSharpBenchmarks(rows)[gameID]
+		r.sharpLineByGame[gameID] = BuildSharpLineBenchmarks(rows)[gameID]
+		delete(r.oddsByGame, gameID)
 	}
 }
 
@@ -250,6 +258,7 @@ func (r *FairProbResolver) ForLegs(legs []db.Leg) map[int64]float64 {
 		if hasGame {
 			game = Game{ID: gameID}
 			if r != nil {
+				r.ensureGame(gameID)
 				game.Sharp = r.sharpByGame[gameID]
 				game.SharpByLine = r.sharpLineByGame[gameID]
 			}

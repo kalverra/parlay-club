@@ -70,13 +70,12 @@ func TestFairProbsForLegsMatchesReviewSlip(t *testing.T) {
 	}
 
 	review := analyzer.ReviewSlip(aLegs, gamesByID)
-	fromReview := analyzer.FairProbsFromReview(review)
 	fromOdds := analyzer.FairProbsForLegs(legs, odds)
 
-	require.Len(t, fromReview, len(legs))
+	require.Len(t, review.Legs, len(legs))
 	require.Len(t, fromOdds, len(legs))
-	for _, l := range legs {
-		assert.InDelta(t, fromReview[l.ID], fromOdds[l.ID], 1e-9, "leg %d", l.ID)
+	for _, report := range review.Legs {
+		assert.InDelta(t, report.Hit.Prob, fromOdds[report.LegID], 1e-9, "leg %d", report.LegID)
 	}
 	// Leg 1 has Pinnacle de-vigged fair prob rather than the -140 implied prob.
 	assert.Greater(t, fromOdds[1], parlay.ImpliedProb(-140)+0.005)

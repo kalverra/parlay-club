@@ -2737,7 +2737,16 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	if opts.includeExtras && !slip.Mode.IsVersus() {
 		votesByLeg = voteViews(votes, viewerID)
 	}
-	slipEval := progress.EvaluateSlipFromGames(visibleLegs, allWeekGames, analyzer.FairProbsFromReview(reviewed.Review))
+	var weekOdds []db.Odds
+	if len(visibleLegs) > 0 {
+		oddsStart := time.Now()
+		weekOdds, err = h.deps.Store.OddsForWeek(ctx, slip.WeekID)
+		AddDBTiming(ctx, time.Since(oddsStart))
+		if err != nil {
+			return SlipPage{}, err
+		}
+	}
+	slipEval := progress.NewWeek(allWeekGames, weekOdds).Evaluate(visibleLegs)
 	legProgs, slipProg := slipEval.Legs, slipEval.Slip
 	snapArtifacts, err := h.loadSlipChartsAndAutopsy(
 		ctx,

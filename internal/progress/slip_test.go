@@ -2,7 +2,9 @@ package progress_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,15 +15,16 @@ import (
 	"github.com/kalverra/parlay-club/internal/progress"
 )
 
-func TestEvaluateSlipFromGames(t *testing.T) {
+func TestWeekEvaluate(t *testing.T) {
 	t.Parallel()
 
 	t.Run("empty legs", func(t *testing.T) {
 		t.Parallel()
-		got := progress.EvaluateSlipFromGames(nil, nil, nil)
+		got := progress.NewWeek(nil, nil).Evaluate(nil)
 		assert.Empty(t, got.Legs)
 		assert.Equal(t, progress.StateScheduled, got.Slip.State)
 		assert.False(t, got.Slip.Show)
+		assert.True(t, got.EarliestLiveKickoff.IsZero())
 	})
 
 	t.Run("live and final box scores decoded for prop legs", func(t *testing.T) {
@@ -98,8 +101,18 @@ func TestEvaluateSlipFromGames(t *testing.T) {
 			},
 		}
 
-		got := progress.EvaluateSlipFromGames(legs, games, nil)
+		week := progress.NewWeek(games, nil)
+		got := week.Evaluate(legs)
 		require.Len(t, got.Legs, 2)
+
+		g, box := week.Game("g-live")
+		require.NotNil(t, g)
+		require.NotNil(t, box)
+		assert.Equal(t, "g-live", g.ID)
+		assert.True(t, box.HasStats)
+		missingG, missingBox := week.Game("missing")
+		assert.Nil(t, missingG)
+		assert.Nil(t, missingBox)
 
 		assert.Equal(t, progress.StateLive, got.Legs[1].State)
 		assert.Contains(t, got.Legs[1].StatLabel, "240")
@@ -152,7 +165,7 @@ func TestEvaluateSlipFromGames(t *testing.T) {
 			},
 		}
 
-		got := progress.EvaluateSlipFromGames(legs, games, nil)
+		got := progress.NewWeek(games, nil).Evaluate(legs)
 		require.Len(t, got.Legs, 2)
 		assert.Equal(t, progress.StateLive, got.Legs[1].State)
 		assert.Contains(t, got.Legs[1].StatLabel, "BUF 14-7")
@@ -182,7 +195,7 @@ func TestEvaluateSlipFromGames(t *testing.T) {
 			},
 		}
 
-		got := progress.EvaluateSlipFromGames(legs, nil, nil)
+		got := progress.NewWeek(nil, nil).Evaluate(legs)
 		require.Len(t, got.Legs, 2)
 		assert.Equal(t, progress.StateScheduled, got.Legs[1].State)
 		assert.Equal(t, progress.StateScheduled, got.Legs[2].State)
@@ -190,18 +203,42 @@ func TestEvaluateSlipFromGames(t *testing.T) {
 		assert.Equal(t, 2, got.Slip.ScheduledCount)
 	})
 
-	t.Run("fair prob overrides and pushed legs", func(t *testing.T) {
+	t.Run("fair prob from week odds, earliest live kickoff, and pushed legs", func(t *testing.T) {
 		t.Parallel()
+		earlyKickoff := time.Date(2026, 11, 8, 18, 0, 0, 0, time.UTC)
+		lateKickoff := earlyKickoff.Add(3 * time.Hour)
 		games := []db.Game{
 			{
-				ID:        "g-1",
-				HomeTeam:  "BUF",
-				AwayTeam:  "KC",
+				ID:        "g-late",
+				HomeTeam:  "DAL",
+				AwayTeam:  "PHI",
+				Kickoff:   lateKickoff,
 				Status:    db.GameLive,
 				HomeScore: new(0),
 				AwayScore: new(0),
 				Period:    new(1),
 				Clock:     new("15:00"),
+			},
+			{
+				ID:        "g-1",
+				HomeTeam:  "BUF",
+				AwayTeam:  "KC",
+				Kickoff:   earlyKickoff,
+				Status:    db.GameLive,
+				HomeScore: new(0),
+				AwayScore: new(0),
+				Period:    new(1),
+				Clock:     new("15:00"),
+			},
+		}
+		odds := []db.Odds{
+			{
+				GameID: "g-1", Book: "pinnacle", MarketType: "SPREAD",
+				Team: "BUF", Side: "TEAM", Line: new(-3.5), Price: -110, FetchedAt: earlyKickoff,
+			},
+			{
+				GameID: "g-1", Book: "pinnacle", MarketType: "SPREAD",
+				Team: "KC", Side: "TEAM", Line: new(3.5), Price: -110, FetchedAt: earlyKickoff,
 			},
 		}
 		legs := []db.Leg{
@@ -211,12 +248,12 @@ func TestEvaluateSlipFromGames(t *testing.T) {
 				MarketType: "SPREAD",
 				Team:       new("BUF"),
 				Line:       new(-3.5),
-				Odds:       -110,
+				Odds:       -150,
 				Result:     parlay.Pending,
 			},
 			{
 				ID:         2,
-				GameID:     new("g-1"),
+				GameID:     new("g-late"),
 				MarketType: "TOTAL",
 				Side:       new("OVER"),
 				Line:       new(45.0),
@@ -232,15 +269,121 @@ func TestEvaluateSlipFromGames(t *testing.T) {
 				Result:     parlay.Void,
 			},
 		}
-		fairProbs := map[int64]float64{1: 0.62}
 
-		got := progress.EvaluateSlipFromGames(legs, games, fairProbs)
+		got := progress.NewWeek(games, odds).Evaluate(legs)
 		require.Len(t, got.Legs, 3)
-		assert.InDelta(t, 0.62, got.Legs[1].PreGameProb, 1e-9)
+		assert.InDelta(t, 0.50, got.Legs[1].PreGameProb, 1e-9)
 		assert.False(t, got.Legs[2].Counts)
 		assert.False(t, got.Legs[3].Counts)
 		assert.Equal(t, 1, got.Slip.TotalCount)
-		assert.InDelta(t, 0.62, got.Slip.PreGameProb, 1e-9)
+		assert.InDelta(t, 0.50, got.Slip.PreGameProb, 1e-9)
 		assert.True(t, got.Slip.Show)
+		assert.Equal(t, earlyKickoff, got.EarliestLiveKickoff)
+
+		// Nil odds fall back to the leg's own implied probability (-150 -> 60%).
+		noOdds := progress.NewWeek(games, nil).Evaluate(legs)
+		assert.InDelta(t, 0.60, noOdds.Legs[1].PreGameProb, 1e-9)
 	})
+}
+
+func BenchmarkWeekEvaluateSlipPage(b *testing.B) {
+	const (
+		numGames   = 16
+		rowsPerGm  = 656 // ~10,496 odds rows across a full NFL week
+		numBooks   = 8
+		numPlayers = 20
+	)
+	now := time.Date(2026, 11, 8, 17, 0, 0, 0, time.UTC)
+	games := make([]db.Game, numGames)
+	odds := make([]db.Odds, 0, numGames*rowsPerGm)
+	books := [numBooks]string{
+		"pinnacle", "lowvig", "fanduel", "draftkings", "betmgm", "caesars", "espnbet", "betrivers",
+	}
+
+	for g := range numGames {
+		gid := fmt.Sprintf("2026-w10-g%02d", g)
+		games[g] = db.Game{
+			ID:        gid,
+			HomeTeam:  "BUF",
+			AwayTeam:  "KC",
+			Kickoff:   now.Add(time.Duration(g) * time.Minute),
+			Status:    db.GameLive,
+			HomeScore: new(7),
+			AwayScore: new(3),
+			Period:    new(1),
+			Clock:     new("10:00"),
+		}
+		added := 0
+		for p := 0; p < numPlayers && added < rowsPerGm; p++ {
+			player := fmt.Sprintf("Player %d", p)
+			line := 200.5 + float64(p)
+			for _, book := range books {
+				if added+2 > rowsPerGm {
+					break
+				}
+				odds = append(odds,
+					db.Odds{
+						GameID: gid, Book: book, MarketType: "PASS_YDS", Team: "BUF",
+						PlayerName: player, Side: "OVER", Line: new(line), Price: -115, FetchedAt: now,
+					},
+					db.Odds{
+						GameID: gid, Book: book, MarketType: "PASS_YDS", Team: "BUF",
+						PlayerName: player, Side: "UNDER", Line: new(line), Price: -105, FetchedAt: now,
+					},
+				)
+				added += 2
+			}
+		}
+		for b, book := range books {
+			if added+2 > rowsPerGm {
+				break
+			}
+			line := -3.5 + float64(b%2)*0.5
+			odds = append(odds,
+				db.Odds{
+					GameID: gid, Book: book, MarketType: "SPREAD", Team: "BUF",
+					Side: "TEAM", Line: new(line), Price: -110, FetchedAt: now,
+				},
+				db.Odds{
+					GameID: gid, Book: book, MarketType: "SPREAD", Team: "KC",
+					Side: "TEAM", Line: new(-line), Price: -110, FetchedAt: now,
+				},
+			)
+			added += 2
+		}
+	}
+
+	legs := []db.Leg{
+		{ID: 1, GameID: new(games[0].ID), MarketType: "SPREAD", Team: new("BUF"), Line: new(-3.5), Odds: -115},
+		{
+			ID:         2,
+			GameID:     new(games[0].ID),
+			MarketType: "PASS_YDS",
+			Team:       new("BUF"),
+			PlayerName: new("Player 1"),
+			Side:       new("OVER"),
+			Line:       new(201.5),
+			Odds:       -110,
+		},
+		{ID: 3, GameID: new(games[1].ID), MarketType: "SPREAD", Team: new("KC"), Line: new(3.5), Odds: -105},
+		{
+			ID:         4,
+			GameID:     new(games[2].ID),
+			MarketType: "PASS_YDS",
+			Team:       new("BUF"),
+			PlayerName: new("Player 2"),
+			Side:       new("UNDER"),
+			Line:       new(202.5),
+			Odds:       -110,
+		},
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		eval := progress.NewWeek(games, odds).Evaluate(legs)
+		if eval.Slip.TotalCount != len(legs) {
+			b.Fatalf("expected %d legs, got %d", len(legs), eval.Slip.TotalCount)
+		}
+	}
 }
