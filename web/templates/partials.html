@@ -3218,19 +3218,21 @@
       </div>
     {{end}}
   {{else if eq .View "scripts"}}
-    <div class="ui-card space-y-2 p-4 text-center" data-build-view-panel="scripts">
-      <p class="text-sm font-semibold text-ink">Game Scripts</p>
-      <p class="text-xs text-ink-muted">
-        Weather, shootout, and clock-drain game reads land here next.
-      </p>
-      <a
-        href="{{.ExplorePushURL}}"
-        hx-get="{{.ExploreHref}}"
-        hx-target="#research-explore"
-        hx-swap="outerHTML"
-        class="inline-flex min-h-9 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
-      >Browse Explore</a>
-    </div>
+    {{if .GameScripts}}
+      {{template "research-game-scripts" .GameScripts}}
+    {{else}}
+      <div class="ui-card space-y-2 p-4 text-center" data-build-view-panel="scripts">
+        <p class="text-sm font-semibold text-ink">Game Scripts</p>
+        <p class="text-xs text-ink-muted">No upcoming game scripts ready yet.</p>
+        <a
+          href="{{.ExplorePushURL}}"
+          hx-get="{{.ExploreHref}}"
+          hx-target="#research-explore"
+          hx-swap="outerHTML"
+          class="inline-flex min-h-9 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+        >Browse Explore</a>
+      </div>
+    {{end}}
   {{else}}
   <form
     id="research-filters"
@@ -8444,6 +8446,180 @@
     </div>
   {{else}}
     <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">No fits match this filter.</p>
+  {{end}}
+</div>
+{{end}}
+
+{{define "research-game-scripts"}}
+<div class="space-y-3" data-build-view-panel="scripts" data-game-scripts-view>
+  <div class="flex flex-wrap items-center justify-between gap-2 px-1 text-2xs text-ink-muted">
+    <p class="leading-snug">
+      One clean single leg per game to avoid the {{template "term-tip" (termTip "sgp-tax" "SGP tax" "/build?view=scripts")}}.
+    </p>
+    <div class="flex items-center gap-2">
+      {{template "term-tip" (termTip "epa" "EPA" "/build?view=scripts")}}
+      {{template "term-tip" (termTip "ev" "+EV" "/build?view=scripts")}}
+    </div>
+  </div>
+
+  {{if .Cards}}
+    <div class="space-y-2.5" data-game-scripts-list>
+      {{range .Cards}}
+        <article class="ui-card space-y-2.5 p-3" data-game-script-card="{{.GameID}}" data-script-kind="{{.Script}}">
+          <header class="flex items-start justify-between gap-2">
+            <div class="flex min-w-0 items-center gap-2">
+              {{if or .AwayLogo .HomeLogo .AwayTeam .HomeTeam}}
+                {{template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "AwayFallback" .AwayTeam "HomeFallback" .HomeTeam "Size" "h-6 w-6")}}
+              {{end}}
+              <div class="min-w-0">
+                <p class="truncate text-sm font-semibold text-ink">{{.Matchup}}</p>
+                <p class="truncate text-2xs text-ink-muted">
+                  {{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}{{if and .KickoffISO .AnchorLine}} &middot; {{end}}{{.AnchorLine}}
+                </p>
+              </div>
+            </div>
+            <span class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold {{.BadgeClass}}" data-script-badge="{{.Script}}">{{.Label}}</span>
+          </header>
+
+          {{if .Summary}}
+            <p class="text-xs leading-snug text-ink">{{.Summary}}</p>
+          {{end}}
+
+          {{if or .Factors .Weather .Indoor}}
+            <div class="flex flex-wrap items-center gap-1.5">
+              {{if .Indoor}}
+                <span class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-2xs text-ink-muted">Indoor</span>
+              {{else if .Weather}}
+                <span class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-2xs text-ink-muted">{{.Weather}}</span>
+              {{end}}
+              {{range .Factors}}
+                <span class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-2xs text-ink-muted">{{.}}</span>
+              {{end}}
+            </div>
+          {{end}}
+
+          {{if .TopLeg}}
+            <div class="rounded-lg border border-line bg-surface-2 p-2.5" data-script-top-leg>
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Top single leg</span>
+                    {{if .TopLeg.Price.PositiveEV}}
+                      <span class="inline-flex items-center rounded-full border border-grade-clean bg-grade-clean-soft px-1.5 py-0.5 font-mono text-2xs font-semibold tabular-nums text-grade-clean-ink" data-ev-badge>{{.TopLeg.Price.EVText}}</span>
+                    {{else if .TopLeg.Price.LowVig}}
+                      <span class="inline-flex items-center rounded-full border border-line-strong bg-surface px-1.5 py-0.5 text-2xs font-medium text-ink-muted">Low vig</span>
+                    {{end}}
+                  </div>
+                  {{if .TopLeg.BetHref}}
+                    <a href="{{.TopLeg.BetHref}}" class="mt-0.5 block text-sm font-semibold leading-tight text-ink hover:underline">{{.TopLeg.Selection}}</a>
+                  {{else}}
+                    <p class="mt-0.5 text-sm font-semibold leading-tight text-ink">{{.TopLeg.Selection}}</p>
+                  {{end}}
+                  <p class="mt-0.5 text-2xs text-ink-muted">
+                    {{.TopLeg.Market}}{{if .TopLeg.Review.Value.Tag}} &middot; {{.TopLeg.Review.Value.Tag}}{{end}}{{if .TopLeg.Impact.Text}} &middot; <span class="{{if eq .TopLeg.Impact.Tone "positive"}}text-grade-clean-ink{{else if eq .TopLeg.Impact.Tone "warning"}}text-warning-ink{{else if eq .TopLeg.Impact.Tone "danger"}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.TopLeg.Impact.Text}}</span>{{end}}
+                  </p>
+                </div>
+                <div class="flex shrink-0 items-center gap-1.5">
+                  <span class="font-mono text-sm font-semibold tabular-nums text-ink">{{.TopLeg.Odds}}</span>
+                  {{if .TopLeg.CanAdd}}
+                    <form hx-post="{{.TopLeg.AddPostURL}}" hx-swap="none" class="shrink-0">
+                      <input type="hidden" name="from" value="build">
+                      <input type="hidden" name="oob" value="1">
+                      <input type="hidden" name="game_id" value="{{.TopLeg.GameID}}">
+                      <input type="hidden" name="market_type" value="{{.TopLeg.MarketType}}">
+                      <input type="hidden" name="team" value="{{.TopLeg.Team}}">
+                      <input type="hidden" name="side" value="{{.TopLeg.Side}}">
+                      <input type="hidden" name="player_name" value="{{.TopLeg.PlayerName}}">
+                      {{if .TopLeg.PlayerID}}<input type="hidden" name="player_id" value="{{.TopLeg.PlayerID}}">{{end}}
+                      {{if .TopLeg.Line}}<input type="hidden" name="line" value="{{.TopLeg.Line}}">{{end}}
+                      <input type="hidden" name="odds" value="{{.TopLeg.OddsValue}}">
+                      <button
+                        data-track="add-leg"
+                        type="submit"
+                        class="inline-flex min-h-8 items-center rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink hover:opacity-90"
+                      >+ Add</button>
+                    </form>
+                  {{else if .TopLeg.AddHref}}
+                    <a
+                      href="{{.TopLeg.AddHref}}"
+                      hx-get="{{.TopLeg.AddHref}}"
+                      hx-target="#bet-add-dialog-body"
+                      hx-swap="innerHTML"
+                      class="inline-flex min-h-8 items-center rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-xs font-semibold text-ink hover:border-accent"
+                    >+ Add</a>
+                  {{end}}
+                </div>
+              </div>
+            </div>
+          {{else}}
+            <p class="rounded-lg border border-dashed border-line bg-surface-2/60 px-3 py-2 text-2xs text-ink-muted">
+              No conflict-free single leg available from cached lines yet.
+            </p>
+          {{end}}
+
+          {{if .SGPPair}}
+            <details class="group rounded-lg border border-line bg-surface-2/40 px-2.5 py-2" data-script-sgp-stack>
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-2xs font-semibold text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+                <span>Same-game stack &mdash; SGP tax applies</span>
+                <span class="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+              </summary>
+              <div class="mt-2 space-y-2 border-t border-line pt-2 text-xs">
+                <p class="text-2xs leading-snug text-ink-muted" data-sgp-tax-disclaimer>
+                  {{.SGPPair.Disclaimer}} {{template "term-tip" (termTip "sgp-tax" "SGP Tax" "/build?view=scripts")}}
+                </p>
+                {{if .SGPPair.Detail}}
+                  <p class="text-2xs text-ink">{{.SGPPair.Detail}}</p>
+                {{end}}
+                <ul class="space-y-1">
+                  {{range .SGPPair.Legs}}
+                    <li class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface px-2 py-1.5 text-xs">
+                      <span class="min-w-0 truncate font-medium text-ink">{{.Selection}}</span>
+                      <span class="shrink-0 font-mono text-2xs font-semibold tabular-nums text-ink">{{.Odds}}</span>
+                    </li>
+                  {{end}}
+                </ul>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="truncate text-2xs text-ink-muted">
+                    {{if .SGPPair.Title}}{{.SGPPair.Title}}{{end}}{{if and .SGPPair.Title .SGPPair.CombinedOdds}} &middot; {{end}}{{if .SGPPair.CombinedOdds}}Est. {{.SGPPair.CombinedOdds}}{{end}}
+                  </span>
+                  {{if .SGPPair.CanAddPair}}
+                    <form hx-post="{{.SGPPair.AddPostURL}}" hx-swap="none" class="shrink-0">
+                      <input type="hidden" name="from" value="build">
+                      <input type="hidden" name="oob" value="1">
+                      {{range $i, $leg := .SGPPair.Legs}}
+                        <input type="hidden" name="legs[{{$i}}][game_id]" value="{{$leg.GameID}}">
+                        <input type="hidden" name="legs[{{$i}}][market_type]" value="{{$leg.MarketType}}">
+                        <input type="hidden" name="legs[{{$i}}][team]" value="{{$leg.Team}}">
+                        <input type="hidden" name="legs[{{$i}}][side]" value="{{$leg.Side}}">
+                        <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
+                        {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
+                        {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
+                        <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.OddsValue}}">
+                      {{end}}
+                      <button
+                        data-track="add-all-legs"
+                        type="submit"
+                        class="inline-flex min-h-7 items-center rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-2xs font-semibold text-ink hover:border-accent"
+                      >Add pair</button>
+                    </form>
+                  {{else if .SGPPair.NeedsSlots}}
+                    <span class="text-2xs text-ink-muted">Needs 2 open slots</span>
+                  {{end}}
+                </div>
+              </div>
+            </details>
+          {{end}}
+        </article>
+      {{end}}
+    </div>
+  {{else if .NoGames}}
+    <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">No games scheduled for this week yet.</p>
+  {{else if .AllStarted}}
+    <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">All games this week have already kicked off.</p>
+  {{else if .NoLines}}
+    <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">No cached lines yet for this week.</p>
+  {{else}}
+    <p class="ui-card px-4 py-6 text-center text-sm text-ink-muted">No game scripts ready yet.</p>
   {{end}}
 </div>
 {{end}}

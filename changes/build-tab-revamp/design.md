@@ -298,7 +298,7 @@ budget changes)
 - [x] Implement `ClassifyGameScripts` in `internal/research` (`Shootout`, `Wind Under`, `Clock Drain`, `Vacated Usage`,
   `Matchup Spot`) selecting one conflict-free top single leg per game and an optional Green-stack pair when present,
   with deterministic unit tests across weather, injury, and missing-data cases.
-- [ ] Render the **Game Scripts** view inside the Build switcher (game environment cards, prominent cross-game Top
+- [x] Render the **Game Scripts** view inside the Build switcher (game environment cards, prominent cross-game Top
   Single Leg with one-tap add, and collapsed `Same-game stack — SGP tax applies` disclosure with disclaimer and
   `term-tip` pop-up) with handler tests.
 - [ ] Update `docs/concepts/slips.md`, `docs/concepts/docs-hub.md`, and `docs/reference/routes.md` to document the Build

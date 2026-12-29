@@ -126,6 +126,7 @@ type ResearchExploreView struct {
 	// chip change replaces an already-open sheet instead of leaving it on the
 	// old target.
 	BestFits       *BestFitsView
+	GameScripts    *GameScriptsView
 	GameResearch   *GameResearchView
 	PlayerResearch *PlayerResearchView
 	OOB            bool
@@ -1772,6 +1773,21 @@ func (h *researchHandlers) buildExploreWithSlip(
 
 	if view.View == string(BuildViewFits) {
 		view.BestFits = buildBestFitsView(
+			q,
+			games,
+			rows,
+			boardGames,
+			boardStats,
+			activeSlip,
+			now,
+			view.NoGames,
+			view.NoLines,
+			view.AllStarted,
+		)
+	}
+
+	if view.View == string(BuildViewScripts) {
+		view.GameScripts = buildGameScriptsView(
 			q,
 			games,
 			rows,
