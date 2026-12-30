@@ -3860,7 +3860,7 @@
         {{if .InjuryStatus}}
           <span class="rounded-full border border-danger bg-danger-soft px-2 py-0.5 text-2xs font-semibold text-danger-ink">{{.InjuryStatus}}</span>
         {{end}}
-        <span class="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 font-mono font-medium tabular-nums">{{.GamesPlayed}} GP</span>
+        <span class="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 font-mono font-medium tabular-nums">{{template "term-tip" (termTip "gp" (printf "%d GP" .GamesPlayed) "/build")}}</span>
         {{if .Matchup}}
           {{if or .Matchup.Spread .Matchup.GameTotal}}
             <span>
@@ -3909,16 +3909,41 @@
     {{end}}
 
     {{if .PlayerChart.Bars}}
-      <div class="mt-3 rounded-lg border border-line bg-surface-2 px-2 pt-3 pb-2 sm:px-3" data-bar-detail-scope>
+      <div class="mt-3 rounded-lg border border-line bg-surface-2 px-2 pt-2.5 pb-2 sm:px-3" data-bar-detail-scope>
+        {{if or .PlayerChart.HasLine .PlayerChart.HasOwnLines .CorrelatedStats}}
+          <div class="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-2xs text-ink-muted" data-player-chart-legend>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+              {{if .PlayerChart.HasLine}}
+                <span class="inline-flex items-center gap-1.5">
+                  <svg class="h-1 w-4 text-warning" viewBox="0 0 16 2" aria-hidden="true">
+                    <line x1="0" y1="1" x2="16" y2="1" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2" />
+                  </svg>
+                  <span>Today's line ({{.PlayerChart.LineStr}})</span>
+                </span>
+              {{end}}
+              {{if .PlayerChart.HasOwnLines}}
+                <span class="inline-flex items-center gap-1.5">
+                  <span class="inline-block w-4 border-t-2 border-ink" aria-hidden="true"></span>
+                  <span>That week's line</span>
+                </span>
+              {{end}}
+            </div>
+            {{if .CorrelatedStats}}
+              <span class="text-ink-subtle">Tap a stat row to overlay</span>
+            {{end}}
+          </div>
+        {{end}}
         <div
-          class="mb-2 hidden flex-wrap items-center gap-1.5 rounded-lg border border-accent/50 bg-accent-soft px-2.5 py-2 text-2xs text-ink"
+          class="mb-2 flex min-h-14 flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-2 text-2xs text-ink-subtle transition-colors"
           data-bar-detail-strip
+          data-bar-detail-empty="Hover or tap a game bar to inspect"
           role="status"
           aria-live="polite"
-          hidden
-        ></div>
+        >
+          <span>Hover or tap a game bar to inspect</span>
+        </div>
         <div class="{{if .ChartScrollable}}overflow-x-auto{{end}}" data-player-chart-scroll>
-          <div{{if .ChartScrollable}} style="min-width: {{.ChartMinWidthPx}}px;"{{end}}>
+          <div class="pt-7"{{if .ChartScrollable}} style="min-width: {{.ChartMinWidthPx}}px;"{{end}}>
             <div class="relative h-40">
               {{if .PlayerChart.HasLine}}
                 <div
@@ -3930,9 +3955,9 @@
                   </span>
                 </div>
               {{end}}
-              <div class="flex h-full items-stretch gap-1.5 sm:gap-4">
-                <div class="h-full w-14 shrink-0 sm:w-20"></div>
-                <div class="relative flex h-full min-w-0 flex-1 items-end gap-1.5 sm:gap-4" data-player-chart-plot>
+              <div class="flex h-full items-stretch gap-1.5 sm:gap-3">
+                <div class="h-full w-20 shrink-0 sm:w-24"></div>
+                <div class="relative flex h-full min-w-0 flex-1 items-end gap-1.5 sm:gap-3" data-player-chart-plot>
                   {{range $i, $bar := .PlayerChart.Bars}}
                     <button
                       type="button"
@@ -3960,7 +3985,7 @@
                         <span
                           class="pointer-events-none absolute inset-x-0 z-10 block border-t-2 border-ink"
                           style="bottom: {{.LinePct}}%;"
-                          title="Own line {{.LineValue}} · {{if .BeatOwnLine}}Beat{{else}}Did not beat{{end}} own line"
+                          title="That week's line: {{.LineValue}} · {{if .BeatOwnLine}}Beat{{else}}Did not beat{{end}} line"
                           data-own-line-tick
                         ></span>
                       {{end}}
@@ -4011,9 +4036,9 @@
               </div>
             </div>
 
-            <div class="mt-1.5 flex items-start gap-1.5 sm:gap-4">
-              <div class="w-14 shrink-0 sm:w-20"></div>
-              <div class="flex min-w-0 flex-1 items-start gap-1.5 sm:gap-4">
+            <div class="mt-1.5 flex items-start gap-1.5 sm:gap-3">
+              <div class="w-20 shrink-0 sm:w-24"></div>
+              <div class="flex min-w-0 flex-1 items-start gap-1.5 sm:gap-3">
                 {{range .PlayerChart.Bars}}
                   <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
                     {{if .ResultText}}
@@ -4022,56 +4047,97 @@
                       </span>
                     {{end}}
                     <span class="max-w-full truncate text-2xs font-medium text-ink">{{.Label}}</span>
-                    <div class="hidden flex-col items-center gap-0.5 sm:flex">
-                      {{if .OverallDef}}
-                        <span class="max-w-full truncate rounded border px-1 py-0.5 text-2xs font-semibold leading-none {{.OverallDef.BadgeClass}}">
-                          {{.OverallDef.Label}}
-                        </span>
-                      {{end}}
-                      {{if .PosDef}}
-                        <span class="max-w-full truncate rounded border px-1 py-0.5 text-2xs font-semibold leading-none {{.PosDef.BadgeClass}}">
-                          {{.PosDef.Label}}
-                        </span>
-                      {{end}}
-                      {{if .HasOwnLine}}
-                        <span class="max-w-full truncate font-mono text-2xs leading-tight tabular-nums {{if .BeatOwnLine}}text-positive-ink{{else}}text-danger-ink{{end}}">vs {{.LineValue}}</span>
-                      {{end}}
-                      {{if .Weather}}
-                        <span class="max-w-full truncate text-2xs leading-tight text-ink-subtle">{{.Weather}}</span>
-                      {{end}}
-                    </div>
                   </div>
                 {{end}}
               </div>
             </div>
 
+            {{if or .PlayerChart.HasOwnLines .PlayerChart.HasDefRanks .PlayerChart.HasWeather}}
+              <div class="mt-2 space-y-1.5 border-t border-line pt-2 text-2xs" data-chart-context-rows>
+                {{if .PlayerChart.HasOwnLines}}
+                  <div class="flex items-center gap-1.5 sm:gap-3">
+                    <span class="w-20 shrink-0 font-semibold text-ink-muted sm:w-24">Week line</span>
+                    <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
+                      {{range .PlayerChart.Bars}}
+                        <span class="min-w-0 flex-1 truncate text-center font-mono tabular-nums {{if .HasOwnLine}}{{if .BeatOwnLine}}font-semibold text-positive-ink{{else}}font-semibold text-danger-ink{{end}}{{else}}text-ink-subtle{{end}}">
+                          {{if .HasOwnLine}}vs {{.LineValue}}{{else}}&mdash;{{end}}
+                        </span>
+                      {{end}}
+                    </div>
+                  </div>
+                {{end}}
+                {{if .PlayerChart.HasDefRanks}}
+                  <div class="flex items-center gap-1.5 sm:gap-3">
+                    <span class="w-20 shrink-0 font-semibold text-ink-muted sm:w-24">Opp def</span>
+                    <div class="flex min-w-0 flex-1 items-start gap-1.5 sm:gap-3">
+                      {{range .PlayerChart.Bars}}
+                        <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
+                          {{if .OverallDef}}
+                            <span class="max-w-full truncate rounded border px-1 py-0.5 font-semibold leading-none {{.OverallDef.BadgeClass}}">
+                              {{.OverallDef.Label}}
+                            </span>
+                          {{end}}
+                          {{if .PosDef}}
+                            <span class="max-w-full truncate rounded border px-1 py-0.5 font-semibold leading-none {{.PosDef.BadgeClass}}">
+                              {{.PosDef.Label}}
+                            </span>
+                          {{end}}
+                          {{if and (not .OverallDef) (not .PosDef)}}
+                            <span class="text-ink-subtle">&mdash;</span>
+                          {{end}}
+                        </div>
+                      {{end}}
+                    </div>
+                  </div>
+                {{end}}
+                {{if .PlayerChart.HasWeather}}
+                  <div class="flex items-center gap-1.5 sm:gap-3">
+                    <span class="w-20 shrink-0 font-semibold text-ink-muted sm:w-24">Weather</span>
+                    <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3">
+                      {{range .PlayerChart.Bars}}
+                        <span class="min-w-0 flex-1 text-center leading-tight text-ink-subtle">
+                          {{if .Weather}}{{.Weather}}{{else}}&mdash;{{end}}
+                        </span>
+                      {{end}}
+                    </div>
+                  </div>
+                {{end}}
+              </div>
+            {{end}}
+
             {{if .CorrelatedStats}}
-              <div class="mt-3 space-y-1 border-t border-line pt-2" data-correlated-stats>
+              <div class="mt-2 space-y-1 border-t border-line pt-2" data-correlated-stats>
                 {{range .CorrelatedStats}}
-                  <button
-                    type="button"
-                    data-track="research-overlay-toggle"
-                    data-overlay-toggle="{{.Key}}"
+                  <div
+                    class="flex min-h-11 w-full items-center gap-1.5 sm:gap-3"
                     data-correlated-stat="{{.Key}}"
                     data-trend="{{.Trend}}"
-                    aria-pressed="false"
-                    {{if not .Overlay}}disabled{{end}}
-                    class="flex min-h-11 w-full items-center gap-1.5 rounded-md border border-transparent px-1 py-1 text-left transition-colors hover:border-line hover:bg-surface disabled:cursor-default disabled:opacity-60 sm:gap-4"
                   >
-                    <span class="flex w-14 shrink-0 flex-col leading-tight sm:w-20">
-                      <span class="text-2xs font-semibold text-ink">{{.Label}}</span>
+                    <div class="flex w-20 shrink-0 flex-col leading-tight sm:w-24">
+                      <span class="inline-flex items-center gap-1 text-2xs font-semibold text-ink">
+                        <span class="truncate">{{.Label}}</span>
+                        {{if .TermSlug}}{{template "term-tip" (termTip .TermSlug "?" "/build")}}{{end}}
+                      </span>
                       <span class="text-2xs {{.TrendClass}}" title="Recent 3 avg {{.RecentAvg}} vs season {{.SeasonAvg}} ({{.Delta}})">
                         {{.TrendArrow}} {{.Delta}}
                       </span>
-                    </span>
-                    <span class="flex min-w-0 flex-1 gap-1.5 sm:gap-4">
+                    </div>
+                    <button
+                      type="button"
+                      data-track="research-overlay-toggle"
+                      data-overlay-toggle="{{.Key}}"
+                      aria-pressed="false"
+                      aria-label="Overlay {{.Label}} on chart"
+                      {{if not .Overlay}}disabled{{end}}
+                      class="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent py-1 transition-colors hover:border-line hover:bg-surface disabled:cursor-default disabled:opacity-60 sm:gap-3"
+                    >
                       {{range .Values}}
                         <span class="min-w-0 flex-1 truncate text-center font-mono text-2xs tabular-nums {{if .HasValue}}text-ink-muted{{else}}text-ink-subtle{{end}}">
                           {{if .HasValue}}{{.Display}}{{else}}&mdash;{{end}}
                         </span>
                       {{end}}
-                    </span>
-                  </button>
+                    </button>
+                  </div>
                 {{end}}
               </div>
             {{end}}

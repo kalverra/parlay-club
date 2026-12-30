@@ -131,6 +131,31 @@ type BetResearchView struct {
 	MissingMessage  string
 }
 
+// valueReasonTermSlug maps known analyzer value-factor labels (such as
+// "Hold drag") to their glossary slug so templates can attach a 1-tap term-tip.
+func valueReasonTermSlug(reason string) string {
+	switch strings.TrimSpace(reason) {
+	case "Hold drag":
+		return "hold-drag"
+	case "Heavy chalk tax":
+		return "chalk"
+	case "Key number", "Bad hook":
+		return "key-numbers"
+	default:
+		return ""
+	}
+}
+
+// ReasonTermSlug returns the glossary slug for this bet's headline price reason.
+func (v BetResearchView) ReasonTermSlug() string {
+	return valueReasonTermSlug(v.Reason)
+}
+
+// ReasonTermSlug returns the glossary slug for this card's headline price reason.
+func (v ResearchCardView) ReasonTermSlug() string {
+	return valueReasonTermSlug(v.Reason)
+}
+
 // BetLineStory is the deterministic explanation of why a bet's line sits where
 // it does, shared by the inline preview and the detailed bet research page.
 type BetLineStory struct {
@@ -546,6 +571,7 @@ type ExpectedVsActualView struct {
 type CorrelatedStatView struct {
 	Key        string
 	Label      string
+	TermSlug   string
 	Values     []CorrelatedValueView
 	Overlay    *CorrelatedOverlayView
 	RecentAvg  string
@@ -579,10 +605,13 @@ type CorrelatedValueView struct {
 
 // BarChartView holds a shared Last-5 bar chart with an optional dotted O/U line.
 type BarChartView struct {
-	HasLine bool
-	LineStr string
-	LinePct int
-	Bars    []HitBarView
+	HasLine     bool
+	LineStr     string
+	LinePct     int
+	HasOwnLines bool
+	HasDefRanks bool
+	HasWeather  bool
+	Bars        []HitBarView
 }
 
 // DefRankBadge is a color-tinted defense rank pill (#1-#10 tough, #11-#22 neutral, #23-#32 soft).
@@ -2177,7 +2206,7 @@ func mapPlayerResearchView(r *research.PlayerReport, embedded bool) *PlayerResea
 	view.CorrelatedStats = mapCorrelatedStatViews(r.CorrelatedStats)
 	if n := len(r.PlayerChart.Bars); n > 5 {
 		view.ChartScrollable = true
-		view.ChartMinWidthPx = 56 + n*52
+		view.ChartMinWidthPx = 96 + n*72
 	}
 
 	if r.OppOverallDef != nil {
@@ -2279,15 +2308,21 @@ func mapBarChartView(c research.BarChart) BarChartView {
 		}
 		if b.OverallDef != nil {
 			bar.OverallDef = mapDefRankBadge(b.OverallDef)
+			out.HasDefRanks = true
 		}
 		if b.PosDef != nil {
 			bar.PosDef = mapDefRankBadge(b.PosDef)
+			out.HasDefRanks = true
+		}
+		if b.Weather != "" {
+			out.HasWeather = true
 		}
 		if b.Line != nil {
 			bar.LineStr = "Line " + formatNumber(*b.Line)
 			bar.LineValue = formatNumber(*b.Line)
 			bar.LinePct = b.LinePct
 			bar.HasOwnLine = true
+			out.HasOwnLines = true
 		}
 		if b.BeatOwnLine != nil {
 			bar.BeatOwnLine = *b.BeatOwnLine
@@ -2420,6 +2455,7 @@ func mapCorrelatedStatViews(stats []research.CorrelatedStat) []CorrelatedStatVie
 		row := CorrelatedStatView{
 			Key:        s.Key,
 			Label:      s.Label,
+			TermSlug:   correlatedStatTermSlug(s.Key),
 			Trend:      string(s.Trend),
 			TrendArrow: "→",
 			TrendClass: "trend-flat",
@@ -2445,6 +2481,33 @@ func mapCorrelatedStatViews(stats []research.CorrelatedStat) []CorrelatedStatVie
 		out = append(out, row)
 	}
 	return out
+}
+
+func correlatedStatTermSlug(key string) string {
+	switch key {
+	case "snap_pct":
+		return "snap-share"
+	case "target_share":
+		return "target-share"
+	case "carry_share":
+		return "carry-share"
+	case "cpoe":
+		return "cpoe"
+	case "total_epa":
+		return "epa"
+	case "rz_opps":
+		return "rz-opps"
+	case "air_yards":
+		return "air-yards"
+	case "yac":
+		return "yac"
+	case "explosive_plays":
+		return "explosive-plays"
+	case "def_snap_pct":
+		return "def-snap-share"
+	default:
+		return ""
+	}
 }
 
 const (

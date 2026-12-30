@@ -2040,11 +2040,11 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	summary := html.UnescapeString(body[summaryStart:playerStart])
 	assert.Contains(t, summary, "Josh Allen Over 265.5 Pass Yds", "selection lives in the unified top card")
 	assert.Contains(t, summary, "data-price-chance")
-	assert.Contains(t, summary, "data-fdk-snapshot")
-	assert.Contains(t, summary, "De-vig fair")
-	assert.Contains(t, summary, `data-term-tip="fair-odds"`)
-	assert.Contains(t, summary, "data-all-books")
 	assert.Contains(t, summary, "Add to slip")
+	assert.Contains(t, body, "De-vig fair")
+	assert.Contains(t, body, `data-term-tip="fair-odds"`)
+	assert.Contains(t, body, "data-fdk-snapshot")
+	assert.Contains(t, body, "data-all-books")
 	assert.NotContains(t, summary, ">Consensus<", "the redundant consensus card is removed")
 	assert.NotContains(t, summary, "Best price", "the redundant best-price card is removed")
 	assert.NotContains(t, summary, ">Home book<", "the redundant home-book card is removed")
@@ -3083,26 +3083,28 @@ func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
 	assert.Contains(t, bodyDK, "Compare all 3 books")
 
 	summaryIdx := strings.Index(bodyDK, "data-bet-summary")
+	playerIdx := strings.Index(bodyDK, `id="research-panel"`)
+	allBooksIdx := strings.Index(bodyDK, "data-all-books")
 	snapshotIdx := strings.Index(bodyDK, "data-fdk-snapshot")
 	fairIdx := strings.Index(bodyDK, "data-fair-reference")
-	allBooksIdx := strings.Index(bodyDK, "data-all-books")
 	contextIdx := strings.Index(bodyDK, "data-line-context")
-	playerIdx := strings.Index(bodyDK, `id="research-panel"`)
 
 	require.Greater(t, summaryIdx, -1)
-	require.Greater(t, snapshotIdx, summaryIdx)
+	require.Greater(t, playerIdx, summaryIdx)
+	require.Greater(t, allBooksIdx, playerIdx)
+	require.Greater(t, snapshotIdx, allBooksIdx)
 	require.Greater(t, fairIdx, snapshotIdx)
-	require.Greater(t, allBooksIdx, fairIdx)
-	require.Greater(t, playerIdx, allBooksIdx)
-	require.Greater(t, contextIdx, playerIdx)
+	require.Greater(t, contextIdx, fairIdx)
 
 	// Collapsed <details> must not start open.
 	allBooksTagStart := strings.LastIndex(bodyDK[:allBooksIdx], "<details")
 	require.Greater(t, allBooksTagStart, -1)
 	assert.NotContains(t, bodyDK[allBooksTagStart:allBooksIdx+10], " open")
 
-	// Snapshot contains DK before FD, and excludes betmgm.
-	snapshotBlock := bodyDK[snapshotIdx:fairIdx]
+	// Snapshot summary contains DK before FD, and excludes betmgm.
+	snapshotEnd := strings.Index(bodyDK[snapshotIdx:], "</summary>")
+	require.Greater(t, snapshotEnd, -1)
+	snapshotBlock := bodyDK[snapshotIdx : snapshotIdx+snapshotEnd]
 	dkCardIdx := strings.Index(snapshotBlock, `data-snapshot-book="draftkings"`)
 	fdCardIdx := strings.Index(snapshotBlock, `data-snapshot-book="fanduel"`)
 	require.Greater(t, dkCardIdx, -1)
@@ -3110,7 +3112,7 @@ func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
 	assert.NotContains(t, snapshotBlock, "betmgm")
 	assert.Contains(t, bodyDK[allBooksIdx:contextIdx], ">betmgm<")
 
-	// FanDuel homeBook: FD card appears before DK card in the snapshot.
+	// FanDuel homeBook: FD chip appears before DK chip in the snapshot summary.
 	fdUser, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("fanduel"))
 	require.NoError(t, err)
 	fdHandler := researchHandlerWithRefresher(t, fixture, fdUser, &researchTestRefresher{})
@@ -3121,10 +3123,10 @@ func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
 	bodyFD := recFD.Body.String()
 
 	fdSnapStart := strings.Index(bodyFD, "data-fdk-snapshot")
-	fdSnapEnd := strings.Index(bodyFD, "data-fair-reference")
 	require.Greater(t, fdSnapStart, -1)
-	require.Greater(t, fdSnapEnd, fdSnapStart)
-	fdSnapshotBlock := bodyFD[fdSnapStart:fdSnapEnd]
+	fdSnapLen := strings.Index(bodyFD[fdSnapStart:], "</summary>")
+	require.Greater(t, fdSnapLen, -1)
+	fdSnapshotBlock := bodyFD[fdSnapStart : fdSnapStart+fdSnapLen]
 	assert.Less(t,
 		strings.Index(fdSnapshotBlock, `data-snapshot-book="fanduel"`),
 		strings.Index(fdSnapshotBlock, `data-snapshot-book="draftkings"`),

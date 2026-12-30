@@ -5100,6 +5100,19 @@ function researchBarChips(bar) {
   return chips;
 }
 
+function resetResearchBarStrip(strip) {
+  if (!strip) {
+    return;
+  }
+  strip.replaceChildren();
+  const emptyText = strip.getAttribute("data-bar-detail-empty") || "Hover or tap a game bar to inspect";
+  const placeholder = document.createElement("span");
+  placeholder.textContent = emptyText;
+  strip.appendChild(placeholder);
+  strip.classList.remove("border-accent/50", "bg-accent-soft", "text-ink");
+  strip.classList.add("border-line", "bg-surface", "text-ink-subtle");
+}
+
 function renderResearchBarStrip(scope, bar) {
   const strip = scope ? scope.querySelector("[data-bar-detail-strip]") : null;
   if (!strip || !bar) {
@@ -5107,13 +5120,11 @@ function renderResearchBarStrip(scope, bar) {
   }
   const title = (bar.getAttribute("data-bar-title") || "").trim();
   const chips = researchBarChips(bar).filter((chip) => !title.includes(chip));
-  strip.replaceChildren();
   if (!title && chips.length === 0) {
-    strip.hidden = true;
-    strip.classList.add("hidden");
-    strip.classList.remove("flex");
+    resetResearchBarStrip(strip);
     return;
   }
+  strip.replaceChildren();
   if (title) {
     const heading = document.createElement("span");
     heading.className = "w-full font-semibold text-ink";
@@ -5126,9 +5137,8 @@ function renderResearchBarStrip(scope, bar) {
     item.textContent = chip;
     strip.appendChild(item);
   }
-  strip.hidden = false;
-  strip.classList.remove("hidden");
-  strip.classList.add("flex");
+  strip.classList.remove("border-line", "bg-surface", "text-ink-subtle");
+  strip.classList.add("border-accent/50", "bg-accent-soft", "text-ink");
 }
 
 function setResearchBarActive(bar, active) {
@@ -5139,7 +5149,17 @@ function setResearchBarActive(bar, active) {
   bar.setAttribute("aria-expanded", active ? "true" : "false");
 }
 
+let researchBarLeaveTimer = null;
+
+function cancelResearchBarLeave() {
+  if (researchBarLeaveTimer !== null) {
+    window.clearTimeout(researchBarLeaveTimer);
+    researchBarLeaveTimer = null;
+  }
+}
+
 function closeResearchBar(bar = activeResearchBar) {
+  cancelResearchBarLeave();
   if (!bar) {
     activeResearchBar = null;
     activeResearchBarPinned = false;
@@ -5148,13 +5168,7 @@ function closeResearchBar(bar = activeResearchBar) {
   const scope = bar.closest("[data-bar-detail-scope]");
   setResearchBarActive(bar, false);
   if (scope) {
-    const strip = scope.querySelector("[data-bar-detail-strip]");
-    if (strip) {
-      strip.hidden = true;
-      strip.classList.add("hidden");
-      strip.classList.remove("flex");
-      strip.replaceChildren();
-    }
+    resetResearchBarStrip(scope.querySelector("[data-bar-detail-strip]"));
   }
   if (activeResearchBar === bar) {
     activeResearchBar = null;
@@ -5163,12 +5177,17 @@ function closeResearchBar(bar = activeResearchBar) {
 }
 
 function openResearchBar(bar, { pinned = false } = {}) {
+  cancelResearchBarLeave();
   const scope = bar ? bar.closest("[data-bar-detail-scope]") : null;
   if (!scope) {
     return;
   }
   if (activeResearchBar && activeResearchBar !== bar) {
-    closeResearchBar(activeResearchBar);
+    const prevScope = activeResearchBar.closest("[data-bar-detail-scope]");
+    setResearchBarActive(activeResearchBar, false);
+    if (prevScope && prevScope !== scope) {
+      resetResearchBarStrip(prevScope.querySelector("[data-bar-detail-strip]"));
+    }
   }
   activeResearchBar = bar;
   activeResearchBarPinned = pinned;
@@ -5353,6 +5372,10 @@ document.addEventListener(
       return;
     }
     const target = event.target instanceof Element ? event.target : null;
+    if (target && target.closest("[data-bar-detail-strip]")) {
+      cancelResearchBarLeave();
+      return;
+    }
     const bar = target ? target.closest("[data-bar-inspect]") : null;
     if (!bar) {
       return;
@@ -5372,37 +5395,22 @@ document.addEventListener(
       return;
     }
     const target = event.target instanceof Element ? event.target : null;
-    const bar = target ? target.closest("[data-bar-inspect]") : null;
-    if (!bar || bar !== activeResearchBar) {
+    const scope = target ? target.closest("[data-bar-detail-scope]") : null;
+    if (!scope || !scope.contains(activeResearchBar)) {
       return;
     }
     const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-    const scope = bar.closest("[data-bar-detail-scope]");
-    const strip = scope ? scope.querySelector("[data-bar-detail-strip]") : null;
-    if (related && (bar.contains(related) || (strip && strip.contains(related)))) {
+    if (related && scope.contains(related)) {
       return;
     }
-    closeResearchBar(activeResearchBar);
-  },
-  { capture: true },
-);
-
-document.addEventListener(
-  "pointerleave",
-  (event) => {
-    if (!researchBarFinePointer(event) || !activeResearchBar || activeResearchBarPinned) {
-      return;
-    }
-    const target = event.target instanceof Element ? event.target : null;
-    const strip = target ? target.closest("[data-bar-detail-strip]") : null;
-    if (!strip) {
-      return;
-    }
-    const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-    if (related && (strip.contains(related) || activeResearchBar.contains(related))) {
-      return;
-    }
-    closeResearchBar(activeResearchBar);
+    cancelResearchBarLeave();
+    const barToClose = activeResearchBar;
+    researchBarLeaveTimer = window.setTimeout(() => {
+      researchBarLeaveTimer = null;
+      if (activeResearchBar === barToClose && !activeResearchBarPinned) {
+        closeResearchBar(barToClose);
+      }
+    }, 150);
   },
   { capture: true },
 );

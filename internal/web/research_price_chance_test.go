@@ -110,16 +110,16 @@ func TestResearchBetSnapshotsPairEachBookPriceWithItsOwnChance(t *testing.T) {
 	require.Equal(t, http.StatusOK, betRec.Code, betRec.Body.String())
 	body := html.UnescapeString(betRec.Body.String())
 
-	snapshotIdx := strings.Index(body, "data-snapshot-section")
-	require.Greater(t, snapshotIdx, -1)
-	header := body[:snapshotIdx]
+	playerIdx := strings.Index(body, `id="research-panel"`)
+	require.Greater(t, playerIdx, -1)
+	header := body[:playerIdx]
 	assert.Contains(t, header, "data-price-chance")
 	assert.Contains(t, header, "data-chance-pill")
 	assert.NotContains(t, header, "implied", "the bet's fair chance is not labeled implied")
 
-	snapshotEnd := strings.Index(body[snapshotIdx:], `id="research-panel"`)
-	require.Greater(t, snapshotEnd, -1)
-	snapshot := body[snapshotIdx : snapshotIdx+snapshotEnd]
+	snapshotIdx := strings.Index(body, "data-snapshot-section")
+	require.Greater(t, snapshotIdx, playerIdx, "book prices sit below the player visualizations")
+	snapshot := body[snapshotIdx:]
 	assert.Contains(t, snapshot, `data-snapshot-book="draftkings"`)
 	assert.Contains(t, snapshot, `data-snapshot-book="fanduel"`)
 	assert.Contains(t, snapshot, "52% implied")
