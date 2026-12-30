@@ -118,8 +118,7 @@ deserve a `Combiner`, and how props behave once they have odds rows.
 ## Follow-ups
 
 - Confirm with a person that storing and showing DraftKings and FanDuel deep links fits the Odds API plan terms.
-- Add one link-shape check to the `live-api-watch` change so a broken sportsbook URL scheme is caught before a user taps
-  it.
+- Add one link-shape check so a broken sportsbook URL scheme is caught before a user taps it.
 - When `props-research` lands, send `includeLinks=true&includeSids=true` on the props call and add a saved-fixture test
   for a linked prop and a combined prop slip.
 - Run a phone-width visual pass on the export card with every leg linked, some manual, and none linked, and record any

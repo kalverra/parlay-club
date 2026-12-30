@@ -16,7 +16,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 52
+const latestSchemaVersion = 53
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -1828,6 +1828,50 @@ func TestMigration0051ResearchAdvancedStats(t *testing.T) {
 	assert.InDelta(t, 2.65, ngsTimeToThrow.Float64, 1e-9)
 	require.True(t, ngsSeparation.Valid)
 	assert.InDelta(t, 3.1, ngsSeparation.Float64, 1e-9)
+}
+
+func TestMigration0053RenamesDefaultSoloGroup(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0053" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 52")
+	require.NoError(t, err)
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO groups (id, name, invite_token) VALUES
+			(1, 'Just me', 'tok-1'),
+			(2, 'Me', 'tok-2'),
+			(3, 'Just me club', 'tok-3');
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	rows, err := database.QueryContext(t.Context(), "SELECT id, name FROM groups ORDER BY id")
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, rows.Close()) }()
+	names := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var name string
+		require.NoError(t, rows.Scan(&id, &name))
+		names[id] = name
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, "Me", names[1])
+	assert.Equal(t, "Me", names[2])
+	assert.Equal(t, "Just me club", names[3])
 }
 
 func userCount(t *testing.T, database *sql.DB) int {

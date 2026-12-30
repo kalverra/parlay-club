@@ -33,7 +33,7 @@ environment variable, for example `PORT=9000 mise run dev`, which opens port 900
 
 With no Google values set, the app opens on `/login` with a "Sign in without Google (dev)" link. Click it, enter any
 email, and optionally a name, and the group list loads. The dev form calls the same sign-in code as Google: a new person
-gets a "Just me" group in the same transaction. See [Access](../concepts/access.md) for the session and the cookies.
+gets a "Me" group in the same transaction. See [Access](../concepts/access.md) for the session and the cookies.
 
 Dev logs print as readable console lines; prod logs are JSON.
 
@@ -146,7 +146,7 @@ cannot spend an API credit, send a push, or open a GitHub issue, and its clock s
 is writable; re-run `mise run clone` to reset a stage.
 
 Pick a week with `WEEK=` and a dated backup with `./scripts/prod-clone.sh YYYY-MM-DD`. `mise run eval-report` computes a
-`data/market-eval.json` snapshot from the newest verified backup for `EVAL_REPORT_FILE` without an API call. See
+market-eval snapshot from the newest verified backup for `EVAL_REPORT_FILE` without an API call. See
 [Prod clone](../reference/prod-clone.md) for what stays real, what is derived, and the limits.
 
 ### What reloads

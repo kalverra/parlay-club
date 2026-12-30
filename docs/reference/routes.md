@@ -187,7 +187,7 @@ Record Book are described below.
 | ------------------------------------------------- | ------------------------------------------------------------------------------ | -------- |
 | `GET /groups`                                     | Manage groups: create form, invite links, Week and Record Book links, and leave buttons | Full page |
 | `POST /groups`                                    | Create a group from `name` and make it active                                   | 303 to `/groups` |
-| `POST /groups/switch`                             | Make the group in `group_id` active and land on its screen                      | `HX-Redirect` to `/groups/{id}/week`, `/record`, or `/pickem` |
+| `POST /groups/switch`                             | Make the group in `group_id` active and land on its screen                      | `HX-Redirect` to `/groups/{id}/week`, `/record`, `/pickem`, or `/build` |
 | `GET /groups/{id}/record`                         | Make the group in `id` active and send the person to its Record Book            | 404 for non-members; sets `pc_group` and 303 to `/record` |
 | `POST /groups/{id}/reset-invite`                  | Mint a new invite token and kill the old one                                    | `HX-Refresh` |
 | `POST /groups/{id}/leave`                         | Leave the group, keeping the person's legs                                      | 303 to `/groups` |

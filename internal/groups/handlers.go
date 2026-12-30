@@ -204,6 +204,8 @@ func switchLanding(r *http.Request, groupID int64) string {
 		return recordLanding(parsed.Query())
 	case parsed.Path == "/pickem":
 		return "/pickem"
+	case parsed.Path == "/build":
+		return "/build"
 	default:
 		return fallback
 	}

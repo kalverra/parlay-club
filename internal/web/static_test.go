@@ -656,6 +656,10 @@ func TestAppJSClampsTermTipsInsideTheViewport(t *testing.T) {
 	for _, want := range []string{
 		"termTipViewportMargin = 8",
 		`details.querySelector("[data-term-tip-body]")`,
+		"function showTermTipBody(details)",
+		"function hideTermTipBody(details)",
+		"body.showPopover()",
+		"body.hidePopover()",
 		"function positionTermTipBody(details)",
 		"function resetTermTipBody(details)",
 		"function clampOpenTermTips()",
@@ -739,6 +743,12 @@ func TestAppJSDrillsInAndDismissesTermTips(t *testing.T) {
 	assert.Contains(t, script, "applyTermTipVisitedGuard(details, currentStack)")
 	assert.Contains(t, script, "renderTermTipState(details, state, currentStack)")
 	assert.Contains(t, script, "clampOpenTermTips();")
+	assert.Contains(t, script, `data-term-tip-body popover="manual"`,
+		"inline and floating explainer bodies opt into the top layer")
+	assert.Contains(t, script, "showTermTipBody(details);",
+		"standalone explainers open in the top layer before clamping")
+	assert.Contains(t, script, "hideTermTipBody(details);",
+		"closing an explainer removes it from the top layer")
 
 	assert.Contains(t, script, `document.addEventListener("click", (event) => {`)
 	assert.Contains(t, script, "closeTermTip(tip)")

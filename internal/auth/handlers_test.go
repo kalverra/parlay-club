@@ -380,7 +380,7 @@ func TestGoogleCallbackCreatesASoloGroupForAStranger(t *testing.T) {
 	groups, err := f.store.ForUser(t.Context(), user.ID)
 	require.NoError(t, err)
 	require.Len(t, groups, 1)
-	assert.Equal(t, "Just me", groups[0].Name)
+	assert.Equal(t, "Me", groups[0].Name)
 }
 
 func TestGoogleCallbackRejectsWrongState(t *testing.T) {
@@ -556,7 +556,7 @@ func TestDevLoginCreatesASoloGroupForAStranger(t *testing.T) {
 	groups, err := f.store.ForUser(t.Context(), user.ID)
 	require.NoError(t, err)
 	require.Len(t, groups, 1)
-	assert.Equal(t, "Just me", groups[0].Name)
+	assert.Equal(t, "Me", groups[0].Name)
 }
 
 func TestDevLoginReturnsToTheJoinPath(t *testing.T) {

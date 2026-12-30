@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, private bankroll ledgers, push subscriptions, notification settings,
 reminder tasks, results checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run
-sequentially from `internal/db/migrations/` (versions `0001` through `0052`; see [Migrations](#migrations)).
+sequentially from `internal/db/migrations/` (versions `0001` through `0053`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -151,7 +151,8 @@ writer handle.
   through `ngs_yac_above_exp`), and sack/pass-rush totals to `nflverse_team_weeks`.
 - `0052_line_movement.sql` creates `odds_history` and `leg_placement_snapshots` with lookup indexes for line-movement
   comparison and per-member placement history.
-- Never edit an applied file. Add `0053_name.sql` and up.
+- `0053_rename_default_group_me.sql` renames existing default solo groups named "Just me" to "Me".
+- Never edit an applied file. Add `0054_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -208,7 +209,7 @@ Three nullable columns hold the Google identity:
 - `picture_url` is the Google profile picture. It refreshes on every sign-in.
 
 `auth.SignIn` is the only writer of these columns. It links by `google_sub`, then by `email`, and otherwise creates a
-user and their "Just me" group. An unlinked row keeps its history when it gains an identity. See
+user and their "Me" group. An unlinked row keeps its history when it gains an identity. See
 [Access](../concepts/access.md) for the full resolution order.
 
 `active` still turns a person off without deleting their slips and legs. `avatar_color` still comes from the fixed
@@ -221,7 +222,7 @@ random bits. Resetting an invite replaces the token, which kills the old link.
 
 `group_members` pairs a group with a user, with `joined_at` recording the order. Leaving deletes only that row, so the
 person's legs stay on the group's slips. Every signed-in person belongs to at least one group: `auth.SignIn` creates the
-"Just me" group in the same transaction as a new user.
+"Me" group in the same transaction as a new user.
 
 `slips.group_id` is `NOT NULL` and points at `groups`, so a slip always has a home. The unique key is
 `(group_id, week_id, name)`, so two groups can both have "Week 9" in the same week. Weeks, games, odds, player matches,

@@ -47,6 +47,15 @@
 </form>
 {{end}}
 
+{{define "group-card-members"}}
+{{if .}}<span class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" data-group-members>
+  {{range .}}<span class="inline-flex min-w-0 max-w-full items-center gap-1.5" data-group-member>
+    {{template "avatar-sm" .}}
+    <span class="truncate font-medium text-ink">{{.Name}}</span>
+  </span>{{end}}
+</span>{{end}}
+{{end}}
+
 {{define "group-list"}}
 <div
   id="group-list"
@@ -78,6 +87,7 @@
             <span class="min-w-0 truncate font-semibold text-ink">{{.Name}}</span>
             <span class="shrink-0 text-ink-muted">{{.Summary}}</span>
           </span>
+          {{template "group-card-members" .Members}}
         </a>
       {{end}}
     </section>
@@ -93,21 +103,20 @@
           <li>
             <a
               href="/groups/{{.ID}}/week"
-              class="ui-ticket-stub ui-mode-rail transition-colors hover:bg-surface-2{{if not .HasActiveSlip}} opacity-90{{end}}"
+              class="ui-card ui-mode-rail block p-4 transition-colors hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
               {{if .HasActiveSlip}}data-mode="{{.Mode.Key}}"{{end}}
-              data-group-stub
+              data-group-card
             >
-              <span class="ui-ticket-stub-main flex min-w-0 flex-col justify-center gap-1">
-                <span class="flex min-w-0 flex-wrap items-center gap-2">
-                  {{if .HasActiveSlip}}{{template "mode-emblem" .Mode}}{{end}}
-                  <span class="min-w-0 truncate text-base font-semibold text-ink">{{.Name}}</span>
+              <span class="flex flex-wrap items-center gap-2">
+                {{if .HasActiveSlip}}{{template "mode-emblem" .Mode}}{{end}}
+                <span class="min-w-0 truncate text-base font-semibold text-ink">{{.Name}}</span>
+                <span class="ml-auto shrink-0 whitespace-nowrap font-mono text-sm font-bold tabular-nums text-ink">
+                  {{.PlayerCountLabel}}
+                  <span class="font-sans text-2xs font-semibold uppercase tracking-wide text-ink-muted">Players</span>
                 </span>
-                <span class="text-sm text-ink-muted">{{.Summary}}</span>
               </span>
-              <span class="ui-ticket-stub-stub flex-col">
-                <span class="text-base font-bold tabular-nums">{{.PlayerCountLabel}}</span>
-                <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Players</span>
-              </span>
+              {{template "group-card-members" .Members}}
+              <span class="mt-2 block text-sm text-ink-muted">{{.Summary}}</span>
             </a>
           </li>
         {{end}}

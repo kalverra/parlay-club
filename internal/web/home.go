@@ -36,6 +36,7 @@ type HomeCard struct {
 	HasActiveSlip    bool
 	Mode             ModePresentation
 	RecordSummary    string
+	Members          []User
 }
 
 // ScheduleView holds schedule data formatted for templates.
@@ -616,6 +617,10 @@ func (h *slipHandlers) home(w http.ResponseWriter, r *http.Request) {
 		}
 		AddDBTiming(ctx, time.Since(dbStart))
 
+		memberViews := make([]User, 0, len(members))
+		for _, member := range members {
+			memberViews = append(memberViews, NewUser(member))
+		}
 		card := HomeCard{
 			ID:               group.ID,
 			Name:             group.Name,
@@ -623,6 +628,7 @@ func (h *slipHandlers) home(w http.ResponseWriter, r *http.Request) {
 			MemberCount:      len(members),
 			PlayerCountLabel: fmt.Sprintf("%dP", len(members)),
 			IsSolo:           len(members) <= 1,
+			Members:          memberViews,
 		}
 		if hasWeek {
 			dbStart := time.Now()

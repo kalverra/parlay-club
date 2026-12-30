@@ -4,8 +4,6 @@ title: Google OAuth setup
 type: runbook
 summary: Create the Google Web client, register the local and prod redirect URIs, publish the consent screen, and set the client secrets.
 tags: [google, oauth, setup, secrets, deploy, runbook]
-sources: [internal/auth/provider.go, internal/auth/handlers.go, internal/auth/signin.go, internal/config/config.go, cmd/server/main.go]
-last_verified: 2026-11-09
 ---
 
 # Google OAuth setup
@@ -47,8 +45,11 @@ identity, and calls no other Google API.
 ### 2. Create the Web client
 
 1. Open **Clients**, then **Create client**.
+
 2. Choose **Web application** and give it a name such as `parlay-club web`.
+
 3. Leave **Authorized JavaScript origins** empty. The app uses a server-side redirect, not browser JavaScript.
+
 4. Under **Authorized redirect URIs**, add both values exactly:
 
    ```text
@@ -60,6 +61,7 @@ identity, and calls no other Google API.
 
    If you change the local port, add the matching URI. `localhost` and `127.0.0.1` are different hosts to Google, so
    register the exact one you use.
+
 5. Create the client and copy the **Client ID** and **Client secret**. The secret is shown once; if you lose it, create
    a new client secret on the same client.
 
@@ -123,7 +125,9 @@ gcloud run deploy parlay-club ... \
    ```
 
 2. Open <http://localhost:8080/login> and choose **Sign in with Google**.
-3. Sign in. You should land on `/` with your picture in the top bar. A first sign-in creates a "Just me" group.
+
+3. Sign in. You should land on `/` with your picture in the top bar. A first sign-in creates a "Me" group.
+
 4. Open `/groups`, copy the invite link, then sign in with a second account and open the link. The join page names the
    group and its members; joining lands on `/` in that group.
 
@@ -131,8 +135,8 @@ With a client ID set, `/dev/login` is not registered. Remove the Google values t
 
 ### 6. Deploy and try prod
 
-Deploy through the normal workflow, then open `BASE_URL/login`. Sign in and confirm the callback returns to `/`.
-Sign-in adds a little time on a Cloud Run cold start; the callback may wait a second.
+Deploy through the normal workflow, then open `BASE_URL/login`. Sign in and confirm the callback returns to `/`. Sign-in
+adds a little time on a Cloud Run cold start; the callback may wait a second.
 
 ## Rollback
 
@@ -150,7 +154,7 @@ Sign-in adds a little time on a Cloud Run cold start; the callback may wait a se
 ## Verify
 
 - `GET $BASE_URL/login` shows the Google button and no dev link in prod.
-- A first sign-in lands on `/`, sets `pc_session`, and shows the Google picture. The person gets a "Just me" group.
+- A first sign-in lands on `/`, sets `pc_session`, and shows the Google picture. The person gets a "Me" group.
 - A second account can sign in and sees only its own solo group until it follows an invite.
 - An invite link opens the join page, and joining makes that group active.
 - `GET $BASE_URL/auth/google/callback` without a `pc_oauth` cookie returns the sign-in page with 400, not a server

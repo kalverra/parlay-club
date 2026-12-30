@@ -612,6 +612,12 @@ func TestSwitchChangesTheActiveGroupAndLandsOnTheRightScreen(t *testing.T) {
 			want:       "/pickem",
 		},
 		{
+			name:       "build stays on build for the new group",
+			currentURL: "http://example.com/build?slip_id=12&game=g1",
+			wantStatus: http.StatusOK,
+			want:       "/build",
+		},
+		{
 			name:       "bad season is dropped",
 			currentURL: "http://example.com/record?mode=versus&season=abc",
 			wantStatus: http.StatusOK,

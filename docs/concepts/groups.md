@@ -37,8 +37,8 @@ Three tables hold the boundary:
   `versus`), optional Versus Hit chance rules (`chance_rule`, `chance_min_pct`, `chance_max_pct`), slate scope, legs per
   member, and active status. Schedule names are unique per group.
 
-`auth.SignIn` creates a new user and a group named "Just me" in one transaction. A known Google subject or email keeps
-the user and the groups they already have. Anyone with a Google account can sign up; an invite is what adds someone to a
+`auth.SignIn` creates a new user and a group named "Me" in one transaction. A known Google subject or email keeps the
+user and the groups they already have. Anyone with a Google account can sign up; an invite is what adds someone to a
 group that already has people in it. See [Access](access.md) for the sign-in flow.
 
 `slips` carries `group_id NOT NULL`, and its unique key is `(group_id, week_id, name)`. A slip with the same name and
@@ -147,12 +147,12 @@ the schema, the scope check, and the group screens.
 `/` is the landing page. It splits groups into a solo section and a multiplayer section. Solo groups render one
 `1P SINGLE PLAYER` card each under `SELECT MODE` with the group name and season record/streak, carrying its mode on a
 left rail like every other group card; no card is drawn as the selected one. Other groups render under
-`MULTIPLAYER · YOUR GROUPS` as ticket stubs with a player count (`4P`, `6P`) and a mode emblem whenever a slip is
-active. Each card shows the viewer's next step on the group's highest-priority slip of the latest week
-([Groups home summary](slips.md#several-slips): "Pick 1 more", "Waiting on Ben", "Ready to place", or "No slip yet").
-Oldest-first order holds within each section, and each card opens that group's overview at `/groups/{id}/week`. A person
-with one group skips the list: `/` sends them straight to `/groups/{id}/week`. The list holds no live stream; the
-browser refetches it when the tab becomes visible.
+`MULTIPLAYER · YOUR GROUPS` as matching flat cards with a player count (`4P`, `6P`) and a mode emblem whenever a slip is
+active. Each card also lists the group's active members with their avatars and names. Each card shows the viewer's next
+step on the group's highest-priority slip of the latest week ([Groups home summary](slips.md#several-slips): "Pick 1
+more", "Waiting on Ben", "Ready to place", or "No slip yet"). Oldest-first order holds within each section, and each
+card opens that group's overview at `/groups/{id}/week`. A person with one group skips the list: `/` sends them straight
+to `/groups/{id}/week`. The list holds no live stream; the browser refetches it when the tab becomes visible.
 
 `/groups/{id}/week` is the per-group overview landing page. It opens with the group name and `+ New slip`, then a hero
 section that spotlights active or upcoming slips (ordered by urgency and earliest deadline) or shows a quiet-state
@@ -176,8 +176,8 @@ membership, makes that group active, and redirects to `/record`.
 The top bar shows the group switcher for one or more groups. With one group its popover lists that group and
 **Manage groups**; with more than one it shows the active name, and tapping it opens a sheet of groups plus
 **Manage groups** (`/groups`). Picking a group sets `pc_group` and answers with a new screen instead of reloading the
-old one. From Record Book or Pick-Em, the switch stays on that screen for the new group. From anywhere else it lands on
-the group's week page. See [Routes](../reference/routes.md#groups) for the query and header rules.
+old one. From Record Book, Pick-Em, or Build, the switch stays on that screen for the new group. From anywhere else it
+lands on the group's week page. See [Routes](../reference/routes.md#groups) for the query and header rules.
 
 ## Trade-offs
 

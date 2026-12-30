@@ -652,8 +652,9 @@ document.addEventListener("htmx:afterSettle", () => {
   syncStripOverflow(document);
 });
 
-// Inline term explainers render with position: fixed so overflow-hidden cards
-// never clip them. Anchor to the summary trigger and clamp inside the viewport.
+// Inline term explainers render as manual popovers in the top layer so
+// scrolling strips, transforms, and overflow-hidden cards never clip them.
+// Anchor to the summary trigger and clamp inside the viewport.
 const termTipViewportMargin = 8;
 const termTipGap = 6;
 const termRegistryURL = "/docs/terms.json";
@@ -681,6 +682,34 @@ function loadTermRegistry() {
 
 function termTipBodyFor(details) {
   return details ? details.querySelector("[data-term-tip-body]") : null;
+}
+
+function showTermTipBody(details) {
+  const body = termTipBodyFor(details);
+  if (!body || typeof body.showPopover !== "function") {
+    return;
+  }
+  try {
+    if (!body.matches(":popover-open")) {
+      body.showPopover();
+    }
+  } catch {
+    // Older browsers fall back to the fixed-position body.
+  }
+}
+
+function hideTermTipBody(details) {
+  const body = termTipBodyFor(details);
+  if (!body || typeof body.hidePopover !== "function") {
+    return;
+  }
+  try {
+    if (body.matches(":popover-open")) {
+      body.hidePopover();
+    }
+  } catch {
+    // Older browsers keep the fixed-position body until details closes it.
+  }
 }
 
 function termTipGlossaryLink(body) {
@@ -982,7 +1011,7 @@ function createStandaloneTermTip(slug, entry, anchor) {
   details.setAttribute("data-term-tip", slug);
   details.setAttribute("data-term-tip-floating", "");
   details.innerHTML =
-    `<summary hidden></summary><span data-term-tip-body><span data-term-tip-header><button type="button" data-term-tip-back data-track="term-back" aria-label="Back" hidden>&larr;</button><span data-term-tip-title></span><button type="button" data-term-tip-close data-track="term-close" aria-label="Close">&times;</button></span><span data-term-tip-summary></span><span data-term-tip-example></span><a href="">Full glossary &rarr;</a></span>`;
+    `<summary hidden></summary><span data-term-tip-body popover="manual"><span data-term-tip-header><button type="button" data-term-tip-back data-track="term-back" aria-label="Back" hidden>&larr;</button><span data-term-tip-title></span><button type="button" data-term-tip-close data-track="term-close" aria-label="Close">&times;</button></span><span data-term-tip-summary></span><span data-term-tip-example></span><a href="">Full glossary &rarr;</a></span>`;
   const body = termTipBodyFor(details);
   const title = details.querySelector("[data-term-tip-title]");
   if (title) {
@@ -1047,6 +1076,7 @@ async function openStandaloneTermTip(link) {
     renderTermTipState(details, stack[0], stack);
     applyTermTipVisitedGuard(details, stack);
   }
+  showTermTipBody(details);
   positionTermTipBody(details);
 }
 
@@ -1081,6 +1111,7 @@ function positionTermTipBody(details) {
 }
 
 function resetTermTipBody(details) {
+  hideTermTipBody(details);
   const body = details ? details.querySelector("[data-term-tip-body]") : null;
   if (body) {
     body.style.left = "";
@@ -1113,6 +1144,7 @@ document.addEventListener(
             renderTermTipState(event.target, stack[0], stack);
             applyTermTipVisitedGuard(event.target, stack);
           }
+          showTermTipBody(event.target);
           positionTermTipBody(event.target);
         } else {
           resetTermTipCard(event.target);

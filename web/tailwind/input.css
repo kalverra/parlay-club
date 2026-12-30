@@ -1980,6 +1980,9 @@ details:not([open]) > :not(summary) {
   position: fixed;
   left: 0.5rem;
   top: 0.5rem;
+  right: auto;
+  bottom: auto;
+  margin: 0;
   z-index: 60;
   display: block;
   width: min(16rem, calc(100vw - 1rem));

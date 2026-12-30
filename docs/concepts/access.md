@@ -46,7 +46,7 @@ not check one. What limits what a person sees is group membership, not the door.
 
 1. A user with this Google subject (`google_sub`): refresh the picture and finish.
 2. A user with this email, ignoring case: attach the subject and picture to that user.
-3. Otherwise create a user from Google's name and picture, then create a group named "Just me" and make them its first
+3. Otherwise create a user from Google's name and picture, then create a group named "Me" and make them its first
    member.
 
 A linked user keeps the name they already have. Google's name is used only when creating a user, so a changed Google

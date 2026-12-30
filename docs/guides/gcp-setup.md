@@ -223,8 +223,8 @@ Copy the URL from the job summary, then:
 `seed/history.yaml` imports into the app's first group, the group with the lowest id. With no group it logs
 `history: no group yet, skipping seed/history.yaml` and waits.
 
-1. Sign in at `SERVICE_URL/login`. The first sign-in creates a "Just me" group; that is the first group, so it receives
-   the history. If history belongs in a shared group, that group must be the first one created.
+1. Sign in at `SERVICE_URL/login`. The first sign-in creates a "Me" group; that is the first group, so it receives the
+   history. If history belongs in a shared group, that group must be the first one created.
 2. Run **Actions → Deploy → Run workflow** again, or update any env var, to start a new revision. Boot reruns the
    import.
 3. Open the group and check the slips. The boot log names the group and counts the slips created, skipped, and users

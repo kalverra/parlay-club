@@ -321,7 +321,7 @@ func TestTermTipPartialRendersAndEscapes(t *testing.T) {
 		body := string(raw)
 
 		assert.Contains(t, body, `data-term-tip="`+slug+`"`)
-		assert.Contains(t, body, "data-term-tip-body")
+		assert.Contains(t, body, `data-term-tip-body popover="manual"`)
 		assert.Contains(t, body, "data-term-tip-header")
 		assert.Contains(t, body, "data-term-tip-title")
 		assert.Contains(t, body, `data-term-tip-back data-track="term-back"`)

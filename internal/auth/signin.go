@@ -11,7 +11,7 @@ import (
 
 // soloGroupName is the group every new user starts in. It is a group of one
 // until they invite someone or create another group.
-const soloGroupName = "Just me"
+const soloGroupName = "Me"
 
 // ErrIncompleteIdentity is returned when a verified identity has no subject
 // or email, so it cannot own a user.
@@ -31,7 +31,7 @@ type Identity struct {
 // The resolution runs in one transaction, in this order:
 //  1. the user linked to this Google subject, whose picture is refreshed;
 //  2. the user with this email, ignoring case, which gains the subject;
-//  3. a new user built from Google's name and picture, with a "Just me" group.
+//  3. a new user built from Google's name and picture, with a "Me" group.
 //
 // A linked user keeps the name they already have. Google's name is used only
 // when creating, so history never gets renamed under people.

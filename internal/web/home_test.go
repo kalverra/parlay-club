@@ -174,8 +174,12 @@ func TestHomeArcadeModeSelect(t *testing.T) {
 
 	memberIDs := []int64{fixture.user.ID}
 	for i, name := range []string{"Ben", "Cyd", "Dev", "Eve", "Finn"} {
+		picture := ""
+		if name == "Ben" {
+			picture = "https://example.com/ben.png"
+		}
 		user, err := store.CreateUserWithIdentity(
-			ctx, name, strings.ToLower(name)+"@example.com", "google-"+strings.ToLower(name), "")
+			ctx, name, strings.ToLower(name)+"@example.com", "google-"+strings.ToLower(name), picture)
 		require.NoError(t, err)
 		memberIDs = append(memberIDs, user.ID)
 		if i < 3 {
@@ -234,6 +238,8 @@ func TestHomeArcadeModeSelect(t *testing.T) {
 	assert.Contains(t, body, `data-mode="coop"`)
 	assert.Contains(t, body, `data-mode="versus"`)
 	assert.NotContains(t, body, "FREE")
+	assert.NotContains(t, body, "ui-ticket-stub", "solo and multiplayer group cards share one card shell")
+	assert.Contains(t, body, "data-group-card")
 	soloStart := strings.Index(body, "data-solo-hero")
 	require.NotEqual(t, -1, soloStart)
 	soloEnd := strings.Index(body[soloStart:], "</a>")
@@ -243,6 +249,11 @@ func TestHomeArcadeModeSelect(t *testing.T) {
 	assert.Contains(t, soloHero, `data-mode="single_player"`)
 	assert.Contains(t, soloHero, `>1P</span>`)
 	assert.Contains(t, soloHero, `<span class="sr-only">Single-Player</span>`)
+	assert.Contains(t, soloHero, "data-group-member")
+	assert.Contains(t, soloHero, ">Ada<", "the solo card shows its member's avatar and name")
+	assert.Contains(t, body, `src="https://example.com/ben.png"`, "member pictures render when set")
+	assert.Contains(t, body, "data-group-members")
+	assert.Contains(t, body, ">Cyd<", "group cards list member names")
 	assert.Equal(t, 3, strings.Count(body, "data-mode-badge"),
 		"solo hero plus active Co-Op and Versus stubs show emblems; the idle group does not")
 

@@ -72,7 +72,7 @@ func TestSignInResolution(t *testing.T) {
 		assert.Equal(t, 1, countUsers(t, f))
 	})
 
-	t.Run("new email creates a user in a Just me group", func(t *testing.T) {
+	t.Run("new email creates a user in a Me group", func(t *testing.T) {
 		t.Parallel()
 
 		f := newFixture(t)
@@ -98,7 +98,7 @@ func TestSignInResolution(t *testing.T) {
 		assert.Equal(t, user.ID, linked.ID)
 
 		group := soloGroup(t, f, user.ID)
-		assert.Equal(t, "Just me", group.Name)
+		assert.Equal(t, "Me", group.Name)
 		member, err := f.store.IsMember(t.Context(), group.ID, user.ID)
 		require.NoError(t, err)
 		assert.True(t, member, "the new user joins their solo group")
@@ -141,7 +141,7 @@ func TestSignInResolution(t *testing.T) {
 		assert.Equal(t, 1, countUsers(t, f))
 
 		group := soloGroup(t, f, user.ID)
-		assert.Equal(t, "Just me", group.Name)
+		assert.Equal(t, "Me", group.Name)
 	})
 
 	t.Run("matching email links the existing user", func(t *testing.T) {
