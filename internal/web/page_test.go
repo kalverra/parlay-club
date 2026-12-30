@@ -12,23 +12,23 @@ import (
 func TestPageTabs(t *testing.T) {
 	t.Parallel()
 
+	groups := []webui.GroupOption{
+		{ID: 4, Name: "Just me"},
+		{ID: 7, Name: "Sunday Parlay Club", Current: true},
+	}
 	tests := []struct {
 		name  string
 		tab   webui.Tab
 		href  string
 		group []webui.GroupOption
 	}{
-		{"groups", webui.TabGroups, "/", nil},
-		{
-			"week",
-			webui.TabWeek,
-			"/groups/7/week",
-			[]webui.GroupOption{{ID: 4, Name: "Just me"}, {ID: 7, Name: "Sunday Parlay Club", Current: true}},
-		},
+		{"week", webui.TabWeek, "/groups/7/week", groups},
 		{"live", webui.TabLive, "/live", nil},
-		{"pickem", webui.TabPickEm, "/pickem", nil},
 		{"research", webui.TabResearch, "/build", nil},
-		{"record", webui.TabRecord, "/record", nil},
+		{"groups", webui.TabGroups, "", nil},
+		{"pickem", webui.TabPickEm, "", nil},
+		{"record", webui.TabRecord, "", nil},
+		{"docs", webui.TabDocs, "", nil},
 	}
 
 	for _, test := range tests {
@@ -36,20 +36,26 @@ func TestPageTabs(t *testing.T) {
 			t.Parallel()
 
 			tabs := webui.Page{Tab: test.tab, Groups: test.group}.Tabs()
-			require.Len(t, tabs, 6)
+			require.Len(t, tabs, 3)
+			require.LessOrEqual(t, len(tabs), 5, "the bottom bar never grows past five tabs")
 
 			labels := make([]string, 0, len(tabs))
+			currents := 0
 			for _, tab := range tabs {
 				labels = append(labels, tab.Label)
-				if tab.Tab == test.tab {
-					assert.True(t, tab.Current)
+				if tab.Current {
+					currents++
+					assert.Equal(t, test.tab, tab.Tab)
 					assert.Equal(t, test.href, tab.Href)
-				} else {
-					assert.False(t, tab.Current)
 				}
 			}
 
-			assert.Equal(t, []string{"Groups", "This week", "Live", "Pick-Em", "Build", "Record"}, labels)
+			assert.Equal(t, []string{"Week", "Live", "Build"}, labels)
+			if test.href == "" {
+				assert.Zero(t, currents, "a tab outside the bar never falsely marks a tab current")
+			} else {
+				assert.Equal(t, 1, currents)
+			}
 		})
 	}
 }

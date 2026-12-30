@@ -349,7 +349,7 @@ func TestGroupWeekSwitchesTheGroupAndRendersSpotlightForSingleSlip(t *testing.T)
 	assert.Contains(t, body, fmt.Sprintf(`/slips/%d/pick`, created.ID))
 	assert.Contains(t, body, "Pick 2 more")
 	assert.Contains(t, body, "Group record")
-	assert.Contains(t, body, `href="/record"`)
+	assert.Contains(t, body, fmt.Sprintf(`href="/groups/%d/week"`, fixture.second.ID))
 	assert.Contains(t, body, "Recent slips")
 	assert.Contains(t, body, "Recurring schedules")
 	assert.Contains(t, body, `href="/slips/new?mode=recurring"`)
@@ -752,7 +752,7 @@ func TestHubKeepsTheThreeTabBar(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := recorder.Body.String()
 
-	for _, label := range []string{"Groups", "This week", "Record"} {
+	for _, label := range []string{"Week", "Live", "Build"} {
 		assert.Contains(t, body, ">"+label+"</a")
 	}
 	assert.Contains(t, body, fmt.Sprintf(`href="/groups/%d/week"`, fixture.first.ID))

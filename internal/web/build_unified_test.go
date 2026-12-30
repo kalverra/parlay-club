@@ -51,7 +51,7 @@ func TestBuildRouteRendersUnifiedPickShellWithTargetSwitcher(t *testing.T) {
 	assert.Contains(t, body, `data-build-mode="1"`)
 
 	// Build bottom tab is active and the bottom-tab entry has no back arrow.
-	assert.Regexp(t, `(?s)<a\s+href="/build"\s+class="[^"]*"[^>]*aria-current="page">Build</a`, body)
+	assert.Regexp(t, `(?s)<a\s+href="/build"[^>]*aria-current="page"[^>]*>.*?Build</a`, body)
 	assert.NotContains(t, body, `data-back`, "main Build entry has no back arrow")
 	assert.Contains(t, body, `id="build-slip-select"`)
 	assert.Contains(t, body, `data-track="build-switch-slip"`)

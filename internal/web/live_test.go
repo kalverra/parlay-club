@@ -272,9 +272,9 @@ func TestLivePageMultiGroupModesChartsAndPrivacy(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 
-	// Bottom nav marks Live current with 6 tabs.
+	// Bottom nav marks Live current in the slim icon bar.
 	assert.Contains(t, body, `href="/live"`)
-	assert.Contains(t, body, `aria-current="page">Live</a`)
+	assert.Regexp(t, `(?s)<a\s+href="/live"[^>]*aria-current="page"[^>]*>.*?Live</a`, body)
 	assert.Contains(t, body, `data-live-url="/live/events"`)
 	assert.Contains(t, body, `data-live-status`)
 	assert.Contains(t, body, `data-live-resume`)

@@ -1,6 +1,6 @@
 ---
 slug: slim-bottom-nav
-status: designed
+status: implementing
 created: "2026-12-30"
 summary: Cut the bottom navigation bar from six tabs to three core Sunday tabs (Week, Live, Build), make the top-bar group switcher available for every user, place Pick-Em under Week and Record Book on group pages, and cap bottom-bar items at five.
 accepted_by:

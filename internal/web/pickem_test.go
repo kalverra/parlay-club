@@ -172,8 +172,7 @@ func TestPickEmGetRendersCachedLinesWeatherAndPrivacy(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 
-	assert.Contains(t, body, `href="/pickem"`)
-	assert.Contains(t, body, `aria-current="page"`)
+	assert.Contains(t, body, `>Week</a`, "the slim bottom bar still renders on Pick-Em")
 	assert.Contains(t, body, "1 of 2 picked")
 
 	// Cached game lines and weather badges render.

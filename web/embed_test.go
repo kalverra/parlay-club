@@ -433,9 +433,10 @@ func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 	compiledCSS := string(compiledRaw)
 
 	for _, want := range []string{
-		"--tab-bar-h: 2.75rem;",
+		"--tab-bar-h: 3.25rem;",
 		".ui-tab-bar {",
 		"min-height: var(--tab-bar-h);",
+		`.ui-tab-bar [aria-current="page"]::before {`,
 		"body:has(.ui-tab-bar) .ui-pick-dock {",
 		"bottom: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));",
 		"padding-bottom: 0;",
@@ -451,8 +452,9 @@ func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 
 	compiledCompact := compactCSS(compiledCSS)
 	for _, want := range []string{
-		":root{--tab-bar-h:2.75rem}",
+		":root{--tab-bar-h:3.25rem}",
 		".ui-tab-bar{min-height:var(--tab-bar-h)}",
+		".ui-tab-bar [aria-current=page]:before",
 		"body:has(.ui-tab-bar) .ui-pick-dock{bottom:calc(var(--tab-bar-h) + env(safe-area-inset-bottom));padding-bottom:0}",
 		".ui-help-bubble,.ui-switch{position:relative}",
 		`.ui-help-bubble:after{content:"";position:absolute;inset:-.875rem}`,

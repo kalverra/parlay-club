@@ -107,10 +107,11 @@
   --text-2xs--line-height: 0.9375rem;
 }
 
-/* Phone navigation geometry. Keep the bottom tab bar's inner height above the
-   44px touch floor and offset the pick dock by the same value. */
+/* Phone navigation geometry. The 52px bottom tab bar fits an 18px icon over a
+   one-word label above the 44px touch floor, and the pick dock offsets by the
+   same value. */
 :root {
-  --tab-bar-h: 2.75rem;
+  --tab-bar-h: 3.25rem;
 }
 
 /* Paper & Turf (default): deep stadium felt chrome + warm ticket paper cards. */
@@ -643,6 +644,24 @@
      stacks directly above it whenever a page renders both. */
   .ui-tab-bar {
     min-height: var(--tab-bar-h);
+  }
+
+  /* A short accent rail on the active tab makes the current destination read
+     at a glance above the icon and one-word label. */
+  .ui-tab-bar [aria-current="page"] {
+    position: relative;
+  }
+
+  .ui-tab-bar [aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 1.5rem;
+    height: 0.1875rem;
+    border-radius: 9999px;
+    background-color: var(--accent);
+    transform: translateX(-50%);
   }
 
   .ui-pick-dock {

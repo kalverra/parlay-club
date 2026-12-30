@@ -182,7 +182,7 @@ layout/route test contracts)
 Risk: medium (changes shared chrome on every authenticated page, where automated tests verify markup and token coupling
 while 375px spacing needs visual inspection)
 
-- [ ] Narrow `navTabs` in `internal/web/page.go` to **Week**, **Live**, and **Build** with a `maxNavTabs = 5` guard, add
+- [x] Narrow `navTabs` in `internal/web/page.go` to **Week**, **Live**, and **Build** with a `maxNavTabs = 5` guard, add
       clean SVG icons and active indicator to `<nav aria-label="Main">` in `web/templates/layout.html`, update
       `--tab-bar-h` in `web/tailwind/input.css` (and regenerate `web/static/app.css`), and update `page_test.go`,
       `layout_test.go`, `routes_test.go`, `home_test.go`, and `live-panel` empty-state copy in

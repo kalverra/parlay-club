@@ -208,15 +208,16 @@ const (
 	TabDocs     Tab = "docs"
 )
 
-// navTabs is the bottom bar in display order. The This week link is filled in
-// per page because it names the active group.
+// maxNavTabs caps the bottom bar so one-word icon tabs stay legible on a
+// phone. Tests guard navTabs against growing past this limit.
+const maxNavTabs = 5
+
+// navTabs is the bottom bar in display order. The Week link is filled in per
+// page because it names the active group.
 var navTabs = []NavTab{
-	{Tab: TabGroups, Label: "Groups", Href: "/"},
-	{Tab: TabWeek, Label: "This week", Href: "/"},
+	{Tab: TabWeek, Label: "Week", Href: "/"},
 	{Tab: TabLive, Label: "Live", Href: "/live"},
-	{Tab: TabPickEm, Label: "Pick-Em", Href: "/pickem"},
 	{Tab: TabResearch, Label: "Build", Href: "/build"},
-	{Tab: TabRecord, Label: "Record", Href: "/record"},
 }
 
 // Tabs returns the bottom bar with the page's own tab marked current.
@@ -232,8 +233,8 @@ func (p Page) Tabs() []NavTab {
 	return tabs
 }
 
-// weekHref points This week at the active group, falling back to the group
-// list when the page has no group choices.
+// weekHref points Week at the active group, falling back to the group list
+// when the page has no group choices.
 func (p Page) weekHref() string {
 	for _, group := range p.Groups {
 		if group.Current {

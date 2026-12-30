@@ -56,9 +56,15 @@ func TestShellMarksTheCurrentTab(t *testing.T) {
 
 	home := httptest.NewRecorder()
 	handler.ServeHTTP(home, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil))
-	match := current.FindStringSubmatch(home.Body.String())
+	require.Equal(t, http.StatusOK, home.Code)
+	assert.NotContains(t, home.Body.String(), `aria-current="page"`, "Groups is outside the slim bar")
+
+	build := httptest.NewRecorder()
+	handler.ServeHTTP(build, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build", nil))
+	require.Equal(t, http.StatusOK, build.Code)
+	match := current.FindStringSubmatch(build.Body.String())
 	require.Len(t, match, 2)
-	assert.Equal(t, "/", match[1])
+	assert.Equal(t, "/build", match[1])
 
 	games := httptest.NewRecorder()
 	handler.ServeHTTP(games, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/games", nil))

@@ -29,29 +29,78 @@ func TestLayoutRendersBottomTabs(t *testing.T) {
 		Groups: []webui.GroupOption{{ID: 7, Name: "Sunday Parlay Club", Current: true}},
 	})
 
-	for _, label := range []string{"Groups", "This week", "Pick-Em", "Build", "Record"} {
-		assert.Contains(t, out, ">"+label+"</a")
+	nav := regexp.MustCompile(`(?s)<nav\s+[^>]*aria-label="Main".*?</nav>`).FindString(out)
+	require.NotEmpty(t, nav, "the page renders the bottom tab bar")
+
+	for _, label := range []string{"Week", "Live", "Build"} {
+		assert.Contains(t, nav, ">"+label+"</a")
 	}
-	assert.NotContains(t, out, ">Docs</a")
+	for _, label := range []string{"Groups", "This week", "Pick-Em", "Record", "Docs"} {
+		assert.NotContains(t, nav, ">"+label+"</a")
+	}
 
-	assert.Contains(t, out, `href="/pickem"`, "the Pick-Em tab links to /pickem")
-	assert.Contains(t, out, `href="/build"`, "the Build tab links to /build")
+	assert.Contains(t, nav, `href="/groups/7/week"`, "Week names the active group")
+	assert.Contains(t, nav, `href="/live"`, "the Live tab links to /live")
+	assert.Contains(t, nav, `href="/build"`, "the Build tab links to /build")
+	assert.Equal(t, 3, strings.Count(nav, "<svg"), "every tab carries an icon")
 
-	assert.Contains(t, out, "grid-flow-col auto-cols-fr", "the bar shares width across however many tabs exist")
+	assert.Contains(t, nav, "grid-flow-col auto-cols-fr", "the bar shares width across however many tabs exist")
 	assert.NotContains(
 		t,
-		out,
+		nav,
 		"max-w-3xl grid-cols-3",
 		"the bottom bar no longer hardcodes three columns",
 	)
+	assert.NotContains(t, nav, `aria-current="page"`, "Record is outside the bar so nothing is falsely current")
+}
 
-	assert.Equal(t, 1, strings.Count(out, `aria-current="page"`))
+func TestLayoutMarksTheCurrentBottomTab(t *testing.T) {
+	t.Parallel()
 
-	current := regexp.MustCompile(`<a\s+href="([^"]+)"[^>]*aria-current="page"`)
-	match := current.FindStringSubmatch(out)
-	require.Len(t, match, 2)
-	assert.Equal(t, "/record", match[1])
-	assert.Contains(t, out, `href="/groups/7/week"`, "This week names the active group")
+	groups := []webui.GroupOption{{ID: 7, Name: "Sunday Parlay Club", Current: true}}
+	tests := []struct {
+		name   string
+		tab    webui.Tab
+		groups []webui.GroupOption
+		want   string
+	}{
+		{"week", webui.TabWeek, groups, "/groups/7/week"},
+		{"live", webui.TabLive, nil, "/live"},
+		{"research", webui.TabResearch, nil, "/build"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			out := renderPage(t, "slip", webui.Page{
+				Title:  "Slip",
+				Tab:    test.tab,
+				Groups: test.groups,
+			})
+
+			assert.Equal(t, 1, strings.Count(out, `aria-current="page"`))
+			current := regexp.MustCompile(`(?s)<a\s+href="([^"]+)"[^>]*aria-current="page"`)
+			match := current.FindStringSubmatch(out)
+			require.Len(t, match, 2)
+			assert.Equal(t, test.want, match[1])
+		})
+	}
+}
+
+func TestLayoutLeavesNoTabCurrentOutsideTheBar(t *testing.T) {
+	t.Parallel()
+
+	for _, tab := range []webui.Tab{webui.TabGroups, webui.TabPickEm, webui.TabRecord, webui.TabDocs} {
+		out := renderPage(t, "record", webui.Page{
+			Title:  "Record Book",
+			Tab:    tab,
+			Groups: []webui.GroupOption{{ID: 7, Name: "Sunday Parlay Club", Current: true}},
+		})
+		nav := regexp.MustCompile(`(?s)<nav\s+[^>]*aria-label="Main".*?</nav>`).FindString(out)
+		require.NotEmpty(t, nav, "tab %q keeps the bottom bar", tab)
+		assert.NotContains(t, nav, `aria-current="page"`, "tab %q is not in the bar", tab)
+	}
 }
 
 func TestLayoutStacksThePickDockAboveTheTabBar(t *testing.T) {
