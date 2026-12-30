@@ -2045,16 +2045,6 @@ func (h *slipHandlers) addLeg(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.PostForm.Get("from") {
 	case "board":
-		if r.PostForm.Get("shelf") == "1" {
-			data, err := h.pickPageData(r.Context(), slip, parsePickState(r, slip, h.deps.now()))
-			if err != nil {
-				h.serverError(w, err)
-				return
-			}
-			w.Header().Set("Hx-Trigger", "tray-updated, slip-updated")
-			h.renderPartialCtx(r.Context(), w, "pick-body", data.Body)
-			return
-		}
 		w.Header().Set("Hx-Trigger", "tray-updated")
 		h.renderPartial(w, "pick-line-group", h.pickPairRow(r.Context(), slip, created, true))
 		return

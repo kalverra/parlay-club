@@ -704,7 +704,7 @@ func TestPickActionsPreserveFullState(t *testing.T) {
 					"hx-post",
 					fmt.Sprintf("/slips/%d/legs/batch", fixture.slip.ID),
 					"from",
-					"board",
+					"pick",
 				)
 				resp := submitForm(t, fixture.handler, form)
 				require.Equal(t, http.StatusOK, resp.Code)

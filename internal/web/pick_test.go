@@ -4321,9 +4321,8 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	require.Equal(t, http.StatusOK, addOne.Code, addOne.Body.String())
 	assert.Contains(t, addOne.Header().Get("Hx-Trigger"), "tray-updated")
 	assert.Contains(t, addOne.Body.String(), `id="pick-body"`)
-	// The picked leg drops from the shelf; James Cook Over stays in the game detail.
+	// The Game shelf returns after + Add without the retired highlight strip.
 	assert.Contains(t, addOne.Body.String(), `data-featured-shelf="game_best_fits"`)
-	assert.Contains(t, addOne.Body.String(), `id="pick-body"`)
 	assert.NotContains(t, addOne.Body.String(), "data-highlight-leg")
 
 	// Batch add on a fresh 2-slot slip fills both slots and hides the strip.

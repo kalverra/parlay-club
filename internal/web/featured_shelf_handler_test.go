@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -28,6 +29,22 @@ func featuredShelfResponse(
 	rec := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil))
 	return rec
+}
+
+// buttonContaining returns the full <button> element that holds marker.
+func buttonContaining(t *testing.T, body, marker string) string {
+	t.Helper()
+
+	idx := strings.Index(body, marker)
+	require.NotEqual(t, -1, idx, "missing %s", marker)
+	start := strings.LastIndex(body[:idx], "<button")
+	require.GreaterOrEqual(t, start, 0, "marker %s is not inside a button", marker)
+	endRel := strings.Index(body[idx:], "</button")
+	require.GreaterOrEqual(t, endRel, 0, "button for %s is not closed", marker)
+	tail := body[idx+endRel:]
+	closeRel := strings.Index(tail, ">")
+	require.GreaterOrEqual(t, closeRel, 0, "closing tag for %s is malformed", marker)
+	return body[start : idx+endRel+closeRel+1]
 }
 
 func assertEveryPriceChanceHasPercent(t *testing.T, body string) {
@@ -58,7 +75,7 @@ func TestPickShelfHandlerRendersQuickPicksAndAddsBatch(t *testing.T) {
 	assert.Contains(t, body, "+ Add")
 	assert.Contains(t, body, `data-track="starter-base-add"`)
 	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs/batch"`, fixture.slip.ID))
-	assert.Contains(t, body, `name="from" value="board"`)
+	assert.Contains(t, body, `name="from" value="pick"`)
 	assert.Contains(t, body, `hx-target="#pick-body"`)
 	assert.Contains(t, body, `overflow-x-auto`)
 	assert.Contains(t, body, `snap-x`)
@@ -87,7 +104,7 @@ func TestPickShelfHandlerRendersFinishAndBestFitsWithRiskSwap(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 4)
-	_, game2 := seedBestFitsSlate(t, fixture)
+	game1, game2 := seedBestFitsSlate(t, fixture)
 	addStoredLeg(t, fixture, db.Leg{
 		UserID:     fixture.user.ID,
 		GameID:     new(game2.ID),
@@ -120,19 +137,43 @@ func TestPickShelfHandlerRendersFinishAndBestFitsWithRiskSwap(t *testing.T) {
 	assert.NotContains(t, body, "Quick Picks this week")
 	assertEveryPriceChanceHasPercent(t, body)
 
-	safeChip := anchorContaining(t, body, "risk=safe")
+	safeChip := buttonContaining(t, body, `data-risk-mode="safe"`)
+	assert.Contains(t, safeChip, `data-track="highlight-risk"`)
 	assert.Contains(t, safeChip, fmt.Sprintf(`hx-get="/slips/%d/pick/shelf?risk=safe"`, fixture.slip.ID))
-	assert.NotContains(t, safeChip, `aria-current="true"`)
-	balancedChip := anchorContaining(t, body, "risk=balanced")
-	assert.Contains(t, balancedChip, `aria-current="true"`)
+	assert.Contains(t, safeChip, `aria-pressed="false"`)
+	balancedChip := buttonContaining(t, body, `data-risk-mode="balanced"`)
+	assert.Contains(t, balancedChip, `aria-pressed="true"`)
 
 	safeRec := featuredShelfResponse(t, fixture, fixture.slip.ID, "risk=safe")
 	require.Equal(t, http.StatusOK, safeRec.Code, safeRec.Body.String())
 	safeBody := safeRec.Body.String()
 	assert.Contains(t, safeBody, `data-featured-shelf="week_best_fits"`)
-	assert.Contains(t, anchorContaining(t, safeBody, "risk=safe"), `aria-current="true"`)
+	safePressed := buttonContaining(t, safeBody, `data-risk-mode="safe"`)
+	assert.Contains(t, safePressed, `aria-pressed="true"`)
+	assert.Contains(t, safeBody, `id="pick-state"`, "a shelf swap also refreshes #pick-state out of band")
+	assert.Contains(t, safeBody, `name="risk" value="safe"`, "the chosen Finish style lands in #pick-state")
 	assert.Contains(t, safeBody, "Finish my slip")
 	assertEveryPriceChanceHasPercent(t, safeBody)
+
+	// The chosen Finish style round-trips through #pick-state and the shelf
+	// "+ Add" handler, so the refreshed body keeps Longshot active.
+	longPage := pickBoard(t, fixture, "risk=longshot")
+	require.Equal(t, http.StatusOK, longPage.Code, longPage.Body.String())
+	assert.Contains(t, longPage.Body.String(), `name="risk" value="longshot"`)
+	assert.Contains(t, buttonContaining(t, longPage.Body.String(), `data-risk-mode="longshot"`), `aria-pressed="true"`)
+	addState := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
+		"from":        {"pick"},
+		"risk":        {"longshot"},
+		"game_id":     {game1.ID},
+		"market_type": {"SPREAD"},
+		"team":        {"BUF"},
+		"side":        {"TEAM"},
+		"line":        {"-3.5"},
+		"odds":        {"110"},
+	})
+	require.Equal(t, http.StatusOK, addState.Code, addState.Body.String())
+	assert.Contains(t, addState.Body.String(), `name="risk" value="longshot"`)
+	assert.Contains(t, buttonContaining(t, addState.Body.String(), `data-risk-mode="longshot"`), `aria-pressed="true"`)
 }
 
 func TestPickShelfHandlerRendersGameFitsStackAndSingleAdd(t *testing.T) {
@@ -197,8 +238,8 @@ func TestPickShelfHandlerRendersGameFitsStackAndSingleAdd(t *testing.T) {
 	assertEveryPriceChanceHasPercent(t, body)
 
 	form := findForm(t, body, "hx-post", fmt.Sprintf("/slips/%d/legs", fixture.slip.ID))
-	assert.Equal(t, "board", form.values.Get("from"))
-	assert.Equal(t, "1", form.values.Get("shelf"))
+	assert.Equal(t, "pick", form.values.Get("from"))
+	assert.Empty(t, form.values.Get("shelf"))
 	submitted := submitForm(t, fixture.handler, form)
 	require.Equal(t, http.StatusOK, submitted.Code, submitted.Body.String())
 	assert.Contains(t, submitted.Header().Get("Hx-Trigger"), "tray-updated")

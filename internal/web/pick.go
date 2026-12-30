@@ -811,7 +811,7 @@ func (h *slipHandlers) pickPageData(
 			HomeBook:       homeBook,
 			Now:            now,
 			RemainingSlots: remainingSlots,
-			RiskMode:       board.RiskBalanced,
+			RiskMode:       state.riskMode(),
 			Boost:          state.Boost,
 			State:          state,
 		}, h.featuredStarterLoader())
@@ -922,7 +922,7 @@ func (h *slipHandlers) pickSlateData(
 			HomeBook:       homeBook,
 			Now:            now,
 			RemainingSlots: remainingSlots,
-			RiskMode:       board.RiskBalanced,
+			RiskMode:       state.riskMode(),
 			Boost:          state.Boost,
 			State:          shelfState,
 		}, h.featuredStarterLoader())
@@ -1267,7 +1267,7 @@ func (h *slipHandlers) pickDetailFeaturedShelf(
 		HomeBook:       homeBook,
 		Now:            now,
 		RemainingSlots: remainingSlots,
-		RiskMode:       board.RiskBalanced,
+		RiskMode:       state.riskMode(),
 		Boost:          state.Boost,
 		GameID:         game.ID,
 		State:          shelfState,

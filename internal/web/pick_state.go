@@ -23,6 +23,7 @@ const (
 	fieldTeam
 	fieldWindow
 	fieldSignal
+	fieldRisk
 	fieldSort
 	fieldGame
 	fieldEligible
@@ -100,6 +101,19 @@ var pickFields = []pickFieldDef{
 		get:   func(s pickState) string { return string(s.Signal) },
 		set: func(s *pickState, v string) {
 			s.Signal = board.ParseSignalFilter(v)
+		},
+	},
+	{
+		field: fieldRisk,
+		param: "risk",
+		get: func(s pickState) string {
+			if s.RiskMode == "" || s.RiskMode == board.RiskBalanced {
+				return ""
+			}
+			return string(s.RiskMode)
+		},
+		set: func(s *pickState, v string) {
+			s.RiskMode = board.ParseRiskMode(v)
 		},
 	},
 	{
@@ -289,7 +303,17 @@ func isBoostField(field pickField) bool {
 type pickState struct {
 	board.Query
 	Eligible bool
+	RiskMode board.RiskMode
 	Boost    board.BoostGoal
+}
+
+// riskMode returns the effective Finish style, defaulting zero-valued states to
+// Balanced so tests and handlers never hand the shelf an empty risk mode.
+func (s pickState) riskMode() board.RiskMode {
+	if s.RiskMode == "" {
+		return board.RiskBalanced
+	}
+	return s.RiskMode
 }
 
 func pickEligibleAllowed(slip db.Slip) bool {

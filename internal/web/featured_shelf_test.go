@@ -195,7 +195,6 @@ func TestBuildFeaturedWeekShelfFinishAndBestFits(t *testing.T) {
 	assert.True(t, shelf.Finish.Grade.Has)
 	assert.NotEmpty(t, shelf.Finish.CombinedPriceChance.Chance)
 	assert.True(t, shelf.Finish.CanAdd)
-	assert.Equal(t, "safe", shelf.Finish.RiskMode)
 	assert.True(t, shelf.RiskChips[0].Active, "Safe is the active risk chip")
 	assert.Contains(t, shelf.RiskChips[0].Href, "/slips/1/pick/shelf?risk=safe")
 	require.NotEmpty(t, shelf.BestFits)

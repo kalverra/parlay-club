@@ -123,7 +123,7 @@ func TestPickBoardShelfAddsUpdatePickBodyAndRefreshDockAndTray(t *testing.T) {
 		"hx-post",
 		fmt.Sprintf("/slips/%d/legs/batch", fixture.slip.ID),
 	)
-	assert.Equal(t, "board", batchForm.values.Get("from"))
+	assert.Equal(t, "pick", batchForm.values.Get("from"))
 	submitted := submitForm(t, fixture.handler, batchForm)
 	require.Equal(t, http.StatusOK, submitted.Code, submitted.Body.String())
 	assert.Contains(t, submitted.Header().Get("Hx-Trigger"), "tray-updated")
@@ -154,8 +154,8 @@ func TestPickBoardShelfAddsUpdatePickBodyAndRefreshDockAndTray(t *testing.T) {
 		"hx-post",
 		fmt.Sprintf("/slips/%d/legs", singleFixture.slip.ID),
 	)
-	assert.Equal(t, "board", singleForm.values.Get("from"))
-	assert.Equal(t, "1", singleForm.values.Get("shelf"))
+	assert.Equal(t, "pick", singleForm.values.Get("from"))
+	assert.Empty(t, singleForm.values.Get("shelf"))
 	singleSubmitted := submitForm(t, singleFixture.handler, singleForm)
 	require.Equal(t, http.StatusOK, singleSubmitted.Code, singleSubmitted.Body.String())
 	assert.Contains(t, singleSubmitted.Header().Get("Hx-Trigger"), "tray-updated")

@@ -70,7 +70,7 @@ func TestPickBoardEmptyStarterBasesLoadAndRefreshDockAndTray(t *testing.T) {
 	forms := starterBatchForms(body, fixture.slip.ID)
 	require.NotEmpty(t, forms)
 	for _, values := range forms {
-		assert.Equal(t, "board", values.Get("from"))
+		assert.Equal(t, "pick", values.Get("from"))
 		assert.LessOrEqual(t, starterBatchLegCount(values), 2, "empty slip caps bases to open slots")
 		for _, gameID := range starterBatchLegGameIDs(values) {
 			assert.NotEmpty(t, gameID)

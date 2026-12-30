@@ -6678,12 +6678,25 @@
   >{{.Label}}</button>
 {{end}}
 
+{{define "featured-leg-inputs"}}
+  {{range $i, $leg := .}}
+    <input type="hidden" name="legs[{{$i}}][game_id]" value="{{$leg.GameID}}">
+    <input type="hidden" name="legs[{{$i}}][market_type]" value="{{$leg.Market}}">
+    <input type="hidden" name="legs[{{$i}}][team]" value="{{$leg.Team}}">
+    <input type="hidden" name="legs[{{$i}}][side]" value="{{$leg.Side}}">
+    <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
+    {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
+    {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
+    {{if $leg.IsAlt}}<input type="hidden" name="legs[{{$i}}][is_alt]" value="1">{{end}}
+    <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.OddsValue}}">
+  {{end}}
+{{end}}
+
 {{define "featured-shelf"}}
 {{with .}}{{if .Kind}}
 <section
   class="ui-card p-3"
   data-featured-shelf="{{.Kind}}"
-  data-shelf-kind="{{.Kind}}"
   aria-label="{{.Title}}"
 >
   <details class="group" open data-featured-shelf-toggle>
@@ -6737,18 +6750,8 @@
                 hx-target="{{$shelf.HxTarget}}"
                 hx-swap="{{$shelf.HxSwap}}"
               >
-                <input type="hidden" name="from" value="board">
-                {{range $i, $leg := .Legs}}
-                  <input type="hidden" name="legs[{{$i}}][game_id]" value="{{$leg.GameID}}">
-                  <input type="hidden" name="legs[{{$i}}][market_type]" value="{{$leg.Market}}">
-                  <input type="hidden" name="legs[{{$i}}][team]" value="{{$leg.Team}}">
-                  <input type="hidden" name="legs[{{$i}}][side]" value="{{$leg.Side}}">
-                  <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
-                  {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
-                  {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
-                  {{if $leg.IsAlt}}<input type="hidden" name="legs[{{$i}}][is_alt]" value="1">{{end}}
-                  <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.OddsValue}}">
-                {{end}}
+                <input type="hidden" name="from" value="pick">
+                {{template "featured-leg-inputs" .Legs}}
                 <button
                   data-track="starter-base-add"
                   type="submit"
@@ -6779,14 +6782,16 @@
             </div>
             <div class="inline-flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5" role="group" aria-label="Finish style" data-finish-risk>
               {{range $shelf.RiskChips}}
-                <a
-                  href="{{.Href}}"
+                <button
+                  data-track="highlight-risk"
+                  type="button"
+                  data-risk-mode="{{.Value}}"
+                  aria-pressed="{{if .Active}}true{{else}}false{{end}}"
                   hx-get="{{.Href}}"
                   hx-target="closest [data-featured-shelf]"
                   hx-swap="outerHTML"
-                  {{if .Active}}aria-current="true"{{end}}
                   class="inline-flex min-h-7 items-center rounded-md px-2 py-0.5 text-2xs font-semibold {{if .Active}}bg-accent text-accent-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
-                >{{.Label}}</a>
+                >{{.Label}}</button>
               {{end}}
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-xs">
@@ -6814,18 +6819,8 @@
                 hx-target="{{$shelf.HxTarget}}"
                 hx-swap="{{$shelf.HxSwap}}"
               >
-                <input type="hidden" name="from" value="board">
-                {{range $i, $leg := .Legs}}
-                  <input type="hidden" name="legs[{{$i}}][game_id]" value="{{$leg.GameID}}">
-                  <input type="hidden" name="legs[{{$i}}][market_type]" value="{{$leg.Market}}">
-                  <input type="hidden" name="legs[{{$i}}][team]" value="{{$leg.Team}}">
-                  <input type="hidden" name="legs[{{$i}}][side]" value="{{$leg.Side}}">
-                  <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
-                  {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
-                  {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
-                  {{if $leg.IsAlt}}<input type="hidden" name="legs[{{$i}}][is_alt]" value="1">{{end}}
-                  <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.OddsValue}}">
-                {{end}}
+                <input type="hidden" name="from" value="pick">
+                {{template "featured-leg-inputs" .Legs}}
                 <button
                   data-track="add-all-legs"
                   type="submit"
@@ -6890,8 +6885,7 @@
                 hx-target="{{$shelf.HxTarget}}"
                 hx-swap="{{$shelf.HxSwap}}"
               >
-                <input type="hidden" name="from" value="board">
-                <input type="hidden" name="shelf" value="1">
+                <input type="hidden" name="from" value="pick">
                 <input type="hidden" name="game_id" value="{{.GameID}}">
                 <input type="hidden" name="market_type" value="{{.MarketType}}">
                 <input type="hidden" name="team" value="{{.Team}}">
@@ -6956,18 +6950,8 @@
                 hx-target="{{$shelf.HxTarget}}"
                 hx-swap="{{$shelf.HxSwap}}"
               >
-                <input type="hidden" name="from" value="board">
-                {{range $i, $leg := .Legs}}
-                  <input type="hidden" name="legs[{{$i}}][game_id]" value="{{$leg.GameID}}">
-                  <input type="hidden" name="legs[{{$i}}][market_type]" value="{{$leg.Market}}">
-                  <input type="hidden" name="legs[{{$i}}][team]" value="{{$leg.Team}}">
-                  <input type="hidden" name="legs[{{$i}}][side]" value="{{$leg.Side}}">
-                  <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
-                  {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
-                  {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
-                  {{if $leg.IsAlt}}<input type="hidden" name="legs[{{$i}}][is_alt]" value="1">{{end}}
-                  <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.OddsValue}}">
-                {{end}}
+                <input type="hidden" name="from" value="pick">
+                {{template "featured-leg-inputs" .Legs}}
                 <button
                   data-track="add-all-legs"
                   type="submit"
@@ -6988,6 +6972,7 @@
     </div>
   </details>
 </section>
+{{if .OOBState}}{{template "pick-state" (dict "Fields" .StateFields "OOB" true)}}{{end}}
 {{end}}{{end}}
 {{end}}
 

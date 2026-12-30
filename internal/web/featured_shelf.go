@@ -27,21 +27,20 @@ const (
 // Quick Picks on an empty slip, or Best fits for this slip / Best fits in this
 // game once the viewer has legs.
 type FeaturedShelfView struct {
-	Kind       string
-	Title      string
-	SlipID     int64
-	GameID     string
-	RiskMode   string
-	RiskChips  []FeaturedChoiceView
-	QuickPicks []FeaturedQuickPickView
-	Finish     *FeaturedFinishView
-	BestFits   []FeaturedFitCardView
-	Stack      *FeaturedStackCardView
-	BatchURL   string
-	AddLegURL  string
-	Include    string
-	HxTarget   string
-	HxSwap     string
+	Kind        string
+	Title       string
+	RiskChips   []FeaturedChoiceView
+	QuickPicks  []FeaturedQuickPickView
+	Finish      *FeaturedFinishView
+	BestFits    []FeaturedFitCardView
+	Stack       *FeaturedStackCardView
+	BatchURL    string
+	AddLegURL   string
+	Include     string
+	HxTarget    string
+	HxSwap      string
+	OOBState    bool
+	StateFields []PickHiddenField
 }
 
 // FeaturedChoiceView is one inline shelf toggle chip such as Safe/Balanced/Longshot.
@@ -77,7 +76,6 @@ type FeaturedQuickPickView struct {
 	Grade               ParlayGradeView
 	CombinedPriceChance PriceChanceView
 	SGPNote             string
-	PacingLine          string
 	Legs                []FeaturedLegLineView
 	LegCount            int
 	CanAdd              bool
@@ -94,7 +92,6 @@ type FeaturedFinishView struct {
 	TotalLegs           int
 	CanAdd              bool
 	NeedsSlots          bool
-	RiskMode            string
 }
 
 // FeaturedFitCardView is one single-leg Best Fit card with a plain-language fit
@@ -163,11 +160,14 @@ func (h *slipHandlers) pickFeaturedShelf(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	state := pickEditableState(slip, parsePickState(r, slip, h.deps.now()))
-	risk := board.ParseRiskMode(r.URL.Query().Get("risk"))
-	shelf, err := h.featuredShelfData(r.Context(), slip, state, risk)
+	shelf, err := h.featuredShelfData(r.Context(), slip, state)
 	if err != nil {
 		h.serverError(w, err)
 		return
+	}
+	if shelf != nil {
+		shelf.OOBState = true
+		shelf.StateFields = state.HiddenFields()
 	}
 	h.renderPartialCtx(r.Context(), w, "featured-shelf", shelf)
 }
@@ -176,7 +176,6 @@ func (h *slipHandlers) featuredShelfData(
 	ctx context.Context,
 	slip db.Slip,
 	state pickState,
-	risk board.RiskMode,
 ) (*FeaturedShelfView, error) {
 	if !slip.Status.IsEditable() {
 		return &FeaturedShelfView{}, nil
@@ -222,7 +221,7 @@ func (h *slipHandlers) featuredShelfData(
 		HomeBook:       homeBook,
 		Now:            now,
 		RemainingSlots: remainingSlots,
-		RiskMode:       board.ParseRiskMode(string(risk)),
+		RiskMode:       state.riskMode(),
 		Boost:          state.Boost,
 		GameID:         state.GameID,
 		State:          state,
@@ -247,7 +246,7 @@ func buildFeaturedWeekShelf(input featuredShelfInput, loader featuredStarterLoad
 	if !input.Slip.Status.IsEditable() || input.RemainingSlots <= 0 {
 		return nil
 	}
-	risk := board.ParseRiskMode(string(input.RiskMode))
+	risk := input.RiskMode
 	shelf := newFeaturedShelfView(input.Slip.ID, "", risk, input.State)
 	hasLegs := input.View != nil && len(input.View.Mine) > 0
 	if !hasLegs && input.RemainingSlots >= 2 {
@@ -287,7 +286,7 @@ func buildFeaturedGameShelf(input featuredShelfInput, loader featuredStarterLoad
 	if !input.Slip.Status.IsEditable() || input.RemainingSlots <= 0 || input.GameID == "" {
 		return nil
 	}
-	risk := board.ParseRiskMode(string(input.RiskMode))
+	risk := input.RiskMode
 	scoped := input
 	scoped.Rows = starterRowsForGame(input.Rows, input.GameID)
 	if len(scoped.Rows) == 0 {
@@ -308,9 +307,6 @@ func buildFeaturedGameShelf(input featuredShelfInput, loader featuredStarterLoad
 
 func newFeaturedShelfView(slipID int64, gameID string, risk board.RiskMode, state pickState) *FeaturedShelfView {
 	return &FeaturedShelfView{
-		SlipID:    slipID,
-		GameID:    gameID,
-		RiskMode:  string(risk),
 		RiskChips: featuredRiskChips(slipID, gameID, risk, state),
 		BatchURL:  fmt.Sprintf("/slips/%d/legs/batch", slipID),
 		AddLegURL: fmt.Sprintf("/slips/%d/legs", slipID),
@@ -389,7 +385,6 @@ func featuredQuickPickViews(
 			Grade:               parlayGradeView(base.Grade),
 			CombinedPriceChance: newPriceChanceView(base.CombinedOdds, combinedChance),
 			SGPNote:             base.SGPNote,
-			PacingLine:          base.PacingLine,
 			Legs:                legs,
 			LegCount:            len(legs),
 			CanAdd:              remainingSlots >= len(legs),
@@ -489,7 +484,6 @@ func featuredFinishCard(input featuredShelfInput, risk board.RiskMode) *Featured
 		TotalLegs:           auto.TotalLegs,
 		CanAdd:              auto.CanAddAll,
 		NeedsSlots:          auto.NeedsSlots,
-		RiskMode:            string(risk),
 	}
 }
 

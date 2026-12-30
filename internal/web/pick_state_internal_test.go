@@ -30,6 +30,7 @@ func TestPickStateRoundTrip(t *testing.T) {
 		Team:     "BUF",
 		Window:   board.WindowSundayEarly,
 		Signal:   board.SignalGoodPrice,
+		RiskMode: board.RiskLongshot,
 		Sort:     board.SortHit,
 		GameID:   "2026-wk9-buf-kc",
 		Now:      now,
@@ -131,10 +132,11 @@ func TestPickStateBoostRoundTripAndValidation(t *testing.T) {
 	assert.Equal(t, "/slips/42/pick", base.PageURL(42))
 
 	want := pickState{
-		Q:      "mahomes",
-		Window: board.WindowSundayEarly,
-		GameID: "2026-wk9-buf-kc",
-		Now:    now,
+		Q:        "mahomes",
+		Window:   board.WindowSundayEarly,
+		GameID:   "2026-wk9-buf-kc",
+		RiskMode: board.RiskBalanced,
+		Now:      now,
 		Boost: board.BoostGoal{
 			Book:           "draftkings",
 			BoostPct:       25,
