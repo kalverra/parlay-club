@@ -300,7 +300,7 @@ func TestPickShelfHandlerRendersGameFitsStackAndSingleAdd(t *testing.T) {
 	assert.NotContains(t, body, "Quick Picks this week")
 	assertEveryPriceChanceHasPercent(t, body)
 
-	form := findForm(t, body, "hx-post", fmt.Sprintf("/slips/%d/legs", fixture.slip.ID))
+	form := findFormWithField(t, body, "hx-post", fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), "game_id", game.ID)
 	assert.Equal(t, "pick", form.values.Get("from"))
 	assert.Empty(t, form.values.Get("shelf"))
 	submitted := submitForm(t, fixture.handler, form)

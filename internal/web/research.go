@@ -141,6 +141,7 @@ type BetLineStory struct {
 // BetPreviewView is the inline research-bet-preview partial rendered inside an
 // explorer card's disclosure.
 type BetPreviewView struct {
+	From           string
 	Selection      string
 	Matchup        string
 	Thesis         string
@@ -199,6 +200,7 @@ type LineContextView struct {
 
 // BetPricingView compares the cached books for one selection.
 type BetPricingView struct {
+	From            string
 	HasPrices       bool
 	BestBook        string
 	BestPriceChance PriceChanceView
@@ -843,7 +845,10 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 		tileDrivers = filtered
 	}
 	sel := betRowSelection(bet)
+	pricing := mapBetPricingView(report.Pricing)
+	pricing.From = from
 	return BetPreviewView{
+		From:        from,
 		Selection:   bet.Text,
 		Matchup:     report.Game.AwayTeam + " @ " + report.Game.HomeTeam,
 		Thesis:      story.Thesis,
@@ -853,7 +858,7 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 		InjuryPills: injuryPills,
 		Drivers:     story.Drivers,
 		TileDrivers: tileDrivers,
-		Pricing:     mapBetPricingView(report.Pricing),
+		Pricing:     pricing,
 		DetailHref:  betResearchHrefWithLine(sel, from, slipID, bet.Line, bet.IsAlt),
 		AddHref:     betAddSheetHref(sel, researchLineText(bet.Line), bet.Odds, from, bet.IsAlt),
 	}
@@ -925,7 +930,7 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	view.LineInput = researchLineText(bet.Line)
 	view.IsAlt = bet.IsAlt
 	view.SplitLine = splitLineBadge(bet.Market, bet.DK, bet.FD, bet.LinesDiffer, homeBook)
-	view.Review = legReviewView(report.Report)
+	view.Review = legReviewView(report.Report, view.ReturnURL)
 	view.Reason = board.ValueReason(report.Report.Value)
 	switch bet.Team {
 	case game.AwayTeam:
@@ -934,6 +939,7 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 		view.TeamLogo = view.HomeLogo
 	}
 	view.Pricing = mapBetPricingView(report.Pricing)
+	view.Pricing.From = view.ReturnURL
 	if report.Player != nil {
 		view.Player = mapPlayerResearchView(report.Player, true)
 	}
@@ -1801,7 +1807,7 @@ func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook strin
 			Odds:            formatOdds(row.Odds),
 			OddsValue:       row.Odds,
 			PriceChance:     priceChance,
-			Review:          legReviewView(scored.Report),
+			Review:          legReviewView(scored.Report, from),
 			Reason:          scored.Reason,
 			SplitLine:       splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
 			IsAlt:           row.IsAlt,

@@ -1,6 +1,8 @@
 package web
 
 import (
+	"encoding/json"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strings"
@@ -73,56 +75,34 @@ type DocsGlossaryView struct {
 }
 
 // GlossaryEntry is one user-facing betting or app term. Slug is the stable
-// anchor suffix: the entry renders as id="term-<Slug>".
+// anchor suffix: the entry renders as id="term-<Slug>". Contexts holds optional
+// named in-context lead notes keyed by where the term appears, and AutoLink
+// lists curated unambiguous phrases the annotator may link in prose.
 type GlossaryEntry struct {
 	Slug     string
 	Term     string
 	Category string
 	Summary  string
 	Example  string
+	Contexts map[string]string
+	AutoLink []string
 }
 
 // TermTipView holds the data for the inline term-tip partial. It is built
-// from glossaryEntries so pop-ups never drift from /docs/glossary.
+// from glossaryEntries so pop-ups never drift from /docs/glossary. Summary and
+// Example stay plain for search and existing callers; SummaryHTML and
+// ExampleHTML carry drill-link annotations for the card body, and ContextNote
+// is the annotated in-context lead note when one applies.
 type TermTipView struct {
-	Slug    string
-	Label   string
-	Term    string
-	Summary string
-	Example string
-	Href    string
-}
-
-// termTip builds a TermTipView for the given glossary slug. If label is empty,
-// the entry's Term is used. A safe internal return path in from is forwarded as
-// ?from=<path> before the #term-<slug> fragment. Unknown slugs return a minimal
-// view with no Href so callers degrade to plain text without panicking.
-func termTip(slug, label, from string) TermTipView {
-	entry, ok := glossaryBySlug[slug]
-	if !ok {
-		fallback := label
-		if fallback == "" {
-			fallback = slug
-		}
-		return TermTipView{Slug: slug, Label: fallback}
-	}
-	display := label
-	if display == "" {
-		display = entry.Term
-	}
-	href := "/docs/glossary"
-	if safe := safeReturnPath(from); safe != "" {
-		href += "?from=" + url.QueryEscape(safe)
-	}
-	href += "#term-" + entry.Slug
-	return TermTipView{
-		Slug:    entry.Slug,
-		Label:   display,
-		Term:    entry.Term,
-		Summary: entry.Summary,
-		Example: entry.Example,
-		Href:    href,
-	}
+	Slug        string
+	Label       string
+	Term        string
+	Summary     string
+	Example     string
+	Href        string
+	ContextNote template.HTML
+	SummaryHTML template.HTML
+	ExampleHTML template.HTML
 }
 
 // docsHub serves GET /docs: plain-language explainers and common questions.
@@ -170,6 +150,52 @@ func (h *slipHandlers) docsGlossary(w http.ResponseWriter, r *http.Request) {
 			Filtered: query != "",
 		},
 	})
+}
+
+// glossaryTermJSON is one entry in GET /docs/terms.json. The client fetches the
+// map once and swaps these pre-annotated bodies into an open explainer card.
+type glossaryTermJSON struct {
+	Term        string            `json:"term"`
+	SummaryHTML string            `json:"summaryHtml"`
+	ExampleHTML string            `json:"exampleHtml"`
+	Contexts    map[string]string `json:"contexts"`
+	Href        string            `json:"href"`
+}
+
+// glossaryTermsJSON is the pre-encoded GET /docs/terms.json payload. It is
+// built once from glossaryEntries, so the handler reads no database and runs no
+// annotation per request.
+var glossaryTermsJSON = buildGlossaryTermsJSON()
+
+func buildGlossaryTermsJSON() []byte {
+	terms := make(map[string]glossaryTermJSON, len(glossaryEntries))
+	for _, entry := range glossaryEntries {
+		tip := termTip(entry.Slug, "", "")
+		contexts := make(map[string]string, len(entry.Contexts))
+		for key, note := range entry.Contexts {
+			contexts[key] = string(annotateTermsDrill(note, "", entry.Slug))
+		}
+		terms[entry.Slug] = glossaryTermJSON{
+			Term:        entry.Term,
+			SummaryHTML: string(tip.SummaryHTML),
+			ExampleHTML: string(tip.ExampleHTML),
+			Contexts:    contexts,
+			Href:        tip.Href,
+		}
+	}
+	body, err := json.Marshal(terms)
+	if err != nil {
+		panic("web: build glossary terms JSON: " + err.Error())
+	}
+	return body
+}
+
+// docsTermsJSON serves GET /docs/terms.json: the static pre-annotated term
+// registry the drill-in explainer card fetches once. It reads no database.
+func (h *slipHandlers) docsTermsJSON(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=3600")
+	_, _ = w.Write(glossaryTermsJSON)
 }
 
 // docsNav builds the docs section switcher with the current section marked and
@@ -352,13 +378,15 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Odds",
 		Summary:  "The chance a single price suggests. A -110 price implies about 52.4%.",
 		Example:  "At -110, a leg has to hit more than 52.4% of the time to make money.",
+		AutoLink: []string{"implied probability", "implied chance"},
 	},
 	{
 		Slug:     "de-vig",
 		Term:     "De-vig",
 		Category: "Odds",
 		Summary:  "Removing the sportsbook's built-in margin from both sides of a market to estimate a fair chance.",
-		Example:  "-110 and -110 imply 104.8% together. De-vigging splits that back into 50/50.",
+		Example:  "-110 and -110 imply 104.8% together. De-vigging splits that back into 50% each.",
+		AutoLink: []string{"de-vig", "de-vigged", "de-vigging"},
 	},
 	{
 		Slug:     "price-edge",
@@ -366,6 +394,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Odds",
 		Summary:  "The gap between the price you took and the reference price from other books. Positive edge means you beat the market.",
 		Example:  "You take +105 while the reference price sits at -108.",
+		AutoLink: []string{"price edge"},
 	},
 	{
 		Slug:     "ev",
@@ -373,6 +402,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Odds",
 		Summary:  "A bet paying more than its fair chance says it should over many tries. Shown only when a real market fair reference (sharp, consensus, or two-way) puts the edge at 0.5% or higher.",
 		Example:  "If fair odds are +100 (50%) and a book offers +110, the bet is +5% EV.",
+		AutoLink: []string{"+EV", "positive expected value"},
 	},
 	{
 		Slug:     "good-price",
@@ -394,13 +424,18 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Odds",
 		Summary:  "The sportsbook's built-in fee, seen when both sides' implied chances add up past 100%. Lower vig means a fairer deal.",
 		Example:  "-110 on both sides adds up to 104.8%, so the vig is about 4.8%.",
+		AutoLink: []string{"vig"},
 	},
 	{
 		Slug:     "fair-odds",
 		Term:     "Fair odds",
 		Category: "Odds",
 		Summary:  "What a bet would pay once the sportsbook's vig is stripped away, based on the de-vigged market probability.",
-		Example:  "A -110 / -110 coin flip has fair odds of +100 (50/50).",
+		Example:  "A -110 / -110 coin flip has fair odds of +100 (50%).",
+		Contexts: map[string]string{
+			"research-preview-pricing": "In this preview, Fair is the no-vig fair chance compared with the best book's break-even chance. The percent is the gap; a minus means the price asks for more than the fair chance.",
+		},
+		AutoLink: []string{"fair odds"},
 	},
 	{
 		Slug:     "reference-odds",
@@ -408,6 +443,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Odds",
 		Summary:  "The median price across the books your group uses for the same market, player, side, and line.",
 		Example:  "Three books show -105, -110, and -115, so the reference is -110.",
+		AutoLink: []string{"reference odds", "reference price"},
 	},
 	{
 		Slug:     "xyds",
@@ -415,6 +451,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "How many receiving or rushing yards an average player would gain from the exact same targets and carries, based on where they happened.",
 		Example:  "A receiver with 95 actual yards on 60 xYds got a boost from big plays after the catch.",
+		AutoLink: []string{"xYds", "expected yards"},
 	},
 	{
 		Slug:     "expected-interceptions",
@@ -422,13 +459,15 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "How many interceptions an average quarterback would throw on the same throws, based on where the pass went and who was covering.",
 		Example:  "A QB with 1 pick on 2.4 expected interceptions has been a little lucky.",
+		AutoLink: []string{"expected interceptions", "Exp INTs"},
 	},
 	{
 		Slug:     "cpoe",
 		Term:     "CPOE",
 		Category: "Usage & efficiency",
 		Summary:  "Completion percentage over expected. How often a QB completes throws compared with an average QB facing the same throw difficulty.",
-		Example:  "+4.0% CPOE means the QB is hitting four more throws per 100 than expected.",
+		Example:  "+4.0% CPOE means the QB completes 4% more passes than expected.",
+		AutoLink: []string{"CPOE"},
 	},
 	{
 		Slug:     "epa",
@@ -436,6 +475,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "Expected points added. A per-play measure of how much a play helped the offense.",
 		Example:  "0.15 EPA per dropback is a strong passing day.",
+		AutoLink: []string{"EPA"},
 	},
 	{
 		Slug:     "wopr",
@@ -443,6 +483,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "A weighted blend of target share and air yards share that estimates how much of the passing offense runs through a player.",
 		Example:  "A 0.72 WOPR receiver sees a big slice of the targets and the downfield work.",
+		AutoLink: []string{"WOPR"},
 	},
 	{
 		Slug:     "target-share",
@@ -450,6 +491,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "The share of a team's pass targets that goes to one player.",
 		Example:  "Eight of the team's 32 targets is a 25% target share.",
+		AutoLink: []string{"target share"},
 	},
 	{
 		Slug:     "snap-share",
@@ -457,6 +499,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "The share of the team's offensive snaps a player is on the field for.",
 		Example:  "A back at 65% snap share usually sees most of the backfield work.",
+		AutoLink: []string{"snap share"},
 	},
 	{
 		Slug:     "def-snap-share",
@@ -464,6 +507,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "The share of the team's defensive snaps a defender is on the field for.",
 		Example:  "A pass rusher at 80% defensive snap share is on the field for almost every defensive down.",
+		AutoLink: []string{"defensive snap share"},
 	},
 	{
 		Slug:     "air-yards",
@@ -471,6 +515,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "How far a pass travels downfield from the line of scrimmage to the catch point, before the receiver runs after the catch.",
 		Example:  "A 30-yard pass caught at the 30 has 30 air yards; a screen caught behind the line has negative air yards.",
+		AutoLink: []string{"air yards"},
 	},
 	{
 		Slug:     "adot",
@@ -478,6 +523,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "The average distance downfield a quarterback's throws travel, from the line of scrimmage to the catch point.",
 		Example:  "A 9.0-yard aDOT means throws average about nine yards past the line.",
+		AutoLink: []string{"aDOT", "average depth of target"},
 	},
 	{
 		Slug:     "yac",
@@ -485,6 +531,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "How far a receiver runs with the ball after securing the catch.",
 		Example:  "A short pass caught at the line and taken 20 yards has 20 YAC.",
+		AutoLink: []string{"YAC", "yards after catch"},
 	},
 	{
 		Slug:     "yac-over-expected",
@@ -492,6 +539,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "How many extra yards after catch a receiver gains beyond what an average player would get on the same catches and coverage.",
 		Example:  "+1.2 YAC+ means the receiver adds a little over a yard after the catch beyond expectation.",
+		AutoLink: []string{"YAC+", "YAC over expected"},
 	},
 	{
 		Slug:     "explosive-plays",
@@ -499,6 +547,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "Long gains of 20 or more yards. They swing games but are harder to repeat week to week.",
 		Example:  "Three 25-yard catches count as three explosive plays.",
+		AutoLink: []string{"explosive plays", "explosive play"},
 	},
 	{
 		Slug:     "separation",
@@ -513,13 +562,15 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "How long a quarterback holds the ball before throwing, on average. Quick throws suit short passing games, while longer times let deep routes develop.",
 		Example:  "A 2.4-second time to throw points to a quick, rhythm-based passing attack.",
+		AutoLink: []string{"time to throw"},
 	},
 	{
 		Slug:     "tight-window-pct",
 		Term:     "Tight-window %",
 		Category: "Usage & efficiency",
 		Summary:  "Next Gen Stats aggressiveness. The share of a quarterback's throws into tight coverage, where the nearest defender is right on the receiver.",
-		Example:  "A 20% tight-window rate means about a fifth of the throws had little room to fit.",
+		Example:  "A 20% tight-window rate means about 20% of the throws had little room to fit.",
+		AutoLink: []string{"tight-window %", "tight-window rate", "tight-window"},
 	},
 	{
 		Slug:     "stacked-box",
@@ -527,6 +578,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "How often a running back faces eight or more defenders in the box, which makes rushing yards harder to earn.",
 		Example:  "A back facing a stacked box on 35% of carries finds less room than one at 15%.",
+		AutoLink: []string{"stacked box %", "stacked box"},
 	},
 	{
 		Slug:     "ryoe",
@@ -534,6 +586,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "How many rushing yards a back gains beyond what the blocking and situation predict, per carry.",
 		Example:  "+0.8 RYOE per carry means the back adds nearly a yard beyond an average runner on the same runs.",
+		AutoLink: []string{"RYOE", "rush yards over expected"},
 	},
 	{
 		Slug:     "pace",
@@ -547,7 +600,8 @@ var glossaryEntries = []GlossaryEntry{
 		Term:     "Pass rate",
 		Category: "Usage & efficiency",
 		Summary:  "The share of a team's offensive plays that are passes rather than runs.",
-		Example:  "A 62% pass rate means the team throws on about three of every five plays.",
+		Example:  "A 62% pass rate means the team throws on about 62% of its plays.",
+		AutoLink: []string{"pass rate"},
 	},
 	{
 		Slug:     "pass-rush",
@@ -555,6 +609,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Usage & efficiency",
 		Summary:  "Sacks plus quarterback hits. It shows how often a defense pressures the passer, and how often an offensive line allows pressure.",
 		Example:  "Four sacks and six quarterback hits is ten pressures in a game.",
+		AutoLink: []string{"pass rush"},
 	},
 	{
 		Slug:     "sgp-tax",
@@ -562,6 +617,11 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Betting",
 		Summary:  "The extra payout trim sportsbooks take when you stack correlated legs from the same game into one parlay.",
 		Example:  "Pairing a QB passing over with his WR1 over often pays less than multiplying their solo odds.",
+		Contexts: map[string]string{
+			"sgp-tax-note":    "This note shows up when legs share a game. Sportsbooks trim the combined payout because those legs tend to rise and fall together.",
+			"same-game-stack": "A same-game stack bundles legs from one game, so the book usually trims the combined price with the SGP tax.",
+		},
+		AutoLink: []string{"SGP tax", "SGP-tax"},
 	},
 	{
 		Slug:     "key-numbers",
@@ -569,6 +629,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Betting",
 		Summary:  "The margins that decide the most games, such as 3, 7, 10, and 14. A line sitting on one is harder to beat.",
 		Example:  "Laying -3 pushes on a 3-point win. Laying -2.5 does not.",
+		AutoLink: []string{"key numbers", "key number"},
 	},
 	{
 		Slug:     "line-drift",
@@ -576,6 +637,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Betting",
 		Summary:  "How far a line or price has moved since it opened.",
 		Example:  "A spread that opened -2.5 and now sits -3.5 drifted a full point.",
+		AutoLink: []string{"line drift"},
 	},
 	{
 		Slug:     "chalk",
@@ -618,6 +680,7 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "App",
 		Summary:  "Which games a slip can pick from: the full week or just one game day's slate.",
 		Example:  "A full-week slip can use Sunday and Monday games. A slate slip stays on one date.",
+		AutoLink: []string{"slate scope"},
 	},
 }
 

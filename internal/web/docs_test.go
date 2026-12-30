@@ -301,10 +301,24 @@ func TestTermTipPartialRendersAndEscapes(t *testing.T) {
 
 		assert.Contains(t, body, `data-term-tip="`+slug+`"`)
 		assert.Contains(t, body, "data-term-tip-body")
+		assert.Contains(t, body, "data-term-tip-header")
+		assert.Contains(t, body, "data-term-tip-title")
+		assert.Contains(t, body, `data-term-tip-back data-track="term-back"`)
+		assert.Contains(t, body, `data-term-tip-close data-track="term-close"`)
+		assert.Contains(t, body, `aria-label="Close"`)
 		assert.Contains(t, body, `href="/docs/glossary?from=%2Fbuild#term-`+slug+`"`)
 		assert.Contains(t, body, "Full glossary")
+		assert.NotContains(t, body, "data-term-tip-context")
+		assert.Equal(t, 1, strings.Count(body, "<details"), "card bodies must not nest details")
 		assert.Contains(t, html.UnescapeString(body), tip.Term)
 	}
+
+	fairRaw, err := renderer.RenderPartial("term-tip", termTip("fair-odds", "Fair", "/build"))
+	require.NoError(t, err)
+	fairBody := string(fairRaw)
+	assert.Contains(t, fairBody, `data-term-drill="vig"`)
+	assert.Contains(t, fairBody, `data-term-drill="de-vig"`)
+	assert.NotContains(t, fairBody, `data-term-drill="fair-odds"`)
 
 	unknownRaw, err := renderer.RenderPartial("term-tip", termTip("missing-slug", "Plain label", "/build"))
 	require.NoError(t, err)
@@ -315,4 +329,233 @@ func TestTermTipPartialRendersAndEscapes(t *testing.T) {
 
 	_, ok := templateFuncs()["termTip"]
 	assert.True(t, ok, "templateFuncs must expose termTip")
+}
+
+// TestTermTipPartialRendersContextNoteAboveSummary keeps the in-context lead
+// note first in the card body while related terms drill in without nesting.
+func TestTermTipPartialRendersContextNoteAboveSummary(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+
+	contextual := termTipContext("fair-odds", "research-preview-pricing", "Fair", "/build")
+	require.NotEmpty(t, contextual.ContextNote)
+	raw, err := renderer.RenderPartial("term-tip", contextual)
+	require.NoError(t, err)
+	body := string(raw)
+
+	assert.Contains(t, body, `data-term-tip-context`)
+	assert.Contains(t, body, string(contextual.ContextNote))
+	assert.Contains(t, body, `data-term-drill="vig"`)
+	assert.NotContains(t, body, `data-term-drill="fair-odds"`)
+	assert.Equal(t, 1, strings.Count(body, "<details"), "card bodies must not nest details")
+
+	contextAt := strings.Index(body, "data-term-tip-context")
+	summaryAt := strings.Index(body, "data-term-tip-summary")
+	require.NotEqual(t, -1, contextAt)
+	require.NotEqual(t, -1, summaryAt)
+	assert.Less(t, contextAt, summaryAt, "the in-context note leads the summary")
+
+	generalRaw, err := renderer.RenderPartial("term-tip", termTip("fair-odds", "Fair", "/build"))
+	require.NoError(t, err)
+	assert.NotContains(t, string(generalRaw), "data-term-tip-context")
+}
+
+// TestInlineTermTipMatchesSharedPartial keeps server-side inline cards on the
+// same template as every other term-tip call site.
+func TestInlineTermTipMatchesSharedPartial(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+
+	for _, tip := range []TermTipView{
+		termTip("fair-odds", "Fair", "/build"),
+		termTipContext("fair-odds", "research-preview-pricing", "", "/slips/7"),
+		termTip("vig", "vig", "/research"),
+		termTip("xyds", "xYds", "/docs"),
+	} {
+		raw, err := renderer.RenderPartial("term-tip", tip)
+		require.NoError(t, err)
+		assert.Equal(t, strings.TrimSpace(string(raw)), strings.TrimSpace(renderTermTipDetails(tip)))
+	}
+}
+
+// TestAnnotateTermsInlineCardUsesSharedHeaderChrome keeps auto-linked prose
+// tips in step with the term-tip partial's header, back, and close controls.
+func TestAnnotateTermsInlineCardUsesSharedHeaderChrome(t *testing.T) {
+	t.Parallel()
+
+	inline := string(annotateTerms("The fair odds are even.", "/build"))
+	assert.Contains(t, inline, `data-term-tip="fair-odds"`)
+	assert.Contains(t, inline, "data-term-tip-header")
+	assert.Contains(t, inline, `data-term-tip-back data-track="term-back"`)
+	assert.Contains(t, inline, `data-term-tip-close data-track="term-close"`)
+	assert.Contains(t, inline, "data-term-tip-summary")
+	assert.Contains(t, inline, `data-term-drill="vig"`)
+	assert.Equal(t, 1, strings.Count(inline, "<details"), "inline tips must not nest details")
+}
+
+// TestGlossaryAutoLinkAllowlist keeps everyday words out of prose matching and
+// stops two entries from claiming the same phrase.
+func TestGlossaryAutoLinkAllowlist(t *testing.T) {
+	t.Parallel()
+
+	for _, slug := range []string{"pace", "chalk", "separation", "correlation", "push-void"} {
+		assert.Emptyf(t, glossaryBySlug[slug].AutoLink, "everyday term %q should stay opt-in", slug)
+	}
+	for _, phrase := range glossaryBySlug["vig"].AutoLink {
+		assert.NotEqual(t, "hold", strings.ToLower(phrase), "everyday word \"hold\" must stay unlinked")
+	}
+	for _, phrase := range glossaryBySlug["fair-odds"].AutoLink {
+		assert.NotEqual(t, "fair", strings.ToLower(phrase), "everyday word \"fair\" must stay unlinked")
+	}
+
+	seen := make(map[string]string)
+	for _, entry := range glossaryEntries {
+		for _, raw := range entry.AutoLink {
+			key := strings.ToLower(strings.TrimSpace(raw))
+			if key == "" {
+				continue
+			}
+			if prev, duplicate := seen[key]; duplicate {
+				assert.Equalf(t, prev, entry.Slug, "auto-link phrase %q appears in more than one entry", raw)
+			}
+			seen[key] = entry.Slug
+		}
+	}
+}
+
+func TestAnnotateTermsBoundariesAndModes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name  string
+		input string
+		slug  string
+	}{
+		{name: "plus EV", input: "A +EV play.", slug: "ev"},
+		{name: "de-vigged", input: "A de-vigged price.", slug: "de-vig"},
+		{name: "fair odds", input: "The fair odds are even.", slug: "fair-odds"},
+		{name: "SGP tax", input: "The SGP tax trims the price.", slug: "sgp-tax"},
+		{name: "xYds", input: "A 60 xYds day.", slug: "xyds"},
+		{name: "WOPR", input: "A 0.72 WOPR is high.", slug: "wopr"},
+		{name: "YAC+", input: "+1.2 YAC+ is good.", slug: "yac-over-expected"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			inline := string(annotateTerms(test.input, "/build"))
+			assert.Contains(t, inline, `<details data-term-tip="`+test.slug+`">`)
+			assert.Contains(t, inline, `href="/docs/glossary?from=%2Fbuild#term-`+test.slug+`"`)
+			assert.Equal(t, 1, strings.Count(inline, `data-term-tip="`+test.slug+`"`))
+
+			drill := string(annotateTermsDrill(test.input, "/build"))
+			assert.Contains(t, drill, `data-term-drill="`+test.slug+`"`)
+			assert.Contains(t, drill, `href="/docs/glossary?from=%2Fbuild#term-`+test.slug+`"`)
+			assert.NotContains(t, drill, "<details")
+		})
+	}
+
+	for _, input := range []string{"unfair odds", "vigorous", "de-viggedness"} {
+		got := string(annotateTerms(input, "/build"))
+		assert.Equalf(t, input, got, "boundary should block matches inside %q", input)
+	}
+
+	longest := string(annotateTerms("+1.2 YAC+ and de-vigged", "/build"))
+	assert.Contains(t, longest, `data-term-tip="yac-over-expected"`)
+	assert.NotContains(t, longest, `data-term-tip="yac"`)
+	assert.Contains(t, longest, `data-term-tip="de-vig"`)
+	assert.NotContains(t, longest, "<summary>de-vig</summary>")
+
+	nested := string(annotateTerms("price edge", "/build"))
+	assert.Equal(t, 1, strings.Count(nested, "<details"))
+	assert.Contains(t, nested, `data-term-drill="reference-odds"`)
+}
+
+func TestAnnotateTermsLinksOncePerBlock(t *testing.T) {
+	t.Parallel()
+
+	got := string(annotateTerms("EPA and EPA again, plus WOPR and WOPR.", "/build"))
+	assert.Equal(t, 1, strings.Count(got, `data-term-tip="epa"`))
+	assert.Equal(t, 1, strings.Count(got, `data-term-tip="wopr"`))
+	assert.Contains(t, got, "and EPA again")
+	assert.Contains(t, got, "and WOPR.")
+
+	drill := string(annotateTermsDrill("EPA and EPA again", "/build", "epa"))
+	assert.NotContains(t, drill, `data-term-drill="epa"`)
+	assert.Equal(t, "EPA and EPA again", drill)
+}
+
+func TestAnnotateTermsEscapesRawHTML(t *testing.T) {
+	t.Parallel()
+
+	input := `<script>alert("x")</script> +EV`
+	inline := string(annotateTerms(input, "/build"))
+	assert.NotContains(t, inline, "<script>")
+	assert.Contains(t, inline, "&lt;script&gt;alert(&#34;x&#34;)&lt;/script&gt;")
+	assert.Contains(t, inline, `data-term-tip="ev"`)
+
+	drill := string(annotateTermsDrill(input, "/build"))
+	assert.NotContains(t, drill, "<script>")
+	assert.Contains(t, drill, "&lt;script&gt;")
+	assert.Contains(t, drill, `data-term-drill="ev"`)
+}
+
+func TestAnnotateTermsLeavesEverydayWordsAlone(t *testing.T) {
+	t.Parallel()
+
+	input := "pace hold fair line push"
+	assert.Equal(t, input, string(annotateTerms(input, "/build")))
+	assert.Equal(t, input, string(annotateTermsDrill(input, "/build")))
+}
+
+func TestTermTipAnnotatesSummaryAndExampleWithoutSelfLinks(t *testing.T) {
+	t.Parallel()
+
+	tip := termTip("fair-odds", "", "/build")
+	assert.Contains(t, string(tip.SummaryHTML), `data-term-drill="vig"`)
+	assert.Contains(t, string(tip.SummaryHTML), `data-term-drill="de-vig"`)
+	assert.NotContains(t, string(tip.ExampleHTML), `data-term-drill="fair-odds"`)
+	assert.Equal(t, "A -110 / -110 coin flip has fair odds of +100 (50%).", string(tip.ExampleHTML))
+}
+
+func TestTermTipContextLeadNote(t *testing.T) {
+	t.Parallel()
+
+	general := termTip("fair-odds", "Fair", "/build")
+	contextual := termTipContext("fair-odds", "research-preview-pricing", "Fair", "/build")
+	assert.Empty(t, general.ContextNote)
+	assert.NotEmpty(t, contextual.ContextNote)
+	assert.NotContains(t, string(contextual.ContextNote), `data-term-drill="fair-odds"`)
+	assert.Equal(t, general.Summary, contextual.Summary)
+	assert.Equal(t, general.SummaryHTML, contextual.SummaryHTML)
+	assert.Equal(t, general.ExampleHTML, contextual.ExampleHTML)
+	assert.Equal(t, general.Href, contextual.Href)
+
+	unknownKey := termTipContext("fair-odds", "no-such-context", "Fair", "/build")
+	assert.Empty(t, unknownKey.ContextNote)
+	assert.Equal(t, general.SummaryHTML, unknownKey.SummaryHTML)
+
+	unknownSlug := termTipContext("missing-slug", "research-preview-pricing", "Missing", "/build")
+	assert.Empty(t, unknownSlug.ContextNote)
+	assert.Empty(t, unknownSlug.Href)
+	assert.Equal(t, "Missing", unknownSlug.Label)
+
+	sgp := termTipContext("sgp-tax", "sgp-tax-note", "", "/build")
+	assert.NotEmpty(t, sgp.ContextNote)
+	assert.NotContains(t, string(sgp.ContextNote), `data-term-drill="sgp-tax"`)
+}
+
+func TestTemplateFuncsExposeTermHelpers(t *testing.T) {
+	t.Parallel()
+
+	funcs := templateFuncs()
+	for _, name := range []string{"termTip", "termTipContext", "annotateTerms"} {
+		_, ok := funcs[name]
+		assert.Truef(t, ok, "templateFuncs must expose %s", name)
+	}
 }

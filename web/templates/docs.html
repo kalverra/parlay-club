@@ -34,9 +34,9 @@
   {{range .Hub.Sections}}
     <article id="sys-{{.ID}}" class="ui-card scroll-mt-16 space-y-2 p-4">
       <h3 class="text-sm font-semibold text-ink">{{.Title}}</h3>
-      <p class="text-sm text-ink-muted">{{.Summary}}</p>
+      <div class="text-sm text-ink-muted">{{annotateTerms .Summary $.BackURL}}</div>
       <ul class="list-disc space-y-1 pl-4 text-xs text-ink-muted">
-        {{range .Points}}<li>{{.}}</li>{{end}}
+        {{range .Points}}<li>{{annotateTerms . $.BackURL}}</li>{{end}}
       </ul>
       {{if .Links}}
         <div class="flex flex-wrap gap-2 pt-1">
@@ -57,7 +57,7 @@
     {{range .Hub.FAQ}}
       <details class="ui-card p-4" data-docs-faq>
         <summary class="cursor-pointer text-sm font-semibold text-ink">{{.Question}}</summary>
-        <p class="mt-2 text-sm text-ink-muted">{{.Answer}}</p>
+        <p class="mt-2 text-sm text-ink-muted">{{annotateTermsDrill .Answer $.BackURL}}</p>
         {{if .LinkHref}}<a
             href="{{.LinkHref}}"
             class="mt-1 inline-block text-xs font-medium text-ink underline"
@@ -123,8 +123,8 @@
             {{.Category}}
           </span>
         </div>
-        <p class="text-sm text-ink-muted">{{.Summary}}</p>
-        <p class="text-xs italic text-ink-subtle">{{.Example}}</p>
+        <div class="text-sm text-ink-muted">{{annotateTerms .Summary $.BackURL .Slug}}</div>
+        <div class="text-xs italic text-ink-subtle">{{annotateTerms .Example $.BackURL .Slug}}</div>
       </article>
     {{end}}
   </div>

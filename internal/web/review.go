@@ -13,6 +13,7 @@ import (
 // SlipReviewView is the slip panel's grading panel: the per-leg pills, the
 // whole-ticket grade, the kickoff pacing, and the construction banners.
 type SlipReviewView struct {
+	From   string
 	Legs   map[int64]LegReviewView
 	Parlay ParlayGradeView
 	Pacing PacingView
@@ -21,6 +22,7 @@ type SlipReviewView struct {
 
 // LegReviewView is the two pills on one leg and the receipts behind them.
 type LegReviewView struct {
+	From  string
 	Hit   HitChanceView
 	Value ValuePillView
 }
@@ -52,6 +54,7 @@ type ValuePillView struct {
 
 // ParlayGradeView is the whole-ticket grade card.
 type ParlayGradeView struct {
+	From    string
 	Has     bool
 	Letter  string
 	Class   string
@@ -62,6 +65,7 @@ type ParlayGradeView struct {
 
 // ExplanationView is one scoring row a receipt renders as-is.
 type ExplanationView struct {
+	From       string
 	Code       string
 	Label      string
 	Impact     int
@@ -95,15 +99,17 @@ func newSlipReviewView(
 	review analyzer.SlipReview,
 	legs []db.Leg,
 	names map[int64]string,
+	from string,
 ) SlipReviewView {
 	view := SlipReviewView{
+		From:   from,
 		Legs:   make(map[int64]LegReviewView, len(review.Legs)),
 		Pacing: PacingView{Line: review.Pacing.Line, Note: review.Pacing.Note},
 	}
 	for _, report := range review.Legs {
-		view.Legs[report.LegID] = legReviewView(report)
+		view.Legs[report.LegID] = legReviewView(report, from)
 	}
-	view.Parlay = parlayGradeView(review.Parlay)
+	view.Parlay = parlayGradeView(review.Parlay, from)
 	view.Lints = lintViews(review.Lints, legs, names)
 	return view
 }
@@ -126,10 +132,11 @@ func reviewForOwner(review SlipReviewView, ownerID int64) SlipReviewView {
 	return filtered
 }
 
-func legReviewView(report analyzer.LegReport) LegReviewView {
+func legReviewView(report analyzer.LegReport, from string) LegReviewView {
 	view := LegReviewView{
+		From:  from,
 		Hit:   hitChanceView(report.Hit),
-		Value: valuePillView(report.Value),
+		Value: valuePillView(report.Value, from),
 	}
 	return view
 }
@@ -149,7 +156,7 @@ func hitChanceView(hit analyzer.HitChance) HitChanceView {
 	}
 }
 
-func valuePillView(value analyzer.ValueGrade) ValuePillView {
+func valuePillView(value analyzer.ValueGrade, from string) ValuePillView {
 	if value.Tag == "" {
 		return ValuePillView{}
 	}
@@ -162,16 +169,17 @@ func valuePillView(value analyzer.ValueGrade) ValuePillView {
 		Verdict: value.Verdict,
 	}
 	for _, row := range value.Facts() {
-		view.Rows = append(view.Rows, explanationView(row))
+		view.Rows = append(view.Rows, explanationView(row, from))
 	}
 	return view
 }
 
-func parlayGradeView(grade analyzer.ParlayGrade) ParlayGradeView {
+func parlayGradeView(grade analyzer.ParlayGrade, from string) ParlayGradeView {
 	if grade.Letter == "" {
 		return ParlayGradeView{}
 	}
 	view := ParlayGradeView{
+		From:    from,
 		Has:     true,
 		Letter:  grade.Letter,
 		Class:   gradeClass(grade.Letter),
@@ -179,13 +187,14 @@ func parlayGradeView(grade analyzer.ParlayGrade) ParlayGradeView {
 		Verdict: grade.Verdict,
 	}
 	for _, row := range grade.Rows {
-		view.Rows = append(view.Rows, explanationView(row))
+		view.Rows = append(view.Rows, explanationView(row, from))
 	}
 	return view
 }
 
-func explanationView(row analyzer.Explanation) ExplanationView {
+func explanationView(row analyzer.Explanation, from string) ExplanationView {
 	view := ExplanationView{
+		From:     from,
 		Code:     row.Code,
 		Label:    row.Label,
 		Impact:   row.Impact,

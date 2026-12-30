@@ -98,6 +98,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", h.home)
 	mux.HandleFunc("GET /docs", h.docsHub)
 	mux.HandleFunc("GET /docs/glossary", h.docsGlossary)
+	mux.HandleFunc("GET /docs/terms.json", h.docsTermsJSON)
 	mux.HandleFunc("GET /docs/grading", h.analyzerGuide)
 	mux.HandleFunc("GET /docs/market-eval", h.marketEval)
 	mux.HandleFunc("GET /docs/evals", h.legacyResultsRedirect)
@@ -3287,7 +3288,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	sigStart := time.Now()
 	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, games, visibleLegs, names)
 	AddDBTiming(ctx, time.Since(sigStart))
-	review := newSlipReviewView(reviewed.Review, visibleLegs, names)
+	review := newSlipReviewView(reviewed.Review, visibleLegs, names, fmt.Sprintf("/slips/%d", slip.ID))
 	mediaStart := time.Now()
 	media, err := h.legMedia(ctx, visibleLegs, allWeekGames)
 	if err != nil {
@@ -3988,7 +3989,7 @@ func starterShelfView(
 			Style:               string(base.Style),
 			Name:                name,
 			Tagline:             base.Tagline,
-			Grade:               parlayGradeView(base.Grade),
+			Grade:               parlayGradeView(base.Grade, from),
 			CombinedPriceChance: newPriceChanceView(base.CombinedOdds, combinedChance).withPriceSuffix("combined"),
 			ProfitPreview:       parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
 			BoostedPreview:      boostedPreview,
@@ -4090,7 +4091,7 @@ func highlightsView(
 		}
 		parlays = append(parlays, ParlayHighlightView{
 			Legs:                pLegs,
-			Grade:               parlayGradeView(p.Grade),
+			Grade:               parlayGradeView(p.Grade, from),
 			CombinedOdds:        formatOdds(p.CombinedOdds),
 			CombinedPriceChance: newPriceChanceView(p.CombinedOdds, combinedChance).withPriceSuffix("combined"),
 			ProfitPreview:       parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
@@ -4141,7 +4142,7 @@ func legHighlightView(h board.LegHighlight, homeBook string, slipID int64, from 
 		Odds:               h.Row.Odds,
 		Price:              formatOdds(h.Row.Odds),
 		Text:               h.Row.Text,
-		Review:             legReviewView(h.Report),
+		Review:             legReviewView(h.Report, from),
 		SplitLine:          splitLineBadge(h.Row.Market, h.Row.DK, h.Row.FD, h.Row.LinesDiffer, homeBook),
 		Reason:             h.Reason,
 		ResearchURL:        betResearchHrefWithLine(sel, from, slipID, h.Row.Line, h.Row.IsAlt),

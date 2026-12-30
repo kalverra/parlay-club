@@ -204,7 +204,7 @@ func mapBestFitCard(
 		KickoffFallback: kickoffFallback(row.Kickoff),
 		OddsValue:       row.Odds,
 		PriceChance:     priceChance,
-		Review:          legReviewView(c.Report),
+		Review:          legReviewView(c.Report, returnURL),
 		IsAlt:           row.IsAlt,
 		BetHref:         betResearchHrefWithLine(sel, returnURL, slipID, row.Line, row.IsAlt),
 		CanAdd:          canAdd && row.Market != "" && row.Market != "OTHER",

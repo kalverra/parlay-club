@@ -1982,7 +1982,7 @@ func (h *slipHandlers) dockFrom(
 	AddDBTiming(ctx, time.Since(sigStart))
 	boardStart := time.Now()
 	review := reviewForOwner(
-		newSlipReviewView(reviewed.Review, visibleLegs, names),
+		newSlipReviewView(reviewed.Review, visibleLegs, names, pickFromURL(slip.ID, "")),
 		viewerID,
 	)
 	dock.Review = review
@@ -2389,7 +2389,7 @@ func pickRowView(
 		ComboWarning:       row.ComboWarning,
 		SplitLine:          splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
 		IsAlt:              row.IsAlt,
-		Review:             legReviewView(row.Report),
+		Review:             legReviewView(row.Report, from),
 	}
 	if row.Line != nil {
 		view.Line = formatFloat(*row.Line)

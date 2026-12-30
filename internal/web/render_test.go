@@ -167,6 +167,7 @@ func writeTemplates(t *testing.T, content string) string {
 		`{{define "team-logo"}}{{end}}{{define "player-portrait"}}{{end}}{{define "matchup-logos"}}{{end}}`,
 	)
 	writeTemplate(t, dir, "partials.html", "")
+	writeTemplate(t, dir, "term_tip.html", "")
 	writeTemplate(t, dir, "record_parts.html", "")
 	writeTemplate(t, dir, "record_group.html", "")
 	writeTemplate(t, dir, "record_profile.html", "")
