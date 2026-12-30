@@ -115,6 +115,53 @@ func TestCreateLegLeavesOptionalFieldsNil(t *testing.T) {
 	assert.Nil(t, leg.Side)
 	assert.Nil(t, leg.Line)
 	assert.Nil(t, leg.OriginalLine)
+	assert.Empty(t, leg.ConvictionTier)
+	assert.Nil(t, leg.EstHitPct)
+	assert.Nil(t, leg.VegasHitPct)
+	assert.Empty(t, leg.ReasonTags)
+	assert.Empty(t, leg.RiskTag)
+	assert.Empty(t, leg.Take)
+}
+
+func TestUpdateLegReasoningStoresEveryField(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	ada := createUser(t, store, "Ada")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	slip := createTestSlip(t, store, group, week, "Week 9", 2, ada)
+
+	leg, err := store.CreateLeg(t.Context(), db.Leg{
+		SlipID: slip.ID, UserID: ada.ID, MarketType: "ML", Selection: "BUF ML", Odds: -140,
+	})
+	require.NoError(t, err)
+
+	want := db.LegReasoning{
+		ConvictionTier: "custom",
+		EstHitPct:      new(64),
+		VegasHitPct:    new(52),
+		ReasonTags:     "matchup,volume",
+		RiskTag:        "blowout",
+		Take:           "Riding the matchup mismatch.",
+	}
+	updated, err := store.UpdateLegReasoning(t.Context(), leg.ID, want)
+	require.NoError(t, err)
+	assert.Equal(t, want, updated.Reasoning())
+	assert.Equal(t, leg.Selection, updated.Selection, "reasoning edits leave the pick alone")
+	assert.Equal(t, leg.Odds, updated.Odds)
+	assert.Equal(t, leg.Result, updated.Result)
+
+	stored, err := store.LegByID(t.Context(), leg.ID)
+	require.NoError(t, err)
+	assert.Equal(t, want, stored.Reasoning())
+
+	cleared, err := store.UpdateLegReasoning(t.Context(), leg.ID, db.LegReasoning{})
+	require.NoError(t, err)
+	assert.Equal(t, db.LegReasoning{}, cleared.Reasoning())
+
+	_, err = store.UpdateLegReasoning(t.Context(), 404, want)
+	require.ErrorIs(t, err, db.ErrLegNotFound)
 }
 
 func TestLegsForSlipReturnsThemInAddedOrder(t *testing.T) {
@@ -294,6 +341,16 @@ func TestPendingLegsOnFinalGames(t *testing.T) {
 		MarketType: "ML", Selection: "BUF ML", Team: new("BUF"),
 	})
 	require.NoError(t, err)
+	reasoning := db.LegReasoning{
+		ConvictionTier: "strong",
+		EstHitPct:      new(62),
+		VegasHitPct:    new(52),
+		ReasonTags:     "matchup",
+		RiskTag:        "blowout",
+		Take:           "Best look of the week.",
+	}
+	_, err = store.UpdateLegReasoning(t.Context(), pendingFinal.ID, reasoning)
+	require.NoError(t, err)
 
 	alreadyGraded, err := store.CreateLeg(t.Context(), db.Leg{
 		SlipID: slip.ID, UserID: ada.ID, GameID: &finalGameID,
@@ -318,6 +375,7 @@ func TestPendingLegsOnFinalGames(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, pendingFinal.ID, got[0].Leg.ID)
+	assert.Equal(t, reasoning, got[0].Leg.Reasoning())
 	assert.Equal(t, finalGameID, got[0].GameID)
 	assert.Equal(t, "BUF", got[0].HomeTeam)
 	assert.Equal(t, "MIA", got[0].AwayTeam)

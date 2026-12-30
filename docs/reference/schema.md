@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, private bankroll ledgers, push subscriptions, notification settings,
 reminder tasks, results checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run
-sequentially from `internal/db/migrations/` (versions `0001` through `0048`; see [Migrations](#migrations)).
+sequentially from `internal/db/migrations/` (versions `0001` through `0049`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -50,7 +50,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 48 with every table below.
+- A fresh database ends at version 49 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -142,7 +142,9 @@ writer handle.
 - `0047_roster_jersey.sql` adds `jersey TEXT NOT NULL DEFAULT ''` to `roster_players`.
 - `0048_historical_lines.sql` creates `historical_lines` and `idx_historical_lines_game_market` to keep one compact
   primary closing line per settled game, market, team, and player after raw odds are pruned.
-- Never edit an applied file. Add `0049_name.sql` and up.
+- `0049_leg_reasoning.sql` adds `conviction_tier`, `est_hit_pct`, `vegas_hit_pct`, `reason_tags`, `risk_tag`, and `take`
+  to `legs` for optional pre-kickoff pick reasoning.
+- Never edit an applied file. Add `0050_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -164,7 +166,7 @@ writer handle.
 | `group_slip_schedule_skips` | Per-week skip markers for recurring group slip schedules whose generated slip was deleted. |
 | `slip_games`      | Explicit eligible games for `custom` one-off slips.          |
 | `slip_members`    | Who is on a slip and when they marked it placed.             |
-| `legs`            | Picks on a slip, with market, selection, line, odds, and result. |
+| `legs`            | Picks on a slip, with market, selection, line, odds, result, and optional reasoning. |
 | `live_prob_snapshots` | Deduplicated live hit-chance snapshots per slip and leg (`prob_bps` 0–10000, state, clock label). |
 | `leg_votes`       | Up and down votes members cast on each other's legs.          |
 | `slip_risk_votes` | Legacy unused table (previously per-member risk-tolerance votes on a slip). |
@@ -454,6 +456,14 @@ CREATE TABLE legs (
   is_alt        INTEGER NOT NULL DEFAULT 0,      -- 1 for alternate prop lines and 2+/3+ TDs
   odds          INTEGER NOT NULL DEFAULT -110,
   pick_hit_pct  INTEGER CHECK (pick_hit_pct IS NULL OR (pick_hit_pct BETWEEN 1 AND 99)),
+  conviction_tier TEXT NOT NULL DEFAULT ''
+    CHECK (conviction_tier IN ('', 'vibes', 'less', 'same', 'slight', 'strong', 'custom')),
+  est_hit_pct   INTEGER CHECK (est_hit_pct IS NULL OR (est_hit_pct BETWEEN 1 AND 99)),
+  vegas_hit_pct INTEGER CHECK (vegas_hit_pct IS NULL OR (vegas_hit_pct BETWEEN 1 AND 99)),
+  reason_tags   TEXT NOT NULL DEFAULT '',      -- comma-separated allowlisted codes, up to 3
+  risk_tag      TEXT NOT NULL DEFAULT ''
+    CHECK (risk_tag IN ('', 'blowout', 'script', 'defense', 'injury_snap', 'td_variance')),
+  take          TEXT NOT NULL DEFAULT '' CHECK (length(take) <= 140),
   result        TEXT NOT NULL DEFAULT 'PENDING', -- PENDING, NEEDS_GRADING, WON, LOST, PUSH, VOID
   graded_by   TEXT,                            -- 'auto' or a user name
   created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ','now'))
@@ -704,6 +714,10 @@ how to read it.
 - A slip's reference odds are not stored; any view that shows them computes them.
 - `leg_votes` holds only cast votes. Clearing one deletes its row, and deleting a leg cascades. A vote changes no slip
   or leg field and writes no activity entry.
+- `legs.conviction_tier`, `est_hit_pct`, `vegas_hit_pct`, `reason_tags`, `risk_tag`, and `take` hold optional
+  pre-kickoff reasoning. Saving an estimate stores the server-resolved Vegas chance in `vegas_hit_pct`; tier chips are
+  recomputed from that chance, `vibes` and cleared reasoning leave both percentages NULL, and changing the canonical
+  pick clears all six fields. Reasoning edits keep votes, `placed_at`, and activity untouched.
 - `slip_risk_votes` remains in SQLite as an inert legacy table (matching `slip_members.locked_at`). The risk-vote routes
   and handlers are removed; existing rows only cascade on slip deletion.
 - `push_subscriptions.endpoint` is unique. Saving an endpoint that exists reassigns it to the caller and refreshes its

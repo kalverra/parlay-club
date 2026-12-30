@@ -337,7 +337,7 @@ guards, anchored HTMX reasoning sheet, and slip/tray rendering without duplicati
 Risk: medium (touches `db.Leg` across all readers, shared slip leg templates, and Versus pre-reveal privacy boundaries
 that rely on handler and route-walk tests)
 
-- [ ] Add migration `internal/db/migrations/0048_leg_reasoning.sql`, or the next free number if
+- [x] Add migration `internal/db/migrations/0048_leg_reasoning.sql`, or the next free number if
   `research-visuals-and-trends` has already taken `0048` (`conviction_tier`, `est_hit_pct`, `vegas_hit_pct`,
       `reason_tags`, `risk_tag`, `take` on `legs`), update `db.Leg` / `legColumns` / `UpdateLegReasoning` in
       `internal/db/legs.go`, add allowlist validation and `slips.Service.SetLegReasoning` (pre-kickoff owner-only,

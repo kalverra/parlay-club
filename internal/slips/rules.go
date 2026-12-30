@@ -1051,6 +1051,14 @@ func (s *Service) UpdateLeg(ctx context.Context, actorID int64, leg db.Leg) (db.
 			if err != nil {
 				return err
 			}
+			// A different pick is a different question, so its reasoning starts clean.
+			if _, err := tx.UpdateLegReasoning(ctx, updated.ID, db.LegReasoning{}); err != nil {
+				return err
+			}
+			updated, err = tx.LegByID(ctx, updated.ID)
+			if err != nil {
+				return err
+			}
 		}
 		message := fmt.Sprintf("%s edited %s", actor.User.Name, updated.Selection)
 		if updated.Selection != existing.Selection {

@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 48
+const latestSchemaVersion = 49
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -1634,6 +1635,77 @@ func TestMigration0044PruneStaleOdds(t *testing.T) {
 		{gameID: "g2", market: "ML", fetchedAt: "2026-12-06T09:00:00Z"},
 		{gameID: "g2", market: "PASS_YDS", fetchedAt: "2026-12-06T09:30:00Z"},
 	}, got)
+}
+
+func TestMigration0049LegReasoning(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0048 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0049" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 48")
+	require.NoError(t, err)
+
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO users (id, name, avatar_color) VALUES (10, 'Ada', 'sky');
+		INSERT INTO groups (id, name, invite_token) VALUES (1, 'Club', 'tok-49');
+		INSERT INTO weeks (id, season, season_type, week_num) VALUES (2026210, 2026, 2, 10);
+		INSERT INTO slips (id, group_id, week_id, name) VALUES (20, 1, 2026210, 'Week 10');
+		INSERT INTO legs (id, slip_id, user_id, market_type, selection, odds)
+		VALUES (30, 20, 10, 'ML', 'BUF ML', -140);
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	var (
+		tier, tags, risk, take string
+		est, vegas             sql.NullInt64
+	)
+	require.NoError(t, database.QueryRowContext(t.Context(), `
+		SELECT conviction_tier, est_hit_pct, vegas_hit_pct, reason_tags, risk_tag, take
+		FROM legs WHERE id = 30`).Scan(&tier, &est, &vegas, &tags, &risk, &take))
+	assert.Empty(t, tier)
+	assert.False(t, est.Valid)
+	assert.False(t, vegas.Valid)
+	assert.Empty(t, tags)
+	assert.Empty(t, risk)
+	assert.Empty(t, take)
+
+	// Valid reasoning writes and all CHECK constraints hold.
+	_, err = database.ExecContext(t.Context(), `
+		UPDATE legs
+		SET conviction_tier = 'custom', est_hit_pct = 64, vegas_hit_pct = 52,
+		    reason_tags = 'matchup,volume', risk_tag = 'blowout', take = 'Best look.'
+		WHERE id = 30`)
+	require.NoError(t, err)
+
+	_, err = database.ExecContext(t.Context(),
+		`UPDATE legs SET conviction_tier = 'nope' WHERE id = 30`)
+	require.Error(t, err)
+	_, err = database.ExecContext(t.Context(),
+		`UPDATE legs SET est_hit_pct = 100 WHERE id = 30`)
+	require.Error(t, err)
+	_, err = database.ExecContext(t.Context(),
+		`UPDATE legs SET vegas_hit_pct = 0 WHERE id = 30`)
+	require.Error(t, err)
+	_, err = database.ExecContext(t.Context(),
+		`UPDATE legs SET risk_tag = 'weather' WHERE id = 30`)
+	require.Error(t, err)
+	_, err = database.ExecContext(t.Context(),
+		`UPDATE legs SET take = ? WHERE id = 30`, strings.Repeat("a", 141))
+	require.Error(t, err)
 }
 
 func userCount(t *testing.T, database *sql.DB) int {

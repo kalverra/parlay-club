@@ -23,30 +23,61 @@ const DefaultLegOdds = -110
 
 // Leg is one pick on a slip.
 type Leg struct {
-	ID           int64
-	SlipID       int64
-	UserID       int64
-	GameID       *string
-	MarketType   string
-	Selection    string
-	Team         *string
-	PlayerName   *string
-	PlayerID     *string
-	Side         *string
-	Line         *float64
-	OriginalLine *float64
-	IsAlt        bool
-	Odds         int
-	PickHitPct   *int
-	Result       parlay.Result
-	GradedBy     *string
-	CreatedAt    time.Time
+	ID             int64
+	SlipID         int64
+	UserID         int64
+	GameID         *string
+	MarketType     string
+	Selection      string
+	Team           *string
+	PlayerName     *string
+	PlayerID       *string
+	Side           *string
+	Line           *float64
+	OriginalLine   *float64
+	IsAlt          bool
+	Odds           int
+	PickHitPct     *int
+	ConvictionTier string
+	EstHitPct      *int
+	VegasHitPct    *int
+	ReasonTags     string
+	RiskTag        string
+	Take           string
+	Result         parlay.Result
+	GradedBy       *string
+	CreatedAt      time.Time
+}
+
+// LegReasoning holds the optional pick conviction, estimate, tags, risk, and
+// take stored on a leg.
+type LegReasoning struct {
+	ConvictionTier string
+	EstHitPct      *int
+	VegasHitPct    *int
+	ReasonTags     string
+	RiskTag        string
+	Take           string
+}
+
+// Reasoning returns the leg's optional reasoning fields.
+func (l Leg) Reasoning() LegReasoning {
+	return LegReasoning{
+		ConvictionTier: l.ConvictionTier,
+		EstHitPct:      l.EstHitPct,
+		VegasHitPct:    l.VegasHitPct,
+		ReasonTags:     l.ReasonTags,
+		RiskTag:        l.RiskTag,
+		Take:           l.Take,
+	}
 }
 
 // legColumns is the column list every leg query scans, in scanLeg order.
 const legColumns = `
 	id, slip_id, user_id, game_id, market_type, selection, team, player_name,
-	player_id, side, line, original_line, is_alt, odds, pick_hit_pct, result, graded_by, created_at`
+	player_id, side, line, original_line, is_alt, odds, pick_hit_pct,
+	conviction_tier, est_hit_pct, vegas_hit_pct, reason_tags, risk_tag, take,
+	result, graded_by, created_at`
 
 // NormalizeLegAlt returns the leg with IsAlt forced on when the pick is a
 // multi-touchdown tier (an ANYTIME_TD line that needs 2 or more TDs). Those
@@ -205,6 +236,40 @@ func (s *Store) UpdateLeg(ctx context.Context, leg Leg) (Leg, error) {
 	return s.LegByID(ctx, leg.ID)
 }
 
+// UpdateLegReasoning replaces only a leg's reasoning fields. Votes, placed_at,
+// activity, results, and pick fields stay untouched. A missing leg wraps
+// ErrLegNotFound.
+func (s *Store) UpdateLegReasoning(
+	ctx context.Context,
+	legID int64,
+	reasoning LegReasoning,
+) (Leg, error) {
+	result, err := s.conn().ExecContext(ctx, `
+		UPDATE legs SET
+			conviction_tier = ?, est_hit_pct = ?, vegas_hit_pct = ?,
+			reason_tags = ?, risk_tag = ?, take = ?
+		WHERE id = ?`,
+		reasoning.ConvictionTier,
+		nullableInt(reasoning.EstHitPct),
+		nullableInt(reasoning.VegasHitPct),
+		reasoning.ReasonTags,
+		reasoning.RiskTag,
+		reasoning.Take,
+		legID,
+	)
+	if err != nil {
+		return Leg{}, fmt.Errorf("update leg %d reasoning: %w", legID, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return Leg{}, fmt.Errorf("update leg %d reasoning: %w", legID, err)
+	}
+	if affected == 0 {
+		return Leg{}, fmt.Errorf("update leg %d reasoning: %w", legID, ErrLegNotFound)
+	}
+	return s.LegByID(ctx, legID)
+}
+
 // SyncLegLine updates a leg's line, selection, odds, and original_line after
 // an unplaced consensus line move without touching result, graded_by, or votes.
 // A missing leg wraps ErrLegNotFound.
@@ -288,7 +353,9 @@ func (s *Store) pendingLegsOnFinalGames(ctx context.Context, kickoff *time.Time)
 	query := `
 		SELECT
 			l.id, l.slip_id, l.user_id, l.game_id, l.market_type, l.selection, l.team,
-			l.player_name, l.player_id, l.side, l.line, l.original_line, l.is_alt, l.odds, l.pick_hit_pct, l.result, l.graded_by, l.created_at,
+			l.player_name, l.player_id, l.side, l.line, l.original_line, l.is_alt, l.odds, l.pick_hit_pct,
+			l.conviction_tier, l.est_hit_pct, l.vegas_hit_pct, l.reason_tags, l.risk_tag, l.take,
+			l.result, l.graded_by, l.created_at,
 			g.id, g.home_team, g.away_team, g.home_score, g.away_score
 		FROM legs l
 		JOIN slips s ON s.id = l.slip_id
@@ -320,6 +387,8 @@ func (s *Store) pendingLegsOnFinalGames(ctx context.Context, kickoff *time.Time)
 			originalLine sql.NullFloat64
 			isAlt        int
 			pickHitPct   sql.NullInt64
+			estHitPct    sql.NullInt64
+			vegasHitPct  sql.NullInt64
 			result       string
 			gradedBy     sql.NullString
 			createdAt    string
@@ -342,6 +411,12 @@ func (s *Store) pendingLegsOnFinalGames(ctx context.Context, kickoff *time.Time)
 			&isAlt,
 			&item.Leg.Odds,
 			&pickHitPct,
+			&item.Leg.ConvictionTier,
+			&estHitPct,
+			&vegasHitPct,
+			&item.Leg.ReasonTags,
+			&item.Leg.RiskTag,
+			&item.Leg.Take,
 			&result,
 			&gradedBy,
 			&createdAt,
@@ -369,6 +444,8 @@ func (s *Store) pendingLegsOnFinalGames(ctx context.Context, kickoff *time.Time)
 		item.Leg.OriginalLine = nullableFloatPtr(originalLine)
 		item.Leg.IsAlt = isAlt != 0
 		item.Leg.PickHitPct = nullableIntPtr(pickHitPct)
+		item.Leg.EstHitPct = nullableIntPtr(estHitPct)
+		item.Leg.VegasHitPct = nullableIntPtr(vegasHitPct)
 		item.Leg.Result = parlay.Result(result)
 		item.Leg.GradedBy = nullableStringPtr(gradedBy)
 		item.Leg.CreatedAt = parsed
@@ -465,6 +542,8 @@ func scanLeg(row rowScanner) (Leg, error) {
 		originalLine sql.NullFloat64
 		isAlt        int
 		pickHitPct   sql.NullInt64
+		estHitPct    sql.NullInt64
+		vegasHitPct  sql.NullInt64
 		result       string
 		gradedBy     sql.NullString
 		createdAt    string
@@ -485,6 +564,12 @@ func scanLeg(row rowScanner) (Leg, error) {
 		&isAlt,
 		&leg.Odds,
 		&pickHitPct,
+		&leg.ConvictionTier,
+		&estHitPct,
+		&vegasHitPct,
+		&leg.ReasonTags,
+		&leg.RiskTag,
+		&leg.Take,
 		&result,
 		&gradedBy,
 		&createdAt,
@@ -507,6 +592,8 @@ func scanLeg(row rowScanner) (Leg, error) {
 	leg.OriginalLine = nullableFloatPtr(originalLine)
 	leg.IsAlt = isAlt != 0
 	leg.PickHitPct = nullableIntPtr(pickHitPct)
+	leg.EstHitPct = nullableIntPtr(estHitPct)
+	leg.VegasHitPct = nullableIntPtr(vegasHitPct)
 	leg.Result = parlay.Result(result)
 	leg.GradedBy = nullableStringPtr(gradedBy)
 	leg.CreatedAt = parsed
