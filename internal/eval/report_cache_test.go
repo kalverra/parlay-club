@@ -320,7 +320,7 @@ func TestReportCacheGCSUnavailableCases(t *testing.T) {
 				t.Helper()
 				fake.put(
 					marketEvalObject("20261228T010000Z"),
-					testPayloadJSON(t, "v1", time.Now().UTC(), 2),
+					testPayloadJSON(t, "v2", time.Now().UTC(), 2),
 				)
 			},
 			wantList:  1,
@@ -687,7 +687,7 @@ func TestFileReportSourceCleanMisses(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "old.json")
 				require.NoError(t, os.WriteFile(
 					path,
-					testPayloadJSON(t, "v1", time.Now().UTC(), 2),
+					testPayloadJSON(t, "v2", time.Now().UTC(), 2),
 					0o600,
 				))
 				return path
@@ -863,5 +863,7 @@ func TestDecodeSnapshotPayloadRejectsBadData(t *testing.T) {
 	require.NotNil(t, snap)
 
 	_, ok = decodeSnapshotPayload([]byte(`{"version":"other"}`))
+	assert.False(t, ok)
+	_, ok = decodeSnapshotPayload([]byte(`{"version":"v2"}`))
 	assert.False(t, ok)
 }

@@ -17,9 +17,8 @@ budget:
 The analyzer is the sharp-friend layer on a slip: hit chance, price value vs. the market, ticket read, afternoon pacing,
 and conflicting legs. Every pick stays allowed.
 
-`internal/analyzer`'s `GradeLeg`, `ReviewSlip`, and `Lint` are pure Go (no I/O, clock, network, or LLM). The slip panel
-and pick tray call `ReviewSlip` once per request over cached SQLite signals; the pick board, Build screen, featured
-shelf, research bet page, and hub highlights strip call `GradeLeg` and `Lint` over the same rows.
+`internal/analyzer`'s `GradeLeg`, `ReviewSlip`, and `Lint` are pure Go (no I/O, clock, network, or LLM). Slip surfaces
+call `ReviewSlip` per request; board, Build, research, and highlights call `GradeLeg` and `Lint`.
 
 ```mermaid
 flowchart LR
@@ -83,20 +82,15 @@ comes from a Go table keyed by the tag and the row with the largest absolute imp
 Pays almost nothing and can still sink you." for a chalk-tax `Rip Off`. `Facts()` returns up to three rows that moved
 the score, largest first, or the informational row when none did; the receipt renders those.
 
-Win probability is not in the score. A fair `+250` prop at ordinary hold gets `Good Price`, and a `−500` favorite gets
-`Rip Off` on the chalk tax alone. The tag is standalone: it stays the same when the leg joins a slip, and the ticket's
-own read lives in the Parlay grade. A leg with no game, no price, or an `OTHER` market gets no Price tag and shows no
-tag pill.
+Win probability is not in the score: a fair `+250` prop gets `Good Price`, and a `−500` favorite gets `Rip Off` on the
+chalk tax alone. The tag stays standalone on a slip; a leg with no game, price, or `OTHER` market gets none.
 
 ### Price against the market
 
 `MarketQuote` reads the same grouped odds as the sharp benchmarks and records the median raw implied chance across
 traditional books, the median two-way hold at that line, and how many books priced the side. `BuildMarketQuotes` fills
-`Game.Quotes` as `BuildSharpLineBenchmarks`' sibling, and the price rows look up the leg's exact selection and line:
-
-- With 3 or more books, the leg's implied chance is compared with the median. Two or more points better is +4, one or
-  more is +2, one or more worse is −2, two or more worse is −5.
-- With fewer than 3 books, or no quote, the `price_thin` info row appears and the price does not move the score.
+`Game.Quotes` as `BuildSharpLineBenchmarks`' sibling. With 3+ books, the price rows compare the leg's exact selection
+and line with the median; with fewer or no quote, `price_thin` appears and the price does not move the score.
 
 Hold drag uses the measured two-way overround, else a baseline (labeled "(est.)")—see
 [Hold baselines](../reference/analyzer-rules.md#hold-baselines) for all markets (4.5% game lines to 12% anytime TD).
@@ -185,36 +179,32 @@ or legs:
   shows its note when present; and each construction flag shows severity, title, detail, and leg chips that scroll to
   the leg row. With no graded leg, pacing, or finding, it hides.
 
-Live slips render the Price tag pill on their game-card leg rows and the same tag strip beneath the game cards. The
-panel refreshes on `slip-updated` and `board-updated`.
+Live slips show the Price tag pill and tag strip beneath game-card rows; they refresh on `slip-updated` and the board.
 
 ## What the pick tray shows
 
-The tray computes the same review over all legs. Above the viewer's legs a **How chance adds up** disclosure wraps the
-**Hit chance by legs** staircase, vig note, and takeaway; each priced leg row shows its pills and receipts. Heads-up
-lines surface the analyzer's copy in place: a slip-wide line carries each yellow construction finding's title and detail
-plus the same-game straight-math note, and each leg row that carries a finding shows its red or green construction
-findings and a **Rip Off** leg's verdict as sentences beneath it. Below the legs sits the same compact
-`slip-review-tags` strip as the slip panel, without the card wrapper and without construction findings already shown as
-notes, so Parlay grade and pacing describe the whole ticket. Refreshes on `tray-updated` and `slip-updated`.
+The tray computes the same review over all legs. A **How chance adds up** disclosure wraps the **Hit chance by legs**
+staircase, vig note, and takeaway; each priced leg row shows its pills and receipts. Heads-up lines surface the
+analyzer's copy in place: a slip-wide line carries each yellow construction finding's title and detail plus the
+same-game straight-math note, and a leg row with a finding shows its red or green findings and a **Rip Off** verdict.
+Below the legs sits the same `slip-review-tags` strip as the slip panel, without the card wrapper and without findings
+already shown as notes. Refreshes on `tray-updated` and `slip-updated`.
 
 ## Surfaces
 
 Every picking surface reads the same analyzer structs. Board rows carry a `LegReport`; the pick board, Build screen,
-featured shelf, research bet page, and hub highlights strip render `leg-review-pills` from one too. Each leg shows the
-tinted chance percent and the Price tag as `<details>` toggles, so both receipts open in place with no JavaScript. No
-other grading chip sits on a leg.
+featured shelf, research bet page, and hub highlights strip render `leg-review-pills` with tinted chance and Price tag
+`<details>` toggles open in place with no JavaScript. No other grading chip sits on a leg.
 
 The board sorts, groups, and falls back to the Price tag and Value score. In
 [Build and Research](slips.md#build-and-research), the inline preview (`GET /build/bet/preview`) carries a
 **"Why this line is here"** thesis and neutral driver list built from cached SQLite data: recent form vs. the line, role
 and usage (including same-position `Out` teammates), **Signal vs. noise** (recency-weighted actual vs. expected
 opportunity and QB `CPOE` when 3+ `nflverse` weeks exist), injury status, matchup rank, and weather. The preview drops
-the Last-5 median rows when its mini player chart replaces them, drops Team offense when its head-to-head EPA matchup
-bars render, and drops Injury report when its compact injury pills show. Those are facts, not scores; the detailed bet
-page omits the separate card. On the research bet page, the fair edge is `HitChance.Prob` minus the best cached price's
-implied chance, shown only when a real market reference exists (the same sharp, consensus, or two-way test `ComputeEV`
-uses).
+Last-5 median rows for its mini player chart, Team offense for head-to-head EPA bars, and Injury report for compact
+injury pills. Those are facts, not scores; the detailed bet page omits the card. On the research bet page, the fair edge
+is `HitChance.Prob` minus the best cached price's implied chance, shown only with a real market reference (the same
+sharp, consensus, or two-way test `ComputeEV` uses).
 
 The Record Book replays settled slips through `replay.Cache` and reads the Parlay letter from `ReviewSlip` for Process
 vs. Outcome.
@@ -255,13 +245,12 @@ tagline, optional pacing line, and SGP-tax note.
 `Loader.LoadStarterBases` (`internal/board/loader.go`) memoizes unconstrained shelves by week, scoped and locked games,
 home book, same-game flag, `MaxLegs`, and `MaxBases`, missing when `Store.OddsVersion()` advances or the earliest scoped
 kickoff arrives. Requests with slip legs, `ExactLegs`, Versus bounds, an active Boost goal, or picked rows bypass the
-cache. Exact pool caps, search bounds, and cache limits live in code comments in `internal/board/starter_bases.go` and
-`internal/board/loader.go`.
+cache. Pool caps, search bounds, and cache limits live in code comments in `internal/board/starter_bases.go` and
+`loader.go`.
 
 ### Best fits, Finish my slip, and the hub strip
 
-Card and layout rules live in [Slips](slips.md#the-pick-board) and the [hub](slips.md#the-hub). This section covers the
-ranking helpers behind them.
+Card and layout rules live in [Slips](slips.md#the-pick-board) and the [hub](slips.md#the-hub).
 
 `research.BuildBestFits` ranks cached candidates against the active slip: cross-game first, strict
 **Positive expected value (+EV)** first when EV is at least 0.5% against a sharp, consensus, or two-way fair reference,
@@ -300,10 +289,11 @@ and offers **Try Safe highlights** when Safe mode is suggested.
 ## Offline calibration eval
 
 `internal/eval` and `cmd/eval` audit the analyzer against archived pre-kickoff slates without touching live request
-paths or making external API calls. They load snapshots with `fetched_at < kickoff`, deduplicate each selection to one
-median-price canonical line, and grade settled outcomes against final scores and archived ESPN boxscores
-(`grader.GradeLeg`). The in-app [Market-Wide Eval](docs-hub.md#overview) screen (`/docs/market-eval`) serves the
-precomputed nightly report cached in memory, and sandbox computes the same report from its seeded history.
+paths or external APIs. They load snapshots with `fetched_at < kickoff`, resolve one team and athlete ID per player name
+from the pre-kickoff roster first and the game's home/away rows second (shared names stay apart), fold each name's rows
+into one median-price canonical line per selection, and grade settled outcomes against final scores and archived ESPN
+boxscores (`grader.GradeLeg`). The in-app [Market-Wide Eval](docs-hub.md#overview) screen (`/docs/market-eval`) serves
+the precomputed nightly report cached in memory; sandbox computes the same report from seeded history.
 
 Run `go run ./cmd/eval --db <path> [--season N] [--from-week N] [--to-week N] [--min-samples N]` against a read-only
 copy (`db.OpenReadOnly`), adding `[--format text|json|snapshot] [--out <path>]`. `--format snapshot` emits the
