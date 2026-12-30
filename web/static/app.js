@@ -597,6 +597,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
   renderLiveStatus();
   handleConfirmPulseSwap(event);
   syncPickDockPulse(swapRoot);
+  observeDockReserve();
 
   const livePageRoot = document.querySelector("section[data-live-mode]");
   const livePanel = document.getElementById("slip-panel");
@@ -645,6 +646,7 @@ document.addEventListener("htmx:oobAfterSwap", (event) => {
   renderLiveStatus();
   handleConfirmPulseSwap(event);
   syncPickDockPulse(swappedRoot(event));
+  observeDockReserve();
   syncStripOverflow(document);
 });
 
@@ -1255,9 +1257,65 @@ function syncStripOverflow(root) {
   }
 }
 
+// Reserve room for the fixed phone dock on pick pages. The bar grows with its
+// tile rows, so measure the rendered bar instead of trusting one fixed height;
+// #content reads --dock-reserve and carries a two-row fallback until this runs.
+let dockReserveObserver = null;
+let observedDockBar = null;
+let observedDockTabBar = null;
+
+function measureDockReserve() {
+  const dock = document.querySelector(".ui-pick-dock");
+  if (!dock) {
+    document.documentElement.style.removeProperty("--dock-reserve");
+    return;
+  }
+  const bar = dock.querySelector(".ui-dock-bar") || dock;
+  const barHeight = bar.getBoundingClientRect().height;
+  if (!(barHeight > 0)) {
+    return;
+  }
+  const tabBar = document.querySelector("nav.ui-tab-bar");
+  const tabHeight = tabBar ? tabBar.getBoundingClientRect().height : 0;
+  const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  document.documentElement.style.setProperty(
+    "--dock-reserve",
+    `${Math.ceil(barHeight + tabHeight + rootFontSize)}px`,
+  );
+}
+
+function observeDockReserve() {
+  if (!dockReserveObserver && typeof ResizeObserver !== "undefined") {
+    dockReserveObserver = new ResizeObserver(measureDockReserve);
+  }
+  const dock = document.querySelector(".ui-pick-dock");
+  const bar = dock ? dock.querySelector(".ui-dock-bar") || dock : null;
+  const tabBar = document.querySelector("nav.ui-tab-bar");
+  if (dockReserveObserver && bar !== observedDockBar) {
+    if (observedDockBar) {
+      dockReserveObserver.unobserve(observedDockBar);
+    }
+    observedDockBar = bar;
+    if (bar) {
+      dockReserveObserver.observe(bar);
+    }
+  }
+  if (dockReserveObserver && tabBar !== observedDockTabBar) {
+    if (observedDockTabBar) {
+      dockReserveObserver.unobserve(observedDockTabBar);
+    }
+    observedDockTabBar = tabBar;
+    if (tabBar) {
+      dockReserveObserver.observe(tabBar);
+    }
+  }
+  measureDockReserve();
+}
+
 window.addEventListener("resize", () => {
   syncStripOverflow(document);
   clampOpenTermTips();
+  observeDockReserve();
 });
 
 // Interaction feedback state lives above the ready-state bootstrap so the
@@ -1278,6 +1336,7 @@ if (document.readyState === "loading") {
     applyLiveFilterAlive(document.getElementById("live-panel"));
     syncStripOverflow(document);
     syncPickDockPulse(document);
+    observeDockReserve();
   });
 } else {
   formatTimes(document);
@@ -1286,6 +1345,7 @@ if (document.readyState === "loading") {
   applyLiveFilterAlive(document.getElementById("live-panel"));
   syncStripOverflow(document);
   syncPickDockPulse(document);
+  observeDockReserve();
 }
 
 // The service worker carries install support and push notifications. It has no

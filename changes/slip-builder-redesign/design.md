@@ -317,7 +317,7 @@ tap behavior are only checked by the manual pass)
 - [x] Rebuild `pick-dock` as one button holding the grabber, the tiles grid with its six-cell cap and overflow tile, and
       a stub with the viewer's own chance, profit, stake label, and price; move the heads-up dots beside the chance,
       keep the boost chips and Versus line as spans, drop the gauge, and add the dock guard test.
-- [ ] Reserve the bar's height on `#content` through `--dock-reserve` with its worst-case fallback, add the bar's
+- [x] Reserve the bar's height on `#content` through `--dock-reserve` with its worst-case fallback, add the bar's
       component styles, and update the dock tests in `pick_test.go`, `draft_slips_test.go`,
       `featured_shelf_mount_test.go`, `starter_bases_pick_test.go`, and `pick_boost_test.go` to the tile and stub
       markup; update the dock paragraph in `docs/concepts/slips.md`.

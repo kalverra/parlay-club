@@ -284,6 +284,9 @@ func TestPickDockShowsTheCombinedPriceOfYourLegs(t *testing.T) {
 	body := html.UnescapeString(recorder.Body.String())
 
 	assert.Equal(t, 2, strings.Count(body, `data-dock-tile="`), "the dock tiles only the viewer's legs")
+	assert.Contains(t, body, `class="ui-dock-tile-top">BUF`, "tiles carry the short top label")
+	assert.Contains(t, body, `class="ui-dock-tile-line">ML`, "tiles carry the short line label")
+	assert.Contains(t, body, `class="ui-dock-stub"`, "the combined price and profit sit in the stub")
 	assert.Contains(t, body, "2 legs picked")
 	assert.Contains(t, body, "+339", "the combined American price multiplies the viewer's legs")
 	assert.Contains(t, body, "23% implied", "the dock shows inline implied chance")
@@ -352,6 +355,8 @@ func TestPickBoardShowsChipsSortsAndDock(t *testing.T) {
 		"a new leg or a fresh slip refreshes the dock")
 	assert.Contains(t, body, `class="ui-dock-empty"`)
 	assert.Contains(t, body, "No picks yet")
+	assert.NotContains(t, body, `class="ui-dock-tiles"`, "an empty slip shows no tile grid")
+	assert.NotContains(t, body, `class="ui-dock-stub"`, "an empty slip shows no ticket stub")
 	assert.NotContains(t, body, "0 of 2", "the bar no longer prints the old count text")
 	assert.Contains(t, body, `hx-target="#pick-tray-body"`, "the dock opens the tray sheet")
 	assert.Contains(t, body, `id="pick-tray-sheet"`)
@@ -6136,6 +6141,10 @@ func TestPickDockHasOneActingControl(t *testing.T) {
 			assert.Contains(t, inner, `class="ui-dock-bar"`)
 			assert.Contains(t, inner, `data-track="open-tray"`)
 			assert.Contains(t, inner, `hx-get="/slips/1/tray"`)
+			assert.Equal(t, 5, strings.Count(inner, `data-dock-tile="`),
+				"eight legs keep five tiles and hand the last cell to the overflow tile")
+			assert.Contains(t, inner, `data-dock-overflow="+3"`)
+			assert.Contains(t, inner, `class="ui-dock-stub"`)
 		})
 	}
 }
@@ -6685,6 +6694,8 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 	require.Equal(t, http.StatusOK, emptyDock.Code, emptyDock.Body.String())
 	assert.NotContains(t, emptyDock.Body.String(), `data-dock-payout`)
 	assert.NotContains(t, emptyDock.Body.String(), `data-dock-odds`)
+	assert.NotContains(t, emptyDock.Body.String(), `class="ui-dock-tiles"`)
+	assert.NotContains(t, emptyDock.Body.String(), `class="ui-dock-stub"`)
 
 	emptyTray := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(emptyTray, httptest.NewRequestWithContext(
@@ -6720,6 +6731,8 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 	require.Equal(t, http.StatusOK, dock.Code, dock.Body.String())
 	dockBody := html.UnescapeString(dock.Body.String())
 	assert.Contains(t, dockBody, `data-dock-tile`)
+	assert.Contains(t, dockBody, `class="ui-dock-tile-top">BUF`)
+	assert.Contains(t, dockBody, `class="ui-dock-stub"`)
 	assert.Contains(t, dockBody, `+282`)
 	assert.Contains(t, dockBody, `26% implied`)
 	assert.Contains(t, dockBody, `$10 profits $28.18`)

@@ -434,6 +434,7 @@ func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 
 	for _, want := range []string{
 		"--tab-bar-h: 3.25rem;",
+		"--dock-reserve: 15rem;",
 		".ui-tab-bar {",
 		"min-height: var(--tab-bar-h);",
 		`.ui-tab-bar [aria-current="page"]::before {`,
@@ -442,6 +443,12 @@ func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 		"padding-bottom: 0;",
 		".ui-pick-dock {",
 		"bottom: 0;",
+		"#content:has(.ui-pick-page) {",
+		"padding-bottom: calc(var(--dock-reserve) + env(safe-area-inset-bottom));",
+		".ui-dock-bar {",
+		".ui-dock-tiles {",
+		".ui-dock-tile {",
+		".ui-dock-stub {",
 		".ui-help-bubble::after",
 		"inset: -0.875rem;",
 		".ui-switch::after",
@@ -452,10 +459,11 @@ func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 
 	compiledCompact := compactCSS(compiledCSS)
 	for _, want := range []string{
-		":root{--tab-bar-h:3.25rem}",
+		":root{--tab-bar-h:3.25rem;--dock-reserve:15rem}",
 		".ui-tab-bar{min-height:var(--tab-bar-h)}",
 		".ui-tab-bar [aria-current=page]:before",
 		"body:has(.ui-tab-bar) .ui-pick-dock{bottom:calc(var(--tab-bar-h) + env(safe-area-inset-bottom));padding-bottom:0}",
+		"#content:has(.ui-pick-page){padding-bottom:calc(var(--dock-reserve) + env(safe-area-inset-bottom))}",
 		".ui-help-bubble,.ui-switch{position:relative}",
 		`.ui-help-bubble:after{content:"";position:absolute;inset:-.875rem}`,
 		`.ui-switch:after{content:"";position:absolute;inset:-.625rem -.375rem}`,
@@ -467,6 +475,10 @@ func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-chip"), "min-height:2.75rem")
 	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-btn"), "min-height:2.75rem")
 	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-pick-dock"), "bottom:0")
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-dock-bar"), "grid-template-areas")
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-dock-tiles"), "repeat(3,minmax(0,1fr))")
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-dock-tile"), "min-width:0")
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-dock-stub"), "grid-area:stub")
 	assert.Contains(
 		t,
 		compiledRuleBody(t, compiledCSS, "body:has(.ui-tab-bar) .ui-pick-dock"),

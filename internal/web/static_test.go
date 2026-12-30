@@ -98,6 +98,27 @@ func TestAppJSOpensAndClosesThePickDock(t *testing.T) {
 	assert.Contains(t, script, "data-close-dock", "the sheet has a close control")
 }
 
+func TestAppJSReservesThePickDockHeight(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`"--dock-reserve"`,
+		`".ui-pick-dock"`,
+		`".ui-dock-bar"`,
+		`"nav.ui-tab-bar"`,
+		"ResizeObserver",
+		"function measureDockReserve()",
+		"function observeDockReserve()",
+		"observeDockReserve();",
+	} {
+		assert.Contains(t, script, want)
+	}
+}
+
 func TestAppJSLoadsShareCaptureFromBodyAndDropsBugModal(t *testing.T) {
 	t.Parallel()
 

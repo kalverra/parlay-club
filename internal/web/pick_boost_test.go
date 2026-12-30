@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -182,6 +183,7 @@ func TestPickDockAndTrayRenderBoostChecklistAndOOBUpdate(t *testing.T) {
 	require.Equal(t, http.StatusOK, resRec.Code)
 	resBody := resRec.Body.String()
 	assert.Contains(t, resBody, `id="pick-dock" hx-swap-oob="true"`)
+	assert.Equal(t, 2, strings.Count(resBody, `data-dock-tile="`))
 	assert.Contains(t, resBody, `data-boost-book="draftkings"`)
 	assert.Contains(t, resBody, `data-boost-pct="25"`)
 	assert.Contains(t, resBody, `data-dock-boost-rules`)
@@ -200,6 +202,9 @@ func TestPickDockAndTrayRenderBoostChecklistAndOOBUpdate(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, dockRec.Code)
 	dockBody := dockRec.Body.String()
+	assert.Equal(t, 2, strings.Count(dockBody, `data-dock-tile="`))
+	assert.Contains(t, dockBody, `class="ui-dock-stub"`)
+	assert.Contains(t, dockBody, `class="ui-dock-cues"`)
 	assert.Contains(t, dockBody, `2/3 legs`)
 	assert.Contains(t, dockBody, `SGP&#43;`)
 	assert.Contains(t, dockBody, `w/ &#43;25%`)

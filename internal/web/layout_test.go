@@ -197,6 +197,7 @@ func TestLayoutWidensForATwoPanePage(t *testing.T) {
 	assert.NotContains(t, wide, "max-w-3xl")
 	assert.Contains(t, wide, "lg:h-[calc(100dvh-3.5rem)]", "the wide page owns the viewport")
 	assert.Contains(t, wide, "lg:pb-4", "a wide page without tabs keeps the standard bottom gutter")
+	assert.NotContains(t, wide, "8.5rem", "pick pages reserve the measured dock height instead of a fixed value")
 
 	wideWithTabs := renderPage(t, "slip", webui.Page{Title: "Build", Tab: webui.TabResearch, Wide: true})
 	assert.Contains(t, wideWithTabs, "lg:pb-[calc(var(--tab-bar-h)+1rem)]",
