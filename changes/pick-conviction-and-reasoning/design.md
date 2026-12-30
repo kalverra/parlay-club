@@ -381,3 +381,4 @@ Risk: low (read-only views built from saved numbers, covered by table-driven cha
 ## Reviews
 
 - [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Final review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

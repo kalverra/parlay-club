@@ -79,6 +79,72 @@ func TestWagerBankrollSuggestionUsesConviction(t *testing.T) {
 	assert.NotContains(t, trimmed, `nudged for your read`)
 }
 
+func TestCoOpWagerSuggestionIgnoresTeammateConviction(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+
+	sam, err := fixture.store.CreateUserWithIdentity(
+		t.Context(), "Sam", "sam@example.com", "google-sam", "",
+	)
+	require.NoError(t, err)
+	_, err = fixture.store.JoinByToken(t.Context(), sam.ID, fixture.group.InviteToken)
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, sam.ID))
+
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     &game.ID,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Odds:       -110,
+	})
+	samLeg := addStoredLeg(t, fixture, db.Leg{
+		UserID:     sam.ID,
+		GameID:     &game.ID,
+		MarketType: "TOTAL",
+		Selection:  "Over 47.5",
+		Side:       new("OVER"),
+		Odds:       -110,
+	})
+
+	rec := postForm(t, fixture.handler, "/bankroll/entries", url.Values{
+		"kind":   {"deposit"},
+		"amount": {"200"},
+		"note":   {"Opening balance"},
+	})
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+
+	getWager := func() string {
+		rec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/wagers/me", fixture.slip.ID), nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+
+	baseline := getWager()
+	_, err = fixture.store.UpdateLegReasoning(t.Context(), samLeg.ID, db.LegReasoning{
+		ConvictionTier: slips.ConvictionCustom,
+		EstHitPct:      new(1),
+		VegasHitPct:    new(50),
+	})
+	require.NoError(t, err)
+	assert.Equal(t, baseline, getWager(),
+		"a teammate's custom estimate must not bend the viewer's suggestion")
+
+	_, err = fixture.store.UpdateLegReasoning(t.Context(), samLeg.ID, db.LegReasoning{
+		ConvictionTier: slips.ConvictionVibes,
+	})
+	require.NoError(t, err)
+	assert.Equal(t, baseline, getWager(),
+		"a teammate's Pure vibes pick must not trim the viewer's suggestion")
+}
+
 func TestTrayBankrollSuggestionUsesConvictionAndHorizonTrim(t *testing.T) {
 	t.Parallel()
 

@@ -1891,7 +1891,7 @@ func (h *slipHandlers) dockFrom(
 	breakdown := reviewed.ForViewer(view.Mine).ChanceBreakdown()
 	AddBoardTiming(ctx, time.Since(boardStart))
 	dock.Breakdown = newSlipCompoundingView(breakdown)
-	applyPlayerEstimateComparison(&dock.Breakdown, breakdown, view.Mine)
+	applyPlayerEstimateComparison(&dock.Breakdown, breakdown, view.Mine, viewerID)
 
 	fairProbByID := make(map[int64]float64, len(breakdown.Steps))
 	for _, step := range breakdown.Steps {
@@ -1902,7 +1902,7 @@ func (h *slipHandlers) dockFrom(
 	}
 	dock.CombinedPriceChance = newPriceChanceView(combinedAmerican, combineLegHitsForOdds(view.Mine, legHits))
 	dock.CombinedPriceChance.Class = "font-semibold"
-	conviction := convictionInputFromLegs(view.Mine, breakdown.Steps)
+	conviction := convictionInputFromLegs(view.Mine, breakdown.Steps, viewerID)
 	if err := h.attachTrayBankroll(
 		ctx, &dock, slip, viewerID, view.Mine, combined, breakdown.FairCombinedProb, conviction, now,
 	); err != nil {

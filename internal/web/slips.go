@@ -4860,7 +4860,7 @@ func (h *slipHandlers) attachWagerBankroll(
 		breakdown = reviewed.ChanceBreakdown()
 		fairProb = breakdown.FairCombinedProb
 	}
-	conviction := convictionInputFromLegs(legs, breakdown.Steps)
+	conviction := convictionInputFromLegs(legs, breakdown.Steps, userID)
 	suggestion := service.Suggest(
 		summary,
 		parlay.AmericanToDecimal(odds),
@@ -6065,13 +6065,7 @@ func buildSlipCompounding(
 	orderedLegs := orderedAnalyzerLegsForSlip(analyzerLegs, status, memberViews, lockedGames)
 	breakdown := analyzer.BuildChanceBreakdown(orderedLegs, rawReview)
 	view := newSlipCompoundingView(breakdown)
-	viewerLegs := make([]db.Leg, 0, len(legs))
-	for _, leg := range legs {
-		if leg.UserID == viewerID {
-			viewerLegs = append(viewerLegs, leg)
-		}
-	}
-	applyPlayerEstimateComparison(&view, breakdown, viewerLegs)
+	applyPlayerEstimateComparison(&view, breakdown, legs, viewerID)
 	return view
 }
 

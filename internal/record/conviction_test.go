@@ -500,7 +500,8 @@ func TestBuildAccuracyTrendThresholdRollingAndCaptions(t *testing.T) {
 	require.Len(t, tied.Points, 1)
 	assert.InDelta(t, 0, tied.Points[0].Delta, 0.000001)
 	assert.InDelta(t, tied.ZeroY, tied.Points[0].Y, 0.001)
-	assert.Equal(t, "Last 20 picks: Vegas is still closer.", tied.Caption)
+	assert.Equal(t, "Last 20 picks: Too close to call.", tied.Caption)
+	assert.Contains(t, tied.AriaLabel, "Too close to call")
 
 	// A player further from results than Vegas drops below zero.
 	var worse []record.MemberBet

@@ -335,9 +335,9 @@ tooltip. Public share pages always use `$10`, and live or settled headers omit t
 Owners can optionally add reasoning to their own leg before kickoff without slowing one-tap picking. A compact
 **Add take** / **Edit take** button on the slip leg row or pick tray opens the `leg-reasoning` sheet
 (`GET /legs/{id}/reasoning`, saved with `PUT /legs/{id}/reasoning`). The sheet always shows Vegas's Hit chance (labeled
-`implied` when it comes only from the raw price) beside anchored confidence chips—`Pure vibes / Homer`, `Less likely`
-(−5%), `Same as Vegas`, `Slight lean` (+5%), `Strong lean` (+10%), or `Custom %` with a 1–99 slider—plus up to three
-reason chips, one **Biggest risk?** chip, and an optional single-line 140-character take.
+`implied` when it comes only from the raw price) beside anchored confidence chips—`Pure vibes`, `Less likely -5% (47%)`,
+`Same as Vegas (52%)`, `Slight +5% (57%)`, `Strong +10% (62%)`, or `Custom %` with a 1–99 slider—plus up to three reason
+chips, one **Biggest risk?** chip, and an optional single-line 140-character take.
 
 - **Saved Vegas number:** saving an estimate stores the server-resolved Vegas chance (`vegas_hit_pct`) in the same
   transaction, never trusting one posted in the form. Tier chips are recomputed from that fresh number (`Less likely` on
@@ -349,14 +349,14 @@ reason chips, one **Biggest risk?** chip, and an optional single-line 140-charac
   when the slip still allows removal, **Drop this leg**. Saving always works and the warning never suggests another bet.
 - **Locking and preservation:** reasoning can be added or edited on `DRAFT`, `OPEN`, or pre-kickoff `LOCKED` slips and
   freezes permanently at the leg's kickoff; `GRADED` slips are rejected. Updates touch only the six reasoning columns,
-  so votes and `placed_at` survive. A canonical pick change in `UpdateLeg` clears all reasoning; odds-only or drift
-  syncs keep it.
+  so votes and `placed_at` survive. A save publishes `slip:{id}` after commit and writes no activity entry. A canonical
+  pick change in `UpdateLeg` clears all reasoning; odds-only or drift syncs keep it.
 - **Display:** legs with reasoning show a compact row under the leg with an estimate badge (`You: 62%`, or `Adam: 62%`
   for a teammate, plus `+10 pts vs Vegas` when the gap is at least 3 points) or a `Pure vibes` badge, the reason and
   risk tags, and the quoted take; settled slips keep this receipt. The existing **Hit chance by legs** card adds one
-  line, `Your estimates: 19% vs. Vegas 12%`, multiplying saved estimates for rated counting legs and market Hit chance
-  for unrated ones—no second calculator. Personal bankroll sizing also reads conviction (see
-  [Bankroll](bankroll.md#sizing)).
+  line, `Your estimates: 19% vs. Vegas 12%`, multiplying the viewer's saved estimates for their rated counting legs and
+  market Hit chance for unrated and teammates' legs—no second calculator. Personal bankroll sizing also reads only the
+  viewer's own legs' conviction, while teammates' legs keep market chance (see [Bankroll](bankroll.md#sizing)).
 - **Privacy:** `GET`/`PUT /legs/{id}/reasoning` verify group membership, `slips.LegVisible`, and ownership, answering
   404 to team members who do not own the leg and to opponents on unrevealed Versus slips. Reasoning loads through
   `slips.LoadPicks`/`LoadView` like any other leg field, so opponents never see it before reveal, and `/s/{token}` share
@@ -805,7 +805,7 @@ instead; `slip_locked` when `Finalize` moves the slip to `LOCKED`; `slips_opened
    off (`db.WeekPast`), so a current week becomes history when its last game starts.
 10. Every mutation writes one activity entry and publishes `slip:{id}` after it commits. An add reads "Adam added BUF
     ML", a finalize reads "Adam finalized the slip", a reopen reads "reopened by Adam", and a no-op writes nothing.
-    Voting and `SetPlaced` publish a change without writing an activity entry.
+    Voting, `SetPlaced`, and `SetLegReasoning` publish a change without writing an activity entry.
 
 The service returns typed errors so handlers can answer with a 422 and a short message.
 

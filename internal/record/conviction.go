@@ -832,9 +832,13 @@ func BuildAccuracyTrend(in ConvictionInput) AccuracyTrendChart {
 	markAccuracyPoints(points)
 	out.Points = points
 
-	if points[len(points)-1].Delta > 0 {
+	lastDelta := points[len(points)-1].Delta
+	switch {
+	case math.Abs(lastDelta) <= ConvictionBrierTie:
+		out.Caption = "Last 20 picks: Too close to call."
+	case lastDelta > 0:
 		out.Caption = "Ahead of Vegas over these 20 picks. That's too few to prove anything."
-	} else {
+	default:
 		out.Caption = "Last 20 picks: Vegas is still closer."
 	}
 	out.AriaLabel = fmt.Sprintf(

@@ -473,7 +473,7 @@ func buildWorkbenchFromView(
 	)
 	viewBreakdown := reviewed.ForViewer(view.Mine).ChanceBreakdown()
 	breakdown := newSlipCompoundingView(viewBreakdown)
-	applyPlayerEstimateComparison(&breakdown, viewBreakdown, view.Mine)
+	applyPlayerEstimateComparison(&breakdown, viewBreakdown, view.Mine, viewerID)
 	legHits := reviewLegHits(reviewed.Review.Legs)
 
 	legs := make([]BuildWorkbenchLeg, 0, len(view.Mine))

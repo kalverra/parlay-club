@@ -574,9 +574,9 @@ On a `$200` balance at the default `5%` base unit (`$10`), fallback implied prob
 
 ### Pick conviction nudge
 
-Counting legs with estimates multiply each rated leg's `est_hit_pct / 100` by market chance for unrated legs into
-`playerCombinedProb`. `SuggestKelly` blends 75/25 toward market and clamps
-`kellyCurve(pBlended, boostPct) / marketScale` to `[0.75, 1.25]`, with
+Counting legs with estimates owned by the player multiply each rated leg's `est_hit_pct / 100` by market chance for
+unrated and teammates' legs into `playerCombinedProb`. `SuggestKelly` blends 75/25 toward market and clamps
+`kellyScale(pBlended, boostPct) / marketScale` to `[0.75, 1.25]`, with
 `pBlended = clamp(0.75 × pMarket + 0.25 × playerCombinedProb, 0.01, 0.99)`. Pure vibes uses
 `max(marketScale × 0.75, 0.15)`; changed stakes name both amounts (`"$7 · market $6, nudged for your read"`), vibes adds
 `"Vibes pick — kept light at $X (market-scaled $Y)."`, and `SuggestHorizon` never raises high-conviction stakes but

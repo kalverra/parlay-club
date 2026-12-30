@@ -231,8 +231,9 @@ always judged on the same picks. Pure vibes still appears in the tier rows below
   for the player and Vegas, and each point plots Vegas's average minus the player's, so up is better than Vegas and zero
   is level. The chart appears at 20 rated picks; before that the card says `12 of 20 rated picks so far`. The Y axis
   labels only `better than Vegas` and `worse than Vegas`, and popovers translate the point into both averages and what
-  hit. The caption judges only the latest window: `Last 20 picks: Vegas is still closer.` or
-  `Ahead of Vegas over these 20 picks. That's too few to prove anything.`
+  hit. The caption judges only the latest window: `Last 20 picks: Vegas is still closer.`,
+  `Ahead of Vegas over these 20 picks. That's too few to prove anything.`, or `Last 20 picks: Too close to call.` when
+  the two Brier scores are within `0.005`.
 - **By confidence and by reason:** rows show W-L, `Your avg`, `Vegas avg`, and `Actual` by confidence tier (`Strong`,
   `Slight`, `Same as Vegas`, `Less likely`, `Custom`, `Pure vibes`) and by reason tag with 2 or more decided legs.
   `Pure vibes` shows W-L and actual only because it has no estimate. Every chance is a percent.

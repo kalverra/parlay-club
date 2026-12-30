@@ -180,97 +180,113 @@ func legPreKickoff(leg db.Leg, games map[string]db.Game, now time.Time) bool {
 	return now.Before(game.Kickoff)
 }
 
-// applyPlayerEstimateComparison adds the one-line player-estimate summary to
-// the existing Hit chance by legs card when at least one counting leg carries a
-// saved estimate.
-func applyPlayerEstimateComparison(
-	view *SlipCompoundingView,
-	breakdown analyzer.ChanceBreakdown,
-	legs []db.Leg,
-) {
-	if view == nil || !view.Show || len(breakdown.Steps) == 0 || len(legs) == 0 {
-		return
-	}
-	byID := make(map[int64]db.Leg, len(legs))
-	for _, leg := range legs {
-		byID[leg.ID] = leg
-	}
-	player := 1.0
-	rated := 0
-	for _, step := range breakdown.Steps {
-		prob := step.LegProb
-		if leg, ok := byID[step.LegID]; ok && leg.EstHitPct != nil {
-			prob = float64(*leg.EstHitPct) / 100
-			rated++
-		}
-		if prob <= 0 || prob >= 1 {
-			continue
-		}
-		player *= prob
-	}
-	if rated == 0 || player <= 0 || player >= 1 {
-		return
-	}
-	view.PlayerCompare = true
-	view.PlayerCombinedProb = player
-	view.PlayerCompareLine = fmt.Sprintf(
-		"Your estimates: %s vs. Vegas %s",
-		parlay.FormatChance(player),
-		parlay.FormatChance(breakdown.FairCombinedProb),
-	)
+// playerEstimateProduct multiplies every counting step's chance, using a saved
+// estimate for legs owned by ownerID (all legs when ownerID <= 0) and the
+// step's market chance for every other leg, including teammates' legs. Counts
+// cover only owned counting legs.
+type playerEstimateProductResult struct {
+	Prob   float64
+	Rated  int
+	Vibes  int
+	Total  int
+	Usable bool
 }
 
-// convictionInputFromLegs summarizes the counting legs' saved estimates and
-// vibes tiers for the bankroll suggestion hook. PlayerCombinedProb stays zero
-// unless at least one counting leg carries an estimate and every counting leg
-// has a usable chance.
-func convictionInputFromLegs(
+func playerEstimateProduct(
 	legs []db.Leg,
 	steps []analyzer.ChanceStep,
-) bankroll.ConvictionInput {
-	var input bankroll.ConvictionInput
-	counting := make(map[int64]db.Leg, len(legs))
+	ownerID int64,
+) playerEstimateProductResult {
+	var result playerEstimateProductResult
+	byID := make(map[int64]db.Leg, len(legs))
+	owned := make(map[int64]db.Leg, len(legs))
 	for _, leg := range legs {
+		byID[leg.ID] = leg
 		if !leg.Result.Counts() {
 			continue
 		}
-		counting[leg.ID] = leg
-		input.TotalCount++
+		if ownerID > 0 && leg.UserID != ownerID {
+			continue
+		}
+		owned[leg.ID] = leg
+		result.Total++
 		if leg.ConvictionTier == slips.ConvictionVibes {
-			input.VibesCount++
+			result.Vibes++
 		}
 		if leg.EstHitPct != nil {
-			input.RatedCount++
+			result.Rated++
 		}
 	}
-	if input.RatedCount == 0 {
-		return input
+	if result.Rated == 0 || len(steps) == 0 {
+		return result
 	}
 	player := 1.0
 	ratedInSteps := 0
 	for _, step := range steps {
-		leg, ok := counting[step.LegID]
-		if !ok {
+		if leg, ok := byID[step.LegID]; ok && !leg.Result.Counts() {
 			continue
 		}
 		prob := step.LegProb
-		if leg.EstHitPct != nil {
+		if leg, ok := owned[step.LegID]; ok && leg.EstHitPct != nil {
 			if *leg.EstHitPct < 1 || *leg.EstHitPct > 99 {
-				return input
+				return result
 			}
 			prob = float64(*leg.EstHitPct) / 100
 			ratedInSteps++
 		}
 		if !(prob > 0 && prob < 1) {
-			return input
+			return result
 		}
 		player *= prob
 	}
-	if ratedInSteps != input.RatedCount || !(player > 0 && player < 1) {
-		return input
+	if ratedInSteps != result.Rated || !(player > 0 && player < 1) {
+		return result
 	}
-	input.PlayerCombinedProb = player
-	return input
+	result.Prob = player
+	result.Usable = true
+	return result
+}
+
+// applyPlayerEstimateComparison adds the one-line player-estimate summary to
+// the existing Hit chance by legs card when at least one counting leg owned by
+// ownerID carries a saved estimate.
+func applyPlayerEstimateComparison(
+	view *SlipCompoundingView,
+	breakdown analyzer.ChanceBreakdown,
+	legs []db.Leg,
+	ownerID int64,
+) {
+	if view == nil || !view.Show || len(breakdown.Steps) == 0 || len(legs) == 0 {
+		return
+	}
+	product := playerEstimateProduct(legs, breakdown.Steps, ownerID)
+	if !product.Usable {
+		return
+	}
+	view.PlayerCompare = true
+	view.PlayerCombinedProb = product.Prob
+	view.PlayerCompareLine = fmt.Sprintf(
+		"Your estimates: %s vs. Vegas %s",
+		parlay.FormatChance(product.Prob),
+		parlay.FormatChance(breakdown.FairCombinedProb),
+	)
+}
+
+// convictionInputFromLegs summarizes the counting legs owned by ownerID for
+// the bankroll suggestion hook. Teammates' legs still contribute market chance
+// to PlayerCombinedProb but never bend the viewer's estimate or vibes trim.
+func convictionInputFromLegs(
+	legs []db.Leg,
+	steps []analyzer.ChanceStep,
+	ownerID int64,
+) bankroll.ConvictionInput {
+	product := playerEstimateProduct(legs, steps, ownerID)
+	return bankroll.ConvictionInput{
+		RatedCount:         product.Rated,
+		VibesCount:         product.Vibes,
+		TotalCount:         product.Total,
+		PlayerCombinedProb: product.Prob,
+	}
 }
 
 // legReasoningForm serves the owner's compact reasoning sheet.
