@@ -75,7 +75,7 @@ type Dependencies struct {
 	Record      *record.Service
 	Research    *research.Service
 	Bankroll    *bankroll.Service
-	EvalCache   *eval.SnapshotCache
+	EvalCache   *eval.ReportCache
 	// Push stores browser subscriptions and sends notifications. A nil or
 	// disabled service leaves the profile card hidden and the push routes 404.
 	Push *push.Service
@@ -130,7 +130,7 @@ func NewWithDeps(deps Dependencies) http.Handler {
 		deps.Bankroll = bankroll.New(deps.Store)
 	}
 	if deps.EvalCache == nil {
-		deps.EvalCache = &eval.SnapshotCache{}
+		deps.EvalCache = eval.NewReportCache(nil)
 	}
 
 	mux := http.NewServeMux()

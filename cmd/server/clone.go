@@ -89,7 +89,7 @@ func requireCloneDatabase(path string) error {
 type cloneServices struct {
 	now       func() time.Time
 	slips     *slips.Service
-	evalCache *eval.SnapshotCache
+	evalCache *eval.ReportCache
 }
 
 // newCloneServices wires a prod clone stage.
@@ -111,7 +111,7 @@ func newCloneServices(
 	return cloneServices{
 		now:       runtime.now,
 		slips:     slipService,
-		evalCache: eval.NewSnapshotCache(eval.WithGamePace(15 * time.Millisecond)),
+		evalCache: eval.NewReportCache(nil),
 	}, nil
 }
 

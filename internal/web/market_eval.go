@@ -181,7 +181,7 @@ type MarketEvalBarView struct {
 	Value    string
 }
 
-// marketEval serves GET /docs/market-eval from the cached eval.SnapshotCache
+// marketEval serves GET /docs/market-eval from the cached eval.ReportCache
 // without scanning the archive on the request path.
 func (h *slipHandlers) marketEval(w http.ResponseWriter, r *http.Request) {
 	backURL := safeReturnPath(r.URL.Query().Get("from"))
@@ -193,9 +193,9 @@ func (h *slipHandlers) marketEval(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if h.deps.EvalCache != nil {
-		snap, ok, err := h.deps.EvalCache.Get(r.Context(), h.deps.Store)
+		snap, ok, err := h.deps.EvalCache.Get(r.Context())
 		if err != nil {
-			h.deps.Logger.Warn().Err(err).Msg("market eval cache get failed")
+			h.deps.Logger.Warn().Err(err).Msg("market eval report cache get failed")
 		} else if ok && snap != nil {
 			page = buildMarketEvalPage(page, snap)
 		}

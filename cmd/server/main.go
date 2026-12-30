@@ -180,6 +180,7 @@ func run() error {
 		refresher     *refresh.Service
 		slipService   *slips.Service
 		evalCache     *eval.SnapshotCache
+		reportCache   *eval.ReportCache
 		sandboxRun    *sandboxRuntime
 		appNow        func() time.Time
 		kick          func()
@@ -200,7 +201,7 @@ func run() error {
 		runtime.cookies = cookies
 		runtime.renderer = renderer
 		runtime.replayCache = replayCache
-		evalCache = runtime.evalCache
+		reportCache = eval.NewReportCache(nil)
 		refresher = runtime.refresher
 		slipService = runtime.slips
 		sandboxRun = runtime
@@ -217,12 +218,13 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		evalCache = services.evalCache
+		reportCache = services.evalCache
 		slipService = services.slips
 		appNow = services.now
 	default:
 		loadHistory(ctx, logger, store)
 		evalCache = eval.NewSnapshotCache(eval.WithGamePace(15 * time.Millisecond))
+		reportCache = eval.NewReportCache(nil)
 		refresher, slipService = newProdServices(
 			cfg,
 			store,
@@ -314,7 +316,7 @@ func run() error {
 		Refresh:       webRefresherFor(refresher),
 		Reminders:     reminderService,
 		ReplayCache:   replayCache,
-		EvalCache:     evalCache,
+		EvalCache:     reportCache,
 		Push:          pushService,
 		Now:           appNow,
 		SandboxChrome: sandboxChrome,

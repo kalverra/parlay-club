@@ -293,7 +293,7 @@ Complexity: medium (coordinates wiring across `cmd/server`, `internal/web`, `int
 Risk: medium (changes the production `/docs/market-eval` read path and removes background eval refresh from
 `internal/refresh`; GCS integration is mocked in unit tests until deploy)
 
-- [ ] Switch `internal/web/market_eval.go` and `web/templates/market_eval.html` to `eval.ReportCache`, replace the
+- [x] Switch `internal/web/market_eval.go` and `web/templates/market_eval.html` to `eval.ReportCache`, replace the
       background-warming card with an unavailable state, update the freshness label to show when it was computed
       (refreshed nightly), and update `internal/web/market_eval_test.go`.
 - [ ] Wire `eval.ReportCache` in `cmd/server/main.go` (GCS in prod via `LITESTREAM_REPLICA_URL`/`LITESTREAM_BUCKET`,

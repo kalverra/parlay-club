@@ -5,8 +5,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -23,10 +26,66 @@ import (
 	"github.com/kalverra/parlay-club/web"
 )
 
-func TestMarketEvalWarmingAndEmptyStates(t *testing.T) {
+type countingReportSource struct {
+	inner eval.ReportSource
+	mu    sync.Mutex
+	calls int
+}
+
+func (s *countingReportSource) Load(
+	ctx context.Context,
+	currentKey string,
+) (*eval.Snapshot, string, bool, error) {
+	s.mu.Lock()
+	s.calls++
+	s.mu.Unlock()
+	return s.inner.Load(ctx, currentKey)
+}
+
+func (s *countingReportSource) Calls() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.calls
+}
+
+func newReportCacheForSnapshot(
+	t *testing.T,
+	snap *eval.Snapshot,
+) (*eval.ReportCache, *countingReportSource) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "market-eval.json")
+	payload, err := json.Marshal(eval.SnapshotPayload{
+		Version:    eval.SnapshotVersion,
+		ComputedAt: snap.ComputedAt,
+		Report:     snap.Report,
+	})
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, payload, 0o600))
+	source := &countingReportSource{inner: eval.NewFileReportSource(path)}
+	return eval.NewReportCache(source), source
+}
+
+func newMarketEvalHandler(t *testing.T, evalCache *eval.ReportCache) http.Handler {
+	t.Helper()
+	store, _ := dbtest.OpenStore(t)
+	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "", "")
+	require.NoError(t, err)
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+	return webui.NewWithDeps(webui.Dependencies{
+		Logger:     zerolog.Nop(),
+		Renderer:   renderer,
+		UserFrom:   func(context.Context) (db.User, bool) { return user, true },
+		GroupsFrom: func(context.Context) []webui.GroupOption { return nil },
+		Store:      store,
+		EvalCache:  evalCache,
+	})
+}
+
+func TestMarketEvalUnavailableAndEmptyStates(t *testing.T) {
 	t.Parallel()
 
-	t.Run("no snapshot renders warming card", func(t *testing.T) {
+	t.Run("no snapshot renders unavailable card", func(t *testing.T) {
 		t.Parallel()
 
 		fixture := newSlipFixture(t, 2)
@@ -37,30 +96,29 @@ func TestMarketEvalWarmingAndEmptyStates(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 		body := rec.Body.String()
 		assert.Contains(t, body, "Market-Wide Eval")
-		assert.Contains(t, body, "data-market-eval-warming")
-		assert.Contains(t, body, "Snapshot is building in the background")
+		assert.Contains(t, body, "data-market-eval-unavailable")
+		assert.Contains(t, body, "Market-wide report is not published yet")
+		assert.Contains(t, body, "Reports are computed nightly from archived final games.")
+		assert.NotContains(t, body, "data-market-eval-warming")
+		assert.NotContains(t, body, "Snapshot is building in the background")
 		assert.NotContains(t, body, `viewBox="0 0 320`)
 	})
 
 	t.Run("zero settled legs renders empty card", func(t *testing.T) {
 		t.Parallel()
 
-		fixture := newSlipFixture(t, 2)
-		payload, err := json.Marshal(eval.Report{
-			Coverage: eval.DataCoverage{TotalGames: 16, FinalGames: 0, SettledLegs: 0},
+		evalCache, _ := newReportCacheForSnapshot(t, &eval.Snapshot{
+			Report: eval.Report{
+				Coverage: eval.DataCoverage{TotalGames: 16, FinalGames: 0, SettledLegs: 0},
+			},
+			Version:    eval.SnapshotVersion,
+			ComputedAt: time.Date(2026, 9, 10, 18, 0, 0, 0, time.UTC),
 		})
-		require.NoError(t, err)
-		require.NoError(t, fixture.store.UpsertEvalSnapshot(t.Context(), db.EvalSnapshotRow{
-			ScopeKey:    eval.MarketScopeKey,
-			Watermark:   "w0",
-			Version:     eval.SnapshotVersion,
-			PayloadJSON: string(payload),
-			ComputedAt:  time.Date(2026, 9, 10, 18, 0, 0, 0, time.UTC),
-		}))
+		handler := newMarketEvalHandler(t, evalCache)
 
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/market-eval", nil)
-		fixture.handler.ServeHTTP(rec, req)
+		handler.ServeHTTP(rec, req)
 
 		require.Equal(t, http.StatusOK, rec.Code)
 		body := rec.Body.String()
@@ -70,41 +128,18 @@ func TestMarketEvalWarmingAndEmptyStates(t *testing.T) {
 	})
 }
 
-func TestMarketEvalPopulatedChartsAndZeroScanWarmReads(t *testing.T) {
+func TestMarketEvalPopulatedChartsAndWarmReads(t *testing.T) {
 	t.Parallel()
 
-	store, _ := dbtest.OpenStore(t)
-	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "", "")
-	require.NoError(t, err)
-
 	report := sampleMarketEvalReport()
-	payload, err := json.Marshal(report)
-	require.NoError(t, err)
-
-	// Persist only the snapshot row—no games or api_responses exist in SQLite,
-	// proving GET /docs/market-eval serves from the snapshot without scanning.
-	require.NoError(t, store.UpsertEvalSnapshot(t.Context(), db.EvalSnapshotRow{
-		ScopeKey:    eval.MarketScopeKey,
-		Watermark:   "w-seeded",
-		Version:     eval.SnapshotVersion,
-		PayloadJSON: string(payload),
-		ComputedAt:  time.Date(2026, 11, 22, 20, 30, 0, 0, time.UTC),
-	}))
-
-	renderer, err := webui.NewRenderer(web.Templates, false)
-	require.NoError(t, err)
-	evalCache := &eval.SnapshotCache{}
-
-	handler := webui.NewWithDeps(webui.Dependencies{
-		Logger:     zerolog.Nop(),
-		Renderer:   renderer,
-		UserFrom:   func(context.Context) (db.User, bool) { return user, true },
-		GroupsFrom: func(context.Context) []webui.GroupOption { return nil },
-		Store:      store,
-		EvalCache:  evalCache,
+	evalCache, source := newReportCacheForSnapshot(t, &eval.Snapshot{
+		Report:     report,
+		Version:    eval.SnapshotVersion,
+		ComputedAt: time.Date(2026, 11, 22, 20, 30, 0, 0, time.UTC),
 	})
+	handler := newMarketEvalHandler(t, evalCache)
 
-	// First request loads from SQLite eval_snapshots into memory; second hits memory.
+	// First request loads the report into memory; second hits memory.
 	for i := range 2 {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/market-eval", nil)
@@ -115,7 +150,8 @@ func TestMarketEvalPopulatedChartsAndZeroScanWarmReads(t *testing.T) {
 
 		assert.Contains(t, body, "Full-slate archived NFL markets")
 		assert.Contains(t, body, "data-market-eval-coverage")
-		assert.Contains(t, body, "Nov 22, 2026 3:30 PM ET")
+		assert.Contains(t, body, "Computed Nov 22, 2026 3:30 PM ET")
+		assert.Contains(t, body, "refreshed nightly")
 		assert.Contains(t, body, "Hit-chance calibration")
 		assert.Contains(t, body, "Price tag efficiency")
 		assert.Contains(t, body, "Parlay grade (A&ndash;F)")
@@ -173,6 +209,7 @@ func TestMarketEvalPopulatedChartsAndZeroScanWarmReads(t *testing.T) {
 		assert.Contains(t, body, "Favorite and the under")
 		assert.Contains(t, body, "&#43;18.4%")
 	}
+	assert.Equal(t, 1, source.Calls(), "warm reads should be served from memory")
 }
 
 func TestMarketEvalBackLinkAndLegacyRedirects(t *testing.T) {
@@ -240,7 +277,7 @@ func TestMarketEvalRequiresAuth(t *testing.T) {
 		UserFrom:   auth.UserFrom,
 		GroupsFrom: func(context.Context) []webui.GroupOption { return nil },
 		Store:      store,
-		EvalCache:  &eval.SnapshotCache{},
+		EvalCache:  eval.NewReportCache(nil),
 	})
 
 	protected := authHandlers.RequireUser(appHandler)
@@ -256,30 +293,12 @@ func TestMarketEvalRequiresAuth(t *testing.T) {
 func TestMarketEvalSVGUsesSemanticThemeTokensAcrossThemes(t *testing.T) {
 	t.Parallel()
 
-	store, _ := dbtest.OpenStore(t)
-	user, err := store.CreateUserWithIdentity(t.Context(), "Ada", "ada@example.com", "", "")
-	require.NoError(t, err)
-
-	payload, err := json.Marshal(sampleMarketEvalReport())
-	require.NoError(t, err)
-	require.NoError(t, store.UpsertEvalSnapshot(t.Context(), db.EvalSnapshotRow{
-		ScopeKey:    eval.MarketScopeKey,
-		Watermark:   "w-theme",
-		Version:     eval.SnapshotVersion,
-		PayloadJSON: string(payload),
-		ComputedAt:  time.Date(2026, 11, 22, 20, 30, 0, 0, time.UTC),
-	}))
-
-	renderer, err := webui.NewRenderer(web.Templates, false)
-	require.NoError(t, err)
-	handler := webui.NewWithDeps(webui.Dependencies{
-		Logger:     zerolog.Nop(),
-		Renderer:   renderer,
-		UserFrom:   func(context.Context) (db.User, bool) { return user, true },
-		GroupsFrom: func(context.Context) []webui.GroupOption { return nil },
-		Store:      store,
-		EvalCache:  &eval.SnapshotCache{},
+	evalCache, _ := newReportCacheForSnapshot(t, &eval.Snapshot{
+		Report:     sampleMarketEvalReport(),
+		Version:    eval.SnapshotVersion,
+		ComputedAt: time.Date(2026, 11, 22, 20, 30, 0, 0, time.UTC),
 	})
+	handler := newMarketEvalHandler(t, evalCache)
 
 	svgBlockRe := regexp.MustCompile(`(?s)<svg\b[^>]*viewBox="0 0 320[^"]*"[^>]*>.*?</svg>`)
 	hexColorRe := regexp.MustCompile(`#[0-9a-fA-F]{3,8}\b`)

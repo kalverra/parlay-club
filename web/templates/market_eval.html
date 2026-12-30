@@ -9,10 +9,10 @@
   </div>
 
   {{if not .HasSnapshot}}
-    <div class="ui-card border-dashed p-5 space-y-1.5" data-market-eval-warming>
-      <p class="text-sm font-semibold text-ink">Snapshot is building in the background</p>
+    <div class="ui-card border-dashed p-5 space-y-1.5" data-market-eval-unavailable>
+      <p class="text-sm font-semibold text-ink">Market-wide report is not published yet</p>
       <p class="text-xs text-ink-muted">
-        Check back in a moment. The market-wide evaluation runs off the request path and caches its results once ready.
+        Reports are computed nightly from archived final games.
       </p>
     </div>
   {{else if not .HasData}}
@@ -27,7 +27,7 @@
       <div class="flex flex-wrap items-center justify-between gap-2">
         <span class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Archive scope</span>
         {{if .ComputedAt}}
-          <span class="text-xs text-ink-subtle">Updated {{.ComputedAt}}</span>
+          <span class="text-xs text-ink-subtle">Computed {{.ComputedAt}} &middot; refreshed nightly</span>
         {{end}}
       </div>
       <div class="grid grid-cols-3 gap-2.5 text-center sm:text-left">
