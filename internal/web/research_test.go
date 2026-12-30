@@ -2016,12 +2016,29 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	body := rec.Body.String()
 	assert.Contains(t, body, "Josh Allen Over 265.5 Pass Yds")
 	assert.Contains(t, body, "MIA @ BUF")
-	assert.Contains(t, body, "Book prices")
-	assert.Contains(t, body, "Best price")
+	assert.Contains(t, body, "Book prices (3)")
 	assert.Contains(t, body, "Your book")
 	assert.Contains(t, body, "De-vig fair")
 	assert.Contains(t, body, ">fanduel<")
 	assert.Contains(t, body, `data-provenance="Fair No-Vig Est."`)
+	assert.Contains(t, body, `data-term-tip="fair-odds"`)
+	assert.Contains(t, body, "Fair reference")
+
+	summaryStart := strings.Index(body, "data-bet-summary")
+	contextStart := strings.Index(body, "data-line-context")
+	require.Greater(t, summaryStart, -1)
+	require.Greater(t, contextStart, summaryStart)
+	summary := html.UnescapeString(body[summaryStart:contextStart])
+	assert.Contains(t, summary, "Josh Allen Over 265.5 Pass Yds", "selection lives in the unified top card")
+	assert.Contains(t, summary, "data-price-chance")
+	assert.Contains(t, summary, "data-fdk-snapshot")
+	assert.Contains(t, summary, "De-vig fair")
+	assert.Contains(t, summary, `data-term-tip="fair-odds"`)
+	assert.Contains(t, summary, "data-all-books")
+	assert.Contains(t, summary, "Add to slip")
+	assert.NotContains(t, summary, ">Consensus<", "the redundant consensus card is removed")
+	assert.NotContains(t, summary, "Best price", "the redundant best-price card is removed")
+	assert.NotContains(t, summary, ">Home book<", "the redundant home-book card is removed")
 	assert.Contains(t, body, "data-leg-review")
 	assert.NotContains(t, body, "lg:overflow-hidden", "standalone research page must scroll on desktop")
 	assert.Contains(t, body, `data-chance-pill="`)
@@ -2749,27 +2766,33 @@ func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
 	assert.Contains(t, bodyDK, "data-bet-thesis")
 	assert.Contains(t, bodyDK, "Compare all 3 books")
 
+	summaryIdx := strings.Index(bodyDK, "data-bet-summary")
 	snapshotIdx := strings.Index(bodyDK, "data-fdk-snapshot")
+	fairIdx := strings.Index(bodyDK, "data-fair-reference")
+	allBooksIdx := strings.Index(bodyDK, "data-all-books")
 	contextIdx := strings.Index(bodyDK, "data-line-context")
 	playerIdx := strings.Index(bodyDK, `id="research-panel"`)
-	allBooksIdx := strings.Index(bodyDK, "data-all-books")
 
-	require.Greater(t, snapshotIdx, -1)
-	require.Greater(t, contextIdx, snapshotIdx)
+	require.Greater(t, summaryIdx, -1)
+	require.Greater(t, snapshotIdx, summaryIdx)
+	require.Greater(t, fairIdx, snapshotIdx)
+	require.Greater(t, allBooksIdx, fairIdx)
+	require.Greater(t, contextIdx, allBooksIdx)
 	require.Greater(t, playerIdx, contextIdx)
-	require.Greater(t, allBooksIdx, playerIdx)
 
 	// Collapsed <details> must not start open.
-	assert.NotContains(t, bodyDK[allBooksIdx:allBooksIdx+40], " open")
+	allBooksTagStart := strings.LastIndex(bodyDK[:allBooksIdx], "<details")
+	require.Greater(t, allBooksTagStart, -1)
+	assert.NotContains(t, bodyDK[allBooksTagStart:allBooksIdx+10], " open")
 
 	// Snapshot contains DK before FD, and excludes betmgm.
-	snapshotBlock := bodyDK[snapshotIdx:contextIdx]
+	snapshotBlock := bodyDK[snapshotIdx:fairIdx]
 	dkCardIdx := strings.Index(snapshotBlock, `data-snapshot-book="draftkings"`)
 	fdCardIdx := strings.Index(snapshotBlock, `data-snapshot-book="fanduel"`)
 	require.Greater(t, dkCardIdx, -1)
 	require.Greater(t, fdCardIdx, dkCardIdx)
 	assert.NotContains(t, snapshotBlock, "betmgm")
-	assert.Contains(t, bodyDK[allBooksIdx:], ">betmgm<")
+	assert.Contains(t, bodyDK[allBooksIdx:contextIdx], ">betmgm<")
 
 	// FanDuel homeBook: FD card appears before DK card in the snapshot.
 	fdUser, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("fanduel"))
@@ -2782,7 +2805,7 @@ func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
 	bodyFD := recFD.Body.String()
 
 	fdSnapStart := strings.Index(bodyFD, "data-fdk-snapshot")
-	fdSnapEnd := strings.Index(bodyFD, "data-line-context")
+	fdSnapEnd := strings.Index(bodyFD, "data-fair-reference")
 	require.Greater(t, fdSnapStart, -1)
 	require.Greater(t, fdSnapEnd, fdSnapStart)
 	fdSnapshotBlock := bodyFD[fdSnapStart:fdSnapEnd]

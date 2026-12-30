@@ -12,8 +12,8 @@
       <p class="text-sm text-ink-muted">{{.View.MissingMessage}}</p>
     </div>
   {{else}}
-    <!-- Bet summary -->
-    <div class="ui-card p-4">
+    <!-- Unified bet summary, pricing, and add-to-slip card -->
+    <div class="ui-card space-y-3 p-4" data-bet-summary>
       <div class="flex items-start gap-3">
         {{if .View.HeadshotURL}}
           {{template "player-portrait" (dict "URL" .View.HeadshotURL "Initials" .View.Initials "Size" "h-11 w-11" "TextSize" "text-xs")}}
@@ -50,8 +50,75 @@
         </div>
       </div>
 
+      <div class="border-t border-line pt-3" data-snapshot-section>
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">FD vs DK snapshot</h2>
+        </div>
+
+        {{if .View.Pricing.SnapshotBooks}}
+          <div class="mt-2 grid grid-cols-2 gap-2" data-fdk-snapshot>
+            {{range .View.Pricing.SnapshotBooks}}
+              <div class="rounded-lg border {{if .Home}}border-accent bg-accent-soft{{else}}border-line bg-surface-2{{end}} p-2.5" data-snapshot-book="{{.Book}}">
+                <div class="flex items-center justify-between gap-1.5">
+                  <span class="truncate text-xs font-semibold text-ink">{{.Book}}</span>
+                  {{if .Home}}<span class="shrink-0 rounded border border-accent bg-surface px-1 py-0.5 text-2xs font-semibold text-ink">Your book</span>{{end}}
+                </div>
+                <div class="mt-1 flex items-baseline justify-between gap-2">
+                  <span class="text-base font-bold text-ink">{{template "price-chance" .PriceChance}}</span>
+                  {{if .Line}}<span class="font-mono text-xs tabular-nums text-ink-muted">{{.Line}}</span>{{end}}
+                </div>
+                {{if .Best}}
+                  <div class="mt-0.5 flex justify-end">
+                    <span class="rounded border border-positive bg-positive-soft px-1 py-0.5 text-2xs font-semibold text-positive-ink">Best</span>
+                  </div>
+                {{end}}
+              </div>
+            {{end}}
+          </div>
+        {{else if .View.Pricing.HasPrices}}
+          <p class="mt-2 text-xs text-ink-muted">
+            Best price we have: <span class="font-semibold text-ink">{{template "price-chance" .View.Pricing.BestPriceChance}}</span> ({{.View.Pricing.BestBook}})
+          </p>
+        {{else}}
+          <p class="mt-2 text-sm text-ink-muted">No book has a price for this bet yet.</p>
+        {{end}}
+
+        {{if .View.Pricing.DevigEdge}}
+          <div class="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3 py-2 text-2xs text-ink-muted" data-fair-reference>
+            <div class="rounded border border-line bg-surface px-1 py-0.5 text-2xs font-semibold uppercase tracking-wide text-ink-subtle" data-provenance="Fair No-Vig Est.">{{template "term-tip" (termTip "fair-odds" "Fair reference" "/build")}}</div>
+            <span class="font-mono font-semibold tabular-nums text-ink">{{.View.Pricing.DevigEdge}}</span>
+            {{if .View.Pricing.DevigNote}}<span>{{.View.Pricing.DevigNote}}</span>{{end}}
+          </div>
+        {{end}}
+
+        {{if .View.Pricing.HasPrices}}
+          <details class="group mt-2 rounded-lg border border-line" data-all-books>
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-2xs font-semibold text-ink-muted [&::-webkit-details-marker]:hidden">
+              <span>Book prices ({{.View.Pricing.BookCount}})</span>
+              <span class="font-medium normal-case tracking-normal text-ink-subtle group-open:hidden">Compare all {{.View.Pricing.BookCount}} books &darr;</span>
+              <span class="hidden font-medium normal-case tracking-normal text-ink-subtle group-open:inline">Hide &uarr;</span>
+            </summary>
+            <ul class="divide-y divide-line border-t border-line">
+              {{range .View.Pricing.Books}}
+                <li class="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                  <div class="flex min-w-0 items-center gap-1.5">
+                    <span class="min-w-0 truncate font-medium text-ink">{{.Book}}</span>
+                    {{if .Home}}<span class="rounded border border-accent bg-accent-soft px-1 py-0.5 text-2xs font-semibold text-ink">Your book</span>{{end}}
+                    {{if .Best}}<span class="rounded border border-positive bg-positive-soft px-1 py-0.5 text-2xs font-semibold text-positive-ink">Best</span>{{end}}
+                  </div>
+                  <div class="flex shrink-0 items-center gap-3 text-right">
+                    {{if .Line}}<span class="font-mono tabular-nums text-ink-muted">{{.Line}}</span>{{end}}
+                    <span class="font-semibold text-ink">{{template "price-chance" .PriceChance}}</span>
+                  </div>
+                </li>
+              {{end}}
+            </ul>
+          </details>
+        {{end}}
+      </div>
+
       {{if .View.AddSlips}}
-        <form action="{{(index .View.AddSlips 0).PostURL}}" method="post" class="mt-3 border-t border-line pt-3">
+        <form action="{{(index .View.AddSlips 0).PostURL}}" method="post" class="border-t border-line pt-3">
           <input type="hidden" name="quick" value="1">
           <input type="hidden" name="from" value="research">
           <input type="hidden" name="return" value="{{.View.ReturnURL}}">
@@ -82,50 +149,6 @@
           </div>
         </form>
       {{end}}
-    </div>
-
-    <!-- FD vs DK snapshot & quick read -->
-    <div class="ui-card p-4" data-snapshot-section>
-      <div class="flex items-center justify-between gap-2">
-        <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">FD vs DK snapshot</h2>
-      </div>
-
-      {{if .View.Pricing.SnapshotBooks}}
-        <div class="mt-2.5 grid grid-cols-2 gap-2" data-fdk-snapshot>
-          {{range .View.Pricing.SnapshotBooks}}
-            <div class="rounded-lg border {{if .Home}}border-accent bg-accent-soft{{else}}border-line bg-surface-2{{end}} p-2.5" data-snapshot-book="{{.Book}}">
-              <div class="flex items-center justify-between gap-1.5">
-                <span class="truncate text-xs font-semibold text-ink">{{.Book}}</span>
-                {{if .Home}}<span class="shrink-0 rounded border border-accent bg-surface px-1 py-0.5 text-2xs font-semibold text-ink">Your book</span>{{end}}
-              </div>
-              <div class="mt-1 flex items-baseline justify-between gap-2">
-                <span class="text-base font-bold text-ink">{{template "price-chance" .PriceChance}}</span>
-                {{if .Line}}<span class="font-mono text-xs tabular-nums text-ink-muted">{{.Line}}</span>{{end}}
-              </div>
-              {{if .Best}}
-                <div class="mt-0.5 flex justify-end">
-                  <span class="rounded border border-positive bg-positive-soft px-1 py-0.5 text-2xs font-semibold text-positive-ink">Best</span>
-                </div>
-              {{end}}
-            </div>
-          {{end}}
-        </div>
-      {{else if .View.Pricing.HasPrices}}
-        <p class="mt-2 text-xs text-ink-muted">
-          Best price we have: <span class="font-semibold text-ink">{{template "price-chance" .View.Pricing.BestPriceChance}}</span> ({{.View.Pricing.BestBook}})
-        </p>
-      {{else}}
-        <p class="mt-2 text-sm text-ink-muted">No book has a price for this bet yet.</p>
-      {{end}}
-
-      {{if .View.Pricing.DevigEdge}}
-        <p class="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface-2 px-3 py-2 text-2xs text-ink-muted">
-          <span class="rounded border border-line bg-surface px-1 py-0.5 text-2xs font-semibold uppercase tracking-wide text-ink-subtle" data-provenance="Fair No-Vig Est.">Fair No-Vig Est.</span>
-          <span class="font-mono font-semibold tabular-nums text-ink">{{.View.Pricing.DevigEdge}}</span>
-          {{if .View.Pricing.DevigNote}}<span>{{.View.Pricing.DevigNote}}</span>{{end}}
-        </p>
-      {{end}}
-
     </div>
 
     <!-- Why this line is here -->
@@ -285,63 +308,6 @@
           </div>
         </div>
       </div>
-    {{end}}
-
-    {{if .View.Pricing.HasPrices}}
-      <details class="ui-card group p-4" data-all-books>
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-semibold uppercase tracking-wide text-ink-muted">
-          <span>Book prices ({{.View.Pricing.BookCount}})</span>
-          <span class="text-2xs font-medium normal-case tracking-normal text-ink-subtle group-open:hidden">Compare all {{.View.Pricing.BookCount}} books &darr;</span>
-          <span class="hidden text-2xs font-medium normal-case tracking-normal text-ink-subtle group-open:inline">Hide &uarr;</span>
-        </summary>
-        <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-          <div class="rounded-lg border border-line bg-surface-2 p-2.5">
-            <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Consensus</p>
-            <p class="mt-1 text-base font-bold text-ink">
-              {{template "price-chance" .View.Pricing.ConsensusPriceChance}}
-            </p>
-            <p class="text-2xs text-ink-muted">
-              {{if .View.Pricing.ConsensusLine}}{{.View.Pricing.ConsensusLine}}{{else}}Typical book price{{end}}
-            </p>
-          </div>
-          <div class="rounded-lg border border-accent bg-accent-soft p-2.5">
-            <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Best price</p>
-            <p class="mt-1 text-base font-bold text-ink">
-              {{template "price-chance" .View.Pricing.BestPriceChance}}
-            </p>
-            <p class="text-2xs text-ink-muted">
-              {{.View.Pricing.BestBook}}{{if .View.Pricing.BestLine}} &middot; {{.View.Pricing.BestLine}}{{end}}
-            </p>
-          </div>
-          <div class="rounded-lg border border-line bg-surface-2 p-2.5">
-            <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">
-              {{if .View.Pricing.HomeBook}}Your book{{else}}Home book{{end}}
-            </p>
-            <p class="mt-1 text-base font-bold text-ink">
-              {{template "price-chance" .View.Pricing.HomePriceChance}}
-            </p>
-            <p class="text-2xs text-ink-muted">
-              {{if .View.Pricing.HomeBook}}{{.View.Pricing.HomeBook}}{{else}}Set a home book in Profile{{end}}{{if .View.Pricing.HomeLine}} &middot; {{.View.Pricing.HomeLine}}{{end}}
-            </p>
-          </div>
-        </div>
-
-        <ul class="mt-3 divide-y divide-line rounded-lg border border-line">
-          {{range .View.Pricing.Books}}
-            <li class="flex items-center justify-between gap-2 px-3 py-2 text-xs">
-              <div class="flex min-w-0 items-center gap-1.5">
-                <span class="min-w-0 truncate font-medium text-ink">{{.Book}}</span>
-                {{if .Home}}<span class="rounded border border-accent bg-accent-soft px-1 py-0.5 text-2xs font-semibold text-ink">Your book</span>{{end}}
-                {{if .Best}}<span class="rounded border border-positive bg-positive-soft px-1 py-0.5 text-2xs font-semibold text-positive-ink">Best</span>{{end}}
-              </div>
-              <div class="flex shrink-0 items-center gap-3 text-right">
-                {{if .Line}}<span class="font-mono tabular-nums text-ink-muted">{{.Line}}</span>{{end}}
-                <span class="font-semibold text-ink">{{template "price-chance" .PriceChance}}</span>
-              </div>
-            </li>
-          {{end}}
-        </ul>
-      </details>
     {{end}}
 
     <!-- Related bets -->

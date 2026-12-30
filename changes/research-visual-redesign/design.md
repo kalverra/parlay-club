@@ -225,7 +225,7 @@ with an `Embedded` mode that preserves standalone `/build/players/{espnID}` swap
 
 Risk: medium (restructures primary research page markup and existing template assertions across player and team views)
 
-- [ ] Consolidate the top summary card in `web/templates/research_bet.html` to combine selection, Hit chance (`%`),
+- [x] Consolidate the top summary card in `web/templates/research_bet.html` to combine selection, Hit chance (`%`),
       FanDuel vs. DraftKings comparison, Fair reference with `term-tip`, `+ Add`, and an inline all-books disclosure
       toggle (removing the redundant Consensus/Best/Your Book cards inside `data-all-books`), and update
       `internal/web/research_test.go`.
