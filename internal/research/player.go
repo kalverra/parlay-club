@@ -97,8 +97,26 @@ type MatchupContext struct {
 	Weather       string
 }
 
+// UsageTileKey identifies a usage tile's metric independently of its display
+// label so sparkline attachment survives copy changes.
+type UsageTileKey string
+
+// Stable usage tile metric keys.
+const (
+	UsageTileKeyPassAtt       UsageTileKey = "pass_att_per_game"
+	UsageTileKeyEPA           UsageTileKey = "epa_per_game"
+	UsageTileKeyCarries       UsageTileKey = "carries_per_game"
+	UsageTileKeySnapPct       UsageTileKey = "snap_pct"
+	UsageTileKeyTargets       UsageTileKey = "targets_per_game"
+	UsageTileKeyRZOpps        UsageTileKey = "rz_opps_per_game"
+	UsageTileKeyTargetShare   UsageTileKey = "target_share"
+	UsageTileKeyAirYardsShare UsageTileKey = "air_yards_share"
+	UsageTileKeyWOPR          UsageTileKey = "wopr"
+)
+
 // UsageTile is one position-tailored stat tile in the research card.
 type UsageTile struct {
+	Key       UsageTileKey
 	Label     string
 	Value     string
 	Sparkline []float64
@@ -623,7 +641,7 @@ func attachUsageSparklines(tiles []UsageTile, weeks []db.NFLversePlayerWeek) []U
 	}
 	out := make([]UsageTile, 0, len(tiles))
 	for _, tile := range tiles {
-		if extract, ok := usageSparklineExtractor(tile.Label); ok {
+		if extract, ok := usageSparklineExtractor(tile.Key); ok {
 			series := make([]float64, 0, len(sorted))
 			for _, w := range sorted {
 				series = append(series, extract(w))
@@ -635,25 +653,25 @@ func attachUsageSparklines(tiles []UsageTile, weeks []db.NFLversePlayerWeek) []U
 	return out
 }
 
-func usageSparklineExtractor(label string) (func(db.NFLversePlayerWeek) float64, bool) {
-	switch label {
-	case "Pass Att/g (L3)":
+func usageSparklineExtractor(key UsageTileKey) (func(db.NFLversePlayerWeek) float64, bool) {
+	switch key {
+	case UsageTileKeyPassAtt:
 		return func(w db.NFLversePlayerWeek) float64 { return float64(w.PassAtt) }, true
-	case "EPA/g (L3)":
+	case UsageTileKeyEPA:
 		return func(w db.NFLversePlayerWeek) float64 { return w.TotalEPA }, true
-	case "Rush Att/g (L3)", "Carries/g (L3)":
+	case UsageTileKeyCarries:
 		return func(w db.NFLversePlayerWeek) float64 { return float64(w.Carries) }, true
-	case "Snap % (L3)":
+	case UsageTileKeySnapPct:
 		return func(w db.NFLversePlayerWeek) float64 { return w.OffensePct }, true
-	case "Targets/g (L3)":
+	case UsageTileKeyTargets:
 		return func(w db.NFLversePlayerWeek) float64 { return float64(w.Targets) }, true
-	case "RZ Opps/g":
+	case UsageTileKeyRZOpps:
 		return func(w db.NFLversePlayerWeek) float64 { return float64(w.RZOpps) }, true
-	case "Target share":
+	case UsageTileKeyTargetShare:
 		return func(w db.NFLversePlayerWeek) float64 { return w.TargetShare }, true
-	case "Air Yards %":
+	case UsageTileKeyAirYardsShare:
 		return func(w db.NFLversePlayerWeek) float64 { return w.AirYardsShare }, true
-	case "WOPR":
+	case UsageTileKeyWOPR:
 		return func(w db.NFLversePlayerWeek) float64 { return w.WOPR }, true
 	default:
 		return nil, false
@@ -682,31 +700,31 @@ func buildUsageTiles(
 				rank = "--"
 			}
 			return []UsageTile{
-				{Label: "Pass Att/g (L3)", Value: fmt.Sprintf("%.1f", sig.PassAttPerGame)},
-				{Label: "EPA/g (L3)", Value: fmt.Sprintf("%.1f", sig.EPAPerGame)},
-				{Label: "Rush Att/g (L3)", Value: fmt.Sprintf("%.1f", sig.CarriesPerGame)},
+				{Key: UsageTileKeyPassAtt, Label: "Pass Att/g (L3)", Value: fmt.Sprintf("%.1f", sig.PassAttPerGame)},
+				{Key: UsageTileKeyEPA, Label: "EPA/g (L3)", Value: fmt.Sprintf("%.1f", sig.EPAPerGame)},
+				{Key: UsageTileKeyCarries, Label: "Rush Att/g (L3)", Value: fmt.Sprintf("%.1f", sig.CarriesPerGame)},
 				{Label: label, Value: rank},
 			}
 		case "RB":
 			return []UsageTile{
-				{Label: "Snap % (L3)", Value: fmt.Sprintf("%.0f%%", sig.SnapPct*100)},
-				{Label: "Carries/g (L3)", Value: fmt.Sprintf("%.1f", sig.CarriesPerGame)},
-				{Label: "Targets/g (L3)", Value: fmt.Sprintf("%.1f", sig.TargetsPerGame)},
-				{Label: "RZ Opps/g", Value: fmt.Sprintf("%.1f", sig.RZOppsPerGame)},
+				{Key: UsageTileKeySnapPct, Label: "Snap % (L3)", Value: fmt.Sprintf("%.0f%%", sig.SnapPct*100)},
+				{Key: UsageTileKeyCarries, Label: "Carries/g (L3)", Value: fmt.Sprintf("%.1f", sig.CarriesPerGame)},
+				{Key: UsageTileKeyTargets, Label: "Targets/g (L3)", Value: fmt.Sprintf("%.1f", sig.TargetsPerGame)},
+				{Key: UsageTileKeyRZOpps, Label: "RZ Opps/g", Value: fmt.Sprintf("%.1f", sig.RZOppsPerGame)},
 			}
 		case "WR", "TE":
 			return []UsageTile{
-				{Label: "Snap % (L3)", Value: fmt.Sprintf("%.0f%%", sig.SnapPct*100)},
-				{Label: "Target share", Value: fmt.Sprintf("%.1f%%", sig.TargetShare*100)},
-				{Label: "Air Yards %", Value: fmt.Sprintf("%.1f%%", sig.AirYardsShare*100)},
-				{Label: "WOPR", Value: fmt.Sprintf("%.2f", sig.WOPR)},
+				{Key: UsageTileKeySnapPct, Label: "Snap % (L3)", Value: fmt.Sprintf("%.0f%%", sig.SnapPct*100)},
+				{Key: UsageTileKeyTargetShare, Label: "Target share", Value: fmt.Sprintf("%.1f%%", sig.TargetShare*100)},
+				{Key: UsageTileKeyAirYardsShare, Label: "Air Yards %", Value: fmt.Sprintf("%.1f%%", sig.AirYardsShare*100)},
+				{Key: UsageTileKeyWOPR, Label: "WOPR", Value: fmt.Sprintf("%.2f", sig.WOPR)},
 			}
 		}
 	}
 
 	var tiles []UsageTile
 	if sig.HasUsage && sig.SnapPct > 0 {
-		tiles = append(tiles, UsageTile{Label: "Snap % (L3)", Value: fmt.Sprintf("%.0f%%", sig.SnapPct*100)})
+		tiles = append(tiles, UsageTile{Key: UsageTileKeySnapPct, Label: "Snap % (L3)", Value: fmt.Sprintf("%.0f%%", sig.SnapPct*100)})
 	}
 	if sig.OppDefRank > 0 {
 		label := oppDefLabel

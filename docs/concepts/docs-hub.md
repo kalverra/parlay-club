@@ -20,7 +20,7 @@ flowchart LR
   Switch --> Grading["/docs/grading"]
   UI["Grade, lint, odds, and live bubbles"] -->|"?from=#anchor"| Grading
   UI -->|"?from=#term-slug"| Glossary
-  Tip["Inline term-tip pop-ups (Build and pick board)"] -->|"Full glossary →"| Glossary
+  Tip["Inline term-tip pop-ups (Build, pick board, and research pages)"] -->|"Full glossary →"| Glossary
 ```
 
 The overview and glossary render from static Go structs and read no database. The grading screen renders
@@ -78,13 +78,15 @@ switcher forwards the same path across its three sections. See the
 
 ## Inline term explainers
 
-On the Build and pick board featured shelves, non-obvious betting and stat terms render through the shared `term-tip`
-template helper backed directly by `glossaryEntries` in `internal/web/docs.go`, keeping pop-ups and the glossary page in
-sync with zero drift. Each pop-up is a dotted-underline details tap target showing a 1–2 sentence layman's summary, an
-example, and a "Full glossary →" link with a return path and term anchor. The shelf uses five inline explainers:
-Positive expected value (+EV), Vig (hold) for low-vig tags, Good Price, Stats edge, and SGP tax. The remaining glossary
-entries—Fair odds, implied probability, key numbers, xYds, EPA, WOPR, CPOE, and the rest—live on `/docs/glossary` only
-under their `#term-<slug>` anchors.
+On the Build and pick board featured shelves and the research pages, non-obvious betting and stat terms render through
+the shared `term-tip` template helper backed directly by `glossaryEntries` in `internal/web/docs.go`, keeping pop-ups
+and the glossary page in sync with zero drift. Each pop-up is a dotted-underline details tap target showing a 1–2
+sentence layman's summary, an example, and a "Full glossary →" link with a return path and term anchor. The featured
+shelves use five inline explainers: Positive expected value (+EV), Vig (hold) for low-vig tags, Good Price, Stats edge,
+and SGP tax. Research pages also open Fair odds inline on the bet page's Fair reference, EPA on the team head-to-head
+matchup heading, and xYds on the Actual vs. expected card in the player panel, which appears on both embedded and
+standalone player research. The remaining glossary entries—implied probability, key numbers, WOPR, CPOE, and the
+rest—live on `/docs/glossary` only under their `#term-<slug>` anchors.
 
 ## Related
 

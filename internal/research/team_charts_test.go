@@ -155,7 +155,8 @@ func TestTeamContextEPAMatchupsAndFormChart(t *testing.T) {
 			Team:       "CIN",
 			Side:       "TEAM",
 		},
-		HomeBook: "FanDuel",
+		HomeBook:         "FanDuel",
+		IncludeFormChart: true,
 	})
 	require.False(t, spreadReport.Missing)
 	tc := spreadReport.TeamContext
@@ -182,6 +183,7 @@ func TestTeamContextEPAMatchupsAndFormChart(t *testing.T) {
 	chart := tc.FormChart
 	require.NotNil(t, chart)
 	assert.Equal(t, research.TeamFormModeMargin, chart.DefaultMode)
+	assert.Equal(t, "Game totals", chart.TotalHeading)
 	assert.Equal(t, "CIN", chart.Team)
 	assert.Equal(t, "BAL", chart.Opponent)
 	assert.Equal(t, "-3.5", chart.TargetLine)
@@ -229,13 +231,15 @@ func TestTeamContextEPAMatchupsAndFormChart(t *testing.T) {
 			MarketType: "TOTAL",
 			Side:       "OVER",
 		},
-		HomeBook: "FanDuel",
+		HomeBook:         "FanDuel",
+		IncludeFormChart: true,
 	})
 	require.False(t, totalReport.Missing)
 	require.NotNil(t, totalReport.TeamContext)
 	totalChart := totalReport.TeamContext.FormChart
 	require.NotNil(t, totalChart)
 	assert.Equal(t, research.TeamFormModeTotal, totalChart.DefaultMode)
+	assert.Equal(t, "Game totals", totalChart.TotalHeading)
 	assert.Equal(t, "47.5", totalChart.TargetLine)
 	assert.True(t, totalChart.HasTargetLine)
 	require.Len(t, totalChart.TotalBars, 5)
@@ -249,6 +253,62 @@ func TestTeamContextEPAMatchupsAndFormChart(t *testing.T) {
 	assert.Equal(t, "2-3 O/U 47.5 · avg 44.8", totalChart.TotalSummary)
 	assert.Equal(t, research.BarOutcomeOver, totalChart.TotalBars[0].TotalOutcome)
 	assert.Equal(t, research.BarOutcomeUnder, totalChart.TotalBars[1].TotalOutcome)
+
+	// Inline previews skip the form-chart query.
+	previewReport := svc.LoadBet(ctx, research.BetRequest{
+		Selection: db.SelectionKey{
+			GameID:     current.ID,
+			MarketType: "SPREAD",
+			Team:       "CIN",
+			Side:       "TEAM",
+		},
+		HomeBook: "FanDuel",
+	})
+	require.NotNil(t, previewReport.TeamContext)
+	assert.Nil(t, previewReport.TeamContext.FormChart, "previews do not load the form chart")
+
+	teamTotalLine := 23.5
+	teamTotalContext, err := svc.LoadTeamContext(
+		ctx, current.ID, "TEAM_TOTAL", "CIN", "OVER", &teamTotalLine, -110, true,
+	)
+	require.NoError(t, err)
+	require.NotNil(t, teamTotalContext)
+	teamTotalChart := teamTotalContext.FormChart
+	require.NotNil(t, teamTotalChart)
+	assert.Equal(t, research.TeamFormModeTotal, teamTotalChart.DefaultMode)
+	assert.Equal(t, "Team totals", teamTotalChart.TotalHeading)
+	assert.Equal(t, "23.5", teamTotalChart.TargetLine)
+	assert.True(t, teamTotalChart.HasTargetLine)
+	assert.Len(t, teamTotalChart.TotalBars, 5)
+	assert.Equal(t, []int{24, 20, 31, 17, 28}, []int{
+		teamTotalChart.TotalBars[0].Total,
+		teamTotalChart.TotalBars[1].Total,
+		teamTotalChart.TotalBars[2].Total,
+		teamTotalChart.TotalBars[3].Total,
+		teamTotalChart.TotalBars[4].Total,
+	}, "team total bars plot and label the focus team's own score")
+	assert.Equal(t, "3-2 O/U 23.5 · avg 24.0", teamTotalChart.TotalSummary,
+		"team totals compare the focus team's own score against the line")
+	assert.Equal(t, 100, teamTotalChart.TotalBars[2].TotalPct,
+		"team total bar heights scale on the focus team's scores")
+	assert.Equal(t, 55, teamTotalChart.TotalBars[3].TotalPct)
+	assert.Equal(t, []research.BarOutcome{
+		research.BarOutcomeOver,
+		research.BarOutcomeUnder,
+		research.BarOutcomeOver,
+		research.BarOutcomeUnder,
+		research.BarOutcomeOver,
+	}, []research.BarOutcome{
+		teamTotalChart.TotalBars[0].TotalOutcome,
+		teamTotalChart.TotalBars[1].TotalOutcome,
+		teamTotalChart.TotalBars[2].TotalOutcome,
+		teamTotalChart.TotalBars[3].TotalOutcome,
+		teamTotalChart.TotalBars[4].TotalOutcome,
+	})
+	assert.Nil(t, teamTotalChart.TotalBars[0].ClosingTotal,
+		"cached combined game totals are dropped from team-total bars")
+	assert.Equal(t, research.BarOutcomeNeutral, teamTotalChart.TotalBars[0].OUOutcome)
+	assert.Empty(t, teamTotalChart.TotalBars[0].OULabel)
 }
 
 func TestTeamFormChartWeekOneFallback(t *testing.T) {
@@ -289,7 +349,7 @@ func TestTeamFormChartWeekOneFallback(t *testing.T) {
 
 	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
 	line := -3.5
-	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110)
+	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, true)
 	require.NoError(t, err)
 	require.NotNil(t, tc)
 	assert.Nil(t, tc.FormChart, "no settled history means no form chart")
@@ -308,4 +368,65 @@ func outcomeForTest(label string) research.BarOutcome {
 	default:
 		return research.BarOutcomeNeutral
 	}
+}
+
+func TestTeamFormOpponentATSRequiresAllLinedGames(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, _ := dbtest.OpenStore(t)
+	now := time.Date(2026, time.November, 15, 12, 0, 0, 0, time.UTC)
+
+	weeks := make(map[int]db.Week)
+	for wk := 1; wk <= 4; wk++ {
+		week, err := store.UpsertWeek(ctx, 2026, 2, wk)
+		require.NoError(t, err)
+		weeks[wk] = week
+	}
+	addFinal := func(id string, wk int, home, away string, homeScore, awayScore int) {
+		t.Helper()
+		_, err := store.UpsertGame(ctx, db.Game{
+			ID:        id,
+			WeekID:    weeks[wk].ID,
+			HomeTeam:  home,
+			AwayTeam:  away,
+			Kickoff:   now.AddDate(0, 0, -7*(4-wk)),
+			Status:    db.GameFinal,
+			HomeScore: new(homeScore),
+			AwayScore: new(awayScore),
+		})
+		require.NoError(t, err)
+	}
+	addFinal("cin-w1", 1, "CIN", "BAL", 24, 17)
+	addFinal("cin-w2", 2, "CIN", "CLE", 20, 10)
+	addFinal("bal-w3", 3, "BAL", "PIT", 28, 14)
+
+	current, err := store.UpsertGame(ctx, db.Game{
+		ID:       "current-game",
+		WeekID:   weeks[4].ID,
+		HomeTeam: "CIN",
+		AwayTeam: "BAL",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+	_, err = store.UpsertHistoricalLines(ctx, []db.HistoricalLine{
+		{
+			GameID:     "cin-w1",
+			MarketType: "SPREAD",
+			Team:       "BAL",
+			Line:       3.5,
+			CapturedAt: now,
+		},
+	})
+	require.NoError(t, err)
+
+	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
+	line := -3.5
+	tc, err := svc.LoadTeamContext(ctx, current.ID, "SPREAD", "CIN", "TEAM", &line, -110, true)
+	require.NoError(t, err)
+	require.NotNil(t, tc)
+	require.NotNil(t, tc.FormChart)
+	assert.Empty(t, tc.FormChart.OpponentATSSummary,
+		"a partial ATS archive cannot be labeled as the last five games")
 }

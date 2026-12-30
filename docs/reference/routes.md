@@ -491,7 +491,7 @@ SQLite only and never kick metered odds syncs. See [Pick-Em](../concepts/pick-em
 | Method + path                     | Purpose                                                                    | Response |
 | --------------------------------- | -------------------------------------------------------------------------- | -------- |
 | `GET /build`                   | Build tab: unified game-first pick board with target-slip switcher (`?slip_id=`, `?draft=1`) | Full page (`Page.Wide = true`, `TabResearch` active); cached SQLite only |
-| `GET /build/bet/preview`       | Inline bet preview: thesis, drivers, FD vs. DK snapshot, and detail link   | `research-bet-preview` partial from cached SQLite tables; empty note if missing/kicked off |
+| `GET /build/bet/preview`       | Visual-first inline preview: thesis, mini player chart or EPA matchup bars, injury pills, filtered drivers, and FD vs. DK snapshot | `research-bet-preview` partial from cached SQLite tables; omits the tapped row's own price; empty note if missing/kicked off |
 | `GET /build/legs/{id}/preview` | Live-safe inline leg preview: cached L5 chart or team EPA/weather/injuries | `research-leg-preview` partial from cached SQLite tables; 404 if missing, wrong group, or hidden pre-reveal Versus leg |
 | `GET /build/bet`               | Per-bet research: cached prices, grade, collapsed drivers, and market visuals | Full page; optional `?window=l5\|l10\|season`; 404 for a selection not on the cached slate or kicked off |
 | `GET /bets/add-sheet`             | Eligible-slip chooser sheet for a bet selection (plus solo `+ Start a draft` / `+ Add to draft` action) | `bet-add-sheet` partial into `#bet-add-dialog-body`; 404 if missing game or `OTHER` |
@@ -519,10 +519,14 @@ chips, signal filters, and featured shelf handle browsing, quick adds, and filte
 `/slips/{id}/pick`; the Tier 2 bet page keeps `GET /build/bet/preview`.
 
 `GET /build/bet/preview` is Tier 1 of the consolidated two-tier Research flow. It reads cached SQLite tables only (zero
-paid API calls) via `resolveBetContext` and `buildBetLineStory`, rendering the `research-bet-preview` partial: the
-one-sentence *"Why this line is here"* thesis, up to 6 compact driver rows, a home-book-first FD vs. DK price snapshot
-(plus fair no-vig estimate when available), `+ Add`, and `"Full breakdown & charts ->"` linking to `/build/bet`. When
-the selection is missing or its game has kicked off, it returns an inline empty message.
+paid API calls) via `resolveBetContext` and `buildBetLineStory`, rendering the `research-bet-preview` partial as a
+visual-first preview: the one-sentence *"Why this line is here"* thesis; a compact mini player L5 bar chart with its O/U
+line (or a 1-line L5 median fallback when no chart exists); 4-row head-to-head EPA matchup bars for team lines; up to
+two compact injury pills; compact driver tiles; a home-book-first FD vs. DK price snapshot plus fair no-vig estimate
+when available; `+ Add`; and `"Full breakdown & charts ->"` linking to `/build/bet`. It never repeats the tapped row's
+own price badge. The driver tiles drop the Last-5 median row when the mini player chart (or prop-bar fallback) replaces
+it, Team offense when head-to-head EPA bars render, and Injury report when injury pills show. When the selection is
+missing or its game has kicked off, it returns an inline empty message.
 
 `GET /build/bet` is Tier 2. It matches the query's selection via `db.SameSelection`, ignoring `odds`. Without `line`
 (and `/build/bet/preview` works the same way), it matches primary rows only. With an optional `line`, it matches that
@@ -532,21 +536,23 @@ kicked off, or absent from the board. An optional `window` (`l5`, `l10`, or `sea
 chart window and is carried by the chart's toggle links. It renders: one unified top card combining selection, side
 badge, market, grade, price beside the hit-chance pill, a 2-column FD vs. DK snapshot (`homeBook` first) with the de-vig
 fair reference (`term-tip`) and `+ Add to slip`, and an inline collapsed all-books disclosure (`data-all-books`,
-`"Book prices (N)"`); the shared *"Why this line is here"* one-line thesis with its driver rows (usage and
-teammate-injury context for props; team EPA and injury context for game lines) tucked behind a collapsed `<details>`
-toggle (`data-track="research-why-toggle"`); then either the embedded player research panel or the team hero. Player
-research embeds `research-player` with `Embedded` set (no duplicate header or matchup strip, one compact
-injury/GP/spread/weather line on the chart card), game log chart first with `L5`/`L10`/`Season` toggle, per-bar own-line
-ticks, a tap/hover bar detail strip above the chart (`data-bar-detail-strip`), aligned correlated trend rows whose
-toggle buttons draw SVG polyline overlays over the bars, and a Shape & Usage card holding hit dots, L5 range bullet, the
-expected-vs-actual callout when the L5 actual/expected gap clears 10%, and sparkline usage tiles, followed by the
-opponent-defense chart. Team research leads with head-to-head EPA matchup bars with a server-rendered
-`Matchup | Overall` switch (Overall shows the Overall EPA ranks spectrum), recent L5 scoring-margin / game-total bars
-with a server-rendered `Margin | Total` switch whose default mode (`data-default-mode`) is margin for spread/ML and
-total for team totals, and cached ATS/O-U pills; tapping or hovering a margin or total bar opens the form chart's detail
-strip above both panels, while EPA matchup bars are static. A compact conditions and key injuries card follows. Up to 5
-related bets with `Research ->` and `+ Add` follow. Redundant *Full player sheet* and *Full game sheet* exit links are
-omitted, while standalone `GET /build/games/{id}` and `GET /build/players/{espnID}` remain mounted.
+`"Book prices (N)"`); then either the embedded player research panel or the team hero. Player research embeds
+`research-player` with `Embedded` set (no duplicate header or matchup strip, one compact injury/GP/spread/weather line
+on the chart card), game log chart first with `L5`/`L10`/`Season` toggle, per-bar own-line ticks, a tap/hover bar detail
+strip above the chart (`data-bar-detail-strip`), aligned correlated trend rows whose toggle buttons draw SVG polyline
+overlays over the bars, and a Shape & Usage card holding hit dots, L5 range bullet, the expected-vs-actual callout when
+the L5 actual/expected gap clears 10%, and sparkline usage tiles, followed by the opponent-defense chart. Team research
+leads with head-to-head EPA matchup bars with a server-rendered `Matchup | Overall` switch (Overall shows the Overall
+EPA ranks spectrum), recent L5 scoring-margin / game-total bars with a server-rendered `Margin | Total` switch whose
+default mode (`data-default-mode`) is margin for spread/ML and total for team totals, and cached ATS/O-U pills. Team
+totals plot and label the focus team's own score in a "Team totals" panel and drop the cached combined closing-total
+pill, while game totals keep combined game points and O/U pills; tapping or hovering a margin or total bar opens the
+form chart's detail strip above both panels, while EPA matchup bars are static. A compact conditions and key injuries
+card follows. Below the player or team panel sits the shared *"Why this line is here"* one-line thesis with its driver
+rows (usage and teammate-injury context for props; team EPA and injury context for game lines) tucked behind a collapsed
+`<details>` toggle (`data-track="research-why-toggle"`). Up to 5 related bets with `Research ->` and `+ Add` follow.
+Redundant *Full player sheet* and *Full game sheet* exit links are omitted, while standalone `GET /build/games/{id}` and
+`GET /build/players/{espnID}` remain mounted.
 
 `GET /bets/add-sheet` reads `game_id`, `market` (or `market_type`), `side`, `team`, `player_id`, `player_name`, `line`,
 `is_alt` (forced on for 2+/3+ TD lines), `odds`, `selection`, and `return` (`safeReturnPath`, default `/build`),

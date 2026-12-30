@@ -601,9 +601,9 @@ adds returning `#pick-body` and firing `tray-updated` and `slip-updated`. The ol
 - `GET /build/bet` and `GET /build/bet/preview` accept an optional line parameter (emitted for alt rows/legs, omitted on
   primary links so they survive drift) to plot exact-line L5 charts and filter book comparisons to that exact line. The
   bet page shows a unified top card (selection, Hit chance, FD vs. DK snapshot, Fair reference, inline all-books
-  disclosure, `+ Add`), the one-line thesis with driver rows tucked in a collapsed toggle, and either the player game
-  log chart plus Shape & Usage card (with expected-vs-actual callout when the gap clears 10%) or the team head-to-head
-  EPA matchup and recent L5 margin/total hero, followed by compact conditions, key injuries, and related bets.
+  disclosure, `+ Add`), then either the player game log chart plus Shape & Usage card (with expected-vs-actual callout
+  when the gap clears 10%) or the team head-to-head EPA matchup and recent L5 margin/total hero followed by compact
+  conditions and key injuries, then the one-line thesis with driver rows tucked in a collapsed toggle and related bets.
 - `GET /build/legs/{id}/preview` renders a live-safe inline leg preview for live and settled slips, checking membership
   and `slips.LegVisible` before reading cached player or game data.
 - Game research (`GET /build/games/{id}`) renders filtered injuries and prop player matches as the game fragment for

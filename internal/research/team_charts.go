@@ -36,7 +36,8 @@ type EPAMatchupRow struct {
 	Defense EPAMatchupSide
 }
 
-// TeamFormBar is one settled game in a team's recent-form bar chart.
+// TeamFormBar is one settled game in a team's recent-form bar chart. Total is
+// combined game points, or the focus team's score for a team-total chart.
 type TeamFormBar struct {
 	Index         int
 	GameID        string
@@ -62,9 +63,11 @@ type TeamFormBar struct {
 
 // TeamFormChart holds the last five settled games for a team bet's focus team
 // (or the home/away pair for a game total), rendered as scoring margins and
-// combined game totals.
+// game totals. Team-total bets plot the focus team's own scoring in the total
+// bars instead of combined game points.
 type TeamFormChart struct {
 	DefaultMode        string
+	TotalHeading       string
 	Team               string
 	Opponent           string
 	TargetLine         string
@@ -211,6 +214,7 @@ type teamFormTarget struct {
 	hasMargin  bool
 	totalLine  float64
 	hasTotal   bool
+	teamTotal  bool
 }
 
 type teamFormCounts struct {
@@ -247,6 +251,7 @@ func resolveTeamFormTarget(marketType string, line *float64) teamFormTarget {
 	case market.Total, market.TeamTotal:
 		if line != nil {
 			target.hasTotal = true
+			target.teamTotal = marketType == market.TeamTotal
 			target.totalLine = *line
 			target.label = formatNumber(*line)
 			target.hasLabel = true
@@ -312,8 +317,14 @@ func buildTeamFormChart(
 	opponent := currentOpponent(game, focus)
 	opponentATS := buildOpponentATSSummary(opponent, settled, historicalByGame)
 
+	totalHeading := "Game totals"
+	if target.teamTotal {
+		totalHeading = "Team totals"
+	}
+
 	return &TeamFormChart{
 		DefaultMode:        target.mode,
+		TotalHeading:       totalHeading,
 		Team:               focus,
 		Opponent:           opponent,
 		TargetLine:         target.label,
@@ -348,6 +359,10 @@ func buildTeamFormBar(
 	}
 	margin := teamScore - oppScore
 	total := homeScore + awayScore
+	plotTotal := total
+	if target.teamTotal {
+		plotTotal = teamScore
+	}
 	label := "vs " + opponent
 	if !isHome {
 		label = "@ " + opponent
@@ -362,7 +377,7 @@ func buildTeamFormBar(
 		TeamScore:     teamScore,
 		OppScore:      oppScore,
 		Margin:        margin,
-		Total:         total,
+		Total:         plotTotal,
 		MarginOutcome: BarOutcomeNeutral,
 		TotalOutcome:  BarOutcomeNeutral,
 		ATSOutcome:    BarOutcomeNeutral,
@@ -372,9 +387,16 @@ func buildTeamFormBar(
 		bar.MarginOutcome = outcomeForThreshold(float64(margin)+target.marginLine, 0)
 	}
 	if target.hasTotal {
-		bar.TotalOutcome = outcomeForThreshold(float64(total), target.totalLine)
+		bar.TotalOutcome = outcomeForThreshold(float64(plotTotal), target.totalLine)
 	}
 	hg.apply(&bar, subject, margin, total)
+	if target.teamTotal {
+		// The cached closing total is a combined game line, so it no longer
+		// matches a team-total bar plotted from the team's own score.
+		bar.ClosingTotal = nil
+		bar.OUOutcome = BarOutcomeNeutral
+		bar.OULabel = ""
+	}
 	return bar
 }
 
@@ -615,10 +637,10 @@ func buildOpponentATSSummary(
 		outcome := outcomeForThreshold(float64(margin)+spread, 0)
 		countOutcome(outcome, &wins, &losses, &pushes)
 	}
-	if lined == 0 {
+	if lined == 0 || lined < len(oppGames) {
 		return ""
 	}
-	return fmt.Sprintf("%s %s ATS L%d", opponent, formatOutcomeRecord(wins, losses, pushes), len(oppGames))
+	return fmt.Sprintf("%s %s ATS L%d", opponent, formatOutcomeRecord(wins, losses, pushes), lined)
 }
 
 func scaleTeamFormBars(marginBars, totalBars []TeamFormBar) {

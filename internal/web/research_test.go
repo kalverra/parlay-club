@@ -2034,10 +2034,10 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	assert.Contains(t, body, "Fair reference")
 
 	summaryStart := strings.Index(body, "data-bet-summary")
-	contextStart := strings.Index(body, "data-line-context")
+	playerStart := strings.Index(body, `id="research-panel"`)
 	require.Greater(t, summaryStart, -1)
-	require.Greater(t, contextStart, summaryStart)
-	summary := html.UnescapeString(body[summaryStart:contextStart])
+	require.Greater(t, playerStart, summaryStart)
+	summary := html.UnescapeString(body[summaryStart:playerStart])
 	assert.Contains(t, summary, "Josh Allen Over 265.5 Pass Yds", "selection lives in the unified top card")
 	assert.Contains(t, summary, "data-price-chance")
 	assert.Contains(t, summary, "data-fdk-snapshot")
@@ -2176,7 +2176,7 @@ func TestResearchBetLineContextShowsForecastInjuryMedianAndRank(t *testing.T) {
 	assert.Contains(t, body, "265 vs. 265.5")
 	assert.Contains(t, body, `data-line-context-row="Matchup rank"`)
 	assert.Contains(t, body, "Def #2")
-	assert.Less(t, strings.Index(body, "data-line-context"), strings.Index(body, `id="research-panel"`))
+	assert.Less(t, strings.Index(body, `id="research-panel"`), strings.Index(body, "data-line-context"))
 }
 
 func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
@@ -2211,6 +2211,10 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 		row("fanduel", "TOTAL", "", "OVER", new(47.5), -110),
 		row("draftkings", "TOTAL", "", "UNDER", new(47.5), -110),
 		row("fanduel", "TOTAL", "", "UNDER", new(47.5), -110),
+		row("draftkings", "TEAM_TOTAL", "BUF", "OVER", new(21.5), -110),
+		row("draftkings", "TEAM_TOTAL", "BUF", "UNDER", new(21.5), -110),
+		row("fanduel", "TEAM_TOTAL", "BUF", "OVER", new(21.5), -110),
+		row("fanduel", "TEAM_TOTAL", "BUF", "UNDER", new(21.5), -110),
 	})
 	require.NoError(t, err)
 
@@ -2365,11 +2369,39 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	assert.Contains(t, body, "9 mph wind")
 	assert.Contains(t, body, `data-line-context-row="Matchup rank"`)
 	assert.Contains(t, body, "MIA defense #2")
-	assert.Less(t, strings.Index(body, "data-line-context"), strings.Index(body, "data-team-hero"))
 	assert.Less(t, strings.Index(body, "data-team-hero"), strings.Index(body, "data-team-conditions"))
+	assert.Less(t, strings.Index(body, "data-team-conditions"), strings.Index(body, "data-line-context"))
 	assert.NotContains(t, body, "data-research-warnings")
 	assert.Contains(t, body, "More in this game", "the same game's other markets stay reachable")
 	assert.NotContains(t, body, "Player research")
+	assert.Empty(t, refresher.propsSynced)
+
+	teamTotalValues := url.Values{
+		"game_id": {game.ID},
+		"market":  {"TEAM_TOTAL"},
+		"side":    {"OVER"},
+		"team":    {"BUF"},
+	}
+	teamTotalReq := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/build/bet?"+teamTotalValues.Encode(), nil,
+	)
+	teamTotalRec := httptest.NewRecorder()
+	handler.ServeHTTP(teamTotalRec, teamTotalReq)
+	require.Equal(t, http.StatusOK, teamTotalRec.Code)
+	teamTotalBody := teamTotalRec.Body.String()
+	assert.Contains(t, teamTotalBody, `data-default-mode="total"`)
+	assert.Contains(t, teamTotalBody, "Team totals")
+	assert.NotContains(t, teamTotalBody, ">Game totals<",
+		"the team-total panel heading names the team's own scoring")
+	assert.Contains(t, teamTotalBody, "2-1 O/U 21.5 · avg 24.7",
+		"the team-total summary uses the same team scores as the bars")
+	assert.Contains(t, teamTotalBody, `data-bar-meta="Total 24"`)
+	assert.Contains(t, teamTotalBody, `data-bar-meta="Total 20"`)
+	assert.Contains(t, teamTotalBody, `data-bar-meta="Total 30"`)
+	assert.NotContains(t, teamTotalBody, `data-bar-meta="Total 41"`,
+		"team-total bars do not show combined game points")
+	assert.NotContains(t, teamTotalBody, "Under 44.5",
+		"cached combined closing totals are dropped from the team-total panel")
 	assert.Empty(t, refresher.propsSynced)
 }
 
@@ -3029,8 +3061,8 @@ func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
 	require.Greater(t, snapshotIdx, summaryIdx)
 	require.Greater(t, fairIdx, snapshotIdx)
 	require.Greater(t, allBooksIdx, fairIdx)
-	require.Greater(t, contextIdx, allBooksIdx)
-	require.Greater(t, playerIdx, contextIdx)
+	require.Greater(t, playerIdx, allBooksIdx)
+	require.Greater(t, contextIdx, playerIdx)
 
 	// Collapsed <details> must not start open.
 	allBooksTagStart := strings.LastIndex(bodyDK[:allBooksIdx], "<details")

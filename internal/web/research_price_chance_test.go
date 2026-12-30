@@ -114,7 +114,7 @@ func TestResearchBetSnapshotsPairEachBookPriceWithItsOwnChance(t *testing.T) {
 	assert.Contains(t, header, "data-chance-pill")
 	assert.NotContains(t, header, "implied", "the bet's fair chance is not labeled implied")
 
-	snapshotEnd := strings.Index(body[snapshotIdx:], "data-line-context")
+	snapshotEnd := strings.Index(body[snapshotIdx:], `id="research-panel"`)
 	require.Greater(t, snapshotEnd, -1)
 	snapshot := body[snapshotIdx : snapshotIdx+snapshotEnd]
 	assert.Contains(t, snapshot, `data-snapshot-book="draftkings"`)

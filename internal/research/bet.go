@@ -18,10 +18,11 @@ import (
 // BetRequest selects one cached bet selection, optional exact line, chart
 // window, and viewer home book for LoadBet.
 type BetRequest struct {
-	Selection db.SelectionKey
-	WantLine  *float64
-	Window    string
-	HomeBook  string
+	Selection        db.SelectionKey
+	WantLine         *float64
+	Window           string
+	HomeBook         string
+	IncludeFormChart bool
 }
 
 // BetReport holds the cached game, matched dual-book row, analyzer report,
@@ -191,7 +192,9 @@ func (s *Service) LoadBet(ctx context.Context, req BetRequest) BetReport {
 	} else {
 		if gameReport, err := s.LoadGame(ctx, game.ID); err == nil {
 			out.TeamContext = buildTeamBetContext(game, gameReport, *bet, analyzedGame)
-			out.TeamContext.FormChart = s.loadTeamFormChart(ctx, game, *bet)
+			if req.IncludeFormChart {
+				out.TeamContext.FormChart = s.loadTeamFormChart(ctx, game, *bet)
+			}
 		}
 	}
 
@@ -207,6 +210,7 @@ func (s *Service) LoadTeamContext(
 	gameID, marketType, team, side string,
 	line *float64,
 	odds int,
+	includeFormChart bool,
 ) (*TeamBetContext, error) {
 	if s == nil || s.store == nil || gameID == "" {
 		return nil, db.ErrGameNotFound
@@ -227,7 +231,9 @@ func (s *Service) LoadTeamContext(
 		Odds:   odds,
 	}
 	view := buildTeamBetContext(game, gameReport, row, analyzedGame)
-	view.FormChart = s.loadTeamFormChart(ctx, game, row)
+	if includeFormChart {
+		view.FormChart = s.loadTeamFormChart(ctx, game, row)
+	}
 	return view, nil
 }
 

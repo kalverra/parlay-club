@@ -317,6 +317,7 @@ type EPAMatchupSideView struct {
 // TeamFormChartView holds the recent-form margin and total bars for a team bet.
 type TeamFormChartView struct {
 	DefaultMode        string
+	TotalHeading       string
 	Team               string
 	Opponent           string
 	TargetLine         string
@@ -719,6 +720,7 @@ func (h *researchHandlers) buildLegResearchPreview(
 			db.StringValue(leg.Side),
 			leg.Line,
 			leg.Odds,
+			false,
 		)
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err == nil && tc != nil {
@@ -854,10 +856,11 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	homeBook := h.researchViewer(ctx)
 	dbStart := time.Now()
 	report := h.researchService().LoadBet(ctx, research.BetRequest{
-		Selection: selection,
-		WantLine:  wantLine,
-		Window:    strings.TrimSpace(query.Get("window")),
-		HomeBook:  homeBook,
+		Selection:        selection,
+		WantLine:         wantLine,
+		Window:           strings.TrimSpace(query.Get("window")),
+		HomeBook:         homeBook,
+		IncludeFormChart: true,
 	})
 	AddDBTiming(ctx, time.Since(dbStart))
 	if report.Missing {
@@ -1189,6 +1192,7 @@ func mapTeamFormChartView(chart *research.TeamFormChart) *TeamFormChartView {
 	}
 	view := &TeamFormChartView{
 		DefaultMode:        chart.DefaultMode,
+		TotalHeading:       chart.TotalHeading,
 		Team:               chart.Team,
 		Opponent:           chart.Opponent,
 		TargetLine:         chart.TargetLine,
