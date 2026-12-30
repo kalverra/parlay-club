@@ -95,8 +95,9 @@ func TestResearchBetSnapshotsPairEachBookPriceWithItsOwnChance(t *testing.T) {
 	assert.Contains(t, preview, "data-price-chance")
 	assert.Contains(t, preview, "52% implied", "DraftKings -110 shows its own implied chance")
 	assert.Contains(t, preview, "51% implied", "FanDuel -105 shows its own implied chance")
-	assert.Contains(t, preview, "data-preview-hit")
-	assert.Contains(t, preview, "50% chance at -110", "the bet's fair chance sits beside its price")
+	assert.Contains(t, preview, "data-preview-fair", "the fair reference edge sits beside FD vs DK")
+	assert.NotContains(t, preview, "data-preview-hit", "the preview must not repeat the tapped row's own price")
+	assert.NotContains(t, preview, "50% chance at -110", "the tapped row's own price stays on the row")
 	assert.NotContains(t, preview, "data-preview-implied")
 
 	betRec := httptest.NewRecorder()

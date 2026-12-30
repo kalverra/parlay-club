@@ -993,6 +993,32 @@ func TestLiveLegResearchPreviewAndDisclosure(t *testing.T) {
 		StatsJSON:   `{"PASS_YDS":[275.0,220.0,305.0]}`,
 		UpdatedAt:   now,
 	}))
+	require.NoError(t, env.store.RecordSync(ctx, "nflverse:season:2026", now, nil))
+	_, err = env.store.UpsertNFLverseTeamWeeks(ctx, []db.NFLverseTeamWeek{
+		{
+			Season:            2026,
+			SeasonType:        2,
+			WeekNum:           2,
+			Team:              "BUF",
+			OffPassEPA:        0.12,
+			OffRushEPA:        0.04,
+			DefPassEPAAllowed: 0.03,
+			DefRushEPAAllowed: 0.08,
+			UpdatedAt:         now,
+		},
+		{
+			Season:            2026,
+			SeasonType:        2,
+			WeekNum:           2,
+			Team:              "MIA",
+			OffPassEPA:        0.09,
+			OffRushEPA:        0.01,
+			DefPassEPAAllowed: 0.14,
+			DefRushEPAAllowed: 0.11,
+			UpdatedAt:         now,
+		},
+	})
+	require.NoError(t, err)
 
 	slip, err := env.store.CreateSlipWithOptions(
 		ctx, group.ID, week.ID, nil, "Live Research Slip", db.SlateScopeFullWeek, 1,
@@ -1070,9 +1096,11 @@ func TestLiveLegResearchPreviewAndDisclosure(t *testing.T) {
 	assert.Contains(t, pBody, fmt.Sprintf(`data-leg-research-preview="%d"`, playerLeg.ID))
 	assert.Contains(t, pBody, "Josh Allen")
 	assert.Contains(t, pBody, "#17")
+	assert.Contains(t, pBody, "data-preview-player-chart")
+	assert.Contains(t, pBody, "305")
 	assert.Contains(t, pBody, "Full player research")
 
-	// 3. Team/game market leg preview returns 200 after kickoff with cached EPA/weather table.
+	// 3. Team/game market leg preview returns 200 after kickoff with shared compact EPA bars.
 	rec = httptest.NewRecorder()
 	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
 		ctx, http.MethodGet, fmt.Sprintf("/build/legs/%d/preview", teamLeg.ID), nil,
@@ -1080,7 +1108,9 @@ func TestLiveLegResearchPreviewAndDisclosure(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	tBody := rec.Body.String()
 	assert.Contains(t, tBody, fmt.Sprintf(`data-leg-research-preview="%d"`, teamLeg.ID))
-	assert.Contains(t, tBody, `data-leg-research-epa`)
+	assert.Contains(t, tBody, "data-preview-epa-matchup")
+	assert.Contains(t, tBody, `data-preview-epa-row="away_off_pass_vs_home_def_pass"`)
+	assert.NotContains(t, tBody, "<table", "compact EPA bars replace the old six-column table")
 	assert.Contains(t, tBody, "68°F")
 	assert.Contains(t, tBody, "Full game research")
 

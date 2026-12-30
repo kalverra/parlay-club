@@ -3198,13 +3198,16 @@ func TestResearchBetPreviewPlayerProp(t *testing.T) {
 	assert.Contains(t, body, "data-bet-preview")
 	assert.Contains(t, body, "data-bet-preview-thesis")
 	assert.Contains(t, body, "265 L5 median")
-	assert.Contains(t, body, `data-preview-driver="Last-5 median"`)
+	assert.Contains(t, body, "data-preview-player-chart")
+	assert.Contains(t, body, "O/U")
+	assert.Contains(t, body, "265.5")
 	assert.Contains(t, body, `data-preview-driver="Role &amp; usage"`)
 	assert.Contains(t, body, "Mitchell Trubisky")
 	assert.Contains(t, body, `data-preview-driver="Matchup rank"`)
 	assert.Contains(t, body, `data-preview-driver="Weather"`)
 	assert.Contains(t, body, "data-preview-fdk-snapshot")
-	assert.Contains(t, body, "data-preview-hit")
+	assert.Contains(t, body, "data-preview-fair")
+	assert.NotContains(t, body, "data-preview-hit", "preview must not repeat the tapped row's own price")
 	assert.Contains(t, body, "52% implied")
 	assert.Less(t,
 		strings.Index(body, `data-snapshot-book="draftkings"`),
@@ -3288,13 +3291,41 @@ func TestResearchBetPreviewGameLine(t *testing.T) {
 
 	body := rec.Body.String()
 	assert.Contains(t, body, "data-bet-preview-thesis")
-	assert.Contains(t, body, `data-preview-driver="Team offense"`)
+	assert.Contains(t, body, "data-preview-epa-matchup")
+	assert.Contains(t, body, `data-preview-epa-row="away_off_pass_vs_home_def_pass"`)
+	assert.Contains(t, body, `data-preview-epa-row="away_off_rush_vs_home_def_rush"`)
+	assert.Contains(t, body, `data-preview-epa-row="home_off_pass_vs_away_def_pass"`)
+	assert.Contains(t, body, `data-preview-epa-row="home_off_rush_vs_away_def_rush"`)
+	assert.NotContains(
+		t,
+		body,
+		`data-preview-driver="Team offense"`,
+		"EPA matchup bars replace the redundant text tile",
+	)
 	assert.Contains(t, body, `data-preview-driver="Matchup rank"`)
 	assert.Contains(t, body, "MIA defense #2")
 	assert.Contains(t, body, "data-preview-fdk-snapshot")
-	assert.Contains(t, body, "data-preview-hit")
+	assert.Contains(t, body, "data-price-chance")
+	assert.NotContains(t, body, "data-preview-hit", "preview must not repeat the tapped row's own price")
 	assert.Contains(t, body, "implied")
 	assert.Contains(t, body, "Full breakdown &amp; charts")
+}
+
+func TestResearchBetPreviewPropFallbackWithoutChart(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+	raw, err := renderer.RenderPartial("research-bet-preview", webui.BetPreviewView{
+		Thesis:     "Line sits near a 265 L5 median.",
+		PropBar:    &webui.BetPreviewPropBarView{Median: "265", Line: "265.5", HitRate: "3/5"},
+		DetailHref: "/build/bet?game_id=g1",
+	})
+	require.NoError(t, err)
+	body := string(raw)
+	assert.Contains(t, body, "data-preview-prop-fallback")
+	assert.Contains(t, body, `data-preview-driver="Last-5 median"`)
+	assert.NotContains(t, body, "data-preview-player-chart")
 }
 
 func TestResearchBetPreviewMissingAndKickedOffReturnInlineEmpty(t *testing.T) {
@@ -3323,6 +3354,104 @@ func TestResearchBetPreviewMissingAndKickedOffReturnInlineEmpty(t *testing.T) {
 	require.Equal(t, http.StatusOK, kickedOffRec.Code)
 	assert.Contains(t, kickedOffRec.Body.String(), "data-bet-preview-empty")
 	assert.Contains(t, kickedOffRec.Body.String(), "kicked off")
+}
+
+func TestResearchLegPreviewSharedPartialsAndVersusPrivacy(t *testing.T) {
+	t.Parallel()
+
+	f := newVersusLobbyFixture(t)
+	slip := f.createVersusSlip(t, 2)
+	revealNow := f.game1.Kickoff.Add(time.Minute)
+
+	require.NoError(t, f.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{{
+		AthleteID: "p-preview-allen",
+		Team:      "BUF",
+		FullName:  "Josh Allen",
+		Position:  "QB",
+		Jersey:    "17",
+		UpdatedAt: revealNow,
+	}}))
+	require.NoError(t, f.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
+		AthleteID:   "p-preview-allen",
+		GamesPlayed: 3,
+		StatsJSON:   `{"PASS_YDS":[280,240,310]}`,
+		UpdatedAt:   revealNow,
+	}))
+	require.NoError(t, f.store.RecordSync(t.Context(), "nflverse:season:2026", revealNow, nil))
+	_, err := f.store.UpsertNFLverseTeamWeeks(t.Context(), []db.NFLverseTeamWeek{
+		{
+			Season:            2026,
+			SeasonType:        2,
+			WeekNum:           9,
+			Team:              "BUF",
+			OffPassEPA:        0.12,
+			OffRushEPA:        0.04,
+			DefPassEPAAllowed: 0.03,
+			DefRushEPAAllowed: 0.08,
+			UpdatedAt:         revealNow,
+		},
+		{
+			Season:            2026,
+			SeasonType:        2,
+			WeekNum:           9,
+			Team:              "KC",
+			OffPassEPA:        0.09,
+			OffRushEPA:        0.01,
+			DefPassEPAAllowed: 0.14,
+			DefRushEPAAllowed: 0.11,
+			UpdatedAt:         revealNow,
+		},
+	})
+	require.NoError(t, err)
+
+	playerID := "p-preview-allen"
+	line := 250.5
+	playerLeg, err := f.svc.AddLeg(t.Context(), f.ada.ID, db.Leg{
+		SlipID: slip.ID, UserID: f.ada.ID, GameID: new(f.game1.ID),
+		MarketType: "PASS_YDS", PlayerID: &playerID, PlayerName: new("Josh Allen"),
+		Side: new("OVER"), Line: &line, Selection: "Josh Allen Over 250.5 Pass Yds", Odds: -110,
+	})
+	require.NoError(t, err)
+	spread := -3.5
+	teamLeg, err := f.svc.AddLeg(t.Context(), f.ada.ID, db.Leg{
+		SlipID: slip.ID, UserID: f.ada.ID, GameID: new(f.game1.ID),
+		MarketType: "SPREAD", Team: new("BUF"), Side: new("TEAM"),
+		Line: &spread, Selection: "BUF -3.5", Odds: -110,
+	})
+	require.NoError(t, err)
+
+	opponent := f.handlerAs(f.ben)
+	for _, leg := range []db.Leg{playerLeg, teamLeg} {
+		rec := httptest.NewRecorder()
+		opponent.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/build/legs/%d/preview", leg.ID), nil,
+		))
+		assert.Equal(t, http.StatusNotFound, rec.Code, "hidden Versus leg preview must stay private")
+	}
+
+	f.now = revealNow
+
+	rec := httptest.NewRecorder()
+	opponent.ServeHTTP(rec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/build/legs/%d/preview", playerLeg.ID), nil,
+	))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	pBody := rec.Body.String()
+	assert.Contains(t, pBody, "data-leg-research-preview")
+	assert.Contains(t, pBody, "data-preview-player-chart")
+	assert.Contains(t, pBody, "Josh Allen")
+	assert.NotContains(t, pBody, "data-preview-fdk-snapshot")
+
+	rec = httptest.NewRecorder()
+	opponent.ServeHTTP(rec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/build/legs/%d/preview", teamLeg.ID), nil,
+	))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	tBody := rec.Body.String()
+	assert.Contains(t, tBody, "data-leg-research-preview")
+	assert.Contains(t, tBody, "data-preview-epa-matchup")
+	assert.Contains(t, tBody, `data-preview-epa-row="away_off_pass_vs_home_def_pass"`)
+	assert.NotContains(t, tBody, "data-preview-fdk-snapshot")
 }
 
 func TestPickBoardResearchControlFallbackAndHighlights(t *testing.T) {
@@ -3744,7 +3873,9 @@ func TestResearchBetAndPreviewExactLineAltsAndMultiTDs(t *testing.T) {
 	handler.ServeHTTP(altPrevRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, altPrevURL, nil))
 	require.Equal(t, http.StatusOK, altPrevRec.Code)
 	prevBody := altPrevRec.Body.String()
-	assert.Contains(t, prevBody, "Line 199.5")
+	assert.Contains(t, prevBody, "data-preview-player-chart")
+	assert.Contains(t, prevBody, "O/U")
+	assert.Contains(t, prevBody, "199.5")
 	assert.Contains(t, prevBody, "line=199.5")
 	assert.Contains(t, prevBody, "is_alt=1")
 

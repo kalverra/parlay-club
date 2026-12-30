@@ -212,7 +212,7 @@ preserving live Versus privacy, Hit chance formatting, and HTMX behavior)
 Risk: medium (changes high-traffic pick board and live slip leg disclosures where visual alignment is only partially
 covered by HTML assertion tests)
 
-- [ ] Add shared compact preview partials (`research-preview-player-chart`, `research-preview-epa-matchup`,
+- [x] Add shared compact preview partials (`research-preview-player-chart`, `research-preview-epa-matchup`,
       `research-preview-pricing`) in `web/templates/partials.html`, wire `BetPreviewView` and `LegResearchPreviewView`
       in `internal/web/research.go` to supply mini bar charts and head-to-head EPA rows without repeating the tapped
       row's own price, and update `internal/web/research_test.go` to cover both board and live-leg previews (including

@@ -144,8 +144,10 @@ type BetPreviewView struct {
 	Selection      string
 	Matchup        string
 	Thesis         string
-	PriceChance    PriceChanceView
 	PropBar        *BetPreviewPropBarView
+	PlayerChart    *BarChartView
+	EPAMatchups    []EPAMatchupRowView
+	InjuryPills    []PreviewInjuryView
 	Drivers        []LineContextView
 	TileDrivers    []LineContextView
 	Pricing        BetPricingView
@@ -162,9 +164,19 @@ type LegResearchPreviewView struct {
 	Selection      string
 	Player         *PlayerResearchView
 	TeamContext    *TeamBetContextView
+	PlayerChart    *BarChartView
+	EPAMatchups    []EPAMatchupRowView
+	InjuryPills    []PreviewInjuryView
 	DetailHref     string
 	Missing        bool
 	MissingMessage string
+}
+
+// PreviewInjuryView is one key injury pill shown in an inline preview.
+type PreviewInjuryView struct {
+	Name   string
+	Team   string
+	Status string
 }
 
 // BetPreviewPropBarView renders a visual L5 median vs. line range bar for
@@ -694,6 +706,7 @@ func (h *researchHandlers) buildLegResearchPreview(
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err == nil && report != nil {
 			view.Player = mapPlayerResearchView(report)
+			view.PlayerChart = mapPreviewPlayerChart(report)
 			u := url.Values{}
 			u.Set("leg_id", strconv.FormatInt(leg.ID, 10))
 			u.Set("market", leg.MarketType)
@@ -719,6 +732,8 @@ func (h *researchHandlers) buildLegResearchPreview(
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err == nil && tc != nil {
 			view.TeamContext = mapTeamBetContextView(tc)
+			view.EPAMatchups = mapPreviewEPAMatchups(tc)
+			view.InjuryPills = mapPreviewInjuryPills(tc)
 			u := url.Values{}
 			u.Set("leg_id", strconv.FormatInt(leg.ID, 10))
 			view.DetailHref = "/build/games/" + url.PathEscape(*leg.GameID) + "?" + u.Encode()
@@ -785,11 +800,21 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 	bet := report.Bet
 	story := mapBetLineStory(report.Story)
 	propBar := mapBetPreviewPropBarView(report.PropBar)
+	playerChart := mapPreviewPlayerChart(report.Player)
+	epaMatchups := mapPreviewEPAMatchups(report.TeamContext)
+	injuryPills := mapPreviewInjuryPills(report.TeamContext)
+	filterLastFive := propBar != nil || playerChart != nil
 	tileDrivers := story.Drivers
-	if propBar != nil {
+	if filterLastFive || len(epaMatchups) > 0 || len(injuryPills) > 0 {
 		filtered := make([]LineContextView, 0, len(story.Drivers))
 		for _, d := range story.Drivers {
-			if d.Label == "Last-5 median" {
+			if filterLastFive && d.Label == "Last-5 median" {
+				continue
+			}
+			if len(epaMatchups) > 0 && d.Label == "Team offense" {
+				continue
+			}
+			if len(injuryPills) > 0 && d.Label == "Injury report" {
 				continue
 			}
 			filtered = append(filtered, d)
@@ -801,8 +826,10 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 		Selection:   bet.Text,
 		Matchup:     report.Game.AwayTeam + " @ " + report.Game.HomeTeam,
 		Thesis:      story.Thesis,
-		PriceChance: newPriceChanceView(bet.Odds, report.Report.Hit),
 		PropBar:     propBar,
+		PlayerChart: playerChart,
+		EPAMatchups: epaMatchups,
+		InjuryPills: injuryPills,
 		Drivers:     story.Drivers,
 		TileDrivers: tileDrivers,
 		Pricing:     mapBetPricingView(report.Pricing),
@@ -1033,6 +1060,49 @@ func mapBetPreviewPropBarView(b *research.PropBar) *BetPreviewPropBarView {
 		MedianPct: b.MedianPct,
 		Favorable: b.Favorable,
 	}
+}
+
+// mapPreviewPlayerChart maps a player's L5 game-log bars for an inline
+// preview, returning nil when there are no bars to draw.
+func mapPreviewPlayerChart(p *research.PlayerReport) *BarChartView {
+	if p == nil || len(p.PlayerChart.Bars) == 0 {
+		return nil
+	}
+	chart := mapBarChartView(p.PlayerChart)
+	return &chart
+}
+
+// mapPreviewEPAMatchups maps the head-to-head EPA pairs shown in an inline
+// team preview.
+func mapPreviewEPAMatchups(tc *research.TeamBetContext) []EPAMatchupRowView {
+	if tc == nil {
+		return nil
+	}
+	return mapEPAMatchupViews(tc.EPAMatchups)
+}
+
+// mapPreviewInjuryPills flattens a team bet's key injuries into compact pills.
+func mapPreviewInjuryPills(tc *research.TeamBetContext) []PreviewInjuryView {
+	if tc == nil || len(tc.Injuries) == 0 {
+		return nil
+	}
+	pills := make([]PreviewInjuryView, 0)
+	for _, group := range tc.Injuries {
+		for _, inj := range group.Injuries {
+			if inj.FullName == "" || inj.Status == "" {
+				continue
+			}
+			pills = append(pills, PreviewInjuryView{
+				Name:   inj.FullName,
+				Team:   group.Abbreviation,
+				Status: inj.Status,
+			})
+		}
+	}
+	if len(pills) == 0 {
+		return nil
+	}
+	return pills
 }
 
 func mapTeamBetContextView(tc *research.TeamBetContext) *TeamBetContextView {
