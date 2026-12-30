@@ -331,7 +331,7 @@ covered by static tests rather than a browser)
 
 - [x] Add `TicketView` and the chance formatter that never prints `0%`, and render the sheet's hero from them: chance,
   profit with the stake label, price small, stake chips beside; cover the formatter's boundaries in a unit test.
-- [ ] Teach `applyPreviewStake` and `restoreTrayPayoutStake` to update the bar's stub and the sheet's hero together,
+- [x] Teach `applyPreviewStake` and `restoreTrayPayoutStake` to update the bar's stub and the sheet's hero together,
       through the shared `data-payout` hooks and one dollar formatter, and assert the script contract in
       `static_test.go`.
 - [ ] Fold the staircase into a `How chance adds up` disclosure that keeps the existing card inside it, drop the sheet's

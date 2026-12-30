@@ -6718,7 +6718,7 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 	fixture.handler.ServeHTTP(emptyTray, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
 	require.Equal(t, http.StatusOK, emptyTray.Code, emptyTray.Body.String())
-	assert.NotContains(t, emptyTray.Body.String(), `data-payout-preview`)
+	assert.NotContains(t, emptyTray.Body.String(), `data-payout`)
 	assert.NotContains(t, emptyTray.Body.String(), `data-track="preview-stake"`)
 
 	// Two legs on different games: +100 (2.0) * -110 (~1.9091) => +282 (~3.8182x, 26% implied).
@@ -6762,9 +6762,9 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
 	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
 	trayBody := html.UnescapeString(tray.Body.String())
-	assert.Contains(t, trayBody, `data-tray-payout`)
 	assert.Contains(t, trayBody, `data-payout`)
-	assert.Contains(t, trayBody, `data-payout-preview`)
+	assert.NotContains(t, trayBody, `data-tray-payout`)
+	assert.NotContains(t, trayBody, `data-payout-preview`)
 	assert.Contains(t, trayBody, `data-payout-label`)
 	assert.Contains(t, trayBody, `data-payout-profit`)
 	assert.Contains(t, trayBody, `data-decimal-odds="3.818182"`)
@@ -6847,7 +6847,7 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
-	assert.NotContains(t, string(unpricedTray), `data-payout-preview`)
+	assert.NotContains(t, string(unpricedTray), `data-payout-label`)
 	assert.NotContains(t, string(unpricedTray), `data-decimal-odds`)
 }
 

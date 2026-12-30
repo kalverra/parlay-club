@@ -5727,7 +5727,6 @@
   {{if and .Ticket.Legs .Ticket.Profit}}
     <div
       class="border-b border-line bg-surface-2/40 px-4 py-2.5"
-      data-tray-payout
       data-payout
       data-decimal-odds="{{printf "%.6f" .Ticket.Decimal}}"
     >
@@ -5736,11 +5735,7 @@
           <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono tabular-nums">
             {{template "price-chance" .Ticket.HeroPriceChance}}
           </div>
-          <p
-            class="mt-0.5 font-mono text-sm font-semibold text-ink tabular-nums"
-            data-payout-preview
-            data-decimal-odds="{{printf "%.6f" .Ticket.Decimal}}"
-          ><span data-payout-label>{{.Ticket.StakeLabel}}</span> profits <span data-payout-profit>{{.Ticket.Profit}}</span></p>
+          <p class="mt-0.5 font-mono text-sm font-semibold text-ink tabular-nums"><span data-payout-label>{{.Ticket.StakeLabel}}</span> profits <span data-payout-profit>{{.Ticket.Profit}}</span></p>
         </div>
         <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Preview stake">
           {{if and .Bankroll.Configured .Bankroll.SuggestedAmount}}

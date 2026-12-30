@@ -3802,7 +3802,7 @@ document.addEventListener("click", (event) => {
 
   const payoutStakeBtn = target.closest("[data-payout-stake]");
   if (payoutStakeBtn) {
-    const container = payoutStakeBtn.closest("[data-tray-payout]");
+    const container = payoutStakeBtn.closest("[data-payout]");
     const stake = Number.parseFloat(payoutStakeBtn.getAttribute("data-payout-stake") || "");
     if (container && Number.isFinite(stake) && stake > 0) {
       savePreviewStake(stake);
@@ -3830,15 +3830,6 @@ function formatPreviewDollars(amount) {
     return `$${Math.trunc(cents / 100)}`;
   }
   return `$${(cents / 100).toFixed(2)}`;
-}
-
-function formatPayoutPreviewLine(stake, decimalOdds) {
-  if (!Number.isFinite(stake) || stake <= 0 || !Number.isFinite(decimalOdds) || decimalOdds <= 1) {
-    return "";
-  }
-  const totalReturn = stake * decimalOdds;
-  const profit = totalReturn - stake;
-  return `${formatPreviewDollars(stake)} profits ${formatPreviewDollars(profit)} (${formatPreviewDollars(totalReturn)} back)`;
 }
 
 function readSavedPreviewStake() {
@@ -3878,19 +3869,38 @@ function setPayoutChipState(container, activeStake) {
   });
 }
 
-function applyPreviewStake(container, stake) {
-  const previewEl = container.querySelector("[data-payout-preview]");
-  if (!previewEl) {
+function updatePayoutContainer(container, stake) {
+  const decimalOdds = Number.parseFloat(container.getAttribute("data-decimal-odds") || "");
+  if (!Number.isFinite(stake) || stake <= 0 || !Number.isFinite(decimalOdds) || decimalOdds <= 1) {
     return;
   }
-  const decimalOdds = Number.parseFloat(previewEl.getAttribute("data-decimal-odds") || "");
-  const line = formatPayoutPreviewLine(stake, decimalOdds);
-  if (!line) {
-    return;
+  const profit = stake * decimalOdds - stake;
+  const label = container.querySelector("[data-payout-label]");
+  if (label) {
+    label.textContent = formatPreviewDollars(stake);
   }
-  previewEl.textContent = line;
+  const profitEl = container.querySelector("[data-payout-profit]");
+  if (profitEl) {
+    profitEl.textContent = formatPreviewDollars(profit);
+  }
   setPayoutChipState(container, stake);
   syncTrayBankroll(container, stake);
+}
+
+// One ticket has two faces: the bar's stub and the sheet's hero. A stake chip
+// tapped in the sheet updates every payout container in the document so both
+// faces always print the same stake and profit.
+function applyPreviewStake(container, stake) {
+  const containers = [];
+  if (container instanceof Element) {
+    containers.push(container);
+  }
+  document.querySelectorAll("[data-payout]").forEach((el) => {
+    if (!containers.includes(el)) {
+      containers.push(el);
+    }
+  });
+  containers.forEach((el) => updatePayoutContainer(el, stake));
 }
 
 function restoreTrayPayoutStake(root) {
@@ -3899,12 +3909,16 @@ function restoreTrayPayoutStake(root) {
     return;
   }
   const scope = root && root.querySelectorAll ? root : document;
-  scope.querySelectorAll("[data-tray-payout]").forEach((container) => {
-    applyPreviewStake(container, stake);
-  });
-  if (root && root.matches && root.matches("[data-tray-payout]")) {
-    applyPreviewStake(root, stake);
+  const containers = [];
+  if (root && root.matches && root.matches("[data-payout]")) {
+    containers.push(root);
   }
+  scope.querySelectorAll("[data-payout]").forEach((container) => {
+    if (!containers.includes(container)) {
+      containers.push(container);
+    }
+  });
+  containers.forEach((container) => updatePayoutContainer(container, stake));
 }
 
 document.addEventListener("change", (event) => {

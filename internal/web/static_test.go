@@ -98,6 +98,43 @@ func TestAppJSOpensAndClosesThePickDock(t *testing.T) {
 	assert.Contains(t, script, "data-close-dock", "the sheet has a close control")
 }
 
+func TestAppJSPreviewStakeSyncsTheDockAndSheet(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`const payoutStakeBtn = target.closest("[data-payout-stake]");`,
+		`const container = payoutStakeBtn.closest("[data-payout]");`,
+		"savePreviewStake(stake);",
+		"applyPreviewStake(container, stake);",
+		"function applyPreviewStake(container, stake)",
+		`document.querySelectorAll("[data-payout]")`,
+		`container.getAttribute("data-decimal-odds")`,
+		`container.querySelector("[data-payout-label]")`,
+		`container.querySelector("[data-payout-profit]")`,
+		"function restoreTrayPayoutStake(root)",
+		`scope.querySelectorAll("[data-payout]")`,
+		"restoreTrayPayoutStake(swapRoot);",
+		"restoreTrayPayoutStake(document);",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	for _, gone := range []string{
+		"data-tray-payout",
+		"data-payout-preview",
+		"formatPayoutPreviewLine",
+	} {
+		assert.NotContains(t, script, gone)
+	}
+
+	assert.Equal(t, 1, strings.Count(script, "function formatPreviewDollars(amount)"),
+		"the bar and the sheet share one dollar formatter")
+}
+
 func TestAppJSReservesThePickDockHeight(t *testing.T) {
 	t.Parallel()
 
