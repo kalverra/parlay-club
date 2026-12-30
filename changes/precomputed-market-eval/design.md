@@ -338,3 +338,4 @@ Risk: medium (touches production `backup.yml` and `deploy.yml` workflows; static
 - [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
 - [x] Phase 3 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
 - [x] Phase 4 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Final review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

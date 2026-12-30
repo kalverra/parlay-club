@@ -304,8 +304,11 @@ median-price canonical line, and grade settled outcomes against final scores and
 (`grader.GradeLeg`). The in-app [Market-Wide Eval](docs-hub.md#overview) screen (`/docs/market-eval`) serves the
 precomputed nightly report cached in memory, and sandbox computes the same report from its seeded history.
 
-Run `go run ./cmd/eval --db <path> [--season N] [--from-week N] [--to-week N] [--min-samples N] [--format text|json]`
-against a read-only copy (`db.OpenReadOnly`):
+Run `go run ./cmd/eval --db <path> [--season N] [--from-week N] [--to-week N] [--min-samples N]` against a read-only
+copy (`db.OpenReadOnly`), adding `[--format text|json|snapshot] [--out <path>]`. `--format snapshot` emits the
+precomputed `SnapshotPayload` artifact that `/docs/market-eval` and `EVAL_REPORT_FILE` read, `--out <path>` (requires
+`--format snapshot`) writes it to a file instead of stdout, and `--print-version` prints `eval.SnapshotVersion` without
+opening a database. The report includes:
 
 - **Data coverage**: total/final games, pre-kickoff odds and boxscore counts, raw odds, canonical legs, and settled legs
   by market so partial archive coverage is never silent.

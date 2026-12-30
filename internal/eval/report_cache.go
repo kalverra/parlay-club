@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -152,7 +151,10 @@ func (c *ReportCache) Get(ctx context.Context) (*Snapshot, bool, error) {
 	}
 
 	value, err, _ := c.group.Do(reportFetchKey, func() (any, error) {
-		return c.refresh(ctx)
+		// The shared load outlives any one caller's request so a visitor who
+		// navigates away cannot fail waiters or trigger error backoff. Each
+		// source request carries its own timeout.
+		return c.refresh(context.WithoutCancel(ctx))
 	})
 	if err != nil {
 		return nil, false, err
@@ -451,9 +453,36 @@ func (s *GCSReportSource) Load(
 
 func (s *GCSReportSource) latestName(ctx context.Context) (string, error) {
 	prefix := s.prefix()
+	latest := ""
+	pageToken := ""
+	for {
+		pageLatest, nextToken, err := s.latestNamePage(ctx, prefix, pageToken)
+		if err != nil {
+			return "", err
+		}
+		if pageLatest > latest {
+			latest = pageLatest
+		}
+		if nextToken == "" {
+			return latest, nil
+		}
+		if nextToken == pageToken {
+			return "", fmt.Errorf("gcs report list: repeated page token %q", nextToken)
+		}
+		pageToken = nextToken
+	}
+}
+
+func (s *GCSReportSource) latestNamePage(
+	ctx context.Context,
+	prefix, pageToken string,
+) (string, string, error) {
 	query := url.Values{}
 	query.Set("prefix", prefix)
-	query.Set("fields", "items(name)")
+	query.Set("fields", "items(name),nextPageToken")
+	if pageToken != "" {
+		query.Set("pageToken", pageToken)
+	}
 	u := fmt.Sprintf(
 		"%s/storage/v1/b/%s/o?%s",
 		s.baseURL,
@@ -464,40 +493,37 @@ func (s *GCSReportSource) latestName(ctx context.Context) (string, error) {
 	defer cancel()
 	req, err := http.NewRequestWithContext(snapCtx, http.MethodGet, u, nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	resp, err := s.client.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotFound {
-		return "", nil
+		return "", "", nil
 	}
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return "", fmt.Errorf("gcs report list %s: %s", resp.Status, strings.TrimSpace(string(body)))
+		return "", "", fmt.Errorf("gcs report list %s: %s", resp.Status, strings.TrimSpace(string(body)))
 	}
 	var payload struct {
 		Items []struct {
 			Name string `json:"name"`
 		} `json:"items"`
+		NextPageToken string `json:"nextPageToken"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
-		return "", fmt.Errorf("decode gcs report list: %w", err)
+		return "", "", fmt.Errorf("decode gcs report list: %w", err)
 	}
-	names := make([]string, 0, len(payload.Items))
+	latest := ""
 	for _, item := range payload.Items {
-		if strings.HasPrefix(item.Name, prefix) {
-			names = append(names, item.Name)
+		if strings.HasPrefix(item.Name, prefix) && item.Name > latest {
+			latest = item.Name
 		}
 	}
-	if len(names) == 0 {
-		return "", nil
-	}
-	slices.Sort(names)
-	return names[len(names)-1], nil
+	return latest, payload.NextPageToken, nil
 }
 
 func (s *GCSReportSource) download(ctx context.Context, name string) (*Snapshot, error) {

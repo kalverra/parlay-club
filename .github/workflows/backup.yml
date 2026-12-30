@@ -75,6 +75,7 @@ jobs:
           echo "backup: gs://$BUCKET/backups/parlay-${date}.db" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish the market-wide eval report
+        id: publish
         if: env.BACKUP_FILE != ''
         env:
           BUCKET: ${{ vars.LITESTREAM_BUCKET }}
@@ -88,8 +89,26 @@ jobs:
           gcloud storage cp --quiet "$report" "$object"
           echo "market-eval: $object" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Open an issue when report publication fails
+        if: failure() && steps.publish.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          title="Scheduled market-wide eval report publication failed"
+          existing=$(gh issue list --repo "$REPO" --state open \
+            --search "$title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            echo "issue already open: #$existing"
+            exit 0
+          fi
+          gh issue create --repo "$REPO" \
+            --title "$title" \
+            --body "Publishing the nightly market-wide eval report failed at $(date -u +%FT%TZ). The replica restore and backup upload succeeded, so this is a reporting failure, not a database restore problem. Check the publish step in the workflow run and rerun the Database backup check workflow once fixed."
+
       - name: Open an issue when the scheduled check fails
-        if: failure()
+        if: failure() && steps.publish.outcome != 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}

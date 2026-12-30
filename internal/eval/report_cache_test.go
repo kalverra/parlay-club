@@ -8,6 +8,8 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -29,6 +31,7 @@ type fakeGCS struct {
 	mediaCode int
 	listGate  <-chan struct{}
 	started   chan struct{}
+	pageSize  int
 
 	listCalls  atomic.Int32
 	mediaCalls atomic.Int32
@@ -61,6 +64,12 @@ func (f *fakeGCS) setListGate(gate <-chan struct{}, started chan struct{}) {
 	f.started = started
 }
 
+func (f *fakeGCS) setPageSize(size int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.pageSize = size
+}
+
 func (f *fakeGCS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Query().Get("alt") != "media" {
 		f.listCalls.Add(1)
@@ -82,7 +91,7 @@ func (f *fakeGCS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			w.WriteHeader(code)
 			return
 		}
-		if got := r.URL.Query().Get("fields"); got != "items(name)" {
+		if got := r.URL.Query().Get("fields"); got != "items(name),nextPageToken" {
 			http.Error(w, "unexpected fields "+got, http.StatusBadRequest)
 			return
 		}
@@ -94,12 +103,34 @@ func (f *fakeGCS) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				names = append(names, name)
 			}
 		}
+		pageSize := f.pageSize
 		f.mu.Unlock()
-		items := make([]map[string]string, 0, len(names))
-		for _, name := range names {
+		slices.Sort(names)
+		start := 0
+		if token := r.URL.Query().Get("pageToken"); token != "" {
+			parsed, err := strconv.Atoi(token)
+			if err != nil {
+				http.Error(w, "bad page token "+token, http.StatusBadRequest)
+				return
+			}
+			start = parsed
+		}
+		if start > len(names) {
+			start = len(names)
+		}
+		end := len(names)
+		if pageSize > 0 && start+pageSize < end {
+			end = start + pageSize
+		}
+		items := make([]map[string]string, 0, end-start)
+		for _, name := range names[start:end] {
 			items = append(items, map[string]string{"name": name})
 		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"items": items})
+		body := map[string]any{"items": items}
+		if end < len(names) {
+			body["nextPageToken"] = strconv.Itoa(end)
+		}
+		_ = json.NewEncoder(w).Encode(body)
 		return
 	}
 
@@ -205,6 +236,46 @@ func TestReportCacheGCSLifecycle(t *testing.T) {
 	assert.True(t, t2.Equal(updated.ComputedAt))
 	assert.Equal(t, int32(3), fake.listCalls.Load())
 	assert.Equal(t, int32(2), fake.mediaCalls.Load())
+}
+
+func TestReportCacheGCSPaginatesList(t *testing.T) {
+	t.Parallel()
+
+	t1 := time.Date(2026, 12, 28, 1, 0, 0, 0, time.UTC)
+	tLatest := t1.Add(48 * time.Hour)
+	fake := newFakeGCS()
+	fake.setPageSize(2)
+	for i, ts := range []string{
+		"20261226T010000Z",
+		"20261227T010000Z",
+		"20261228T010000Z",
+		"20261229T010000Z",
+		"20261230T010000Z",
+	} {
+		finalGames := i + 1
+		if ts == "20261230T010000Z" {
+			finalGames = 42
+		}
+		fake.put(
+			marketEvalObject(ts),
+			testPayloadJSON(t, SnapshotVersion, tLatest, finalGames),
+		)
+	}
+	server := startFakeGCS(t, fake)
+
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	cache := NewReportCache(
+		NewGCSReportSource(server.Client(), server.URL, "test-bucket"),
+		WithReportNow(func() time.Time { return now }),
+	)
+
+	snap, ok, err := cache.Get(t.Context())
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotNil(t, snap)
+	assert.Equal(t, 42, snap.Report.Coverage.FinalGames)
+	assert.Equal(t, int32(3), fake.listCalls.Load())
+	assert.Equal(t, int32(1), fake.mediaCalls.Load())
 }
 
 func TestReportCacheGCSUnavailableCases(t *testing.T) {
@@ -480,6 +551,65 @@ func TestReportCacheSingleflightCoalesces(t *testing.T) {
 	}
 	assert.Equal(t, int32(1), fake.listCalls.Load())
 	assert.Equal(t, int32(1), fake.mediaCalls.Load())
+}
+
+func TestReportCacheCanceledCallerDoesNotPoisonRefresh(t *testing.T) {
+	t.Parallel()
+
+	fake := newFakeGCS()
+	fake.put(
+		marketEvalObject("20261228T010000Z"),
+		testPayloadJSON(t, SnapshotVersion, time.Date(2026, 12, 28, 1, 0, 0, 0, time.UTC), 3),
+	)
+	gate := make(chan struct{})
+	started := make(chan struct{}, 1)
+	fake.setListGate(gate, started)
+	server := startFakeGCS(t, fake)
+
+	now := time.Date(2026, 12, 29, 12, 0, 0, 0, time.UTC)
+	cache := NewReportCache(
+		NewGCSReportSource(server.Client(), server.URL, "test-bucket"),
+		WithReportNow(func() time.Time { return now }),
+	)
+
+	type result struct {
+		snap *Snapshot
+		ok   bool
+		err  error
+	}
+	first := make(chan result, 1)
+	ctx, cancel := context.WithCancel(t.Context())
+	go func() {
+		snap, ok, err := cache.Get(ctx)
+		first <- result{snap: snap, ok: ok, err: err}
+	}()
+	<-started
+
+	second := make(chan result, 1)
+	go func() {
+		snap, ok, err := cache.Get(t.Context())
+		second <- result{snap: snap, ok: ok, err: err}
+	}()
+	time.Sleep(20 * time.Millisecond)
+	cancel()
+	close(gate)
+
+	for name, ch := range map[string]chan result{"first": first, "second": second} {
+		got := <-ch
+		require.NoError(t, got.err, name)
+		require.True(t, got.ok, name)
+		require.NotNil(t, got.snap, name)
+		assert.Equal(t, 3, got.snap.Report.Coverage.FinalGames, name)
+	}
+	assert.Equal(t, int32(1), fake.listCalls.Load())
+	assert.Equal(t, int32(1), fake.mediaCalls.Load())
+
+	// The successful shared load left no error backoff behind.
+	third, ok, err := cache.Get(t.Context())
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.NotNil(t, third)
+	assert.Equal(t, int32(1), fake.listCalls.Load())
 }
 
 func TestFileReportSourceLoadsAndTracksKey(t *testing.T) {
