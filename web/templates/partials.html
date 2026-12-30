@@ -5787,8 +5787,24 @@
           data-limit-used="{{printf "%.2f" .Bankroll.LimitUsed}}"
         >{{.Bankroll.LimitNote}}</p>
       {{end}}
+    </div>
+  {{end}}
+
+  {{if or .SlipNotes .HasSameGameLegs}}
+    <div class="ui-slip-notes" data-tray-slip-notes>
+      {{range .SlipNotes}}
+        <p
+          class="ui-slip-note"
+          data-slip-note="{{.Code}}"
+          data-lint="{{.Code}}"
+          data-lint-severity="{{.SeverityKey}}"
+        >
+          <span class="ui-slip-note-title">{{annotateTermsDrill .Title $.Review.From}}.</span>
+          <span>{{annotateTermsDrill .Detail $.Review.From}}</span>
+        </p>
+      {{end}}
       {{if .HasSameGameLegs}}
-        <p class="mt-1.5 text-2xs text-ink-muted" data-sgp-straight-math-note>Straight math &mdash; books price same-game parlays lower.</p>
+        <p class="ui-slip-note ui-slip-note--quiet" data-sgp-straight-math-note>Straight math &mdash; books price same-game parlays lower.</p>
       {{end}}
     </div>
   {{end}}
@@ -5859,7 +5875,7 @@
     </details>
   {{end}}
 
-  <ul class="ui-ticket-rows">
+  <ul class="ui-ticket-rows"{{if .HasConstructionReview}} id="construction-review" data-construction-review{{end}}>
     {{range .Legs}}
       <li id="slip-leg-{{.ID}}">
         <details class="ui-ticket-row" data-leg-row>
@@ -5882,19 +5898,6 @@
           <div class="ui-leg-detail">
             {{template "leg-review-pills" .Review}}
             {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
-            {{if .LintBadges}}
-              <div class="flex flex-wrap items-center gap-1.5" data-tray-lint-badges>
-                {{range .LintBadges}}
-                  <a
-                    href="#construction-review"
-                    class="inline-flex items-center rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.Class}}"
-                    data-tray-lint-badge="{{.Code}}"
-                    data-lint-severity="{{.SeverityKey}}"
-                    title="{{.Title}}"
-                  >{{.Label}}</a>
-                {{end}}
-              </div>
-            {{end}}
             {{if .Movement}}
               <div class="flex flex-wrap items-center gap-2 text-xs">
                 {{template "line-movement" .Movement}}
@@ -5939,6 +5942,24 @@
             {{end}}
           </div>
         </details>
+        {{if or .LintBadges (and .Review.Value.Has (eq .Review.Value.Tag "Rip Off"))}}
+          <div class="ui-leg-notes" data-leg-notes>
+            {{if and .Review.Value.Has (eq .Review.Value.Tag "Rip Off")}}
+              <p class="ui-leg-note" data-leg-note="value">{{annotateTermsDrill .Review.Value.Verdict .Review.From}}</p>
+            {{end}}
+            {{range .LintBadges}}
+              <p
+                class="ui-leg-note"
+                data-leg-note="lint"
+                data-lint="{{.Code}}"
+                data-lint-severity="{{.SeverityKey}}"
+              >
+                <span class="ui-leg-note-title">{{annotateTermsDrill .Label $.Review.From}}.</span>
+                <span>{{annotateTermsDrill .Title $.Review.From}}</span>
+              </p>
+            {{end}}
+          </div>
+        {{end}}
       </li>
     {{else}}
       <li class="ui-ticket-row px-4 py-2.5 text-sm text-ink-subtle">{{if .IsDraft}}Tap any line on the board to start building your parlay.{{else}}No picks yet.{{end}}</li>
@@ -5949,7 +5970,7 @@
     <p class="text-xs text-ink-muted tabular-nums" data-tray-progress>{{if .IsDraft}}{{.Picked}} {{if eq .Picked 1}}pick{{else}}picks{{end}}{{else}}{{.Picked}} of {{.Limit}}{{end}}</p>
     {{if .IsDraft}}
       {{if .Legs}}
-        {{template "slip-review" .Review}}
+        {{template "slip-review-tags" .Review}}
       {{end}}
       {{if .DraftError}}
         <div
@@ -6001,7 +6022,7 @@
         >Clear draft</button>
       </form>
     {{else}}
-      {{template "slip-review" .Review}}
+      {{template "slip-review-tags" .Review}}
 
       <a
         href="{{.ActionHref}}"

@@ -276,30 +276,32 @@ type VersusTicketChanceView struct {
 // PickDockView is the viewer's own picks: the fixed dock's count and combined
 // price, and the tray sheet's legs, warnings, and one next step.
 type PickDockView struct {
-	SlipID            int64
-	OOB               bool
-	IsDraft           bool
-	DefaultSlipName   string
-	DraftName         string
-	DraftError        string
-	Picked            int
-	Limit             int
-	PreviewStake      float64
-	PreviewStakeLabel string
-	HasSameGameLegs   bool
-	BoostGoal         board.BoostGoal
-	BoostPctInput     string
-	BoostSummary      string
-	BoostPreview      string
-	BoostStatus       board.BoostStatus
-	VersusTicket      VersusTicketChanceView
-	Bankroll          TrayBankrollView
-	Breakdown         SlipCompoundingView
-	Ticket            TicketView
-	Legs              []TrayLegView
-	Review            SlipReviewView
-	ActionLabel       string
-	ActionHref        string
+	SlipID                int64
+	OOB                   bool
+	IsDraft               bool
+	DefaultSlipName       string
+	DraftName             string
+	DraftError            string
+	Picked                int
+	Limit                 int
+	PreviewStake          float64
+	PreviewStakeLabel     string
+	HasSameGameLegs       bool
+	BoostGoal             board.BoostGoal
+	BoostPctInput         string
+	BoostSummary          string
+	BoostPreview          string
+	BoostStatus           board.BoostStatus
+	VersusTicket          VersusTicketChanceView
+	Bankroll              TrayBankrollView
+	Breakdown             SlipCompoundingView
+	Ticket                TicketView
+	Legs                  []TrayLegView
+	Review                SlipReviewView
+	SlipNotes             []LintView
+	HasConstructionReview bool // adds the #construction-review anchor target
+	ActionLabel           string
+	ActionHref            string
 }
 
 // TrayBankrollView carries the private bankroll suggestion chip and soft limit
@@ -1999,6 +2001,12 @@ func (h *slipHandlers) dockFrom(
 		viewerID,
 	)
 	dock.Review = review
+	dock.HasConstructionReview = len(review.Lints) > 0
+	dock.SlipNotes = traySlipNotes(review.Lints)
+	// Every construction finding renders as a heads-up note: red and green
+	// findings under their leg rows and the rest in the slip-wide line, so the
+	// tag strip keeps only the grade and pacing tags.
+	dock.Review.Lints = nil
 	legHits := reviewLegHits(reviewed.Review.Legs)
 	for i := range dock.Legs {
 		legID := dock.Legs[i].ID
@@ -2233,10 +2241,31 @@ func viewerPreviewStake(ctx context.Context, store *db.Store, userID int64) (flo
 	return parlay.DefaultPreviewStake, nil
 }
 
+// trayLintShownOnLeg reports whether a construction finding renders as a
+// sentence under the legs it names. Red conflicts and green stacks do; yellow
+// heads-ups describe the whole build and stay in the slip-wide line.
+func trayLintShownOnLeg(lint LintView) bool {
+	return lint.SeverityKey == "red" || lint.SeverityKey == "green"
+}
+
+// traySlipNotes returns the construction findings that render in the sheet's
+// slip-wide heads-up line. Red and green findings already render under their
+// leg rows, so the slip-wide line carries the remaining yellow heads-ups.
+func traySlipNotes(lints []LintView) []LintView {
+	var notes []LintView
+	for _, lint := range lints {
+		if trayLintShownOnLeg(lint) {
+			continue
+		}
+		notes = append(notes, lint)
+	}
+	return notes
+}
+
 func trayLintBadgesForLeg(legID int64, lints []LintView) []TrayLintBadgeView {
 	var badges []TrayLintBadgeView
 	for _, lint := range lints {
-		if lint.SeverityKey != "red" && lint.SeverityKey != "green" {
+		if !trayLintShownOnLeg(lint) {
 			continue
 		}
 		for _, leg := range lint.Legs {

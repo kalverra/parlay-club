@@ -350,7 +350,7 @@ place becomes unreachable)
       only, and whose content holds `leg-review-pills`, the split-line badge, line movement with the Sync line form, the
       take summary and action, and the Remove form or Locked label; add the handler test that the summary holds no
       acting element and the content holds every receipt the fixture has.
-- [ ] Add the heads-up lines from existing analyzer copy: slip-level findings with the same-game note, a leg's
+- [x] Add the heads-up lines from existing analyzer copy: slip-level findings with the same-game note, a leg's
       construction findings under its row, and a Rip Off leg's verdict; render `slip-review-tags` without the card
       wrapper and without findings already shown as notes.
 - [ ] Update the tray markup tests in `pick_test.go`, `draft_slips_test.go`, and `pick_boost_test.go`, and the tray

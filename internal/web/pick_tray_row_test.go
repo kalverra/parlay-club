@@ -53,6 +53,74 @@ func legRowParts(t *testing.T, body string, legID int64) (summary, detail string
 	return summary, detail
 }
 
+func TestPickTrayHeadsUpLinesCarryAnalyzerCopy(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 3)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Selection:  "Josh Allen Over 245.5 Pass Yds",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "RUSH_YDS",
+		Selection:  "James Cook Over 65.5 Rush Yds",
+		Team:       new("BUF"),
+		PlayerName: new("James Cook"),
+		Side:       new("OVER"),
+		Line:       new(65.5),
+		Odds:       -110,
+	})
+
+	rec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+
+	assert.Contains(t, body, `data-slip-note="pass_vs_rush"`)
+	assert.Contains(t, body, "Pass and run on one team")
+	assert.Contains(t, body, "wants the ball in the air")
+	assert.Contains(t, body, `data-sgp-straight-math-note`)
+	assert.Contains(t, body, `data-slip-review-tags`)
+	assert.NotContains(t, body, `data-slip-review>`, "the tray renders the tag row without the card wrapper")
+	assert.NotRegexp(t, `<details[^>]*data-lint=`, body,
+		"a construction finding shown as a heads-up line leaves the tag strip")
+
+	ripOffFixture := newSlipFixture(t, 2)
+	ripGame := addGame(t, ripOffFixture, gameKickoff())
+	ripLeg := addStoredLeg(t, ripOffFixture, db.Leg{
+		UserID:     ripOffFixture.user.ID,
+		GameID:     new(ripGame.ID),
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Odds:       -500,
+	})
+	ripRec := httptest.NewRecorder()
+	ripOffFixture.handler.ServeHTTP(ripRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", ripOffFixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, ripRec.Code, ripRec.Body.String())
+	ripBody := html.UnescapeString(ripRec.Body.String())
+
+	assert.Contains(t, ripBody, `data-leg-note="value"`)
+	assert.Contains(t, ripBody, "Expensive insurance. Pays almost nothing and can still sink you.")
+	ripSummary, _ := legRowParts(t, ripBody, ripLeg.ID)
+	assert.NotContains(t, ripSummary, "Expensive insurance",
+		"the Rip Off verdict sits under the leg row, not inside its summary")
+}
+
 func TestPickTrayLegRowsAreDisclosuresWithReceiptsInTheDetail(t *testing.T) {
 	t.Parallel()
 

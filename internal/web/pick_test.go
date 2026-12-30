@@ -1651,8 +1651,10 @@ func TestPickTrayRendersReviewAndRefreshesOnTrayUpdates(t *testing.T) {
 	assert.Contains(t, tray, "James Cook Over 65.5 Rush Yds")
 	assert.Contains(t, tray, `data-lint="pass_vs_rush"`,
 		"the tray-updated refresh recomputes the review against both legs")
-	assert.Contains(t, tray, `href="/docs/grading#lint-pass_vs_rush"`)
-	assert.NotContains(t, tray, `<article`, "tray findings render as compact details pills")
+	assert.Contains(t, tray, `data-slip-note="pass_vs_rush"`)
+	assert.Contains(t, tray, "Pass and run on one team")
+	assert.Contains(t, tray, "wants the ball in the air")
+	assert.NotContains(t, tray, `<article`, "tray findings render as heads-up lines")
 	assert.Contains(t, tray, "2 of 3")
 }
 
@@ -5952,9 +5954,14 @@ func TestPickTrayRendersQuadrantCompoundingChanceBarsAndLintBadges(t *testing.T)
 	assert.Contains(t, body[reviewStart:reviewStart+ladderEnd], `data-slip-compounding`,
 		"the existing staircase card stays inside the disclosure")
 	assert.NotContains(t, body, `1 in `)
-	assert.Contains(t, body, `data-tray-lint-badges`)
+	assert.Contains(t, body, `data-leg-note="lint"`)
+	assert.Contains(t, body, `data-lint="blowout_passing"`)
+	assert.Contains(t, body, `data-lint="pass_catch_stack"`)
 	assert.Contains(t, body, `data-lint-severity="red"`)
 	assert.Contains(t, body, `data-lint-severity="green"`)
+	assert.Contains(t, body, "Blowout and passing volume")
+	assert.Contains(t, body, "Pass-catch stack")
+	assert.NotContains(t, body, `data-tray-lint-badges`)
 }
 
 func TestPickSwapRendersDashedBeforeAfterChancePreview(t *testing.T) {

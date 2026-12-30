@@ -191,10 +191,12 @@ panel refreshes on `slip-updated` and `board-updated`.
 ## What the pick tray shows
 
 The tray computes the same review over all legs. Above the viewer's legs a **How chance adds up** disclosure wraps the
-**Hit chance by legs** staircase, vig note, and takeaway; each priced leg row shows its pills and receipts. Below the
-legs sits the same compact `slip-review-tags` strip as the slip panel: Construction review flags filter to findings
-naming a viewer leg (friend chips do not scroll here), while Parlay grade and pacing describe the whole ticket.
-Refreshes on `tray-updated` and `slip-updated`.
+**Hit chance by legs** staircase, vig note, and takeaway; each priced leg row shows its pills and receipts. Heads-up
+lines surface the analyzer's copy in place: a slip-wide line carries each yellow construction finding's title and detail
+plus the same-game straight-math note, and each leg row that carries a finding shows its red or green construction
+findings and a **Rip Off** leg's verdict as sentences beneath it. Below the legs sits the same compact
+`slip-review-tags` strip as the slip panel, without the card wrapper and without construction findings already shown as
+notes, so Parlay grade and pacing describe the whole ticket. Refreshes on `tray-updated` and `slip-updated`.
 
 ## Surfaces
 
