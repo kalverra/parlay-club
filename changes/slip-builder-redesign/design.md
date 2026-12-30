@@ -329,7 +329,7 @@ Complexity: medium (one view block feeds two surfaces, and the stake has to move
 Risk: medium (a profit or stake label that disagrees between surfaces misleads about a bet, and the script contract is
 covered by static tests rather than a browser)
 
-- [ ] Add `TicketView` and the chance formatter that never prints `0%`, and render the sheet's hero from them: chance,
+- [x] Add `TicketView` and the chance formatter that never prints `0%`, and render the sheet's hero from them: chance,
   profit with the stake label, price small, stake chips beside; cover the formatter's boundaries in a unit test.
 - [ ] Teach `applyPreviewStake` and `restoreTrayPayoutStake` to update the bar's stub and the sheet's hero together,
       through the shared `data-payout` hooks and one dollar formatter, and assert the script contract in

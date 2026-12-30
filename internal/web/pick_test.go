@@ -6092,27 +6092,39 @@ func TestPickDockHasOneActingControl(t *testing.T) {
 		{
 			name: "tiles and stub",
 			view: webui.PickDockView{
-				SlipID:              1,
-				Picked:              len(legs),
-				Limit:               20,
-				Legs:                legs,
-				PreviewStakeLabel:   "$10",
-				ProfitPreview:       "$10 profits $10",
-				CombinedPriceChance: webui.PriceChanceView{Chance: "12%", Price: "+120"},
+				SlipID:            1,
+				Picked:            len(legs),
+				Limit:             20,
+				Legs:              legs,
+				PreviewStakeLabel: "$10",
+				Ticket: webui.TicketView{
+					Legs:       make([]webui.TicketLegView, len(legs)),
+					Chance:     "12%",
+					Price:      "+120",
+					Decimal:    2.2,
+					StakeLabel: "$10",
+					Profit:     "$10",
+				},
 			},
 		},
 		{
 			name: "boost and versus",
 			view: webui.PickDockView{
-				SlipID:              1,
-				Picked:              len(legs),
-				Limit:               20,
-				Legs:                legs,
-				PreviewStakeLabel:   "$10",
-				ProfitPreview:       "$10 profits $10",
-				CombinedPriceChance: webui.PriceChanceView{Chance: "12%", Price: "+120"},
-				BoostGoal:           board.BoostGoal{Book: "draftkings"},
-				BoostPctInput:       "25",
+				SlipID:            1,
+				Picked:            len(legs),
+				Limit:             20,
+				Legs:              legs,
+				PreviewStakeLabel: "$10",
+				Ticket: webui.TicketView{
+					Legs:       make([]webui.TicketLegView, len(legs)),
+					Chance:     "12%",
+					Price:      "+120",
+					Decimal:    2.2,
+					StakeLabel: "$10",
+					Profit:     "$10",
+				},
+				BoostGoal:     board.BoostGoal{Book: "draftkings"},
+				BoostPctInput: "25",
 				BoostStatus: board.BoostStatus{
 					Active: true,
 					Rules: []board.BoostRule{
@@ -6146,6 +6158,9 @@ func TestPickDockHasOneActingControl(t *testing.T) {
 				"eight legs keep five tiles and hand the last cell to the overflow tile")
 			assert.Contains(t, inner, `data-dock-overflow="+3"`)
 			assert.Contains(t, inner, `class="ui-dock-stub"`)
+			assert.Contains(t, inner, `data-payout`)
+			assert.Contains(t, inner, `data-payout-profit`)
+			assert.Contains(t, inner, `data-payout-label`)
 		})
 	}
 }
@@ -6222,7 +6237,8 @@ func TestPickDockRendersFactorDotsBesideChance(t *testing.T) {
 		Legs: []webui.TrayLegView{
 			{ID: 1, TileTop: "BUF", TileLine: "ML"},
 		},
-		CombinedPriceChance: webui.PriceChanceView{
+		Ticket: webui.TicketView{
+			Legs:   []webui.TicketLegView{{TileTop: "BUF", TileLine: "ML", Percent: "28%", Band: 3, Mine: true}},
 			Chance: "28%",
 			Price:  "+250",
 		},
@@ -6736,7 +6752,10 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 	assert.Contains(t, dockBody, `class="ui-dock-stub"`)
 	assert.Contains(t, dockBody, `+282`)
 	assert.Contains(t, dockBody, `26% implied`)
-	assert.Contains(t, dockBody, `$10 profits $28.18`)
+	assert.Contains(t, visibleText(dockBody), `$10 profits $28.18`)
+	assert.Contains(t, dockBody, `data-payout`)
+	assert.Contains(t, dockBody, `data-payout-label`)
+	assert.Contains(t, dockBody, `data-payout-profit`)
 
 	tray := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(tray, httptest.NewRequestWithContext(
@@ -6744,9 +6763,14 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
 	trayBody := html.UnescapeString(tray.Body.String())
 	assert.Contains(t, trayBody, `data-tray-payout`)
+	assert.Contains(t, trayBody, `data-payout`)
 	assert.Contains(t, trayBody, `data-payout-preview`)
+	assert.Contains(t, trayBody, `data-payout-label`)
+	assert.Contains(t, trayBody, `data-payout-profit`)
 	assert.Contains(t, trayBody, `data-decimal-odds="3.818182"`)
-	assert.Contains(t, trayBody, `$10 profits $28.18 ($38.18 back)`)
+	assert.Contains(t, visibleText(trayBody), `$10 profits $28.18`)
+	assert.NotContains(t, trayBody, `$38.18 back`)
+	assert.NotContains(t, trayBody, `3.82x`)
 	assert.Contains(t, trayBody, `26% implied`)
 	assert.Contains(t, trayBody, `data-payout-stake="5"`)
 	assert.Contains(t, trayBody, `data-payout-stake="10"`)
@@ -6800,14 +6824,15 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 	fixture.handler.ServeHTTP(wagerDock, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID), nil))
 	require.Equal(t, http.StatusOK, wagerDock.Code, wagerDock.Body.String())
-	assert.Contains(t, html.UnescapeString(wagerDock.Body.String()), `$25 profits $70.45`)
+	assert.Contains(t, visibleText(html.UnescapeString(wagerDock.Body.String())), `$25 profits $70.45`)
 
 	wagerTray := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(wagerTray, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
 	require.Equal(t, http.StatusOK, wagerTray.Code, wagerTray.Body.String())
 	wagerTrayBody := html.UnescapeString(wagerTray.Body.String())
-	assert.Contains(t, wagerTrayBody, `$25 profits $70.45 ($95.45 back)`)
+	assert.Contains(t, visibleText(wagerTrayBody), `$25 profits $70.45`)
+	assert.NotContains(t, wagerTrayBody, `$95.45 back`)
 	assert.Regexp(t, `data-payout-stake="25"\s+data-track="preview-stake"\s+aria-pressed="true"`, wagerTrayBody)
 
 	// Unpriced leg omits payout preview and data-decimal-odds.

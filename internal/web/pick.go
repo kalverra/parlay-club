@@ -301,6 +301,7 @@ type PickDockView struct {
 	VersusTicket        VersusTicketChanceView
 	Bankroll            TrayBankrollView
 	Breakdown           SlipCompoundingView
+	Ticket              TicketView
 	Legs                []TrayLegView
 	Review              SlipReviewView
 	ActionLabel         string
@@ -2030,6 +2031,36 @@ func (h *slipHandlers) dockFrom(
 	}
 	dock.CombinedPriceChance = newPriceChanceView(combinedAmerican, combineLegHitsForOdds(view.Mine, legHits))
 	dock.CombinedPriceChance.Class = "font-semibold"
+	ticket := TicketView{
+		Chance:     formatTicketChance(breakdown.FairCombinedProb),
+		Decimal:    combined,
+		StakeLabel: dock.PreviewStakeLabel,
+	}
+	if combined > 1 {
+		ticket.Price = dock.CombinedAmerican
+	}
+	if profit, _, ok := parlay.PayoutPreview(previewStake, combined); ok {
+		ticket.Profit = parlay.FormatDollars(profit)
+	}
+	if combinedHit := combineLegHitsForOdds(view.Mine, legHits); ticket.Chance != "" &&
+		combinedHit.Percent != "" && !combinedHit.NoVig {
+		ticket.ImpliedChance = ticket.Chance
+	}
+	for _, leg := range view.Mine {
+		hit := legHits[leg.ID]
+		tileTop, tileLine := tileLabels(leg)
+		ticket.Legs = append(ticket.Legs, TicketLegView{
+			TileTop:   tileTop,
+			TileLine:  tileLine,
+			Percent:   hit.Percent,
+			Band:      hit.Band,
+			Implied:   hit.Percent != "" && !hit.NoVig,
+			OwnerName: names[leg.UserID],
+			Mine:      leg.UserID == viewerID,
+		})
+	}
+	ticket.Hidden = max(len(ticket.Legs)-dockTileCap, 0)
+	dock.Ticket = ticket
 	conviction := convictionInputFromLegs(view.Mine, breakdown.Steps, viewerID)
 	if err := h.attachTrayBankroll(
 		ctx, &dock, slip, viewerID, view.Mine, combined, breakdown.FairCombinedProb, conviction, now,

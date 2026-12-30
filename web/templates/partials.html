@@ -5724,58 +5724,64 @@
     <span class="text-xs text-ink-muted">{{if .IsDraft}}{{.Picked}} {{if eq .Picked 1}}pick{{else}}picks{{end}}{{else}}{{.Picked}} of {{.Limit}}{{end}}</span>
   </div>
 
-  {{if and .Legs .ProfitPreview}}
-    <div class="border-b border-line bg-surface-2/40 px-4 py-2.5" data-tray-payout>
-      <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs">
-        <div class="flex flex-wrap items-baseline gap-1.5 font-mono tabular-nums">
-          {{template "price-chance" .CombinedPriceChance}}
-          <span class="text-ink-muted">{{.Combined}}</span>
+  {{if and .Ticket.Legs .Ticket.Profit}}
+    <div
+      class="border-b border-line bg-surface-2/40 px-4 py-2.5"
+      data-tray-payout
+      data-payout
+      data-decimal-odds="{{printf "%.6f" .Ticket.Decimal}}"
+    >
+      <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono tabular-nums">
+            {{template "price-chance" .Ticket.HeroPriceChance}}
+          </div>
+          <p
+            class="mt-0.5 font-mono text-sm font-semibold text-ink tabular-nums"
+            data-payout-preview
+            data-decimal-odds="{{printf "%.6f" .Ticket.Decimal}}"
+          ><span data-payout-label>{{.Ticket.StakeLabel}}</span> profits <span data-payout-profit>{{.Ticket.Profit}}</span></p>
         </div>
-      </div>
-      <p
-        class="mt-1 font-mono text-sm font-semibold text-ink tabular-nums"
-        data-payout-preview
-        data-decimal-odds="{{printf "%.6f" .CombinedDecimal}}"
-      >{{.ProfitPreview}} ({{.ReturnPreview}})</p>
-      <div class="mt-2 flex flex-wrap items-center gap-1.5" role="group" aria-label="Preview stake">
-        {{if and .Bankroll.Configured .Bankroll.SuggestedAmount}}
+        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Preview stake">
+          {{if and .Bankroll.Configured .Bankroll.SuggestedAmount}}
+            <button
+              type="button"
+              data-payout-stake="{{.Bankroll.SuggestedAmount}}"
+              data-track="preview-stake"
+              aria-pressed="{{if .Bankroll.SuggestedActive}}true{{else}}false{{end}}"
+              title="Suggested: {{.Bankroll.SuggestedLabel}}"
+              class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums transition {{if .Bankroll.SuggestedActive}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
+            >Suggested: {{.Bankroll.SuggestedUse}}</button>
+          {{end}}
           <button
             type="button"
-            data-payout-stake="{{.Bankroll.SuggestedAmount}}"
+            data-payout-stake="5"
             data-track="preview-stake"
-            aria-pressed="{{if .Bankroll.SuggestedActive}}true{{else}}false{{end}}"
-            title="Suggested: {{.Bankroll.SuggestedLabel}}"
-            class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums transition {{if .Bankroll.SuggestedActive}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
-          >Suggested: {{.Bankroll.SuggestedUse}}</button>
-        {{end}}
-        <button
-          type="button"
-          data-payout-stake="5"
-          data-track="preview-stake"
-          aria-pressed="{{if eq .PreviewStakeLabel "$5"}}true{{else}}false{{end}}"
-          class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$5"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
-        >$5</button>
-        <button
-          type="button"
-          data-payout-stake="10"
-          data-track="preview-stake"
-          aria-pressed="{{if eq .PreviewStakeLabel "$10"}}true{{else}}false{{end}}"
-          class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$10"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
-        >$10</button>
-        <button
-          type="button"
-          data-payout-stake="25"
-          data-track="preview-stake"
-          aria-pressed="{{if eq .PreviewStakeLabel "$25"}}true{{else}}false{{end}}"
-          class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$25"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
-        >$25</button>
-        <button
-          type="button"
-          data-payout-stake="50"
-          data-track="preview-stake"
-          aria-pressed="{{if eq .PreviewStakeLabel "$50"}}true{{else}}false{{end}}"
-          class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$50"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
-        >$50</button>
+            aria-pressed="{{if eq .PreviewStakeLabel "$5"}}true{{else}}false{{end}}"
+            class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$5"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
+          >$5</button>
+          <button
+            type="button"
+            data-payout-stake="10"
+            data-track="preview-stake"
+            aria-pressed="{{if eq .PreviewStakeLabel "$10"}}true{{else}}false{{end}}"
+            class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$10"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
+          >$10</button>
+          <button
+            type="button"
+            data-payout-stake="25"
+            data-track="preview-stake"
+            aria-pressed="{{if eq .PreviewStakeLabel "$25"}}true{{else}}false{{end}}"
+            class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$25"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
+          >$25</button>
+          <button
+            type="button"
+            data-payout-stake="50"
+            data-track="preview-stake"
+            aria-pressed="{{if eq .PreviewStakeLabel "$50"}}true{{else}}false{{end}}"
+            class="rounded-full border px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums transition {{if eq .PreviewStakeLabel "$50"}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-ink-muted hover:text-ink{{end}}"
+          >$50</button>
+        </div>
       </div>
       {{if .Bankroll.Configured}}
         {{if .Bankroll.SuggestionNote}}
@@ -6019,7 +6025,7 @@
     hx-include="#pick-state"
     hx-target="#pick-tray-body"
     hx-swap="innerHTML"
-    aria-label="{{if .Legs}}{{.Picked}} {{if eq .Picked 1}}leg{{else}}legs{{end}} picked{{if .CombinedPriceChance.Chance}}, {{.CombinedPriceChance.Chance}}{{if .CombinedPriceChance.Implied}} implied{{end}} chance{{end}}{{if .ProfitPreview}}, {{.ProfitPreview}}{{end}}{{else}}No picks yet{{end}}. Open picks"
+    aria-label="{{if .Ticket.Legs}}{{.Picked}} {{if eq .Picked 1}}leg{{else}}legs{{end}} picked{{if .Ticket.Chance}}, {{.Ticket.Chance}}{{if .Ticket.ImpliedChance}} implied{{end}} chance{{end}}{{if .Ticket.Profit}}, {{.Ticket.StakeLabel}} profits {{.Ticket.Profit}}{{end}}{{else}}No picks yet{{end}}. Open picks"
   >
     <span class="ui-dock-grabber" aria-hidden="true"></span>
     {{if .Legs}}
@@ -6041,9 +6047,9 @@
       <span class="ui-dock-empty">{{if .IsDraft}}Tap a line to start{{else}}No picks yet{{end}}</span>
     {{end}}
     {{if .Legs}}
-      <span class="ui-dock-stub">
+      <span class="ui-dock-stub" data-payout data-decimal-odds="{{printf "%.6f" .Ticket.Decimal}}">
         <span class="ui-dock-stub-chance">
-          {{template "price-chance" .CombinedPriceChance}}
+          {{template "price-chance" .Ticket.PriceChance}}
           {{if or .Breakdown.HasVigDrag (gt .Breakdown.RedCount 0) (gt .Breakdown.GreenCount 0)}}
             <span class="ui-dock-dots">
               {{if .Breakdown.HasVigDrag}}
@@ -6058,8 +6064,8 @@
             </span>
           {{end}}
         </span>
-        {{if .ProfitPreview}}
-          <span class="ui-dock-profit" data-dock-payout data-dock-stake="{{.PreviewStakeLabel}}">{{.ProfitPreview}}</span>
+        {{if .Ticket.Profit}}
+          <span class="ui-dock-profit"><span data-payout-label>{{.Ticket.StakeLabel}}</span> profits <span data-payout-profit>{{.Ticket.Profit}}</span></span>
         {{end}}
       </span>
     {{end}}
