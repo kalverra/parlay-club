@@ -262,6 +262,25 @@ func TestBuildRewindsOneWeekIntoThreeStages(t *testing.T) {
 	assert.Equal(t, 0, scalarInt(t, during,
 		`SELECT COUNT(*) FROM live_prob_snapshots WHERE recorded_at > '2026-12-27T20:30:00Z'`))
 
+	// Odds history drops future snapshots and the unsynced next-week slate.
+	assert.Equal(t, 1, scalarInt(t, during,
+		`SELECT COUNT(*) FROM odds_history
+		 WHERE game_id = 'live' AND market_type = 'SPREAD' AND price = -110
+		   AND recorded_at = '2026-12-27T16:00:00Z'`))
+	assert.Equal(t, 0, scalarInt(t, during,
+		`SELECT COUNT(*) FROM odds_history WHERE recorded_at > '2026-12-27T20:30:00Z'`))
+	assert.Equal(t, 0, scalarInt(t, during,
+		`SELECT COUNT(*) FROM odds_history WHERE game_id = 'next-week'`))
+
+	// Placement snapshots survive only when both the leg and placement predate
+	// the stage clock.
+	assert.Equal(t, 1, scalarInt(t, during,
+		`SELECT COUNT(*) FROM leg_placement_snapshots WHERE leg_id = 1 AND user_id = 1`))
+	assert.Equal(t, 1, scalarInt(t, during,
+		`SELECT COUNT(*) FROM leg_placement_snapshots WHERE leg_id = 3 AND user_id = 1`))
+	assert.Equal(t, 0, scalarInt(t, during,
+		`SELECT COUNT(*) FROM leg_placement_snapshots WHERE leg_id = 4`))
+
 	// Credentials are gone; names stay.
 	assert.Equal(t, "clone-1@clone.test", scalarString(t, during, `SELECT email FROM users WHERE id = 1`))
 	assert.Equal(t, "Adam", scalarString(t, during, `SELECT name FROM users WHERE id = 1`))
@@ -276,6 +295,11 @@ func TestBuildRewindsOneWeekIntoThreeStages(t *testing.T) {
 	assert.Equal(t, "LOCKED", scalarString(t, before, `SELECT status FROM slips WHERE id = 1`))
 	assert.Equal(t, 2, scalarInt(t, before,
 		`SELECT COUNT(*) FROM slip_members WHERE locked_at IS NULL AND placed_at IS NULL`))
+	// The 17:40 placement snapshot happened after the 17:00 stage clock.
+	assert.Equal(t, 0, scalarInt(t, before,
+		`SELECT COUNT(*) FROM leg_placement_snapshots WHERE leg_id = 1`))
+	assert.Equal(t, 1, scalarInt(t, before,
+		`SELECT COUNT(*) FROM leg_placement_snapshots WHERE leg_id = 3`))
 
 	after := openReadOnly(t, filepath.Join(out, StageAfter+".db"))
 	t.Cleanup(func() { _ = after.Close() })
@@ -283,6 +307,13 @@ func TestBuildRewindsOneWeekIntoThreeStages(t *testing.T) {
 	assert.Equal(t, "WON", scalarString(t, after, `SELECT result FROM legs WHERE id = 2`))
 	assert.Equal(t, 1, scalarInt(t, after, `SELECT COUNT(*) FROM legs WHERE id = 4`))
 	assert.Equal(t, "GRADED", scalarString(t, after, `SELECT status FROM slips WHERE id = 1`))
+	// Snapshots written after the during clock belong to the later stage.
+	assert.Positive(t, scalarInt(t, after,
+		`SELECT COUNT(*) FROM odds_history
+		 WHERE game_id = 'live' AND price = -400 AND recorded_at = '2026-12-27T21:00:00Z'`))
+	assert.Equal(t, 1, scalarInt(t, after,
+		`SELECT COUNT(*) FROM leg_placement_snapshots
+		 WHERE leg_id = 4 AND user_id = 2 AND placed_at = '2026-12-28T12:00:00Z'`))
 }
 
 // writeSyntheticBackup builds a small database shaped like a production
@@ -366,6 +397,21 @@ func writeSyntheticBackup(t *testing.T, path string) {
 	insertSnapshot(sql.NullInt64{}, "2026-12-27T20:28:00Z", "LIVE", "Q3 4:12")
 	// Written after the during clock, so a rewound stage must drop it.
 	insertSnapshot(sql.NullInt64{Int64: 2, Valid: true}, "2026-12-27T22:00:00Z", "CASHED", "Q4 2:00")
+
+	exec(`INSERT INTO odds_history (
+		game_id, book, market_type, team, side, line_key, line, price, recorded_at
+	) VALUES
+		('live', 'draftkings', 'SPREAD', 'TB', 'TEAM', '-3.5', -3.5, -110, '2026-12-27T16:00:00Z'),
+		('live', 'draftkings', 'SPREAD', 'TB', 'TEAM', '-3.5', -3.5, -400, '2026-12-27T21:00:00Z'),
+		('next-week', 'draftkings', 'ML', 'BUF', 'TEAM', '', NULL, -110, '2026-12-27T16:00:00Z')`)
+
+	exec(`INSERT INTO leg_placement_snapshots (
+		slip_id, user_id, leg_id, book, line, price, hit_pct, placed_at
+	) VALUES
+		(1, 1, 1, 'draftkings', NULL, -110, 55, '2026-12-27T17:40:00Z'),
+		(1, 1, 3, 'draftkings', NULL, -110, 52, '2026-12-27T16:00:00Z'),
+		(1, 1, 4, 'draftkings', -3, -110, 50, '2026-12-26T12:00:00Z'),
+		(1, 2, 4, 'draftkings', -3, -110, 50, '2026-12-28T12:00:00Z')`)
 
 	save := func(source, key, url string, fetchedAt time.Time, body string) {
 		t.Helper()

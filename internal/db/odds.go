@@ -478,6 +478,9 @@ func (s *Store) upsertOddsBatch(ctx context.Context, rows []Odds) (bool, error) 
 				changed = true
 			}
 		}
+		if err := recordOddsHistory(ctx, tx, rows); err != nil {
+			return err
+		}
 		if changed && tx.txOddsInv != nil {
 			gameIDs := make([]string, 0, len(rows))
 			for _, row := range rows {

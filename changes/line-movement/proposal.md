@@ -1,6 +1,6 @@
 ---
 slug: line-movement
-status: designed
+status: implementing
 created: "2026-12-30"
 summary: Persist deduplicated pre-game odds history and per-member placement snapshots from existing fetches, and show clear perspective-aware line movement across pick and slip views.
 accepted_by:

@@ -16,7 +16,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 51
+const latestSchemaVersion = 52
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -38,6 +38,7 @@ func TestMigrateFreshDatabase(t *testing.T) {
 		"group_slip_schedules",
 		"groups",
 		"historical_lines",
+		"leg_placement_snapshots",
 		"leg_votes",
 		"legs",
 		"live_prob_snapshots",
@@ -47,6 +48,7 @@ func TestMigrateFreshDatabase(t *testing.T) {
 		"nflverse_team_weeks",
 		"notification_prefs",
 		"odds",
+		"odds_history",
 		"pickem_picks",
 		"player_gamelogs",
 		"player_matches",

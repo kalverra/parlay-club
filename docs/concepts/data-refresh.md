@@ -5,7 +5,7 @@ type: concept
 summary: How page loads, per-game-day pre-fill, and on-demand views sync slate, weather, odds, props, rosters, injuries, and auto-grading with staleness windows, credit floors, and shutdown drain.
 tags: [refresh, sync, lazy, prefill, staleness, singleflight, backoff, credits, odds, parlay-api, the-odds-api, enrichment, fallback, props, weather, slate, live-window, nflverse, archive, raw-responses, roster, gamelog, injuries, player-matching, grade, auto-grading, sandbox, clock, pick-board, shutdown, drain]
 budget:
-  max_lines: 400
+  max_lines: 410
   max_spans_per_100_lines: 120
   reason: Covers all refresh triggers (including Cloud Tasks dispatch), per-source staleness rules, auto-grading, odds credit floors, pruning guards, shutdown drain, and guardrails in one concept doc.
 ---
@@ -157,9 +157,9 @@ syncs:
      an executed fetch when another weather source remains; 0ms if indoor, >48h out, or fresh; disabled in sandbox).
    - **Bulk (`laneBulk`):** 1 isolated worker for `nflverse:season:{year}`, 90s timeout (`bulkSyncTimeout`).
 5. Prune settled prior weeks: for prior all-FINAL weeks, snapshot primary non-alt closing lines into the historical
-   lines table, then delete `odds` rows and clear `games.injuries_json`, leaving `boxscore_json` and the current week
-   intact. The one-time archive backfill fills settled games missing rows and records `historical_lines:backfill` in the
-   sync state row.
+   lines table, then delete `odds` rows and `odds_history` snapshots and clear `games.injuries_json`, leaving
+   `boxscore_json` and the current week intact. The one-time archive backfill fills settled games missing rows and
+   records `historical_lines:backfill` in the sync state row.
 
 Market-wide evaluation reports are not refreshed by the service. The nightly backup workflow computes them off the box
 from the restored replica, and `/docs/market-eval` reads the latest published report from GCS.
@@ -281,7 +281,9 @@ this order:
 The paid responses carry every upcoming event, not just the synced week. Refresh writes lines only for matched
 `SCHEDULED` games whose kickoff is still in the future (`oddsync.MapLines`) and drops started or unmatched games, so
 `odds` never churns live lines for in-progress games or stores rows for games outside the local slate. Team names arrive
-as provider display names and are converted to the game's ESPN abbreviation before the write.
+as provider display names and are converted to the game's ESPN abbreviation before the write. Each `Store.UpsertOdds`
+write also records a deduplicated first-seen or changed pre-kickoff snapshot for each primary (`is_alt = 0`) quote in
+`odds_history` inside the same transaction, so line movement adds zero paid API calls.
 
 A missing or unreadable remaining count is a sync failure, not a guessed balance. `odds.ErrNoAPIKey` means a provider is
 disabled, not failed. If one provider fails while the other succeeds, refresh logs a warning and commits the surviving

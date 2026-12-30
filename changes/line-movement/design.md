@@ -327,7 +327,7 @@ and sandbox/prodclone cleanup)
 Risk: medium (touches core `UpsertOdds` write path and foreign-keyed tables where missed cleanup breaks sandbox reset or
 rewind)
 
-- [ ] Add migration `0052_line_movement.sql` creating `odds_history` and `leg_placement_snapshots`, wire deduplicated
+- [x] Add migration `0052_line_movement.sql` creating `odds_history` and `leg_placement_snapshots`, wire deduplicated
       pre-kickoff primary-market (`is_alt = 0`) snapshot recording into `Store.UpsertOdds`, add first-seen week history
       queries (`FirstSeenOddsForWeek`) and placement snapshot CRUD on `db.Store`, prune settled-week `odds_history` in
       `Store.PruneSettledWeeks`, update `internal/sandbox/reset.go` and `internal/prodclone/rewind.go`, update
