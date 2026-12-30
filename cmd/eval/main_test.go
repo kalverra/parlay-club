@@ -165,6 +165,8 @@ func TestRunTextAndJSONReports(t *testing.T) {
 	assert.Contains(t, text, "4-leg Safe (Good Price)")
 	assert.Contains(t, text, "5-leg Green-stack Hybrid")
 	assert.Contains(t, text, "PARLAY GRADES (SYNTHETIC 2-6 LEG SLIPS:")
+	assert.Contains(t, text, "TICKET CALIBRATION (weeks=")
+	assert.Greater(t, strings.Index(text, "TICKET CALIBRATION"), strings.Index(text, "PARLAY GRADES"))
 
 	// Core <-> higher-leg boundary: the 4-leg Chalk Bloat policy sits with the
 	// 4-6 leg group, not with the 2-3 leg builds.
@@ -204,6 +206,9 @@ func TestRunTextAndJSONReports(t *testing.T) {
 	assert.Equal(t, wantPolicies, gotPolicies)
 	assert.Len(t, report.ParlayGrades.Rows, 5)
 	assert.Equal(t, "A", report.ParlayGrades.Rows[0].Grade)
+	assert.Equal(t, 1, report.TicketCalibration.WeeksEvaluated)
+	assert.Len(t, report.TicketCalibration.Rows, 6)
+	assert.Len(t, report.TicketCalibration.Buckets, 30)
 	var codes []string
 	for _, row := range report.LinterCorrelations {
 		codes = append(codes, row.Code)
@@ -319,6 +324,56 @@ func TestWritePairDiscovery(t *testing.T) {
 	assert.Contains(t, out, "+13.2%")
 	assert.Contains(t, out, "[+4.1%, +22.3%]")
 	assert.Contains(t, out, "covered (pass_catch_stack)")
+}
+
+func TestWriteTicketCalibration(t *testing.T) {
+	t.Parallel()
+
+	cal := eval.TicketCalibration{
+		WeeksEvaluated: 7,
+		Rows: []eval.TicketCalibrationRow{
+			{
+				Lean: "over",
+				Size: "2-3",
+				Same: eval.TicketGap{
+					Tickets: 120, Games: 30, Won: 40, ExpectedPct: 30, ActualPct: 33.3, GapPct: 3.3,
+					LowPct: 0.5, HighPct: 6.1, Enough: true,
+				},
+				Cross: eval.TicketGap{
+					Tickets: 240, Games: 30, Won: 72, ExpectedPct: 30, ActualPct: 30, GapPct: 0,
+					LowPct: -1.5, HighPct: 1.5, Enough: true,
+				},
+				ExcessPct: 3.3, ExcessLow: 1, ExcessHigh: 5.6, Enough: true,
+			},
+			{
+				Lean: "under",
+				Size: "4-6",
+				Same: eval.TicketGap{Tickets: 5, Games: 2, Won: 1},
+			},
+		},
+		Buckets: []eval.TicketChanceBucket{{
+			Lean: "over", Scope: "same", Label: "0–5%",
+			Gap: eval.TicketGap{
+				Tickets: 50, Games: 25, Won: 2, ExpectedPct: 2.5, ActualPct: 4, GapPct: 1.5,
+				LowPct: -1, HighPct: 4, Enough: true,
+			},
+		}},
+	}
+
+	var buf bytes.Buffer
+	writeTicketCalibration(&buf, cal)
+	out := buf.String()
+	assert.Contains(t, out, "TICKET CALIBRATION (weeks=7)")
+	assert.Contains(t, out, "SameTickets")
+	assert.Contains(t, out, "Excess95CI")
+	assert.Contains(t, out, "over/2-3")
+	assert.Contains(t, out, "+3.3%")
+	assert.Contains(t, out, "[+1.0%, +5.6%]")
+	assert.Contains(t, out, "under/4-6")
+	assert.Contains(t, out, "too few")
+	assert.Contains(t, out, "TICKET CALIBRATION CHANCE BUCKETS")
+	assert.Contains(t, out, "0–5%")
+	assert.Contains(t, out, "[-1.0%, +4.0%]")
 }
 
 func TestPartitionPolicyBacktests(t *testing.T) {

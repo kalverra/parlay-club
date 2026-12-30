@@ -195,6 +195,7 @@ func writeTextReport(w io.Writer, report eval.Report) error {
 	writePairDiscovery(w, report.PairDiscovery)
 	writePolicyBacktests(w, report.PolicyBacktests)
 	writeParlayGrades(w, report.ParlayGrades)
+	writeTicketCalibration(w, report.TicketCalibration)
 	return nil
 }
 
@@ -381,6 +382,65 @@ func writeParlayGrades(w io.Writer, summary eval.ParlayGradeSummary) {
 	}
 	_ = tw.Flush()
 	_, _ = fmt.Fprintln(w)
+}
+
+func writeTicketCalibration(w io.Writer, cal eval.TicketCalibration) {
+	_, _ = fmt.Fprintf(w, "TICKET CALIBRATION (weeks=%d)\n", cal.WeeksEvaluated)
+	if len(cal.Rows) == 0 {
+		_, _ = fmt.Fprintln(w, "  (none)")
+		return
+	}
+	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(
+		tw,
+		"  Ticket\tSameTickets\tSameGames\tSameWon\tSameExp%\tSameAct%\tSameGap%\tSame95CI\tCrossTickets\tCrossGames\tCrossWon\tCrossExp%\tCrossAct%\tCrossGap%\tCross95CI\tExcess%\tExcess95CI",
+	)
+	for _, r := range cal.Rows {
+		sameCI := ticketGapCI(r.Same)
+		crossCI := ticketGapCI(r.Cross)
+		excess, excessCI := "too few", "too few"
+		if r.Enough {
+			excess = fmt.Sprintf("%+.1f%%", r.ExcessPct)
+			excessCI = fmt.Sprintf("[%+.1f%%, %+.1f%%]", r.ExcessLow, r.ExcessHigh)
+		}
+		_, _ = fmt.Fprintf(
+			tw,
+			"  %s/%s\t%d\t%d\t%d\t%.1f%%\t%.1f%%\t%+.1f%%\t%s\t%d\t%d\t%d\t%.1f%%\t%.1f%%\t%+.1f%%\t%s\t%s\t%s\n",
+			r.Lean, r.Size,
+			r.Same.Tickets, r.Same.Games, r.Same.Won,
+			r.Same.ExpectedPct, r.Same.ActualPct, r.Same.GapPct, sameCI,
+			r.Cross.Tickets, r.Cross.Games, r.Cross.Won,
+			r.Cross.ExpectedPct, r.Cross.ActualPct, r.Cross.GapPct, crossCI,
+			excess, excessCI,
+		)
+	}
+	_ = tw.Flush()
+	_, _ = fmt.Fprintln(w)
+
+	if len(cal.Buckets) == 0 {
+		return
+	}
+	_, _ = fmt.Fprintln(w, "TICKET CALIBRATION CHANCE BUCKETS")
+	tw = tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "  Lean\tScope\tBucket\tTickets\tGames\tWon\tExpected%\tActual%\tGap%\t95% CI")
+	for _, b := range cal.Buckets {
+		_, _ = fmt.Fprintf(
+			tw,
+			"  %s\t%s\t%s\t%d\t%d\t%d\t%.1f%%\t%.1f%%\t%+.1f%%\t%s\n",
+			b.Lean, b.Scope, b.Label,
+			b.Gap.Tickets, b.Gap.Games, b.Gap.Won,
+			b.Gap.ExpectedPct, b.Gap.ActualPct, b.Gap.GapPct, ticketGapCI(b.Gap),
+		)
+	}
+	_ = tw.Flush()
+	_, _ = fmt.Fprintln(w)
+}
+
+func ticketGapCI(g eval.TicketGap) string {
+	if !g.Enough {
+		return "too few"
+	}
+	return fmt.Sprintf("[%+.1f%%, %+.1f%%]", g.LowPct, g.HighPct)
 }
 
 func writePairDiscoveryGroup(w io.Writer, label string, rows []eval.PairEstimate) {
