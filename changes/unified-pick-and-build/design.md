@@ -258,7 +258,7 @@ stack into one shared carousel component with responsive phone/desktop placement
 Risk: medium (reshapes the top of slate and game detail views with horizontal carousel and collapse ergonomics that
 require phone/desktop visual checks alongside Go handler tests)
 
-- [ ] Implement `FeaturedShelfView` and the compact horizontal `featured-shelf` partial (`overflow-x-auto snap-x`,
+- [x] Implement `FeaturedShelfView` and the compact horizontal `featured-shelf` partial (`overflow-x-auto snap-x`,
       collapsible toggle, Hit chance `%` beside every price, `Why?` link to `/build/bet/preview`, and `+ Add` forms):
       Week shelf renders **Quick Picks** on empty slips (2+ open slots) or an inline **Finish my slip** card
       (`Safe`/`Balanced`/`Longshot` swap) + top cross-game **Best fits** once legs exist; Game shelf renders

@@ -1,0 +1,628 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/board"
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/research"
+	"github.com/kalverra/parlay-club/internal/slips"
+)
+
+const (
+	featuredShelfQuickPicks = "quick_picks"
+	featuredShelfWeekFits   = "week_best_fits"
+	featuredShelfGameFits   = "game_best_fits"
+	featuredShelfSGPTaxNote = "Books trim correlated same-game payouts"
+	featuredQuickPickLimit  = 4
+	featuredWeekFitsLimit   = 6
+	featuredGameFitsLimit   = 4
+)
+
+// FeaturedShelfView is one compact, horizontally scrollable featured carousel:
+// Quick Picks on an empty slip, or Best fits for this slip / Best fits in this
+// game once the viewer has legs.
+type FeaturedShelfView struct {
+	Kind       string
+	Title      string
+	SlipID     int64
+	GameID     string
+	RiskMode   string
+	RiskChips  []FeaturedChoiceView
+	QuickPicks []FeaturedQuickPickView
+	Finish     *FeaturedFinishView
+	BestFits   []FeaturedFitCardView
+	Stack      *FeaturedStackCardView
+	BatchURL   string
+	AddLegURL  string
+	Include    string
+	HxTarget   string
+	HxSwap     string
+}
+
+// FeaturedChoiceView is one inline shelf toggle chip such as Safe/Balanced/Longshot.
+type FeaturedChoiceView struct {
+	Value  string
+	Label  string
+	Href   string
+	Active bool
+}
+
+// FeaturedLegLineView is one compact leg row inside a card with its price-chance pair.
+type FeaturedLegLineView struct {
+	GameID      string
+	Market      string
+	Team        string
+	PlayerName  string
+	PlayerID    string
+	Side        string
+	Line        string
+	OddsValue   int
+	IsAlt       bool
+	Text        string
+	Matchup     string
+	PriceChance PriceChanceView
+}
+
+// FeaturedQuickPickView is one named Quick Pick card with its combined grade,
+// price-chance pair, compact legs, and one + Add batch form.
+type FeaturedQuickPickView struct {
+	Style               string
+	Name                string
+	Tagline             string
+	Grade               ParlayGradeView
+	CombinedPriceChance PriceChanceView
+	SGPNote             string
+	PacingLine          string
+	Legs                []FeaturedLegLineView
+	LegCount            int
+	CanAdd              bool
+}
+
+// FeaturedFinishView is the inline Finish my slip card: one compact style
+// toggle, suggested missing legs, combined grade and price-chance, and one + Add.
+type FeaturedFinishView struct {
+	Label               string
+	Grade               ParlayGradeView
+	CombinedPriceChance PriceChanceView
+	Legs                []FeaturedLegLineView
+	LegCount            int
+	TotalLegs           int
+	CanAdd              bool
+	NeedsSlots          bool
+	RiskMode            string
+}
+
+// FeaturedFitCardView is one single-leg Best Fit card with a plain-language fit
+// reason, Why? research link, and one + Add form.
+type FeaturedFitCardView struct {
+	GameID          string
+	MarketType      string
+	Team            string
+	Side            string
+	PlayerName      string
+	PlayerID        string
+	Line            string
+	OddsValue       int
+	IsAlt           bool
+	Tag             string
+	TagClass        string
+	Selection       string
+	Matchup         string
+	KickoffISO      string
+	KickoffFallback string
+	FitReason       string
+	PriceChance     PriceChanceView
+	PreviewHref     string
+	BetHref         string
+	CanAdd          bool
+}
+
+// FeaturedStackCardView is at most one SGP-tax-labeled same-game stack card.
+type FeaturedStackCardView struct {
+	Name                string
+	Tagline             string
+	Grade               ParlayGradeView
+	CombinedPriceChance PriceChanceView
+	SGPNote             string
+	Legs                []FeaturedLegLineView
+	LegCount            int
+	CanAdd              bool
+}
+
+// featuredShelfInput carries the already-loaded cached week data one shelf needs.
+type featuredShelfInput struct {
+	Slip           db.Slip
+	View           *slips.View
+	Games          []db.Game
+	Rows           []board.Row
+	BoardGames     map[string]analyzer.Game
+	BoardStats     map[string]analyzer.PlayerStats
+	HomeBook       string
+	Now            time.Time
+	RemainingSlots int
+	RiskMode       board.RiskMode
+	Boost          board.BoostGoal
+	GameID         string
+}
+
+type featuredStarterLoader interface {
+	LoadStarterBases(req board.StarterRequest) []board.StarterBase
+}
+
+// pickFeaturedShelf returns the featured shelf partial for a style toggle or
+// an HTMX shelf refresh. It reads cached rows only and never kicks a paid sync.
+func (h *slipHandlers) pickFeaturedShelf(w http.ResponseWriter, r *http.Request) {
+	slip, _, _, ok := h.loadSlip(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	state := pickEditableState(slip, parsePickState(r, slip, h.deps.now()))
+	risk := board.ParseRiskMode(r.URL.Query().Get("risk"))
+	shelf, err := h.featuredShelfData(r.Context(), slip, state, risk)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	h.renderPartialCtx(r.Context(), w, "featured-shelf", shelf)
+}
+
+func (h *slipHandlers) featuredShelfData(
+	ctx context.Context,
+	slip db.Slip,
+	state pickState,
+	risk board.RiskMode,
+) (*FeaturedShelfView, error) {
+	if !slip.Status.IsEditable() {
+		return &FeaturedShelfView{}, nil
+	}
+	user, homeBook, q := h.pickViewer(ctx, state.Query)
+	state.Query = q
+	now := q.Now
+	dbStart := time.Now()
+	view, err := slips.LoadView(ctx, h.deps.Store, slip, user.ID, now)
+	if err != nil {
+		return nil, err
+	}
+	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(view.Games))
+	if err != nil {
+		return nil, err
+	}
+	AddDBTiming(ctx, time.Since(dbStart))
+
+	boardStart := time.Now()
+	loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
+		WeekID:      slip.WeekID,
+		AllGames:    view.WeekGames,
+		Games:       view.Games,
+		Roster:      roster,
+		HomeBook:    homeBook,
+		Mine:        view.Mine,
+		Now:         now,
+		WithSignals: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	AddBoardTiming(ctx, time.Since(boardStart))
+
+	remainingSlots := max(pickLegLimit(slip)-len(view.Mine), 0)
+	input := featuredShelfInput{
+		Slip:           slip,
+		View:           &view,
+		Games:          view.Games,
+		Rows:           loaded.Rows,
+		BoardGames:     loaded.Games,
+		BoardStats:     loaded.Stats,
+		HomeBook:       homeBook,
+		Now:            now,
+		RemainingSlots: remainingSlots,
+		RiskMode:       board.ParseRiskMode(string(risk)),
+		Boost:          state.Boost,
+		GameID:         state.GameID,
+	}
+	var loader featuredStarterLoader
+	if h.deps.Board != nil {
+		loader = h.deps.Board
+	}
+	if state.GameID != "" {
+		return buildFeaturedGameShelf(input, loader), nil
+	}
+	return buildFeaturedWeekShelf(input, loader), nil
+}
+
+func buildFeaturedWeekShelf(input featuredShelfInput, loader featuredStarterLoader) *FeaturedShelfView {
+	if !input.Slip.Status.IsEditable() || input.RemainingSlots <= 0 {
+		return nil
+	}
+	risk := board.ParseRiskMode(string(input.RiskMode))
+	shelf := newFeaturedShelfView(input.Slip.ID, "", risk)
+	hasLegs := input.View != nil && len(input.View.Mine) > 0
+	if !hasLegs && input.RemainingSlots >= 2 {
+		opts := starterOptionsForSlip(input.Slip, input.RemainingSlots, featuredSlipLegs(input.View), input.Boost)
+		opts.MaxBases = featuredQuickPickLimit
+		bases := loadFeaturedStarterBases(loader, board.StarterRequest{
+			WeekID:   input.Slip.WeekID,
+			HomeBook: input.HomeBook,
+			Now:      input.Now,
+			Rows:     input.Rows,
+			Games:    input.BoardGames,
+			Options:  opts,
+		})
+		cards := featuredQuickPickViews(bases, input.Games, input.RemainingSlots)
+		if len(cards) == 0 {
+			return nil
+		}
+		shelf.Kind = featuredShelfQuickPicks
+		shelf.Title = "Quick Picks this week"
+		shelf.QuickPicks = cards
+		return shelf
+	}
+
+	shelf.Kind = featuredShelfWeekFits
+	shelf.Title = "Best fits for this slip"
+	if input.RemainingSlots >= 2 {
+		shelf.Finish = featuredFinishCard(input, risk)
+	}
+	shelf.BestFits = featuredBestFits(input, featuredWeekFitsLimit, true)
+	if shelf.Finish == nil && len(shelf.BestFits) == 0 {
+		return nil
+	}
+	return shelf
+}
+
+func buildFeaturedGameShelf(input featuredShelfInput, loader featuredStarterLoader) *FeaturedShelfView {
+	if !input.Slip.Status.IsEditable() || input.RemainingSlots <= 0 || input.GameID == "" {
+		return nil
+	}
+	risk := board.ParseRiskMode(string(input.RiskMode))
+	scoped := input
+	scoped.Rows = starterRowsForGame(input.Rows, input.GameID)
+	if len(scoped.Rows) == 0 {
+		return nil
+	}
+	shelf := newFeaturedShelfView(input.Slip.ID, input.GameID, risk)
+	shelf.Kind = featuredShelfGameFits
+	shelf.Title = "Best fits in this game"
+	shelf.BestFits = featuredBestFits(scoped, featuredGameFitsLimit, false)
+	if input.RemainingSlots >= 2 {
+		shelf.Stack = featuredGameStackCard(scoped, loader)
+	}
+	if len(shelf.BestFits) == 0 && shelf.Stack == nil {
+		return nil
+	}
+	return shelf
+}
+
+func newFeaturedShelfView(slipID int64, gameID string, risk board.RiskMode) *FeaturedShelfView {
+	return &FeaturedShelfView{
+		SlipID:    slipID,
+		GameID:    gameID,
+		RiskMode:  string(risk),
+		RiskChips: featuredRiskChips(slipID, gameID, risk),
+		BatchURL:  fmt.Sprintf("/slips/%d/legs/batch", slipID),
+		AddLegURL: fmt.Sprintf("/slips/%d/legs", slipID),
+		Include:   "#pick-state, #pick-q",
+		HxTarget:  "#pick-body",
+		HxSwap:    "outerHTML",
+	}
+}
+
+func featuredRiskChips(slipID int64, gameID string, active board.RiskMode) []FeaturedChoiceView {
+	modes := []struct {
+		mode  board.RiskMode
+		label string
+	}{
+		{board.RiskSafe, "Safe"},
+		{board.RiskBalanced, "Balanced"},
+		{board.RiskLongshot, "Longshot"},
+	}
+	chips := make([]FeaturedChoiceView, 0, len(modes))
+	for _, m := range modes {
+		href := fmt.Sprintf("/slips/%d/pick/shelf?risk=%s", slipID, m.mode)
+		if gameID != "" {
+			href += "&game=" + gameID
+		}
+		chips = append(chips, FeaturedChoiceView{
+			Value:  string(m.mode),
+			Label:  m.label,
+			Href:   href,
+			Active: m.mode == active,
+		})
+	}
+	return chips
+}
+
+func featuredSlipLegs(view *slips.View) []analyzer.Leg {
+	if view == nil {
+		return nil
+	}
+	return analyzerLegsForSlip(view.Visible, nil)
+}
+
+func loadFeaturedStarterBases(loader featuredStarterLoader, req board.StarterRequest) []board.StarterBase {
+	if loader == nil {
+		return board.BuildStarterBases(req.Rows, req.Games, req.Options)
+	}
+	return loader.LoadStarterBases(req)
+}
+
+func featuredQuickPickViews(
+	bases []board.StarterBase,
+	games []db.Game,
+	remainingSlots int,
+) []FeaturedQuickPickView {
+	matchups := featuredMatchups(games)
+	views := make([]FeaturedQuickPickView, 0, len(bases))
+	for _, base := range bases {
+		legs := featuredLegsFromHighlights(base.Legs, matchups)
+		if len(legs) == 0 {
+			continue
+		}
+		combinedChance := base.CombinedChance
+		if combinedChance.Percent == "" {
+			combinedChance = analyzer.HitChanceFromPrice(base.CombinedOdds)
+		}
+		name := base.Name
+		if name == "" {
+			name = board.StarterBaseName(base.Style)
+		}
+		views = append(views, FeaturedQuickPickView{
+			Style:               string(base.Style),
+			Name:                name,
+			Tagline:             base.Tagline,
+			Grade:               parlayGradeView(base.Grade),
+			CombinedPriceChance: newPriceChanceView(base.CombinedOdds, combinedChance),
+			SGPNote:             base.SGPNote,
+			PacingLine:          base.PacingLine,
+			Legs:                legs,
+			LegCount:            len(legs),
+			CanAdd:              remainingSlots >= len(legs),
+		})
+	}
+	return views
+}
+
+func featuredLegsFromHighlights(highlights []board.LegHighlight, matchups map[string]string) []FeaturedLegLineView {
+	legs := make([]FeaturedLegLineView, 0, len(highlights))
+	for _, leg := range highlights {
+		line := ""
+		if leg.Row.Line != nil {
+			line = formatFloat(*leg.Row.Line)
+		}
+		matchup := matchups[leg.Row.GameID]
+		if matchup == "" {
+			matchup = leg.Row.GameID
+		}
+		legs = append(legs, FeaturedLegLineView{
+			GameID:      leg.Row.GameID,
+			Market:      leg.Row.Market,
+			Team:        leg.Row.Team,
+			PlayerName:  leg.Row.PlayerName,
+			PlayerID:    leg.Row.PlayerID,
+			Side:        leg.Row.Side,
+			Line:        line,
+			OddsValue:   leg.Row.Odds,
+			IsAlt:       leg.Row.IsAlt,
+			Text:        leg.Row.Text,
+			Matchup:     matchup,
+			PriceChance: newPriceChanceView(leg.Row.Odds, leg.Report.Hit),
+		})
+	}
+	return legs
+}
+
+func featuredMatchups(games []db.Game) map[string]string {
+	matchups := make(map[string]string, len(games))
+	for _, game := range games {
+		matchup := game.AwayTeam + " @ " + game.HomeTeam
+		if matchup == " @ " {
+			matchup = game.ID
+		}
+		matchups[game.ID] = matchup
+	}
+	return matchups
+}
+
+func featuredFinishCard(input featuredShelfInput, risk board.RiskMode) *FeaturedFinishView {
+	slipLegs := featuredSlipLegs(input.View)
+	if len(slipLegs) == 0 || len(input.Rows) == 0 || len(input.BoardGames) == 0 {
+		return nil
+	}
+	gamesByID := make(map[string]db.Game, len(input.Games))
+	for _, game := range input.Games {
+		gamesByID[game.ID] = game
+	}
+	targetLegs := defaultTargetLegsForSlip(len(slipLegs))
+	auto := buildAutoFinishView(
+		input.Rows,
+		input.BoardGames,
+		gamesByID,
+		slipLegs,
+		input.View,
+		risk,
+		targetLegs,
+		pickShelfReturnURL(input.Slip.ID, ""),
+		input.Slip.ID,
+	)
+	if auto == nil || len(auto.Legs) == 0 {
+		return nil
+	}
+	legs := make([]FeaturedLegLineView, 0, len(auto.Legs))
+	for _, leg := range auto.Legs {
+		legs = append(legs, FeaturedLegLineView{
+			GameID:      leg.GameID,
+			Market:      leg.Market,
+			Team:        leg.Team,
+			PlayerName:  leg.PlayerName,
+			PlayerID:    leg.PlayerID,
+			Side:        leg.Side,
+			Line:        leg.Line,
+			OddsValue:   leg.OddsValue,
+			IsAlt:       leg.IsAlt,
+			Text:        leg.Selection,
+			Matchup:     leg.Matchup,
+			PriceChance: leg.PriceChance,
+		})
+	}
+	return &FeaturedFinishView{
+		Label:               auto.Label,
+		Grade:               parlayGradeView(auto.Grade),
+		CombinedPriceChance: auto.CombinedPriceChance,
+		Legs:                legs,
+		LegCount:            auto.LegCount,
+		TotalLegs:           auto.TotalLegs,
+		CanAdd:              auto.CanAddAll,
+		NeedsSlots:          auto.NeedsSlots,
+		RiskMode:            string(risk),
+	}
+}
+
+func featuredBestFits(input featuredShelfInput, limit int, crossGameOnly bool) []FeaturedFitCardView {
+	if len(input.Rows) == 0 || len(input.BoardGames) == 0 || limit <= 0 {
+		return nil
+	}
+	slipLegs := featuredSlipLegs(input.View)
+	requestLimit := max(limit*2, limit)
+	result := research.BuildBestFits(research.BestFitsInput{
+		Rows:     input.Rows,
+		Games:    input.BoardGames,
+		Stats:    input.BoardStats,
+		SlipLegs: slipLegs,
+		Filter:   research.BestFitsFilterAll,
+		Limit:    requestLimit,
+		Now:      input.Now,
+	})
+	cards := result.Cards
+	if crossGameOnly {
+		cross := make([]research.BestFitCard, 0, len(cards))
+		for _, card := range cards {
+			if card.CrossGame {
+				cross = append(cross, card)
+			}
+		}
+		if len(cross) > 0 {
+			cards = cross
+		}
+	}
+	if len(cards) > limit {
+		cards = cards[:limit]
+	}
+	return featuredFitCardViews(cards, input)
+}
+
+func featuredFitCardViews(cards []research.BestFitCard, input featuredShelfInput) []FeaturedFitCardView {
+	gamesByID := make(map[string]db.Game, len(input.Games))
+	for _, game := range input.Games {
+		gamesByID[game.ID] = game
+	}
+	returnURL := pickShelfReturnURL(input.Slip.ID, input.GameID)
+	addPostURL := fmt.Sprintf("/slips/%d/legs", input.Slip.ID)
+	canAdd := input.Slip.Status.IsEditable() && input.RemainingSlots > 0
+	views := make([]FeaturedFitCardView, 0, len(cards))
+	for _, card := range cards {
+		mapped := mapBestFitCard(card, gamesByID, returnURL, input.Slip.ID, canAdd, addPostURL)
+		if !canAdd {
+			mapped.CanAdd = false
+		}
+		tag, class := featuredFitTag(card)
+		reason := card.Impact.Text
+		if reason == "" {
+			reason = board.ValueReason(card.Report.Value)
+		}
+		selection := betRowSelection(card.Row)
+		previewHref := betPreviewHrefWithLine(selection, returnURL, input.Slip.ID, card.Row.Line, card.Row.IsAlt)
+		views = append(views, FeaturedFitCardView{
+			GameID:          mapped.GameID,
+			MarketType:      mapped.MarketType,
+			Team:            mapped.Team,
+			Side:            mapped.Side,
+			PlayerName:      mapped.PlayerName,
+			PlayerID:        mapped.PlayerID,
+			Line:            mapped.Line,
+			OddsValue:       mapped.OddsValue,
+			IsAlt:           mapped.IsAlt,
+			Tag:             tag,
+			TagClass:        class,
+			Selection:       mapped.Selection,
+			Matchup:         mapped.Matchup,
+			KickoffISO:      mapped.KickoffISO,
+			KickoffFallback: mapped.KickoffFallback,
+			FitReason:       reason,
+			PriceChance:     mapped.PriceChance,
+			PreviewHref:     previewHref,
+			BetHref:         mapped.BetHref,
+			CanAdd:          mapped.CanAdd,
+		})
+	}
+	return views
+}
+
+func featuredFitTag(card research.BestFitCard) (string, string) {
+	switch {
+	case card.Price.PositiveEV:
+		return "+EV", "border-grade-clean bg-grade-clean-soft text-grade-clean-ink"
+	case card.Price.LowVig:
+		return "Low vig", "border-line-strong bg-surface-2 text-ink-muted"
+	case card.Report.Value.Tag == analyzer.PriceTagGood:
+		return "Good Price", "border-grade-clean bg-grade-clean-soft text-grade-clean-ink"
+	case card.HasStatsProof:
+		return "Stats edge", "border-accent bg-accent-soft text-ink"
+	default:
+		return "", ""
+	}
+}
+
+func featuredGameStackCard(input featuredShelfInput, loader featuredStarterLoader) *FeaturedStackCardView {
+	if len(input.Rows) == 0 || len(input.BoardGames) == 0 || input.GameID == "" {
+		return nil
+	}
+	opts := starterOptionsForSlip(input.Slip, input.RemainingSlots, featuredSlipLegs(input.View), input.Boost)
+	opts.MaxBases = 2
+	opts.SameGameOnly = true
+	opts.LockedGameID = input.GameID
+	bases := loadFeaturedStarterBases(loader, board.StarterRequest{
+		WeekID:   input.Slip.WeekID,
+		HomeBook: input.HomeBook,
+		Now:      input.Now,
+		Rows:     input.Rows,
+		Games:    input.BoardGames,
+		Options:  opts,
+	})
+	for _, base := range bases {
+		if base.Style != board.StyleGameScriptStack {
+			continue
+		}
+		matchups := featuredMatchups(input.Games)
+		legs := featuredLegsFromHighlights(base.Legs, matchups)
+		if len(legs) < 2 {
+			continue
+		}
+		combinedChance := base.CombinedChance
+		if combinedChance.Percent == "" {
+			combinedChance = analyzer.HitChanceFromPrice(base.CombinedOdds)
+		}
+		return &FeaturedStackCardView{
+			Name:                base.Name,
+			Tagline:             base.Tagline,
+			Grade:               parlayGradeView(base.Grade),
+			CombinedPriceChance: newPriceChanceView(base.CombinedOdds, combinedChance),
+			SGPNote:             featuredShelfSGPTaxNote,
+			Legs:                legs,
+			LegCount:            len(legs),
+			CanAdd:              input.RemainingSlots >= len(legs),
+		}
+	}
+	return nil
+}
+
+func pickShelfReturnURL(slipID int64, gameID string) string {
+	if gameID != "" {
+		return fmt.Sprintf("/slips/%d/pick?game=%s", slipID, gameID)
+	}
+	return fmt.Sprintf("/slips/%d/pick", slipID)
+}

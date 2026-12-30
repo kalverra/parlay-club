@@ -58,6 +58,7 @@ type BestFitsView struct {
 // by board.OptimizeParlays.
 type BuildAutoFinishView struct {
 	Label               string
+	Grade               analyzer.ParlayGrade
 	GradeLetter         string
 	GradeClass          string
 	CombinedOdds        string
@@ -641,6 +642,7 @@ func buildAutoFinishView(
 
 	return &BuildAutoFinishView{
 		Label:               label,
+		Grade:               hl.Grade,
 		GradeLetter:         hl.Grade.Letter,
 		GradeClass:          gradeClass(hl.Grade.Letter),
 		CombinedOdds:        combinedText,

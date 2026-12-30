@@ -700,7 +700,7 @@ func TestAppJSRetriesFailedLoadOnceDisclosures(t *testing.T) {
 	partials, err := fs.ReadFile(assets.Templates, "templates/partials.html")
 	require.NoError(t, err)
 	assert.NotContains(t, string(partials), `hx-trigger="click once"`)
-	assert.Equal(t, 6, strings.Count(string(partials), "data-load-once"))
+	assert.Equal(t, 7, strings.Count(string(partials), "data-load-once"))
 
 	recordParts, err := fs.ReadFile(assets.Templates, "templates/record_parts.html")
 	require.NoError(t, err)

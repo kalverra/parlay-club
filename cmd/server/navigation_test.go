@@ -265,6 +265,7 @@ var nonPageGETRoutes = map[string]bool{
 	"/slips/{id}/pick/dock":                    true,
 	"/slips/{id}/pick/players/{playerID}/body": true,
 	"/slips/{id}/pick/results":                 true,
+	"/slips/{id}/pick/shelf":                   true,
 	"/slips/{id}/pick/slate":                   true,
 	"/slips/{id}/pick/suggest":                 true,
 	"/slips/{id}/pick/swap":                    true,

@@ -139,6 +139,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /slips/{id}/pick/refresh", h.pickRefresh)
 	mux.HandleFunc("GET /slips/{id}/pick/swap", h.pickSwap)
 	mux.HandleFunc("GET /slips/{id}/pick/dock", h.pickDock)
+	mux.HandleFunc("GET /slips/{id}/pick/shelf", h.pickFeaturedShelf)
 	mux.HandleFunc("GET /slips/{id}/tray", h.pickTray)
 	mux.HandleFunc("GET /slips/{id}/panel", h.panel)
 	mux.HandleFunc("GET /slips/{id}/highlights", h.highlights)
@@ -2044,6 +2045,16 @@ func (h *slipHandlers) addLeg(w http.ResponseWriter, r *http.Request) {
 	}
 	switch r.PostForm.Get("from") {
 	case "board":
+		if r.PostForm.Get("shelf") == "1" {
+			data, err := h.pickPageData(r.Context(), slip, parsePickState(r, slip, h.deps.now()))
+			if err != nil {
+				h.serverError(w, err)
+				return
+			}
+			w.Header().Set("Hx-Trigger", "tray-updated, slip-updated")
+			h.renderPartialCtx(r.Context(), w, "pick-body", data.Body)
+			return
+		}
 		w.Header().Set("Hx-Trigger", "tray-updated")
 		h.renderPartial(w, "pick-line-group", h.pickPairRow(r.Context(), slip, created, true))
 		return
