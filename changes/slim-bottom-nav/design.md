@@ -207,3 +207,7 @@ across `internal/groups` and `internal/web`)
       `/record` (`internal/web/record.go`) to keep `TabRecord` and set `Back` to the active group's Week, update
       `navigation_test.go`, `pickem_test.go`, and living docs (`docs/reference/routes.md`, `docs/concepts/groups.md`,
       `docs/concepts/pick-em.md`, `docs/concepts/record-book.md`, `docs/concepts/slips.md`).
+
+## Reviews
+
+- [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

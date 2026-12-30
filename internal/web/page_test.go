@@ -37,7 +37,6 @@ func TestPageTabs(t *testing.T) {
 
 			tabs := webui.Page{Tab: test.tab, Groups: test.group}.Tabs()
 			require.Len(t, tabs, 3)
-			require.LessOrEqual(t, len(tabs), 5, "the bottom bar never grows past five tabs")
 
 			labels := make([]string, 0, len(tabs))
 			currents := 0

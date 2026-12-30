@@ -32,9 +32,11 @@ type Tab string
 
 // NavTab is one entry in the bottom bar.
 type NavTab struct {
-	Tab     Tab
-	Label   string
-	Href    string
+	Tab   Tab
+	Label string
+	Href  string
+	// Icon names the inline SVG glyph drawn above the label.
+	Icon    string
 	Current bool
 }
 
@@ -215,9 +217,9 @@ const maxNavTabs = 5
 // navTabs is the bottom bar in display order. The Week link is filled in per
 // page because it names the active group.
 var navTabs = []NavTab{
-	{Tab: TabWeek, Label: "Week", Href: "/"},
-	{Tab: TabLive, Label: "Live", Href: "/live"},
-	{Tab: TabResearch, Label: "Build", Href: "/build"},
+	{Tab: TabWeek, Label: "Week", Href: "/", Icon: "calendar"},
+	{Tab: TabLive, Label: "Live", Href: "/live", Icon: "signal"},
+	{Tab: TabResearch, Label: "Build", Href: "/build", Icon: "build"},
 }
 
 // Tabs returns the bottom bar with the page's own tab marked current.
