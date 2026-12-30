@@ -148,6 +148,7 @@ type featuredShelfInput struct {
 	RiskMode       board.RiskMode
 	Boost          board.BoostGoal
 	GameID         string
+	State          pickState
 }
 
 type featuredStarterLoader interface {
@@ -215,7 +216,7 @@ func (h *slipHandlers) featuredShelfData(
 		Slip:           slip,
 		View:           &view,
 		Games:          view.Games,
-		Rows:           loaded.Rows,
+		Rows:           filterRowsBySignal(loaded.Rows, state.Signal),
 		BoardGames:     loaded.Games,
 		BoardStats:     loaded.Stats,
 		HomeBook:       homeBook,
@@ -224,15 +225,22 @@ func (h *slipHandlers) featuredShelfData(
 		RiskMode:       board.ParseRiskMode(string(risk)),
 		Boost:          state.Boost,
 		GameID:         state.GameID,
+		State:          state,
 	}
-	var loader featuredStarterLoader
-	if h.deps.Board != nil {
-		loader = h.deps.Board
-	}
+	loader := h.featuredStarterLoader()
 	if state.GameID != "" {
 		return buildFeaturedGameShelf(input, loader), nil
 	}
 	return buildFeaturedWeekShelf(input, loader), nil
+}
+
+// featuredStarterLoader exposes the board loader's cached Quick Picks builder
+// to the featured shelf without requiring one in tests that skip the board.
+func (h *slipHandlers) featuredStarterLoader() featuredStarterLoader {
+	if h.deps.Board == nil {
+		return nil
+	}
+	return h.deps.Board
 }
 
 func buildFeaturedWeekShelf(input featuredShelfInput, loader featuredStarterLoader) *FeaturedShelfView {
@@ -240,7 +248,7 @@ func buildFeaturedWeekShelf(input featuredShelfInput, loader featuredStarterLoad
 		return nil
 	}
 	risk := board.ParseRiskMode(string(input.RiskMode))
-	shelf := newFeaturedShelfView(input.Slip.ID, "", risk)
+	shelf := newFeaturedShelfView(input.Slip.ID, "", risk, input.State)
 	hasLegs := input.View != nil && len(input.View.Mine) > 0
 	if !hasLegs && input.RemainingSlots >= 2 {
 		opts := starterOptionsForSlip(input.Slip, input.RemainingSlots, featuredSlipLegs(input.View), input.Boost)
@@ -285,7 +293,7 @@ func buildFeaturedGameShelf(input featuredShelfInput, loader featuredStarterLoad
 	if len(scoped.Rows) == 0 {
 		return nil
 	}
-	shelf := newFeaturedShelfView(input.Slip.ID, input.GameID, risk)
+	shelf := newFeaturedShelfView(input.Slip.ID, input.GameID, risk, input.State)
 	shelf.Kind = featuredShelfGameFits
 	shelf.Title = "Best fits in this game"
 	shelf.BestFits = featuredBestFits(scoped, featuredGameFitsLimit, false)
@@ -298,12 +306,12 @@ func buildFeaturedGameShelf(input featuredShelfInput, loader featuredStarterLoad
 	return shelf
 }
 
-func newFeaturedShelfView(slipID int64, gameID string, risk board.RiskMode) *FeaturedShelfView {
+func newFeaturedShelfView(slipID int64, gameID string, risk board.RiskMode, state pickState) *FeaturedShelfView {
 	return &FeaturedShelfView{
 		SlipID:    slipID,
 		GameID:    gameID,
 		RiskMode:  string(risk),
-		RiskChips: featuredRiskChips(slipID, gameID, risk),
+		RiskChips: featuredRiskChips(slipID, gameID, risk, state),
 		BatchURL:  fmt.Sprintf("/slips/%d/legs/batch", slipID),
 		AddLegURL: fmt.Sprintf("/slips/%d/legs", slipID),
 		Include:   "#pick-state, #pick-q",
@@ -312,7 +320,7 @@ func newFeaturedShelfView(slipID int64, gameID string, risk board.RiskMode) *Fea
 	}
 }
 
-func featuredRiskChips(slipID int64, gameID string, active board.RiskMode) []FeaturedChoiceView {
+func featuredRiskChips(slipID int64, gameID string, active board.RiskMode, state pickState) []FeaturedChoiceView {
 	modes := []struct {
 		mode  board.RiskMode
 		label string
@@ -323,14 +331,17 @@ func featuredRiskChips(slipID int64, gameID string, active board.RiskMode) []Fea
 	}
 	chips := make([]FeaturedChoiceView, 0, len(modes))
 	for _, m := range modes {
-		href := fmt.Sprintf("/slips/%d/pick/shelf?risk=%s", slipID, m.mode)
+		values := state.values()
+		values.Set("risk", string(m.mode))
 		if gameID != "" {
-			href += "&game=" + gameID
+			values.Set("game", gameID)
+		} else {
+			values.Del("game")
 		}
 		chips = append(chips, FeaturedChoiceView{
 			Value:  string(m.mode),
 			Label:  m.label,
-			Href:   href,
+			Href:   fmt.Sprintf("/slips/%d/pick/shelf?%s", slipID, values.Encode()),
 			Active: m.mode == active,
 		})
 	}

@@ -4856,8 +4856,15 @@
   {{with .Detail}}
     {{template "pick-detail" .}}
   {{else}}
-    <section class="hidden min-w-0 rounded-xl border border-dashed border-chrome-border bg-chrome/40 p-6 text-sm text-page-muted lg:flex lg:items-center lg:justify-center" aria-label="Game picks">
-      Pick a game to see its lines and props.
+    <section class="hidden min-w-0 space-y-3 lg:block" aria-label="Game picks">
+      {{if .Slate.WeekShelf}}
+        <div id="pick-body-week-shelf" data-week-shelf-slot>
+          {{template "featured-shelf" .Slate.WeekShelf}}
+        </div>
+      {{end}}
+      <div class="rounded-xl border border-dashed border-chrome-border bg-chrome/40 p-6 text-center text-sm text-page-muted">
+        Pick a game to see its lines and props.
+      </div>
     </section>
   {{end}}
 </div>
@@ -4877,9 +4884,9 @@
   aria-label="Game slate"
 >
   <div class="space-y-3">
-    {{if .Starter}}
-      <div id="pick-slate-bases">
-        {{template "starter-bases-shelf" .Starter}}
+    {{if .WeekShelf}}
+      <div id="pick-slate-shelf" class="lg:hidden" data-week-shelf-slot>
+        {{template "featured-shelf" .WeekShelf}}
       </div>
     {{end}}
     <form
@@ -5123,6 +5130,7 @@
   hx-swap="outerHTML"
   aria-label="Game picks"
 >
+  {{template "featured-shelf" .Shelf}}
   <div class="sticky top-14 z-10 -mx-1 border-b border-chrome-border bg-page/95 px-1 pb-2 pt-1 text-page-ink backdrop-blur lg:top-0">
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex min-w-0 items-center gap-2">
@@ -5244,8 +5252,6 @@
       </div>
     </nav>
   </div>
-
-  {{template "highlights-strip" .Highlights}}
 
   <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
     <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -6673,7 +6679,7 @@
 {{end}}
 
 {{define "featured-shelf"}}
-{{if .Kind}}
+{{with .}}{{if .Kind}}
 <section
   class="ui-card p-3"
   data-featured-shelf="{{.Kind}}"
@@ -6982,7 +6988,7 @@
     </div>
   </details>
 </section>
-{{end}}
+{{end}}{{end}}
 {{end}}
 
 {{define "starter-bases-shelf"}}

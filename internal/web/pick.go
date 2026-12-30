@@ -57,7 +57,7 @@ type PickSlateView struct {
 	RefreshURL  string
 	CanRefresh  bool
 	Detail      bool
-	Starter     *StarterShelfView
+	WeekShelf   *FeaturedShelfView
 	Signals     []PickChip
 	SignalLabel string
 	Cards       []PickGameCardView
@@ -151,7 +151,7 @@ type PickDetailView struct {
 	HideIneligible        bool
 	HideIneligibleHref    string
 	HideIneligiblePushURL string
-	Highlights            HighlightsView
+	Shelf                 *FeaturedShelfView
 	Sections              []PickDetailSectionView
 	Empty                 bool
 }
@@ -800,22 +800,21 @@ func (h *slipHandlers) pickPageData(
 
 	remainingSlots := max(pickLegLimit(slip)-len(view.Mine), 0)
 	atLimit := remainingSlots == 0
-	if slip.Status.IsEditable() && len(view.Mine) == 0 && remainingSlots >= 2 &&
-		state.Q == "" && state.Window == "" {
-		slate.Starter = h.pickStarterShelfView(
-			slip,
-			view.Games,
-			rows,
-			boardGames,
-			view.Visible,
-			homeBook,
-			now,
-			remainingSlots,
-			state.Boost,
-			false,
-			"",
-			4,
-		)
+	if slateModel.OpenGame == nil {
+		slate.WeekShelf = buildFeaturedWeekShelf(featuredShelfInput{
+			Slip:           slip,
+			View:           &view,
+			Games:          view.Games,
+			Rows:           filterRowsBySignal(rows, state.Signal),
+			BoardGames:     boardGames,
+			BoardStats:     boardStats,
+			HomeBook:       homeBook,
+			Now:            now,
+			RemainingSlots: remainingSlots,
+			RiskMode:       board.RiskBalanced,
+			Boost:          state.Boost,
+			State:          state,
+		}, h.featuredStarterLoader())
 	}
 	AddBoardTiming(ctx, time.Since(slateStart))
 	body := PickBodyView{
@@ -895,35 +894,38 @@ func (h *slipHandlers) pickSlateData(
 	}
 	rows := loaded.Rows
 	boardGames := loaded.Games
+	boardStats := loaded.Stats
 	var insights map[string]gameCardInsights
 	if slip.Status.IsEditable() && len(rows) > 0 {
 		insights = gameCardInsightsByGame(picks.Games, rows, boardGames)
 	}
+	slateModel := board.BuildSlate(picks.Games, rows, roster, state.ForSlate().Query)
 	slate := buildPickSlate(
 		slip,
-		board.BuildSlate(picks.Games, rows, roster, state.ForSlate().Query),
+		slateModel,
 		rows,
 		homeBook,
 		state,
 		insights,
 	)
 	remainingSlots := max(pickLegLimit(slip)-len(picks.Mine), 0)
-	if slip.Status.IsEditable() && len(picks.Mine) == 0 && remainingSlots >= 2 &&
-		state.Q == "" && state.Window == "" {
-		slate.Starter = h.pickStarterShelfView(
-			slip,
-			picks.Games,
-			rows,
-			boardGames,
-			picks.Visible,
-			homeBook,
-			now,
-			remainingSlots,
-			state.Boost,
-			false,
-			"",
-			4,
-		)
+	if slateModel.ResolvedGameID == "" {
+		shelfState := state
+		shelfState.GameID = ""
+		slate.WeekShelf = buildFeaturedWeekShelf(featuredShelfInput{
+			Slip:           slip,
+			View:           &slips.View{Picks: picks},
+			Games:          picks.Games,
+			Rows:           filterRowsBySignal(rows, state.Signal),
+			BoardGames:     boardGames,
+			BoardStats:     boardStats,
+			HomeBook:       homeBook,
+			Now:            now,
+			RemainingSlots: remainingSlots,
+			RiskMode:       board.RiskBalanced,
+			Boost:          state.Boost,
+			State:          shelfState,
+		}, h.featuredStarterLoader())
 	}
 	AddBoardTiming(ctx, time.Since(boardStart))
 	return slate, nil
@@ -1214,41 +1216,62 @@ func (h *slipHandlers) buildPickDetail(
 	detail.CanRefresh = slip.Status.IsEditable()
 	applyVersusDetailMeta(&detail, slip, rows, detailState)
 	if detailState.Category == "" {
-		highlightRows := filterRowsBySignal(rows, detailState.Signal)
-		starterView := HighlightsView{}
-		if len(mine) == 0 && remainingSlots >= 2 && !boostNeedsFullSlate(detailState.Boost) {
-			starterView = h.pickGameStarterHighlights(
-				slip,
-				game,
-				highlightRows,
-				boardGames,
-				legs,
-				homeBook,
-				now,
-				remainingSlots,
-				detailState.Boost,
-			)
-		}
-		if starterView.Starter != nil {
-			detail.Highlights = starterView
-		} else {
-			riskMode := board.RiskBalanced
-			detail.Highlights = gameHighlightsView(
-				slip,
-				game.ID,
-				highlightRows,
-				remainingSlots,
-				boardGames,
-				boardStats,
-				homeBook,
-				analyzerLegsForSlip(legs, nil),
-				riskMode,
-				detailState.Boost,
-			)
-		}
+		detail.Shelf = h.pickDetailFeaturedShelf(
+			slip,
+			game,
+			rows,
+			legs,
+			mine,
+			boardGames,
+			boardStats,
+			homeBook,
+			now,
+			remainingSlots,
+			detailState,
+		)
 	}
 	AddBoardTiming(ctx, time.Since(boardStart))
 	return detail
+}
+
+// pickDetailFeaturedShelf mounts the Game shelf at the top of #pick-detail,
+// narrowing its source rows to the active signal filter.
+func (h *slipHandlers) pickDetailFeaturedShelf(
+	slip db.Slip,
+	game db.Game,
+	rows []board.Row,
+	legs, mine []db.Leg,
+	boardGames map[string]analyzer.Game,
+	boardStats map[string]analyzer.PlayerStats,
+	homeBook string,
+	now time.Time,
+	remainingSlots int,
+	state pickState,
+) *FeaturedShelfView {
+	if !slip.Status.IsEditable() || remainingSlots <= 0 {
+		return nil
+	}
+	shelfState := state
+	shelfState.GameID = game.ID
+	return buildFeaturedGameShelf(featuredShelfInput{
+		Slip: slip,
+		View: &slips.View{
+			Slip:    slip,
+			Mine:    mine,
+			Visible: legs,
+		},
+		Games:          []db.Game{game},
+		Rows:           filterRowsBySignal(rows, state.Signal),
+		BoardGames:     boardGames,
+		BoardStats:     boardStats,
+		HomeBook:       homeBook,
+		Now:            now,
+		RemainingSlots: remainingSlots,
+		RiskMode:       board.RiskBalanced,
+		Boost:          state.Boost,
+		GameID:         game.ID,
+		State:          shelfState,
+	}, h.featuredStarterLoader())
 }
 
 // pickDetailView maps one game's detail model to the template's fields. The

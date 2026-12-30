@@ -105,8 +105,8 @@ func findFormWithField(t *testing.T, fullHTML, methodAttr, pathPrefix, fieldName
 
 func findHighlightForm(t *testing.T, fullHTML, slipLegsPath string) parsedForm {
 	t.Helper()
-	idx := strings.Index(fullHTML, "data-highlight-leg")
-	require.NotEqual(t, -1, idx, "expected a highlight leg row")
+	idx := strings.Index(fullHTML, "data-best-fit-card")
+	require.NotEqual(t, -1, idx, "expected a featured best-fit card")
 	section := fullHTML[idx:]
 	for _, m := range formBlockRe.FindAllStringSubmatch(section, -1) {
 		attrs := htmlAttrs(m[1])
@@ -691,9 +691,8 @@ func TestPickActionsPreserveFullState(t *testing.T) {
 					t.Context(),
 					http.MethodGet,
 					fmt.Sprintf(
-						"/slips/%d/pick?game=%s&group=grade&tf=%s&sort=hit",
+						"/slips/%d/pick?group=grade&tf=%s&sort=hit",
 						fixture.slip.ID,
-						game.ID,
 						game.HomeTeam,
 					),
 					nil,

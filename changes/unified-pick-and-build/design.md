@@ -264,7 +264,7 @@ require phone/desktop visual checks alongside Go handler tests)
       (`Safe`/`Balanced`/`Longshot` swap) + top cross-game **Best fits** once legs exist; Game shelf renders
       **Best fits in this game** (top conflict-free legs + at most one SGP-tax-labeled stack). Add builder and handler
       tests.
-- [ ] Mount the Week shelf at the top of `#pick-slate` on phones and inside `#pick-body`'s desktop right pane when no
+- [x] Mount the Week shelf at the top of `#pick-slate` on phones and inside `#pick-body`'s desktop right pane when no
       game is selected, and mount the Game shelf at the top of `#pick-detail` (replacing the old grid/vertical highlight
       strips). Verify HTMX OOB dock/tray updates, `data-track` allowlist, and <150 KB HTML size.
 

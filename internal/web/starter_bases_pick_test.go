@@ -52,16 +52,16 @@ func TestPickBoardEmptyStarterBasesLoadAndRefreshDockAndTray(t *testing.T) {
 	boardRec := pickBoard(t, fixture, "")
 	require.Equal(t, http.StatusOK, boardRec.Code, boardRec.Body.String())
 	body := boardRec.Body.String()
-	assert.Contains(t, body, `id="pick-slate-bases"`)
-	assert.Contains(t, body, "data-starter-bases")
-	assert.Contains(t, body, "data-starter-base")
-	assert.Contains(t, body, "data-starter-leg")
+	assert.Contains(t, body, `id="pick-slate-shelf"`)
+	assert.Contains(t, body, `data-featured-shelf="quick_picks"`)
+	assert.Contains(t, body, `data-featured-card="quick-pick"`)
+	assert.Contains(t, body, "data-featured-leg")
 	assert.Contains(t, body, "Quick Picks")
 	assert.Contains(t, body, "+ Add")
 	assert.Contains(t, body, `data-track="starter-base-add"`)
 	assert.Contains(t, body, `hx-include="#pick-state, #pick-q"`)
 	assert.Contains(t, body, `hx-target="#pick-body"`)
-	basesIdx := strings.Index(body, `id="pick-slate-bases"`)
+	basesIdx := strings.Index(body, `id="pick-slate-shelf"`)
 	gameIdx := strings.Index(body, fmt.Sprintf(`href="/slips/%d/pick?game=%s"`, fixture.slip.ID, games[0].ID))
 	require.Greater(t, basesIdx, -1)
 	require.Greater(t, gameIdx, -1)
@@ -85,7 +85,7 @@ func TestPickBoardEmptyStarterBasesLoadAndRefreshDockAndTray(t *testing.T) {
 	assert.Contains(t, submitted.Header().Get("Hx-Trigger"), "tray-updated")
 	pickBody := submitted.Body.String()
 	assert.Contains(t, pickBody, `id="pick-body"`)
-	assert.NotContains(t, pickBody, `id="pick-slate-bases"`, "loaded legs replace the empty-slate shelf")
+	assert.NotContains(t, pickBody, `data-featured-shelf="quick_picks"`, "loaded legs replace the empty-slate shelf")
 
 	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
 	require.NoError(t, err)
@@ -125,30 +125,23 @@ func TestPickBoardGameDetailUsesSameGameStarterBases(t *testing.T) {
 	detailRec := pickDetail(t, fixture, "game="+game1.ID)
 	require.Equal(t, http.StatusOK, detailRec.Code, detailRec.Body.String())
 	body := detailRec.Body.String()
-	assert.Contains(t, body, `id="game-highlights"`)
-	assert.Contains(t, body, "data-starter-bases")
-	assert.Contains(t, body, "data-starter-base")
-	assert.Contains(t, body, "data-starter-sgp-note")
+	assert.Contains(t, body, `data-featured-shelf="game_best_fits"`)
+	assert.Contains(t, body, "Best fits in this game")
+	assert.Contains(t, body, `data-featured-card="best-fit"`)
+	assert.Contains(t, body, `data-best-fit-card`)
+	if strings.Contains(body, `data-featured-card="same-game-stack"`) {
+		assert.Contains(t, body, "data-sgp-tax-note")
+	}
 	assert.NotContains(t, body, "Cleanest builds in this game")
 
-	forms := starterBatchForms(body, fixture.slip.ID)
-	require.NotEmpty(t, forms)
-	for _, values := range forms {
-		assert.Equal(t, "board", values.Get("from"))
-		gameIDs := starterBatchLegGameIDs(values)
-		require.GreaterOrEqual(t, len(gameIDs), 2)
-		for _, gameID := range gameIDs {
-			assert.Equal(t, game1.ID, gameID, "game detail only suggests legs in the open game")
-		}
-	}
-
-	form := findForm(t, body, "hx-post", fmt.Sprintf("/slips/%d/legs/batch", fixture.slip.ID))
+	form := findForm(t, body, "hx-post", fmt.Sprintf("/slips/%d/legs", fixture.slip.ID))
+	assert.Equal(t, game1.ID, form.values.Get("game_id"), "game detail only suggests legs in the open game")
 	submitted := submitForm(t, fixture.handler, form)
 	require.Equal(t, http.StatusOK, submitted.Code, submitted.Body.String())
 	assert.Contains(t, submitted.Header().Get("Hx-Trigger"), "tray-updated")
 	assert.Contains(t, submitted.Body.String(), `id="pick-body"`)
 
-	// After loading a base, the pick board no longer starts from the shelf.
+	// After loading a leg, the game shelf offers remaining fits instead of stale picks.
 	boardRec := pickBoard(t, fixture, "")
 	require.Equal(t, http.StatusOK, boardRec.Code, boardRec.Body.String())
 	assert.NotContains(t, boardRec.Body.String(), `id="pick-slate-bases"`)
@@ -187,8 +180,8 @@ func TestPickBoardCoOpStarterBasesRespectTeammateLegsAndOpenSlots(t *testing.T) 
 	boardRec := pickBoard(t, fixture, "")
 	require.Equal(t, http.StatusOK, boardRec.Code, boardRec.Body.String())
 	body := boardRec.Body.String()
-	assert.Contains(t, body, `id="pick-slate-bases"`)
-	assert.NotContains(t, body, `value="PASS_YDS"`, "teammate leg never appears in a viewer base")
+	assert.Contains(t, body, `data-featured-shelf="quick_picks"`)
+	assert.NotContains(t, body, `value="PASS_YDS"`, "teammate leg never appears in a viewer quick pick")
 
 	forms := starterBatchForms(body, fixture.slip.ID)
 	require.NotEmpty(t, forms)
@@ -251,8 +244,11 @@ func TestPickBoardGameDetailKeepsOtherGameLegsInTicket(t *testing.T) {
 	rec := pickDetail(t, fixture, "game="+game1.ID)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
-	assert.Contains(t, body, "data-starter-bases")
-	assertStarterCardsIncludeSlipChance(t, body)
+	shelfIdx := strings.Index(body, `data-featured-shelf="game_best_fits"`)
+	require.Greater(t, shelfIdx, -1)
+	shelfEnd := strings.Index(body[shelfIdx:], "</section>")
+	require.Greater(t, shelfEnd, -1)
+	assertEveryPriceChanceHasPercent(t, body[shelfIdx:shelfIdx+shelfEnd])
 }
 
 func TestPickBoardGameDetailFullSlateBoostUsesLegacyHighlights(t *testing.T) {
@@ -269,9 +265,9 @@ func TestPickBoardGameDetailFullSlateBoostUsesLegacyHighlights(t *testing.T) {
 	rec := pickDetail(t, fixture, query)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
-	assert.NotContains(t, body, "data-starter-bases")
-	assert.Contains(t, body, "data-highlights-wrap")
-	assert.Contains(t, body, "Cleanest builds in this game")
+	assert.NotContains(t, body, "data-highlights-wrap")
+	assert.NotContains(t, body, "Cleanest builds in this game")
+	assert.Contains(t, body, `data-featured-shelf="game_best_fits"`)
 }
 
 func TestPickGameDetailFallsBackWhenStarterShelfEmpty(t *testing.T) {
@@ -284,9 +280,9 @@ func TestPickGameDetailFallsBackWhenStarterShelfEmpty(t *testing.T) {
 	detail := pickDetail(t, fixture, "game="+game.ID)
 	require.Equal(t, http.StatusOK, detail.Code, detail.Body.String())
 	body := detail.Body.String()
-	assert.Contains(t, body, "Cleanest builds in this game")
-	assert.Contains(t, body, "data-highlight-leg")
-	assert.NotContains(t, body, "data-starter-bases")
+	assert.NotContains(t, body, "Cleanest builds in this game")
+	assert.NotContains(t, body, "data-highlight-leg")
+	assert.NotContains(t, body, "data-highlights-wrap")
 
 	hlRec := httptest.NewRecorder()
 	hlReq := httptest.NewRequestWithContext(
@@ -334,6 +330,8 @@ func TestPickGameDetailPrioritizesGameScriptStack(t *testing.T) {
 	rec := pickDetail(t, fixture, "game="+game.ID)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
-	assert.Contains(t, body, `data-starter-base="game_script_stack"`)
-	assert.Contains(t, body, "data-starter-sgp-note")
+	assert.Contains(t, body, `data-featured-card="same-game-stack"`)
+	assert.Contains(t, body, `data-stack-tag`)
+	assert.Contains(t, body, "data-sgp-tax-note")
+	assert.Contains(t, body, "Books trim correlated same-game payouts")
 }
