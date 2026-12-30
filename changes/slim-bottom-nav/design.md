@@ -199,7 +199,7 @@ Complexity: medium (adds per-group Record Book redirect route, updates back-arro
 Risk: medium (touches group-scope cookie switching, navigation trail parent table, and engagement route allowlists
 across `internal/groups` and `internal/web`)
 
-- [ ] Add `GET /groups/{id}/record` in `internal/groups/handlers.go` (membership-checked, sets `pc_group`, 303 to
+- [x] Add `GET /groups/{id}/record` in `internal/groups/handlers.go` (membership-checked, sets `pc_group`, 303 to
       `/record`), register it in `nonScreenRoutes` (`internal/web/engagement_test.go`), add direct **Week** and
       **Record Book** links to every group card in `web/templates/groups.html`, ensure `web/templates/week.html` always
       links to Record Book even before a group has settled slips, and add handler tests.

@@ -243,6 +243,7 @@ var nonPageGETRoutes = map[string]bool{
 	"/docs/terms.json":                         true,
 	"/games":                                   true,
 	"/games/{id}/props":                        true,
+	"/groups/{id}/record":                      true,
 	"/groups/{id}/schedules":                   true,
 	"/legs/{id}/edit":                          true,
 	"/legs/{id}/reasoning":                     true,

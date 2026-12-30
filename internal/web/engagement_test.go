@@ -150,6 +150,7 @@ var nonScreenRoutes = map[string]string{
 	"/docs/terms.json":                         "static term registry JSON",
 	"/analyzer/results":                        "redirect to /docs/grading",
 	"/games":                                   "redirect to the active group's week",
+	"/groups/{id}/record":                      "redirect to /record",
 	"/groups/{id}/schedules":                   "JSON schedule list",
 	"/slips/draft":                             "redirect to solo draft pick board",
 	"/slips/new/games":                         "HTMX partial",

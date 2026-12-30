@@ -79,6 +79,7 @@ func (h *Handlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /groups", h.groupsPage)
 	mux.HandleFunc("POST /groups", h.createGroup)
 	mux.HandleFunc("POST /groups/switch", h.switchGroup)
+	mux.HandleFunc("GET /groups/{id}/record", h.groupRecord)
 	mux.HandleFunc("POST /groups/{id}/reset-invite", h.resetInvite)
 	mux.HandleFunc("POST /groups/{id}/leave", h.leave)
 
@@ -170,6 +171,23 @@ func (h *Handlers) switchGroup(w http.ResponseWriter, r *http.Request) {
 
 	h.cookies.SetGroup(w, groupID)
 	h.redirect(w, r, switchLanding(r, groupID))
+}
+
+// groupRecord makes the group in the path the active one and opens its Record
+// Book.
+func (h *Handlers) groupRecord(w http.ResponseWriter, r *http.Request) {
+	user, ok := h.userFrom(r.Context())
+	if !ok {
+		h.redirectToLogin(w, r)
+		return
+	}
+	groupID, ok := h.memberGroupID(w, r, user.ID)
+	if !ok {
+		return
+	}
+
+	h.cookies.SetGroup(w, groupID)
+	h.redirect(w, r, "/record")
 }
 
 // switchLanding picks where the browser goes after a group switch. It reads

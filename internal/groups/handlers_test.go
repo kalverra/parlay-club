@@ -331,6 +331,10 @@ func TestGroupsPageListsGroupsAndInviteLinks(t *testing.T) {
 	assert.Contains(t, body, `hx-post="/groups"`)
 	assert.Contains(t, body, groupPath(f.group.ID, "reset-invite"))
 	assert.Contains(t, body, groupPath(f.group.ID, "leave"))
+	for _, id := range []int64{f.group.ID, second.ID} {
+		assert.Contains(t, body, `href="`+groupPath(id, "week")+`"`, "each group card links to Week")
+		assert.Contains(t, body, `href="`+groupPath(id, "record")+`"`, "each group card links to Record Book")
+	}
 	assert.Equal(t, 2, strings.Count(body, ">Active</span"),
 		"one Active badge on the card, one in the top-bar switcher")
 	assert.Contains(t, body, "data-group-switcher", "two groups show the top-bar switcher")
@@ -496,6 +500,52 @@ func TestLeaveTheOnlyGroupIsRefused(t *testing.T) {
 	member, err := f.store.IsMember(t.Context(), f.group.ID, f.member.ID)
 	require.NoError(t, err)
 	assert.True(t, member)
+}
+
+func TestGroupRecordSwitchesTheActiveGroupAndRedirects(t *testing.T) {
+	t.Parallel()
+
+	f := newJoinFixture(t)
+	second, err := f.store.Create(t.Context(), f.member.ID, "Lake House")
+	require.NoError(t, err)
+	active := httptest.NewRecorder()
+	f.cookies.SetGroup(active, f.group.ID)
+	activeCookie := cookie(active, auth.GroupCookie)
+	require.NotNil(t, activeCookie)
+
+	recorder := f.serve(
+		t,
+		request(t, http.MethodGet, groupPath(second.ID, "record")),
+		f.sessionCookie(t, f.member.ID),
+		activeCookie,
+	)
+
+	require.Equal(t, http.StatusSeeOther, recorder.Code)
+	assert.Equal(t, "/record", recorder.Header().Get("Location"))
+	groupCookie := lastGroupCookie(recorder)
+	require.NotNil(t, groupCookie)
+	id, ok := f.cookies.GroupID(requestWithGroupCookie(t, groupCookie))
+	require.True(t, ok)
+	assert.Equal(t, second.ID, id, "the record group becomes active")
+}
+
+func TestGroupRecordIsNotFoundForANonMember(t *testing.T) {
+	t.Parallel()
+
+	f := newJoinFixture(t)
+	other := f.addUser(t)
+	otherGroups, err := f.store.ForUser(t.Context(), other.ID)
+	require.NoError(t, err)
+	require.Len(t, otherGroups, 1)
+
+	recorder := f.serve(
+		t,
+		request(t, http.MethodGet, groupPath(otherGroups[0].ID, "record")),
+		f.sessionCookie(t, f.member.ID),
+	)
+
+	assert.Equal(t, http.StatusNotFound, recorder.Code)
+	assert.Empty(t, recorder.Header().Get("Location"))
 }
 
 func TestSwitchChangesTheActiveGroupAndLandsOnTheRightScreen(t *testing.T) {

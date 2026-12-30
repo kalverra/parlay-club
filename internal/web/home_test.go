@@ -674,6 +674,12 @@ func TestGroupWeekQuietStateWithoutAWeekSaysSo(t *testing.T) {
 	assert.Contains(t, body, "+ Start a slip")
 	assert.Contains(t, body, `href="/slips/new"`)
 	assert.Contains(t, body, "0-0")
+	assert.Contains(
+		t,
+		body,
+		`href="/record?season=`,
+		"the Group Record card links to Record Book before any slips settle",
+	)
 	assert.Contains(t, body, "No finished slips yet.")
 	assert.Contains(t, body, "Members")
 	assert.Contains(t, body, "Ada")
