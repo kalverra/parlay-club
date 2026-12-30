@@ -22,6 +22,10 @@ type Filter struct {
 // surfacing a structural market-pair correlation candidate.
 const DefaultMinPairSamples = 30
 
+// DefaultMinPairGames is the default minimum distinct game count required
+// before surfacing a structural market-pair correlation candidate.
+const DefaultMinPairGames = 20
+
 // Options configures optional thresholds for EvaluateSlateWithOptions.
 type Options struct {
 	MinPairSamples int // defaults to DefaultMinPairSamples (30) when <= 0

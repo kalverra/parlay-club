@@ -254,7 +254,7 @@ Complexity: medium (a shared interval helper and per-relationship shrinkage must
 
 Risk: low (pure math checked against hand-worked fixtures)
 
-- [ ] Add `clusteredError` with its hand-worked and copied-pairs tests.
+- [x] Add `clusteredError` with its hand-worked and copied-pairs tests.
 - [ ] Replace `PairCorrelationRow` and the Wilson interval with `PairEstimate`, `MinPairGames`, shrinkage, and chance
       ranges. Skip props with no team, turn the candidate lists into methods, and move the existing pair tests over with
       the new fixtures.
