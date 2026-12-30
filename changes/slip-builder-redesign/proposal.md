@@ -3,9 +3,13 @@ slug: slip-builder-redesign
 status: implementing
 created: "2026-12-30"
 summary: Redesign the slip builder's bar and sheet as one ticket, with leg tiles on the bar, the same Hit chance and profit up front in the sheet, and one save action.
+accepted_by:
+    - adam
+accepted_at: "2026-12-30T21:40:05Z"
 area: slips
 complexity: medium
 risk: medium
+amends: [glossary]
 ---
 
 # Redesign the slip builder's bar and sheet as one ticket
@@ -172,7 +176,6 @@ acts can also strand a receipt nobody can reach, which is why the detail has to 
 privacy tests have to keep passing, and they can, because a teammate's leg is one the viewer can already see on the hub
 rather than one the change newly reads. Removing an open-save needs its own handler coverage.
 
-It amends no high-level doc. No module changes what it owns, no term is added, removed, or redefined, and both surfaces
-keep their existing tap tracking names, so the engagement logging rule is untouched. One sentence in the Glossary's
-Draft slip entry, about committing as open or locked, becomes wrong with the single save action and is corrected in
-place.
+It amends only `glossary`: the sentence in the Glossary's Draft slip entry about committing as open or locked becomes
+wrong with the single save action and is corrected in place. No module changes what it owns, no term is added, removed,
+or redefined, and both surfaces keep their existing tap tracking names, so the engagement logging rule is untouched.
