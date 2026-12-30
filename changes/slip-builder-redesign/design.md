@@ -379,7 +379,7 @@ Complexity: low (a template form, one handler line, one allowlist entry, and the
 Risk: medium (it changes how a draft is stored, from open or locked to locked only, and the handler probes and markers
 tests guard that)
 
-- [ ] Replace the two commit buttons with `Save slip` (`lock=1`, `data-track="commit-draft-lock"`) and the lock line,
+- [x] Replace the two commit buttons with `Save slip` (`lock=1`, `data-track="commit-draft-lock"`) and the lock line,
       rename `Clear draft` to `Clear all selections`, and update `draft_slips_test.go` for the single save and the
       stored `LOCKED` status.
 - [ ] Make `commitDraft` always commit locked, remove `commit-draft` from the engagement allowlist, and update the

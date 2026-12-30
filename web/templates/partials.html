@@ -6004,20 +6004,14 @@
               class="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
             >
           </label>
-          <div class="grid grid-cols-2 gap-2">
-            <button
-              type="submit"
-              name="lock"
-              value="1"
-              data-track="commit-draft-lock"
-              class="w-full rounded-lg bg-accent px-3 py-2 text-center text-sm font-semibold text-accent-ink hover:opacity-90"
-            >Save &amp; lock</button>
-            <button
-              type="submit"
-              data-track="commit-draft"
-              class="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-center text-sm font-semibold text-ink hover:bg-surface-2"
-            >Save open</button>
-          </div>
+          <button
+            type="submit"
+            name="lock"
+            value="1"
+            data-track="commit-draft-lock"
+            class="w-full rounded-lg bg-accent px-3 py-2 text-center text-sm font-semibold text-accent-ink hover:opacity-90"
+          >Save slip</button>
+          <p class="text-xs text-ink-muted" data-draft-lock-note>Saving locks the picks. You can reopen to edit later.</p>
         </form>
       {{end}}
       <form hx-post="/slips/{{.SlipID}}/discard" data-draft-discard-form>
@@ -6025,7 +6019,7 @@
           type="submit"
           data-track="discard-draft"
           class="w-full rounded-lg px-3 py-1.5 text-center text-xs font-medium text-ink-muted hover:bg-surface-2 hover:text-danger-ink"
-        >Clear draft</button>
+        >Clear all selections</button>
       </form>
     {{else}}
       {{template "slip-review-tags" .Review}}

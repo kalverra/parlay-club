@@ -68,7 +68,6 @@ var engagementTapNames = map[string]bool{
 	"close-share-sheet":          true,
 	"close-swap-sheet":           true,
 	"close-tag-explain":          true,
-	"commit-draft":               true,
 	"commit-draft-lock":          true,
 	"copy-invite":                true,
 	"copy-slip-text":             true,

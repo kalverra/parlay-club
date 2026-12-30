@@ -241,8 +241,16 @@ func TestDraftPickBoardTrayAndCommitFlow(t *testing.T) {
 	assert.NotContains(t, trayBody, ">Your picks<")
 	assert.Contains(t, trayBody, `value="Week 9 #2"`)
 	assert.Contains(t, trayBody, `data-track="commit-draft-lock"`)
-	assert.Contains(t, trayBody, `data-track="commit-draft"`)
+	assert.NotContains(t, trayBody, `data-track="commit-draft"`)
+	assert.Contains(t, trayBody, ">Save slip</button>")
+	assert.Equal(t, 1, strings.Count(trayBody, `name="lock"`))
+	assert.Contains(t, trayBody, `value="1"`)
+	assert.Contains(t, trayBody, "Saving locks the picks. You can reopen to edit later.")
+	assert.NotContains(t, trayBody, "Save open")
+	assert.NotContains(t, trayBody, "Save &amp; lock")
 	assert.Contains(t, trayBody, `data-track="discard-draft"`)
+	assert.Contains(t, trayBody, ">Clear all selections</button>")
+	assert.NotContains(t, trayBody, ">Clear draft</button>")
 
 	// Duplicate name returns 422 inline in #pick-tray preserving entered name.
 	dupForm := url.Values{"name": {fixture.slip.Name}}
@@ -348,7 +356,7 @@ func TestDraftCommitKickedOffLegAndRemoveFromTray(t *testing.T) {
 	require.Equal(t, http.StatusUnprocessableEntity, recCommit.Code)
 	assert.Contains(t, recCommit.Body.String(), "BUF @ KC")
 
-	// Remove the kicked-off leg via tray DELETE and commit OPEN.
+	// Remove the kicked-off leg via tray DELETE and commit LOCKED.
 	reqDel := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodDelete,
@@ -359,11 +367,12 @@ func TestDraftCommitKickedOffLegAndRemoveFromTray(t *testing.T) {
 	fixture.handler.ServeHTTP(recDel, reqDel)
 	require.Equal(t, http.StatusOK, recDel.Code)
 
+	lockForm := url.Values{"name": {"After Kickoff"}, "lock": {"1"}}
 	reqCommit2 := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodPost,
 		fmt.Sprintf("/slips/%d/commit", draft.ID),
-		strings.NewReader(commitForm.Encode()),
+		strings.NewReader(lockForm.Encode()),
 	)
 	reqCommit2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	recCommit2 := httptest.NewRecorder()
@@ -373,7 +382,7 @@ func TestDraftCommitKickedOffLegAndRemoveFromTray(t *testing.T) {
 
 	committed, err := fixture.store.SlipByID(t.Context(), draft.ID)
 	require.NoError(t, err)
-	assert.Equal(t, db.SlipOpen, committed.Status)
+	assert.Equal(t, db.SlipLocked, committed.Status)
 	assert.Equal(t, 1, committed.LegsPerMember)
 }
 
