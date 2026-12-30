@@ -869,6 +869,119 @@
     </div>
   {{end}}
 
+  {{if .Confidence.Show}}
+    <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="conviction-confidence-week">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <div class="space-y-0.5">
+          <h3 class="text-sm font-semibold text-ink">Confidence by week</h3>
+          <p class="text-xs text-ink-muted">You minus actual hit %, in points. Above spot on is too confident; below is not confident enough.</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-2xs text-ink-muted">
+          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-accent"></span>You</span>
+          <span class="inline-flex items-center gap-1"><span class="h-0.5 w-2.5 bg-ink-muted"></span>Vegas</span>
+        </div>
+      </div>
+      <div class="overflow-x-auto" data-conviction-weekly-scroll>
+        <svg
+          viewBox="{{.Confidence.ViewBox}}"
+          class="h-auto {{if .Confidence.Scrollable}}{{else}}w-full{{end}}"
+          {{if .Confidence.Scrollable}}style="width: {{.Confidence.Width}}px"{{end}}
+          role="img"
+          aria-label="{{.Confidence.AriaLabel}}"
+        >
+          <line
+            x1="{{.Confidence.PlotLeft}}"
+            y1="{{.Confidence.ZeroY}}"
+            x2="{{.Confidence.PlotRight}}"
+            y2="{{.Confidence.ZeroY}}"
+            class="stroke-line-strong"
+            stroke-width="1"
+            stroke-dasharray="3 3"
+          />
+          <text x="2" y="{{.Confidence.ZeroY}}" dy="3" font-size="9" class="fill-ink-subtle">spot on</text>
+          <text x="{{.Confidence.PlotLeft}}" y="148" text-anchor="start" class="fill-ink-subtle text-2xs">{{.Confidence.StartLabel}}</text>
+          <text x="{{.Confidence.PlotRight}}" y="148" text-anchor="end" class="fill-ink-subtle text-2xs">{{.Confidence.EndLabel}}</text>
+          {{range .Confidence.Bars}}
+            <g
+              tabindex="0"
+              role="button"
+              aria-label="{{.Title}}: {{.Subtitle}}"
+              data-chart-point
+              data-title="{{.Title}}"
+              data-subtitle="{{.Subtitle}}"
+              class="cursor-pointer focus:outline-none {{if .Faded}}opacity-40{{end}}"
+            >
+              <rect x="{{.HitX}}" y="{{.HitY}}" width="{{.HitWidth}}" height="{{.HitHeight}}" fill="transparent" />
+              {{if .Height}}
+                <rect x="{{.X}}" y="{{.Y}}" width="{{.Width}}" height="{{.Height}}" rx="2" class="fill-accent" />
+              {{end}}
+              <line x1="{{.TickX1}}" y1="{{.TickY}}" x2="{{.TickX2}}" y2="{{.TickY}}" class="stroke-ink-muted" stroke-width="1.5" />
+            </g>
+          {{end}}
+        </svg>
+      </div>
+      <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
+    </div>
+  {{end}}
+
+  {{if .Accuracy.Show}}
+    <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="conviction-accuracy">
+      <div class="space-y-0.5">
+        <h3 class="text-sm font-semibold text-ink">Accuracy vs. Vegas</h3>
+        <p class="text-xs text-ink-muted">{{.Accuracy.Caption}}</p>
+      </div>
+      <svg
+        viewBox="{{.Accuracy.ViewBox}}"
+        class="w-full h-auto"
+        role="img"
+        aria-label="{{.Accuracy.AriaLabel}}"
+      >
+        <line
+          x1="{{.Accuracy.PlotLeft}}"
+          y1="{{.Accuracy.ZeroY}}"
+          x2="{{.Accuracy.PlotRight}}"
+          y2="{{.Accuracy.ZeroY}}"
+          class="stroke-line-strong"
+          stroke-width="1"
+          stroke-dasharray="3 3"
+        />
+        <text x="{{.Accuracy.PlotLeft}}" y="14" class="fill-ink-muted text-2xs">{{.Accuracy.TopLabel}}</text>
+        <text x="{{.Accuracy.PlotLeft}}" y="150" class="fill-ink-muted text-2xs">{{.Accuracy.BottomLabel}}</text>
+        {{if .Accuracy.ShowLine}}
+          <path
+            d="{{.Accuracy.PathD}}"
+            fill="none"
+            class="stroke-accent"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        {{end}}
+        {{range .Accuracy.Points}}
+          {{if .Marked}}
+            <g
+              tabindex="0"
+              role="button"
+              aria-label="{{.Title}}: {{.Subtitle}}"
+              data-chart-point
+              data-title="{{.Title}}"
+              data-subtitle="{{.Subtitle}}"
+              class="cursor-pointer focus:outline-none"
+            >
+              <circle cx="{{.X}}" cy="{{.Y}}" r="10" fill="transparent" />
+              <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="fill-accent stroke-surface" stroke-width="1.5" />
+            </g>
+          {{end}}
+        {{end}}
+      </svg>
+      <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
+    </div>
+  {{else if .Accuracy.Threshold}}
+    <div class="ui-card border-dashed p-4 text-sm text-ink-muted" data-conviction-accuracy-threshold>
+      {{.Accuracy.Threshold}}
+    </div>
+  {{end}}
+
   {{if .TierRows}}
     <div class="space-y-2" data-conviction-tiers>
       <h3 class="text-sm font-semibold">By confidence</h3>

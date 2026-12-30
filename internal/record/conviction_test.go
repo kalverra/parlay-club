@@ -292,6 +292,261 @@ func TestBuildConvictionCalibrationVersusMode(t *testing.T) {
 	assert.Contains(t, chart.SummaryLine, "You said 80%, Vegas said 60%, they hit 100%.")
 }
 
+func TestBuildConfidenceByWeekThresholdFadingAndGaps(t *testing.T) {
+	t.Parallel()
+
+	var bets []record.MemberBet
+	id := int64(1)
+	addWeek := func(week, count, est, vegas, wins int) {
+		for i := range count {
+			result := parlay.Lost
+			if i < wins {
+				result = parlay.Won
+			}
+			bets = append(bets, convictionBet(
+				id, week, result, new(est), new(vegas),
+				slips.ConvictionCustom, "",
+			))
+			id++
+		}
+	}
+	addWeek(1, 5, 70, 50, 2)
+	addWeek(2, 4, 30, 40, 3)
+	// Pushes, voids, Pure vibes, and unrated legs never add a bar or count.
+	bets = append(bets,
+		convictionBet(id, 1, parlay.Push, new(99), new(99), slips.ConvictionStrong, ""),
+		convictionBet(id+1, 1, parlay.Void, new(99), new(99), slips.ConvictionStrong, ""),
+		convictionBet(id+2, 1, parlay.Won, nil, nil, slips.ConvictionVibes, ""),
+		convictionBet(id+3, 2, parlay.Lost, nil, nil, slips.ConvictionUnset, ""),
+	)
+
+	chart := record.BuildConfidenceByWeek(calibrationInput(bets...))
+	require.True(t, chart.Show)
+	assert.Equal(t, 2, chart.WeekCount)
+	assert.Equal(t, 9, chart.RatedCount)
+	assert.Equal(t, record.MinConfidenceByWeekWeeks, chart.RequiredWeeks)
+	assert.Equal(t, 320, chart.Width)
+	assert.False(t, chart.Scrollable)
+	require.Len(t, chart.Bars, 2)
+
+	first := chart.Bars[0]
+	assert.Equal(t, "Week 1", first.Title)
+	assert.Equal(t, 5, first.Count)
+	assert.Equal(t, 2, first.Wins)
+	assert.InDelta(t, 70, first.YourAvgPct, 0.001)
+	assert.InDelta(t, 50, first.VegasAvgPct, 0.001)
+	assert.InDelta(t, 40, first.ActualPct, 0.001)
+	assert.InDelta(t, 30, first.YourGap, 0.001)
+	assert.InDelta(t, 10, first.VegasGap, 0.001)
+	assert.False(t, first.Faded)
+	assert.Less(t, first.Y, chart.ZeroY, "too-confident weeks draw upward")
+	assert.InDelta(t, chart.ZeroY-first.Y, first.Height, 0.11)
+	assert.Less(t, first.TickY, chart.ZeroY)
+	assert.Contains(t, first.Subtitle, "you said 70%, Vegas said 50%, they hit 40% (2 of 5 picks)")
+	assert.Contains(t, first.Subtitle, "+30 pts")
+	assert.Contains(t, first.Subtitle, "+10 pts")
+
+	second := chart.Bars[1]
+	assert.Equal(t, "Week 2", second.Title)
+	assert.InDelta(t, -45, second.YourGap, 0.001)
+	assert.True(t, second.Faded, "weeks under 5 rated picks fade")
+	assert.InDelta(t, chart.ZeroY, second.Y, 0.001, "under-confident weeks draw downward from zero")
+	assert.Greater(t, second.TickY, chart.ZeroY)
+	assert.Contains(t, second.Subtitle, "you said 30%, Vegas said 40%, they hit 75% (3 of 4 picks)")
+	assert.Contains(t, second.Subtitle, "-45 pts")
+
+	for _, bar := range chart.Bars {
+		assert.GreaterOrEqual(t, bar.X, 46.0)
+		assert.LessOrEqual(t, bar.X+bar.Width, 312.0)
+		assert.GreaterOrEqual(t, bar.Y, chart.TopY)
+		assert.LessOrEqual(t, bar.Y+bar.Height, chart.BottomY)
+		assert.GreaterOrEqual(t, bar.TickY, chart.TopY)
+		assert.LessOrEqual(t, bar.TickY, chart.BottomY)
+		assert.GreaterOrEqual(t, bar.HitX, 46.0)
+		assert.LessOrEqual(t, bar.HitX+bar.HitWidth, 312.0)
+	}
+
+	single := record.BuildConfidenceByWeek(calibrationInput(bets[:5]...))
+	assert.False(t, single.Show)
+	assert.Equal(t, 1, single.WeekCount)
+	assert.Empty(t, single.Bars)
+}
+
+func TestBuildConfidenceByWeekClampsBarsAndScrolls(t *testing.T) {
+	t.Parallel()
+
+	var bets []record.MemberBet
+	id := int64(1)
+	addWeek := func(week, count, est, vegas, wins int) {
+		for i := range count {
+			result := parlay.Lost
+			if i < wins {
+				result = parlay.Won
+			}
+			bets = append(bets, convictionBet(
+				id, week, result, new(est), new(vegas),
+				slips.ConvictionCustom, "",
+			))
+			id++
+		}
+	}
+	addWeek(1, 5, 99, 99, 0)
+	addWeek(2, 5, 1, 1, 5)
+
+	clamped := record.BuildConfidenceByWeek(calibrationInput(bets...))
+	require.Len(t, clamped.Bars, 2)
+	over := clamped.Bars[0]
+	assert.True(t, over.Clamped)
+	assert.InDelta(t, 59.0, over.Height, 0.001)
+	assert.InDelta(t, clamped.TopY, over.Y, 0.001)
+	assert.Contains(t, over.Subtitle, "+99 pts", "clamped bars keep their true gap in the popover")
+	under := clamped.Bars[1]
+	assert.True(t, under.Clamped)
+	assert.InDelta(t, 59.0, under.Height, 0.001)
+	assert.InDelta(t, clamped.ZeroY, under.Y, 0.001)
+	assert.Contains(t, under.Subtitle, "-99 pts")
+	assert.InDelta(t, clamped.ZeroY+59, under.TickY, 0.001)
+
+	var many []record.MemberBet
+	for week := 1; week <= 13; week++ {
+		many = append(many, convictionBet(
+			int64(week), week, parlay.Won,
+			new(60), new(50), slips.ConvictionCustom, "",
+		))
+	}
+	wide := record.BuildConfidenceByWeek(calibrationInput(many...))
+	require.True(t, wide.Show)
+	assert.True(t, wide.Scrollable)
+	assert.Greater(t, wide.Width, 320)
+	assert.Equal(t, 13, wide.WeekCount)
+	for _, bar := range wide.Bars {
+		assert.LessOrEqual(t, bar.X+bar.Width, float64(wide.Width)-8+0.01)
+	}
+}
+
+func TestBuildAccuracyTrendThresholdRollingAndCaptions(t *testing.T) {
+	t.Parallel()
+
+	var nineteen []record.MemberBet
+	for i := range 19 {
+		nineteen = append(nineteen, convictionBet(
+			int64(i+1), 1, parlay.Won,
+			new(60), new(50), slips.ConvictionCustom, "",
+		))
+	}
+	below := record.BuildAccuracyTrend(calibrationInput(nineteen...))
+	assert.False(t, below.Show)
+	assert.Equal(t, 19, below.RatedCount)
+	assert.Equal(t, record.MinConvictionAccuracyPicks, below.RequiredCount)
+	assert.Empty(t, below.Points)
+	assert.Empty(t, below.Caption)
+
+	twenty := make([]record.MemberBet, 0, len(nineteen)+1)
+	twenty = append(twenty, nineteen...)
+	twenty = append(twenty, convictionBet(
+		20, 1, parlay.Lost,
+		new(60), new(50), slips.ConvictionCustom, "",
+	))
+	shown := record.BuildAccuracyTrend(calibrationInput(twenty...))
+	require.True(t, shown.Show)
+	assert.Equal(t, 20, shown.RatedCount)
+	require.Len(t, shown.Points, 1)
+	point := shown.Points[0]
+	assert.True(t, point.Marked)
+	assert.False(t, shown.ShowLine)
+	assert.Empty(t, shown.PathD)
+	assert.Contains(t, point.Title, "Last 20 picks")
+	assert.Contains(t, point.Subtitle, "You said 60%, Vegas said 50%, they hit 95% (19 of 20 picks).")
+	assert.Contains(t, point.Subtitle, "You're closer.")
+	assert.Equal(
+		t,
+		"Ahead of Vegas over these 20 picks. That's too few to prove anything.",
+		shown.Caption,
+	)
+
+	// Pushes, voids, Pure vibes, and unrated legs never enter the window.
+	var extra []record.MemberBet
+	for i := range 5 {
+		extra = append(extra, convictionBet(
+			int64(100+i), 2, parlay.Push,
+			new(10), new(10), slips.ConvictionStrong, "",
+		))
+	}
+	extra = append(extra,
+		convictionBet(200, 2, parlay.Void, new(10), new(10), slips.ConvictionStrong, ""),
+		convictionBet(201, 2, parlay.Won, nil, nil, slips.ConvictionVibes, ""),
+		convictionBet(202, 2, parlay.Lost, nil, nil, slips.ConvictionUnset, ""),
+	)
+	padded := record.BuildAccuracyTrend(calibrationInput(append(twenty, extra...)...))
+	assert.Equal(t, shown.RatedCount, padded.RatedCount)
+	require.Len(t, padded.Points, 1)
+	assert.InDelta(t, point.Delta, padded.Points[0].Delta, 0.000001)
+	assert.InDelta(t, point.Y, padded.Points[0].Y, 0.001)
+
+	// Copying Vegas gives exactly zero, level with Vegas.
+	var copyVegas []record.MemberBet
+	for i := range 20 {
+		result := parlay.Lost
+		if i%2 == 0 {
+			result = parlay.Won
+		}
+		copyVegas = append(copyVegas, convictionBet(
+			int64(300+i), 1, result,
+			new(60), new(60), slips.ConvictionSame, "",
+		))
+	}
+	tied := record.BuildAccuracyTrend(calibrationInput(copyVegas...))
+	require.True(t, tied.Show)
+	require.Len(t, tied.Points, 1)
+	assert.InDelta(t, 0, tied.Points[0].Delta, 0.000001)
+	assert.InDelta(t, tied.ZeroY, tied.Points[0].Y, 0.001)
+	assert.Equal(t, "Last 20 picks: Vegas is still closer.", tied.Caption)
+
+	// A player further from results than Vegas drops below zero.
+	var worse []record.MemberBet
+	for i := range 20 {
+		worse = append(worse, convictionBet(
+			int64(350+i), 1, parlay.Won,
+			new(50), new(99), slips.ConvictionCustom, "",
+		))
+	}
+	behind := record.BuildAccuracyTrend(calibrationInput(worse...))
+	require.True(t, behind.Show)
+	require.Len(t, behind.Points, 1)
+	assert.Less(t, behind.Points[0].Delta, 0.0)
+	assert.Greater(t, behind.Points[0].Y, behind.ZeroY, "worse than Vegas draws downward")
+	assert.Equal(t, "Last 20 picks: Vegas is still closer.", behind.Caption)
+
+	// Player closer than Vegas on every pick stays above zero over 25 picks.
+	var sharp []record.MemberBet
+	for i := range 25 {
+		sharp = append(sharp, convictionBet(
+			int64(400+i), 1+i/10, parlay.Won,
+			new(99), new(50), slips.ConvictionCustom, "",
+		))
+	}
+	ahead := record.BuildAccuracyTrend(calibrationInput(sharp...))
+	require.True(t, ahead.Show)
+	require.Len(t, ahead.Points, 6)
+	assert.True(t, ahead.ShowLine)
+	assert.NotEmpty(t, ahead.PathD)
+	assert.Equal(
+		t,
+		"Ahead of Vegas over these 20 picks. That's too few to prove anything.",
+		ahead.Caption,
+	)
+	assert.NotContains(t, ahead.Caption, "beating Vegas")
+	for _, p := range ahead.Points {
+		assert.Greater(t, p.Delta, 0.0)
+		assert.Less(t, p.Y, ahead.ZeroY, "better than Vegas draws upward")
+		assert.GreaterOrEqual(t, p.X, 14.0)
+		assert.LessOrEqual(t, p.X, 310.0)
+		assert.GreaterOrEqual(t, p.Y, ahead.TopY)
+		assert.LessOrEqual(t, p.Y, ahead.BottomY)
+		assert.Contains(t, p.Subtitle, "%")
+	}
+}
+
 func TestBuildConvictionRows(t *testing.T) {
 	t.Parallel()
 

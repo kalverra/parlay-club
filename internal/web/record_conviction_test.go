@@ -20,8 +20,8 @@ func seedConvictionLeg(
 	mode db.SlipMode,
 	name string,
 	result parlay.Result,
-	est, vegas int,
-	tier, tags string,
+	est int,
+	tags string,
 ) {
 	t.Helper()
 	ctx := t.Context()
@@ -39,8 +39,9 @@ func seedConvictionLeg(
 		Selection: name + " pick", Odds: -110,
 	})
 	require.NoError(t, err)
+	vegas := 60
 	_, err = f.store.UpdateLegReasoning(ctx, leg.ID, db.LegReasoning{
-		ConvictionTier: tier,
+		ConvictionTier: slips.ConvictionStrong,
 		EstHitPct:      &est,
 		VegasHitPct:    &vegas,
 		ReasonTags:     tags,
@@ -61,7 +62,6 @@ func seedConvictionRatedLegs(
 	t.Helper()
 	for i := range 10 {
 		est := 70
-		vegas := 60
 		wins := 3
 		if i >= 5 {
 			est = 50
@@ -81,7 +81,7 @@ func seedConvictionRatedLegs(
 		seedConvictionLeg(
 			t, f, week, userID, mode,
 			fmt.Sprintf("%s %d", prefix, i),
-			result, est, vegas, slips.ConvictionStrong, tags,
+			result, est, tags,
 		)
 	}
 }
@@ -126,8 +126,6 @@ func TestRecordMemberShowsConvictionCalibrationForCoOpAndVersus(t *testing.T) {
 		"2026 One",
 		parlay.Won,
 		70,
-		60,
-		slips.ConvictionStrong,
 		"matchup",
 	)
 	seedConvictionLeg(
@@ -139,8 +137,6 @@ func TestRecordMemberShowsConvictionCalibrationForCoOpAndVersus(t *testing.T) {
 		"2026 Two",
 		parlay.Lost,
 		50,
-		60,
-		slips.ConvictionStrong,
 		"matchup",
 	)
 
@@ -159,6 +155,11 @@ func TestRecordMemberShowsConvictionCalibrationForCoOpAndVersus(t *testing.T) {
 	assert.Contains(t, coop, "Expected hit %")
 	assert.Contains(t, coop, `class="fill-accent stroke-surface"`)
 	assert.Contains(t, coop, `class="fill-surface stroke-ink-muted"`)
+	// One week of rated picks hides the weekly gap; under 20 hides accuracy.
+	assert.NotContains(t, coop, `data-record-chart="conviction-confidence-week"`)
+	assert.NotContains(t, coop, `data-record-chart="conviction-accuracy"`)
+	assert.Contains(t, coop, "data-conviction-accuracy-threshold")
+	assert.Contains(t, coop, "10 of 20 rated picks so far")
 
 	versus := f.get(t, fmt.Sprintf("/record/members/%d?mode=versus&season=2025", adaID))
 	assert.Contains(t, versus, `data-record-chart="conviction-calibration"`)
@@ -168,7 +169,9 @@ func TestRecordMemberShowsConvictionCalibrationForCoOpAndVersus(t *testing.T) {
 
 	below := f.get(t, fmt.Sprintf("/record/members/%d?season=2026", adaID))
 	assert.Contains(t, below, "2 of 10 rated picks so far")
+	assert.Contains(t, below, "2 of 20 rated picks so far")
 	assert.NotContains(t, below, `data-record-chart="conviction-calibration"`)
+	assert.NotContains(t, below, `data-record-chart="conviction-accuracy"`)
 	assert.Contains(t, below, "Strong")
 
 	noReasoning := f.get(t, fmt.Sprintf("/record/members/%d?season=2025", f.bob.ID))
@@ -182,4 +185,67 @@ func TestMemberRecordPageConvictionHidesWithoutTierRows(t *testing.T) {
 	body := f.get(t, fmt.Sprintf("/record/members/%d", f.bob.ID))
 	assert.NotContains(t, body, "Pick conviction")
 	assert.NotContains(t, body, "rated picks so far")
+}
+
+func TestRecordMemberShowsConvictionWeeklyGapAndAccuracyTrend(t *testing.T) {
+	t.Parallel()
+
+	f := newRecordPeriodFixture(t)
+	ctx := t.Context()
+	adaID := f.user.ID
+	week1, err := f.store.UpsertWeek(ctx, 2025, 2, 3)
+	require.NoError(t, err)
+	week2, err := f.store.UpsertWeek(ctx, 2025, 2, 4)
+	require.NoError(t, err)
+
+	seedConvictionRatedLegs(t, f, week1, adaID, db.SlipModeCoOp, "Co-Op Week 3")
+	seedConvictionRatedLegs(t, f, week2, adaID, db.SlipModeCoOp, "Co-Op Week 4")
+	seedConvictionRatedLegs(t, f, week1, adaID, db.SlipModeVersus, "Versus Week 3")
+	seedConvictionRatedLegs(t, f, week2, adaID, db.SlipModeVersus, "Versus Week 4")
+
+	coop := f.get(t, fmt.Sprintf("/record/members/%d?season=2025", adaID))
+	assert.Contains(t, coop, `data-record-chart="conviction-confidence-week"`)
+	assert.Contains(t, coop, `data-record-chart="conviction-accuracy"`)
+	assert.Contains(t, coop, "Confidence by week")
+	assert.Contains(t, coop, "spot on")
+	assert.Contains(t, coop, "you said 60%, Vegas said 60%, they hit 50% (5 of 10 picks)")
+	assert.Contains(t, coop, "Accuracy vs. Vegas")
+	assert.Contains(t, coop, "better than Vegas")
+	assert.Contains(t, coop, "worse than Vegas")
+	assert.Contains(t, coop, "Ahead of Vegas over these 20 picks.")
+	assert.NotContains(t, coop, "data-conviction-accuracy-threshold")
+	assert.NotContains(t, coop, `data-conviction-weekly-scroll hidden`)
+
+	versus := f.get(t, fmt.Sprintf("/record/members/%d?mode=versus&season=2025", adaID))
+	assert.Contains(t, versus, `data-record-chart="conviction-confidence-week"`)
+	assert.Contains(t, versus, `data-record-chart="conviction-accuracy"`)
+	assert.Contains(t, versus, "Ahead of Vegas over these 20 picks.")
+}
+
+func TestRecordMemberConvictionFadesThinWeeksAndShowsAccuracyThreshold(t *testing.T) {
+	t.Parallel()
+
+	f := newRecordPeriodFixture(t)
+	ctx := t.Context()
+	adaID := f.user.ID
+	week1, err := f.store.UpsertWeek(ctx, 2025, 2, 5)
+	require.NoError(t, err)
+	week2, err := f.store.UpsertWeek(ctx, 2025, 2, 6)
+	require.NoError(t, err)
+
+	seedConvictionLeg(
+		t, f, week1, adaID, db.SlipModeCoOp, "Thin One", parlay.Won,
+		70, "matchup",
+	)
+	seedConvictionLeg(
+		t, f, week2, adaID, db.SlipModeCoOp, "Thin Two", parlay.Lost,
+		70, "matchup",
+	)
+
+	body := f.get(t, fmt.Sprintf("/record/members/%d?season=2025", adaID))
+	assert.Contains(t, body, `data-record-chart="conviction-confidence-week"`)
+	assert.Contains(t, body, "opacity-40")
+	assert.Contains(t, body, "data-conviction-accuracy-threshold")
+	assert.Contains(t, body, "2 of 20 rated picks so far")
+	assert.NotContains(t, body, `data-record-chart="conviction-accuracy"`)
 }

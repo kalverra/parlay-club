@@ -373,7 +373,7 @@ Risk: low (read-only views built from saved numbers, covered by table-driven cha
       a `calibration-axes` partial used by `web/templates/market_eval.html`, and render the plot, its summary line, and
       the tier and reason rows on `/record/members/{id}` for Co-Op and Versus, with builder and handler tests. Update
       `docs/concepts/record-book.md` and add **Pick conviction** to `GLOSSARY.md`.
-- [ ] Add `BuildConfidenceByWeek` and `BuildAccuracyTrend`, and render both under the plot with their thresholds, faded
+- [x] Add `BuildConfidenceByWeek` and `BuildAccuracyTrend`, and render both under the plot with their thresholds, faded
       weeks, popovers, and captions, with builder and handler tests. Update `docs/concepts/record-book.md`.
 - [ ] Add `BuildGroupConvictionScatter` and render it beside **Skill vs. Chalk** on `/record`, with builder and handler
       tests. Update `docs/concepts/record-book.md` and `docs/concepts/slips.md`.

@@ -24,6 +24,41 @@ const (
 	// ConvictionBrierTie is the Brier-score gap below which the player and Vegas
 	// are treated as too close to call.
 	ConvictionBrierTie = 0.005
+	// MinConfidenceByWeekWeeks is the number of weeks with rated picks needed to
+	// draw the confidence-by-week bars.
+	MinConfidenceByWeekWeeks = 2
+	// MinConfidenceWeekPicks is the rated-pick count a week needs before its bar
+	// stops fading.
+	MinConfidenceWeekPicks = 5
+	// ConfidenceGapAxisMax is the fixed vertical range, in points, for the
+	// confidence-by-week bars and Vegas ticks.
+	ConfidenceGapAxisMax = 60.0
+	// MinConvictionAccuracyPicks is the rated-pick count needed to draw the
+	// rolling accuracy-vs-Vegas trend.
+	MinConvictionAccuracyPicks = 20
+	// ConvictionAccuracyWindow is the rolling window of rated picks behind each
+	// accuracy-trend point.
+	ConvictionAccuracyWindow = 20
+)
+
+const (
+	confidenceChartWidth       = 320.0
+	confidenceChartHeight      = 156.0
+	confidenceChartLeft        = 46.0
+	confidenceChartRight       = 8.0
+	confidenceChartTop         = 14.0
+	confidenceChartBottom      = 132.0
+	confidenceChartSlot        = 24.0
+	confidenceChartBarWidth    = 14.0
+	confidenceMaxInlineBars    = 12
+	accuracyViewBox            = "0 0 320 156"
+	accuracyWidth              = 320.0
+	accuracyTop                = 26.0
+	accuracyBottom             = 130.0
+	accuracyLeft               = 14.0
+	accuracyRight              = 10.0
+	accuracyMinDomain          = 0.05
+	accuracyDomainPaddingRatio = 1.25
 )
 
 const (
@@ -427,4 +462,399 @@ func BuildConvictionRows(in ConvictionInput) ConvictionRows {
 		rows.Reasons = append(rows.Reasons, toRow(code, slips.ReasonTagLabel(code), acc))
 	}
 	return rows
+}
+
+// ConfidenceByWeekChart is the weekly confidence-gap bar chart: one bar per
+// week with a rated pick, showing average player estimate minus actual hit
+// rate in points. Show is false until MinConfidenceByWeekWeeks weeks qualify.
+type ConfidenceByWeekChart struct {
+	Show          bool
+	WeekCount     int
+	RatedCount    int
+	RequiredWeeks int
+	ViewBox       string
+	Width         int
+	Scrollable    bool
+	ZeroY         float64
+	TopY          float64
+	BottomY       float64
+	PlotLeft      float64
+	PlotRight     float64
+	AxisMax       float64
+	StartLabel    string
+	EndLabel      string
+	Bars          []ConfidenceWeekBar
+	AriaLabel     string
+}
+
+// ConfidenceWeekBar is one week's bar, its Vegas tick, and popover metadata.
+type ConfidenceWeekBar struct {
+	Label       string
+	X           float64
+	Y           float64
+	Width       float64
+	Height      float64
+	HitX        float64
+	HitY        float64
+	HitWidth    float64
+	HitHeight   float64
+	TickY       float64
+	TickX1      float64
+	TickX2      float64
+	Faded       bool
+	Clamped     bool
+	YourGap     float64
+	VegasGap    float64
+	YourAvgPct  float64
+	VegasAvgPct float64
+	ActualPct   float64
+	Count       int
+	Wins        int
+	Title       string
+	Subtitle    string
+}
+
+type convictionWeekKey struct {
+	Season     int
+	SeasonType int
+	WeekNum    int
+}
+
+type confidenceWeekAcc struct {
+	week     db.Week
+	count    int
+	wins     int
+	estSum   float64
+	vegasSum float64
+}
+
+// BuildConfidenceByWeek builds the weekly confidence-gap bars from the same
+// rated picks for the player and Vegas. It hides the chart until two weeks
+// have rated picks, fades weeks under five picks, and clamps bar and tick
+// geometry to the fixed ±60 point axis while the popover keeps the true gaps.
+func BuildConfidenceByWeek(in ConvictionInput) ConfidenceByWeekChart {
+	rated := ratedLegs(convictionLegsFromInput(in))
+	out := ConfidenceByWeekChart{
+		RatedCount:    len(rated),
+		RequiredWeeks: MinConfidenceByWeekWeeks,
+		AxisMax:       ConfidenceGapAxisMax,
+	}
+
+	var groups []*confidenceWeekAcc
+	index := make(map[convictionWeekKey]int)
+	for _, leg := range rated {
+		key := convictionWeekKey{
+			Season:     leg.Week.Season,
+			SeasonType: leg.Week.SeasonType,
+			WeekNum:    leg.Week.WeekNum,
+		}
+		idx, ok := index[key]
+		if !ok {
+			idx = len(groups)
+			index[key] = idx
+			groups = append(groups, &confidenceWeekAcc{week: leg.Week})
+		}
+		acc := groups[idx]
+		acc.count++
+		if leg.Won {
+			acc.wins++
+		}
+		acc.estSum += float64(leg.EstHitPct)
+		acc.vegasSum += float64(leg.VegasHitPct)
+	}
+	slices.SortStableFunc(groups, func(a, b *confidenceWeekAcc) int {
+		return compareChartWeeksAsc(a.week, b.week)
+	})
+
+	out.WeekCount = len(groups)
+	if len(groups) < MinConfidenceByWeekWeeks {
+		return out
+	}
+	out.Show = true
+
+	n := len(groups)
+	out.Scrollable = n > confidenceMaxInlineBars
+	width := confidenceChartWidth
+	if out.Scrollable {
+		width = confidenceChartLeft + confidenceChartRight +
+			float64(n)*confidenceChartSlot
+	}
+	out.Width = int(math.Round(width))
+	out.ViewBox = fmt.Sprintf("0 0 %.0f %.0f", width, confidenceChartHeight)
+	out.ZeroY = roundCoord((confidenceChartTop + confidenceChartBottom) / 2)
+	out.TopY = confidenceChartTop
+	out.BottomY = confidenceChartBottom
+	out.PlotLeft = confidenceChartLeft
+	out.PlotRight = roundCoord(width - confidenceChartRight)
+	out.StartLabel = shortWeekLabelFor(groups[0].week, in.Period)
+	out.EndLabel = shortWeekLabelFor(groups[n-1].week, in.Period)
+
+	slot := (width - confidenceChartLeft - confidenceChartRight) / float64(n)
+	barWidth := math.Min(20, slot*0.55)
+	if out.Scrollable {
+		slot = confidenceChartSlot
+		barWidth = confidenceChartBarWidth
+	}
+	halfHeight := (confidenceChartBottom - confidenceChartTop) / 2
+	mapGap := func(gap float64) float64 {
+		return clampFloat(gap, -ConfidenceGapAxisMax, ConfidenceGapAxisMax) /
+			ConfidenceGapAxisMax * halfHeight
+	}
+
+	out.Bars = make([]ConfidenceWeekBar, 0, n)
+	for i, acc := range groups {
+		count := float64(acc.count)
+		yourAvg := acc.estSum / count
+		vegasAvg := acc.vegasSum / count
+		actual := float64(acc.wins) / count * 100
+		yourGap := yourAvg - actual
+		vegasGap := vegasAvg - actual
+
+		drawGap := mapGap(yourGap)
+		barHeight := math.Abs(drawGap)
+		barY := out.ZeroY
+		if drawGap > 0 {
+			barY = out.ZeroY - barHeight
+		}
+		slotLeft := confidenceChartLeft + float64(i)*slot
+		barX := slotLeft + (slot-barWidth)/2
+		tickY := out.ZeroY - mapGap(vegasGap)
+
+		weekLabel := weekLabelFor(acc.week, in.Period)
+		title := weekLabel
+		if title == "" {
+			title = fmt.Sprintf("Week %d", acc.week.WeekNum)
+		}
+		subtitle := fmt.Sprintf(
+			"you said %.0f%%, Vegas said %.0f%%, they hit %.0f%% (%d of %d picks). You %+.0f pts, Vegas %+.0f pts.",
+			math.Round(yourAvg),
+			math.Round(vegasAvg),
+			math.Round(actual),
+			acc.wins,
+			acc.count,
+			roundSignedPts(yourGap),
+			roundSignedPts(vegasGap),
+		)
+		bar := ConfidenceWeekBar{
+			Label:       title,
+			X:           roundCoord(barX),
+			Y:           roundCoord(barY),
+			Width:       roundCoord(barWidth),
+			Height:      roundCoord(barHeight),
+			HitX:        roundCoord(slotLeft),
+			HitY:        confidenceChartTop,
+			HitWidth:    roundCoord(slot),
+			HitHeight:   confidenceChartBottom - confidenceChartTop,
+			TickY:       roundCoord(tickY),
+			TickX1:      roundCoord(barX - 2),
+			TickX2:      roundCoord(barX + barWidth + 2),
+			Faded:       acc.count < MinConfidenceWeekPicks,
+			Clamped:     math.Abs(yourGap) > ConfidenceGapAxisMax,
+			YourGap:     yourGap,
+			VegasGap:    vegasGap,
+			YourAvgPct:  yourAvg,
+			VegasAvgPct: vegasAvg,
+			ActualPct:   actual,
+			Count:       acc.count,
+			Wins:        acc.wins,
+			Title:       title,
+			Subtitle:    subtitle,
+		}
+		out.Bars = append(out.Bars, bar)
+	}
+
+	out.AriaLabel = fmt.Sprintf(
+		"Confidence by week across %d weeks: up is too confident, down is not confident enough, and zero is spot on.",
+		n,
+	)
+	return out
+}
+
+func roundSignedPts(v float64) float64 {
+	rounded := math.Round(v)
+	if rounded == 0 {
+		return 0
+	}
+	return rounded
+}
+
+// AccuracyTrendChart is the rolling accuracy-vs-Vegas chart. Each point is
+// Vegas's average Brier score minus the player's over the latest 20 rated
+// picks, so up is better than Vegas and zero is level. Show is false until
+// MinConvictionAccuracyPicks rated picks exist.
+type AccuracyTrendChart struct {
+	Show          bool
+	RatedCount    int
+	RequiredCount int
+	Window        int
+	ViewBox       string
+	ZeroY         float64
+	TopY          float64
+	BottomY       float64
+	PlotLeft      float64
+	PlotRight     float64
+	TopLabel      string
+	BottomLabel   string
+	PathD         string
+	ShowLine      bool
+	Points        []AccuracyTrendPoint
+	Caption       string
+	AriaLabel     string
+}
+
+// AccuracyTrendPoint is one rolling-window dot and its popover metadata.
+type AccuracyTrendPoint struct {
+	X        float64
+	Y        float64
+	Delta    float64
+	Marked   bool
+	Title    string
+	Subtitle string
+}
+
+type accuracyWindowAcc struct {
+	delta     float64
+	estAvg    float64
+	vegasAvg  float64
+	actualPct float64
+	wins      int
+	lastWeek  db.Week
+}
+
+// BuildAccuracyTrend builds the rolling 20-pick accuracy comparison against
+// Vegas. It hides the line until 20 rated picks exist, and judges the caption
+// only on the latest window.
+func BuildAccuracyTrend(in ConvictionInput) AccuracyTrendChart {
+	rated := ratedLegs(convictionLegsFromInput(in))
+	out := AccuracyTrendChart{
+		RatedCount:    len(rated),
+		RequiredCount: MinConvictionAccuracyPicks,
+		Window:        ConvictionAccuracyWindow,
+		ViewBox:       accuracyViewBox,
+		ZeroY:         roundCoord((accuracyTop + accuracyBottom) / 2),
+		TopY:          accuracyTop,
+		BottomY:       accuracyBottom,
+		PlotLeft:      accuracyLeft,
+		PlotRight:     accuracyWidth - accuracyRight,
+		TopLabel:      "better than Vegas",
+		BottomLabel:   "worse than Vegas",
+	}
+	if len(rated) < MinConvictionAccuracyPicks {
+		return out
+	}
+	out.Show = true
+
+	windows := make([]accuracyWindowAcc, 0, len(rated)-ConvictionAccuracyWindow+1)
+	maxAbs := 0.0
+	for end := ConvictionAccuracyWindow - 1; end < len(rated); end++ {
+		window := rated[end-ConvictionAccuracyWindow+1 : end+1]
+		var playerBrier, vegasBrier, estSum, vegasSum float64
+		var wins int
+		for _, leg := range window {
+			result := 0.0
+			if leg.Won {
+				result = 1.0
+				wins++
+			}
+			pDiff := float64(leg.EstHitPct)/100.0 - result
+			vDiff := float64(leg.VegasHitPct)/100.0 - result
+			playerBrier += pDiff * pDiff
+			vegasBrier += vDiff * vDiff
+			estSum += float64(leg.EstHitPct)
+			vegasSum += float64(leg.VegasHitPct)
+		}
+		delta := (vegasBrier - playerBrier) / float64(ConvictionAccuracyWindow)
+		maxAbs = math.Max(maxAbs, math.Abs(delta))
+		windows = append(windows, accuracyWindowAcc{
+			delta:     delta,
+			estAvg:    estSum / float64(ConvictionAccuracyWindow),
+			vegasAvg:  vegasSum / float64(ConvictionAccuracyWindow),
+			actualPct: float64(wins) / float64(ConvictionAccuracyWindow) * 100,
+			wins:      wins,
+			lastWeek:  window[len(window)-1].Week,
+		})
+	}
+
+	domain := math.Max(accuracyMinDomain, maxAbs*accuracyDomainPaddingRatio)
+	minX := accuracyLeft
+	maxX := accuracyWidth - accuracyRight
+	halfHeight := (accuracyBottom - accuracyTop) / 2
+	coords := make([]chartCoord, len(windows))
+	points := make([]AccuracyTrendPoint, len(windows))
+	for i, w := range windows {
+		x := (minX + maxX) / 2
+		if len(windows) > 1 {
+			x = minX + float64(i)/float64(len(windows)-1)*(maxX-minX)
+		}
+		y := out.ZeroY - clampFloat(w.delta/domain, -1, 1)*halfHeight
+		coords[i] = chartCoord{x: x, y: y}
+
+		title := "Last 20 picks"
+		if weekLabel := weekLabelFor(w.lastWeek, in.Period); weekLabel != "" {
+			title += " through " + weekLabel
+		}
+		comparison := "Too close to call."
+		if math.Abs(w.delta) > ConvictionBrierTie {
+			if w.delta > 0 {
+				comparison = "You're closer."
+			} else {
+				comparison = "Vegas is closer."
+			}
+		}
+		subtitle := fmt.Sprintf(
+			"You said %.0f%%, Vegas said %.0f%%, they hit %.0f%% (%d of %d picks). %s",
+			math.Round(w.estAvg),
+			math.Round(w.vegasAvg),
+			math.Round(w.actualPct),
+			w.wins,
+			ConvictionAccuracyWindow,
+			comparison,
+		)
+		points[i] = AccuracyTrendPoint{
+			X:        roundCoord(x),
+			Y:        roundCoord(y),
+			Delta:    w.delta,
+			Title:    title,
+			Subtitle: subtitle,
+		}
+	}
+
+	if len(coords) >= 2 {
+		out.ShowLine = true
+		out.PathD = formatSmoothPath(coords, accuracyTop, accuracyBottom)
+	}
+	markAccuracyPoints(points)
+	out.Points = points
+
+	if points[len(points)-1].Delta > 0 {
+		out.Caption = "Ahead of Vegas over these 20 picks. That's too few to prove anything."
+	} else {
+		out.Caption = "Last 20 picks: Vegas is still closer."
+	}
+	out.AriaLabel = fmt.Sprintf(
+		"Accuracy vs. Vegas across %d rated picks: %s",
+		len(rated), out.Caption,
+	)
+	return out
+}
+
+func markAccuracyPoints(points []AccuracyTrendPoint) {
+	if len(points) <= 40 {
+		for i := range points {
+			points[i].Marked = true
+		}
+		return
+	}
+	high, low := 0, 0
+	for i, point := range points {
+		if point.Delta > points[high].Delta {
+			high = i
+		}
+		if point.Delta < points[low].Delta {
+			low = i
+		}
+	}
+	points[high].Marked = true
+	points[low].Marked = true
+	points[len(points)-1].Marked = true
 }

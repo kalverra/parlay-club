@@ -19,7 +19,7 @@ flowchart LR
   Replay["replay.Cache: GetCached on main pages, GetOrCompute in parts"] -. "fail-soft" .-> Svc
   Svc --> Build["Build, BuildProfile, BuildVersus, pickem.BuildRecord (pure core)"]
   Svc --> Charts["internal/record/charts.go (inline SVGs)"]
-  Svc --> Conviction["internal/record/conviction.go (calibration, rows)"]
+  Svc --> Conviction["internal/record/conviction.go (calibration, weekly gap, accuracy, rows)"]
   Svc --> Outcome["analyzer.ClassifyProcessResult (Parlay letter)"]
   Svc --> Web["internal/web/record.go"]
   Charts --> Web
@@ -221,6 +221,17 @@ always judged on the same picks. Pure vibes still appears in the tier rows below
 - **Summary line:** `You said 61%, Vegas said 52%, they hit 50%.` followed by `Vegas is closer so far.`,
   `You're closer so far.`, or `Too close to call.` when the two Brier scores are within `0.005`. Copying Vegas on every
   pick draws two identical lines.
+- **Confidence by week:** one bar per week with a rated pick, drawn from a dashed zero line labeled `spot on`. Height is
+  average player estimate minus actual hit rate, in points: up is too confident and down is not confident enough. A tick
+  on each bar marks the same gap for Vegas. The axis is fixed at ±60, so clamped bars keep their true numbers in the
+  popover, and weeks under 5 rated picks draw faded. The chart appears at 2 weeks and scrolls sideways past 12 bars on a
+  phone. Popovers name the week, both averages, the hit rate, and the pick count.
+- **Accuracy vs. Vegas:** a rolling trend of the latest 20 rated picks at a time. Each pick scores `(chance − result)²`
+  for the player and Vegas, and each point plots Vegas's average minus the player's, so up is better than Vegas and zero
+  is level. The chart appears at 20 rated picks; before that the card says `12 of 20 rated picks so far`. The Y axis
+  labels only `better than Vegas` and `worse than Vegas`, and popovers translate the point into both averages and what
+  hit. The caption judges only the latest window: `Last 20 picks: Vegas is still closer.` or
+  `Ahead of Vegas over these 20 picks. That's too few to prove anything.`
 - **By confidence and by reason:** rows show W-L, `Your avg`, `Vegas avg`, and `Actual` by confidence tier (`Strong`,
   `Slight`, `Same as Vegas`, `Less likely`, `Custom`, `Pure vibes`) and by reason tag with 2 or more decided legs.
   `Pure vibes` shows W-L and actual only because it has no estimate. Every chance is a percent.
@@ -319,6 +330,8 @@ high, low, and latest points are marked and can be tapped or focused.
 | Member Versus Units P/L | 2+ entered Versus matches | Cumulative flat-unit P/L (1u per match) vs. dashed 0u line. |
 | Member Pick-Em Weekly accuracy | 2+ graded weeks | Member's weekly Win % vs. dashed 50% line. |
 | Member Pick conviction calibration | 10+ rated decided legs | Player estimate vs. Vegas saved chance by Hit chance band, with faded thin bands (<5 picks) and a Brier comparison line. |
+| Member Confidence by week | 2+ weeks with rated legs | Player estimate minus actual hit rate in points on a fixed ±60 axis, with a Vegas tick and faded weeks under 5 picks. |
+| Member Accuracy vs. Vegas | 20+ rated decided legs | Rolling 20-pick average Brier score gap (Vegas minus player), with a latest-window caption. |
 
 Charts hide when fewer than 2 qualifying points exist; with missing replay grades, Season Units P/L keeps neutral dots
 while Process vs. outcome hides. One delegated handler in `web/static/app.js` serves every chart across loads and HTMX

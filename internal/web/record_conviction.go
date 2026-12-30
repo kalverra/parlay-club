@@ -8,10 +8,13 @@ import (
 )
 
 // RecordConvictionView is the Pick conviction section on a member's Record
-// Book page: its calibration card and confidence-tier and reason-tag rows.
+// Book page: its calibration plot, weekly confidence gap, rolling accuracy
+// trend, and confidence-tier and reason-tag rows.
 type RecordConvictionView struct {
 	HasContent  bool
 	Calibration RecordConvictionCalibrationView
+	Confidence  RecordConfidenceByWeekView
+	Accuracy    RecordAccuracyTrendView
 	Threshold   string
 	TierRows    []RecordConvictionRowView
 	ReasonRows  []RecordConvictionRowView
@@ -40,6 +43,69 @@ type RecordConvictionPointView struct {
 	Subtitle string
 }
 
+// RecordConfidenceByWeekView is a template-ready weekly confidence-gap chart.
+type RecordConfidenceByWeekView struct {
+	Show       bool
+	ViewBox    string
+	Width      int
+	Scrollable bool
+	ZeroY      float64
+	TopY       float64
+	BottomY    float64
+	PlotLeft   float64
+	PlotRight  float64
+	StartLabel string
+	EndLabel   string
+	Bars       []RecordConfidenceBarView
+	AriaLabel  string
+}
+
+// RecordConfidenceBarView is one week's bar, Vegas tick, and popover.
+type RecordConfidenceBarView struct {
+	X         float64
+	Y         float64
+	Width     float64
+	Height    float64
+	HitX      float64
+	HitY      float64
+	HitWidth  float64
+	HitHeight float64
+	TickY     float64
+	TickX1    float64
+	TickX2    float64
+	Faded     bool
+	Title     string
+	Subtitle  string
+}
+
+// RecordAccuracyTrendView is a template-ready rolling accuracy-vs-Vegas plot.
+type RecordAccuracyTrendView struct {
+	Show        bool
+	Threshold   string
+	ViewBox     string
+	ZeroY       float64
+	TopY        float64
+	BottomY     float64
+	PlotLeft    float64
+	PlotRight   float64
+	TopLabel    string
+	BottomLabel string
+	PathD       string
+	ShowLine    bool
+	Points      []RecordAccuracyTrendPointView
+	Caption     string
+	AriaLabel   string
+}
+
+// RecordAccuracyTrendPointView is one tappable rolling-window dot.
+type RecordAccuracyTrendPointView struct {
+	X        float64
+	Y        float64
+	Marked   bool
+	Title    string
+	Subtitle string
+}
+
 // RecordConvictionRowView is one confidence-tier or reason-tag row.
 type RecordConvictionRowView struct {
 	Label    string
@@ -52,9 +118,13 @@ type RecordConvictionRowView struct {
 func buildRecordConvictionView(in record.ConvictionInput) RecordConvictionView {
 	cal := record.BuildConvictionCalibration(in)
 	rows := record.BuildConvictionRows(in)
+	confidence := record.BuildConfidenceByWeek(in)
+	accuracy := record.BuildAccuracyTrend(in)
 
 	view := RecordConvictionView{
 		HasContent: cal.RatedCount > 0 || len(rows.Tiers) > 0 || len(rows.Reasons) > 0,
+		Confidence: buildRecordConfidenceByWeekView(confidence),
+		Accuracy:   buildRecordAccuracyTrendView(accuracy),
 		Threshold: fmt.Sprintf(
 			"%d of %d rated picks so far",
 			cal.RatedCount,
@@ -63,20 +133,98 @@ func buildRecordConvictionView(in record.ConvictionInput) RecordConvictionView {
 		TierRows:   buildRecordConvictionRows(rows.Tiers),
 		ReasonRows: buildRecordConvictionRows(rows.Reasons),
 	}
-	if !cal.Show {
+	if cal.Show {
+		view.Calibration = RecordConvictionCalibrationView{
+			Show:           true,
+			PlayerPoints:   buildRecordConvictionPoints(cal.PlayerPoints),
+			VegasPoints:    buildRecordConvictionPoints(cal.VegasPoints),
+			PlayerLine:     cal.PlayerLine,
+			VegasLine:      cal.VegasLine,
+			ShowPlayerLine: cal.ShowPlayerLine,
+			ShowVegasLine:  cal.ShowVegasLine,
+			SummaryLine:    cal.SummaryLine,
+			Comparison:     cal.Comparison,
+			AriaLabel:      cal.AriaLabel,
+		}
+	}
+	return view
+}
+
+func buildRecordConfidenceByWeekView(chart record.ConfidenceByWeekChart) RecordConfidenceByWeekView {
+	view := RecordConfidenceByWeekView{
+		Show:       chart.Show,
+		ViewBox:    chart.ViewBox,
+		Width:      chart.Width,
+		Scrollable: chart.Scrollable,
+		ZeroY:      chart.ZeroY,
+		TopY:       chart.TopY,
+		BottomY:    chart.BottomY,
+		PlotLeft:   chart.PlotLeft,
+		PlotRight:  chart.PlotRight,
+		StartLabel: chart.StartLabel,
+		EndLabel:   chart.EndLabel,
+		AriaLabel:  chart.AriaLabel,
+	}
+	if !chart.Show {
 		return view
 	}
-	view.Calibration = RecordConvictionCalibrationView{
-		Show:           true,
-		PlayerPoints:   buildRecordConvictionPoints(cal.PlayerPoints),
-		VegasPoints:    buildRecordConvictionPoints(cal.VegasPoints),
-		PlayerLine:     cal.PlayerLine,
-		VegasLine:      cal.VegasLine,
-		ShowPlayerLine: cal.ShowPlayerLine,
-		ShowVegasLine:  cal.ShowVegasLine,
-		SummaryLine:    cal.SummaryLine,
-		Comparison:     cal.Comparison,
-		AriaLabel:      cal.AriaLabel,
+	view.Bars = make([]RecordConfidenceBarView, 0, len(chart.Bars))
+	for _, bar := range chart.Bars {
+		view.Bars = append(view.Bars, RecordConfidenceBarView{
+			X:         bar.X,
+			Y:         bar.Y,
+			Width:     bar.Width,
+			Height:    bar.Height,
+			HitX:      bar.HitX,
+			HitY:      bar.HitY,
+			HitWidth:  bar.HitWidth,
+			HitHeight: bar.HitHeight,
+			TickY:     bar.TickY,
+			TickX1:    bar.TickX1,
+			TickX2:    bar.TickX2,
+			Faded:     bar.Faded,
+			Title:     bar.Title,
+			Subtitle:  bar.Subtitle,
+		})
+	}
+	return view
+}
+
+func buildRecordAccuracyTrendView(chart record.AccuracyTrendChart) RecordAccuracyTrendView {
+	view := RecordAccuracyTrendView{
+		Show:        chart.Show,
+		ViewBox:     chart.ViewBox,
+		ZeroY:       chart.ZeroY,
+		TopY:        chart.TopY,
+		BottomY:     chart.BottomY,
+		PlotLeft:    chart.PlotLeft,
+		PlotRight:   chart.PlotRight,
+		TopLabel:    chart.TopLabel,
+		BottomLabel: chart.BottomLabel,
+		PathD:       chart.PathD,
+		ShowLine:    chart.ShowLine,
+		Caption:     chart.Caption,
+		AriaLabel:   chart.AriaLabel,
+	}
+	if chart.Show {
+		view.Points = make([]RecordAccuracyTrendPointView, 0, len(chart.Points))
+		for _, point := range chart.Points {
+			view.Points = append(view.Points, RecordAccuracyTrendPointView{
+				X:        point.X,
+				Y:        point.Y,
+				Marked:   point.Marked,
+				Title:    point.Title,
+				Subtitle: point.Subtitle,
+			})
+		}
+		return view
+	}
+	if chart.RatedCount > 0 {
+		view.Threshold = fmt.Sprintf(
+			"%d of %d rated picks so far",
+			chart.RatedCount,
+			chart.RequiredCount,
+		)
 	}
 	return view
 }
