@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Pick conviction, reasoning, and calibration](../slips/pick-conviction-and-reasoning.md) (2026-12-30): Add optional, anchored per-leg conviction, reason/risk chips, and a one-line take that render on the slip screen, feed bounded adjustments into personal bankroll sizing, and measure each player's estimates against Vegas in the Record Book.
 - [Personal bankroll management](../slips/bankroll-management.md) (2026-12-29): Add a private, per-person bankroll ledger linked to logged wagers, paired with deterministic Kelly-inspired scaling and horizon pacing, accessible from a top-bar balance button, Profile, Log wager, and the pick tray.
 - [Dynamic draft-first slip building for Single-Player](../slips/dynamic-single-player-slips.md) (2026-12-29): Dynamic draft-first slip building for Single-Player
 - [One source for live Hit chance](../slips/live-chance-evaluator.md) (2026-12-29): Build one live evaluator from a week's games and odds, and have every surface ask it about its legs.
