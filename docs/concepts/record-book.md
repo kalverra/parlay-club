@@ -76,7 +76,9 @@ neutral chart dots replace Process vs. Outcome colors.
   active-group checks as the full pages, answer 404 for an unknown part or a member outside the active group, and
   redirect a plain visit without HTMX (303) to the full page with the same mode and period.
 - **Closest calls:** `GET /record[/members/{id}]/parts/closest` reads final box scores from the
-  [response archive](archive.md), which main page requests never touch. The group shows one call, a member three.
+  [response archive](archive.md) for the closeness score and for every highlight leg's final number. The group shows one
+  call, a member three. The main pages read the archive only for the group's own best bet and worst beat, at most one
+  box score each; every other highlight leg there shows the final score alone.
 - **Grade report:** `GET /record/parts/report` loads replay grades and returns the **How the grades held up**
   transparency section, including the Process vs. outcome chart. It is group only.
 - **History:** `GET /record/parts/history` and the member route return the mode's newest-first list in pages of 25
@@ -91,8 +93,10 @@ neutral chart dots replace Process vs. Outcome colors.
 2. Compact totals strip: Co-Op record, Units P/L, and longest win/loss streaks; Versus matches, group beat House, House
    wins, and total cashers; or Pick-Em group record, accuracy, weeks played, and pickers.
 3. Standings: one compact row per member on phones, and the full table from `sm:` up.
-4. Highlight cards: one best bet, one worst beat, and one closest call across all members, naming each member and
-   linking to its slip. Pick-Em shows its team highlights here instead.
+4. Highlight cards: one best bet, one worst beat, and one closest call across all members. Each card names the bet, its
+   price with its chance, and the final number that decided it (`BUF 24, MIA 17 · Won by 7`,
+   `253 Pass Yds · Cleared by 2.5`), names its member, and links to its slip. Pick-Em shows its team highlights here
+   instead.
 5. Charts: Co-Op Season Units P/L, Skill vs. Chalk scatter, and Conviction vs. Vegas scatter, Versus Club vs. House, or
    Pick-Em weekly accuracy.
 6. Closed **How the grades held up** (Co-Op only) and **Every slip** / **Every match** / **Every week** sections. Each
@@ -167,8 +171,9 @@ shared `#tag-explain-dialog` sheet (`web/templates/partials.html`, `web/static/a
 1. Name card with avatar, rank, group and mode/period, clickable tags (Co-Op), and **what stands out**.
 2. Four numbers: Co-Op Legs, Hit %, Avg odds, Dollar P/L; Versus Crowns/Cashes, Legs hit, Units P/L, Dollar P/L; Pick-Em
    record, Win %, streak, weeks.
-3. Co-Op/Versus highlights (best and worst bets, worst beats, closest calls), each linking to its slip; Pick-Em shows
-   its team highlights (picked most, picked against most, best and worst) instead.
+3. Co-Op/Versus highlights (best and worst bets, worst beats, closest calls), each showing the bet, its price with its
+   chance, the final number that decided it, and a link to its slip; Pick-Em shows its team highlights (picked most,
+   picked against most, best and worst) instead.
 4. Co-Op/Versus **Teams and players** (ride-or-die, can't-stand, good luck, bad luck) and **Patterns** by bet type,
    favorite/underdog, over/under, kickoff window, and last 10 decided legs.
 5. The member's units chart (Co-Op leg Units P/L, Versus match Units P/L, or Pick-Em weekly accuracy).

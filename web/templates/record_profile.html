@@ -41,45 +41,59 @@
 {{define "record-highlight-leg-card"}}
 <a
   href="/slips/{{.Leg.SlipID}}"
-  class="ui-ticket-stub ui-mode-rail transition hover:bg-surface-2"
+  class="ui-card ui-mode-rail block space-y-1.5 p-3 transition hover:bg-surface-2"
   data-mode="{{.Mode.Key}}"
   data-record-highlight-card
 >
-  <span class="ui-ticket-stub-main min-w-0 space-y-1">
-    <span class="flex items-center gap-2">
-      <span class="min-w-0 truncate text-sm font-semibold text-ink">{{.Leg.Selection}}</span>
-      {{template "price-chance" .Leg.PriceChance}}
-    </span>
-    <span class="block text-xs text-ink-muted">
-      {{if .Leg.MemberName}}{{.Leg.MemberName}} &middot; {{end}}{{if .Leg.WeekLabel}}{{.Leg.WeekLabel}} &middot; {{end}}{{.Leg.SlipName}}{{if .Leg.MarketLabel}} &middot; {{.Leg.MarketLabel}}{{end}}
-    </span>
+  <span class="flex items-start justify-between gap-2">
+    <span class="min-w-0 text-sm font-semibold leading-snug text-ink">{{.Leg.Selection}}</span>
+    <span class="ui-stamp shrink-0 text-2xs {{.Leg.ResultClass}}">{{.Leg.Result}}</span>
   </span>
-  <span class="ui-ticket-stub-stub flex-col">
-    <span class="ui-stamp text-2xs {{.Leg.ResultClass}}">{{.Leg.Result}}</span>
+  <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+    {{template "price-chance" .Leg.PriceChance}}
+    {{if .Leg.MarketLabel}}<span>{{.Leg.MarketLabel}}</span>{{end}}
+  </span>
+  {{template "record-final-line" .Leg.Final}}
+  <span class="block text-2xs text-ink-subtle">
+    {{if .Leg.MemberName}}{{.Leg.MemberName}} &middot; {{end}}{{if .Leg.WeekLabel}}{{.Leg.WeekLabel}} &middot; {{end}}{{.Leg.SlipName}}
   </span>
 </a>
+{{end}}
+
+{{define "record-final-line"}}
+{{if .Has}}
+  <span class="block text-xs font-medium tabular-nums text-ink" data-record-final>
+    {{.Stat}}{{if .Gap}} &middot; {{.Gap}}{{end}}
+  </span>
+  {{if .Detail}}
+    <span class="block text-2xs leading-snug tabular-nums text-ink-subtle">{{.Detail}}</span>
+  {{end}}
+{{end}}
 {{end}}
 
 {{define "record-worst-beat-card"}}
 <a
   href="/slips/{{.Beat.SlipID}}"
-  class="ui-ticket-stub ui-mode-rail transition hover:bg-surface-2"
+  class="ui-card ui-mode-rail block space-y-1.5 p-3 transition hover:bg-surface-2"
   data-mode="{{.Mode.Key}}"
   data-record-worst-beat
 >
-  <span class="ui-ticket-stub-main min-w-0 space-y-1">
-    <span class="flex flex-wrap items-center gap-2">
-      <span class="min-w-0 truncate text-sm font-semibold text-ink">{{.Beat.SlipName}}</span>
-    </span>
-    <span class="block text-xs text-ink-muted">
-      {{if .Beat.MemberName}}{{.Beat.MemberName}} &middot; {{end}}{{.Beat.WeekLabel}}{{if .Beat.DecidingLeg}} &middot; {{.Beat.DecidingLeg}}{{end}}{{if .Beat.Odds}} &middot; {{template "price-chance" .Beat.PriceChance}}{{end}}
-    </span>
-    <span class="block text-xs font-medium {{if .Beat.HasPeak}}text-warning-ink{{else}}text-danger-ink{{end}}">
-      {{.Beat.PeakText}}
-    </span>
+  <span class="flex items-start justify-between gap-2">
+    <span class="min-w-0 text-sm font-semibold leading-snug text-ink">{{if .Beat.DecidingLeg}}{{.Beat.DecidingLeg}}{{else}}{{.Beat.SlipName}}{{end}}</span>
+    <span class="ui-stamp badge-lost shrink-0 text-2xs">LOST</span>
   </span>
-  <span class="ui-ticket-stub-stub flex-col">
-    <span class="ui-stamp badge-lost text-2xs">LOST</span>
+  {{if .Beat.DecidingLeg}}
+    <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+      {{if .Beat.Odds}}{{template "price-chance" .Beat.PriceChance}}{{end}}
+      {{if .Beat.MarketLabel}}<span>{{.Beat.MarketLabel}}</span>{{end}}
+    </span>
+    {{template "record-final-line" .Beat.Final}}
+  {{end}}
+  <span class="block text-xs font-medium {{if .Beat.HasPeak}}text-warning-ink{{else}}text-danger-ink{{end}}">
+    {{.Beat.PeakText}}
+  </span>
+  <span class="block text-2xs text-ink-subtle">
+    {{if .Beat.MemberName}}{{.Beat.MemberName}} &middot; {{end}}{{.Beat.WeekLabel}} &middot; {{.Beat.SlipName}}
   </span>
 </a>
 {{end}}
@@ -116,7 +130,7 @@
         <h2 class="text-base font-semibold">Highlights</h2>
         <p class="text-xs text-page-muted">Best and worst swings from this member&rsquo;s decided legs, each one link to its slip.</p>
       </div>
-      <div class="grid gap-3 sm:grid-cols-3">
+      <div class="grid gap-3 lg:grid-cols-3">
         {{if .BestBets}}
           <section class="space-y-2" data-record-highlight="best-bets">
             <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Best bets</h3>

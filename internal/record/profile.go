@@ -60,6 +60,9 @@ type ProfileLeg struct {
 	// Closeness is the gap between the final number and the line divided by
 	// the market's typical spread. Nil when unavailable or skipped.
 	Closeness *float64
+	// Final is the settled number and its gap against the line. Nil when the
+	// leg has no usable final score or box score.
+	Final *LegFinal
 }
 
 // ProfileSlipBeat is one lost slip's facts used to pick worst beats. LivePeakPct
@@ -77,8 +80,11 @@ type ProfileSlipBeat struct {
 	// DecidingUserID owns the deciding leg; zero when no single leg decided it.
 	DecidingUserID int64
 	DecidingLeg    string
-	Odds           int
-	Hit            analyzer.HitChance
+	// Deciding is the deciding leg itself, so a card can show the bet, its
+	// odds, and its final numbers. Zero when no single leg decided it.
+	Deciding ProfileLeg
+	Odds     int
+	Hit      analyzer.HitChance
 }
 
 // WorstBeat is one lost slip or Versus ticket that got away.
@@ -94,8 +100,11 @@ type WorstBeat struct {
 	// DecidingUserID owns the deciding leg; zero when no single leg decided it.
 	DecidingUserID int64
 	DecidingLeg    string
-	Odds           int
-	Hit            analyzer.HitChance
+	// Deciding is the deciding leg itself, so a card can show the bet, its
+	// odds, and its final numbers. Zero when no single leg decided it.
+	Deciding ProfileLeg
+	Odds     int
+	Hit      analyzer.HitChance
 }
 
 // TeamTally summarizes one team across a member's decided legs. Backed and
@@ -574,6 +583,7 @@ func buildWorstBeats(candidates []ProfileSlipBeat) []WorstBeat {
 			DecidingLegID:  candidate.DecidingLegID,
 			DecidingUserID: candidate.DecidingUserID,
 			DecidingLeg:    candidate.DecidingLeg,
+			Deciding:       candidate.Deciding,
 			Odds:           candidate.Odds,
 			Hit:            candidate.Hit,
 		})

@@ -35,6 +35,35 @@ func profileGameForLeg(games map[string]*ProfileGame, gameID *string) *ProfileGa
 	return games[*gameID]
 }
 
+func profileLegFromDB(
+	leg db.Leg,
+	slip db.Slip,
+	week db.Week,
+	hit analyzer.HitChance,
+	game *ProfileGame,
+) ProfileLeg {
+	return ProfileLeg{
+		LegID:         leg.ID,
+		UserID:        leg.UserID,
+		SlipID:        slip.ID,
+		SlipName:      slip.Name,
+		SlipCreatedAt: slip.CreatedAt,
+		Week:          week,
+		GameID:        db.StringValue(leg.GameID),
+		MarketType:    leg.MarketType,
+		Selection:     leg.Selection,
+		Team:          db.StringValue(leg.Team),
+		PlayerID:      db.StringValue(leg.PlayerID),
+		PlayerName:    db.StringValue(leg.PlayerName),
+		Side:          db.StringValue(leg.Side),
+		Line:          leg.Line,
+		Odds:          leg.Odds,
+		Hit:           hit,
+		Result:        leg.Result,
+		Game:          game,
+	}
+}
+
 func (s *Service) buildCoOpProfiles(
 	ctx context.Context,
 	slipsIn []db.GradedSlip,
@@ -104,6 +133,9 @@ func (s *Service) buildCoOpProfiles(
 			beat.DecidingLeg = deciding.Selection
 			beat.Odds = deciding.Odds
 			beat.Hit = hitByLegID[deciding.ID]
+			beat.Deciding = profileLegFromDB(
+				deciding, gs.Slip, gs.Week, beat.Hit, profileGameForLeg(gameByID, deciding.GameID),
+			)
 		}
 		beatsBySlip[gs.Slip.ID] = beat
 	}
@@ -131,26 +163,9 @@ func (s *Service) buildCoOpProfiles(
 		seenSlip := make(map[int64]struct{})
 		for _, bet := range bets {
 			leg := bet.Leg
-			profileLegs = append(profileLegs, ProfileLeg{
-				LegID:         leg.ID,
-				UserID:        leg.UserID,
-				SlipID:        bet.Slip.ID,
-				SlipName:      bet.Slip.Name,
-				SlipCreatedAt: bet.Slip.CreatedAt,
-				Week:          bet.Week,
-				GameID:        db.StringValue(leg.GameID),
-				MarketType:    leg.MarketType,
-				Selection:     leg.Selection,
-				Team:          db.StringValue(leg.Team),
-				PlayerID:      db.StringValue(leg.PlayerID),
-				PlayerName:    db.StringValue(leg.PlayerName),
-				Side:          db.StringValue(leg.Side),
-				Line:          leg.Line,
-				Odds:          leg.Odds,
-				Hit:           bet.Hit,
-				Result:        leg.Result,
-				Game:          profileGameForLeg(gameByID, leg.GameID),
-			})
+			profileLegs = append(profileLegs, profileLegFromDB(
+				leg, bet.Slip, bet.Week, bet.Hit, profileGameForLeg(gameByID, leg.GameID),
+			))
 			if _, ok := seenSlip[bet.Slip.ID]; ok {
 				continue
 			}
@@ -171,7 +186,25 @@ func (s *Service) buildCoOpProfiles(
 	for userID, profileLegs := range legsByUser {
 		profiles[userID] = BuildProfile(ProfileInput{Legs: profileLegs, Beats: beatsByUser[userID]})
 	}
+	if err := s.enrichHighlightFinals(ctx, profiles, includeClosest); err != nil {
+		return nil, err
+	}
 	return profiles, nil
+}
+
+// enrichHighlightFinals fills each highlight leg's settled number. The
+// closest-call part already reads archived box scores, so it fills every
+// highlight leg; the main page fills the score-only numbers plus the box
+// scores behind the group's own best bet and worst beat.
+func (s *Service) enrichHighlightFinals(
+	ctx context.Context,
+	profiles map[int64]Profile,
+	withBoxScores bool,
+) error {
+	if withBoxScores {
+		return s.enrichProfileFinals(ctx, profiles, true)
+	}
+	return s.enrichGroupHighlightFinals(ctx, profiles)
 }
 
 func (s *Service) buildVersusProfiles(
@@ -216,26 +249,13 @@ func (s *Service) buildVersusProfiles(
 			lostCount := 0
 			var deciding db.Leg
 			for _, leg := range match.Legs {
-				profileLegs = append(profileLegs, ProfileLeg{
-					LegID:         leg.ID,
-					UserID:        leg.UserID,
-					SlipID:        match.Slip.ID,
-					SlipName:      match.Slip.Name,
-					SlipCreatedAt: match.Slip.CreatedAt,
-					Week:          match.Week,
-					GameID:        db.StringValue(leg.GameID),
-					MarketType:    leg.MarketType,
-					Selection:     leg.Selection,
-					Team:          db.StringValue(leg.Team),
-					PlayerID:      db.StringValue(leg.PlayerID),
-					PlayerName:    db.StringValue(leg.PlayerName),
-					Side:          db.StringValue(leg.Side),
-					Line:          leg.Line,
-					Odds:          leg.Odds,
-					Hit:           analyzer.HitChanceFromPrice(leg.Odds),
-					Result:        leg.Result,
-					Game:          profileGameForLeg(gameByID, leg.GameID),
-				})
+				profileLegs = append(profileLegs, profileLegFromDB(
+					leg,
+					match.Slip,
+					match.Week,
+					analyzer.HitChanceFromPrice(leg.Odds),
+					profileGameForLeg(gameByID, leg.GameID),
+				))
 				if leg.Result == parlay.Lost {
 					lostCount++
 					deciding = leg
@@ -254,8 +274,15 @@ func (s *Service) buildVersusProfiles(
 				DecidingLegID:  deciding.ID,
 				DecidingUserID: deciding.UserID,
 				DecidingLeg:    deciding.Selection,
-				Odds:           deciding.Odds,
-				Hit:            analyzer.HitChanceFromPrice(deciding.Odds),
+				Deciding: profileLegFromDB(
+					deciding,
+					match.Slip,
+					match.Week,
+					analyzer.HitChanceFromPrice(deciding.Odds),
+					profileGameForLeg(gameByID, deciding.GameID),
+				),
+				Odds: deciding.Odds,
+				Hit:  analyzer.HitChanceFromPrice(deciding.Odds),
 			})
 		}
 		legsByUser[userID] = profileLegs
@@ -269,6 +296,9 @@ func (s *Service) buildVersusProfiles(
 	}
 	for userID, profileLegs := range legsByUser {
 		profiles[userID] = BuildProfile(ProfileInput{Legs: profileLegs, Beats: beatsByUser[userID]})
+	}
+	if err := s.enrichHighlightFinals(ctx, profiles, includeClosest); err != nil {
+		return nil, err
 	}
 	return profiles, nil
 }

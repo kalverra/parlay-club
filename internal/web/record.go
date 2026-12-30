@@ -504,6 +504,15 @@ type RecordPatternRowView struct {
 	UnitsNegative bool
 }
 
+// RecordFinalView is the settled number behind one highlight leg and how far
+// it landed from the line.
+type RecordFinalView struct {
+	Has    bool
+	Stat   string
+	Gap    string
+	Detail string
+}
+
 // RecordHighlightLegView is one best or worst leg card on a member profile.
 type RecordHighlightLegView struct {
 	SlipID      int64
@@ -516,6 +525,7 @@ type RecordHighlightLegView struct {
 	PriceChance PriceChanceView
 	Result      string
 	ResultClass string
+	Final       RecordFinalView
 }
 
 // RecordWorstBeatView is one worst-beat slip card on a member profile.
@@ -528,8 +538,10 @@ type RecordWorstBeatView struct {
 	HasPeak     bool
 	PeakPct     int
 	DecidingLeg string
+	MarketLabel string
 	Odds        string
 	PriceChance PriceChanceView
+	Final       RecordFinalView
 }
 
 // RecordTallyView is one team or player tally row.
@@ -1785,6 +1797,19 @@ func buildHighlightLegView(leg record.ProfileLeg, period record.Period) RecordHi
 		PriceChance: priceChance,
 		Result:      string(leg.Result),
 		ResultClass: resultClass(string(leg.Result)),
+		Final:       buildRecordFinalView(leg.Final),
+	}
+}
+
+func buildRecordFinalView(final *record.LegFinal) RecordFinalView {
+	if final == nil {
+		return RecordFinalView{}
+	}
+	return RecordFinalView{
+		Has:    true,
+		Stat:   final.Stat,
+		Gap:    final.Gap,
+		Detail: final.Detail,
 	}
 }
 
@@ -1795,6 +1820,13 @@ func buildRecordWorstBeatView(beat record.WorstBeat, period record.Period) Recor
 		WeekLabel:   recordWeekLabel(beat.Week, period),
 		PeakText:    "Missed by one leg",
 		DecidingLeg: beat.DecidingLeg,
+		Final:       buildRecordFinalView(beat.Deciding.Final),
+	}
+	if beat.Deciding.LegID > 0 {
+		if selection := strings.TrimSpace(beat.Deciding.Selection); selection != "" {
+			view.DecidingLeg = selection
+		}
+		view.MarketLabel = researchMarketLabel(beat.Deciding.MarketType)
 	}
 	if beat.PeakPct != nil {
 		view.HasPeak = true
