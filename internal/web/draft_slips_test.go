@@ -367,12 +367,11 @@ func TestDraftCommitKickedOffLegAndRemoveFromTray(t *testing.T) {
 	fixture.handler.ServeHTTP(recDel, reqDel)
 	require.Equal(t, http.StatusOK, recDel.Code)
 
-	commitForm2 := url.Values{"name": {"After Kickoff"}}
 	reqCommit2 := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodPost,
 		fmt.Sprintf("/slips/%d/commit", draft.ID),
-		strings.NewReader(commitForm2.Encode()),
+		strings.NewReader(commitForm.Encode()),
 	)
 	reqCommit2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	recCommit2 := httptest.NewRecorder()
