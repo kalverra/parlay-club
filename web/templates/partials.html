@@ -22,6 +22,7 @@
 <form
   class="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2.5"
   data-notification-switch="{{.Kind}}"
+  data-confirm-pulse
   hx-put="/me/notifications/{{.Kind}}"
   hx-target="this"
   hx-swap="outerHTML"
@@ -5874,6 +5875,7 @@
   id="pick-dock"{{if .OOB}} hx-swap-oob="true"{{end}}
   class="fixed inset-x-0 bottom-0 z-20 border-t border-chrome-border bg-chrome/95 text-chrome-ink pb-[env(safe-area-inset-bottom)] backdrop-blur"
   data-slip-id="{{.SlipID}}"
+  data-dock-picked="{{.Picked}}"
   {{if .BoostStatus.Active}}data-boost-book="{{.BoostGoal.NormalizedBook}}" data-boost-pct="{{.BoostPctInput}}"{{end}}
   hx-get="/slips/{{.SlipID}}/pick/dock"
   hx-trigger="tray-updated from:body, slip-updated from:body"

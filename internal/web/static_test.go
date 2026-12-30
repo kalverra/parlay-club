@@ -559,8 +559,144 @@ func TestAppJSOptimisticLegSelection(t *testing.T) {
 		`"htmx:afterRequest"`,
 		`"htmx:beforeSwap"`,
 		`"htmx:afterSwap"`,
+		"button.ui-ticket-cell, button.ui-market-btn",
+		"button.ui-ticket-cell--picked, button.ui-market-btn--picked",
+		"ui-market-btn--picked",
+		"ui-market-btn--good",
+		"ui-market-btn--fair",
+		"ui-market-btn--ripoff",
 	} {
 		assert.Contains(t, script, want)
+	}
+}
+
+func TestAppJSToastsSupportSuccessAndErrorTones(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`function showToast(message, tone = "error")`,
+		`const success = tone === "success";`,
+		`toast.setAttribute("role", success ? "status" : "alert")`,
+		`"border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink"`,
+		`"border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink"`,
+		`showToast("Notifications are on for this device.", "success")`,
+		`showToast("Notifications are off for this device.", "success")`,
+		`showToast("Sent. Check this device.", "success")`,
+	} {
+		assert.Contains(t, script, want)
+	}
+}
+
+func TestAppJSPulsesConfirmationsAndMarksPendingTaps(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`confirmPulseClass = "ui-confirm-pulse"`,
+		"function triggerConfirmPulse(element)",
+		`[data-confirm-pulse]`,
+		`getAttribute("data-dock-picked")`,
+		"function syncPickDockPulse(root)",
+		"function handleConfirmPulseSwap(event)",
+		`tapPendingClass = "ui-tap-pending"`,
+		`element.setAttribute("aria-busy", "true")`,
+		`element.removeAttribute("aria-busy")`,
+		"function tapPendingTargets(detail)",
+		"function clearTapPending(entry)",
+		`if (!isUserTapOrWrite(detail))`,
+		"event.preventDefault();",
+		"pendingTapRequests",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	guard := strings.Index(script, "function tapPendingTargets(detail)")
+	require.NotEqual(t, -1, guard)
+	before := strings.Index(script[guard:], `if (!isUserTapOrWrite(detail))`)
+	require.NotEqual(t, -1, before, "pending feedback is gated to user-initiated requests")
+	apply := strings.Index(script[guard:], `element.classList.add(tapPendingClass)`)
+	require.NotEqual(t, -1, apply)
+	assert.Less(t, before, apply, "background requests skip the pending state")
+
+	afterSwap := strings.Index(script, `document.addEventListener("htmx:afterSwap", (event) => {`)
+	require.NotEqual(t, -1, afterSwap)
+	assert.Contains(t, script[afterSwap:], "handleConfirmPulseSwap(event)")
+	assert.Contains(t, script[afterSwap:], "syncPickDockPulse(swapRoot)")
+}
+
+func TestStaticCSSPulsesMutationConfirmations(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(source)
+
+	assert.Contains(t, style, "@keyframes ui-confirm-pulse")
+	assert.Contains(t, style, ".ui-confirm-pulse")
+	assert.Contains(t, style, "prefers-reduced-motion")
+	assert.Contains(t, style, ".ui-tap-pending")
+}
+
+func TestTemplatesMarkConfirmPulseTargets(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		file  string
+		wants []string
+	}{
+		{
+			file: "partials.html",
+			wants: []string{
+				"data-notification-switch=\"{{.Kind}}\"\n  data-confirm-pulse",
+				"data-dock-picked=\"{{.Picked}}\"",
+			},
+		},
+		{
+			file: "profile.html",
+			wants: []string{
+				`<section class="space-y-3" data-confirm-pulse>`,
+			},
+		},
+		{
+			file: "bankroll.html",
+			wants: []string{
+				`id="bankroll-content" data-confirm-pulse`,
+			},
+		},
+		{
+			file: "pickem.html",
+			wants: []string{
+				"data-pickem-game=\"{{.GameID}}\"\n  data-confirm-pulse",
+			},
+		},
+		{
+			file: "groups.html",
+			wants: []string{
+				`class="ui-card space-y-4 p-4" data-confirm-pulse`,
+				"hx-post=\"/groups\"\n    hx-swap=\"none\"\n    data-confirm-pulse",
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.file, func(t *testing.T) {
+			t.Parallel()
+
+			raw, err := fs.ReadFile(assets.Templates, "templates/"+test.file)
+			require.NoError(t, err)
+			source := string(raw)
+
+			for _, want := range test.wants {
+				assert.Contains(t, source, want)
+			}
+		})
 	}
 }
 
@@ -694,7 +830,7 @@ func TestAppJSHandlesFailedTapsAndToastsInSheets(t *testing.T) {
 		`"No connection. Check your signal and try again."`,
 		`"That took too long. Check your picks before trying again."`,
 		`document.querySelectorAll("dialog[open]")`,
-		`toast.setAttribute("role", "alert")`,
+		`toast.setAttribute("role", success ? "status" : "alert")`,
 		"border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink",
 	} {
 		assert.Contains(t, script, want)

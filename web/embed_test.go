@@ -309,6 +309,7 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 		"ui-disclosure-chevron",
 		"ui-disclosure-body",
 		"ui-strip",
+		"ui-confirm-pulse",
 	}
 
 	for _, class := range classes {
@@ -336,6 +337,7 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 		".ui-strip[data-strip-scrollable]",
 		".ui-disclosure-body",
 		"@keyframes ui-disclosure-open",
+		"@keyframes ui-confirm-pulse",
 	} {
 		assert.Contains(t, compiledCompact, compactCSS(want))
 	}
@@ -393,6 +395,7 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 
 	reducedMotion := compactCSS(reducedMotionCSS(t, compiledCSS))
 	for _, want := range []string{
+		".ui-confirm-pulse",
 		".ui-disclosure-body",
 		".ui-disclosure-chevron",
 		".ui-btn",

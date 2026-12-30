@@ -372,6 +372,8 @@ document.addEventListener("htmx:afterSwap", (event) => {
   const liveValues = takeLiveValues(flashRoot);
   formatTimes(swapRoot);
   renderLiveStatus();
+  handleConfirmPulseSwap(event);
+  syncPickDockPulse(swapRoot);
 
   const livePageRoot = document.querySelector("section[data-live-mode]");
   const livePanel = document.getElementById("slip-panel");
@@ -415,6 +417,8 @@ document.addEventListener("htmx:afterSwap", (event) => {
 document.addEventListener("htmx:oobAfterSwap", (event) => {
   formatTimes(swappedRoot(event));
   renderLiveStatus();
+  handleConfirmPulseSwap(event);
+  syncPickDockPulse(swappedRoot(event));
   syncStripOverflow(document);
 });
 
@@ -462,6 +466,7 @@ if (document.readyState === "loading") {
     initResearchCharts(document);
     applyLiveFilterAlive(document.getElementById("live-panel"));
     syncStripOverflow(document);
+    syncPickDockPulse(document);
   });
 } else {
   formatTimes(document);
@@ -469,6 +474,7 @@ if (document.readyState === "loading") {
   initResearchCharts(document);
   applyLiveFilterAlive(document.getElementById("live-panel"));
   syncStripOverflow(document);
+  syncPickDockPulse(document);
 }
 
 // The service worker carries install support and push notifications. It has no
@@ -656,7 +662,7 @@ function bindPushCard(card) {
         }
 
         await refresh();
-        showToast("Notifications are on for this device.");
+        showToast("Notifications are on for this device.", "success");
       } catch (error) {
         if (!pushRedirected(error)) {
           showToast(error.message);
@@ -680,7 +686,7 @@ function bindPushCard(card) {
           await pushFetch("DELETE", "/push/subscription", { endpoint });
         }
         await refresh();
-        showToast("Notifications are off for this device.");
+        showToast("Notifications are off for this device.", "success");
       } catch (error) {
         if (!pushRedirected(error)) {
           showToast(error.message);
@@ -697,7 +703,7 @@ function bindPushCard(card) {
       setBusy(true);
       try {
         await pushFetch("POST", "/push/test");
-        showToast("Sent. Check this device.");
+        showToast("Sent. Check this device.", "success");
       } catch (error) {
         if (!pushRedirected(error)) {
           showToast(error.message);
@@ -853,7 +859,7 @@ function bindPushPrompt(prompt) {
           // Ignore storage errors.
         }
         prompt.hidden = true;
-        showToast("Notifications are on for this device.");
+        showToast("Notifications are on for this device.", "success");
       } catch (error) {
         if (!pushRedirected(error)) {
           showToast(error.message);
@@ -2091,7 +2097,7 @@ document.body.addEventListener("htmx:timeout", resetFailedDisclosure);
 // error slot, like lock in or unlock.
 let toastTimer = null;
 
-function showToast(message) {
+function showToast(message, tone = "error") {
   const existing = document.getElementById("app-toast");
   if (existing) {
     existing.remove();
@@ -2099,12 +2105,15 @@ function showToast(message) {
 
   const openDialogs = document.querySelectorAll("dialog[open]");
   const container = openDialogs.length > 0 ? openDialogs[openDialogs.length - 1] : document.body;
+  const success = tone === "success";
 
   const toast = document.createElement("p");
   toast.id = "app-toast";
-  toast.setAttribute("role", "alert");
-  toast.className =
-    "fixed inset-x-3 bottom-20 z-40 mx-auto max-w-sm rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink shadow-xl";
+  toast.setAttribute("role", success ? "status" : "alert");
+  const toneClasses = success
+    ? "border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink"
+    : "border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink";
+  toast.className = `fixed inset-x-3 bottom-20 z-40 mx-auto max-w-sm rounded-lg border ${toneClasses} shadow-xl`;
   toast.textContent = message;
   container.append(toast);
 
@@ -3230,6 +3239,25 @@ window.addEventListener("resize", () => {
 // and reverts cleanly if the server rejects the mutation.
 const pendingOptimisticPicks = new Map();
 const optimisticLegFieldNames = ["game_id", "market_type", "team", "side", "player_name", "line"];
+const pickCellSelector = "button.ui-ticket-cell, button.ui-market-btn";
+const pickCellPickedSelector = "button.ui-ticket-cell--picked, button.ui-market-btn--picked";
+
+// Pick cells come in two surface shapes: game-line ticket cells and market
+// table buttons. Both use the same state suffixes, so keep the class prefix
+// tied to whichever surface the tapped button renders.
+function pickCellVariantClass(cell, variant) {
+  const market = cell.classList.contains("ui-market-btn");
+  if (variant === "picked") {
+    return market ? "ui-market-btn--picked" : "ui-ticket-cell--picked";
+  }
+  if (variant === "good") {
+    return market ? "ui-market-btn--good" : "ui-ticket-cell--good";
+  }
+  if (variant === "ripoff") {
+    return market ? "ui-market-btn--ripoff" : "ui-ticket-cell--ripoff";
+  }
+  return market ? "ui-market-btn--fair" : "ui-ticket-cell--fair";
+}
 
 function pickFormAction(form) {
   if (!form || !form.matches("form")) {
@@ -3281,8 +3309,12 @@ function setOptimisticCellState(cell, picked) {
 
   const headerRow = cell.firstElementChild;
   if (picked) {
-    cell.classList.remove("ui-ticket-cell--good", "ui-ticket-cell--fair", "ui-ticket-cell--ripoff");
-    cell.classList.add("ui-ticket-cell--picked");
+    cell.classList.remove(
+      pickCellVariantClass(cell, "good"),
+      pickCellVariantClass(cell, "fair"),
+      pickCellVariantClass(cell, "ripoff"),
+    );
+    cell.classList.add(pickCellVariantClass(cell, "picked"));
     cell.setAttribute("aria-pressed", "true");
     if (headerRow) {
       const hiddenCheck = headerRow.querySelector("[data-optimistic-hidden-check]");
@@ -3299,8 +3331,8 @@ function setOptimisticCellState(cell, picked) {
       }
     }
   } else {
-    cell.classList.remove("ui-ticket-cell--picked");
-    cell.classList.add("ui-ticket-cell--fair");
+    cell.classList.remove(pickCellVariantClass(cell, "picked"));
+    cell.classList.add(pickCellVariantClass(cell, "fair"));
     cell.setAttribute("aria-pressed", "false");
     if (headerRow && headerRow.children.length > 1) {
       const check = headerRow.lastElementChild;
@@ -3346,7 +3378,7 @@ function revertOptimisticCellState(cell) {
 function findSwitchSiblingCell(form, cell, putURL) {
   const group = form.closest(".pick-line-group");
   if (group) {
-    for (const candidate of group.querySelectorAll("button.ui-ticket-cell--picked")) {
+    for (const candidate of group.querySelectorAll(pickCellPickedSelector)) {
       if (candidate !== cell) {
         return candidate;
       }
@@ -3355,7 +3387,7 @@ function findSwitchSiblingCell(form, cell, putURL) {
   const match = putURL.match(/^\/legs\/(\d+)/);
   if (match) {
     const deleteForm = document.querySelector(`form[hx-delete^="/legs/${match[1]}"]`);
-    const candidate = deleteForm ? deleteForm.querySelector("button.ui-ticket-cell--picked") : null;
+    const candidate = deleteForm ? deleteForm.querySelector(pickCellPickedSelector) : null;
     if (candidate && candidate !== cell) {
       return candidate;
     }
@@ -3403,7 +3435,7 @@ document.body.addEventListener("htmx:beforeRequest", (event) => {
     return;
   }
 
-  const cell = form.querySelector("button.ui-ticket-cell");
+  const cell = form.querySelector(pickCellSelector);
   if (cell) {
     const picked = action.kind !== "unpick";
     setOptimisticCellState(cell, picked);
@@ -3477,7 +3509,7 @@ document.addEventListener("htmx:afterSwap", () => {
     if (!form) {
       continue;
     }
-    const cell = form.querySelector("button.ui-ticket-cell");
+    const cell = form.querySelector(pickCellSelector);
     if (!cell) {
       continue;
     }
@@ -3488,6 +3520,186 @@ document.addEventListener("htmx:afterSwap", () => {
       if (entry.siblingCell) {
         setOptimisticCellState(entry.siblingCell, false);
       }
+    }
+  }
+});
+
+// Interaction feedback: confirm mutations with a short pulse and give every
+// user-initiated HTMX tap an immediate pending state so feedback lands well
+// inside the Doherty threshold instead of waiting on the response.
+const confirmPulseClass = "ui-confirm-pulse";
+const confirmPulseClearMs = 600;
+const confirmPulseTimers = new WeakMap();
+
+function triggerConfirmPulse(element) {
+  if (!(element instanceof Element) || !element.isConnected) {
+    return;
+  }
+  const previousTimer = confirmPulseTimers.get(element);
+  if (previousTimer) {
+    clearTimeout(previousTimer);
+  }
+  element.classList.remove(confirmPulseClass);
+  // Reflow between removal and re-adding restarts the animation for repeat
+  // confirmations on the same element.
+  void element.offsetWidth;
+  element.classList.add(confirmPulseClass);
+
+  let timer = null;
+  const clear = () => {
+    element.classList.remove(confirmPulseClass);
+    clearTimeout(timer);
+    confirmPulseTimers.delete(element);
+  };
+  timer = setTimeout(clear, confirmPulseClearMs);
+  confirmPulseTimers.set(element, timer);
+  element.addEventListener("animationend", clear, { once: true });
+  element.addEventListener("animationcancel", clear, { once: true });
+}
+
+function confirmPulseElements(root) {
+  const elements = [];
+  if (!(root instanceof Element) || root === document.body || root === document.documentElement) {
+    return elements;
+  }
+  if (root.matches("[data-confirm-pulse]")) {
+    elements.push(root);
+  }
+  if (root.querySelectorAll) {
+    for (const element of root.querySelectorAll("[data-confirm-pulse]")) {
+      if (!elements.includes(element)) {
+        elements.push(element);
+      }
+    }
+  }
+  return elements;
+}
+
+let lastDockPickedCount = null;
+
+function syncPickDockPulse(root) {
+  const dock =
+    root instanceof Element && root.id === "pick-dock" ? root : document.getElementById("pick-dock");
+  if (!dock) {
+    lastDockPickedCount = null;
+    return;
+  }
+  const raw = dock.getAttribute("data-dock-picked");
+  const picked = raw === null ? NaN : Number.parseInt(raw, 10);
+  if (!Number.isFinite(picked)) {
+    lastDockPickedCount = null;
+    return;
+  }
+  if (lastDockPickedCount !== null && picked !== lastDockPickedCount) {
+    triggerConfirmPulse(dock);
+  }
+  lastDockPickedCount = picked;
+}
+
+const tapPendingClass = "ui-tap-pending";
+const pendingTapRequests = new WeakMap();
+
+function tapPendingTargets(detail) {
+  const elt = detail && detail.elt instanceof Element ? detail.elt : null;
+  const targets = [];
+  if (!elt) {
+    return targets;
+  }
+  const add = (element) => {
+    if (element instanceof Element && !targets.includes(element)) {
+      targets.push(element);
+    }
+  };
+  if (elt.matches("form")) {
+    add(elt);
+    for (const submit of elt.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]')) {
+      add(submit);
+    }
+    return targets;
+  }
+  if (elt.matches('button, a[href], [role="button"]')) {
+    add(elt);
+    const form = elt.closest("form");
+    if (form) {
+      add(form);
+    }
+  }
+  return targets;
+}
+
+function clearTapPending(entry) {
+  for (const element of entry.targets) {
+    element.classList.remove(tapPendingClass);
+    element.removeAttribute("aria-busy");
+  }
+}
+
+function handleConfirmPulseSwap(event) {
+  const detail = (event && event.detail) || {};
+  const xhr = detail.xhr;
+  const entry = xhr && typeof xhr === "object" ? pendingTapRequests.get(xhr) : null;
+  if (!entry || entry.pulsed) {
+    return;
+  }
+  if (xhr && typeof xhr.status === "number" && xhr.status >= 400) {
+    return;
+  }
+  const elements = confirmPulseElements(swappedRoot(event));
+  if (elements.length === 0) {
+    return;
+  }
+  entry.pulsed = true;
+  for (const element of elements) {
+    triggerConfirmPulse(element);
+  }
+}
+
+document.body.addEventListener("htmx:beforeRequest", (event) => {
+  if (event.defaultPrevented) {
+    return;
+  }
+  const detail = (event && event.detail) || {};
+  if (!isUserTapOrWrite(detail)) {
+    return;
+  }
+  const targets = tapPendingTargets(detail);
+  if (targets.length === 0) {
+    return;
+  }
+  if (targets.some((element) => element.classList.contains(tapPendingClass))) {
+    event.preventDefault();
+    return;
+  }
+  for (const element of targets) {
+    element.classList.add(tapPendingClass);
+    element.setAttribute("aria-busy", "true");
+  }
+  const xhr = detail.xhr;
+  if (xhr && typeof xhr === "object") {
+    pendingTapRequests.set(xhr, { targets, pulsed: false });
+  }
+});
+
+document.body.addEventListener("htmx:afterRequest", (event) => {
+  const detail = (event && event.detail) || {};
+  const xhr = detail.xhr;
+  const entry = xhr && typeof xhr === "object" ? pendingTapRequests.get(xhr) : null;
+  if (!entry) {
+    return;
+  }
+  pendingTapRequests.delete(xhr);
+  clearTapPending(entry);
+  if (!detail.successful || entry.pulsed) {
+    return;
+  }
+  // hx-swap="none" mutations have no swapped target, so pulse the control's
+  // nearest marked ancestor once the response lands.
+  const sources = [detail.elt, detail.target].filter((candidate) => candidate instanceof Element);
+  for (const source of sources) {
+    const marked = source.closest("[data-confirm-pulse]");
+    if (marked) {
+      triggerConfirmPulse(marked);
+      break;
     }
   }
 });

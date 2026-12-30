@@ -73,7 +73,7 @@
               </p>
               <ul class="space-y-2">
                 {{range .Groups}}<li>
-                  <form hx-post="/groups/switch" hx-swap="none">
+                  <form hx-post="/groups/switch" hx-swap="none" data-confirm-pulse>
                     <input type="hidden" name="group_id" value="{{.ID}}">
                     <button
                       data-track="switch-group"

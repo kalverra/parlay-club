@@ -1532,6 +1532,28 @@
   animation: live-flash 850ms ease-out;
 }
 
+/* A short pulse confirms a mutation landed without needing a toast. app.js
+   adds .ui-confirm-pulse around swaps and pick-dock leg-count changes. */
+@keyframes ui-confirm-pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+  40% {
+    transform: scale(0.985);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.ui-confirm-pulse {
+  animation: ui-confirm-pulse 420ms ease-out;
+  transform-origin: center;
+}
+
 @keyframes slip-chart-pulse {
   0% {
     transform: scale(1);
@@ -1573,6 +1595,7 @@ button[hx-delete]:active:not(:disabled) {
 
 @media (prefers-reduced-motion: reduce) {
   .live-flash,
+  .ui-confirm-pulse,
   .slip-chart-pulse,
   .ui-disclosure-body,
   #pick-body.htmx-request::after,

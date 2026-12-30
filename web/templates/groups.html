@@ -8,7 +8,7 @@
   </div>
 
   <ul class="space-y-4">
-    {{range .Cards}}<li class="ui-card space-y-4 p-4">
+    {{range .Cards}}<li class="ui-card space-y-4 p-4" data-confirm-pulse>
       <div class="flex items-center justify-between gap-3">
         <h2 class="min-w-0 truncate text-base font-semibold">{{.Name}}</h2>
         {{if .Current}}<span
@@ -70,6 +70,7 @@
   <form
     hx-post="/groups"
     hx-swap="none"
+    data-confirm-pulse
     class="ui-card space-y-2 border-dashed p-4"
   >
     <label for="group-name" class="block text-sm font-medium text-ink-muted">Start a group</label>

@@ -287,7 +287,7 @@ disclosures, and optimistic pick toggles without breaking failed-tap or live-fla
 Risk: high (Alters global HTMX pending states, optimistic pick behavior, and dialog focus flow across every screen,
 where browser timing and focus behavior are only partially covered by static tests.)
 
-- [ ] Implement **Pulse to confirm** and **Doherty Threshold**: add `"success"` / `"error"` tone support to
+- [x] Implement **Pulse to confirm** and **Doherty Threshold**: add `"success"` / `"error"` tone support to
       `showToast()` in `web/static/app.js`, add `.ui-confirm-pulse` on `#pick-dock` and `data-confirm-pulse` targets
       after mutations, extend optimistic pick toggle to match both `button.ui-ticket-cell` and `button.ui-market-btn`,
       and wire global `.ui-tap-pending` + `aria-busy` for user-initiated HTMX forms and modal triggers (gated by
