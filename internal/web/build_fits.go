@@ -342,7 +342,7 @@ func buildBestFitsView(
 	return view
 }
 
-// buildExploreStarterShelf builds Starter Bases for the Build screen when the
+// buildExploreStarterShelf builds Quick Picks for the Build screen when the
 // active target slip is empty or a solo viewer has no slip yet. Constraints
 // come from the target slip's scope, Co-Op open slots, Versus rules, and the
 // viewer-visible legs (never opponent picks before reveal).
@@ -396,10 +396,9 @@ func (h *researchHandlers) buildExploreStarterShelf(
 		shelf := starterShelfView(bases, slip, scopedGames, homeBook, remaining, board.BoostGoal{})
 		shelf.PostURL = fmt.Sprintf("/slips/%d/legs/batch", slip.ID)
 		shelf.BoardURL = fmt.Sprintf("/slips/%d/pick", slip.ID)
-		shelf.ActionLabel = "Load base"
+		shelf.ActionLabel = "Add"
 		if slip.Status == db.SlipDraft {
 			shelf.PostURL = "/slips/draft/legs/batch"
-			shelf.ActionLabel = "Start draft with base"
 		}
 		shelf.From = "build"
 		shelf.HxTarget = "#build-workbench"
@@ -446,7 +445,7 @@ func (h *researchHandlers) buildExploreStarterShelf(
 	)
 	shelf.PostURL = "/slips/draft/legs/batch"
 	shelf.BoardURL = ""
-	shelf.ActionLabel = "Start draft with base"
+	shelf.ActionLabel = "Add"
 	shelf.From = "build"
 	shelf.HxTarget = "#build-workbench"
 	shelf.HxSwap = "none"

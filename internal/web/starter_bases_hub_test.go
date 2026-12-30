@@ -26,7 +26,7 @@ var (
 func assertStarterCardsIncludeSlipChance(t *testing.T, body string) {
 	t.Helper()
 	cards := starterCardRe.FindAllStringSubmatch(body, -1)
-	require.NotEmpty(t, cards, "starter cards render")
+	require.NotEmpty(t, cards, "Quick Pick cards render")
 	for _, card := range cards {
 		chances := starterChanceRe.FindAllStringSubmatch(card[2], -1)
 		require.GreaterOrEqual(t, len(chances), 3,
@@ -152,14 +152,14 @@ func TestSlipHubEmptyStarterBasesLoadAndSwitchToBestFits(t *testing.T) {
 
 	body := getHighlights()
 	assert.Contains(t, body, "data-starter-bases")
-	assert.Contains(t, body, "Starter Bases")
+	assert.Contains(t, body, "Quick Picks")
 	assert.Contains(t, body, "data-starter-base")
 	assert.Contains(t, body, "data-starter-leg")
 	assert.Contains(t, body, "data-parlay-grade")
 	assert.Contains(t, body, "data-price-chance")
 	assert.Contains(t, body, "data-starter-profit-preview")
 	assert.Contains(t, body, "$10 profits $")
-	assert.Contains(t, body, "Load base")
+	assert.Contains(t, body, "+ Add")
 	assert.Contains(t, body, `data-track="starter-base-add"`)
 	assert.NotContains(t, body, "data-legs-toggle")
 	assert.NotContains(t, body, `aria-label="Target legs"`)
@@ -179,7 +179,7 @@ func TestSlipHubEmptyStarterBasesLoadAndSwitchToBestFits(t *testing.T) {
 
 	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
 	require.NoError(t, err)
-	require.Len(t, legs, added, "Load base adds exactly the base legs to open slots")
+	require.Len(t, legs, added, "+ Add adds exactly the Quick Pick legs to open slots")
 
 	after := getHighlights()
 	assert.Contains(t, after, "Best fits for this slip")
@@ -234,7 +234,7 @@ func TestSlipHubCoOpStarterBasesRespectTeammateLegsAndOpenSlots(t *testing.T) {
 	body := rec.Body.String()
 
 	assert.Contains(t, body, "data-starter-bases")
-	assert.NotContains(t, body, "Best fits for this slip", "an empty viewer still starts from bases")
+	assert.NotContains(t, body, "Best fits for this slip", "an empty viewer still starts from Quick Picks")
 	assert.NotContains(t, body, `value="PASS_YDS"`, "teammate leg never appears in a viewer base")
 	assertStarterCardsIncludeSlipChance(t, body)
 
@@ -263,7 +263,7 @@ func TestSlipHubCoOpStarterBasesRespectTeammateLegsAndOpenSlots(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, teammateLegs, "teammate picks are never overwritten or removed")
-	assert.Equal(t, added, viewerLegs, "Load base fills only the viewer's own open slots")
+	assert.Equal(t, added, viewerLegs, "+ Add fills only the viewer's own open slots")
 }
 
 func TestSlipHubGameDetailFullSlateBoostUsesLegacyHighlights(t *testing.T) {
@@ -341,7 +341,7 @@ func TestVersusHubStarterBasesPerLegBoundsAndPrivacy(t *testing.T) {
 	body := rec.Body.String()
 
 	assert.Contains(t, body, "data-starter-bases")
-	assert.Contains(t, body, "Load base")
+	assert.Contains(t, body, "+ Add")
 	assert.NotContains(t, body, "Ada", "opponent name never leaks before reveal")
 	assert.NotContains(t, body, "Best fits for this slip", "opponent leg must not trigger fit ranking")
 	assert.NotContains(t, body, `value="-350"`)
@@ -366,7 +366,7 @@ func TestVersusHubStarterBasesPerLegBoundsAndPrivacy(t *testing.T) {
 			benLegs++
 		}
 	}
-	assert.Equal(t, 2, benLegs, "a rule-compliant base loads into the viewer's Versus entry")
+	assert.Equal(t, 2, benLegs, "a rule-compliant Quick Pick adds into the viewer's Versus entry")
 }
 
 func TestVersusHubStarterBasesTicketBounds(t *testing.T) {
@@ -438,5 +438,5 @@ func TestVersusHubStarterBasesTicketBounds(t *testing.T) {
 			benLegs++
 		}
 	}
-	assert.Equal(t, 2, benLegs, "a ticket-rule base loads into the viewer's Versus entry")
+	assert.Equal(t, 2, benLegs, "a ticket-rule Quick Pick adds into the viewer's Versus entry")
 }

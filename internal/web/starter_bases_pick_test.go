@@ -48,7 +48,7 @@ func TestPickBoardEmptyStarterBasesLoadAndRefreshDockAndTray(t *testing.T) {
 	fixture := newSlipFixture(t, 2)
 	games := seedStarterPickGames(t, fixture)
 
-	// An empty pick-board slate opens with Starter Bases above the game cards.
+	// An empty pick-board slate opens with Quick Picks above the game cards.
 	boardRec := pickBoard(t, fixture, "")
 	require.Equal(t, http.StatusOK, boardRec.Code, boardRec.Body.String())
 	body := boardRec.Body.String()
@@ -56,7 +56,8 @@ func TestPickBoardEmptyStarterBasesLoadAndRefreshDockAndTray(t *testing.T) {
 	assert.Contains(t, body, "data-starter-bases")
 	assert.Contains(t, body, "data-starter-base")
 	assert.Contains(t, body, "data-starter-leg")
-	assert.Contains(t, body, "Load base")
+	assert.Contains(t, body, "Quick Picks")
+	assert.Contains(t, body, "+ Add")
 	assert.Contains(t, body, `data-track="starter-base-add"`)
 	assert.Contains(t, body, `hx-include="#pick-state, #pick-q"`)
 	assert.Contains(t, body, `hx-target="#pick-body"`)
@@ -64,7 +65,7 @@ func TestPickBoardEmptyStarterBasesLoadAndRefreshDockAndTray(t *testing.T) {
 	gameIdx := strings.Index(body, fmt.Sprintf(`href="/slips/%d/pick?game=%s"`, fixture.slip.ID, games[0].ID))
 	require.Greater(t, basesIdx, -1)
 	require.Greater(t, gameIdx, -1)
-	assert.Less(t, basesIdx, gameIdx, "Starter Bases sit above the game cards")
+	assert.Less(t, basesIdx, gameIdx, "Quick Picks sit above the game cards")
 
 	forms := starterBatchForms(body, fixture.slip.ID)
 	require.NotEmpty(t, forms)
@@ -214,7 +215,7 @@ func TestPickBoardCoOpStarterBasesRespectTeammateLegsAndOpenSlots(t *testing.T) 
 		}
 	}
 	assert.Equal(t, 1, teammateLegs, "teammate picks are never overwritten or removed")
-	assert.Equal(t, added, viewerLegs, "Load base fills only the viewer's own open slots")
+	assert.Equal(t, added, viewerLegs, "+ Add fills only the viewer's own open slots")
 }
 
 func TestPickBoardGameDetailKeepsOtherGameLegsInTicket(t *testing.T) {

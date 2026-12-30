@@ -2746,11 +2746,11 @@ func abbreviatePlayerName(name string) string {
 	return fmt.Sprintf("%c. %s", r, strings.Join(parts[1:], " "))
 }
 
-// pickStarterShelfView builds a Starter Bases shelf for the pick board's
+// pickStarterShelfView builds a Quick Picks shelf for the pick board's
 // empty-slate and single-game surfaces. It reuses the deterministic starter
 // engine with the viewer's open-slot cap, Co-Op/Versus rules, and any active
 // Boost goal, and wires each card's batch-add form to refresh #pick-body so
-// the dock and tray pick up the loaded legs immediately.
+// the dock and tray pick up the added legs immediately.
 func (h *slipHandlers) pickStarterShelfView(
 	slip db.Slip,
 	games []db.Game,
@@ -2790,12 +2790,12 @@ func (h *slipHandlers) pickStarterShelfView(
 	shelf.Include = "#pick-state, #pick-q"
 	shelf.HxTarget = "#pick-body"
 	shelf.HxSwap = "outerHTML"
-	shelf.ActionLabel = "Load base"
+	shelf.ActionLabel = "Add"
 	return shelf
 }
 
 // pickGameStarterHighlightsForID looks up gameID in the slip's loaded games
-// and builds its single-game Starter Bases shelf.
+// and builds its single-game Quick Picks shelf.
 func (h *slipHandlers) pickGameStarterHighlightsForID(
 	slip db.Slip,
 	games []db.Game,
@@ -2831,7 +2831,7 @@ func (h *slipHandlers) pickGameStarterHighlightsForID(
 	return HighlightsView{}, false
 }
 
-// pickGameStarterHighlights scopes Starter Bases to one open game on the pick
+// pickGameStarterHighlights scopes Quick Picks to one open game on the pick
 // detail so same-game styles surface without importing another game's legs.
 func (h *slipHandlers) pickGameStarterHighlights(
 	slip db.Slip,

@@ -2019,18 +2019,18 @@ func TestSlipHubRendersTopAGradeIdeasDuringPickStep(t *testing.T) {
 	assert.Contains(t, panelResp.Body.String(), fmt.Sprintf(`hx-get="%s"`, highlightsPath))
 	assert.NotContains(t, panelResp.Body.String(), "Cleanest builds on the board")
 
-	// The empty slip highlights endpoint renders the Starter Bases shelf.
+	// The empty slip highlights endpoint renders the Quick Picks shelf.
 	highlightsResp := get(highlightsPath)
 	require.Equal(t, http.StatusOK, highlightsResp.Code)
 	body := highlightsResp.Body.String()
-	assert.Contains(t, body, "Starter Bases")
+	assert.Contains(t, body, "Quick Picks")
 	assert.Contains(t, body, "data-starter-bases")
 	assert.Contains(t, body, "data-starter-base")
 	assert.Contains(t, body, "data-starter-leg")
 	assert.Contains(t, body, "data-parlay-grade")
 	assert.Contains(t, body, "data-price-chance")
 	assert.Contains(t, body, "$10 profits $")
-	assert.Contains(t, body, "Load base")
+	assert.Contains(t, body, "+ Add")
 	assert.Contains(t, body, `data-track="starter-base-add"`)
 	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs/batch"`, fixture.slip.ID))
 	assert.Contains(t, body, "Josh Allen")
@@ -2229,7 +2229,7 @@ func TestSlipHubHighlightsRenderChancePills(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	body := rec.Body.String()
-	// Empty-slip Starter Bases cards show combined and per-leg chances beside
+	// Empty-slip Quick Picks cards show combined and per-leg chances beside
 	// every price, plus the parlay grade and profit preview.
 	assert.Contains(t, body, "data-starter-bases")
 	assert.Contains(t, body, "data-starter-base")
@@ -3959,7 +3959,7 @@ func TestSlipRiskVoteRemovedAndHighlightsDefaultToBalanced(t *testing.T) {
 		assert.NotContains(t, panelRec.Body.String(), `Slip risk vibe`)
 		assert.NotContains(t, panelRec.Body.String(), `/risk-vote`)
 
-		// Unconstrained empty slips show Starter Bases with no risk controls.
+		// Unconstrained empty slips show Quick Picks with no risk controls.
 		hlReq := httptest.NewRequestWithContext(
 			t.Context(),
 			http.MethodGet,

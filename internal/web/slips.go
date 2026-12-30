@@ -1616,7 +1616,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 }
 
 // renderGameHighlights serves the #game-highlights strip for one open game,
-// choosing single-game Starter Bases for an empty slip and legacy clean builds
+// choosing single-game Quick Picks for an empty slip and legacy clean builds
 // otherwise.
 func (h *slipHandlers) renderGameHighlights(
 	ctx context.Context,
@@ -3883,7 +3883,7 @@ func (h *slipHandlers) slipHighlightsWithBoost(
 	return view
 }
 
-// slipStarterShelfView builds the Starter Bases shelf for an empty-slip hub
+// slipStarterShelfView builds the Quick Picks shelf for an empty-slip hub
 // view by running the deterministic engine over the already-loaded board rows.
 // It enforces Co-Op open-slot caps, Versus per-leg/ticket bounds, and active
 // Boost goals through StarterBaseOptions.
@@ -4046,7 +4046,7 @@ func starterShelfView(
 		SlipID:      slip.ID,
 		PostURL:     fmt.Sprintf("/slips/%d/legs/batch", slip.ID),
 		BoardURL:    fmt.Sprintf("/slips/%d/pick", slip.ID),
-		ActionLabel: "Load base",
+		ActionLabel: "Add",
 		HxTarget:    "#slip-panel",
 		HxSwap:      "outerHTML",
 		Bases:       baseViews,

@@ -4035,7 +4035,7 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	}
 
 	// Pick board shows A-grade count on game1's slate card and single-game
-	// Starter Bases in the empty detail. Game2 is too thin for a Starter Bases
+	// Quick Picks in the empty detail. Game2 is too thin for a Quick Picks
 	// shelf, so its detail falls back to legacy highlights.
 	boardResp := get(fmt.Sprintf("/slips/%d/pick?game=%s", fixture.slip.ID, game1.ID))
 	require.Equal(t, http.StatusOK, boardResp.Code)
@@ -4050,13 +4050,13 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	assert.NotContains(t, boardBody, "Cleanest builds in this game")
 	assert.NotContains(t, boardBody, "data-highlight-parlay")
 
-	// Slate partial also carries the Good Price count pill and Starter Bases shelf.
+	// Slate partial also carries the Good Price count pill and Quick Picks shelf.
 	slateResp := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, slateResp.Code)
 	assert.Contains(t, slateResp.Body.String(), "data-game-good-price-count")
 	assert.Contains(t, slateResp.Body.String(), `id="pick-slate-bases"`)
 
-	// Detail partial for game1 shows same-game Starter Bases instead of generic combos.
+	// Detail partial for game1 shows same-game Quick Picks instead of generic combos.
 	detail1 := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game1.ID))
 	require.Equal(t, http.StatusOK, detail1.Code)
 	assert.Contains(t, detail1.Body.String(), "data-starter-bases")
@@ -6457,7 +6457,7 @@ func TestPickDetailCategorySwitchSkipsHighlightsAndReusesCache(t *testing.T) {
 		return rec
 	}
 
-	// All overview (empty cat) computes single-game starter bases and populates the game cache.
+	// All overview (empty cat) computes single-game Quick Picks and populates the game cache.
 	allRec := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game.ID))
 	require.Equal(t, http.StatusOK, allRec.Code, allRec.Body.String())
 	assert.Contains(t, allRec.Body.String(), "data-starter-bases")

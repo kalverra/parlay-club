@@ -32,7 +32,7 @@ func TestBuildScreenEmptyStarterBasesLoadAndSwitchToAutoFinish(t *testing.T) {
 
 	assert.Contains(t, body, "data-build-starter-bases")
 	assert.Contains(t, body, "data-starter-bases")
-	assert.Contains(t, body, "Starter Bases")
+	assert.Contains(t, body, "Quick Picks")
 	assert.Contains(t, body, "data-starter-base")
 	assert.Contains(t, body, "data-starter-leg")
 	assert.Contains(t, body, "$10 profits $")
@@ -44,7 +44,7 @@ func TestBuildScreenEmptyStarterBasesLoadAndSwitchToAutoFinish(t *testing.T) {
 	cardIdx := strings.Index(body, "data-best-fit-card")
 	require.Greater(t, starterIdx, -1)
 	if cardIdx >= 0 {
-		assert.Less(t, starterIdx, cardIdx, "Starter Bases sit above the Best Fits proof cards")
+		assert.Less(t, starterIdx, cardIdx, "Quick Picks sit above the Best Fits proof cards")
 	}
 
 	forms := starterBatchForms(body, fixture.slip.ID)
@@ -93,7 +93,8 @@ func TestBuildScreenNoSlipUsesDraftBatchAndReusesDraft(t *testing.T) {
 	body := rec.Body.String()
 
 	assert.Contains(t, body, "data-starter-bases")
-	assert.Contains(t, body, "Start draft with base")
+	assert.Contains(t, body, "Quick Picks")
+	assert.Contains(t, body, "+ Add")
 	assert.NotContains(t, body, "data-auto-finish")
 	form := findForm(t, body, "hx-post", "/slips/draft/legs/batch")
 	assert.Equal(t, "build", form.values.Get("from"))
@@ -290,7 +291,7 @@ func TestBuildScreenCoOpStarterBasesScopeAndOpenSlots(t *testing.T) {
 		}
 	}
 	assert.Equal(t, 1, teammateLegs, "teammate picks are never overwritten or removed")
-	assert.Equal(t, added, viewerLegs, "Load base fills only the viewer's open slots")
+	assert.Equal(t, added, viewerLegs, "+ Add fills only the viewer's open slots")
 }
 
 func TestBuildScreenVersusStarterBasesPerLegBoundsAndPrivacy(t *testing.T) {
@@ -376,7 +377,7 @@ func TestBuildScreenVersusStarterBasesPerLegBoundsAndPrivacy(t *testing.T) {
 			viewerLegs++
 		}
 	}
-	assert.Equal(t, 2, viewerLegs, "a rule-compliant base loads into the viewer's Versus entry")
+	assert.Equal(t, 2, viewerLegs, "a rule-compliant Quick Pick adds into the viewer's Versus entry")
 }
 
 func TestBuildScreenVersusStarterBasesTicketBounds(t *testing.T) {
@@ -467,7 +468,7 @@ func TestBuildScreenVersusStarterBasesTicketBounds(t *testing.T) {
 			viewerLegs++
 		}
 	}
-	assert.Equal(t, 2, viewerLegs, "a ticket-rule base loads into the viewer's Versus entry")
+	assert.Equal(t, 2, viewerLegs, "a ticket-rule Quick Pick adds into the viewer's Versus entry")
 }
 
 func TestBuildScreenHidesStarterBasesWithOneOpenSlot(t *testing.T) {
@@ -482,8 +483,7 @@ func TestBuildScreenHidesStarterBasesWithOneOpenSlot(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
 	assert.NotContains(t, body, "data-starter-bases")
-	assert.NotContains(t, body, "Load base")
-	assert.NotContains(t, body, "Start draft with base")
+	assert.NotContains(t, body, "Quick Picks")
 }
 
 func TestBuildScreenHidesStarterBasesWhenSlipPastPick(t *testing.T) {
@@ -529,5 +529,5 @@ func TestBuildScreenHidesStarterBasesWhenSlipPastPick(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
 	assert.NotContains(t, body, "data-starter-bases")
-	assert.NotContains(t, body, "Load base")
+	assert.NotContains(t, body, "Quick Picks")
 }
