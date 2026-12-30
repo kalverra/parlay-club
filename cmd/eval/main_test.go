@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -216,6 +217,73 @@ func TestRunTextAndJSONReports(t *testing.T) {
 	assert.Equal(t, 0, filteredReport.Coverage.TotalGames)
 }
 
+func TestRunPrintVersion(t *testing.T) {
+	t.Parallel()
+
+	var out, errOut bytes.Buffer
+	require.NoError(t, run(t.Context(), []string{"--print-version"}, &out, &errOut))
+	assert.Equal(t, eval.SnapshotVersion, strings.TrimSpace(out.String()))
+	assert.Empty(t, errOut.String())
+}
+
+func TestRunSnapshotRoundTrip(t *testing.T) {
+	t.Parallel()
+	dbPath := buildFixtureDB(t)
+
+	outPath := filepath.Join(t.TempDir(), "market-eval.json")
+	var out, errOut bytes.Buffer
+	err := run(
+		t.Context(),
+		[]string{"--db", dbPath, "--min-samples", "1", "--format", "snapshot", "--out", outPath},
+		&out,
+		&errOut,
+	)
+	require.NoError(t, err)
+	assert.Empty(t, out.String())
+
+	data, err := os.ReadFile(outPath) //nolint:gosec // test fixture written into t.TempDir
+	require.NoError(t, err)
+	assert.NotContains(t, string(data), "\n", "snapshot JSON should be compact")
+
+	var payload eval.SnapshotPayload
+	require.NoError(t, json.Unmarshal(data, &payload))
+	assert.Equal(t, eval.SnapshotVersion, payload.Version)
+	assert.WithinDuration(t, time.Now(), payload.ComputedAt, time.Minute)
+	assert.Equal(t, time.UTC, payload.ComputedAt.Location())
+	assert.Equal(t, 1, payload.Report.Coverage.FinalGames)
+	assert.Equal(t, 4, payload.Report.Coverage.SettledLegs)
+
+	source := eval.NewFileReportSource(outPath)
+	snap, key, unchanged, err := source.Load(t.Context(), "")
+	require.NoError(t, err)
+	assert.False(t, unchanged)
+	assert.NotEmpty(t, key)
+	require.NotNil(t, snap)
+	assert.Equal(t, eval.SnapshotVersion, snap.Version)
+	assert.Equal(t, payload.ComputedAt, snap.ComputedAt)
+	assert.Equal(t, payload.Report.Coverage, snap.Report.Coverage)
+	assert.Equal(t, payload.Report.PolicyBacktests, snap.Report.PolicyBacktests)
+
+	unchangedSnap, unchangedKey, unchanged, err := source.Load(t.Context(), key)
+	require.NoError(t, err)
+	assert.True(t, unchanged)
+	assert.Nil(t, unchangedSnap)
+	assert.Equal(t, key, unchangedKey)
+
+	var stdoutBuf, stdoutErr bytes.Buffer
+	err = run(
+		t.Context(),
+		[]string{"--db", dbPath, "--min-samples", "1", "--format", "snapshot"},
+		&stdoutBuf,
+		&stdoutErr,
+	)
+	require.NoError(t, err)
+	var stdoutPayload eval.SnapshotPayload
+	require.NoError(t, json.Unmarshal(stdoutBuf.Bytes(), &stdoutPayload))
+	assert.Equal(t, eval.SnapshotVersion, stdoutPayload.Version)
+	assert.Equal(t, 1, stdoutPayload.Report.Coverage.FinalGames)
+}
+
 func TestPartitionPolicyBacktests(t *testing.T) {
 	t.Parallel()
 
@@ -257,6 +325,11 @@ func TestRunFlagValidation(t *testing.T) {
 	}{
 		{name: "missing db", args: []string{}},
 		{name: "bad format", args: []string{"--db", dbPath, "--format", "csv"}},
+		{name: "out without snapshot", args: []string{"--db", dbPath, "--format", "text", "--out", "out.json"}},
+		{
+			name: "snapshot with picks",
+			args: []string{"--db", dbPath, "--picks", "picks.csv", "--format", "snapshot"},
+		},
 		{name: "inverted weeks", args: []string{"--db", dbPath, "--from-week", "5", "--to-week", "2"}},
 		{name: "invalid min-samples", args: []string{"--db", dbPath, "--min-samples", "0"}},
 		{name: "missing db file", args: []string{"--db", filepath.Join(t.TempDir(), "missing.db")}},

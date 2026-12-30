@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strings"
 	"text/tabwriter"
+	"time"
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/eval"
@@ -37,16 +38,18 @@ func main() {
 }
 
 type options struct {
-	dbPath     string
-	season     int
-	fromWeek   int
-	toWeek     int
-	minSamples int
-	format     string
-	picksPath  string
-	source     string
-	picker     string
-	pickFormat string
+	dbPath       string
+	season       int
+	fromWeek     int
+	toWeek       int
+	minSamples   int
+	format       string
+	outPath      string
+	printVersion bool
+	picksPath    string
+	source       string
+	picker       string
+	pickFormat   string
 }
 
 func parseFlags(args []string, stderr io.Writer) (options, error) {
@@ -64,7 +67,9 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 		eval.DefaultMinPairSamples,
 		"minimum pair samples for correlation discovery",
 	)
-	fs.StringVar(&opts.format, "format", "text", "output format: text or json")
+	fs.StringVar(&opts.format, "format", "text", "output format: text, json, or snapshot")
+	fs.StringVar(&opts.outPath, "out", "", "write snapshot JSON to path instead of stdout (requires --format snapshot)")
+	fs.BoolVar(&opts.printVersion, "print-version", false, "print the eval snapshot version and exit")
 	fs.StringVar(
 		&opts.picksPath,
 		"picks",
@@ -78,19 +83,29 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 	if err := fs.Parse(args); err != nil {
 		return options{}, err
 	}
-	if strings.TrimSpace(opts.dbPath) == "" {
-		return options{}, errors.New("--db is required")
-	}
 	opts.picksPath = strings.TrimSpace(opts.picksPath)
 	opts.source = strings.TrimSpace(opts.source)
 	opts.picker = strings.TrimSpace(opts.picker)
 	opts.pickFormat = strings.TrimSpace(opts.pickFormat)
+	opts.outPath = strings.TrimSpace(opts.outPath)
+	if opts.printVersion {
+		return opts, nil
+	}
+	if strings.TrimSpace(opts.dbPath) == "" {
+		return options{}, errors.New("--db is required")
+	}
 	if opts.picksPath == "" && (opts.source != "" || opts.picker != "" || opts.pickFormat != "") {
 		return options{}, errors.New("--source, --picker, and --pick-format require --picks")
 	}
 	opts.format = strings.ToLower(strings.TrimSpace(opts.format))
-	if opts.format != "text" && opts.format != "json" {
-		return options{}, fmt.Errorf("invalid --format %q (want text or json)", opts.format)
+	if opts.format != "text" && opts.format != "json" && opts.format != "snapshot" {
+		return options{}, fmt.Errorf("invalid --format %q (want text, json, or snapshot)", opts.format)
+	}
+	if opts.outPath != "" && opts.format != "snapshot" {
+		return options{}, errors.New("--out requires --format snapshot")
+	}
+	if opts.picksPath != "" && opts.format == "snapshot" {
+		return options{}, errors.New("--format snapshot cannot be combined with --picks")
 	}
 	if opts.fromWeek > 0 && opts.toWeek > 0 && opts.fromWeek > opts.toWeek {
 		return options{}, fmt.Errorf("--from-week (%d) cannot exceed --to-week (%d)", opts.fromWeek, opts.toWeek)
@@ -104,6 +119,10 @@ func parseFlags(args []string, stderr io.Writer) (options, error) {
 func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	opts, err := parseFlags(args, stderr)
 	if err != nil {
+		return err
+	}
+	if opts.printVersion {
+		_, err := fmt.Fprintln(stdout, eval.SnapshotVersion)
 		return err
 	}
 
@@ -132,6 +151,13 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	report := eval.EvaluateSlateWithOptions(slate, eval.Options{
 		MinPairSamples: opts.minSamples,
 	})
+	if opts.format == "snapshot" {
+		return writeSnapshot(opts, eval.SnapshotPayload{
+			Version:    eval.SnapshotVersion,
+			ComputedAt: time.Now().UTC(),
+			Report:     report,
+		}, stdout)
+	}
 	if opts.format == "json" {
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
@@ -142,6 +168,23 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) error {
 	}
 
 	return writeTextReport(stdout, report)
+}
+
+func writeSnapshot(opts options, payload eval.SnapshotPayload, stdout io.Writer) error {
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("encode snapshot payload: %w", err)
+	}
+	if opts.outPath == "" {
+		if _, err := stdout.Write(append(data, '\n')); err != nil {
+			return fmt.Errorf("write snapshot payload: %w", err)
+		}
+		return nil
+	}
+	if err := os.WriteFile(opts.outPath, data, 0o600); err != nil {
+		return fmt.Errorf("write snapshot file: %w", err)
+	}
+	return nil
 }
 
 func writeTextReport(w io.Writer, report eval.Report) error {

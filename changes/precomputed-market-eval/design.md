@@ -282,7 +282,7 @@ refresh paths are unchanged)
       pattern from `internal/lease`, listing `eval/market-eval-<SnapshotVersion>/` with `fields=items(name)`, skipping
       media GET when the latest object name is unchanged, 15m revalidation TTL + `singleflight`, and stale-on-error
       fallback), `FileReportSource`, and `ComputeInMemory` in `internal/eval`, with unit and `httptest` coverage.
-- [ ] Extend `cmd/eval` with `--format snapshot`, `--out <path>`, and `--print-version`, plus tests verifying the
+- [x] Extend `cmd/eval` with `--format snapshot`, `--out <path>`, and `--print-version`, plus tests verifying the
       emitted `SnapshotPayload` round-trips through `FileReportSource` and matches `eval.SnapshotVersion`.
 
 ### Phase 2: Switch `/docs/market-eval` to `ReportCache` and remove production background replay
