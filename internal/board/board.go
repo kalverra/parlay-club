@@ -198,24 +198,29 @@ type BuildOptions struct {
 // Row is one selection a person can add to their slip. The fields after Text
 // are what the add-leg form posts.
 type Row struct {
-	GameID         string
-	Market         string
-	Team           string
-	PlayerName     string
-	PlayerID       string
-	Position       string
-	HeadshotURL    string
-	Side           string
-	Line           *float64
-	Odds           int
-	DK             *BookQuote
-	FD             *BookQuote
-	LinesDiffer    bool
-	IsAlt          bool
-	Category       Category
-	Window         Window
-	Kickoff        time.Time
-	Text           string
+	GameID      string
+	Market      string
+	Team        string
+	PlayerName  string
+	PlayerID    string
+	Position    string
+	HeadshotURL string
+	Side        string
+	Line        *float64
+	Odds        int
+	DK          *BookQuote
+	FD          *BookQuote
+	LinesDiffer bool
+	IsAlt       bool
+	Category    Category
+	Window      Window
+	Kickoff     time.Time
+	Text        string
+	// OpeningLine and OpeningPrice are the first pre-kickoff snapshot for the
+	// row's primary book, attached by Loader from odds_history. OpeningPrice is
+	// zero when no opening snapshot exists.
+	OpeningLine    *float64
+	OpeningPrice   int
 	Picked         int64
 	PickedLine     *float64
 	PickedOdds     int

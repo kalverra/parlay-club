@@ -25,17 +25,20 @@ type countingViewStore struct {
 	legsBySlip    map[int64][]db.Leg
 	membersBySlip map[int64][]db.SlipMember
 	gamesByWeek   map[int64][]db.Game
+	snapshots     map[int64]map[int64]db.LegPlacementSnapshot
 
-	gamesForWeekCalls  int
-	gamesForWeeksCalls int
-	legsForSlipCalls   int
-	legsForSlipsCalls  int
-	slipMembersCalls   int
+	gamesForWeekCalls      int
+	gamesForWeeksCalls     int
+	legsForSlipCalls       int
+	legsForSlipsCalls      int
+	slipMembersCalls       int
+	placementSnapshotCalls int
 
 	gotSingleWeeks   []int64
 	gotBatchedWeeks  []int64
 	gotLegSlipIDs    []int64
 	gotMemberSlipIDs []int64
+	gotSnapshotUser  []int64
 }
 
 func (s *countingViewStore) GamesForWeek(_ context.Context, weekID int64) ([]db.Game, error) {
@@ -76,6 +79,15 @@ func (s *countingViewStore) SlipMembers(_ context.Context, slipID int64) ([]db.S
 	s.slipMembersCalls++
 	s.gotMemberSlipIDs = append(s.gotMemberSlipIDs, slipID)
 	return s.membersBySlip[slipID], nil
+}
+
+func (s *countingViewStore) LegPlacementSnapshotsForSlipUser(
+	_ context.Context,
+	slipID, userID int64,
+) (map[int64]db.LegPlacementSnapshot, error) {
+	s.placementSnapshotCalls++
+	s.gotSnapshotUser = append(s.gotSnapshotUser, userID)
+	return s.snapshots[slipID], nil
 }
 
 func viewGames() []db.Game {

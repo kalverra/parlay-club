@@ -5,8 +5,8 @@ type: reference
 summary: SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, historical lines, slips, legs, rosters, game logs, bankroll, push, reminders, results checks, and the API archive.
 tags: [database, sqlite, migrations, groups, archive, api, raw-responses, odds, historical-lines, links, nflverse, roster, gamelog, player-matching, injuries, votes, bankroll, push, web-push, subscriptions, alert-types, reminders, results-checks, cloud-tasks]
 budget:
-  max_lines: 800
-  reason: Single reference covering every SQLite migration, table DDL, and column convention in one place, now including historical closing lines.
+  max_lines: 850
+  reason: Single reference covering every SQLite migration, table DDL, and column convention in one place, now including historical closing lines, odds history, and placement snapshots.
 ---
 
 # Database schema
@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, private bankroll ledgers, push subscriptions, notification settings,
 reminder tasks, results checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run
-sequentially from `internal/db/migrations/` (versions `0001` through `0051`; see [Migrations](#migrations)).
+sequentially from `internal/db/migrations/` (versions `0001` through `0052`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -50,7 +50,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 50 with every table below.
+- A fresh database ends at version 52 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -149,7 +149,9 @@ writer handle.
 - `0051_research_advanced_stats.sql` adds defensive snaps, air yards, YAC, interceptions, expected interceptions, sacks,
   and explosive-play counts to `nflverse_player_weeks`, nullable `REAL` Next Gen Stats columns (`ngs_time_to_throw`
   through `ngs_yac_above_exp`), and sack/pass-rush totals to `nflverse_team_weeks`.
-- Never edit an applied file. Add `0052_name.sql` and up.
+- `0052_line_movement.sql` creates `odds_history` and `leg_placement_snapshots` with lookup indexes for line-movement
+  comparison and per-member placement history.
+- Never edit an applied file. Add `0053_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -162,6 +164,7 @@ writer handle.
 | `weeks`           | NFL weeks, keyed `season*1000 + season_type*100 + week_num`.  |
 | `games`           | One row per ESPN event: teams, kickoff, venue, weather, scores, live clock, injuries, and box score. |
 | `odds`            | Odds API prices and sportsbook deep links per game, book, market, and selection. |
+| `odds_history`    | Deduplicated pre-kickoff primary odds snapshots for line movement. |
 | `historical_lines` | One compact primary closing line per settled game, market, team, and player. |
 | `nflverse_player_aliases` | Normalized nflverse player name variants keyed by ESPN athlete ID. |
 | `nflverse_player_ids`   | Crosswalk mapping ESPN athlete IDs to nflverse GSIS and PFR IDs. |
@@ -173,6 +176,7 @@ writer handle.
 | `slip_members`    | Who is on a slip and when they marked it placed.             |
 | `legs`            | Picks on a slip, with market, selection, line, odds, result, and optional reasoning. |
 | `live_prob_snapshots` | Deduplicated live hit-chance snapshots per slip and leg (`prob_bps` 0–10000, state, clock label). |
+| `leg_placement_snapshots` | Per-member book, line, price, and Hit chance for each leg when placed. |
 | `leg_votes`       | Up and down votes members cast on each other's legs.          |
 | `slip_risk_votes` | Legacy unused table (previously per-member risk-tolerance votes on a slip). |
 | `bankroll_settings` | One private bankroll sizing and soft-limit config per user, with its `tracked_since` cutoff. |
@@ -406,6 +410,23 @@ CREATE TABLE odds (
   event_sid   TEXT,                            -- book's own event ID; NULL when none
   PRIMARY KEY (game_id, book, market_type, team, player_name, side, line_key)
 );
+
+CREATE TABLE odds_history (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  game_id     TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
+  book        TEXT NOT NULL,
+  market_type TEXT NOT NULL,
+  team        TEXT NOT NULL DEFAULT '',
+  player_name TEXT NOT NULL DEFAULT '',
+  side        TEXT NOT NULL,
+  line_key    TEXT NOT NULL DEFAULT '',
+  line        REAL,
+  price       INTEGER NOT NULL,
+  recorded_at TEXT NOT NULL
+);
+CREATE INDEX idx_odds_history_lookup
+  ON odds_history (game_id, book, market_type, team, player_name, side, id);
+CREATE INDEX idx_odds_history_game_time ON odds_history (game_id, recorded_at);
 
 CREATE TABLE historical_lines (
   game_id     TEXT NOT NULL REFERENCES games(id) ON DELETE CASCADE,
@@ -673,6 +694,19 @@ CREATE TABLE live_prob_snapshots (
 );
 CREATE INDEX idx_live_prob_snapshots_slip_time ON live_prob_snapshots (slip_id, recorded_at, id);
 
+CREATE TABLE leg_placement_snapshots (
+  slip_id     INTEGER NOT NULL REFERENCES slips(id) ON DELETE CASCADE,
+  user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  leg_id      INTEGER NOT NULL REFERENCES legs(id) ON DELETE CASCADE,
+  book        TEXT NOT NULL DEFAULT '',
+  line        REAL,
+  price       INTEGER NOT NULL,
+  hit_pct     INTEGER CHECK (hit_pct IS NULL OR (hit_pct BETWEEN 1 AND 99)),
+  placed_at   TEXT NOT NULL,
+  PRIMARY KEY (slip_id, user_id, leg_id)
+);
+CREATE INDEX idx_leg_placement_snapshots_user_slip ON leg_placement_snapshots (slip_id, user_id);
+
 CREATE TABLE pickem_picks (
   id          INTEGER PRIMARY KEY,
   group_id    INTEGER NOT NULL REFERENCES groups(id) ON DELETE CASCADE,
@@ -793,3 +827,8 @@ how to read it.
 - `live_prob_snapshots` stores hit-chance history in basis points (`0..10000`) with `leg_id IS NULL` for the combined
   slip and cascading deletes. The first write seeds a `SCHEDULED` pre-game anchor; later writes deduplicate unless
   probability moves `>= 100` bps or `state` changes. Nullable `event_note` records a short movement cause.
+- `odds_history` records deduplicated pre-kickoff `is_alt = 0` snapshots during `Store.UpsertOdds` for `SCHEDULED` games
+  whose incoming `fetched_at` is before `kickoff_utc` and whose price is nonzero, inserting only the first-seen quote or
+  a changed line/price for a selection. It adds no paid API calls, and `PruneSettledWeeks` deletes it alongside `odds`.
+- `leg_placement_snapshots` holds each member's placed leg quote keyed by `(slip_id, user_id, leg_id)`, cascading from
+  slips, users, and legs. `sandbox.Clear` and prodclone rewind clean it alongside `odds_history`.

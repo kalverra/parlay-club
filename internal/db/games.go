@@ -586,10 +586,10 @@ func (s *Store) SetGameSummary(
 }
 
 // PruneSettledWeeks snapshots compact primary closing lines into
-// historical_lines, deletes stored prices, clears injury blocks, and removes
-// abandoned DRAFT slips for prior weeks whose games are all FINAL, reporting
-// whether any row changed. The current week never qualifies, and box scores
-// stay for the Record Book.
+// historical_lines, deletes stored prices and odds_history snapshots, clears
+// injury blocks, and removes abandoned DRAFT slips for prior weeks whose games
+// are all FINAL, reporting whether any row changed. The current week never
+// qualifies, and box scores stay for the Record Book.
 func (s *Store) PruneSettledWeeks(ctx context.Context, currentWeekID int64) (bool, error) {
 	if currentWeekID == 0 {
 		return false, nil
@@ -625,6 +625,19 @@ func (s *Store) PruneSettledWeeks(ctx context.Context, currentWeekID int64) (boo
 		}
 
 		result, err = tx.conn().ExecContext(ctx, `
+			DELETE FROM odds_history
+			WHERE game_id IN (
+				SELECT id FROM games WHERE week_id IN (`+settledWeeks+`)
+			)`, currentWeekID, GameFinal)
+		if err != nil {
+			return fmt.Errorf("prune settled odds history: %w", err)
+		}
+		historyDeleted, err := result.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("prune settled odds history: %w", err)
+		}
+
+		result, err = tx.conn().ExecContext(ctx, `
 			UPDATE games SET injuries_json = NULL
 			WHERE injuries_json IS NOT NULL
 				AND week_id IN (`+settledWeeks+`)`, currentWeekID, GameFinal)
@@ -648,7 +661,7 @@ func (s *Store) PruneSettledWeeks(ctx context.Context, currentWeekID int64) (boo
 			return fmt.Errorf("prune settled drafts: %w", err)
 		}
 
-		changed = deleted > 0 || cleared > 0 || draftsDeleted > 0
+		changed = deleted > 0 || historyDeleted > 0 || cleared > 0 || draftsDeleted > 0
 		if deleted > 0 && tx.txOddsInv != nil {
 			tx.markOddsAllDirty()
 		}

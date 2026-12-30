@@ -28,6 +28,7 @@ type Loader struct {
 	cache        weekBoardCache
 	gameCache    gameBoardCache
 	starterCache starterBaseCache
+	openings     openingCache
 }
 
 // NewLoader constructs a board Loader backed by store.
@@ -178,6 +179,40 @@ func (c *gameBoardCache) set(key gameCacheKey, entry gameCacheEntry) {
 		}
 	}
 	c.entries[key] = entry
+}
+
+// openingCache memoizes FirstSeenOddsForWeek by week and Store.OddsVersion so
+// opening quotes cost one indexed query per week per odds version.
+type openingCache struct {
+	mu      sync.RWMutex
+	version uint64
+	entries map[int64][]db.Odds
+}
+
+func (c *openingCache) get(weekID int64, version uint64) ([]db.Odds, bool) {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	if c.version != version {
+		return nil, false
+	}
+	odds, ok := c.entries[weekID]
+	return odds, ok
+}
+
+func (c *openingCache) set(weekID int64, version uint64, odds []db.Odds) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if version < c.version {
+		return
+	}
+	if c.entries == nil {
+		c.entries = make(map[int64][]db.Odds)
+	}
+	if c.version != version {
+		clear(c.entries)
+		c.version = version
+	}
+	c.entries[weekID] = odds
 }
 
 type weekCacheKey struct {
@@ -412,6 +447,22 @@ func starterEarliestKickoff(rows []Row, games map[string]analyzer.Game, now time
 	return earliest
 }
 
+// firstSeenOdds returns the week's cached first-seen pre-kickoff quotes.
+func (l *Loader) firstSeenOdds(ctx context.Context, weekID int64) ([]db.Odds, error) {
+	version := l.store.OddsVersion()
+	if cached, ok := l.openings.get(weekID, version); ok {
+		return cached, nil
+	}
+	odds, err := l.store.FirstSeenOddsForWeek(ctx, weekID)
+	if err != nil {
+		return nil, err
+	}
+	if l.store.OddsVersion() == version {
+		l.openings.set(weekID, version, odds)
+	}
+	return odds, nil
+}
+
 // LoadWeek returns viewer-isolated dual-book rows for req.Games (or all games
 // in req.WeekID when req.Games is nil), reusing cached viewer-independent base
 // rows keyed by (weekID, homeBook, includeAlts) and Store.OddsVersion().
@@ -451,11 +502,16 @@ func (l *Loader) LoadWeek(ctx context.Context, req WeekRequest) (WeekBoard, erro
 				return WeekBoard{}, err
 			}
 		}
+		opening, err := l.firstSeenOdds(ctx, req.WeekID)
+		if err != nil {
+			return WeekBoard{}, err
+		}
 		if req.IncludeAlts {
 			baseRows = BuildDualBookWithAlts(allGames, odds, baseRoster, req.HomeBook, nil, time.Time{})
 		} else {
 			baseRows = BuildDualBook(allGames, odds, baseRoster, req.HomeBook, nil, time.Time{})
 		}
+		attachOpeningQuotes(baseRows, opening, req.HomeBook)
 		if l.store.OddsVersion() == version {
 			l.cache.set(key, version, baseRows)
 		}
@@ -520,6 +576,14 @@ func (l *Loader) LoadGame(ctx context.Context, req GameRequest) (GameBoard, erro
 			baseRows = BuildDualBookWithAlts(gameSlice, odds, roster, req.HomeBook, nil, time.Time{})
 		} else {
 			baseRows = BuildDualBook(gameSlice, odds, roster, req.HomeBook, nil, time.Time{})
+		}
+		var opening []db.Odds
+		if game.WeekID != 0 {
+			opening, err = l.firstSeenOdds(ctx, game.WeekID)
+			if err != nil {
+				return GameBoard{}, err
+			}
+			attachOpeningQuotes(baseRows, opening, req.HomeBook)
 		}
 
 		entry = gameCacheEntry{
@@ -690,4 +754,56 @@ func weekTeams(games []db.Game) []string {
 		}
 	}
 	return teams
+}
+
+type openingQuoteKey struct {
+	gameID, book, market, team, player, side string
+}
+
+func openingKeyForOdds(row db.Odds) openingQuoteKey {
+	return openingQuoteKey{
+		gameID: row.GameID,
+		book:   db.NormalizeBook(row.Book),
+		market: strings.ToUpper(strings.TrimSpace(row.MarketType)),
+		team:   strings.ToUpper(strings.TrimSpace(row.Team)),
+		player: db.NormalizePlayerName(row.PlayerName),
+		side:   strings.ToUpper(strings.TrimSpace(row.Side)),
+	}
+}
+
+// attachOpeningQuotes copies the first-seen pre-kickoff quote for each primary
+// row's primary book onto the row. Alternate rows and rows with no stored
+// opening snapshot stay untouched.
+func attachOpeningQuotes(rows []Row, opening []db.Odds, homeBook string) {
+	if len(rows) == 0 || len(opening) == 0 {
+		return
+	}
+	byKey := make(map[openingQuoteKey]db.Odds, len(opening))
+	for _, row := range opening {
+		byKey[openingKeyForOdds(row)] = row
+	}
+	book := "fanduel"
+	if db.NormalizeBook(homeBook) == "draftkings" {
+		book = "draftkings"
+	}
+	for i := range rows {
+		row := &rows[i]
+		if row.IsAlt {
+			continue
+		}
+		key := openingQuoteKey{
+			gameID: row.GameID,
+			book:   book,
+			market: strings.ToUpper(strings.TrimSpace(row.Market)),
+			team:   strings.ToUpper(strings.TrimSpace(row.Team)),
+			player: db.NormalizePlayerName(row.PlayerName),
+			side:   strings.ToUpper(strings.TrimSpace(row.Side)),
+		}
+		opened, ok := byKey[key]
+		if !ok || opened.Price == 0 {
+			continue
+		}
+		row.OpeningLine = cloneLine(opened.Line)
+		row.OpeningPrice = opened.Price
+	}
 }

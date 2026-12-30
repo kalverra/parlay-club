@@ -296,6 +296,9 @@ func (s *Service) RemoveMember(ctx context.Context, actorID, slipID, userID int6
 		if err := tx.RemoveSlipMember(ctx, slipID, userID); err != nil {
 			return err
 		}
+		if err := tx.DeleteLegPlacementSnapshots(ctx, slipID, userID); err != nil {
+			return err
+		}
 		_, err = tx.AddActivity(ctx, slipID, &actorID,
 			fmt.Sprintf("%s removed %s", actor.User.Name, removed.User.Name))
 		return err
@@ -1483,6 +1486,13 @@ func (s *Service) SetPlaced(ctx context.Context, actorID, slipID int64, placed b
 		if err := tx.SetSlipMemberPlaced(ctx, slipID, actorID, at); err != nil {
 			return err
 		}
+		if placed {
+			if err := capturePlacementSnapshots(ctx, tx, slip, actorID, now); err != nil {
+				return err
+			}
+		} else if err := tx.DeleteLegPlacementSnapshots(ctx, slipID, actorID); err != nil {
+			return err
+		}
 		changed = true
 		return nil
 	})
@@ -1692,11 +1702,19 @@ func loadVersusFairProbResolver(
 
 func clearPlacedForEdit(ctx context.Context, tx *db.Store, slip db.Slip, actorID int64) ([]int64, error) {
 	if slip.Mode.IsVersus() {
-		_, err := tx.ClearSlipMemberPlaced(ctx, slip.ID, actorID)
-		return nil, err
+		if _, err := tx.ClearSlipMemberPlaced(ctx, slip.ID, actorID); err != nil {
+			return nil, err
+		}
+		if err := tx.DeleteLegPlacementSnapshots(ctx, slip.ID, actorID); err != nil {
+			return nil, err
+		}
+		return nil, nil
 	}
 	cleared, err := tx.ClearSlipPlaced(ctx, slip.ID)
 	if err != nil {
+		return nil, err
+	}
+	if err := tx.DeleteLegPlacementSnapshotsForSlip(ctx, slip.ID); err != nil {
 		return nil, err
 	}
 	var recipients []int64

@@ -4600,7 +4600,7 @@ func TestLockedSlipDirectionalDriftAndQuietFooter(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Add total leg at 42.5, then sync its line to 41.5 with original_line=42.5.
+	// Add total leg at 42.5 while the market sits at 41.5.
 	totalLeg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
 		SlipID:     fixture.slip.ID,
 		UserID:     fixture.user.ID,
@@ -4612,14 +4612,6 @@ func TestLockedSlipDirectionalDriftAndQuietFooter(t *testing.T) {
 		Odds:       -110,
 	})
 	require.NoError(t, err)
-	require.NoError(t, fixture.store.SyncLegLine(
-		t.Context(),
-		totalLeg.ID,
-		41.5,
-		"Over 41.5",
-		-110,
-		new(42.5),
-	))
 
 	// Lock the slip and verify single persisted drift renders on show and panel.
 	lockSlip(t, fixture)
@@ -4634,13 +4626,39 @@ func TestLockedSlipDirectionalDriftAndQuietFooter(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 		body := html.UnescapeString(rec.Body.String())
 
+		assert.Contains(t, body, "Over 42.5")
+		assert.Contains(t, body, `data-line-movement="favorable"`)
+		assert.Contains(t, body, `data-movement-perspective="unplaced"`)
+		assert.Contains(t, body, "Better now · 41.5")
+		assert.Contains(t, body, "FD & DK ↓ 41.5")
+		assert.Contains(t, body, "Saved:")
+		assert.Contains(t, body, "Now:")
 		assert.Contains(t, body, "Over 41.5")
-		assert.Contains(t, body, `data-leg-drift="down"`)
-		assert.Contains(t, body, "↓ 42.5")
+		assert.NotContains(t, body, `data-leg-drift`)
 		assert.Contains(t, body, `data-export-drift-summary`)
 		assert.Contains(t, body, "1 line moved since lock")
 		assert.NotContains(t, body, "Book at ")
 	}
+
+	// Auto-sync the leg to the market while preserving original_line for the
+	// export drift count; the badge drops because the saved quote now matches.
+	require.NoError(t, fixture.store.SyncLegLine(
+		t.Context(),
+		totalLeg.ID,
+		41.5,
+		"Over 41.5",
+		-110,
+		new(42.5),
+	))
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), nil,
+	)
+	fixture.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	syncedBody := html.UnescapeString(rec.Body.String())
+	assert.NotContains(t, syncedBody, `data-line-movement`)
+	assert.Contains(t, syncedBody, "1 line moved since lock")
 
 	// Mark placed and verify POST /slips/{id}/placed updates #slip-export cleanly.
 	placedRec := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/placed", fixture.slip.ID), url.Values{

@@ -400,6 +400,7 @@ func (h *liveHandlers) buildLiveSlipCard(
 			slipEval.Legs,
 			nil,
 			nil,
+			nil,
 			now,
 			slip.Status,
 		)
@@ -466,6 +467,7 @@ func (h *liveHandlers) buildLiveSlipCard(
 		nil,
 		slipEval.Legs,
 		charts.Sparklines,
+		nil,
 		nil,
 		now,
 		slip.Status,

@@ -45,6 +45,7 @@ const (
 	sideOver  = "OVER"
 	sideUnder = "UNDER"
 	sideYes   = "YES"
+	sideNo    = "NO"
 )
 
 // Thresholds the construction linter reads.

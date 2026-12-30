@@ -113,14 +113,17 @@ func dropRowsAfter(ctx context.Context, database *sql.DB, now time.Time) error {
 		{`DELETE FROM leg_votes WHERE updated_at > ?`, []any{at}},
 		{`DELETE FROM slip_risk_votes WHERE updated_at > ?`, []any{at}},
 		{`DELETE FROM live_prob_snapshots WHERE recorded_at > ?`, []any{at}},
+		{`DELETE FROM leg_placement_snapshots WHERE placed_at > ?`, []any{at}},
 		{`DELETE FROM pickem_picks WHERE created_at > ?`, []any{at}},
 		{`DELETE FROM odds WHERE fetched_at > ?`, []any{at}},
+		{`DELETE FROM odds_history WHERE recorded_at > ?`, []any{at}},
 		{`DELETE FROM slip_members WHERE slip_id IN (SELECT id FROM slips WHERE created_at > ?)`, []any{at}},
 		{`DELETE FROM slip_games WHERE slip_id IN (SELECT id FROM slips WHERE created_at > ?)`, []any{at}},
 		{`DELETE FROM wagers WHERE slip_id IN (SELECT id FROM slips WHERE created_at > ?)`, []any{at}},
 		{`DELETE FROM reminder_tasks WHERE slip_id IN (SELECT id FROM slips WHERE created_at > ?)`, []any{at}},
 		{`DELETE FROM activity WHERE slip_id IN (SELECT id FROM slips WHERE created_at > ?)`, []any{at}},
 		{`DELETE FROM live_prob_snapshots WHERE slip_id IN (SELECT id FROM slips WHERE created_at > ?)`, []any{at}},
+		{`DELETE FROM leg_placement_snapshots WHERE slip_id IN (SELECT id FROM slips WHERE created_at > ?)`, []any{at}},
 		{
 			`DELETE FROM leg_votes WHERE leg_id IN (
 				SELECT id FROM legs WHERE slip_id IN (SELECT id FROM slips WHERE created_at > ?)
@@ -128,6 +131,10 @@ func dropRowsAfter(ctx context.Context, database *sql.DB, now time.Time) error {
 			[]any{at},
 		},
 		{`DELETE FROM legs WHERE slip_id IN (SELECT id FROM slips WHERE created_at > ?)`, []any{at}},
+		{
+			`DELETE FROM leg_placement_snapshots WHERE leg_id IN (SELECT id FROM legs WHERE created_at > ?)`,
+			[]any{at},
+		},
 		{`DELETE FROM legs WHERE created_at > ?`, []any{at}},
 		{`DELETE FROM slips WHERE created_at > ?`, []any{at}},
 		{`UPDATE slip_members SET locked_at = NULL WHERE locked_at > ?`, []any{at}},
@@ -174,8 +181,15 @@ func dropUnsyncedSlate(ctx context.Context, database *sql.DB, weekID int64, now 
 			`DELETE FROM leg_votes WHERE leg_id IN (SELECT id FROM legs WHERE game_id IN (SELECT id FROM dropped_games))`,
 			nil,
 		},
+		{
+			`DELETE FROM leg_placement_snapshots WHERE leg_id IN (
+				SELECT id FROM legs WHERE game_id IN (SELECT id FROM dropped_games)
+			)`,
+			nil,
+		},
 		{`DELETE FROM legs WHERE game_id IN (SELECT id FROM dropped_games)`, nil},
 		{`DELETE FROM odds WHERE game_id IN (SELECT id FROM dropped_games)`, nil},
+		{`DELETE FROM odds_history WHERE game_id IN (SELECT id FROM dropped_games)`, nil},
 		{`DELETE FROM games WHERE id IN (SELECT id FROM dropped_games)`, nil},
 		// Slips for a week that no longer exists go with it.
 		{
@@ -203,7 +217,19 @@ func dropUnsyncedSlate(ctx context.Context, database *sql.DB, weekID int64, now 
 			nil,
 		},
 		{
+			`DELETE FROM leg_placement_snapshots WHERE slip_id IN (
+				SELECT id FROM slips WHERE week_id IN (SELECT week_id FROM dropped_weeks)
+			)`,
+			nil,
+		},
+		{
 			`DELETE FROM leg_votes WHERE leg_id IN (
+				SELECT id FROM legs WHERE slip_id IN (SELECT id FROM slips WHERE week_id IN (SELECT week_id FROM dropped_weeks))
+			)`,
+			nil,
+		},
+		{
+			`DELETE FROM leg_placement_snapshots WHERE leg_id IN (
 				SELECT id FROM legs WHERE slip_id IN (SELECT id FROM slips WHERE week_id IN (SELECT week_id FROM dropped_weeks))
 			)`,
 			nil,

@@ -16,6 +16,10 @@ type ViewStore interface {
 	LegsForSlip(ctx context.Context, slipID int64) ([]db.Leg, error)
 	LegsForSlips(ctx context.Context, slipIDs []int64) (map[int64][]db.Leg, error)
 	SlipMembers(ctx context.Context, slipID int64) ([]db.SlipMember, error)
+	LegPlacementSnapshotsForSlipUser(
+		ctx context.Context,
+		slipID, userID int64,
+	) (map[int64]db.LegPlacementSnapshot, error)
 }
 
 var _ ViewStore = (*db.Store)(nil)
@@ -59,6 +63,9 @@ type View struct {
 	Members  []MemberState
 	Next     Next
 	LiveMode bool
+	// PlacementSnapshots is viewerID's own placed quote per leg. It is nil
+	// for a signed-out viewer, so public share pages never see placement data.
+	PlacementSnapshots map[int64]db.LegPlacementSnapshot
 }
 
 // LegVisible reports whether viewerID may see leg on slip at now. A leg from
@@ -184,7 +191,13 @@ func LoadView(
 	if err != nil {
 		return View{}, fmt.Errorf("load members for slip %d: %w", slip.ID, err)
 	}
-	return buildView(slip, picks, legs, members, viewerID, now), nil
+	snapshots, err := loadViewerPlacementSnapshots(ctx, s, slip.ID, viewerID)
+	if err != nil {
+		return View{}, err
+	}
+	view := buildView(slip, picks, legs, members, viewerID, now)
+	view.PlacementSnapshots = snapshots
+	return view, nil
 }
 
 // LoadViews loads the shared pieces for all slips in one pass and returns one
