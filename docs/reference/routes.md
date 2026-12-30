@@ -543,10 +543,10 @@ expected-vs-actual callout when the L5 actual/expected gap clears 10%, and spark
 opponent-defense chart. Team research leads with head-to-head EPA matchup bars with a server-rendered
 `Matchup | Overall` switch (Overall shows the Overall EPA ranks spectrum), recent L5 scoring-margin / game-total bars
 with a server-rendered `Margin | Total` switch whose default mode (`data-default-mode`) is margin for spread/ML and
-total for team totals, and cached ATS/O-U pills; bars in both charts open the shared tap/hover detail strip. A compact
-conditions and key injuries card follows. Up to 5 related bets with `Research ->` and `+ Add` follow. Redundant
-*Full player sheet* and *Full game sheet* exit links are omitted, while standalone `GET /build/games/{id}` and
-`GET /build/players/{espnID}` remain mounted.
+total for team totals, and cached ATS/O-U pills; tapping or hovering a margin or total bar opens the form chart's detail
+strip above both panels, while EPA matchup bars are static. A compact conditions and key injuries card follows. Up to 5
+related bets with `Research ->` and `+ Add` follow. Redundant *Full player sheet* and *Full game sheet* exit links are
+omitted, while standalone `GET /build/games/{id}` and `GET /build/players/{espnID}` remain mounted.
 
 `GET /bets/add-sheet` reads `game_id`, `market` (or `market_type`), `side`, `team`, `player_id`, `player_name`, `line`,
 `is_alt` (forced on for 2+/3+ TD lines), `odds`, `selection`, and `return` (`safeReturnPath`, default `/build`),
