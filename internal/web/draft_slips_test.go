@@ -225,7 +225,7 @@ func TestDraftPickBoardTrayAndCommitFlow(t *testing.T) {
 	assert.NotContains(t, dockBody, "Make slip")
 	assert.Contains(t, dockBody, "$10 profits $")
 
-	// Tray shows 6 picks, prefilled default name ("Week 9 #2" since fixture.slip is "Week 9"), and controls.
+	// Tray shows six disclosure rows, prefilled default name ("Week 9 #2" since fixture.slip is "Week 9"), and controls.
 	recTray := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(
 		recTray,
@@ -233,7 +233,12 @@ func TestDraftPickBoardTrayAndCommitFlow(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, recTray.Code)
 	trayBody := recTray.Body.String()
+	assert.Contains(t, trayBody, "ui-ticket-rows")
+	assert.Equal(t, 6, strings.Count(trayBody, "data-leg-row"))
+	assert.Contains(t, trayBody, "ui-leg-row")
+	assert.Contains(t, trayBody, "data-tray-progress")
 	assert.Contains(t, trayBody, "6 picks")
+	assert.NotContains(t, trayBody, ">Your picks<")
 	assert.Contains(t, trayBody, `value="Week 9 #2"`)
 	assert.Contains(t, trayBody, `data-track="commit-draft-lock"`)
 	assert.Contains(t, trayBody, `data-track="commit-draft"`)
@@ -322,8 +327,11 @@ func TestDraftCommitKickedOffLegAndRemoveFromTray(t *testing.T) {
 		httptest.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", draft.ID), nil),
 	)
 	require.Equal(t, http.StatusOK, recTray.Code)
-	assert.Contains(t, recTray.Body.String(), fmt.Sprintf(`hx-delete="/legs/%d?from=tray"`, lateLeg.ID))
-	assert.NotContains(t, recTray.Body.String(), ">Locked<")
+	trayBody := recTray.Body.String()
+	assert.Contains(t, trayBody, fmt.Sprintf(`hx-delete="/legs/%d?from=tray"`, lateLeg.ID))
+	assert.NotContains(t, trayBody, ">Locked<")
+	assert.Equal(t, 2, strings.Count(trayBody, "data-leg-row"), "both draft legs render as disclosure rows")
+	assert.Contains(t, trayBody, "2 picks")
 
 	// Commit fails with 422 inline naming the started game.
 	commitForm := url.Values{"name": {"After Kickoff"}}

@@ -209,7 +209,7 @@ func TestPickDockAndTrayRenderBoostChecklistAndOOBUpdate(t *testing.T) {
 	assert.Contains(t, dockBody, `SGP&#43;`)
 	assert.Contains(t, dockBody, `w/ &#43;25%`)
 
-	// Tray shows checklist, boosted return preview, and SGP cushion heads-up.
+	// Tray shows checklist, boosted return preview, SGP cushion heads-up, and disclosure rows.
 	trayRec := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(
 		trayRec,
@@ -227,6 +227,11 @@ func TestPickDockAndTrayRenderBoostChecklistAndOOBUpdate(t *testing.T) {
 	assert.Contains(t, trayBody, `data-tray-boost-preview`)
 	assert.Contains(t, trayBody, `data-boost-sgp-note`)
 	assert.Contains(t, trayBody, `SGP odds on the book may be lower than straight math`)
+	assert.Equal(t, 2, strings.Count(trayBody, "data-leg-row"))
+	assert.Contains(t, trayBody, `data-tray-slip-notes`)
+	assert.Contains(t, trayBody, `data-sgp-straight-math-note`)
+	assert.Contains(t, trayBody, `data-tray-progress`)
+	assert.NotContains(t, trayBody, ">Your picks<")
 }
 
 func TestWagerPrefillFromBoostQueryRespectsSavedWager(t *testing.T) {
@@ -346,7 +351,11 @@ func TestDraftBoostHighlightsAndTrayPreserveBoost(t *testing.T) {
 		"bo":   {"300"},
 	})
 	require.Equal(t, http.StatusUnprocessableEntity, commitRec.Code)
-	assert.Contains(t, commitRec.Body.String(), "DK &#43;25% SGP&#43;")
+	commitBody := commitRec.Body.String()
+	assert.Contains(t, commitBody, "data-draft-error")
+	assert.Contains(t, commitBody, "DK &#43;25% SGP&#43;")
+	assert.Contains(t, commitBody, "data-leg-row", "the 422 tray keeps the leg disclosure")
+	assert.Contains(t, commitBody, "data-tray-boost-checklist")
 
 	// Removing a leg from the tray preserves the boost checklist when #pick-state is included.
 	delReq := httptest.NewRequestWithContext(
@@ -359,4 +368,6 @@ func TestDraftBoostHighlightsAndTrayPreserveBoost(t *testing.T) {
 	fixture.handler.ServeHTTP(delRec, delReq)
 	require.Equal(t, http.StatusOK, delRec.Code)
 	assert.Contains(t, delRec.Body.String(), "DK &#43;25% SGP&#43;")
+	assert.Contains(t, delRec.Body.String(), "data-tray-boost-checklist")
+	assert.NotContains(t, delRec.Body.String(), "data-leg-row", "the last leg's row is gone with it")
 }

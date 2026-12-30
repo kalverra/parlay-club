@@ -353,7 +353,7 @@ place becomes unreachable)
 - [x] Add the heads-up lines from existing analyzer copy: slip-level findings with the same-game note, a leg's
       construction findings under its row, and a Rip Off leg's verdict; render `slip-review-tags` without the card
       wrapper and without findings already shown as notes.
-- [ ] Update the tray markup tests in `pick_test.go`, `draft_slips_test.go`, and `pick_boost_test.go`, and the tray
+- [x] Update the tray markup tests in `pick_test.go`, `draft_slips_test.go`, and `pick_boost_test.go`, and the tray
   paragraph in `docs/concepts/slips.md`.
 
 ### Phase 4: The shared ticket

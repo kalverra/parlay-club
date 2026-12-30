@@ -995,6 +995,7 @@ func TestPickRowTogglesAddAndRemove(t *testing.T) {
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
 	trayBody := html.UnescapeString(tray.Body.String())
 	assert.Contains(t, trayBody, "1 of 2")
+	assert.Contains(t, trayBody, "data-leg-row")
 	assert.Contains(t, visibleText(trayBody), "BUF ML")
 	assert.Contains(t, trayBody, "Remove")
 
@@ -1437,6 +1438,7 @@ func TestPickTrayRemoveRefreshesTheDock(t *testing.T) {
 	body := html.UnescapeString(recorder.Body.String())
 	assert.Contains(t, body, "0 of 2")
 	assert.Contains(t, body, "No picks yet.")
+	assert.NotContains(t, body, "data-leg-row", "an empty sheet renders no leg disclosures")
 }
 
 func TestPickTrayShowsOnlyConstructionFindingsOnYourLegs(t *testing.T) {
@@ -1493,12 +1495,15 @@ func TestPickTrayShowsOnlyConstructionFindingsOnYourLegs(t *testing.T) {
 
 	assert.Contains(t, body, `data-lint="blowout_passing"`,
 		"a construction finding that names the viewer's leg belongs in the tray")
+	assert.Contains(t, body, `data-leg-note="lint"`,
+		"a shared finding renders as a heads-up line under its rows")
 	assert.Contains(t, body, "Ada's BUF -10.5")
 	assert.Contains(t, body, "Sam's Josh Allen Over 245.5 Pass Yds",
 		"a shared finding keeps the friend's side visible")
 	assert.NotContains(t, body, `data-lint="pass_catch_stack"`,
 		"a finding on only a friend's picks stays out")
 	assert.NotContains(t, body, "data-rule=")
+	assert.NotContains(t, body, `data-tray-lint-badges`, "leg findings no longer render as badge links")
 	assert.Contains(t, body, "1 of 2")
 }
 
@@ -1583,8 +1588,8 @@ func TestPickTrayMatchesTheViewerByIDNotName(t *testing.T) {
 }
 
 // TestPickTrayRendersReviewAndRefreshesOnTrayUpdates checks that the tray shows
-// the same leg pills, Parlay card, and construction banners as the slip panel,
-// and that a board add, which fires tray-updated, rebuilds that review.
+// the same leg receipts, ladder disclosure, and heads-up notes as the slip
+// panel, and that a board add, which fires tray-updated, rebuilds that review.
 func TestPickTrayRendersReviewAndRefreshesOnTrayUpdates(t *testing.T) {
 	t.Parallel()
 
@@ -1623,6 +1628,7 @@ func TestPickTrayRendersReviewAndRefreshesOnTrayUpdates(t *testing.T) {
 	tray := getTray()
 	assert.Contains(t, tray, `hx-trigger="tray-updated from:body, slip-updated from:body"`,
 		"the tray listens to both refresh events")
+	assert.Contains(t, tray, "data-leg-row", "each leg is a disclosure row")
 	assert.Contains(t, tray, "data-leg-review")
 	assert.Contains(t, tray, `data-chance-pill="`)
 	assert.Contains(t, tray, "data-chance-receipt")
@@ -1708,6 +1714,8 @@ func TestPickTrayRefreshesOnSlipUpdates(t *testing.T) {
 	assert.Contains(t, body, `data-chance-pill="`)
 	assert.Contains(t, body, `data-lint="pass_vs_rush"`,
 		"the slip-updated refresh recomputes the review")
+	assert.Contains(t, body, `data-slip-note="pass_vs_rush"`,
+		"an updated slip-wide heads-up line lands in the sheet's notes")
 	assert.Contains(t, body, `data-parlay-grade="`)
 }
 
@@ -4175,12 +4183,14 @@ func TestPickBoardAndTrayShowDriftAndSyncLine(t *testing.T) {
 	fixture.handler.ServeHTTP(trayRec, trayReq)
 	require.Equal(t, http.StatusOK, trayRec.Code)
 	trayBody := html.UnescapeString(trayRec.Body.String())
-	assert.Contains(t, trayBody, `data-line-movement="unfavorable"`)
-	assert.Contains(t, trayBody, `data-movement-perspective="unplaced"`)
-	assert.Contains(t, trayBody, "Worse now · 252.5")
-	assert.Contains(t, trayBody, "52% implied")
-	assert.Contains(t, trayBody, "53% implied")
-	assert.Contains(t, trayBody, "Sync line")
+	traySummary, trayDetail := legRowParts(t, trayBody, leg.ID)
+	assert.NotContains(t, traySummary, "Sync line", "the row summary never holds the Sync line action")
+	assert.Contains(t, trayDetail, `data-line-movement="unfavorable"`)
+	assert.Contains(t, trayDetail, `data-movement-perspective="unplaced"`)
+	assert.Contains(t, trayDetail, "Worse now · 252.5")
+	assert.Contains(t, trayDetail, "52% implied")
+	assert.Contains(t, trayDetail, "53% implied")
+	assert.Contains(t, trayDetail, "Sync line")
 
 	// Tapping Sync line from the board updates the leg and clears the drift notice.
 	syncForm := url.Values{
@@ -4645,6 +4655,7 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	trayBody := html.UnescapeString(trayResp.Body.String())
 	assert.Contains(t, trayBody, "ui-ticket-rows")
 	assert.Contains(t, trayBody, "ui-ticket-row")
+	assert.Contains(t, trayBody, "data-leg-row")
 	assert.Contains(t, trayBody, "data-leg-review")
 	assert.Contains(t, trayBody, `data-chance-pill="`)
 	assert.Contains(t, trayBody, "Chance to hit 58%")
@@ -5874,7 +5885,7 @@ func TestPickBoardGameDetailDefaultsToStarterBases(t *testing.T) {
 	assert.NotContains(t, body, `data-risk-active`)
 }
 
-func TestPickTrayRendersQuadrantCompoundingChanceBarsAndLintBadges(t *testing.T) {
+func TestPickTrayRendersLadderDisclosureAndHeadsUpLegNotes(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 4)
@@ -5954,6 +5965,9 @@ func TestPickTrayRendersQuadrantCompoundingChanceBarsAndLintBadges(t *testing.T)
 	assert.Contains(t, body[reviewStart:reviewStart+ladderEnd], `data-slip-compounding`,
 		"the existing staircase card stays inside the disclosure")
 	assert.NotContains(t, body, `1 in `)
+	assert.Contains(t, body, `data-tray-slip-notes`)
+	assert.Contains(t, body, `data-sgp-straight-math-note`)
+	assert.Contains(t, body, `data-leg-notes`)
 	assert.Contains(t, body, `data-leg-note="lint"`)
 	assert.Contains(t, body, `data-lint="blowout_passing"`)
 	assert.Contains(t, body, `data-lint="pass_catch_stack"`)
