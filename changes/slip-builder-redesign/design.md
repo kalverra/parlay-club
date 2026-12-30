@@ -382,7 +382,7 @@ tests guard that)
 - [x] Replace the two commit buttons with `Save slip` (`lock=1`, `data-track="commit-draft-lock"`) and the lock line,
       rename `Clear draft` to `Clear all selections`, and update `draft_slips_test.go` for the single save and the
       stored `LOCKED` status.
-- [ ] Make `commitDraft` always commit locked, remove `commit-draft` from the engagement allowlist, and update the
+- [x] Make `commitDraft` always commit locked, remove `commit-draft` from the engagement allowlist, and update the
   commit row in `docs/reference/routes.md`.
 - [ ] Correct the Draft slip entry in `GLOSSARY.md`, whose sentence about committing as open or locked no longer holds,
   and the draft paragraph in `docs/concepts/slips.md`.

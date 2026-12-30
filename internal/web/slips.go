@@ -1386,7 +1386,8 @@ func (h *slipHandlers) draftBatchWeekID(
 	return weekID, true
 }
 
-// commitDraft promotes a DRAFT slip to a real OPEN or LOCKED Single-Player slip.
+// commitDraft promotes a DRAFT slip to a LOCKED Single-Player slip. It always
+// locks so a cached page cannot save an open slip.
 // Validation errors re-render #pick-tray inline with HTTP 422.
 func (h *slipHandlers) commitDraft(w http.ResponseWriter, r *http.Request) {
 	slip, user, _, ok := h.loadSlip(w, r, r.PathValue("id"))
@@ -1398,8 +1399,7 @@ func (h *slipHandlers) commitDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.FormValue("name")
-	lockNow := parseBoolFormValue(r.FormValue("lock"))
-	committed, err := h.deps.Slips.CommitDraft(r.Context(), user.ID, slip.ID, name, lockNow)
+	committed, err := h.deps.Slips.CommitDraft(r.Context(), user.ID, slip.ID, name, true)
 	if err != nil {
 		if msg, fixable := draftCommitErrorMessage(err); fixable {
 			dock, dockErr := h.pickDockDataWithBoost(r.Context(), slip, parsePickState(r, slip, h.deps.now()).Boost)
@@ -1416,7 +1416,7 @@ func (h *slipHandlers) commitDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.syncReminders(r.Context())
-	if lockNow && h.deps.Refresh != nil {
+	if h.deps.Refresh != nil {
 		h.deps.Refresh.KickSlipExportEnrich(r.Context(), committed.ID)
 	}
 	h.redirect(w, r, fmt.Sprintf("/slips/%d", committed.ID))

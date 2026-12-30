@@ -268,8 +268,8 @@ func TestDraftPickBoardTrayAndCommitFlow(t *testing.T) {
 	assert.Contains(t, recDup.Body.String(), db.ErrSlipNameTaken.Error())
 	assert.Contains(t, recDup.Body.String(), fmt.Sprintf(`value="%s"`, fixture.slip.Name))
 
-	// Commit with lock=1 redirects via HX-Redirect and stores LOCKED with custom 3-game scope and 6 legs.
-	commitForm := url.Values{"name": {"Six Leg Bomb"}, "lock": {"1"}}
+	// Commit without a lock field still redirects via HX-Redirect and stores LOCKED with custom 3-game scope and 6 legs.
+	commitForm := url.Values{"name": {"Six Leg Bomb"}}
 	reqCommit := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodPost,
@@ -367,12 +367,12 @@ func TestDraftCommitKickedOffLegAndRemoveFromTray(t *testing.T) {
 	fixture.handler.ServeHTTP(recDel, reqDel)
 	require.Equal(t, http.StatusOK, recDel.Code)
 
-	lockForm := url.Values{"name": {"After Kickoff"}, "lock": {"1"}}
+	commitForm2 := url.Values{"name": {"After Kickoff"}}
 	reqCommit2 := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodPost,
 		fmt.Sprintf("/slips/%d/commit", draft.ID),
-		strings.NewReader(lockForm.Encode()),
+		strings.NewReader(commitForm2.Encode()),
 	)
 	reqCommit2.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	recCommit2 := httptest.NewRecorder()
