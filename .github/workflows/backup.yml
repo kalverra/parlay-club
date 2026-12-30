@@ -28,8 +28,13 @@ jobs:
     timeout-minutes: 20
 
     steps:
-      - name: Check out the recovery scripts
+      - name: Check out the repository
         uses: actions/checkout@v7.0.1
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
 
       - name: Authenticate to Google Cloud
         uses: google-github-actions/auth@v3.0.0
@@ -68,6 +73,20 @@ jobs:
           date=$(date -u +%Y-%m-%d)
           gcloud storage cp --quiet "$BACKUP_FILE" "gs://$BUCKET/backups/parlay-${date}.db"
           echo "backup: gs://$BUCKET/backups/parlay-${date}.db" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the market-wide eval report
+        if: env.BACKUP_FILE != ''
+        env:
+          BUCKET: ${{ vars.LITESTREAM_BUCKET }}
+        run: |
+          set -euo pipefail
+          version=$(go run ./cmd/eval --print-version)
+          report="$RUNNER_TEMP/market-eval.json"
+          go run ./cmd/eval --db "$BACKUP_FILE" --format snapshot --out "$report"
+          timestamp=$(date -u +%Y%m%dT%H%M%SZ)
+          object="gs://$BUCKET/eval/market-eval-${version}/${timestamp}.json"
+          gcloud storage cp --quiet "$report" "$object"
+          echo "market-eval: $object" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Open an issue when the scheduled check fails
         if: failure()

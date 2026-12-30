@@ -326,7 +326,7 @@ and `actions/setup-go`)
 Risk: medium (touches production `backup.yml` and `deploy.yml` workflows; statically checked by `actionlint` and
 `shellcheck` and verified live on first run)
 
-- [ ] Update `.github/workflows/backup.yml` to run `cmd/eval --format snapshot` against the verified `$BACKUP_FILE` and
+- [x] Update `.github/workflows/backup.yml` to run `cmd/eval --format snapshot` against the verified `$BACKUP_FILE` and
       upload the immutable timestamped JSON to `gs://$BUCKET/eval/market-eval-<version>/<timestamp>.json`.
 - [ ] Update `.github/workflows/deploy.yml` to preserve the verified replica from `verify_replica.sh`, check whether
       `gs://$BUCKET/eval/market-eval-<version>/` already has an object, and compute/upload the initial report only when

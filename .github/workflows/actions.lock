@@ -5,6 +5,7 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/backup.yml':
         - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
         - 'google-github-actions/auth@v3.0.0'
         - 'google-github-actions/setup-gcloud@v3.0.1'
     '.github/workflows/ci.yml':
