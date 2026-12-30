@@ -199,20 +199,14 @@ type LineContextView struct {
 
 // BetPricingView compares the cached books for one selection.
 type BetPricingView struct {
-	HasPrices            bool
-	HomeBook             string
-	HomeLine             string
-	HomePriceChance      PriceChanceView
-	ConsensusLine        string
-	ConsensusPriceChance PriceChanceView
-	BestBook             string
-	BestLine             string
-	BestPriceChance      PriceChanceView
-	DevigEdge            string
-	DevigNote            string
-	SnapshotBooks        []BetBookView
-	BookCount            int
-	Books                []BetBookView
+	HasPrices       bool
+	BestBook        string
+	BestPriceChance PriceChanceView
+	DevigEdge       string
+	DevigNote       string
+	SnapshotBooks   []BetBookView
+	BookCount       int
+	Books           []BetBookView
 }
 
 // BetBookView is one book's cached line and price for the bet.
@@ -989,24 +983,16 @@ func mapBetPricingView(p research.BetPricing) BetPricingView {
 	if !p.HasPrices {
 		return BetPricingView{}
 	}
-	consensusImplied := analyzer.HitChanceFromPrice(p.ConsensusOdds)
 	bestImplied := analyzer.HitChanceFromPrice(p.BestOdds)
-	homeImplied := analyzer.HitChanceFromPrice(p.HomeOdds)
 	view := BetPricingView{
-		HasPrices:            true,
-		HomeBook:             p.HomeBook,
-		HomeLine:             researchLineText(p.HomeLine),
-		HomePriceChance:      newPriceChanceView(p.HomeOdds, homeImplied),
-		ConsensusLine:        researchLineText(p.ConsensusLine),
-		ConsensusPriceChance: newPriceChanceView(p.ConsensusOdds, consensusImplied),
-		BestBook:             p.BestBook,
-		BestLine:             researchLineText(p.BestLine),
-		BestPriceChance:      newPriceChanceView(p.BestOdds, bestImplied),
-		DevigEdge:            p.DevigEdge,
-		DevigNote:            p.DevigNote,
-		BookCount:            p.BookCount,
-		Books:                make([]BetBookView, 0, len(p.Books)),
-		SnapshotBooks:        make([]BetBookView, 0, len(p.SnapshotBooks)),
+		HasPrices:       true,
+		BestBook:        p.BestBook,
+		BestPriceChance: newPriceChanceView(p.BestOdds, bestImplied),
+		DevigEdge:       p.DevigEdge,
+		DevigNote:       p.DevigNote,
+		BookCount:       p.BookCount,
+		Books:           make([]BetBookView, 0, len(p.Books)),
+		SnapshotBooks:   make([]BetBookView, 0, len(p.SnapshotBooks)),
 	}
 	for _, b := range p.Books {
 		view.Books = append(view.Books, mapBetBookView(b))
@@ -1634,7 +1620,7 @@ func (h *researchHandlers) researchPlayer(w http.ResponseWriter, r *http.Request
 	market := strings.TrimSpace(r.URL.Query().Get("market"))
 	lineStr := strings.TrimSpace(r.URL.Query().Get("line"))
 	window := strings.TrimSpace(r.URL.Query().Get("window"))
-	embedded := parseBoolFormValue(r.URL.Query().Get("embedded"))
+	embedded := r.Header.Get("Hx-Request") != "" && parseBoolFormValue(r.URL.Query().Get("embedded"))
 
 	view, err := h.loadPlayerResearch(r.Context(), espnID, legIDStr, market, lineStr, window, embedded)
 	if errors.Is(err, db.ErrPlayerNotFound) {

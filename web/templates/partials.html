@@ -3846,6 +3846,25 @@
       {{end}}
     </div>
 
+    {{if .Embedded}}
+      <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-ink-muted" data-player-embedded-meta>
+        {{if .InjuryStatus}}
+          <span class="rounded-full border border-danger bg-danger-soft px-2 py-0.5 text-2xs font-semibold text-danger-ink">{{.InjuryStatus}}</span>
+        {{end}}
+        <span class="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 font-mono font-medium tabular-nums">{{.GamesPlayed}} GP</span>
+        {{if .Matchup}}
+          {{if or .Matchup.Spread .Matchup.GameTotal}}
+            <span>
+              {{if .Matchup.Spread}}Spread <span class="font-mono font-semibold tabular-nums text-ink">{{.Matchup.Spread}}</span>{{end}}
+              {{if and .Matchup.Spread .Matchup.GameTotal}} &middot; {{end}}
+              {{if .Matchup.GameTotal}}O/U <span class="font-mono font-semibold tabular-nums text-ink">{{.Matchup.GameTotal}}</span>{{end}}
+            </span>
+          {{end}}
+          {{if .Matchup.Weather}}<span>{{.Matchup.Weather}}</span>{{end}}
+        {{end}}
+      </div>
+    {{end}}
+
     <!-- Market selector tabs -->
     {{if .AvailableMarkets}}
       <div class="mt-3 flex flex-wrap gap-1.5">

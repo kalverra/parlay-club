@@ -270,7 +270,7 @@
                         <div class="flex min-w-0 flex-1 flex-col items-center text-center">
                           <span class="max-w-full truncate text-2xs font-medium leading-tight text-ink">{{.Label}}</span>
                           {{if .HasATS}}
-                            <span class="max-w-full truncate text-2xs leading-tight {{if eq .ATSLabel "Cover"}}text-positive-ink{{else if eq .ATSLabel "No cover"}}text-danger-ink{{else}}text-ink-subtle{{end}}">{{.ATSLabel}} {{.ClosingSpread}}</span>
+                            <span class="max-w-full truncate text-2xs leading-tight {{if eq .ATSOutcome "over"}}text-positive-ink{{else if eq .ATSOutcome "under"}}text-danger-ink{{else}}text-ink-subtle{{end}}">{{.ATSLabel}} {{.ClosingSpread}}</span>
                           {{end}}
                         </div>
                       {{end}}
@@ -305,7 +305,7 @@
                         <div class="flex min-w-0 flex-1 flex-col items-center text-center">
                           <span class="max-w-full truncate text-2xs font-medium leading-tight text-ink">{{.Label}}</span>
                           {{if .HasOU}}
-                            <span class="max-w-full truncate text-2xs leading-tight {{if eq .OULabel "Over"}}text-positive-ink{{else if eq .OULabel "Under"}}text-danger-ink{{else}}text-ink-subtle{{end}}">{{.OULabel}} {{.ClosingTotal}}</span>
+                            <span class="max-w-full truncate text-2xs leading-tight {{if eq .OUOutcome "over"}}text-positive-ink{{else if eq .OUOutcome "under"}}text-danger-ink{{else}}text-ink-subtle{{end}}">{{.OULabel}} {{.ClosingTotal}}</span>
                           {{end}}
                         </div>
                       {{end}}

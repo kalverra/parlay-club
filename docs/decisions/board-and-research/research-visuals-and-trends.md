@@ -119,7 +119,7 @@ chart layout changes must degrade cleanly when historical lines or nflverse rows
 
 ```mermaid
 flowchart LR
-  PRUNE["PruneSettledWeeks<br/>(deletes all prior odds)"] -.->|"no lines left"| CHART["Fixed L5 player chart<br/>(today's line only)"]
+  PRUNE["PruneSettledWeeks<br/>(deletes prior odds)"] -.->|"no lines"| CHART["Fixed L5 chart<br/>(today's line only)"]
   NFLV["nflverse_player_weeks"] --> TILES["10 static text/number tiles<br/>+ tall Why-this-line table"]
   NFLV --> L3["4 static L3 usage averages"]
 ```
@@ -128,7 +128,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  ODDS[("odds")] -->|"PruneSettledWeeks snapshots primary lines first"| HL[("historical_lines<br/>(1 compact closing line per game/market/subject)")]
+  ODDS[("odds")] -->|"Prune snapshots primary lines"| HL[("historical_lines<br/>(1 closing line/game/market/subject)")]
   ARCH[("api_responses odds:*")] -.->|"one-time marker-gated backfill"| HL
   HL --> CHART["L5 / L10 / Season chart<br/>(per-bar line tick + Beat own line X/N)"]
   LOG[("player_gamelogs")] --> CHART
@@ -164,8 +164,9 @@ flowchart LR
   keeps the chart lookup fast.
 - **Add a client-side charting library.** Rejected to keep the PWA server-rendered, lightweight, and fast at phone
   width; the visuals are plain HTML/CSS.
-- **Show a trend arrow on any non-zero recent-vs-season move.** Replaced with a 2% relative threshold plus a 0.001 floor,
-  and arrows are suppressed when the formatted delta displays as zero, so rounding noise does not read as a trend.
+- **Show a trend arrow on any non-zero recent-vs-season move.** Replaced with a 2% relative threshold plus a 0.001
+  floor, and arrows are suppressed when the formatted delta displays as zero, so rounding noise does not read as a
+  trend.
 - **Gate the archive backfill on `historical_lines` being empty.** Rejected after a snapshot row from the current prune
   pass blocked recovery of older settled weeks. The persisted `historical_lines:backfill` marker plus a per-game skip
   now allows a one-time rescan while staying idempotent.
@@ -181,14 +182,14 @@ flowchart LR
   and side, DK/FD lines, and a consensus line (DK/FD average, else median).
 - Chart lookup prefers raw `odds` and falls back to `historical_lines` for settled games, honoring the viewer's home
   book (`dk_line` / `fd_line`) and falling back to consensus. Per-bar ticks share the chart's Y-axis scale.
-- The archive backfill runs off the prune pass, once per database, gated by the persisted
-  `historical_lines:backfill` sync_state marker; clearing that row re-arms the scan. Backfilled prop rows may carry an
-  empty team and are matched by normalized player name; an archive name with no matching alias will not resolve.
+- The archive backfill runs off the prune pass, once per database, gated by the persisted `historical_lines:backfill`
+  sync_state marker; clearing that row re-arms the scan. Backfilled prop rows may carry an empty team and are matched by
+  normalized player name; an archive name with no matching alias will not resolve.
 - Summary stats (`L5Median`, `L5Min`, `L5Max`, `L5Hits`, `SeasonHits`) stay L5/season-scoped regardless of the chart
   window. `OwnLineHits`/`OwnLineTotal` and correlated values follow the rendered window bars, while recent-3/season
   averages and the expected-vs-actual callout stay season/L5-scoped.
 - The expected-vs-actual callout emits only when the mapped market has non-zero expected stats and an L5 gap of at least
-  10%, and renders only on `/research/bet`, not the standalone player sheet.
+  10%, and renders on both the bet view and the standalone player sheet.
 - Window toggle links always target `/research/players/{id}` (preserving market and comparison line), so on
   `/research/bet` they swap the player partial without keeping the bet page URL.
 - Unsupported markets such as kicking omit correlated rows rather than inventing metrics. Long windows (L10/Season)
@@ -198,8 +199,8 @@ flowchart LR
 
 ## Follow-ups
 
-- Render the expected-vs-actual callout on the standalone player research sheet (`research-player` partial), not only
-  on `/research/bet`, with view mapping, handler/template coverage, and a route doc update.
+- Render the expected-vs-actual callout on the standalone player research sheet (`research-player` partial), not only on
+  `/research/bet`, with view mapping, handler/template coverage, and a route doc update.
 - Make the L5/L10/Season toggle preserve the `/research/bet` URL and reload context when used on the bet page (or add
   bet-specific window links), instead of swapping to `/research/players/{id}`.
 - Carry the active `window` parameter through Research Explorer chip and search URLs so moving between explorer entries

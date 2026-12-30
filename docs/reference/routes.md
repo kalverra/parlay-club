@@ -496,7 +496,7 @@ SQLite only and never kick metered odds syncs. See [Pick-Em](../concepts/pick-em
 | `GET /build/bet`               | Per-bet research: cached prices, grade, collapsed drivers, and market visuals | Full page; optional `?window=l5\|l10\|season`; 404 for a selection not on the cached slate or kicked off |
 | `GET /bets/add-sheet`             | Eligible-slip chooser sheet for a bet selection (plus solo `+ Start a draft` / `+ Add to draft` action) | `bet-add-sheet` partial into `#bet-add-dialog-body`; 404 if missing game or `OTHER` |
 | `GET /build/games/{id}`        | Game research: filtered injuries and prop player match list                | `research-game` partial for HTMX; full page with back link for plain visits |
-| `GET /build/players/{espnID}`  | Player research: matchup strip, L5/L10/Season chart, hit dots, correlated trends | `research-player` partial for HTMX; full page with back link for plain visits; optional `?window=l5\|l10\|season` |
+| `GET /build/players/{espnID}`  | Player research: game log chart, correlated trends, Shape & Usage, opponent chart | `research-player` partial for HTMX; full page with back link for plain visits; optional `?window=l5\|l10\|season`; `?embedded=1` drops the duplicate header on HTMX swaps only |
 | `GET /players/{playerID}`         | Standalone player lines page for the latest week                           | Full page (`TabResearch`); 404 if missing or off-slate |
 | `POST /players/{playerID}/props`  | Load the player's game props on demand (`SyncGameProps`)                   | `#player-lines-body` partial; accepts optional `slip_id` |
 | `POST /build/games/{id}/props` | Load one game's props from an explicit tap                                 | Game research partial after syncing that game's props |
@@ -529,16 +529,21 @@ the selection is missing or its game has kicked off, it returns an inline empty 
 exact rung across primary and alt rows (`board.BuildDualBookWithAlts` plus `db.SameLine`) and narrows the price snapshot
 and "Compare all N books" to that line. It returns HTTP `404` with a `"Bet not found"` state when the game is unknown,
 kicked off, or absent from the board. An optional `window` (`l5`, `l10`, or `season`, default `l5`) sets the player
-chart window and is carried by the chart's toggle links. It renders: bet summary (`OVER`/`UNDER` badge, grade, price
-beside the hit-chance pill, `+ Add to slip`); 2-column FD vs. DK snapshot (`homeBook` first) and de-vig edge; the shared
-*"Why this line is here"* one-line thesis with its driver rows (usage and teammate-injury context for props; team EPA
-and injury context for game lines) tucked behind a collapsed `<details>` toggle (`data-track="research-why-toggle"`);
-then the visual player research panel (hit dots, range bullet, `L5`/`L10`/`Season` toggle, per-bar own-line ticks, and
-aligned correlated trend rows) or `TeamBetContextView` (1–32 soft-to-tough EPA spectrum bars and key injuries), with an
-expected-vs-actual callout above the player panel when the L5 actual/expected gap clears 10%; followed by a collapsed
-`"Book prices (N)"` `<details>` and up to 5 related bets with `Research ->` and `+ Add`. Redundant *Full player sheet*
-and *Full game sheet* exit links are omitted, while standalone `GET /build/games/{id}` and `GET /build/players/{espnID}`
-remain mounted.
+chart window and is carried by the chart's toggle links. It renders: one unified top card combining selection, side
+badge, market, grade, price beside the hit-chance pill, a 2-column FD vs. DK snapshot (`homeBook` first) with the de-vig
+fair reference (`term-tip`) and `+ Add to slip`, and an inline collapsed all-books disclosure (`data-all-books`,
+`"Book prices (N)"`); the shared *"Why this line is here"* one-line thesis with its driver rows (usage and
+teammate-injury context for props; team EPA and injury context for game lines) tucked behind a collapsed `<details>`
+toggle (`data-track="research-why-toggle"`); then either the embedded player research panel or the team hero. Player
+research embeds `research-player` with `Embedded` set (no duplicate header or matchup strip, one compact
+injury/GP/spread/weather line on the chart card), game log chart first with `L5`/`L10`/`Season` toggle, per-bar own-line
+ticks, aligned correlated trend rows, and a Shape & Usage card holding hit dots, L5 range bullet, the expected-vs-actual
+callout when the L5 actual/expected gap clears 10%, and sparkline usage tiles, followed by the opponent-defense chart.
+Team research leads with head-to-head EPA matchup bars and recent L5 scoring-margin / game-total bars (defaulting to
+margin for spread/ML and total for totals, with cached ATS/O-U pills), a collapsed Overall EPA ranks `<details>`, and a
+compact conditions and key injuries card. Up to 5 related bets with `Research ->` and `+ Add` follow. Redundant
+*Full player sheet* and *Full game sheet* exit links are omitted, while standalone `GET /build/games/{id}` and
+`GET /build/players/{espnID}` remain mounted.
 
 `GET /bets/add-sheet` reads `game_id`, `market` (or `market_type`), `side`, `team`, `player_id`, `player_name`, `line`,
 `is_alt` (forced on for 2+/3+ TD lines), `odds`, `selection`, and `return` (`safeReturnPath`, default `/build`),
@@ -556,17 +561,21 @@ otherwise. `POST /build/games/{id}/props` runs `SyncGameProps` for that one game
 answers with the refreshed `research-game` partial.
 
 `GET /build/players/{espnID}` answers with the `research-player` fragment for HTMX and a full page with a back link for
-plain visits. It reads the cached game log and renders the matchup strip, a visual summary (L5 hit-dot strip, season-hit
-progress bar, a `"Beat own line X/N"` pill when historical lines exist, and a horizontal range bullet marking the L5
-min–max, median, season mean, and today's line), and the chart window toggle (`?window=l5|l10|season`, default `l5`).
-The player and opposing-defense charts share a dotted O/U line when available, with per-bar `Def #N` and `vs POS #N`
-badges, per-bar historical own-line ticks and `vs <line>` labels resolved from cached `odds` and `historical_lines` rows
-when present (omitted when missing, with no external API calls), plus game weather footers. Below the bars,
-market-mapped correlated stat rows (for example `Snap %`, `Targets`, `Target Share`, `Carries`, `Pass Att`, `CPOE`,
-`Total EPA`) align per-game values and show recent-3 vs. season averages with an up/down/flat trend arrow; windows
-larger than L5 scroll horizontally on phones. Fresh nflverse data also adds L3 usage tiles; the expected-vs-actual
-callout is rendered only on the bet view. If `market` is omitted it resolves from `?leg_id=` or stored odds; market tabs
-use each market's own stored O/U line unless `?line=` is set and preserve the active window.
+plain visits. Plain visits always render the self-contained sheet with its header and matchup strip; `?embedded=1` is
+honored only on HTMX requests, so a middle-click or JS-off visit to an embedded swap link does not lose the player name,
+team, injury, or matchup. Embedded mode drops the duplicate header and matchup strip and shows one compact
+injury/GP/spread/O-U/weather line on the game-log chart card instead. The page reads the cached game log and renders the
+game log chart first, followed by a Shape & Usage card (L5 hit-dot strip, season-hit progress bar, a
+`"Beat own line X/N"` pill when historical lines exist, an L5 range bullet marking min–max, median, season mean, and
+today's line, the expected-vs-actual callout when the L5 gap clears 10%, and sparkline usage tiles), then the
+opponent-defense chart. The chart window toggle (`?window=l5|l10|season`, default `l5`) and market tabs round-trip
+`embedded=1` when embedded. The player and opposing-defense charts share a dotted O/U line when available, with per-bar
+`Def #N` and `vs POS #N` badges, per-bar historical own-line ticks and `vs <line>` labels resolved from cached `odds`
+and `historical_lines` rows when present (omitted when missing, with no external API calls), plus game weather footers.
+Below the bars, market-mapped correlated stat rows (for example `Snap %`, `Targets`, `Target Share`, `Carries`,
+`Pass Att`, `CPOE`, `Total EPA`) align per-game values and show recent-3 vs. season averages with an up/down/flat trend
+arrow; windows larger than L5 scroll horizontally on phones. If `market` is omitted it resolves from `?leg_id=` or
+stored odds; market tabs use each market's own stored O/U line unless `?line=` is set and preserve the active window.
 
 ### Player lines
 

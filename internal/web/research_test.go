@@ -2422,9 +2422,23 @@ func TestResearchPlayerEmbeddedAndStandaloneRoutes(t *testing.T) {
 	fixture := newSlipFixture(t, 2)
 	game := addGame(t, fixture, gameKickoff())
 	seedBetResearchPlayer(t, fixture, game)
+	addGameOdds(t, fixture.store, game.ID)
 	now := time.Now().UTC()
+	_, err := fixture.store.SetGameWeather(t.Context(), game.ID, 55, 14, 22, 0.18, now)
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{
+			AthleteID:    "3918298",
+			Team:         "BUF",
+			ESPNTeamID:   "2",
+			FullName:     "Josh Allen",
+			Position:     "QB",
+			InjuryStatus: "Questionable",
+			UpdatedAt:    now,
+		},
+	}))
 	require.NoError(t, fixture.store.RecordSync(t.Context(), "nflverse:season:2026", now, nil))
-	_, err := fixture.store.UpsertNFLversePlayerWeeks(t.Context(), []db.NFLversePlayerWeek{
+	_, err = fixture.store.UpsertNFLversePlayerWeeks(t.Context(), []db.NFLversePlayerWeek{
 		{
 			Season:     2026,
 			SeasonType: 2,
@@ -2471,6 +2485,11 @@ func TestResearchPlayerEmbeddedAndStandaloneRoutes(t *testing.T) {
 	assert.Contains(t, betBody, `data-player-embedded="true"`)
 	assert.NotContains(t, betBody, "data-player-header")
 	assert.NotContains(t, betBody, "data-player-matchup")
+	assert.Contains(t, betBody, `data-player-embedded-meta`)
+	assert.Contains(t, betBody, "Questionable")
+	assert.Contains(t, betBody, "5 GP")
+	assert.Contains(t, betBody, "Spread")
+	assert.Contains(t, betBody, "55°F")
 	assert.Contains(t, betBody, `data-shape-usage`)
 	assert.Contains(t, betBody, `data-usage-sparkline`)
 	assert.Contains(t, betBody, `viewBox="0 0 48 16"`)
@@ -2517,6 +2536,26 @@ func TestResearchPlayerEmbeddedAndStandaloneRoutes(t *testing.T) {
 	assert.NotContains(t, swapBody, "data-player-matchup")
 	assert.Contains(t, swapBody, "Last 10 Games · Pass Yds")
 	assert.Regexp(t, `href="/build/players/3918298\?[^"]*embedded=1[^"]*window=l10"`, html.UnescapeString(swapBody))
+
+	// A plain visit to a swap href (middle-click, new tab, or no JS) renders the
+	// full self-contained sheet with its header instead of a headerless fragment.
+	plainReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		"/build/players/3918298?market=PASS_YDS&window=l10&embedded=1",
+		nil,
+	)
+	plainRec := httptest.NewRecorder()
+	handler.ServeHTTP(plainRec, plainReq)
+	require.Equal(t, http.StatusOK, plainRec.Code)
+	plainBody := plainRec.Body.String()
+	assert.Contains(t, plainBody, "<!doctype html>")
+	assert.Contains(t, plainBody, `data-player-embedded="false"`)
+	assert.Contains(t, plainBody, "data-player-header")
+	assert.Contains(t, plainBody, "data-player-matchup")
+	assert.Contains(t, plainBody, "Josh Allen")
+	assert.Contains(t, plainBody, "5 GP")
+	assert.NotContains(t, plainBody, "embedded=1")
 
 	// Standalone route remains self-contained with its header and matchup strip.
 	standaloneRec := httptest.NewRecorder()

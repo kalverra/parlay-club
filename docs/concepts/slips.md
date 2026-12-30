@@ -599,17 +599,20 @@ adds returning `#pick-body` and firing `tray-updated` and `slip-updated`. The ol
 **Tier 2 — Detailed bet view & sheets:** These cached-SQLite routes remain mounted:
 
 - `GET /build/bet` and `GET /build/bet/preview` accept an optional line parameter (emitted for alt rows/legs, omitted on
-  primary links so they survive drift) to plot exact-line L5 charts and filter book comparisons to that exact line,
-  showing summary, FD vs. DK snapshot, the one-line thesis with driver rows tucked in a collapsed toggle, player
-  L5/opp-defense charts with an expected-vs-actual callout when the gap clears 10%, and team EPA ranks plotted as 1–32
-  soft-to-tough spectrum bars, followed by collapsed book comparison and related bets.
+  primary links so they survive drift) to plot exact-line L5 charts and filter book comparisons to that exact line. The
+  bet page shows a unified top card (selection, Hit chance, FD vs. DK snapshot, Fair reference, inline all-books
+  disclosure, `+ Add`), the one-line thesis with driver rows tucked in a collapsed toggle, and either the player game
+  log chart plus Shape & Usage card (with expected-vs-actual callout when the gap clears 10%) or the team head-to-head
+  EPA matchup and recent L5 margin/total hero, followed by compact conditions, key injuries, and related bets.
 - `GET /build/legs/{id}/preview` renders a live-safe inline leg preview for live and settled slips, checking membership
   and `slips.LegVisible` before reading cached player or game data.
 - Game research (`GET /build/games/{id}`) renders filtered injuries and prop player matches as the game fragment for
   HTMX or a full page with a back link on plain visits; its props route syncs one game on an explicit tap and returns
   that refreshed partial, and manual match saves swap the game sheet.
-- Player research (`GET /build/players/{espnID}`) renders the player matchup strip, L5/L10/Season charts, hit dots,
-  correlated trends, and usage tiles as a fragment for HTMX or a full page with a back link on plain visits.
+- Player research (`GET /build/players/{espnID}`) renders the game log chart, correlated trends, Shape & Usage card (hit
+  dots, L5 range bullet, expected-vs-actual callout, sparkline usage tiles), and opponent-defense chart as a fragment
+  for HTMX or a full page with a back link on plain visits. `?embedded=1` suppresses only the duplicate header on HTMX
+  swaps inside `/build/bet`; plain visits always render the self-contained header.
 - `GET /bets/add-sheet` renders the eligible open-slip chooser, including the solo `+ Start a draft` action.
 
 Logos and portraits fall back to initials or text.
