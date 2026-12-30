@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Unify UI components and interaction feedback](../ui-and-notifications/ui-consistency-and-feedback.md) (2026-12-30): Standardize the app around one shared component grammar and one global interaction-feedback layer, applied across every screen in phases.
 - [Make the app work better on a phone with weak signal](../ui-and-notifications/phone-basics.md) (2026-12-29): Fix the four gaps in one change with a separate phase for each, so any one can ship or be dropped alone.
 - [Let reminders own the whole results check](../ui-and-notifications/results-check-ownership.md) (2026-12-29): Move the results check chain into the reminders module and hand it score syncing as a dependency.
 - [Arcade mode stylization and perforated ticket stubs](../ui-and-notifications/arcade-mode-ticket-stubs.md) (2026-12-24): Style Single-Player, Co-Op, and Versus as distinct arcade mode emblems and match headers, paired with a reusable perforated ticket-stub card treatment across Home, slip creation, active slips, history, and Live.
