@@ -599,6 +599,20 @@ var glossaryEntries = []GlossaryEntry{
 		Example:  "BUF -3 with a 3-point win pushes. A canceled game voids the leg.",
 	},
 	{
+		Slug:     "kelly",
+		Term:     "Kelly-inspired sizing",
+		Category: "Betting",
+		Summary:  "A staking approach that scales your bet size to the odds. Likelier bets get closer to your full unit; long shots get a smaller slice so losing streaks hurt less.",
+		Example:  "With a $100 balance and a 5% base unit ($5), a -110 bet might suggest around $5 while a +400 long shot suggests less.",
+	},
+	{
+		Slug:     "units",
+		Term:     "Units (u)",
+		Category: "Betting",
+		Summary:  "A shorthand for your standard bet size, written as u. Sizing in units lets friends compare risk fairly no matter how much money each person tracks.",
+		Example:  "If your balance is $100 and 1u is 5%, then 1u = $5, 0.5u = $2.50, and 2u = $10.",
+	},
+	{
 		Slug:     "slate-scope",
 		Term:     "Slate scope",
 		Category: "App",

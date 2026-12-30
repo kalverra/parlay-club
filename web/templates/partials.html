@@ -258,39 +258,79 @@
 {{end}}
 {{end}}
 
+{{define "leg-reasoning-action"}}
+{{if .CanEdit}}
+  <button
+    data-track="reasoning-open"
+    type="button"
+    class="{{if .HasContent}}inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink hover:border-accent hover:bg-accent-soft{{else}}inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/60 bg-accent-soft px-2 py-0.5 text-2xs font-semibold text-ink hover:border-accent{{end}}"
+    hx-get="/legs/{{.LegID}}/reasoning{{if .FromTray}}?from=tray{{end}}"
+    hx-target="#leg-sheet-body"
+    hx-swap="innerHTML"
+  >
+    <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      {{if .HasContent}}
+        <path d="M11.5 2.5 13.5 4.5 5.5 12.5H3.5V10.5L11.5 2.5Z" stroke-linejoin="round" />
+      {{else}}
+        <path d="M8 3.5v9M3.5 8h9" stroke-linecap="round" />
+      {{end}}
+    </svg>
+    <span>{{if .HasContent}}Edit take{{else}}Add take{{end}}</span>
+  </button>
+{{end}}
+{{end}}
+
 {{define "leg-reasoning-summary"}}
 {{if .Show}}
-<div class="mt-1.5 space-y-1" data-leg-reasoning>
   {{if .HasContent}}
-    <div class="flex flex-wrap items-center gap-1.5 text-2xs">
-      {{if .EstimateText}}
-        <span class="inline-flex items-center rounded-full border border-accent/50 bg-accent-soft px-1.5 py-0.5 font-semibold tabular-nums text-ink" data-leg-reasoning-estimate>{{.EstimateText}}</span>
-        {{if .DeltaText}}<span class="rounded-full border border-positive/40 bg-positive-soft px-1.5 py-0.5 font-medium tabular-nums text-positive-ink" data-leg-reasoning-delta>{{.DeltaText}}</span>{{end}}
-      {{else if .ShowVibes}}
-        <span class="inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 font-semibold text-ink" data-leg-reasoning-vibes>Pure vibes</span>
-      {{end}}
-      {{range .ReasonTags}}
-        <span class="rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-ink-muted" data-leg-reasoning-tag>{{.}}</span>
-      {{end}}
-      {{if .RiskLabel}}
-        <span class="rounded-full border border-warning/40 bg-warning-soft px-1.5 py-0.5 text-warning-ink" data-leg-reasoning-risk>Risk: {{.RiskLabel}}</span>
+    <div class="mt-2 space-y-1 rounded-r-md border-l-2 border-accent/60 bg-surface-2/60 px-2.5 py-1.5" data-leg-reasoning>
+      <div class="flex items-start justify-between gap-2">
+        {{if .Take}}
+          <p class="min-w-0 text-xs font-medium leading-snug text-ink" data-leg-reasoning-take>&ldquo;{{.Take}}&rdquo;</p>
+        {{else}}
+          <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-ink-muted">
+            {{if .EstimateText}}
+              <span class="font-semibold tabular-nums text-ink" data-leg-reasoning-estimate>{{.EstimateText}}</span>
+              {{if .DeltaText}}<span class="tabular-nums text-positive-ink" data-leg-reasoning-delta>({{.DeltaText}})</span>{{end}}
+            {{else if .ShowVibes}}
+              <span class="font-semibold text-ink" data-leg-reasoning-vibes>Pure vibes</span>
+            {{end}}
+            {{range .ReasonTags}}
+              <span aria-hidden="true">&middot;</span>
+              <span data-leg-reasoning-tag>{{.}}</span>
+            {{end}}
+            {{if .RiskLabel}}
+              <span aria-hidden="true">&middot;</span>
+              <span class="font-medium text-warning-ink" data-leg-reasoning-risk>Risk: {{.RiskLabel}}</span>
+            {{end}}
+          </div>
+        {{end}}
+        {{template "leg-reasoning-action" .}}
+      </div>
+      {{if and .Take (or .EstimateText .ShowVibes .ReasonTags .RiskLabel)}}
+        <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-ink-muted">
+          {{if .EstimateText}}
+            <span class="font-semibold tabular-nums text-ink" data-leg-reasoning-estimate>{{.EstimateText}}</span>
+            {{if .DeltaText}}<span class="tabular-nums text-positive-ink" data-leg-reasoning-delta>({{.DeltaText}})</span>{{end}}
+          {{else if .ShowVibes}}
+            <span class="font-semibold text-ink" data-leg-reasoning-vibes>Pure vibes</span>
+          {{end}}
+          {{range .ReasonTags}}
+            <span aria-hidden="true">&middot;</span>
+            <span data-leg-reasoning-tag>{{.}}</span>
+          {{end}}
+          {{if .RiskLabel}}
+            <span aria-hidden="true">&middot;</span>
+            <span class="font-medium text-warning-ink" data-leg-reasoning-risk>Risk: {{.RiskLabel}}</span>
+          {{end}}
+        </div>
       {{end}}
     </div>
-    {{if .Take}}
-      <p class="text-xs italic leading-snug text-ink-muted" data-leg-reasoning-take>&ldquo;{{.Take}}&rdquo;</p>
-    {{end}}
+  {{else}}
+    <div class="mt-1.5 flex flex-wrap items-center gap-1.5" data-leg-reasoning>
+      {{template "leg-reasoning-action" .}}
+    </div>
   {{end}}
-  {{if .CanEdit}}
-    <button
-      data-track="reasoning-open"
-      type="button"
-      class="text-2xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
-      hx-get="/legs/{{.LegID}}/reasoning{{if .FromTray}}?from=tray{{end}}"
-      hx-target="#leg-sheet-body"
-      hx-swap="innerHTML"
-    >{{if .HasContent}}Edit take{{else}}Add take{{end}}</button>
-  {{end}}
-</div>
 {{end}}
 {{end}}
 
@@ -1456,8 +1496,9 @@
                         {{end}}
                       {{end}}
                       {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
+                      {{if and .Reasoning.Show (not .Reasoning.HasContent)}}{{template "leg-reasoning-action" .Reasoning}}{{end}}
                     </div>
-                    {{template "leg-reasoning-summary" .Reasoning}}
+                    {{if .Reasoning.HasContent}}{{template "leg-reasoning-summary" .Reasoning}}{{end}}
                   </div>
                 </div>
               </li>
@@ -6243,8 +6284,10 @@
 <section class="ui-card p-3" data-featured-shelf="{{.Kind}}" aria-label="{{.Title}}">
   <details class="group" open data-featured-shelf-toggle>
     <summary class="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h2 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">{{.Title}}</h2><span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink-muted hover:text-ink"><span class="group-open:hidden">Show</span><span class="hidden group-open:inline">Hide</span></span></summary>
-    <div class="ui-strip ui-disclosure-body mt-2 flex snap-x items-start gap-2.5 overflow-x-auto pb-1" data-featured-shelf-strip>
+    <div class="ui-disclosure-body mt-2 space-y-2">
       {{$shelf := .}}
+      {{if or .QuickPicks .Finish .Stack}}
+      <div class="ui-strip flex snap-x items-start gap-2.5 overflow-x-auto pb-1" data-featured-shelf-strip>
       {{range .QuickPicks}}
         <article
           class="ui-ticket-card flex w-64 shrink-0 snap-start flex-col sm:w-72"
@@ -6374,29 +6417,6 @@
         </article>
       {{end}}
 
-      {{range .BestFits}}
-        <article class="ui-ticket-card flex w-64 shrink-0 snap-start flex-col sm:w-72" data-featured-card="best-fit" data-best-fit-card>
-          <div class="ui-ticket-header space-y-1.5 bg-surface-2 p-3">
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                {{if .Tag}}<span class="ui-badge ui-badge--pill {{.TagClass}}" data-fit-tag>{{template "term-tip" (termTip .TagSlug .Tag "/build")}}</span>{{end}}
-                <p class="mt-1 text-sm font-semibold leading-tight text-ink">{{.Selection}}</p>
-                <p class="mt-0.5 truncate text-2xs text-ink-muted">{{.Matchup}}{{if .KickoffFallback}} &middot; <time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}</p>
-              </div>
-              <span class="flex shrink-0 flex-wrap items-center justify-end gap-1">
-                {{template "leg-review-inline" .Review}}
-                {{template "price-chance" .PriceChance}}
-              </span>
-            </div>
-          </div>
-          {{if .FitReason}}<p class="ui-ticket-row px-3 py-2 text-2xs font-medium leading-snug text-ink-muted" data-fit-reason>{{.FitReason}}</p>{{end}}
-          <div class="mt-auto flex items-end justify-between gap-2 border-t border-line bg-surface-2/40 px-3 py-2">
-            <details class="group min-w-0 flex-1">{{if .PreviewHref}}<summary hx-get="{{.PreviewHref}}" hx-trigger="click" data-load-once hx-target="next [data-bet-preview-body]" hx-swap="innerHTML" class="inline-flex min-h-7 cursor-pointer list-none items-center gap-1 text-2xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75 [&::-webkit-details-marker]:hidden"><span>Why?</span><span class="ui-disclosure-chevron text-ink-muted" aria-hidden="true">&#9662;</span></summary><div class="mt-1 w-full" data-bet-preview-body><p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p></div>{{else if .BetHref}}<a href="{{.BetHref}}" class="inline-flex min-h-7 items-center text-2xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Why?</a>{{end}}</details>
-            {{if .CanAdd}}<form class="shrink-0" hx-post="{{$shelf.AddLegURL}}" hx-include="{{$shelf.Include}}" hx-target="{{$shelf.HxTarget}}" hx-swap="{{$shelf.HxSwap}}"><input type="hidden" name="from" value="pick"><input type="hidden" name="game_id" value="{{.GameID}}"><input type="hidden" name="market_type" value="{{.MarketType}}"><input type="hidden" name="team" value="{{.Team}}"><input type="hidden" name="side" value="{{.Side}}"><input type="hidden" name="player_name" value="{{.PlayerName}}">{{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}{{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}{{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}<input type="hidden" name="odds" value="{{.OddsValue}}"><button data-track="add-leg" type="submit" class="ui-btn ui-btn--primary ui-btn--sm">+ Add</button></form>{{else}}<button data-track="add-leg" type="button" disabled class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed opacity-60">+ Add</button>{{end}}
-          </div>
-        </article>
-      {{end}}
-
       {{with .Stack}}
         <article class="ui-ticket-card flex w-64 shrink-0 snap-start flex-col sm:w-72" data-featured-card="same-game-stack" data-stack-card>
           <div class="ui-ticket-header space-y-1.5 bg-surface-2 p-3">
@@ -6452,6 +6472,64 @@
             {{end}}
           </div>
         </article>
+      {{end}}
+      </div>
+      {{end}}
+
+      {{if .BestFits}}
+      <div class="ui-ticket-card" data-best-fit-list>
+        <ul class="ui-ticket-rows">
+          {{range .BestFits}}
+            <li class="ui-ticket-row bg-surface" data-featured-card="best-fit" data-best-fit-card>
+              <div class="flex items-center justify-between gap-2 px-3 py-2">
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-sm font-semibold leading-tight text-ink">{{.Selection}}</p>
+                  <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-ink-muted">
+                    {{if .Tag}}<span class="ui-badge ui-badge--pill {{.TagClass}}" data-fit-tag>{{template "term-tip" (termTip .TagSlug .Tag "/build")}}</span>{{end}}
+                    <span class="truncate">{{.Matchup}}{{if .KickoffFallback}} &middot; <time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}</span>
+                    {{if .PreviewHref}}
+                      <button
+                        data-track="toggle-research"
+                        type="button"
+                        data-ticket-research-toggle
+                        aria-expanded="false"
+                        hx-get="{{.PreviewHref}}"
+                        hx-trigger="click"
+                        data-load-once
+                        hx-target="next [data-bet-preview-body]"
+                        hx-swap="innerHTML"
+                        class="group inline-flex cursor-pointer items-center gap-1 text-2xs font-medium text-ink-muted hover:text-ink"
+                      >
+                        <span class="underline decoration-line-strong underline-offset-2">Research</span>
+                        <span class="ui-disclosure-chevron text-ink-muted" aria-hidden="true">&#9662;</span>
+                      </button>
+                    {{else if .BetHref}}
+                      <a
+                        href="{{.BetHref}}"
+                        class="inline-flex text-2xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
+                      >Research</a>
+                    {{end}}
+                  </div>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  <span class="flex shrink-0 items-center gap-1">
+                    {{template "leg-review-inline" .Review}}
+                    {{template "price-chance" .PriceChance}}
+                  </span>
+                  {{if .CanAdd}}<form class="shrink-0" hx-post="{{$shelf.AddLegURL}}" hx-include="{{$shelf.Include}}" hx-target="{{$shelf.HxTarget}}" hx-swap="{{$shelf.HxSwap}}"><input type="hidden" name="from" value="pick"><input type="hidden" name="game_id" value="{{.GameID}}"><input type="hidden" name="market_type" value="{{.MarketType}}"><input type="hidden" name="team" value="{{.Team}}"><input type="hidden" name="side" value="{{.Side}}"><input type="hidden" name="player_name" value="{{.PlayerName}}">{{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}{{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}{{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}<input type="hidden" name="odds" value="{{.OddsValue}}"><button data-track="add-leg" type="submit" class="ui-btn ui-btn--primary ui-btn--sm">+ Add</button></form>{{else}}<button data-track="add-leg" type="button" disabled class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed opacity-60">+ Add</button>{{end}}
+                </div>
+              </div>
+              {{if .PreviewHref}}
+                <div class="border-t border-line bg-surface-2 px-3 pb-2.5" data-bet-preview-drawer hidden>
+                  <div data-bet-preview-body>
+                    <p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p>
+                  </div>
+                </div>
+              {{end}}
+            </li>
+          {{end}}
+        </ul>
+      </div>
       {{end}}
     </div>
   </details>

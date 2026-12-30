@@ -166,7 +166,9 @@ func TestPickShelfHandlerRendersFinishAndBestFitsWithRiskSwap(t *testing.T) {
 	assert.Contains(t, body, "Safe")
 	assert.Contains(t, body, "Balanced")
 	assert.Contains(t, body, "Longshot")
-	assert.Contains(t, body, "Why?")
+	assert.Contains(t, body, "Research")
+	assert.Contains(t, body, `data-ticket-research-toggle`)
+	assert.Contains(t, body, `data-bet-preview-drawer`)
 	assert.Contains(t, body, "/build/bet/preview")
 	assert.Contains(t, body, `data-fit-tag`)
 	assert.Contains(t, body, `data-term-tip=`)
@@ -178,15 +180,17 @@ func TestPickShelfHandlerRendersFinishAndBestFitsWithRiskSwap(t *testing.T) {
 
 	fitIdx := strings.Index(body, `data-featured-card="best-fit"`)
 	require.Greater(t, fitIdx, -1)
-	fitEnd := strings.Index(body[fitIdx:], "</article>")
+	fitEnd := strings.Index(body[fitIdx:], "</li>")
 	require.Greater(t, fitEnd, -1)
 	fitCard := body[fitIdx : fitIdx+fitEnd]
+	assert.Contains(t, body, `data-best-fit-list`)
 	assert.Contains(
 		t,
 		body,
-		`class="ui-ticket-card flex w-64 shrink-0 snap-start flex-col sm:w-72" data-featured-card="best-fit"`,
+		`class="ui-ticket-row bg-surface" data-featured-card="best-fit" data-best-fit-card`,
 	)
-	assert.Contains(t, fitCard, `ui-ticket-header`)
+	assert.Contains(t, fitCard, `data-ticket-research-toggle`)
+	assert.Contains(t, fitCard, `data-bet-preview-drawer`)
 	assert.Contains(t, fitCard, `ui-btn ui-btn--primary ui-btn--sm`)
 	assert.Contains(t, fitCard, `data-chance-pill="`)
 	assert.Contains(t, fitCard, "ui-badge ui-badge--pill chance-")
@@ -283,7 +287,9 @@ func TestPickShelfHandlerRendersGameFitsStackAndSingleAdd(t *testing.T) {
 	assert.Contains(t, body, `data-featured-shelf="game_best_fits"`)
 	assert.Contains(t, body, "Best fits in this game")
 	assert.Contains(t, body, `data-featured-card="best-fit"`)
-	assert.Contains(t, body, "Why?")
+	assert.Contains(t, body, "Research")
+	assert.Contains(t, body, `data-ticket-research-toggle`)
+	assert.Contains(t, body, `data-bet-preview-drawer`)
 	assert.Contains(t, body, "/build/bet/preview")
 	assert.Contains(t, body, `data-featured-card="same-game-stack"`)
 	assert.Contains(t, body, "Same-game stack")

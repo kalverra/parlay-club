@@ -242,7 +242,7 @@ func TestDocsGlossaryRendersEveryAnchorAndFilters(t *testing.T) {
 	assert.Contains(t, body, "<title>Glossary · Sunday Parlay Club</title>")
 	assert.NotRegexp(t, `<a\s+href="/docs"\s+class="flex flex-col`, body)
 	assert.Contains(t, body, `aria-current="page"`+">"+"Glossary</a")
-	assert.Contains(t, body, "37 terms.")
+	assert.Contains(t, body, "39 terms.")
 
 	for _, slug := range []string{
 		"implied-prob",
@@ -293,7 +293,7 @@ func TestDocsGlossaryRendersEveryAnchorAndFilters(t *testing.T) {
 	require.Equal(t, http.StatusOK, filtered.Code)
 	filteredBody := filtered.Body.String()
 	assert.Contains(t, filteredBody, `id="term-epa"`)
-	assert.Contains(t, filteredBody, "3 of 37 terms match")
+	assert.Contains(t, filteredBody, "3 of 39 terms match")
 	assert.Contains(t, filteredBody, `value="EPA"`)
 	assert.Contains(t, filteredBody, `href="/docs/glossary"`)
 	assertUniqueIDs(t, filteredBody)
@@ -304,7 +304,7 @@ func TestDocsGlossaryRendersEveryAnchorAndFilters(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, empty.Code)
 	emptyBody := empty.Body.String()
-	assert.Contains(t, emptyBody, "0 of 37 terms match")
+	assert.Contains(t, emptyBody, "0 of 39 terms match")
 	assert.Contains(t, emptyBody, `data-glossary-empty`)
 	assert.NotContains(t, emptyBody, `data-glossary-list`)
 }
@@ -363,7 +363,7 @@ func TestDocsGlossaryQueryIsEscaped(t *testing.T) {
 	body := recorder.Body.String()
 	assert.NotContains(t, body, "<script>alert(1)</script>")
 	assert.Contains(t, body, "&lt;script&gt;")
-	assert.Contains(t, body, "0 of 37 terms match")
+	assert.Contains(t, body, "0 of 39 terms match")
 }
 
 // TestRetiredEvalResultsRedirectToGrading keeps old bookmarks working. Both
