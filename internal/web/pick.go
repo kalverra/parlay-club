@@ -1442,32 +1442,33 @@ func pickDetailView(
 
 // detailFilterSummary names the active secondary filters in one compact line
 // and reports whether any differ from the defaults (all teams, Market grouping,
-// Popular sort). The detail template uses it to summarize the collapsed filter
-// disclosure and highlight it when a filter is active.
+// Popular sort). Both the parts and the highlight flag come from the applied
+// query state so they cannot disagree when a chip list omits an option.
 func detailFilterSummary(view PickDetailView, model board.GameDetail) (string, bool) {
 	parts := make([]string, 0, 3)
-	for _, chip := range view.Teams {
-		if chip.Active && chip.Value != "" {
-			parts = append(parts, chip.Label)
-			break
-		}
+	if model.Team != "" {
+		parts = append(parts, chipLabelFor(view.Teams, model.Team, model.Team))
 	}
-	for _, chip := range view.Groups {
-		if chip.Active {
-			parts = append(parts, chip.Label)
-			break
-		}
-	}
-	for _, chip := range view.Sorts {
-		if chip.Active {
-			parts = append(parts, chip.Label)
-			break
-		}
-	}
+	parts = append(
+		parts,
+		chipLabelFor(view.Groups, string(model.GroupBy), model.GroupBy.Label()),
+		chipLabelFor(view.Sorts, string(model.Sort), model.Sort.Label()),
+	)
 	active := model.Team != "" ||
 		model.GroupBy != board.GroupByCategory ||
 		model.Sort != board.SortPopular
 	return strings.Join(parts, " · "), active
+}
+
+// chipLabelFor finds a chip's label by value, falling back when the chip list
+// omits that option.
+func chipLabelFor(chips []PickChip, value, fallback string) string {
+	for _, chip := range chips {
+		if chip.Value == value {
+			return chip.Label
+		}
+	}
+	return fallback
 }
 
 // applyDetailSignal fills the active signal chip and its clear links on an

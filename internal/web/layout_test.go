@@ -57,30 +57,44 @@ func TestLayoutRendersBottomTabs(t *testing.T) {
 func TestLayoutStacksThePickDockAboveTheTabBar(t *testing.T) {
 	t.Parallel()
 
-	out := renderPage(t, "record", webui.Page{
+	page := webui.Page{
 		Title: "Record Book",
 		Tab:   webui.TabRecord,
-	})
+	}
+	out := renderPage(t, "record", page)
 
-	nav := regexp.MustCompile(`(?s)<nav\s+[^>]*aria-label="Main"[^>]*>`).FindString(out)
+	nav := regexp.MustCompile(`(?s)<nav\s+[^>]*aria-label="Main".*?</nav>`).FindString(out)
 	require.NotEmpty(t, nav, "the page renders the bottom tab bar")
 	assert.Contains(t, nav, "ui-tab-bar", "the bottom bar shares the tab-bar height contract")
 	assert.Contains(t, nav, "pb-[env(safe-area-inset-bottom)]", "the bottom bar still clears the home indicator")
 
-	for _, tab := range regexp.MustCompile(`(?s)<a\s+href="[^"]+"\s+class="([^"]+)"`).FindAllStringSubmatch(out, -1) {
+	tabClasses := make([]string, 0, len(page.Tabs()))
+	for _, tab := range regexp.MustCompile(`(?s)<a\s+href="[^"]+"\s+class="([^"]+)"`).FindAllStringSubmatch(nav, -1) {
 		if strings.Contains(tab[1], "text-center") {
-			assert.Contains(t, tab[1], "min-h-11", "tab links meet the 44px tap floor")
-			assert.Contains(t, tab[1], "justify-center", "tab links stay vertically centered")
+			tabClasses = append(tabClasses, tab[1])
 		}
+	}
+	require.Len(t, tabClasses, len(page.Tabs()), "every rendered tab link is checked")
+	for _, class := range tabClasses {
+		assert.Contains(t, class, "min-h-11", "tab links meet the 44px tap floor")
+		assert.Contains(t, class, "justify-center", "tab links stay vertically centered")
 	}
 
 	raw, err := fs.ReadFile(assets.Templates, "templates/partials.html")
 	require.NoError(t, err)
+	dockTag := regexp.MustCompile(`(?s)<div\s+id="pick-dock"[^>]*>`).FindString(string(raw))
+	require.NotEmpty(t, dockTag, "the pick dock partial renders")
 	assert.Contains(
 		t,
-		string(raw),
-		`class="ui-pick-dock fixed inset-x-0 bottom-0`,
+		dockTag,
+		`class="ui-pick-dock fixed inset-x-0 z-20`,
 		"the pick dock carries the stacking hook",
+	)
+	assert.NotContains(
+		t,
+		dockTag,
+		"bottom-0",
+		"the component rule owns the dock's bottom offset so the tab bar pushes it up",
 	)
 }
 

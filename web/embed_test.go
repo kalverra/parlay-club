@@ -438,6 +438,9 @@ func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 		"min-height: var(--tab-bar-h);",
 		"body:has(.ui-tab-bar) .ui-pick-dock {",
 		"bottom: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));",
+		"padding-bottom: 0;",
+		".ui-pick-dock {",
+		"bottom: 0;",
 		".ui-help-bubble::after",
 		"inset: -0.875rem;",
 		".ui-switch::after",
@@ -450,7 +453,7 @@ func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 	for _, want := range []string{
 		":root{--tab-bar-h:2.75rem}",
 		".ui-tab-bar{min-height:var(--tab-bar-h)}",
-		"body:has(.ui-tab-bar) .ui-pick-dock{bottom:calc(var(--tab-bar-h) + env(safe-area-inset-bottom))}",
+		"body:has(.ui-tab-bar) .ui-pick-dock{bottom:calc(var(--tab-bar-h) + env(safe-area-inset-bottom));padding-bottom:0}",
 		".ui-help-bubble,.ui-switch{position:relative}",
 		`.ui-help-bubble:after{content:"";position:absolute;inset:-.875rem}`,
 		`.ui-switch:after{content:"";position:absolute;inset:-.625rem -.375rem}`,
@@ -461,6 +464,12 @@ func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-ticket-cell,.ui-market-btn"), "min-height:2.75rem")
 	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-chip"), "min-height:2.75rem")
 	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-btn"), "min-height:2.75rem")
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-pick-dock"), "bottom:0")
+	assert.Contains(
+		t,
+		compiledRuleBody(t, compiledCSS, "body:has(.ui-tab-bar) .ui-pick-dock"),
+		"padding-bottom:0",
+	)
 	assert.Contains(t, compiledCSS, "[data-theme=almanac] .ui-segmented")
 }
 

@@ -1937,6 +1937,18 @@ func TestPickDetailFiltersCollapseIntoASummaryBar(t *testing.T) {
 	assert.Contains(t, activeFilters, "group=player")
 	assert.Contains(t, activeFilters, "sort=hit")
 	assert.Contains(t, activeFilters, "hx-push-url=")
+
+	lockSlip(t, fixture)
+	lockedBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&sort=hit").Body.String())
+	lockedFilters := detailFilters(t, lockedBody)
+	lockedOpen := lockedFilters[:strings.Index(lockedFilters, ">")+1]
+	assert.Contains(t, lockedOpen, `data-filters-active`, "an applied sort still highlights the bar")
+	assert.Contains(
+		t,
+		lockedFilters,
+		"Market · Hit %",
+		"the summary names an applied sort even when its chip is hidden",
+	)
 }
 
 func TestPickDetailKeepsTheOpenTabAndSortInEveryLink(t *testing.T) {

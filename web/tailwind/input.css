@@ -644,8 +644,8 @@
     min-height: var(--tab-bar-h);
   }
 
-  body:has(.ui-tab-bar) .ui-pick-dock {
-    bottom: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));
+  .ui-pick-dock {
+    bottom: 0;
   }
 
   /* Invisible hit areas expand small inline controls to the 44px phone floor
@@ -1676,6 +1676,14 @@ button[hx-delete]:active:not(:disabled) {
   100% {
     background-position: 200% 0;
   }
+}
+
+/* Unlayered so the offset beats the dock's utility classes regardless of
+   layer order, and reset the dock's own safe-area padding because the tab bar
+   already carries the home-indicator inset. */
+body:has(.ui-tab-bar) .ui-pick-dock {
+  bottom: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));
+  padding-bottom: 0;
 }
 
 #pick-body,
