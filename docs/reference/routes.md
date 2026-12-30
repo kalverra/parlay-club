@@ -520,13 +520,13 @@ chips, signal filters, and featured shelf handle browsing, quick adds, and filte
 
 `GET /build/bet/preview` is Tier 1 of the consolidated two-tier Research flow. It reads cached SQLite tables only (zero
 paid API calls) via `resolveBetContext` and `buildBetLineStory`, rendering the `research-bet-preview` partial as a
-visual-first preview: the one-sentence *"Why this line is here"* thesis; a compact mini player L5 bar chart with its O/U
-line (or a 1-line L5 median fallback when no chart exists); 4-row head-to-head EPA matchup bars for team lines; up to
-two compact injury pills; compact driver tiles; a home-book-first FD vs. DK price snapshot plus fair no-vig estimate
-when available; `+ Add`; and `"Full breakdown & charts ->"` linking to `/build/bet`. It never repeats the tapped row's
-own price badge. The driver tiles drop the Last-5 median row when the mini player chart (or prop-bar fallback) replaces
-it, Team offense when head-to-head EPA bars render, and Injury report when injury pills show. When the selection is
-missing or its game has kicked off, it returns an inline empty message.
+visual-first preview: the one-sentence *"Why this line is here"* thesis; a compact mini player L5 bar chart whose O/U
+line is drawn on the same scale as the bars (or a 1-line L5 median fallback when no chart exists); 4-row head-to-head
+EPA matchup bars for team lines; up to two compact injury pills; compact driver tiles; a home-book-first FD vs. DK price
+snapshot plus fair no-vig estimate when available; `+ Add`; and `"Full breakdown & charts ->"` linking to `/build/bet`.
+It never repeats the tapped row's own price badge. The driver tiles drop the Last-5 median row when the mini player
+chart (or prop-bar fallback) replaces it, Team offense when head-to-head EPA bars render, and Injury report when injury
+pills show. When the selection is missing or its game has kicked off, it returns an inline empty message.
 
 `GET /build/bet` is Tier 2. It matches the query's selection via `db.SameSelection`, ignoring `odds`. Without `line`
 (and `/build/bet/preview` works the same way), it matches primary rows only. With an optional `line`, it matches that

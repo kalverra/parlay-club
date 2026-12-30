@@ -2372,7 +2372,9 @@ func pickRowView(
 
 // splitLineBadge builds an explicit DK vs. FD split-line note ordered with
 // the viewer's homeBook first whenever both books quote different lines. Each
-// book's price carries its own implied chance.
+// book's price carries its own implied chance. The row's own buttons show the
+// primary book's line and price, so the parts also name the other book as the
+// alternate a pick row can show on its own.
 func splitLineBadge(market string, dk, fd *board.BookQuote, linesDiffer bool, homeBook string) *SplitLineParts {
 	if !linesDiffer || dk == nil || fd == nil {
 		return nil
@@ -2397,6 +2399,18 @@ func splitLineBadge(market string, dk, fd *board.BookQuote, linesDiffer bool, ho
 		rawItems = append(rawItems, text)
 	}
 	parts.Raw = strings.Join(rawItems, " · ")
+	// board.dualBookPrice prices the row from DraftKings only for a DraftKings
+	// home book, and from FanDuel otherwise.
+	primary := "fanduel"
+	if db.NormalizeBook(homeBook) == "draftkings" {
+		primary = "draftkings"
+	}
+	for _, item := range items {
+		if item.Book != primary {
+			alternate := item
+			parts.Alternate = &alternate
+		}
+	}
 	return parts
 }
 
@@ -2412,7 +2426,7 @@ func splitLineItem(book, code, market string, quote *board.BookQuote) SplitLineI
 		Book:        book,
 		Code:        code,
 		Line:        lineText,
-		PriceChance: newPriceChanceView(quote.Odds, analyzer.HitChanceFromPrice(quote.Odds)),
+		PriceChance: newPriceChanceView(quote.Odds, analyzer.HitChanceFromPrice(quote.Odds)).compact(),
 	}
 }
 

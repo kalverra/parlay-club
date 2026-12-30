@@ -208,7 +208,7 @@
   data-price-chance
 >
   {{- if and .Chance (not .HideChance) -}}
-    <span class="tabular-nums{{if .ChanceClass}} {{.ChanceClass}}{{end}}">{{.Chance}}{{if .Implied}} implied{{end}}{{if .Qualifier}} {{.Qualifier}}{{end}}</span>
+    <span class="tabular-nums{{if .ChanceClass}} {{.ChanceClass}}{{end}}">{{.Chance}}{{if and .Implied (not .Compact)}} implied{{end}}{{if and .Qualifier (not .Compact)}} {{.Qualifier}}{{end}}</span>
   {{- end -}}
   <span class="font-mono tabular-nums{{if .PriceClass}} {{.PriceClass}}{{end}}"{{if .LiveKey}} data-live-key="{{.LiveKey}}"{{end}}>{{if .Prefix}}{{.Prefix}} {{end}}{{if .Price}}{{.Price}}{{else}}&mdash;{{end}}{{if .Suffix}} {{.Suffix}}{{end}}</span>
 </span>
@@ -3382,19 +3382,20 @@
       <span>O/U <span class="font-mono font-semibold tabular-nums text-ink">{{.LineStr}}</span></span>
     </div>
   {{end}}
-  <div class="relative h-16">
-    {{if .HasLine}}
-      <div class="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-ink-subtle" style="bottom: {{.LinePct}}%;" title="O/U {{.LineStr}}"></div>
-    {{end}}
-    <div class="flex h-full items-end justify-around gap-1.5">
-      {{range .Bars}}
-        <div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-0.5">
-          <span class="font-mono text-2xs leading-none tabular-nums text-ink">{{.ValueStr}}</span>
-          <div class="flex w-full max-w-7 flex-1 items-end">
-            <div class="w-full rounded-t-sm border-t-2 {{if .ResultClass}}{{.ResultClass}}{{else}}bar-neutral{{end}}" style="height: {{.HeightPct}}%; min-height: 2px;"></div>
-          </div>
-        </div>
+  <div class="pt-4" data-preview-player-chart-plot>
+    <div class="relative h-12">
+      {{if .HasLine}}
+        <div class="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-ink-subtle" style="bottom: {{.LinePct}}%;" title="O/U {{.LineStr}}" data-preview-line></div>
       {{end}}
+      <div class="flex h-full items-end justify-around gap-1.5">
+        {{range .Bars}}
+          <div class="flex h-full min-w-0 flex-1 items-end justify-center">
+            <div class="relative w-full max-w-7 rounded-t-sm border-t-2 {{if .ResultClass}}{{.ResultClass}}{{else}}bar-neutral{{end}}" style="height: {{.HeightPct}}%; min-height: 2px;" data-preview-bar>
+              <span class="pointer-events-none absolute inset-x-0 -top-4 text-center font-mono text-2xs leading-none tabular-nums text-ink">{{.ValueStr}}</span>
+            </div>
+          </div>
+        {{end}}
+      </div>
     </div>
   </div>
   <div class="mt-1 flex items-start justify-around gap-1.5">
@@ -5116,17 +5117,25 @@
 <div id="{{.ID}}" class="pick-line-group">
   {{- $researchPreviewURL := "" -}}
   {{- $researchURL := "" -}}
-  {{- $splitLine := .SplitLine -}}
   {{- range .Options -}}
     {{- if and (not $researchPreviewURL) .ResearchPreviewURL -}}{{- $researchPreviewURL = .ResearchPreviewURL -}}{{- end -}}
     {{- if and (not $researchURL) .ResearchURL -}}{{- $researchURL = .ResearchURL -}}{{- end -}}
-    {{- if and (not $splitLine) .SplitLine -}}{{- $splitLine = .SplitLine -}}{{- end -}}
   {{- end -}}
   {{- $hasMeta := or .Label .SharedLine $researchPreviewURL $researchURL -}}
-  {{- $singleCellOnly := and (not .IsOU) (eq (len .Options) 1) (not $hasMeta) -}}
+  {{- $singleCol := and (not .IsOU) (eq (len .Options) 1) -}}
+  {{- $singleCellOnly := and $singleCol (not $hasMeta) -}}
+  {{- $anyAlt := false -}}
+  {{- $refLine := "" -}}
+  {{- $hasRef := false -}}
+  {{- range .Options -}}
+    {{- with .SplitLine -}}{{- with .Alternate -}}
+      {{- $anyAlt = true -}}
+      {{- if not $hasRef -}}{{- $refLine = .Line -}}{{- $hasRef = true -}}{{- end -}}
+    {{- end -}}{{- end -}}
+  {{- end -}}
   {{if .MarketRow}}
     <div class="{{if .IsOU}}ui-market-ou-grid{{else}}ui-market-single-grid{{end}} items-center px-2.5 py-1.5">
-      <div class="flex min-w-0 items-center gap-2 pr-1">
+      <div class="flex min-w-0 items-center gap-2 pr-1{{if $anyAlt}} row-span-2{{end}}">
         <div class="relative shrink-0">
           {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-7 w-7")}}
           {{if .TeamLogo}}
@@ -5158,9 +5167,7 @@
           {{else}}
             <span class="truncate text-xs font-semibold leading-tight text-ink sm:text-sm">{{.PlayerName}}</span>
           {{end}}
-          {{if $splitLine}}
-            {{template "split-line-subtle" $splitLine}}
-          {{else if or .Position .Team}}
+          {{if or .Position .Team}}
             <span class="text-2xs leading-tight text-ink-muted">{{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}</span>
           {{end}}
         </div>
@@ -5172,12 +5179,39 @@
           {{template "pick-ticket-cell" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine "MarketBtn" true)}}
         </div>
       {{end}}
+      {{if $anyAlt}}
+        {{- $shown := false -}}
+        {{range $i, $opt := .Options}}
+          {{- with $opt.SplitLine -}}{{- with .Alternate -}}
+            <div class="flex justify-center flex-wrap items-center gap-x-1 gap-y-0.5 font-mono text-2xs leading-tight tabular-nums text-ink-muted{{if eq $i 0}} [grid-column:2/3]{{else if eq $i 1}} [grid-column:3/-1]{{else}} [grid-column:2/-1]{{end}}" data-split-line data-split-line-book="{{.Book}}">
+              <span class="sr-only">{{.Code}} </span>
+              {{- $showHead := or (not $shown) (ne .Line $refLine) -}}
+              {{- if $showHead -}}
+                {{- if not $shown -}}{{- template "book-logo" .Book -}}{{- end -}}
+                {{- $shown = true -}}
+                {{- if .Line -}}<span class="text-ink">{{.Line}}</span>{{- end -}}
+              {{- end -}}
+              {{template "price-chance" .PriceChance}}
+            </div>
+          {{- end -}}{{- end -}}
+        {{end}}
+      {{end}}
     </div>
   {{else if $singleCellOnly}}
     <div class="pick-row min-w-0">{{template "pick-ticket-cell" (dict "Option" (index .Options 0) "FlushLeft" true)}}</div>
+    {{if $anyAlt}}
+      {{- with (index .Options 0).SplitLine -}}{{- with .Alternate -}}
+        <div class="flex items-center gap-1 px-2.5 pt-1 font-mono text-2xs leading-tight tabular-nums text-ink-muted" data-split-line data-split-line-book="{{.Book}}">
+          {{- template "book-logo" .Book -}}
+          <span class="sr-only">{{.Code}} </span>
+          {{- if .Line -}}<span class="text-ink">{{.Line}}</span>{{- end -}}
+          {{template "price-chance" .PriceChance}}
+        </div>
+      {{- end -}}{{- end -}}
+    {{end}}
   {{else}}
-    <div class="{{if and (not .IsOU) (eq (len .Options) 1)}}ui-ticket-single-grid{{else}}ui-ticket-ou-grid{{end}}">
-      <div class="flex min-w-0 flex-col justify-center gap-0.5 px-2.5 py-1.5">
+    <div class="{{if $singleCol}}ui-ticket-single-grid{{else}}ui-ticket-ou-grid{{end}}">
+      <div class="flex min-w-0 flex-col justify-center gap-0.5 px-2.5 py-1.5{{if $anyAlt}} row-span-2{{end}}">
         {{if .Label}}
           {{if $researchPreviewURL}}
             <button
@@ -5230,9 +5264,6 @@
             class="inline-flex w-fit text-2xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
           >Research</a>
         {{end}}
-        {{if $splitLine}}
-          {{template "split-line-subtle" $splitLine}}
-        {{end}}
       </div>
       {{$isOU := .IsOU}}
       {{$sharedLine := .SharedLine}}
@@ -5244,6 +5275,23 @@
             {{template "pick-ticket-cell" (dict "Option" .)}}
           {{end}}
         </div>
+      {{end}}
+      {{if $anyAlt}}
+        {{- $shown := false -}}
+        {{range $i, $opt := .Options}}
+          {{- with $opt.SplitLine -}}{{- with .Alternate -}}
+            <div class="flex justify-start flex-wrap items-center gap-x-1 gap-y-0.5 font-mono text-2xs leading-tight tabular-nums text-ink-muted{{if eq $i 0}} [grid-column:2/3]{{else if eq $i 1}} [grid-column:3/-1]{{else}} [grid-column:2/-1]{{end}}" data-split-line data-split-line-book="{{.Book}}">
+              <span class="sr-only">{{.Code}} </span>
+              {{- $showHead := or (not $shown) (ne .Line $refLine) -}}
+              {{- if $showHead -}}
+                {{- if not $shown -}}{{- template "book-logo" .Book -}}{{- end -}}
+                {{- $shown = true -}}
+                {{- if .Line -}}<span class="text-ink">{{.Line}}</span>{{- end -}}
+              {{- end -}}
+              {{template "price-chance" .PriceChance}}
+            </div>
+          {{- end -}}{{- end -}}
+        {{end}}
       {{end}}
     </div>
   {{end}}
@@ -5871,7 +5919,7 @@
 {{define "pick-dock"}}
 <div
   id="pick-dock"{{if .OOB}} hx-swap-oob="true"{{end}}
-  class="fixed inset-x-0 bottom-0 z-20 border-t border-chrome-border bg-chrome/95 text-chrome-ink pb-[env(safe-area-inset-bottom)] backdrop-blur"
+  class="ui-pick-dock fixed inset-x-0 bottom-0 z-20 border-t border-chrome-border bg-chrome/95 text-chrome-ink pb-[env(safe-area-inset-bottom)] backdrop-blur"
   data-slip-id="{{.SlipID}}"
   {{if .BoostStatus.Active}}data-boost-book="{{.BoostGoal.NormalizedBook}}" data-boost-pct="{{.BoostPctInput}}"{{end}}
   hx-get="/slips/{{.SlipID}}/pick/dock"

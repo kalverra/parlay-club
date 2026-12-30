@@ -4717,20 +4717,27 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 
 	// DraftKings viewer sees DK first on slate, detail, tray, and slip panel.
 	slateDK := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
-	assert.Contains(t, visibleText(slateDK), "BUF DK -3.5 52% implied -110 · FD -3 53% implied -115")
+	assert.Contains(t, visibleText(slateDK), "BUF DK -3.5 52% -110 FD -3 53% -115")
 	assert.Contains(t, slateDK, "data-price-chance")
+	assert.Contains(t, slateDK, "/static/logo-draftkings.png?v=", "the split line names each book with its logo")
+	assert.Contains(t, slateDK, "/static/logo-fanduel.png?v=")
 	assert.NotContains(t, slateDK, "O/U DK")
 
 	detailDK := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=receiving", fixture.slip.ID, game.ID))
-	assert.Contains(t, visibleText(detailDK), "DK 68.5 53% implied -111 · FD 66.5 53% implied -115")
+	assert.Contains(t, visibleText(detailDK), "FD 66.5 53% -115",
+		"a button names the other book; it already carries the DK line and price")
+	assert.NotContains(t, visibleText(detailDK), "DK 68.5 53% -111",
+		"a button must not repeat the primary book")
 	assert.Contains(t, detailDK, `data-price-chance`)
-	assert.Contains(t, detailDK, `>53% implied</span>`)
+	assert.Contains(t, detailDK, `aria-label="53% implied at -115"`, "compact pairs keep the implied qualifier")
+	assert.Equal(t, 2, strings.Count(detailDK, `data-split-line-book="fanduel"`),
+		"the Over and Under buttons each carry the other book's line and price")
 
 	trayDK := get(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID))
-	assert.Contains(t, visibleText(trayDK), "DK 68.5 53% implied -111 · FD 66.5 53% implied -115")
+	assert.Contains(t, visibleText(trayDK), "DK 68.5 53% -111 FD 66.5 53% -115")
 
 	panelDK := get(fmt.Sprintf("/slips/%d/panel", fixture.slip.ID))
-	assert.Contains(t, visibleText(panelDK), "DK 68.5 53% implied -111 · FD 66.5 53% implied -115")
+	assert.Contains(t, visibleText(panelDK), "DK 68.5 53% -111 FD 66.5 53% -115")
 
 	// FanDuel viewer sees FD first on all surfaces.
 	fdUser, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("fanduel"))
@@ -4738,17 +4745,19 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	fixture.as(fdUser)
 
 	slateFD := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
-	assert.Contains(t, visibleText(slateFD), "BUF FD -3 53% implied -115 · DK -3.5 52% implied -110")
+	assert.Contains(t, visibleText(slateFD), "BUF FD -3 53% -115 DK -3.5 52% -110")
 	assert.Contains(t, slateFD, "data-price-chance")
 
 	detailFD := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=receiving", fixture.slip.ID, game.ID))
-	assert.Contains(t, visibleText(detailFD), "FD 66.5 53% implied -115 · DK 68.5 53% implied -111")
+	assert.Contains(t, visibleText(detailFD), "DK 68.5 53% -111")
+	assert.NotContains(t, visibleText(detailFD), "FD 66.5 53% -115")
+	assert.Equal(t, 2, strings.Count(detailFD, `data-split-line-book="draftkings"`))
 
 	trayFD := get(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID))
-	assert.Contains(t, visibleText(trayFD), "FD 66.5 53% implied -115 · DK 68.5 53% implied -111")
+	assert.Contains(t, visibleText(trayFD), "FD 66.5 53% -115 DK 68.5 53% -111")
 
 	panelFD := get(fmt.Sprintf("/slips/%d/panel", fixture.slip.ID))
-	assert.Contains(t, visibleText(panelFD), "FD 66.5 53% implied -115 · DK 68.5 53% implied -111")
+	assert.Contains(t, visibleText(panelFD), "FD 66.5 53% -115 DK 68.5 53% -111")
 }
 
 func TestPickBoardRendersInlineComboWarningWithoutBlocking(t *testing.T) {
@@ -5274,12 +5283,14 @@ func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 1. Unpicked state: FanDuel-style market card with subtle split line once under player name and compact O/U buttons.
+	// 1. Unpicked state: FanDuel-style market card with compact O/U buttons and the other book's line inside each.
 	unpicked := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=passing").Body.String())
 	assert.Contains(t, unpicked, "Passing Yards O/U")
 	assert.Contains(t, unpicked, "245.5")
-	assert.Equal(t, 1, strings.Count(visibleText(unpicked), "DK 245.5 52% implied -110 · FD 242.5 53% implied -115"),
-		"split line is hoisted once in the player column, not duplicated in both buttons")
+	assert.Equal(t, 1, strings.Count(visibleText(unpicked), "DK 245.5 52% -110"),
+		"the button names only the book the board does not price from")
+	assert.Equal(t, 2, strings.Count(unpicked, `data-split-line-book="draftkings"`),
+		"the Over and Under buttons each carry the other book's line and price")
 	assert.Contains(t, unpicked, `data-price-chance`)
 	assert.Contains(t, unpicked, "O 242.5")
 	assert.Contains(t, unpicked, "U 242.5")

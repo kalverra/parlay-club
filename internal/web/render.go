@@ -237,11 +237,13 @@ func pickRowKeyParts(gameID, market, team, player, side string) string {
 
 // SplitLineParts holds a split-line badge broken into an optional prefix
 // (such as "BUF" or "O/U") and ordered per-book quotes for rendering FD/DK
-// logos with each book's price and implied chance.
+// logos with each book's price and implied chance. Alternate is the one book
+// the surrounding row does not already show, so a pick row can draw just that.
 type SplitLineParts struct {
-	Raw    string
-	Prefix string
-	Items  []SplitLineItem
+	Raw       string
+	Prefix    string
+	Items     []SplitLineItem
+	Alternate *SplitLineItem
 }
 
 // SplitLineItem is one book's portion of a split-line comparison.

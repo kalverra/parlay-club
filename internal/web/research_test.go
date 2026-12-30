@@ -3037,7 +3037,7 @@ func TestResearchBetRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	dkHandler.ServeHTTP(betDK, httptest.NewRequestWithContext(t.Context(), http.MethodGet, betURL, nil))
 	require.Equal(t, http.StatusOK, betDK.Code)
 	betDKBody := betDK.Body.String()
-	assert.Contains(t, visibleText(betDKBody), "DK 265.5 52% implied -110 · FD 263.5 53% implied -115")
+	assert.Contains(t, visibleText(betDKBody), "DK 265.5 52% -110 FD 263.5 53% -115")
 
 	// FanDuel viewer sees FD first on bet detail.
 	fdUser, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("fanduel"))
@@ -3048,7 +3048,7 @@ func TestResearchBetRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	fdHandler.ServeHTTP(betFD, httptest.NewRequestWithContext(t.Context(), http.MethodGet, betURL, nil))
 	require.Equal(t, http.StatusOK, betFD.Code)
 	betFDBody := betFD.Body.String()
-	assert.Contains(t, visibleText(betFDBody), "FD 263.5 53% implied -115 · DK 265.5 52% implied -110")
+	assert.Contains(t, visibleText(betFDBody), "FD 263.5 53% -115 DK 265.5 52% -110")
 }
 
 func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
@@ -3687,6 +3687,45 @@ func TestResearchBetPreviewGameLine(t *testing.T) {
 	assert.NotContains(t, body, "data-preview-hit", "preview must not repeat the tapped row's own price")
 	assert.Contains(t, body, "implied")
 	assert.Contains(t, body, "Full breakdown &amp; charts")
+}
+
+func TestResearchBetPreviewChartDrawsLineAndBarsOnOneScale(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+	raw, err := renderer.RenderPartial("research-bet-preview", webui.BetPreviewView{
+		Thesis: "Line sits near a 303 L5 median.",
+		PlayerChart: &webui.BarChartView{
+			HasLine: true,
+			LineStr: "236.5",
+			LinePct: 78,
+			Bars: []webui.HitBarView{
+				{Index: 1, Label: "@BUF", ValueStr: "303", HeightPct: 100, ResultClass: "bar-hit"},
+				{Index: 2, Label: "@MIA", ValueStr: "221", HeightPct: 73, ResultClass: "bar-miss"},
+			},
+		},
+	})
+	require.NoError(t, err)
+	body := string(raw)
+
+	plot := strings.Index(body, `data-preview-player-chart-plot`)
+	require.Greater(t, plot, -1, "the chart wraps its plot in one scaled box")
+	line := strings.Index(body, `data-preview-line`)
+	firstBar := strings.Index(body, `data-preview-bar`)
+	labels := strings.Index(body, `mt-1 flex items-start justify-around`)
+	require.Greater(t, line, plot, "the O/U line is drawn inside the plot box")
+	require.Greater(t, firstBar, line)
+	require.Greater(t, labels, firstBar, "the line and the bars come before the opponent labels")
+
+	scale := body[plot:labels]
+	assert.Contains(t, scale, `style="bottom: 78%;"`)
+	assert.Contains(t, scale, `style="height: 100%; min-height: 2px;"`)
+	assert.Contains(t, scale, `style="height: 73%; min-height: 2px;"`)
+	// Value labels hang above their bars. In flow they would shrink the box the
+	// bars' heights are measured against, and the line would read too high.
+	assert.Contains(t, scale, `-top-4`)
+	assert.NotContains(t, body, "flex-col items-center justify-end gap-0.5")
 }
 
 func TestResearchBetPreviewPropFallbackWithoutChart(t *testing.T) {

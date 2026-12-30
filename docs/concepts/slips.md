@@ -389,9 +389,11 @@ The hub's pick step opens `GET /slips/{id}/pick`, a focused screen whose header 
 no bottom bar. It is a game slate with the open game's picks beside it. On a phone the slate fills the screen and a game
 opens a drilldown with an "All games" back link; at `lg` the slate and detail sit in a `22rem + 1fr` grid and scroll on
 their own while the page body stays put. A fixed dock sits at the bottom at every width, so the picks stay in reach
-while the slate moves, and the page reserves bottom padding for it so the last row is never hidden. The page sets
-`Page.Wide`, so the header, main, and dock widen to `max-w-6xl`, and carries the slip's `data-live-url`, so it still
-opens one stream per page. The dock is only on this screen; the hub keeps its panel and banner.
+while the slate moves, and the page reserves bottom padding for it so the last row is never hidden. On a page that also
+draws the bottom tab bar (Build), the dock floats directly above the bar instead of on top of it; both read their height
+from the shared `--tab-bar-h` token. The page sets `Page.Wide`, so the header, main, and dock widen to `max-w-6xl`, and
+carries the slip's `data-live-url`, so it still opens one stream per page. The dock is only on this screen; the hub
+keeps its panel and banner.
 
 `internal/board` turns the week's stored odds into rows. It reads nothing itself. Before building rows and cards, the
 pick board filters the week's games for the active slip using `slips.FilterGamesForSlip`. Games outside the slip's scope
@@ -405,10 +407,14 @@ FanDuel so every pickable line is exportable on both books. Rather than averagin
 populates `DK` and `FD` quotes and sets `LinesDiffer` when their lines differ, using the viewer's `homeBook` (DraftKings
 or FanDuel, defaulting to FanDuel when unset) for the primary line and price. When `LinesDiffer` is true, slate cards,
 option buttons, the pick tray, slip legs, and `Good Price` highlights render an explicit DK vs. FD split-line badge
-ordered with the viewer's `homeBook` first, each book price beside its implied chance. A game that has kicked off is
-left out and counted. Each row carries its game, market, team, player, the roster athlete ID and position, side, line,
-price, display text, a category, and a kickoff window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`,
-`Drifted`, `BoardDriftNote`, `TrayDriftNote`) when bound to a viewer leg.
+ordered with the viewer's `homeBook` first, each book price beside its implied chance. The badge names each book with
+its logo and prints the compact price pair (percent beside price, with the `implied` wording kept in the tooltip and the
+aria label) so one book stays on one line even in a narrow column. On the board the buttons already carry the primary
+book's line and price, so each button gets one quiet line under it with the other book's price for that side. The other
+book's logo and line appear once, on the first button, and a line repeats only when the two sides' lines differ. A game
+that has kicked off is left out and counted. Each row carries its game, market, team, player, the roster athlete ID and
+position, side, line, price, display text, a category, and a kickoff window, plus picked-leg drift fields (`PickedLine`,
+`PickedOdds`, `Drifted`, `BoardDriftNote`, `TrayDriftNote`) when bound to a viewer leg.
 
 `board.BuildSlate` (using `board.Slates`) shapes those rows into one card per game still ahead. It filters by the search
 text and the kickoff window, orders cards by kickoff, resolves the open game, counts rows per kickoff window, flags
@@ -456,8 +462,9 @@ sacks, solo tackles, and tackles+assists. An unknown, kicked-off, or hidden game
 **Group by** (`?group=`) controls how the detail sections are built:
 
 - **Category (default):** Collapsible sections per non-empty category (Lines shows game lines then team totals; prop
-  categories cluster by player with portrait, position, team). Paired Over/Under rows hoist the shared or split line
-  once in the row header above compact Over and Under buttons.
+  categories cluster by player with portrait, position, team). Paired Over/Under rows hoist the shared line once in the
+  row header above compact Over and Under buttons, and the other book's line and price under those buttons, one price
+  per side with the logo shown once.
 - **Player:** Combines all prop markets for each player onto one collapsible card, with a Game lines section.
 - **Grade:** Buckets individual options into collapsible `Good Price`, `Fair Price`, `Rip Off`, and `Ungraded` sections
   (omitting empty buckets) sorted by score so Over and Under can land in different tiers.

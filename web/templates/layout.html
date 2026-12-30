@@ -171,7 +171,7 @@
 
     <main
       id="content"
-      class="mx-auto w-full {{if .Wide}}max-w-6xl{{else}}max-w-3xl{{end}} px-4 pt-4 pb-[calc(7rem+env(safe-area-inset-bottom))]{{if .Wide}} lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden lg:pb-4{{end}}"
+      class="mx-auto w-full {{if .Wide}}max-w-6xl{{else}}max-w-3xl{{end}} px-4 pt-4 pb-[calc(8.5rem+env(safe-area-inset-bottom))]{{if .Wide}} lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden lg:pb-4{{end}}"
     >
       {{template "content" .}}
     </main>
@@ -181,10 +181,10 @@
       class="fixed inset-x-0 bottom-0 z-20 border-t border-chrome-border bg-chrome/95 text-chrome-ink pb-[env(safe-area-inset-bottom)] backdrop-blur"
       aria-label="Main"
     >
-      <div class="mx-auto grid w-full max-w-3xl grid-flow-col auto-cols-fr">
+      <div class="ui-tab-bar mx-auto grid w-full max-w-3xl grid-flow-col auto-cols-fr">
         {{range .Tabs}}<a
             href="{{.Href}}"
-            class="flex flex-col items-center gap-1 px-0.5 py-3 text-center text-2xs leading-tight font-medium whitespace-nowrap text-chrome-muted aria-[current=page]:font-semibold aria-[current=page]:text-chrome-ink"
+            class="flex flex-col items-center justify-center px-0.5 text-center text-2xs leading-tight font-medium whitespace-nowrap text-chrome-muted aria-[current=page]:font-semibold aria-[current=page]:text-chrome-ink"
             {{if .Current}}aria-current="page"{{end}}>{{.Label}}</a
           >{{end}}
       </div>

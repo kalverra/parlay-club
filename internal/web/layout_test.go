@@ -120,7 +120,42 @@ func TestLayoutShipsTheInstallShell(t *testing.T) {
 
 	assert.Contains(t, out, "pt-[env(safe-area-inset-top)]", "the header clears the notch")
 	assert.Contains(t, out, "pb-[env(safe-area-inset-bottom)]", "the bottom bar clears the home indicator")
-	assert.Contains(t, out, "pb-[calc(7rem+env(safe-area-inset-bottom))]", "content clears the taller bottom bar")
+	// Content has to clear both fixed bars, not just one.
+	clearance := "pb-[calc(8.5rem+env(safe-area-inset-bottom))]"
+	assert.Contains(t, out, clearance, "content clears the dock stacked on the bar")
+}
+
+// The dock and the tab bar are both fixed to the bottom, so one shared token
+// must own the height between them.
+func TestLayoutStacksThePickDockAboveTheTabBar(t *testing.T) {
+	t.Parallel()
+
+	sheet, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	// The minified sheet is one long line, so match quietly instead of letting
+	// a failed assert try to print it.
+	for _, want := range []*regexp.Regexp{
+		regexp.MustCompile(`--tab-bar-h:`),
+		regexp.MustCompile(`\.ui-tab-bar\{[^}]*height:calc\(var\(--tab-bar-h\)`),
+		regexp.MustCompile(`\.ui-pick-dock\{[^}]*margin-bottom:0`),
+		regexp.MustCompile(`body:has\(\.ui-tab-bar\) \.ui-pick-dock\{[^}]*bottom:calc\(var\(--tab-bar-h\)`),
+	} {
+		assert.True(t, want.Match(sheet), "app.css is missing %s", want)
+	}
+
+	out := renderPage(t, "slip", webui.Page{Title: "Slip", Tab: webui.TabWeek})
+	assert.Contains(t, out, "ui-tab-bar", "the tab bar takes its height from the shared token")
+
+	partials, err := assets.Templates.ReadFile("templates/partials.html")
+	require.NoError(t, err)
+	start := strings.Index(string(partials), `{{define "pick-dock"}}`)
+	require.Greater(t, start, -1)
+	rest := string(partials)[start+1:]
+	end := strings.Index(rest, `{{define `)
+	require.Greater(t, end, -1)
+	dock := rest[:end]
+	assert.Contains(t, dock, "ui-pick-dock")
+	assert.Contains(t, dock, "bottom-0", "without a tab bar the dock keeps the bottom edge")
 }
 
 func TestLayoutTopBar(t *testing.T) {

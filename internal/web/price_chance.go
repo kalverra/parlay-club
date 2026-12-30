@@ -13,6 +13,7 @@ type PriceChanceView struct {
 	Chance      string
 	Implied     bool
 	HideChance  bool
+	Compact     bool
 	Qualifier   string
 	Prefix      string
 	Suffix      string
@@ -81,6 +82,14 @@ func (v PriceChanceView) withPriceSuffix(suffix string) PriceChanceView {
 func (v PriceChanceView) withoutChance() PriceChanceView {
 	v.HideChance = true
 	v.AriaLabel = v.ariaLabel()
+	return v
+}
+
+// compact drops the words beside the chance for dense rows, such as a book's
+// entry in a split-line comparison. It keeps the percent beside the price; the
+// aria label still reads the whole thing.
+func (v PriceChanceView) compact() PriceChanceView {
+	v.Compact = true
 	return v
 }
 

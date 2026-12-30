@@ -44,6 +44,18 @@ func TestPriceChancePartialFormatsFairAndImpliedChances(t *testing.T) {
 			contains: []string{"41% implied", "+145", "41% implied at +145"},
 		},
 		{
+			name: "compact pair keeps the percent and drops the words",
+			view: webui.PriceChanceView{
+				Price:     "+145",
+				Chance:    "41%",
+				Implied:   true,
+				Compact:   true,
+				AriaLabel: "41% implied at +145",
+			},
+			contains: []string{"41%", "+145", "41% implied at +145"},
+			not:      []string{"41% implied<", ">implied"},
+		},
+		{
 			name: "unpriced leg shows a dash alone",
 			view: webui.PriceChanceView{
 				Price:     "—",
