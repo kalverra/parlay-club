@@ -286,6 +286,41 @@ func TestRunSnapshotRoundTrip(t *testing.T) {
 	assert.Equal(t, 1, stdoutPayload.Report.Coverage.FinalGames)
 }
 
+func TestWritePairDiscovery(t *testing.T) {
+	t.Parallel()
+
+	summary := eval.PairDiscoverySummary{
+		MinSamples:          30,
+		MinGames:            20,
+		EvaluatedArchetypes: 1,
+		Estimates: []eval.PairEstimate{{
+			Archetype:         "rec_yds_over+rec_over_same_player",
+			Relationship:      "same_player",
+			Pairs:             42,
+			Games:             25,
+			JointHits:         20,
+			EmpiricalJointPct: 47.6,
+			ExpectedJointPct:  30.1,
+			LiftPct:           17.5,
+			ShrunkLiftPct:     13.2,
+			LiftCILowPct:      4.1,
+			LiftCIHighPct:     22.3,
+			CoveredCodes:      []string{"pass_catch_stack"},
+		}},
+	}
+
+	var buf bytes.Buffer
+	writePairDiscovery(&buf, summary)
+	out := buf.String()
+	assert.Contains(t, out, "min_samples=30, min_games=20, evaluated=1 archetypes")
+	assert.Contains(t, out, "Games")
+	assert.Contains(t, out, "ShrunkLift%")
+	assert.Contains(t, out, "rec_yds_over+rec_over_same_player")
+	assert.Contains(t, out, "+13.2%")
+	assert.Contains(t, out, "[+4.1%, +22.3%]")
+	assert.Contains(t, out, "covered (pass_catch_stack)")
+}
+
 func TestPartitionPolicyBacktests(t *testing.T) {
 	t.Parallel()
 

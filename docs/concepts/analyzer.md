@@ -312,8 +312,10 @@ opening a database. The report includes:
   `ReviewSlip`, reporting slips, hit %, average payout, ticket hold %, Units P/L, and ROI %.
 - **Linter correlation**: empirical joint hit % vs. marginal `HitA * HitB` (fallback `P(A) * P(B)`) and directional lift
   for 2-leg same-game pairs triggering Red, Yellow, or Green `Lint` codes.
-- **Pair correlation discovery**: same-game market-pair archetypes meeting `--min-samples` (default `30`) whose 95%
-  Wilson CI excludes zero lift, grouped into candidate Red conflicts and Green stacks with linter coverage.
+- **Pair correlation discovery**: one shrunk-lift estimate per same-game market-pair archetype meeting `--min-samples`
+  (default `30`) and at least 20 games, with leave-one-game-out jackknife intervals and per-relationship shrinkage;
+  candidate Red conflicts and Green stacks are the estimates whose interval clears zero, with predicted chance ranges
+  and linter coverage.
 - **Weekly policy backtesting**: closing-odds simulations across 2–3 leg builds (2-leg Safe, 3-leg Balanced/Longshot,
   Cross-game 2-leg, Green-stack, Red-conflict, Low-hold Game Lines, High-hold Props) and 4–6 leg builds (4/5/6-leg Safe,
   5-leg Balanced/Longshot/Low-hold Game Lines/High-hold Props, and 5-leg Green-stack Hybrid), with 4-leg Chalk Bloat as
