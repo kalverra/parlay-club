@@ -72,7 +72,7 @@ func buildLegMovementViews(
 			hasSnapshot = false
 		}
 		perspective := analyzer.MovePerspectiveUnplaced
-		from := savedLegQuotePoint(leg, resolver)
+		from := legStoredQuotePoint(leg, resolver)
 		if hasSnapshot {
 			perspective = analyzer.MovePerspectivePlaced
 			from = placementQuotePoint(snapshot)
@@ -117,19 +117,11 @@ func cloneMovementLine(line *float64) *float64 {
 	return &cloned
 }
 
-func savedLegQuotePoint(leg db.Leg, resolver *analyzer.FairProbResolver) analyzer.QuotePoint {
-	// The saved baseline must be a quote that was quoted together. After an
+func legStoredQuotePoint(leg db.Leg, resolver *analyzer.FairProbResolver) analyzer.QuotePoint {
+	// The stored baseline must be a quote that was quoted together. After an
 	// auto-sync original_line holds the old number while odds was rewritten to
 	// the market price for the new line, so pairing it with odds would invent a
 	// quote nobody ever offered.
-	hit := resolver.HitChance(leg)
-	if hit.Percent == "" {
-		hit = analyzer.HitChanceFromPrice(leg.Odds)
-	}
-	return analyzer.QuotePoint{Line: cloneMovementLine(leg.Line), Price: leg.Odds, Hit: hit}
-}
-
-func legStoredQuotePoint(leg db.Leg, resolver *analyzer.FairProbResolver) analyzer.QuotePoint {
 	hit := resolver.HitChance(leg)
 	if hit.Percent == "" {
 		hit = analyzer.HitChanceFromPrice(leg.Odds)

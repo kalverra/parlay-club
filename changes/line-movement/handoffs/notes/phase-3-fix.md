@@ -2,7 +2,7 @@
 
 ## Done
 
-- `savedLegQuotePoint` now uses the stored `(leg.Line, leg.Odds)` pair, so a re-synced leg no longer invents a saved quote from `original_line` plus the new line's price or keeps the "sync to update your slip" caption when it already matches the market; `original_line` still feeds the export footer's moved-leg count only.
+- `savedLegQuotePoint` was folded into `legStoredQuotePoint`, which now handles both baseline and fallback use with the stored `(leg.Line, leg.Odds)` pair, so a re-synced leg no longer invents a saved quote from `original_line` plus the new line's price or keeps the "sync to update your slip" caption when it already matches the market; `original_line` still feeds the export footer's moved-leg count only.
 - `buildLegMovementViews` evaluates the baseline against every candidate book quote and uses the first quote that clears the movement threshold, preserving split-book `FD`/`DK` attribution even when the preferred book still sits at the baseline.
 - Placement snapshots now default their Hit chance to implied (`NoVig` false) because `hit_pct` does not persist whether it came from the fair resolver or the raw price fallback.
 - Removed the write-only `PickRowView.DriftNote` and `TrayLegView.DriftNote` fields, their assignments, and the unreachable `pick-drift-strip` fallback branch, and clarified in `docs/concepts/slips.md` that the first-seen opening row is open-slip only.
