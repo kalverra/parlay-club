@@ -135,6 +135,117 @@ func TestBuildCanonicalLegsBackfillsTeamAndDeduplicates(t *testing.T) {
 	assert.Empty(t, totalLeg.Team, "TOTAL market must keep empty team")
 }
 
+func TestBuildCanonicalLegsResolvesTeamFromGameRows(t *testing.T) {
+	t.Parallel()
+
+	game := db.Game{
+		ID:       "g-ne-buf",
+		HomeTeam: "NE",
+		AwayTeam: "BUF",
+	}
+	line := 225.5
+	rows := []db.Odds{
+		{
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "",
+			PlayerName: "Drake Maye",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -115,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "NE",
+			PlayerName: "Drake Maye",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -105,
+		},
+	}
+
+	var nextID int64 = 1
+	legs := buildCanonicalLegs(game, rows, nil, &nextID)
+	require.Len(t, legs, 1, "expected rows with and without a team to merge into one leg")
+
+	assert.Equal(t, "NE", legs[0].Team)
+	assert.Empty(t, legs[0].PlayerID)
+	// Median implied probability of -115 and -105 is near -110.
+	assert.InDelta(t, -110, legs[0].Odds, 1)
+}
+
+func TestBuildCanonicalLegsKeepsSharedNamesApart(t *testing.T) {
+	t.Parallel()
+
+	game := db.Game{
+		ID:       "g-ne-buf",
+		HomeTeam: "NE",
+		AwayTeam: "BUF",
+	}
+	line := 40.5
+	rows := []db.Odds{
+		{
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			Team:       "NE",
+			PlayerName: "Alex Smith",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -110,
+		},
+		{
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			Team:       "BUF",
+			PlayerName: "Alex Smith",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -110,
+		},
+	}
+
+	var nextID int64 = 1
+	legs := buildCanonicalLegs(game, rows, nil, &nextID)
+	require.Len(t, legs, 2, "two players sharing a name on different teams must stay apart")
+
+	teams := make(map[string]bool, len(legs))
+	for _, leg := range legs {
+		teams[leg.Team] = true
+	}
+	assert.True(t, teams["NE"])
+	assert.True(t, teams["BUF"])
+}
+
+func TestBuildCanonicalLegsLeavesNeverKnownTeamBlank(t *testing.T) {
+	t.Parallel()
+
+	game := db.Game{
+		ID:       "g-ne-buf",
+		HomeTeam: "NE",
+		AwayTeam: "BUF",
+	}
+	line := 24.5
+	rows := []db.Odds{
+		{
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			Team:       "",
+			PlayerName: "Mystery Player",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -110,
+		},
+	}
+
+	var nextID int64 = 1
+	legs := buildCanonicalLegs(game, rows, nil, &nextID)
+	require.Len(t, legs, 1)
+
+	assert.Empty(t, legs[0].Team)
+	assert.Empty(t, legs[0].PlayerID)
+}
+
 func TestLookupQuoteHoldEmptyTeamFallback(t *testing.T) {
 	t.Parallel()
 

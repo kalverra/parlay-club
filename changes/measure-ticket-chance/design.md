@@ -242,7 +242,7 @@ Complexity: medium (identity has to be settled before grouping, across roster, t
 
 Risk: low (offline and read-only, and fixtures cover each identity case)
 
-- [ ] Resolve one team and athlete ID per player name per game before `buildCanonicalLegs` groups rows, using the roster
+- [x] Resolve one team and athlete ID per player name per game before `buildCanonicalLegs` groups rows, using the roster
   first and the game's own rows second. Cover the duplicate, shared-name, and never-known cases in
   `loader_internal_test.go`.
 - [ ] Bump `SnapshotVersion` to `v3`, test that a `v2` payload reads as a clean miss, and update the loader description

@@ -1,6 +1,6 @@
 ---
 slug: measure-ticket-chance
-status: designed
+status: implementing
 created: "2026-12-30"
 summary: Measure predicted ticket hit chance against archived results, with cross-game tickets as the control, and keep a lift estimate for every same-game pair archetype we can score, so a corrected chance can be judged on evidence.
 accepted_by:
