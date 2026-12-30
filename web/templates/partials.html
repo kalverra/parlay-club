@@ -3931,7 +3931,6 @@
                       data-track="research-bar-inspect"
                       data-bar-inspect="{{.Index}}"
                       data-bar-title="{{.Label}} &middot; {{.ValueStr}}{{if .ResultText}} &middot; {{.ResultText}}{{end}}"
-                      data-bar-detail="{{.Label}} {{.ValueStr}}{{if .ResultText}} · {{.ResultText}}{{end}}{{if .OpponentLabel}} · vs {{.OpponentLabel}}{{end}}{{with .OverallDef}} · {{.Label}}{{end}}{{with .PosDef}} · {{.Label}}{{end}}{{if .Weather}} · {{.Weather}}{{end}}{{if .HasOwnLine}} · vs {{.LineValue}} own line{{end}}"
                       data-bar-opponent="{{if and .OpponentLabel (ne .OpponentLabel .Label)}}vs {{.OpponentLabel}}{{end}}"
                       data-bar-def-overall="{{with .OverallDef}}{{.Label}}{{end}}"
                       data-bar-def-pos="{{with .PosDef}}{{.Label}}{{end}}"

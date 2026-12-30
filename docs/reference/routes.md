@@ -537,12 +537,14 @@ teammate-injury context for props; team EPA and injury context for game lines) t
 toggle (`data-track="research-why-toggle"`); then either the embedded player research panel or the team hero. Player
 research embeds `research-player` with `Embedded` set (no duplicate header or matchup strip, one compact
 injury/GP/spread/weather line on the chart card), game log chart first with `L5`/`L10`/`Season` toggle, per-bar own-line
-ticks, aligned correlated trend rows, and a Shape & Usage card holding hit dots, L5 range bullet, the expected-vs-actual
-callout when the L5 actual/expected gap clears 10%, and sparkline usage tiles, followed by the opponent-defense chart.
-Team research leads with head-to-head EPA matchup bars and recent L5 scoring-margin / game-total bars (both panels
-render today, with cached ATS/O-U pills; `data-default-mode` carries the intended margin-for-spread/ML or
-total-for-totals default for the upcoming chart switch), a collapsed Overall EPA ranks `<details>`, and a compact
-conditions and key injuries card. Up to 5 related bets with `Research ->` and `+ Add` follow. Redundant
+ticks, a tap/hover bar detail strip above the chart (`data-bar-detail-strip`), aligned correlated trend rows whose
+toggle buttons draw SVG polyline overlays over the bars, and a Shape & Usage card holding hit dots, L5 range bullet, the
+expected-vs-actual callout when the L5 actual/expected gap clears 10%, and sparkline usage tiles, followed by the
+opponent-defense chart. Team research leads with head-to-head EPA matchup bars with a server-rendered
+`Matchup | Overall` switch (Overall shows the Overall EPA ranks spectrum), recent L5 scoring-margin / game-total bars
+with a server-rendered `Margin | Total` switch whose default mode (`data-default-mode`) is margin for spread/ML and
+total for team totals, and cached ATS/O-U pills; bars in both charts open the shared tap/hover detail strip. A compact
+conditions and key injuries card follows. Up to 5 related bets with `Research ->` and `+ Add` follow. Redundant
 *Full player sheet* and *Full game sheet* exit links are omitted, while standalone `GET /build/games/{id}` and
 `GET /build/players/{espnID}` remain mounted.
 
@@ -575,8 +577,10 @@ opponent-defense chart. The chart window toggle (`?window=l5|l10|season`, defaul
 and `historical_lines` rows when present (omitted when missing, with no external API calls), plus game weather footers.
 Below the bars, market-mapped correlated stat rows (for example `Snap %`, `Targets`, `Target Share`, `Carries`,
 `Pass Att`, `CPOE`, `Total EPA`) align per-game values and show recent-3 vs. season averages with an up/down/flat trend
-arrow; windows larger than L5 scroll horizontally on phones. If `market` is omitted it resolves from `?leg_id=` or
-stored odds; market tabs use each market's own stored O/U line unless `?line=` is set and preserve the active window.
+arrow; each row with overlay data is a toggle button (`research-overlay-toggle`) that draws its SVG polyline overlay
+over the Game Log bars, and tapping or hovering a bar shows its details in the strip above the chart. Windows larger
+than L5 scroll horizontally on phones. If `market` is omitted it resolves from `?leg_id=` or stored odds; market tabs
+use each market's own stored O/U line unless `?line=` is set and preserve the active window.
 
 ### Player lines
 

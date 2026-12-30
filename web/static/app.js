@@ -4103,9 +4103,6 @@ function researchBarChips(bar) {
       add(label ? `${label} ${display}` : display);
     }
   }
-  if (chips.length === 0 && !(bar.getAttribute("data-bar-title") || "").trim()) {
-    add(bar.getAttribute("data-bar-detail"));
-  }
   return chips;
 }
 
@@ -4396,6 +4393,26 @@ document.addEventListener(
   { capture: true },
 );
 
+document.addEventListener(
+  "pointerleave",
+  (event) => {
+    if (!researchBarFinePointer(event) || !activeResearchBar || activeResearchBarPinned) {
+      return;
+    }
+    const target = event.target instanceof Element ? event.target : null;
+    const strip = target ? target.closest("[data-bar-detail-strip]") : null;
+    if (!strip) {
+      return;
+    }
+    const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+    if (related && (strip.contains(related) || activeResearchBar.contains(related))) {
+      return;
+    }
+    closeResearchBar(activeResearchBar);
+  },
+  { capture: true },
+);
+
 document.addEventListener("focusin", (event) => {
   const target = event.target instanceof Element ? event.target : null;
   const bar = target ? target.closest("[data-bar-inspect]") : null;
@@ -4425,8 +4442,8 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   const bar = activeResearchBar;
-  closeResearchBar(bar);
   bar.focus();
+  closeResearchBar(bar);
 });
 
 document.addEventListener("htmx:beforeSwap", () => {
