@@ -1,0 +1,524 @@
+<!--
+  Static sketch of the slip sheet as "Ticket" (slip-builder-redesign). Throwaway: nothing here ships.
+
+  Open it in a browser from inside a clone of the repo. It reads mock-tokens.css and the app's
+  fonts from ../../../web/static.
+
+  To fill in your own data, edit the arrays near the top of the script:
+    LEGS    the legs        { name, short, line, brief, side, odds, chance (0-1), tag, tagLabel, note? }
+                            tag is one of good | fair | rip-off; note makes the leg a "needs a look" leg
+    LADDER  chance after 1, 2, 3 ... legs
+    SLIP_NOTE the slip-wide heads-up
+  Controls on the page switch variant (A / B / C), theme, leg count, and stake. Tap a leg row for its
+  detail; tap "How chance adds up" for the ladder.
+  URL params for sharing a state: ?v=a&legs=3&theme=redzone&stake=25&open=1&ladder=1&sgp=1&frame=1
+-->
+<!doctype html>
+<html lang="en" data-theme="almanac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Slip sheet mock</title>
+<link rel="stylesheet" href="mock-tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: var(--font-code); font-variant-numeric: tabular-nums; }
+  .muted { color: var(--ink-muted); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+  /* ---------- controls (mock only) ---------- */
+  .controls {
+    position: sticky; top: 0; z-index: 40; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem;
+    padding: .5rem .75rem; background: var(--surface); border-bottom: 1px solid var(--line-strong); font-size: 12px;
+  }
+  .controls label { display: inline-flex; align-items: center; gap: .375rem; color: var(--ink-muted); font-weight: 600; }
+  .seg { display: inline-flex; padding: 2px; border: 1px solid var(--line-strong); border-radius: .5rem; background: var(--surface-2); }
+  .seg button, .controls select, .controls .step {
+    font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-strong);
+    border-radius: .5rem; min-height: 2.25rem; padding: .25rem .6rem; cursor: pointer;
+  }
+  .seg button { border: 0; background: transparent; color: var(--ink-muted); font-weight: 600; min-height: 2rem; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .stepper { display: inline-flex; align-items: center; gap: .25rem; }
+  .stepper output { min-width: 1.25rem; text-align: center; font-weight: 700; }
+  .caption { margin: 0; padding: .5rem .75rem 0; max-width: 34rem; color: var(--ink-muted); font-size: 12px; }
+
+  /* ---------- phone + sheet ---------- */
+  .stage { display: flex; justify-content: center; padding: 1rem; }
+  .phone {
+    position: relative; width: 390px; height: 844px; overflow: hidden; display: flex; flex-direction: column;
+    background: var(--page); border: 1px solid var(--line-strong); border-radius: 2rem;
+  }
+  @media (max-width: 520px) {
+    .stage { padding: 0; }
+    .phone { position: fixed; inset: 0; width: auto; height: auto; padding-top: 5.75rem; border: 0; border-radius: 0; }
+    .caption { display: none; }
+  }
+  .force-frame .stage { padding: 1rem; }
+  .force-frame .phone { position: relative; inset: auto; width: 390px; height: 844px; padding-top: 0; border: 1px solid var(--line-strong); border-radius: 2rem; }
+
+  .behind { flex: 1; padding: .75rem; display: flex; flex-direction: column; gap: .625rem; opacity: .35; }
+  .behind div { border-radius: .5rem; background: var(--line); }
+  .scrim { position: absolute; inset: 0; background: #020617b8; }
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; max-height: 94%;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--surface); color: var(--ink);
+    border-radius: 1rem 1rem 0 0; box-shadow: 0 -12px 30px rgba(0, 0, 0, .35);
+  }
+  .sheet-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .625rem .875rem .5rem; }
+  .sheet-head h2 { margin: 0; font-family: var(--font-head); font-size: 1.125rem; font-weight: 600; }
+  .close { font: inherit; font-size: .75rem; font-weight: 600; color: var(--ink-muted); background: var(--surface); border: 1px solid var(--line-strong); border-radius: .5rem; min-height: 2.25rem; padding: .25rem .625rem; cursor: pointer; }
+  .sheet-body { flex: 1; overflow: auto; padding-bottom: 1rem; }
+
+  /* ---------- hero: the two numbers ---------- */
+  .hero { padding: .25rem .875rem .75rem; border-bottom: 1px solid var(--line); }
+  .hero-stats { display: flex; gap: 1rem; }
+  .hero-stat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .hero-num { font-family: var(--font-head); font-size: 2rem; font-weight: 700; line-height: 1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .hero-label { margin-top: .1875rem; font-size: .75rem; font-weight: 600; color: var(--ink-muted); }
+  .hero-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .625rem; }
+  .hero-price { font-family: var(--font-code); font-size: .75rem; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+  .stakes { display: flex; gap: .25rem; }
+  .stakes button {
+    font-family: var(--font-code); font-size: .6875rem; font-weight: 600; color: var(--ink-muted);
+    background: var(--surface); border: 1px solid var(--line-strong); border-radius: 999px; min-height: 1.75rem; padding: 0 .5rem; cursor: pointer;
+  }
+  .stakes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+  /* ---------- pills ---------- */
+  .pill {
+    display: inline-flex; align-items: center; padding: .0625rem .375rem; border: 1px solid; border-radius: .375rem;
+    font-family: var(--font-code); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
+  .chance-1 { border-color: var(--chance-1-border); background: var(--chance-1); color: var(--chance-1-ink); }
+  .chance-2 { border-color: var(--chance-2-border); background: var(--chance-2); color: var(--chance-2-ink); }
+  .chance-3 { border-color: var(--chance-3-border); background: var(--chance-3); color: var(--chance-3-ink); }
+  .chance-4 { border-color: var(--chance-4-border); background: var(--chance-4); color: var(--chance-4-ink); }
+  .price-good { border-color: var(--grade-clean); background: var(--grade-clean-soft); color: var(--grade-clean-ink); }
+  .price-fair { border-color: var(--grade-solid); background: var(--grade-solid-soft); color: var(--grade-solid-ink); }
+  .price-rip-off { border-color: var(--danger); background: var(--danger-soft); color: var(--danger-ink); margin: 0; }
+
+  /* ---------- notes (heads-ups) ---------- */
+  .note { display: flex; gap: .5rem; align-items: flex-start; margin: 0; padding: .5rem .875rem; font-size: .75rem; line-height: 1.35; color: var(--warning-ink); background: var(--warning-soft); border-bottom: 1px solid var(--line); }
+  .note b { flex: none; font-weight: 700; }
+  .note--quiet { color: var(--ink-muted); background: var(--surface-2); }
+
+  /* ---------- legs ---------- */
+  .group-label { display: flex; justify-content: space-between; padding: .625rem .875rem .25rem; font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-muted); }
+  .legs { margin: 0; padding: 0; list-style: none; }
+  .leg-row { border-bottom: 1px solid var(--line); }
+  .leg {
+    display: flex; align-items: center; gap: .625rem; width: 100%; min-height: 3.5rem;
+    padding: .5rem .875rem; border: 0; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  }
+  .leg:hover { background: var(--surface-2); }
+  .leg:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .tri { flex: none; font-size: .6875rem; }
+  .tri--over { color: var(--positive); }
+  .tri--under { color: var(--warning); }
+  .leg-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .0625rem; }
+  .leg-name { font-size: .875rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .leg-sub { font-size: .75rem; color: var(--ink-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .leg-right { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: .1875rem; }
+  .leg-detail { padding: 0 .875rem .625rem 2rem; display: flex; flex-wrap: wrap; gap: .5rem; }
+  .leg-detail[hidden] { display: none; }
+  .leg-note { margin: 0; padding: 0 .875rem .625rem 2rem; font-size: .75rem; color: var(--warning-ink); }
+  .act { font: inherit; font-size: .75rem; font-weight: 600; min-height: 2.25rem; padding: .25rem .75rem; border: 1px solid var(--line-strong); border-radius: .5rem; background: var(--surface); color: var(--ink); cursor: pointer; }
+  .act--danger { color: var(--danger-ink); border-color: var(--danger); }
+  .why { margin: 0; padding: 0 .875rem .5rem 2rem; font-size: .75rem; color: var(--ink-muted); }
+  .why b { color: var(--ink); }
+  .why a { color: var(--accent); }
+  .take { margin: 0; padding: 0 .875rem .625rem 2rem; font-size: .75rem; color: var(--ink); }
+  .take span { color: var(--ink-muted); }
+
+  /* ledger */
+  .ledger-head, .ledger .leg { display: grid; grid-template-columns: minmax(0, 1fr) 3rem 3.25rem; column-gap: .5rem; align-items: center; }
+  .ledger-head { padding: .5rem .875rem .25rem; font-size: .6875rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-muted); }
+  .ledger-head span:nth-child(n+2) { text-align: right; }
+  .ledger .leg { min-height: 2.75rem; padding: .375rem .875rem; border-left: 3px solid var(--edge, transparent); }
+  .ledger .leg-name { font-size: .8125rem; }
+  .ledger .tri { display: inline; margin-right: .3rem; }
+  .ledger .leg-main { flex-direction: row; align-items: baseline; gap: .3rem; }
+  .ledger .leg-sub { flex: none; }
+  .ledger .num { text-align: right; font-family: var(--font-code); font-size: .8125rem; font-variant-numeric: tabular-nums; }
+  .ledger .num--chance { font-weight: 600; }
+  .edge-good { --edge: var(--grade-clean); }
+  .edge-fair { --edge: var(--grade-solid); }
+  .edge-rip-off { --edge: var(--danger); }
+
+  /* ---------- the rest ---------- */
+  details.more { border-bottom: 1px solid var(--line); }
+  details.more > summary { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .625rem .875rem; font-size: .8125rem; font-weight: 600; cursor: pointer; list-style: none; }
+  details.more > summary::-webkit-details-marker { display: none; }
+  details.more > summary > span:first-child { min-width: 0; display: flex; align-items: baseline; gap: .5rem; }
+  details.more > summary .sub { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-code); font-size: .75rem; font-weight: 500; color: var(--ink-muted); }
+  .chev { transition: transform .16s; }
+  details[open] > summary .chev { transform: rotate(180deg); }
+  .ladder { padding: 0 .875rem .75rem; display: grid; gap: .25rem; }
+  .ladder-row { display: grid; grid-template-columns: 3rem 1fr 2.75rem; align-items: center; gap: .5rem; font-size: .75rem; color: var(--ink-muted); }
+  .ladder-row b { color: var(--ink); font-weight: 600; }
+  .ladder-bar { height: .625rem; border-radius: 999px; background: color-mix(in srgb, var(--line-strong) 55%, transparent); }
+  .ladder-bar i { display: block; height: 100%; border-radius: 999px; background: var(--band, var(--line-strong)); }
+  .ladder-row span:last-child { font-family: var(--font-code); text-align: right; font-variant-numeric: tabular-nums; }
+  .ladder-foot { font-family: var(--font-code); font-size: .6875rem; color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+
+  .tags { display: flex; flex-wrap: wrap; gap: .375rem; padding: .625rem .875rem; }
+  .tag { display: inline-flex; align-items: center; gap: .25rem; padding: .125rem .5rem; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface-2); font-size: .6875rem; font-weight: 600; color: var(--ink); }
+  .tag--warn { border-color: var(--warning); background: var(--warning-soft); color: var(--warning-ink); }
+  .tag--good { border-color: var(--grade-clean); background: var(--grade-clean-soft); color: var(--grade-clean-ink); }
+
+  .save { padding: .75rem .875rem 0; display: grid; gap: .5rem; }
+  .save label { display: grid; gap: .25rem; font-size: .6875rem; font-weight: 600; color: var(--ink-muted); }
+  .save input { font: inherit; font-size: .875rem; min-height: 2.75rem; padding: .5rem .75rem; border: 1px solid var(--line-strong); border-radius: .5rem; background: var(--surface); color: var(--ink); }
+  .save-btns { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+  .btn { font: inherit; font-size: .875rem; font-weight: 600; min-height: 2.75rem; border: 1px solid var(--line-strong); border-radius: .5rem; background: var(--surface); color: var(--ink); cursor: pointer; }
+  .btn--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .save-note { margin: -.125rem 0 0; font-size: .6875rem; text-align: center; color: var(--ink-muted); }
+  .clear { justify-self: center; font: inherit; font-size: .75rem; font-weight: 600; color: var(--ink-muted); background: none; border: 0; min-height: 2.75rem; padding: 0 .75rem; cursor: pointer; }
+
+  /* ---------- SGP gathering checklist (scratch list, nothing saved) ---------- */
+  .sgp { max-width: 34rem; margin: .5rem .75rem 0; border: 1px solid var(--line-strong); border-radius: .5rem; background: var(--surface); font-size: 12px; }
+  .sgp > summary { display: flex; justify-content: space-between; gap: .5rem; padding: .5rem .75rem; font-weight: 600; cursor: pointer; list-style: none; }
+  .sgp > summary::-webkit-details-marker { display: none; }
+  .sgp-body { padding: 0 .75rem .75rem; }
+  .sgp-body h3 { margin: .75rem 0 .25rem; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-muted); }
+  .sgp-body p { margin: 0 0 .5rem; color: var(--ink-muted); line-height: 1.45; }
+  .sgp-body ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .3rem; }
+  .sgp-body label { display: flex; gap: .5rem; align-items: flex-start; color: var(--ink); }
+  .sgp-body code { font-family: var(--font-code); font-size: 11px; }
+  .sgp-count { font-family: var(--font-code); font-weight: 500; color: var(--ink-muted); }
+</style>
+</head>
+<body>
+
+<div class="controls" role="group" aria-label="Mock controls">
+  <div class="seg" role="group" aria-label="Variant">
+    <button type="button" data-variant="a">A · Ticket</button>
+    <button type="button" data-variant="b">B · Heads-up first</button>
+    <button type="button" data-variant="c">C · Ledger</button>
+  </div>
+  <label>Theme
+    <select id="theme">
+      <option value="almanac">almanac</option>
+      <option value="redzone">redzone</option>
+      <option value="paper-turf">paper-turf</option>
+      <option value="thanksgiving">thanksgiving</option>
+      <option value="christmas">christmas</option>
+    </select>
+  </label>
+  <label>Legs
+    <span class="stepper">
+      <button type="button" class="step" data-delta="-1" aria-label="Remove a leg">&minus;</button>
+      <output id="legs-out">3</output>
+      <button type="button" class="step" data-delta="1" aria-label="Add a leg">+</button>
+    </span>
+  </label>
+  <label>Stake
+    <select id="stake">
+      <option value="5">$5</option>
+      <option value="10" selected>$10</option>
+      <option value="25">$25</option>
+      <option value="50">$50</option>
+    </select>
+  </label>
+</div>
+<p class="caption" id="caption"></p>
+
+<details class="sgp">
+  <summary>Same-game parlays to gather <span class="sgp-count"></span></summary>
+  <div class="sgp-body">
+    <p>Collect real examples, then swap them into the <code>LEGS, LADDER, and SLIP_NOTE</code> arrays near the top of this page's script. For each one record: away @ home and kickoff, the book, every leg with its solo price, the book's actual price for the whole same-game ticket, and any profit boost on offer. The ticket price is the point. It shows how far a book's number sits from straight multiplication, which the app never estimates.</p>
+    <p>Ticks are a scratch list and are not saved. To keep them, type them into this file.</p>
+    <h3>Red: legs that fight</h3>
+    <ul>
+      <li><label><input type="checkbox"> Big favorite spread (-6.5 or longer) and the game total under</label></li>
+      <li><label><input type="checkbox"> Game total under and two overs in the same game (two receivers, or a quarterback and a receiver)</label></li>
+      <li><label><input type="checkbox"> Game total over and two unders in the same game (passing, receiving, or team totals)</label></li>
+      <li><label><input type="checkbox"> Underdog plus the points and the opponent's moneyline</label></li>
+      <li><label><input type="checkbox"> Underdog moneyline or trailing-team script and that team's running back over</label></li>
+      <li><label><input type="checkbox"> Big favorite and that team's quarterback or receiver over</label></li>
+      <li><label><input type="checkbox"> Two sides of one market, or another combo DraftKings or FanDuel refuse outright</label></li>
+    </ul>
+    <h3>Yellow: heads-ups</h3>
+    <ul>
+      <li><label><input type="checkbox"> Exactly two legs in one game on a slate with other games (spread plus total, or a quarterback and his receiver)</label></li>
+      <li><label><input type="checkbox"> Three or more legs in one game on a slate with other games, and a ticket that is one game only</label></li>
+      <li><label><input type="checkbox"> Quarterback passing yards over and a different teammate's rushing over</label></li>
+      <li><label><input type="checkbox"> Underdog plus the points and the opponent's moneyline with room in the middle</label></li>
+      <li><label><input type="checkbox"> Three or more anytime touchdowns on one team</label></li>
+      <li><label><input type="checkbox"> Two or more receivers on one team with no quarterback passing over</label></li>
+      <li><label><input type="checkbox"> A leg on a player listed questionable or out</label></li>
+      <li><label><input type="checkbox"> An over in a game with wind or rain</label></li>
+      <li><label><input type="checkbox"> Alternate lines or another combo the books may block</label></li>
+    </ul>
+    <h3>Green: legs that move together</h3>
+    <ul>
+      <li><label><input type="checkbox"> Quarterback passing over and his own receiver's yards or receptions over</label></li>
+      <li><label><input type="checkbox"> Quarterback passing under, his receiver under, and the game total under</label></li>
+      <li><label><input type="checkbox"> Big underdog (+6.5 or longer) and that team's passing or receiving over</label></li>
+      <li><label><input type="checkbox"> Favorite spread or moneyline and that team's running back anytime touchdown</label></li>
+      <li><label><input type="checkbox"> Two passing or receiving overs and the game total over (shootout)</label></li>
+      <li><label><input type="checkbox"> A receiver over, a runner over, and a team total under (clock drain)</label></li>
+    </ul>
+    <h3>Ticket numbers</h3>
+    <ul>
+      <li><label><input type="checkbox"> A 2-leg and a 3-leg ticket with the book's same-game price, so it can sit beside straight multiplication</label></li>
+      <li><label><input type="checkbox"> A profit boost that requires SGP or SGP+ (percent, minimum legs, odds floor), and one build that misses the floor</label></li>
+      <li><label><input type="checkbox"> A ticket where a teammate holds a leg in the same game as yours</label></li>
+      <li><label><input type="checkbox"> A 20-leg draft spread across many games</label></li>
+      <li><label><input type="checkbox"> One ticket per shape with the book that offered it, so the numbers come from a real slip</label></li>
+    </ul>
+  </div>
+</details>
+
+<div class="stage">
+  <div class="phone">
+    <div class="behind" aria-hidden="true">
+      <div style="height:1.5rem;width:45%"></div>
+      <div style="height:8rem"></div>
+      <div style="height:8rem"></div>
+      <div style="height:8rem"></div>
+    </div>
+    <div class="scrim" aria-hidden="true"></div>
+    <div class="sheet" role="dialog" aria-label="Your slip">
+      <div class="sheet-head"><h2>Your slip</h2><button type="button" class="close">Close</button></div>
+      <div class="sheet-body" id="body"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // The three legs from the original screenshot, plus three more for the six-leg state.
+  const LEGS = [
+    { name: "Omarion Hampton", short: "Hampton", line: "Over 87.5 Rush + Rec Yds", brief: "O 87.5 rush+rec", side: "over", odds: -113, chance: 0.50, tag: "fair", tagLabel: "Fair Price" },
+    { name: "David Njoku", short: "Njoku", line: "Over 2.5 Receptions", brief: "O 2.5 rec", side: "over", odds: -178, chance: 0.60, tag: "rip-off", tagLabel: "Rip Off", note: "Rip Off. Priced worse than the market, so swapping it trims book hold." },
+    { name: "Kevin Coleman Jr.", short: "Coleman Jr.", line: "Over 1.5 Receptions", brief: "O 1.5 rec", side: "over", odds: 108, chance: 0.46, tag: "good", tagLabel: "Good Price" },
+    { name: "Josh Allen", short: "Allen", line: "Over 1.5 Passing TDs", brief: "O 1.5 pass TD", side: "over", odds: 160, chance: 0.38, tag: "fair", tagLabel: "Fair Price" },
+    { name: "Bills", short: "BUF", line: "-2.5", brief: "-2.5", side: null, odds: -110, chance: 0.52, tag: "good", tagLabel: "Good Price" },
+    { name: "James Cook", short: "Cook", line: "Over 15.5 Rush Yds", brief: "O 15.5 rush", side: "over", odds: -115, chance: 0.54, tag: "fair", tagLabel: "Fair Price" },
+  ];
+  // Chance after 1, 2, 3 ... legs, matching the original screenshot's ladder for three legs.
+  const LADDER = [0.52, 0.27, 0.14, 0.07, 0.035, 0.017, 0.008];
+  const SLIP_NOTE = { title: "Everything in one game", text: "Books price same-game parlays lower than straight math." };
+
+  const CAPTIONS = {
+    a: "A · Ticket. Today's order, less of it. Two numbers on top, one heads-up line, then the legs.",
+    b: "B · Heads-up first. Same rows, but a flagged leg moves to the top with its note beside it.",
+    c: "C · Ledger. One line per leg, color on the edge for the price tag, details on tap.",
+  };
+
+  const params = new URLSearchParams(location.search);
+  const state = {
+    variant: params.get("v") || "a",
+    theme: params.get("theme") || "almanac",
+    count: clamp(Number(params.get("legs") ?? 3), 1, LEGS.length),
+    stake: Number(params.get("stake") || 10),
+    open: params.get("open") ? Number(params.get("open")) : null,
+    ladderOpen: params.get("ladder") === "1",
+    takes: {},
+  };
+  if (params.get("frame") === "1") document.body.classList.add("force-frame");
+
+  function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, Number.isFinite(n) ? n : lo)); }
+  function decimal(odds) { return odds > 0 ? odds / 100 + 1 : 100 / -odds + 1; }
+  function american(dec) { return dec >= 2 ? "+" + Math.round((dec - 1) * 100) : "-" + Math.round(100 / (dec - 1)); }
+  function fmtOdds(o) { return o > 0 ? "+" + o : String(o); }
+  function pct(p) { const n = Math.round(p * 100); return p > 0 && n === 0 ? "<1%" : n + "%"; }
+  function money(x) { const c = Math.round(x * 100); return "$" + (c % 100 === 0 ? c / 100 : (c / 100).toFixed(2)); }
+  function band(p) { return p >= 0.65 ? 1 : p >= 0.45 ? 2 : p >= 0.25 ? 3 : 4; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  function legs() { return LEGS.slice(0, state.count); }
+  function totals() {
+    const l = legs();
+    const chance = l.reduce((p, x) => p * x.chance, 1);
+    const dec = l.reduce((d, x) => d * decimal(x.odds), 1);
+    return { chance, dec, price: american(dec), profit: state.stake * (dec - 1) };
+  }
+
+  function hero(t) {
+    const chips = [5, 10, 25, 50].map((s) => `<button type="button" data-stake="${s}" aria-pressed="${s === state.stake}">${money(s)}</button>`).join("");
+    return `<div class="hero">
+      <div class="hero-stats">
+        <div class="hero-stat"><span class="hero-num">${pct(t.chance)}</span><span class="hero-label">to hit</span></div>
+        <div class="hero-stat"><span class="hero-num">${money(t.profit)}</span><span class="hero-label">profit on ${money(state.stake)}</span></div>
+      </div>
+      <div class="hero-foot"><span class="hero-price">pays ${t.price} &middot; ${t.dec.toFixed(2)}x</span><span class="stakes" role="group" aria-label="Preview stake">${chips}</span></div>
+    </div>`;
+  }
+
+  function tri(l) {
+    if (!l.side) return "";
+    return `<span class="tri tri--${l.side}" aria-hidden="true">${l.side === "over" ? "&#9650;" : "&#9660;"}</span><span class="sr">${l.side === "over" ? "Over" : "Under"}</span>`;
+  }
+  function chancePill(l) { return `<span class="pill chance-${band(l.chance)}">${pct(l.chance)}</span>`; }
+  function tagPill(l) { return `<span class="pill price-${l.tag}">${esc(l.tagLabel)}</span>`; }
+
+  // Placeholder copy: in the app these lines are the existing Hit chance and Price tag receipts.
+  function detail(l, i) {
+    if (state.open !== i) return "";
+    const take = state.takes[i] ? `<p class="take">&ldquo;${esc(state.takes[i])}&rdquo; <span>&middot; your take</span></p>` : "";
+    const priceText = { good: "Priced better than the market.", fair: "Priced about in line with the market.", "rip-off": "Priced worse than the market." }[l.tag];
+    const why = `<p class="why"><b>${pct(l.chance)} to hit.</b> The market's fair chance, with the book's cut taken out. <a href="#">How accurate these chances are</a></p>
+      <p class="why"><b>${esc(l.tagLabel)}.</b> ${priceText}</p>`;
+    return `${take}${why}<div class="leg-detail">
+      <button type="button" class="act" data-take="${i}">${state.takes[i] ? "Edit take" : "+ Add take"}</button>
+      <button type="button" class="act act--danger" data-remove="${i}">Remove</button>
+    </div>`;
+  }
+
+  function rowA(l, i) {
+    return `<li class="leg-row">
+      <button type="button" class="leg" data-leg="${i}" aria-expanded="${state.open === i}">
+        ${tri(l)}
+        <span class="leg-main"><span class="leg-name">${esc(l.name)}</span><span class="leg-sub">${esc(l.line)} &middot; <span class="mono">${fmtOdds(l.odds)}</span></span></span>
+        <span class="leg-right">${chancePill(l)}${tagPill(l)}</span>
+      </button>
+      ${detail(l, i)}
+    </li>`;
+  }
+
+  function ladder() {
+    const n = legs().length;
+    const rows = LADDER.slice(0, n + 1).map((p, i) => {
+      const now = i === n - 1;
+      const b = band(p);
+      return `<div class="ladder-row"><span>${i + 1} ${i === 0 ? "leg" : "legs"}</span>
+        <span class="ladder-bar" style="--band:var(--chance-${b}-border)"><i style="width:${(p * 100).toFixed(1)}%"></i></span>
+        <span>${now ? "<b>" : ""}${pct(p)}${now ? "</b>" : ""}</span></div>`;
+    }).join("");
+    const implied = Math.min(0.99, totals().chance * 1.14);
+    return `<details class="more"${state.ladderOpen ? " open" : ""}>
+      <summary><span>How chance adds up <span class="sub">${LADDER.slice(0, n).map(pct).join(" &rarr; ")}</span></span><span class="chev" aria-hidden="true">&#9662;</span></summary>
+      <div class="ladder">${rows}<p class="ladder-foot">Fair ${pct(totals().chance)} &middot; book implied ${pct(implied)}</p></div>
+    </details>`;
+  }
+
+  function tags(withLint) {
+    return `<div class="tags"><span class="tag tag--good">Parlay A &middot; 86</span><span class="tag">3 Early</span>${withLint ? `<span class="tag tag--warn">${esc(SLIP_NOTE.title)}</span>` : ""}</div>`;
+  }
+
+  function save() {
+    return `<div class="save">
+      <label>Slip name<input type="text" value="Week 16 #2"></label>
+      <button type="button" class="btn btn--primary">Save slip</button>
+      <p class="save-note">Locks your picks. Reopen to edit.</p>
+      <button type="button" class="clear">Clear all selections</button>
+    </div>`;
+  }
+
+  function slipNote(quiet) {
+    return `<p class="note${quiet ? " note--quiet" : ""}"><b>${esc(SLIP_NOTE.title)}.</b> ${esc(SLIP_NOTE.text)}</p>`;
+  }
+
+  function viewA(t) {
+    const flagged = legs().filter((l) => l.note);
+    return `${hero(t)}
+      <div class="notes">${slipNote(false)}${flagged.map((l) => `<p class="note"><b>${esc(l.name)}.</b> ${esc(l.note)}</p>`).join("")}</div>
+      <ul class="legs">${legs().map(rowA).join("")}</ul>
+      ${ladder()}
+      ${tags(false)}
+      ${save()}`;
+  }
+
+  function viewB(t) {
+    const flagged = [], rest = [];
+    legs().forEach((l, i) => (l.note ? flagged : rest).push([l, i]));
+    const row = ([l, i]) => `<li class="leg-row">
+        <button type="button" class="leg" data-leg="${i}" aria-expanded="${state.open === i}">
+          ${tri(l)}
+          <span class="leg-main"><span class="leg-name">${esc(l.name)}</span><span class="leg-sub">${esc(l.line)} &middot; <span class="mono">${fmtOdds(l.odds)}</span></span></span>
+          <span class="leg-right">${chancePill(l)}${tagPill(l)}</span>
+        </button>
+        ${l.note ? `<p class="leg-note">${esc(l.note)}</p>` : ""}
+        ${detail(l, i)}
+      </li>`;
+    return `${hero(t)}
+      ${slipNote(false)}
+      <div class="group-label"><span>Needs a look</span><span>${flagged.length}</span></div>
+      <ul class="legs">${flagged.map(row).join("") || `<li class="leg-row"><p class="leg-note">Nothing flagged.</p></li>`}</ul>
+      <div class="group-label"><span>Your other legs</span><span>${rest.length}</span></div>
+      <ul class="legs">${rest.map(row).join("")}</ul>
+      ${ladder()}
+      ${tags(false)}
+      ${save()}`;
+  }
+
+  function viewC(t) {
+    const row = (l, i) => `<li class="leg-row">
+        <button type="button" class="leg edge-${l.tag}" data-leg="${i}" aria-expanded="${state.open === i}">
+          <span class="leg-main">${tri(l)}<span class="leg-name">${esc(l.short)}</span><span class="leg-sub">${esc(l.brief)}</span></span>
+          <span class="num num--chance">${pct(l.chance)}</span>
+          <span class="num">${fmtOdds(l.odds)}</span>
+        </button>
+        ${state.open === i ? `<div class="leg-detail" style="padding-left:.875rem">${tagPill(l)}${l.note ? `<span class="muted" style="flex-basis:100%;font-size:.75rem">${esc(l.note)}</span>` : ""}</div>` : ""}
+        ${detail(l, i)}
+      </li>`;
+    const flagged = legs().filter((l) => l.note);
+    return `${hero(t)}
+      <div class="ledger-head"><span>Leg</span><span>Chance</span><span>Price</span></div>
+      <ul class="legs ledger">${legs().map(row).join("")}</ul>
+      ${slipNote(true)}
+      ${flagged.map((l) => `<p class="note"><b>${esc(l.name)}.</b> ${esc(l.note)}</p>`).join("")}
+      ${ladder()}
+      ${tags(false)}
+      ${save()}`;
+  }
+
+  function render() {
+    document.documentElement.dataset.theme = state.theme;
+    const t = totals();
+    document.getElementById("body").innerHTML = ({ a: viewA, b: viewB, c: viewC })[state.variant](t);
+    document.getElementById("caption").textContent = CAPTIONS[state.variant];
+    document.getElementById("legs-out").textContent = state.count;
+    document.querySelectorAll("[data-variant]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.variant === state.variant)));
+    document.getElementById("theme").value = state.theme;
+    document.getElementById("stake").value = String(state.stake);
+  }
+
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest("[data-variant],[data-delta],[data-leg],[data-stake],[data-remove],[data-take]");
+    if (!el) return;
+    const d = el.dataset;
+    if (d.variant) { state.variant = d.variant; state.open = null; }
+    else if (d.delta) { state.count = clamp(state.count + Number(d.delta), 1, LEGS.length); state.open = null; }
+    else if (d.leg !== undefined) state.open = state.open === Number(d.leg) ? null : Number(d.leg);
+    else if (d.stake) state.stake = Number(d.stake);
+    else if (d.remove !== undefined) { LEGS.splice(Number(d.remove), 1); state.count = LEGS.length; state.open = null; }
+    else if (d.take !== undefined) { state.takes[Number(d.take)] = "Runs all day if the line holds."; state.open = null; }
+    render();
+  });
+  document.addEventListener("toggle", (e) => {
+    if (e.target.matches && e.target.matches("details.more")) state.ladderOpen = e.target.open;
+  }, true);
+  document.getElementById("theme").addEventListener("change", (e) => { state.theme = e.target.value; render(); });
+  document.getElementById("stake").addEventListener("change", (e) => { state.stake = Number(e.target.value); render(); });
+
+  // SGP checklist counter (scratch only; ticks are not saved)
+  const sgpBox = document.querySelector(".sgp");
+  if (sgpBox) {
+    const countEl = sgpBox.querySelector(".sgp-count");
+    const boxes = sgpBox.querySelectorAll("input[type=checkbox]");
+    const syncSgp = () => {
+      const done = [...boxes].filter((b) => b.checked).length;
+      countEl.textContent = `${done} / ${boxes.length}`;
+    };
+    sgpBox.addEventListener("change", syncSgp);
+    if (params.get("sgp") === "1") sgpBox.open = true;
+    syncSgp();
+  }
+
+  render();
+</script>
+</body>
+</html>

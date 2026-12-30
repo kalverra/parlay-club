@@ -1,0 +1,581 @@
+<!--
+  Static sketch of the pick dock as "Tiles" (slip-builder-redesign). Throwaway: nothing here ships.
+
+  Open it in a browser. It reads mock-tokens.css and the app's fonts from ../../../web/static,
+  so open it from inside a clone of the repo.
+
+  To fill in your own data, edit the arrays near the top of the script:
+    LEGS   your legs        { top, line, short, long, chance (0-1), odds (American) }
+    THEIRS teammates' legs  same shape plus owner
+    BOARD  the fake slate behind the dock
+  Controls on the page switch variant (A / B / C), theme, leg count, stake, and Co-Op.
+  URL params for sharing a state: ?v=c&legs=3&theme=redzone&stake=25&coop=1&sgp=1&frame=1&sheet=1
+-->
+<!doctype html>
+<html lang="en" data-theme="almanac">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pick dock mock</title>
+<link rel="stylesheet" href="mock-tokens.css">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font-body);
+    font-size: 14px;
+    line-height: 1.4;
+    -webkit-font-smoothing: antialiased;
+  }
+  .mono { font-family: var(--font-code); font-variant-numeric: tabular-nums; }
+
+  /* ---------- controls (mock only, not part of the dock) ---------- */
+  .controls {
+    position: sticky; top: 0; z-index: 40;
+    display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem;
+    padding: .5rem .75rem;
+    background: var(--surface); border-bottom: 1px solid var(--line-strong);
+    font-size: 12px;
+  }
+  .controls label { display: inline-flex; align-items: center; gap: .375rem; color: var(--ink-muted); font-weight: 600; }
+  .seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: .5rem; padding: 2px; background: var(--surface-2); }
+  .seg button, .controls select, .controls .step {
+    font: inherit; color: var(--ink); background: var(--surface);
+    border: 1px solid var(--line-strong); border-radius: .5rem;
+    min-height: 2.25rem; padding: .25rem .6rem; cursor: pointer;
+  }
+  .seg { border: 0; padding: 2px; }
+  .seg button { border: 0; background: transparent; color: var(--ink-muted); font-weight: 600; min-height: 2rem; }
+  .seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .stepper { display: inline-flex; align-items: center; gap: .25rem; }
+  .stepper output { min-width: 1.25rem; text-align: center; font-weight: 700; }
+  .caption { margin: 0; padding: .5rem .75rem 0; max-width: 34rem; color: var(--ink-muted); font-size: 12px; }
+
+  /* ---------- phone ---------- */
+  .stage { display: flex; justify-content: center; padding: 1rem; }
+  .phone {
+    position: relative; width: 390px; height: 800px; overflow: hidden;
+    display: flex; flex-direction: column;
+    background: var(--page); border: 1px solid var(--line-strong); border-radius: 2rem;
+  }
+  .scroll { flex: 1; overflow: auto; padding: .75rem .75rem 14rem; }
+  @media (max-width: 520px) {
+    .stage { padding: 0; }
+    .phone { position: fixed; inset: 0; width: auto; height: auto; border: 0; border-radius: 0; padding-top: 5.75rem; }
+    .caption { display: none; }
+  }
+  .force-frame .stage { padding: 1rem; }
+  .force-frame .phone { position: relative; inset: auto; width: 390px; height: 800px; padding-top: 0; border: 1px solid var(--line-strong); border-radius: 2rem; }
+
+  .top { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+  .top h1 { margin: 0; font-family: var(--font-head); font-size: 1.125rem; font-weight: 600; color: var(--page-ink); }
+  .badge { padding: .125rem .375rem; border: 1px solid var(--line-strong); border-radius: .375rem; background: var(--surface-2); color: var(--ink-muted); font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+
+  .card { margin-bottom: .75rem; overflow: hidden; background: var(--surface); border: 1px solid var(--line); border-radius: .5rem; }
+  .card-head { display: flex; justify-content: space-between; gap: .5rem; padding: .5rem .625rem; background: var(--surface-2); font-size: .75rem; font-weight: 600; }
+  .card-head span:last-child { color: var(--ink-muted); }
+  .row { display: grid; grid-template-columns: 4.25rem 1fr 1fr; gap: .375rem; align-items: center; padding: .375rem .625rem; border-top: 1px solid var(--line); }
+  .row-label { font-size: .6875rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-muted); }
+  .cell {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .125rem;
+    min-height: 2.75rem; padding: .375rem .5rem;
+    border: 1px solid var(--line-strong); border-radius: .375rem; background: var(--surface);
+    font-family: var(--font-code); font-size: .75rem; font-variant-numeric: tabular-nums;
+  }
+  .cell small { color: var(--ink-muted); font-size: .6875rem; }
+  .cell.picked { border-color: var(--positive); background: var(--positive-soft); color: var(--positive-ink); box-shadow: inset 3px 0 0 var(--positive); }
+  .cell.picked small { color: inherit; opacity: .8; }
+
+  /* ---------- tab bar ---------- */
+  .tabbar {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 10; height: var(--tab-bar-h);
+    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: center;
+    background: var(--chrome-bg); color: var(--chrome-muted); border-top: 1px solid var(--chrome-border);
+    font-size: .6875rem; font-weight: 600; text-align: center;
+  }
+  .tabbar span[data-current] { color: var(--chrome-ink); }
+
+  /* ---------- the dock: one button, whole bar is the tap target ---------- */
+  .dock {
+    position: absolute; left: 0; right: 0; bottom: var(--tab-bar-h); z-index: 20;
+    display: flex; flex-direction: column; gap: .5rem; width: 100%;
+    padding: .375rem .75rem .625rem;
+    border: 0; border-top: 2px solid var(--chrome-border);
+    background: var(--chrome-bg); color: var(--chrome-ink);
+    font: inherit; text-align: left; cursor: pointer;
+    transition: transform 80ms;
+  }
+  .dock:hover { filter: brightness(1.03); }
+  .dock:active { transform: scale(.995); }
+  .dock:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+  .grabber { align-self: center; width: 2.25rem; height: .25rem; border-radius: 999px; background: color-mix(in srgb, var(--chrome-ink) 35%, transparent); }
+  .dock-row { display: flex; align-items: center; gap: .5rem; width: 100%; min-width: 0; }
+
+  .count {
+    flex: none; display: inline-flex; align-items: center; justify-content: center;
+    min-width: 1.625rem; height: 1.625rem; padding: 0 .375rem;
+    border-radius: 999px; background: var(--chrome-ink); color: var(--chrome-bg);
+    font-family: var(--font-code); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .chips {
+    flex: 1; min-width: 0; display: flex; gap: .375rem; overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+    mask-image: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+  }
+  .chip {
+    flex: none; display: inline-flex; align-items: baseline; gap: .375rem;
+    padding: .1875rem .5rem; border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--chrome-ink) 45%, transparent);
+    font-family: var(--font-code); font-size: .75rem; white-space: nowrap; font-variant-numeric: tabular-nums;
+  }
+  .chip-chance { font-weight: 600; color: var(--band-ink); }
+  .chip--ghost { border-style: dashed; color: var(--chrome-muted); }
+
+  .stat { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .stat-num { font-family: var(--font-head); font-size: 1.625rem; font-weight: 700; line-height: 1; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+  .stat--chance .stat-num { color: var(--band-ink); }
+  .stat-label { margin-top: .1875rem; font-size: .6875rem; font-weight: 600; color: var(--chrome-muted); }
+
+  .ring { position: relative; flex: none; width: 3rem; height: 3rem; }
+  .ring svg { display: block; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .ring circle { fill: none; stroke-width: 5; }
+  .ring .track { stroke: color-mix(in srgb, var(--chrome-ink) 18%, transparent); }
+  .ring .arc { stroke: var(--band-border); stroke-linecap: round; }
+  .ring-num { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-family: var(--font-code); font-size: .75rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pips { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-content: center; gap: .25rem; }
+  .pip { width: .5rem; height: .5rem; border-radius: 999px; background: var(--chrome-ink); }
+  .payout { flex: none; display: flex; flex-direction: column; text-align: right; }
+  .payout-num { font-family: var(--font-head); font-size: 1.625rem; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .payout-sub { margin-top: .1875rem; font-family: var(--font-code); font-size: .6875rem; color: var(--chrome-muted); font-variant-numeric: tabular-nums; }
+
+  .tiles { flex: 1; min-width: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .375rem; }
+  .tile {
+    min-width: 0; display: flex; flex-direction: column; gap: .125rem;
+    padding: .375rem .5rem; border-radius: .5rem;
+    border: 1px solid color-mix(in srgb, var(--chrome-ink) 45%, transparent);
+  }
+  .tile-top { font-family: var(--font-code); font-size: .75rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile-line { font-family: var(--font-code); font-size: .6875rem; color: var(--chrome-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tile-chance {
+    align-self: flex-start; margin-top: .125rem; padding: 0 .3rem;
+    border: 1px solid var(--band-border); border-radius: .25rem; background: var(--band-bg); color: var(--band-ink);
+    font-family: var(--font-code); font-size: .6875rem; font-weight: 600; font-variant-numeric: tabular-nums;
+  }
+  .tile--ghost { border-style: dashed; }
+  .tile--theirs { border-style: dashed; }
+  .tile-owner { margin-right: .3rem; color: var(--chrome-muted); font-weight: 500; }
+  .dock-effect {
+    font-family: var(--font-code); font-size: .6875rem; color: var(--chrome-muted);
+    font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .stub {
+    flex: none; width: 6.75rem; display: flex; flex-direction: column; justify-content: center; gap: .125rem;
+    padding-left: .75rem; border-left: 2px dashed color-mix(in srgb, var(--chrome-ink) 45%, transparent);
+  }
+  .stub .count { align-self: flex-start; }
+  .stub .stat-num { font-size: 1.75rem; }
+  .stub-line { font-family: var(--font-code); font-size: .6875rem; color: var(--chrome-muted); font-variant-numeric: tabular-nums; }
+  .stub-profit { font-family: var(--font-code); font-size: .875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .dock--empty { gap: .375rem; }
+  .empty-hint { align-self: center; font-size: .75rem; font-weight: 600; color: var(--chrome-muted); }
+
+  /* ---------- tray sheet (where saving lives) ---------- */
+  .backdrop { position: absolute; inset: 0; z-index: 25; background: #020617b8; }
+  .sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 30; max-height: 82%;
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--surface); color: var(--ink);
+    border-radius: 1rem 1rem 0 0; box-shadow: 0 -12px 30px rgba(0, 0, 0, .3);
+  }
+  .sheet[hidden], .backdrop[hidden] { display: none; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: .75rem .875rem .5rem; }
+  .sheet-head h2 { margin: 0; font-family: var(--font-head); font-size: 1.125rem; font-weight: 600; }
+  .sheet-close { font: inherit; font-size: .75rem; font-weight: 600; color: var(--ink-muted); background: var(--surface); border: 1px solid var(--line-strong); border-radius: .5rem; padding: .375rem .625rem; cursor: pointer; }
+  .sheet-summary { display: flex; gap: 1rem; padding: .5rem .875rem; background: var(--surface-2); border-block: 1px solid var(--line); }
+  .sheet-summary .stat-num { font-size: 1.25rem; }
+  .sheet-summary .stat-label { color: var(--ink-muted); }
+  .stakes { display: flex; gap: .375rem; padding: .5rem .875rem; border-bottom: 1px solid var(--line); }
+  .stakes button { font-family: var(--font-code); font-size: .75rem; font-weight: 600; color: var(--ink-muted); background: var(--surface); border: 1px solid var(--line-strong); border-radius: 999px; padding: .25rem .625rem; cursor: pointer; }
+  .stakes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+  .legs { flex: 1; overflow: auto; margin: 0; padding: 0; list-style: none; }
+  .legs li { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .625rem .875rem; border-bottom: 1px solid var(--line); }
+  .legs li p { margin: 0; font-size: .875rem; font-weight: 500; }
+  .legs li small { color: var(--ink-muted); font-size: .75rem; }
+  .legs .remove { font: inherit; font-size: .75rem; font-weight: 600; color: var(--danger-ink); background: none; border: 0; cursor: pointer; }
+  .sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; padding: .75rem .875rem 1rem; }
+  .btn { font: inherit; font-size: .875rem; font-weight: 600; min-height: 2.75rem; border-radius: .5rem; border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); cursor: pointer; }
+  .btn--primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+
+  /* ---------- SGP gathering checklist (scratch list, nothing saved) ---------- */
+  .sgp { max-width: 34rem; margin: .5rem .75rem 0; border: 1px solid var(--line-strong); border-radius: .5rem; background: var(--surface); font-size: 12px; }
+  .sgp > summary { display: flex; justify-content: space-between; gap: .5rem; padding: .5rem .75rem; font-weight: 600; cursor: pointer; list-style: none; }
+  .sgp > summary::-webkit-details-marker { display: none; }
+  .sgp-body { padding: 0 .75rem .75rem; }
+  .sgp-body h3 { margin: .75rem 0 .25rem; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-muted); }
+  .sgp-body p { margin: 0 0 .5rem; color: var(--ink-muted); line-height: 1.45; }
+  .sgp-body ul { margin: 0; padding: 0; list-style: none; display: grid; gap: .3rem; }
+  .sgp-body label { display: flex; gap: .5rem; align-items: flex-start; color: var(--ink); }
+  .sgp-body code { font-family: var(--font-code); font-size: 11px; }
+  .sgp-count { font-family: var(--font-code); font-weight: 500; color: var(--ink-muted); }
+</style>
+</head>
+<body>
+
+<div class="controls" role="group" aria-label="Mock controls">
+  <div class="seg" id="variants" role="group" aria-label="Variant">
+    <button type="button" data-variant="a">A · Stats</button>
+    <button type="button" data-variant="b">B · Ring</button>
+    <button type="button" data-variant="c">C · Tiles</button>
+  </div>
+  <label>Theme
+    <select id="theme">
+      <option value="almanac">almanac</option>
+      <option value="redzone">redzone</option>
+      <option value="paper-turf">paper-turf</option>
+      <option value="thanksgiving">thanksgiving</option>
+      <option value="christmas">christmas</option>
+    </select>
+  </label>
+  <label>Legs
+    <span class="stepper">
+      <button type="button" class="step" data-delta="-1" aria-label="Remove a leg">&minus;</button>
+      <output id="legs-out">3</output>
+      <button type="button" class="step" data-delta="1" aria-label="Add a leg">+</button>
+    </span>
+  </label>
+  <label><input type="checkbox" id="coop"> Co-Op</label>
+  <label>Stake
+    <select id="stake">
+      <option value="5">$5</option>
+      <option value="10" selected>$10</option>
+      <option value="25">$25</option>
+      <option value="50">$50</option>
+    </select>
+  </label>
+</div>
+<p class="caption" id="caption"></p>
+
+<details class="sgp">
+  <summary>Same-game parlays to gather <span class="sgp-count"></span></summary>
+  <div class="sgp-body">
+    <p>Collect real examples, then swap them into the <code>LEGS, THEIRS, and BOARD</code> arrays near the top of this page's script. For each one record: away @ home and kickoff, the book, every leg with its solo price, the book's actual price for the whole same-game ticket, and any profit boost on offer. The ticket price is the point. It shows how far a book's number sits from straight multiplication, which the app never estimates.</p>
+    <p>Ticks are a scratch list and are not saved. To keep them, type them into this file.</p>
+    <h3>Red: legs that fight</h3>
+    <ul>
+      <li><label><input type="checkbox"> Big favorite spread (-6.5 or longer) and the game total under</label></li>
+      <li><label><input type="checkbox"> Game total under and two overs in the same game (two receivers, or a quarterback and a receiver)</label></li>
+      <li><label><input type="checkbox"> Game total over and two unders in the same game (passing, receiving, or team totals)</label></li>
+      <li><label><input type="checkbox"> Underdog plus the points and the opponent's moneyline</label></li>
+      <li><label><input type="checkbox"> Underdog moneyline or trailing-team script and that team's running back over</label></li>
+      <li><label><input type="checkbox"> Big favorite and that team's quarterback or receiver over</label></li>
+      <li><label><input type="checkbox"> Two sides of one market, or another combo DraftKings or FanDuel refuse outright</label></li>
+    </ul>
+    <h3>Yellow: heads-ups</h3>
+    <ul>
+      <li><label><input type="checkbox"> Exactly two legs in one game on a slate with other games (spread plus total, or a quarterback and his receiver)</label></li>
+      <li><label><input type="checkbox"> Three or more legs in one game on a slate with other games, and a ticket that is one game only</label></li>
+      <li><label><input type="checkbox"> Quarterback passing yards over and a different teammate's rushing over</label></li>
+      <li><label><input type="checkbox"> Underdog plus the points and the opponent's moneyline with room in the middle</label></li>
+      <li><label><input type="checkbox"> Three or more anytime touchdowns on one team</label></li>
+      <li><label><input type="checkbox"> Two or more receivers on one team with no quarterback passing over</label></li>
+      <li><label><input type="checkbox"> A leg on a player listed questionable or out</label></li>
+      <li><label><input type="checkbox"> An over in a game with wind or rain</label></li>
+      <li><label><input type="checkbox"> Alternate lines or another combo the books may block</label></li>
+    </ul>
+    <h3>Green: legs that move together</h3>
+    <ul>
+      <li><label><input type="checkbox"> Quarterback passing over and his own receiver's yards or receptions over</label></li>
+      <li><label><input type="checkbox"> Quarterback passing under, his receiver under, and the game total under</label></li>
+      <li><label><input type="checkbox"> Big underdog (+6.5 or longer) and that team's passing or receiving over</label></li>
+      <li><label><input type="checkbox"> Favorite spread or moneyline and that team's running back anytime touchdown</label></li>
+      <li><label><input type="checkbox"> Two passing or receiving overs and the game total over (shootout)</label></li>
+      <li><label><input type="checkbox"> A receiver over, a runner over, and a team total under (clock drain)</label></li>
+    </ul>
+    <h3>Ticket numbers</h3>
+    <ul>
+      <li><label><input type="checkbox"> A 2-leg and a 3-leg ticket with the book's same-game price, so it can sit beside straight multiplication</label></li>
+      <li><label><input type="checkbox"> A profit boost that requires SGP or SGP+ (percent, minimum legs, odds floor), and one build that misses the floor</label></li>
+      <li><label><input type="checkbox"> A ticket where a teammate holds a leg in the same game as yours</label></li>
+      <li><label><input type="checkbox"> A 20-leg draft spread across many games</label></li>
+      <li><label><input type="checkbox"> One ticket per shape with the book that offered it, so the numbers come from a real slip</label></li>
+    </ul>
+  </div>
+</details>
+
+<div class="stage">
+  <div class="phone" id="phone">
+    <div class="scroll">
+      <div class="top">
+        <h1>Build a slip</h1>
+        <span class="badge">Draft</span>
+      </div>
+      <div id="board"></div>
+    </div>
+
+    <div id="dock-slot"></div>
+
+    <nav class="tabbar" aria-label="Main">
+      <span>Week</span>
+      <span>Live</span>
+      <span data-current>Build</span>
+      <span>Slips</span>
+    </nav>
+
+    <div class="backdrop" id="backdrop" hidden></div>
+    <div class="sheet" id="sheet" role="dialog" aria-label="Your slip" hidden></div>
+  </div>
+</div>
+
+<script>
+  // A believable six-leg draft. Chance is the no-vig fair chance; odds are American.
+  const LEGS = [
+    { top: "BUF", line: "-2.5", short: "BUF -2.5", long: "Bills -2.5", chance: 0.52, odds: -110 },
+    { top: "Allen", line: "O 1.5 TD", short: "Allen O 1.5 TD", long: "Josh Allen over 1.5 passing TDs", chance: 0.31, odds: 160 },
+    { top: "KC", line: "ML", short: "KC ML", long: "Chiefs moneyline", chance: 0.58, odds: -140 },
+    { top: "Mahomes", line: "O 262.5", short: "Mahomes O 262.5", long: "Patrick Mahomes over 262.5 passing yards", chance: 0.54, odds: -115 },
+    { top: "DET", line: "O 51.5", short: "DET O 51.5", long: "Lions over 51.5", chance: 0.50, odds: -110 },
+    { top: "St. Brown", line: "1+ TD", short: "St. Brown TD", long: "Amon-Ra St. Brown 1+ TD", chance: 0.33, odds: 200 },
+  ];
+
+  // Two legs already on a shared ticket, picked by teammates.
+  const THEIRS = [
+    { top: "MIN", line: "ML", short: "MIN ML", chance: 0.58, odds: -145, owner: "Sam" },
+    { top: "Gibbs", line: "O 89.5", short: "Gibbs O 89.5", chance: 0.54, odds: -115, owner: "Jo" },
+  ];
+
+  const BOARD = [
+    { game: "BUF @ KC", when: "Sun 1:00", rows: [
+      { label: "Spread", cells: [{ text: "BUF -2.5", sub: "-110", leg: 0 }, { text: "KC +2.5", sub: "-110" }] },
+      { label: "Total", cells: [{ text: "O 51.5", sub: "-110" }, { text: "U 51.5", sub: "-110" }] },
+      { label: "Winner", cells: [{ text: "BUF", sub: "+135" }, { text: "KC", sub: "-140", leg: 2 }] },
+    ]},
+    { game: "BUF props", when: "Sun 1:00", rows: [
+      { label: "Allen TD", cells: [{ text: "O 1.5", sub: "+160", leg: 1 }, { text: "U 1.5", sub: "-190" }] },
+      { label: "Mahomes", cells: [{ text: "O 262.5", sub: "-115", leg: 3 }, { text: "U 262.5", sub: "-105" }] },
+    ]},
+    { game: "DET @ MIN", when: "Sun 4:25", rows: [
+      { label: "Total", cells: [{ text: "O 51.5", sub: "-110", leg: 4 }, { text: "U 51.5", sub: "-110" }] },
+      { label: "Winner", cells: [{ text: "DET", sub: "+120" }, { text: "MIN", sub: "-145", theirs: 0 }] },
+      { label: "St. Brown", cells: [{ text: "1+ TD", sub: "+200", leg: 5 }, { text: "No TD", sub: "-260" }] },
+    ]},
+    { game: "MIN props", when: "Sun 4:25", rows: [
+      { label: "Gibbs", cells: [{ text: "O 89.5", sub: "-115", theirs: 1 }, { text: "U 89.5", sub: "-105" }] },
+    ]},
+  ];
+
+  const CAPTIONS = {
+    a: "A · Stats. Two big labeled numbers, leg count as a loud pill at the head of the chips row.",
+    b: "B · Ring. No words. A chance ring, one pip per leg, and the profit on the right.",
+    c: "C · Tiles. Each leg is a tile with its own chance, and the count is the tiles.",
+  };
+
+  const params = new URLSearchParams(location.search);
+  const state = {
+    variant: params.get("v") || "a",
+    theme: params.get("theme") || "almanac",
+    count: clamp(Number(params.get("legs") ?? 3), 0, LEGS.length),
+    stake: Number(params.get("stake") || 10),
+    coop: params.get("coop") === "1",
+  };
+  if (params.get("frame") === "1") document.body.classList.add("force-frame");
+
+  function clamp(n, lo, hi) { return Math.max(lo, Math.min(hi, Number.isFinite(n) ? n : lo)); }
+  function decimal(odds) { return odds > 0 ? odds / 100 + 1 : 100 / -odds + 1; }
+  function american(dec) {
+    if (dec >= 2) return "+" + Math.round(((dec - 1) * 100) / 5) * 5;
+    return "-" + Math.round(100 / (dec - 1));
+  }
+  function pct(p) { const n = Math.round(p * 100); return p > 0 && n === 0 ? "<1%" : n + "%"; }
+  function money(x) { return "$" + (Math.round(x * 100) % 100 === 0 ? Math.round(x) : x.toFixed(2)); }
+  function band(p) { return p >= 0.65 ? 1 : p >= 0.45 ? 2 : p >= 0.25 ? 3 : 4; }
+  function bandVars(p) { const b = band(p); return `--band-ink:var(--chance-${b}-ink);--band-border:var(--chance-${b}-border);--band-bg:var(--chance-${b});`; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+  function totals() {
+    const legs = LEGS.filter((l) => !l.removed).slice(0, state.count);
+    const theirs = state.coop ? THEIRS : [];
+    const all = theirs.concat(legs);
+    const fold = (list) => ({
+      chance: list.reduce((p, l) => p * l.chance, 1),
+      dec: list.reduce((d, l) => d * decimal(l.odds), 1),
+    });
+    const t = fold(all), th = fold(theirs);
+    return {
+      legs, all, chance: t.chance, dec: t.dec, price: american(t.dec), profit: state.stake * (t.dec - 1),
+      theirsChance: th.chance, theirsPrice: american(th.dec),
+    };
+  }
+
+  function chips(t) {
+    return `<span class="chips">${t.legs.map((l) =>
+      `<span class="chip" style="${bandVars(l.chance)}">${esc(l.short)}<span class="chip-chance">${pct(l.chance)}</span></span>`).join("")}</span>`;
+  }
+
+  function dockA(t) {
+    return `<button type="button" class="dock" data-open aria-label="${aria(t)}">
+      <span class="grabber" aria-hidden="true"></span>
+      <span class="dock-row"><span class="count">${t.legs.length}</span>${chips(t)}</span>
+      <span class="dock-row">
+        <span class="stat stat--chance" style="${bandVars(t.chance)}"><span class="stat-num">${pct(t.chance)}</span><span class="stat-label">to hit &middot; pays ${t.price}</span></span>
+        <span class="stat"><span class="stat-num">${money(t.profit)}</span><span class="stat-label">profit on ${money(state.stake)}</span></span>
+      </span>
+    </button>`;
+  }
+
+  function dockB(t) {
+    const r = 20, c = 2 * Math.PI * r;
+    const pips = t.legs.map(() => `<span class="pip"></span>`).join("");
+    return `<button type="button" class="dock" data-open aria-label="${aria(t)}">
+      <span class="grabber" aria-hidden="true"></span>
+      <span class="dock-row">${chips(t)}</span>
+      <span class="dock-row" style="${bandVars(t.chance)}">
+        <span class="ring">
+          <svg viewBox="0 0 48 48" aria-hidden="true">
+            <circle class="track" cx="24" cy="24" r="${r}"></circle>
+            <circle class="arc" cx="24" cy="24" r="${r}" stroke-dasharray="${c.toFixed(2)}" stroke-dashoffset="${(c * (1 - t.chance)).toFixed(2)}"></circle>
+          </svg>
+          <span class="ring-num">${pct(t.chance)}</span>
+        </span>
+        <span class="pips">${pips}</span>
+        <span class="payout"><span class="payout-num">${money(t.profit)}</span><span class="payout-sub">${money(state.stake)} &rarr; ${t.price}</span></span>
+      </span>
+    </button>`;
+  }
+
+  function tileHTML(l) {
+    const owner = l.owner ? `<span class="tile-owner">${esc(l.owner)}</span>` : "";
+    return `<span class="tile${l.owner ? " tile--theirs" : ""}" style="${bandVars(l.chance)}">
+        <span class="tile-top">${owner}${esc(l.top)}</span>
+        <span class="tile-line">${esc(l.line)}</span>
+        <span class="tile-chance">${pct(l.chance)}</span>
+      </span>`;
+  }
+
+  function dockC(t) {
+    const effect = state.coop && t.legs.length
+      ? `<span class="dock-effect">Theirs ${pct(t.theirsChance)} &middot; ${t.theirsPrice} <span aria-hidden="true">&rarr;</span> with yours ${pct(t.chance)} &middot; ${t.price}</span>`
+      : "";
+    return `<button type="button" class="dock" data-open aria-label="${aria(t)}">
+      <span class="grabber" aria-hidden="true"></span>
+      ${effect}
+      <span class="dock-row">
+        <span class="tiles">${t.all.map(tileHTML).join("")}</span>
+        <span class="stub" style="${bandVars(t.chance)}">
+          <span class="stat-num">${pct(t.chance)}</span>
+          <span class="stub-profit">${money(t.profit)}</span>
+          <span class="stub-line">${money(state.stake)} &middot; ${t.price}</span>
+        </span>
+      </span>
+    </button>`;
+  }
+
+  function dockEmpty() {
+    return `<button type="button" class="dock dock--empty" data-open aria-label="Your picks. No picks yet.">
+      <span class="grabber" aria-hidden="true"></span>
+      <span class="dock-row"><span class="count">0</span><span class="chips"><span class="chip chip--ghost">picks show up here</span></span></span>
+    </button>`;
+  }
+
+  function aria(t) {
+    if (!t.all.length) return "Your picks. No picks yet.";
+    const n = t.all.length;
+    const head = `Shared slip: ${n} ${n === 1 ? "leg" : "legs"}, ${pct(t.chance)} to hit, ${money(state.stake)} wins ${money(t.profit)}.`;
+    const effect = state.coop && t.legs.length ? ` Yours take it from ${pct(t.theirsChance)} to ${pct(t.chance)}.` : "";
+    return `${head}${effect} Open your slip.`;
+  }
+
+  function sheet(t) {
+    const rows = t.legs.map((l, i) => `<li>
+        <span><p>${esc(l.long)}</p><small class="mono">${pct(l.chance)} &middot; ${formatOdds(l.odds)}</small></span>
+        <button type="button" class="remove" data-remove="${i}">Remove</button>
+      </li>`).join("");
+    const stakes = [5, 10, 25, 50].map((s) => `<button type="button" data-stake="${s}" aria-pressed="${s === state.stake}">${money(s)}</button>`).join("");
+    return `<div class="sheet-head"><h2>Your slip</h2><button type="button" class="sheet-close" data-close>Close</button></div>
+      <div class="sheet-summary">
+        <span class="stat"><span class="stat-num">${pct(t.chance)}</span><span class="stat-label">to hit</span></span>
+        <span class="stat"><span class="stat-num">${t.price}</span><span class="stat-label">pays</span></span>
+        <span class="stat"><span class="stat-num">${money(t.profit)}</span><span class="stat-label">profit on ${money(state.stake)}</span></span>
+      </div>
+      <div class="stakes" role="group" aria-label="Preview stake">${stakes}</div>
+      <ul class="legs">${rows || `<li><small>No picks yet.</small></li>`}</ul>
+      <div class="sheet-actions">
+        <button type="button" class="btn btn--primary" data-close>Save &amp; lock</button>
+        <button type="button" class="btn" data-close>Save open</button>
+      </div>`;
+  }
+
+  function formatOdds(o) { return o > 0 ? "+" + o : String(o); }
+
+  function board() {
+    const picked = (c) =>
+      (c.leg !== undefined && c.leg < state.count && !LEGS[c.leg].removed) ||
+      (c.theirs !== undefined && state.coop && !THEIRS[c.theirs].removed);
+    return BOARD.map((g) => `<section class="card">
+        <div class="card-head"><span>${esc(g.game)}</span><span>${esc(g.when)}</span></div>
+        ${g.rows.map((r) => `<div class="row"><span class="row-label">${esc(r.label)}</span>
+          ${r.cells.map((c) => `<span class="cell${picked(c) ? " picked" : ""}">${esc(c.text)}<small>${esc(c.sub)}</small></span>`).join("")}
+        </div>`).join("")}
+      </section>`).join("");
+  }
+
+  let sheetOpen = false;
+
+  function render() {
+    document.documentElement.dataset.theme = state.theme;
+    const t = totals();
+    document.getElementById("dock-slot").innerHTML = t.all.length
+      ? ({ a: dockA, b: dockB, c: dockC })[state.variant](t)
+      : dockEmpty();
+    document.getElementById("coop").checked = state.coop;
+    document.getElementById("board").innerHTML = board();
+    document.getElementById("caption").textContent = CAPTIONS[state.variant];
+    document.getElementById("legs-out").textContent = state.count;
+    document.querySelectorAll("[data-variant]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.variant === state.variant)));
+    document.getElementById("theme").value = state.theme;
+    document.getElementById("stake").value = String(state.stake);
+    const sheetEl = document.getElementById("sheet");
+    sheetEl.innerHTML = sheet(t);
+    sheetEl.hidden = !sheetOpen;
+    document.getElementById("backdrop").hidden = !sheetOpen;
+    if (params.get("sheet") === "1") { sheetOpen = true; sheetEl.hidden = false; document.getElementById("backdrop").hidden = false; }
+  }
+
+  document.addEventListener("click", (e) => {
+    const el = e.target.closest("[data-variant],[data-delta],[data-open],[data-close],[data-remove],[data-stake]");
+    if (!el) return;
+    const d = el.dataset;
+    if (d.variant) state.variant = d.variant;
+    else if (d.delta) state.count = clamp(state.count + Number(d.delta), 0, LEGS.length);
+    else if (d.open !== undefined) sheetOpen = true;
+    else if (d.close !== undefined || el.hasAttribute("data-close")) sheetOpen = false;
+    else if (d.remove !== undefined) { LEGS[Number(d.remove)].removed = true; if (!LEGS.some((l) => !l.removed)) { state.count = 0; sheetOpen = false; } }
+    else if (d.stake) state.stake = Number(d.stake);
+    render();
+  });
+  document.getElementById("backdrop").addEventListener("click", () => { sheetOpen = false; render(); });
+  document.getElementById("coop").addEventListener("change", (e) => { state.coop = e.target.checked; render(); });
+  document.getElementById("theme").addEventListener("change", (e) => { state.theme = e.target.value; render(); });
+  document.getElementById("stake").addEventListener("change", (e) => { state.stake = Number(e.target.value); render(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && sheetOpen) { sheetOpen = false; render(); } });
+
+  // SGP checklist counter (scratch only; ticks are not saved)
+  const sgpBox = document.querySelector(".sgp");
+  if (sgpBox) {
+    const countEl = sgpBox.querySelector(".sgp-count");
+    const boxes = sgpBox.querySelectorAll("input[type=checkbox]");
+    const syncSgp = () => {
+      const done = [...boxes].filter((b) => b.checked).length;
+      countEl.textContent = `${done} / ${boxes.length}`;
+    };
+    sgpBox.addEventListener("change", syncSgp);
+    if (params.get("sgp") === "1") sgpBox.open = true;
+    syncSgp();
+  }
+
+  render();
+</script>
+</body>
+</html>
