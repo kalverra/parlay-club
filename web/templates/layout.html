@@ -50,14 +50,7 @@
             </svg>
           </a>
         {{end}}
-        {{if eq (len .Groups) 1}}
-          {{range .Groups}}<a
-              href="/groups/{{.ID}}/week"
-              class="inline-flex min-h-11 min-w-0 max-w-36 items-center truncate rounded-md border border-chrome-border bg-chrome px-2 py-1 text-sm text-chrome-ink"
-              title="{{.Name}}"
-              >{{.Name}}</a
-            >{{end}}
-        {{else if gt (len .Groups) 1}}
+        {{if gt (len .Groups) 0}}
           <details class="relative min-w-0" data-group-switcher>
             <summary
               class="flex min-h-11 max-w-36 cursor-pointer list-none items-center gap-1 rounded-md border border-chrome-border bg-chrome px-2 py-1 text-sm text-chrome-ink"
@@ -72,21 +65,35 @@
                 Your groups
               </p>
               <ul class="space-y-2">
-                {{range .Groups}}<li>
-                  <form hx-post="/groups/switch" hx-swap="none" data-confirm-pulse>
-                    <input type="hidden" name="group_id" value="{{.ID}}">
-                    <button
-                      data-track="switch-group"
-                      type="submit"
+                {{if eq (len .Groups) 1}}
+                  {{range .Groups}}<li>
+                    <a
+                      href="/groups/{{.ID}}/week"
                       class="ui-btn ui-btn--ghost ui-btn--sm w-full justify-between text-left"
                     >
                       <span class="min-w-0 truncate">{{.Name}}</span>
-                      {{if .Current}}<span class="ui-badge ui-badge--pill shrink-0 border-accent bg-accent text-accent-ink"
-                          >Active</span
-                        >{{end}}
-                    </button>
-                  </form>
-                </li>{{end}}
+                      <span class="ui-badge ui-badge--pill shrink-0 border-accent bg-accent text-accent-ink"
+                        >Active</span
+                      >
+                    </a>
+                  </li>{{end}}
+                {{else}}
+                  {{range .Groups}}<li>
+                    <form hx-post="/groups/switch" hx-swap="none" data-confirm-pulse>
+                      <input type="hidden" name="group_id" value="{{.ID}}">
+                      <button
+                        data-track="switch-group"
+                        type="submit"
+                        class="ui-btn ui-btn--ghost ui-btn--sm w-full justify-between text-left"
+                      >
+                        <span class="min-w-0 truncate">{{.Name}}</span>
+                        {{if .Current}}<span class="ui-badge ui-badge--pill shrink-0 border-accent bg-accent text-accent-ink"
+                            >Active</span
+                          >{{end}}
+                      </button>
+                    </form>
+                  </li>{{end}}
+                {{end}}
               </ul>
               <a
                 href="/groups"

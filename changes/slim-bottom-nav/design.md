@@ -187,7 +187,7 @@ while 375px spacing needs visual inspection)
       `--tab-bar-h` in `web/tailwind/input.css` (and regenerate `web/static/app.css`), and update `page_test.go`,
       `layout_test.go`, `routes_test.go`, `home_test.go`, and `live-panel` empty-state copy in
       `web/templates/partials.html`.
-- [ ] Render `data-group-switcher` in `web/templates/layout.html` for `1+` groups (giving single-group users one-tap
+- [x] Render `data-group-switcher` in `web/templates/layout.html` for `1+` groups (giving single-group users one-tap
       access to `Manage groups`), replace `<span class="flex-1"></span>` with `ml-auto` and tighter phone header gaps
       while preserving bankroll-before-avatar ordering, and update `layout_test.go`.
 

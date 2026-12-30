@@ -468,7 +468,7 @@ func TestLayoutGroupSwitcher(t *testing.T) {
 	assert.Contains(t, out, `href="/groups"`)
 }
 
-func TestLayoutHidesGroupSwitcherForOneGroup(t *testing.T) {
+func TestLayoutShowsGroupSwitcherForOneGroup(t *testing.T) {
 	t.Parallel()
 
 	out := renderPage(t, "slip", webui.Page{
@@ -478,12 +478,15 @@ func TestLayoutHidesGroupSwitcherForOneGroup(t *testing.T) {
 		Groups: []webui.GroupOption{{ID: 1, Name: "Just me", Current: true}},
 	})
 
-	assert.NotContains(t, out, `data-group-switcher`)
-	assert.NotContains(t, out, "Your groups")
-	assert.Contains(t, out, `href="/groups/1/week"`, "a lone group name links to its week page")
-	assert.NotContains(t, out, `href="/groups"`, "the header no longer links to group settings")
-	assert.Contains(t, out, `title="Just me"`)
-	assert.Contains(t, out, ">Just me</a")
+	assert.Contains(t, out, `data-group-switcher`)
+	assert.Contains(t, out, ">Just me</span>")
+	assert.Contains(t, out, "Your groups")
+	assert.Contains(t, out, `href="/groups/1/week"`, "the lone group links to its week page")
+	assert.Contains(t, out, ">Active</span", "the lone group is marked active")
+	assert.Contains(t, out, `href="/groups"`, "a lone group can still reach group management")
+	assert.Contains(t, out, "Manage groups")
+	assert.NotContains(t, out, `hx-post="/groups/switch"`, "a lone group has nothing to switch to")
+	assert.Contains(t, out, "max-w-36", "the switcher stays bounded on phones")
 }
 
 func TestLayoutWithoutUser(t *testing.T) {
