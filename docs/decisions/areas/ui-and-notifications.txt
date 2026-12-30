@@ -6,6 +6,7 @@
 
 - [Central term registry and drill-in explainers](../ui-and-notifications/term-explainers.md) (2026-12-30): One in-app term registry powers in-context, drill-in explainers and curated auto-linking of unambiguous betting and stats jargon.
 - [Unify UI components and interaction feedback](../ui-and-notifications/ui-consistency-and-feedback.md) (2026-12-30): Standardize the app around one shared component grammar and one global interaction-feedback layer, applied across every screen in phases.
+- [Universal header search](../ui-and-notifications/universal-search.md) (2026-12-30): Replace the inline pick-board and mobile game-detail search inputs with one global header search trigger and top-anchored overlay for finding games, players, and lines from any screen.
 - [Make the app work better on a phone with weak signal](../ui-and-notifications/phone-basics.md) (2026-12-29): Fix the four gaps in one change with a separate phase for each, so any one can ship or be dropped alone.
 - [Let reminders own the whole results check](../ui-and-notifications/results-check-ownership.md) (2026-12-29): Move the results check chain into the reminders module and hand it score syncing as a dependency.
 - [Arcade mode stylization and perforated ticket stubs](../ui-and-notifications/arcade-mode-ticket-stubs.md) (2026-12-24): Style Single-Player, Co-Op, and Versus as distinct arcade mode emblems and match headers, paired with a reusable perforated ticket-stub card treatment across Home, slip creation, active slips, history, and Live.
