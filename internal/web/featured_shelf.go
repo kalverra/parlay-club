@@ -526,14 +526,10 @@ func featuredFitCardViews(cards []research.BestFitCard, input featuredShelfInput
 		gamesByID[game.ID] = game
 	}
 	returnURL := pickShelfReturnURL(input.Slip.ID, input.GameID)
-	addPostURL := fmt.Sprintf("/slips/%d/legs", input.Slip.ID)
 	canAdd := input.Slip.Status.IsEditable() && input.RemainingSlots > 0
 	views := make([]FeaturedFitCardView, 0, len(cards))
 	for _, card := range cards {
-		mapped := mapBestFitCard(card, gamesByID, returnURL, input.Slip.ID, canAdd, addPostURL)
-		if !canAdd {
-			mapped.CanAdd = false
-		}
+		mapped := mapBestFitCard(card, gamesByID, returnURL, input.Slip.ID, canAdd)
 		tag, class := featuredFitTag(card)
 		reason := card.Impact.Text
 		if reason == "" {

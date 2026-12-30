@@ -1,7 +1,7 @@
 {{define "content"}}
 <section
   class="space-y-3 lg:flex lg:h-[calc(100dvh-3.5rem-4.5rem)] lg:min-h-0 lg:flex-col"
-  data-slip-id="{{.SlipID}}"
+  {{if .SlipID}}data-slip-id="{{.SlipID}}"{{end}}
   {{if .FromBuild}}data-build-mode="1"{{end}}
   {{if .LiveURL}}data-live-url="{{.LiveURL}}"{{end}}
 >
@@ -67,38 +67,44 @@
     </div>
   {{end}}
 
-  {{template "pick-boost-bar" .Boost}}
+  {{if .SlipID}}
+    {{template "pick-boost-bar" .Boost}}
 
-  <div class="min-h-0 lg:flex-1">{{template "pick-body" .Body}}</div>
+    <div class="min-h-0 lg:flex-1">{{template "pick-body" .Body}}</div>
 
-  {{template "pick-dock" .Dock}}
+    {{template "pick-dock" .Dock}}
 
-  <dialog id="pick-swap" class="leg-sheet" aria-label="Swap a pick">
-    <div
-      id="pick-swap-body"
-      class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl"
-    ></div>
-  </dialog>
+    <dialog id="pick-swap" class="leg-sheet" aria-label="Swap a pick">
+      <div
+        id="pick-swap-body"
+        class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl"
+      ></div>
+    </dialog>
 
-  <dialog id="pick-tray-sheet" class="leg-sheet" aria-label="Your picks">
-    <div
-      class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl"
-    >
-      <div class="flex items-center justify-between gap-3">
-        <h2 class="font-display text-lg font-semibold">Your slip</h2>
-        <button
-          data-track="close-dock"
-          type="button"
-          class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
-          data-close-dock
-        >
-          Close
-        </button>
+    <dialog id="pick-tray-sheet" class="leg-sheet" aria-label="Your picks">
+      <div
+        class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl"
+      >
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-display text-lg font-semibold">Your slip</h2>
+          <button
+            data-track="close-dock"
+            type="button"
+            class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+            data-close-dock
+          >
+            Close
+          </button>
+        </div>
+        <div id="pick-tray-body" class="mt-3"></div>
       </div>
-      <div id="pick-tray-body" class="mt-3"></div>
-    </div>
-  </dialog>
+    </dialog>
 
-  {{template "leg-sheet" .}}
+    {{template "leg-sheet" .}}
+  {{else}}
+    <div class="ui-card border-dashed p-4 text-sm text-ink-muted">
+      No games are stored for this week yet. The slate shows up after the next sync.
+    </div>
+  {{end}}
 </section>
 {{end}}

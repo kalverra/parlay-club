@@ -142,8 +142,9 @@ func TestScreenNameForPath(t *testing.T) {
 	}
 }
 
-// nonScreenRoutes lists signed-in GET routes that never render a full page:
-// redirects, HTMX partials, JSON, SSE streams, and static assets.
+// nonScreenRoutes lists signed-in GET routes that are not named screens:
+// redirects, HTMX partials (some with a plain-visit full page), JSON, SSE
+// streams, and static assets.
 var nonScreenRoutes = map[string]string{
 	"/docs/evals":                              "redirect to /docs/grading",
 	"/analyzer/results":                        "redirect to /docs/grading",
@@ -172,8 +173,8 @@ var nonScreenRoutes = map[string]string{
 	"/games/{id}/props":                        "HTMX partial",
 	"/build/bet/preview":                       "HTMX partial",
 	"/build/legs/{id}/preview":                 "HTMX partial",
-	"/build/games/{id}":                        "HTMX partial",
-	"/build/players/{espnID}":                  "HTMX partial",
+	"/build/games/{id}":                        "HTMX partial; plain GET renders the full game research page",
+	"/build/players/{espnID}":                  "HTMX partial; plain GET renders the full player research page",
 	"/bets/add-sheet":                          "HTMX partial",
 	"/bankroll/badge":                          "HTMX partial",
 	"/live/panel":                              "HTMX partial",

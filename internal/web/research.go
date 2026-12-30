@@ -289,6 +289,20 @@ type EPARankSpectrumView struct {
 	HasRank  bool
 }
 
+// GameResearchPage is the full-page wrapper around the standalone game
+// research sheet for plain anchor visits.
+type GameResearchPage struct {
+	Page
+	View *GameResearchView
+}
+
+// PlayerResearchPage is the full-page wrapper around the standalone player
+// research sheet for plain anchor visits.
+type PlayerResearchPage struct {
+	Page
+	View *PlayerResearchView
+}
+
 // GameResearchView is the game injuries and player matching sheet.
 type GameResearchView struct {
 	GameID        string
@@ -1294,7 +1308,8 @@ func (h *researchHandlers) researchGameProps(w http.ResponseWriter, r *http.Requ
 	h.renderPartial(r.Context(), w, "research-game", view)
 }
 
-// researchGame serves the game research partial.
+// researchGame serves the game research sheet: the fragment for HTMX swaps,
+// or a full page with a back link for plain anchor visits.
 func (h *researchHandlers) researchGame(w http.ResponseWriter, r *http.Request) {
 	gameID := r.PathValue("id")
 	if gameID == "" || h.deps.Store == nil {
@@ -1313,10 +1328,16 @@ func (h *researchHandlers) researchGame(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	if r.Header.Get("Hx-Request") == "" {
+		page := h.researchSheetPage(r, "Game research")
+		h.renderResearchSheet(r.Context(), w, "research-game-page", GameResearchPage{Page: page, View: view})
+		return
+	}
 	h.renderPartial(r.Context(), w, "research-game", view)
 }
 
-// researchPlayer serves the player research partial.
+// researchPlayer serves the player research sheet: the fragment for HTMX
+// swaps, or a full page with a back link for plain anchor visits.
 func (h *researchHandlers) researchPlayer(w http.ResponseWriter, r *http.Request) {
 	espnID := r.PathValue("espnID")
 	if espnID == "" || h.deps.Store == nil {
@@ -1340,7 +1361,45 @@ func (h *researchHandlers) researchPlayer(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	if r.Header.Get("Hx-Request") == "" {
+		page := h.researchSheetPage(r, "Player research")
+		h.renderResearchSheet(r.Context(), w, "research-player-page", PlayerResearchPage{Page: page, View: view})
+		return
+	}
 	h.renderPartial(r.Context(), w, "research-player", view)
+}
+
+// researchSheetPage builds the page shell for a standalone research sheet,
+// keeping the Build tab active and pointing the back arrow at the return path
+// or /build.
+func (h *researchHandlers) researchSheetPage(r *http.Request, title string) Page {
+	page := h.page(r)
+	page.Title = title
+	page.Back = backOrDefault(r.URL.Query().Get("from"), "/build")
+	if h.deps.Store != nil {
+		dbStart := time.Now()
+		week, err := h.deps.Store.LatestWeek(r.Context())
+		AddDBTiming(r.Context(), time.Since(dbStart))
+		if err == nil {
+			page.WeekLabel = weekLabel(week)
+		}
+	}
+	return page
+}
+
+// renderResearchSheet writes one full research sheet page.
+func (h *researchHandlers) renderResearchSheet(ctx context.Context, w http.ResponseWriter, name string, data any) {
+	start := time.Now()
+	html, err := h.deps.Renderer.Render(name, data)
+	AddRenderTiming(ctx, time.Since(start))
+	if err != nil {
+		h.deps.Logger.Error().Err(err).Str("page", name).Msg("render research sheet")
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(html)
 }
 
 // researchViewer returns the signed-in person's home book.

@@ -53,7 +53,6 @@ func (h *researchHandlers) build(w http.ResponseWriter, r *http.Request) {
 			SlipName:  "Build a slip",
 			FromBuild: true,
 		}
-		empty.Body.Slate.NoGames = true
 		sh.renderPageCtx(ctx, w, "pick", empty)
 		return
 	}

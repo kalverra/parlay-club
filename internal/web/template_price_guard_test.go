@@ -68,8 +68,6 @@ func TestFormatOddsCallSitesAreListed(t *testing.T) {
 		"internal/board/boost.go:evalBoostLegFloor":          "boost rule labels the minimum leg-odds threshold",
 		"internal/board/boost.go:evalBoostMinCombined":       "boost rule pairs the actual combined price with its implied chance and labels the bare minimum threshold",
 		"internal/web/build_fits.go:buildAutoFinishView":     "legacy Odds string kept beside the rendered PriceChance pair",
-		"internal/web/build_fits.go:mapBestFitCard":          "legacy Odds string kept beside the rendered PriceChance pair",
-		"internal/web/build_fits.go:mapBestFitPrice":         "legacy spectrum strings stay in the price spectrum input for its markers",
 		"internal/web/export.go:exportLinkViews":             "legacy Price string kept beside the rendered PriceChance pair",
 		"internal/web/export.go:exportCopyText":              "plain-text export copy lists each leg's price for pasting into a sportsbook",
 		"internal/web/games.go:gameLineView":                 "legacy Price string kept beside the rendered PriceChance pair",

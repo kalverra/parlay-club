@@ -262,9 +262,8 @@ cross-game **Best fits** cards once legs exist. **Finish my slip** uses `board.O
 **Safe / Balanced / Longshot** mode. The Game shelf shows up to 4 **Best fits in this game** cards plus at most one
 same-game stack loaded from `board.BuildStarterBases` with `SameGameOnly` and `LockedGameID` set to the open game; the
 stack always carries the SGP-tax note. Best Fit cards carry a top tag (`+EV`, `Low vig`, `Good Price`, or `Stats edge`),
-a plain-English fit reason, price-chance pair, `+ Add`, and a `Why?` disclosure loading `GET /build/bet/preview`. Finish
-cards show the missing legs with their chances, combined Parlay grade and price-chance pair, and one `+ Add`. Every
-shelf card renders through `price-chance`.
+a fit reason, `+ Add`, and a `Why?` link loading `GET /build/bet/preview`; Finish cards show missing legs, combined
+Parlay grade, and `+ Add`, all through `price-chance`.
 
 `research.BuildBestFits` ranks cached candidates against the active slip: cross-game first, strict
 **Positive expected value (+EV)** first when EV is at least 0.5% against a sharp, consensus, or two-way fair reference,

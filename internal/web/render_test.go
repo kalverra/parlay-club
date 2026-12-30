@@ -181,6 +181,8 @@ func writeTemplates(t *testing.T, content string) string {
 		"pickem",
 		"player",
 		"research_bet",
+		"research_game",
+		"research_player",
 		"record",
 		"record_member",
 		"recap",

@@ -3633,7 +3633,7 @@
 {{end}}
 
 {{define "research-game"}}
-<div class="space-y-4">
+<div id="research-game" class="space-y-4">
   <div class="ui-card p-4">
     <div class="flex min-w-0 items-center gap-2">
       {{template "team-logo" (dict "URL" .AwayLogo "Size" "h-7 w-7")}}
@@ -3722,7 +3722,8 @@
           action="/build/matches"
           method="POST"
           hx-post="/build/matches"
-          hx-target="#research-panel"
+          hx-target="#research-game"
+          hx-swap="outerHTML"
           class="mt-4 rounded-lg border border-line bg-surface-2 p-3 space-y-3"
         >
           <input type="hidden" name="game_id" value="{{.GameID}}">
@@ -3786,7 +3787,7 @@
 {{end}}
 
 {{define "research-player"}}
-<div class="space-y-4">
+<div id="research-player" class="space-y-4">
   <div class="ui-card p-4">
     <!-- Header -->
     <div class="flex items-start justify-between gap-3">
@@ -3930,7 +3931,8 @@
           <a
             href="{{.Href}}"
             hx-get="{{.Href}}"
-            hx-target="#research-panel"
+            hx-target="#research-player"
+            hx-swap="outerHTML"
             class="rounded-full px-3 py-1 text-xs font-medium {{if .Active}}bg-accent text-accent-ink{{else}}border border-line-strong bg-surface-2 text-ink hover:bg-surface{{end}}"
           >
             {{.Label}}
@@ -3958,7 +3960,8 @@
             <a
               href="{{.Href}}"
               hx-get="{{.Href}}"
-              hx-target="#research-panel"
+              hx-target="#research-player"
+              hx-swap="outerHTML"
               data-track="research-window-toggle"
               {{if .Active}}aria-current="true"{{end}}
               class="rounded-full px-2.5 py-1 text-2xs font-semibold {{if .Active}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"

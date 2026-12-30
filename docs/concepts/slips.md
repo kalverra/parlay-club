@@ -584,16 +584,15 @@ The **Build** tab (`GET /build`, `Page.Wide = true`) is the same game-first Pick
 with the Build tab active and no back arrow. It reads cached SQLite rows only (zero paid odds calls) and resolves the
 viewer's target editable slip through `slips.LoadView` / `slips.LoadViews` (preserving group and Versus privacy): a
 requested `?slip_id=`, the first editable open club slip, or the viewer's Draft slip created lazily via
-`FindOrCreateDraftSlip` (or forced with `?draft=1`). A compact target-slip switcher (`#build-slip-select`) in the header
-switches slips through `/build?slip_id=...` and links `+ New draft` (`/build?draft=1`). `pickState` carries build mode
-(`build=1`) on HTMX partial requests so every swap, shelf add, boost control, search, and `Hx-Push-Url` stays on
-`/build?slip_id=...` instead of jumping to `/slips/{id}/pick`; full-page URLs drop the internal build flag.
+`FindOrCreateDraftSlip` (or forced with `?draft=1`). A compact target-slip switcher in the header switches slips through
+`/build?slip_id=...` and links `+ New draft` (`/build?draft=1`). `pickState` carries build mode on HTMX partial requests
+so every swap, shelf add, boost control, search, and `Hx-Push-Url` stays on `/build?slip_id=...` instead of jumping to
+`/slips/{id}/pick`; full-page URLs drop the internal build flag.
 
-Build mounts the same `#pick-slate`, `#pick-detail`, `#pick-dock`, `#pick-tray-sheet`, boost bar, signal filters, and
-`featured-shelf` carousel described above. Empty slips and slips with legs use the same Week shelf and Game shelf, with
-Quick Pick batch adds and single Best Fit adds returning `#pick-body` and firing `tray-updated` and `slip-updated`. The
-old 3-tab Slip Builder (`For your slip` | `By game` | `Search all`), `#build-workbench`, `GET /build/view`,
-`GET /build/workbench`, `/build/suggest`, and the old full-page research template are retired.
+Build mounts the same slate, detail, dock, tray sheet, boost bar, signal filters, and featured shelf described above.
+Empty slips and slips with legs use the same Week shelf and Game shelf, with Quick Pick batch adds and single Best Fit
+adds returning `#pick-body` and firing `tray-updated` and `slip-updated`. The old 3-tab Slip Builder, its
+`#build-workbench` shell, the retired view/workbench/suggest routes, and the old full-page research template are gone.
 
 **Tier 2 — Detailed bet view & sheets:** These cached-SQLite routes remain mounted:
 
@@ -604,11 +603,11 @@ old 3-tab Slip Builder (`For your slip` | `By game` | `Search all`), `#build-wor
   soft-to-tough spectrum bars, followed by collapsed book comparison and related bets.
 - `GET /build/legs/{id}/preview` renders a live-safe inline leg preview for live and settled slips, checking membership
   and `slips.LegVisible` before reading cached player or game data.
-- `GET /build/games/{id}` renders filtered injuries and prop player matches, `POST /build/games/{id}/props` syncs one
-  game's props on an explicit tap and returns that refreshed partial, and `POST /build/matches` saves a manual match
-  fix.
-- `GET /build/players/{espnID}` renders the player matchup strip, L5/L10/Season charts, hit dots, correlated trends, and
-  usage tiles.
+- Game research (`GET /build/games/{id}`) renders filtered injuries and prop player matches as the game fragment for
+  HTMX or a full page with a back link on plain visits; its props route syncs one game on an explicit tap and returns
+  that refreshed partial, and manual match saves swap the game sheet.
+- Player research (`GET /build/players/{espnID}`) renders the player matchup strip, L5/L10/Season charts, hit dots,
+  correlated trends, and usage tiles as a fragment for HTMX or a full page with a back link on plain visits.
 - `GET /bets/add-sheet` renders the eligible open-slip chooser, including the solo `+ Start a draft` action.
 
 Logos and portraits fall back to initials or text.

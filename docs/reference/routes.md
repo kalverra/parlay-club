@@ -493,8 +493,8 @@ SQLite only and never kick metered odds syncs. See [Pick-Em](../concepts/pick-em
 | `GET /build/legs/{id}/preview` | Live-safe inline leg preview: cached L5 chart or team EPA/weather/injuries | `research-leg-preview` partial from cached SQLite tables; 404 if missing, wrong group, or hidden pre-reveal Versus leg |
 | `GET /build/bet`               | Per-bet research: cached prices, grade, collapsed drivers, and market visuals | Full page; optional `?window=l5\|l10\|season`; 404 for a selection not on the cached slate or kicked off |
 | `GET /bets/add-sheet`             | Eligible-slip chooser sheet for a bet selection (plus solo `+ Start a draft` / `+ Add to draft` action) | `bet-add-sheet` partial into `#bet-add-dialog-body`; 404 if missing game or `OTHER` |
-| `GET /build/games/{id}`        | Game research: filtered injuries and prop player match list                | Partial |
-| `GET /build/players/{espnID}`  | Player research: matchup strip, L5/L10/Season chart, hit dots, correlated trends | Partial; optional `?window=l5\|l10\|season` |
+| `GET /build/games/{id}`        | Game research: filtered injuries and prop player match list                | `research-game` partial for HTMX; full page with back link for plain visits |
+| `GET /build/players/{espnID}`  | Player research: matchup strip, L5/L10/Season chart, hit dots, correlated trends | `research-player` partial for HTMX; full page with back link for plain visits; optional `?window=l5\|l10\|season` |
 | `GET /players/{playerID}`         | Standalone player lines page for the latest week                           | Full page (`TabResearch`); 404 if missing or off-slate |
 | `POST /players/{playerID}/props`  | Load the player's game props on demand (`SyncGameProps`)                   | `#player-lines-body` partial; accepts optional `slip_id` |
 | `POST /build/games/{id}/props` | Load one game's props from an explicit tap                                 | Game research partial after syncing that game's props |
@@ -545,23 +545,26 @@ returning 404 if `game_id`, `market`, or the game is missing or `market=OTHER`. 
 or an empty state linking to `/slips/new?week={weekID}`.
 
 `GET /build/games/{id}` reads cached injuries and rosters and renders injuries filtered to key positions (`QB`, `RB`,
-`WR`, `TE`, `LT`, `OT`, `C`, `CB`, `S`), plus sportsbook prop names against their matched athlete. `POST /build/matches`
-saves a manual match from `odds_name`, `team`, and `athlete_id`, removes conflicting non-manual matches, backfills
-`player_id` and `team` on matching odds and legs, returns the refreshed game research partial for HTMX, and redirects to
-`/build` otherwise. `POST /build/games/{id}/props` runs `SyncGameProps` for that one game with the usual credit floors
-and answers with the refreshed `research-game` partial.
+`WR`, `TE`, `LT`, `OT`, `C`, `CB`, `S`), plus sportsbook prop names against their matched athlete. HTMX requests get the
+`research-game` fragment; plain visits get the same sheet inside the layout with a back link to `/build` (or `?from=`).
+The manual match fix form posts to `/build/matches`, which swaps `#research-game` for HTMX. `POST /build/matches` saves
+a manual match from `odds_name`, `team`, and `athlete_id`, removes conflicting non-manual matches, backfills `player_id`
+and `team` on matching odds and legs, returns the refreshed game research partial for HTMX, and redirects to `/build`
+otherwise. `POST /build/games/{id}/props` runs `SyncGameProps` for that one game with the usual credit floors and
+answers with the refreshed `research-game` partial.
 
-`GET /build/players/{espnID}` reads the cached game log and renders the matchup strip, a visual summary (L5 hit-dot
-strip, season-hit progress bar, a `"Beat own line X/N"` pill when historical lines exist, and a horizontal range bullet
-marking the L5 min–max, median, season mean, and today's line), and the chart window toggle (`?window=l5|l10|season`,
-default `l5`). The player and opposing-defense charts share a dotted O/U line when available, with per-bar `Def #N` and
-`vs POS #N` badges, per-bar historical own-line ticks and `vs <line>` labels resolved from cached `odds` and
-`historical_lines` rows when present (omitted when missing, with no external API calls), plus game weather footers.
-Below the bars, market-mapped correlated stat rows (for example `Snap %`, `Targets`, `Target Share`, `Carries`,
-`Pass Att`, `CPOE`, `Total EPA`) align per-game values and show recent-3 vs. season averages with an up/down/flat trend
-arrow; windows larger than L5 scroll horizontally on phones. Fresh nflverse data also adds L3 usage tiles; the
-expected-vs-actual callout is rendered only on the bet view. If `market` is omitted it resolves from `?leg_id=` or
-stored odds; market tabs use each market's own stored O/U line unless `?line=` is set and preserve the active window.
+`GET /build/players/{espnID}` answers with the `research-player` fragment for HTMX and a full page with a back link for
+plain visits. It reads the cached game log and renders the matchup strip, a visual summary (L5 hit-dot strip, season-hit
+progress bar, a `"Beat own line X/N"` pill when historical lines exist, and a horizontal range bullet marking the L5
+min–max, median, season mean, and today's line), and the chart window toggle (`?window=l5|l10|season`, default `l5`).
+The player and opposing-defense charts share a dotted O/U line when available, with per-bar `Def #N` and `vs POS #N`
+badges, per-bar historical own-line ticks and `vs <line>` labels resolved from cached `odds` and `historical_lines` rows
+when present (omitted when missing, with no external API calls), plus game weather footers. Below the bars,
+market-mapped correlated stat rows (for example `Snap %`, `Targets`, `Target Share`, `Carries`, `Pass Att`, `CPOE`,
+`Total EPA`) align per-game values and show recent-3 vs. season averages with an up/down/flat trend arrow; windows
+larger than L5 scroll horizontally on phones. Fresh nflverse data also adds L3 usage tiles; the expected-vs-actual
+callout is rendered only on the bet view. If `market` is omitted it resolves from `?leg_id=` or stored odds; market tabs
+use each market's own stored O/U line unless `?line=` is set and preserve the active window.
 
 ### Player lines
 

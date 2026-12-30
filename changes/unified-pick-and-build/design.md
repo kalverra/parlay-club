@@ -291,3 +291,4 @@ tests verify contracts, while end-to-end navigation needs sandbox verification)
 
 - [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
 - [x] Phase 3 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 4 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

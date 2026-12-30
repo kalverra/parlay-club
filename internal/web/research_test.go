@@ -315,6 +315,66 @@ func TestResearchPlayerHandler(t *testing.T) {
 	assert.Contains(t, bodyOdds, `Target: <span class="font-mono font-semibold tabular-nums text-ink">245.5</span>`)
 }
 
+func TestResearchSheetsRenderFullPageForPlainVisitsAndFragmentForHTMX(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedBetResearchPlayer(t, fixture, game)
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+	cases := []struct {
+		name         string
+		path         string
+		rootID       string
+		swapTarget   string
+		wantFragment string
+	}{
+		{
+			name:         "game sheet",
+			path:         "/build/games/" + game.ID,
+			rootID:       `id="research-game"`,
+			swapTarget:   `hx-target="#research-game"`,
+			wantFragment: "Player Matches",
+		},
+		{
+			name:         "player sheet",
+			path:         "/build/players/3918298",
+			rootID:       `id="research-player"`,
+			swapTarget:   `hx-target="#research-player"`,
+			wantFragment: "Last 5 Games",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			plain := httptest.NewRecorder()
+			handler.ServeHTTP(plain, httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, nil))
+			require.Equal(t, http.StatusOK, plain.Code, plain.Body.String())
+			plainBody := plain.Body.String()
+			assert.Contains(t, plainBody, "<!doctype html>")
+			assert.Contains(t, plainBody, `data-back`)
+			assert.Contains(t, plainBody, `href="/build"`)
+			assert.Contains(t, plainBody, tc.rootID)
+			assert.Contains(t, plainBody, tc.swapTarget)
+			assert.Contains(t, plainBody, tc.wantFragment)
+
+			htmx := httptest.NewRequestWithContext(t.Context(), http.MethodGet, tc.path, nil)
+			htmx.Header.Set("Hx-Request", "true")
+			fragment := httptest.NewRecorder()
+			handler.ServeHTTP(fragment, htmx)
+			require.Equal(t, http.StatusOK, fragment.Code, fragment.Body.String())
+			fragmentBody := fragment.Body.String()
+			assert.NotContains(t, fragmentBody, "<!doctype html>")
+			assert.Contains(t, fragmentBody, tc.rootID)
+			assert.Contains(t, fragmentBody, tc.swapTarget)
+			assert.Contains(t, fragmentBody, tc.wantFragment)
+		})
+	}
+}
+
 func TestResearchPlayerWindowQuery(t *testing.T) {
 	t.Parallel()
 

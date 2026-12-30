@@ -138,6 +138,22 @@ func TestBuildRouteDraftFallbackCreatesAndReusesDraft(t *testing.T) {
 	assert.Contains(t, empty.Body.String(), "No games are stored for this week yet.")
 }
 
+func TestBuildRouteWithoutWeekOmitsDockAndZeroSlipLinks(t *testing.T) {
+	t.Parallel()
+
+	handler := newShell(t)
+	rec := buildPage(t, handler, "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := rec.Body.String()
+	assert.Contains(t, body, "Build a slip")
+	assert.Contains(t, body, "No games are stored for this week yet.")
+	assert.NotContains(t, body, `/slips/0`)
+	assert.NotContains(t, body, `data-slip-id="0"`)
+	assert.NotContains(t, body, `id="pick-dock"`)
+	assert.NotContains(t, body, `id="pick-tray-sheet"`)
+	assert.NotContains(t, body, `id="pick-boost-bar"`)
+}
+
 func TestBuildRoutePreservesBuildURLOnHTMXPushesAndReload(t *testing.T) {
 	t.Parallel()
 
