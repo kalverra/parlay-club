@@ -22,6 +22,7 @@ const (
 	fieldCat
 	fieldTeam
 	fieldWindow
+	fieldSignal
 	fieldSort
 	fieldGame
 	fieldEligible
@@ -91,6 +92,14 @@ var pickFields = []pickFieldDef{
 			} else {
 				s.Window = ""
 			}
+		},
+	},
+	{
+		field: fieldSignal,
+		param: "sig",
+		get:   func(s pickState) string { return string(s.Signal) },
+		set: func(s *pickState, v string) {
+			s.Signal = board.ParseSignalFilter(v)
 		},
 	},
 	{

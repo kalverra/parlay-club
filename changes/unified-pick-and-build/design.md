@@ -243,7 +243,7 @@ filtering, and game detail filtering)
 Risk: medium (extends `pickState` URL/hidden-field serialization and pick-board filtering; covered by Go unit and
 handler tests, with edge cases across combined filters)
 
-- [ ] Add `SignalFilter` (`ev`, `good_price`, `stats`) to `internal/board` (`Query`, `Row` signal flags, `BuildSlate`
+- [x] Add `SignalFilter` (`ev`, `good_price`, `stats`) to `internal/board` (`Query`, `Row` signal flags, `BuildSlate`
       per-game counts and filtering) and `fieldSignal` (`sig` param) to `internal/web/pick_state.go`, with unit tests
       for slate counts, detail filtering, and `pickState` round-trips.
 - [ ] Render compact signal filter chips (`+EV`, `Good Price`, `Stats Edge` with counts) in `pick-slate` and a clearable

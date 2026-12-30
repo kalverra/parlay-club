@@ -222,37 +222,48 @@ type Row struct {
 	TrayDriftNote  string
 	ComboWarning   string
 	Report         analyzer.LegReport
+	HasEV          bool
+	HasStatsEdge   bool
 }
 
 // GameCard is one game on the slate: the matchup, its kickoff, the game lines
 // at a glance, and how many props it carries.
 type GameCard struct {
-	ID          string
-	Matchup     string
-	Venue       string
-	Indoor      bool
-	TempF       *float64
-	WindMPH     *float64
-	WindGustMPH *float64
-	PrecipIN    *float64
-	Away        string
-	Home        string
-	AwayLogo    string
-	HomeLogo    string
-	Kickoff     time.Time
-	Lines       GameLines
-	Props       int
-	HasProps    bool
-	Unloaded    bool
+	ID             string
+	Matchup        string
+	Venue          string
+	Indoor         bool
+	TempF          *float64
+	WindMPH        *float64
+	WindGustMPH    *float64
+	PrecipIN       *float64
+	Away           string
+	Home           string
+	AwayLogo       string
+	HomeLogo       string
+	Kickoff        time.Time
+	Lines          GameLines
+	Props          int
+	HasProps       bool
+	Unloaded       bool
+	EVCount        int
+	GoodPriceCount int
+	StatsCount     int
 }
 
 // Slate is the pick board's game-card view for one week's games, along with
-// the resolved open game, kickoff-window counts, and empty-state flags.
+// the resolved open game, kickoff-window counts, signal counts, and
+// empty-state flags.
 type Slate struct {
 	Cards          []GameCard
 	OpenGame       *GameCard
 	ResolvedGameID string
 	WindowCounts   map[Window]int
+	SignalCounts   map[SignalFilter]int
+	Signal         SignalFilter
+	EVCount        int
+	GoodPriceCount int
+	StatsCount     int
 	Started        int
 	NoGames        bool
 	AllStarted     bool
@@ -338,10 +349,68 @@ type GameDetail struct {
 	Category Category
 	Team     string
 	Sort     Sort
+	Signal   SignalFilter
 	Tabs     []Tab
 	Sections []DetailSection
 	Lines    []LineGroup
 	Players  []PlayerGroup
+}
+
+// SignalFilter narrows the board to rows matching a deterministic signal.
+type SignalFilter string
+
+// The signal filters the pick board layers over the games list.
+const (
+	SignalNone      SignalFilter = ""
+	SignalEV        SignalFilter = "ev"
+	SignalGoodPrice SignalFilter = "good_price"
+	SignalStats     SignalFilter = "stats"
+)
+
+// SignalFilters lists the signal filter chips in display order.
+var SignalFilters = []SignalFilter{SignalEV, SignalGoodPrice, SignalStats}
+
+// ParseSignalFilter normalizes a raw signal filter string, falling back to
+// SignalNone when empty or unrecognized.
+func ParseSignalFilter(raw string) SignalFilter {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case string(SignalEV):
+		return SignalEV
+	case string(SignalGoodPrice), "good-price", "goodprice":
+		return SignalGoodPrice
+	case string(SignalStats):
+		return SignalStats
+	default:
+		return SignalNone
+	}
+}
+
+// Label is the chip text.
+func (f SignalFilter) Label() string {
+	switch f {
+	case SignalEV:
+		return "+EV"
+	case SignalGoodPrice:
+		return "Good Price"
+	case SignalStats:
+		return "Stats Edge"
+	default:
+		return ""
+	}
+}
+
+// MatchesSignal reports whether row satisfies filter.
+func (r Row) MatchesSignal(filter SignalFilter) bool {
+	switch filter {
+	case SignalEV:
+		return r.HasEV || r.Report.EV.Positive
+	case SignalGoodPrice:
+		return r.Report.Value.Tag == analyzer.PriceTagGood
+	case SignalStats:
+		return r.HasStatsEdge
+	default:
+		return true
+	}
 }
 
 // BoardSignals holds optional nflverse and open-slip context used to
@@ -359,6 +428,7 @@ type Query struct {
 	Category Category
 	Team     string
 	Window   Window
+	Signal   SignalFilter
 	Sort     Sort
 	GameID   string
 	// Now is the app clock. A zero time uses time.Now.
@@ -1006,22 +1076,26 @@ func Slates(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) []Ga
 
 // cardFor shapes one game and its built rows into a slate card.
 func cardFor(game db.Game, rows []Row) GameCard {
+	ev, goodPrice, stats := countSignals(rows)
 	card := GameCard{
-		ID:          game.ID,
-		Matchup:     game.AwayTeam + " @ " + game.HomeTeam,
-		Venue:       db.StringValue(game.VenueName),
-		Indoor:      game.Indoor,
-		TempF:       game.TempF,
-		WindMPH:     game.WindMPH,
-		WindGustMPH: game.WindGustMPH,
-		PrecipIN:    game.PrecipIN,
-		Away:        game.AwayTeam,
-		Home:        game.HomeTeam,
-		AwayLogo:    db.StringValue(game.AwayLogo),
-		HomeLogo:    db.StringValue(game.HomeLogo),
-		Kickoff:     game.Kickoff,
-		Lines:       gameLines(game, rows),
-		Props:       propCount(rows),
+		ID:             game.ID,
+		Matchup:        game.AwayTeam + " @ " + game.HomeTeam,
+		Venue:          db.StringValue(game.VenueName),
+		Indoor:         game.Indoor,
+		TempF:          game.TempF,
+		WindMPH:        game.WindMPH,
+		WindGustMPH:    game.WindGustMPH,
+		PrecipIN:       game.PrecipIN,
+		Away:           game.AwayTeam,
+		Home:           game.HomeTeam,
+		AwayLogo:       db.StringValue(game.AwayLogo),
+		HomeLogo:       db.StringValue(game.HomeLogo),
+		Kickoff:        game.Kickoff,
+		Lines:          gameLines(game, rows),
+		Props:          propCount(rows),
+		EVCount:        ev,
+		GoodPriceCount: goodPrice,
+		StatsCount:     stats,
 	}
 	card.HasProps = card.Props > 0
 	card.Unloaded = !card.HasProps && len(rows) > 0
@@ -1029,17 +1103,46 @@ func cardFor(game db.Game, rows []Row) GameCard {
 }
 
 // BuildSlate assembles the slate cards, resolved open game, kickoff-window
-// counts, and empty-state flags for one week's games and built rows.
+// counts, signal counts, and empty-state flags for one week's games and built
+// rows. When q.Signal is set, only games with at least one matching unpicked
+// row remain.
 func BuildSlate(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) Slate {
 	now := q.Now
 	if now.IsZero() {
 		now = time.Now()
 	}
 	started := StartedCount(games, now)
+	rowsByGame := make(map[string][]Row, len(games))
+	for _, row := range rows {
+		rowsByGame[row.GameID] = append(rowsByGame[row.GameID], row)
+	}
 
 	// The detail exists even when the current search matches only one of the
 	// open game's rows, so resolve the open game from a slate without q.Q.
 	openCards := Slates(games, rows, roster, Query{Window: q.Window, Now: now})
+	cards := openCards
+	if q.Q != "" {
+		cards = Slates(games, rows, roster, Query{Q: q.Q, Window: q.Window, Now: now})
+	}
+
+	// Signal counts cover the visible search/window list before q.Signal
+	// removes any games, so the chips can show what is available.
+	slateCounts := make(map[SignalFilter]int, len(SignalFilters))
+	var evCount, goodPriceCount, statsCount int
+	for _, card := range cards {
+		evCount += card.EVCount
+		goodPriceCount += card.GoodPriceCount
+		statsCount += card.StatsCount
+	}
+	slateCounts[SignalEV] = evCount
+	slateCounts[SignalGoodPrice] = goodPriceCount
+	slateCounts[SignalStats] = statsCount
+
+	if q.Signal != SignalNone {
+		openCards = filterCardsBySignal(openCards, q.Signal, rowsByGame)
+		cards = filterCardsBySignal(cards, q.Signal, rowsByGame)
+	}
+
 	var openGame *GameCard
 	resolvedGameID := ""
 	if q.GameID != "" {
@@ -1051,11 +1154,6 @@ func BuildSlate(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) 
 				break
 			}
 		}
-	}
-
-	cards := openCards
-	if q.Q != "" {
-		cards = Slates(games, rows, roster, q)
 	}
 
 	windowCounts := make(map[Window]int)
@@ -1073,6 +1171,11 @@ func BuildSlate(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) 
 		OpenGame:       openGame,
 		ResolvedGameID: resolvedGameID,
 		WindowCounts:   windowCounts,
+		SignalCounts:   slateCounts,
+		Signal:         q.Signal,
+		EVCount:        evCount,
+		GoodPriceCount: goodPriceCount,
+		StatsCount:     statsCount,
 		Started:        started,
 		NoGames:        noGames,
 		AllStarted:     allStarted,
@@ -1081,9 +1184,20 @@ func BuildSlate(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) 
 	}
 }
 
-// ScoreRows returns a copy of rows with Row.Report populated for every
-// non-OTHER row whose game is present in games.
+// ScoreRows returns a copy of rows with Row.Report, HasEV, and game-only
+// HasStatsEdge flags populated for every non-OTHER row whose game is present.
 func ScoreRows(rows []Row, games map[string]analyzer.Game) []Row {
+	return ScoreRowsWithStats(rows, games, nil)
+}
+
+// ScoreRowsWithStats returns a copy of rows with Row.Report populated and row
+// signal flags tagged from cached game and player stats. Missing stats fail
+// soft, so no extra database work is performed when callers pass nil.
+func ScoreRowsWithStats(
+	rows []Row,
+	games map[string]analyzer.Game,
+	stats map[string]analyzer.PlayerStats,
+) []Row {
 	out := make([]Row, len(rows))
 	copy(out, rows)
 	if len(out) == 0 || len(games) == 0 {
@@ -1098,6 +1212,8 @@ func ScoreRows(rows []Row, games map[string]analyzer.Game) []Row {
 			continue
 		}
 		out[i].Report = analyzer.GradeLeg(RowToAnalyzerLeg(out[i]), game, true)
+		out[i].HasEV = out[i].Report.EV.Positive
+		out[i].HasStatsEdge = RowHasStatsEdge(out[i], game, lookupRowStats(out[i], stats))
 	}
 	return out
 }
@@ -1105,7 +1221,7 @@ func ScoreRows(rows []Row, games map[string]analyzer.Game) []Row {
 // Detail shapes one game's built rows into the header, tabs, grouped sections,
 // and active-tab rows the open game shows. Empty GroupBy defaults to
 // GroupByCategory across all non-empty categories, with optional Category
-// narrowing.
+// narrowing and signal filtering.
 func Detail(game db.Game, rows []Row, q Query) GameDetail {
 	gameRows := rowsForGame(rows, game.ID)
 	needle := normalize(q.Q)
@@ -1116,6 +1232,9 @@ func Detail(game db.Game, rows []Row, q Query) GameDetail {
 			continue
 		}
 		if team != "" && !strings.EqualFold(row.Team, team) {
+			continue
+		}
+		if !row.MatchesSignal(q.Signal) {
 			continue
 		}
 		visible = append(visible, row)
@@ -1137,6 +1256,7 @@ func Detail(game db.Game, rows []Row, q Query) GameDetail {
 		Category: category,
 		Team:     team,
 		Sort:     mode,
+		Signal:   q.Signal,
 	}
 	for _, known := range tabCategories {
 		if counts[known] == 0 && known != category && (!narrowed || known != narrowCat) {

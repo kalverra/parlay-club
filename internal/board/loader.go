@@ -468,7 +468,7 @@ func (l *Loader) LoadWeek(ctx context.Context, req WeekRequest) (WeekBoard, erro
 	if req.WithSignals && len(rows) > 0 {
 		playerIDs := collectPlayerIDs(rows, nil)
 		boardGames, boardStats := analyzer.LoadBoardSignals(ctx, l.store, req.Now, req.WeekID, games, playerIDs)
-		out.Rows = ScoreRows(rows, boardGames)
+		out.Rows = ScoreRowsWithStats(rows, boardGames, boardStats)
 		out.Games = boardGames
 		out.Stats = boardStats
 	}
@@ -541,7 +541,7 @@ func (l *Loader) LoadGame(ctx context.Context, req GameRequest) (GameBoard, erro
 					RosterGameID: game.ID,
 				},
 			)
-			entry.rows = ScoreRows(baseRows, sig.Games)
+			entry.rows = ScoreRowsWithStats(baseRows, sig.Games, sig.Stats)
 			entry.games = sig.Games
 			entry.stats = sig.Stats
 			entry.teamEPA = sig.TeamEPA

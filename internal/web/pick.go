@@ -1169,6 +1169,7 @@ func (h *slipHandlers) buildPickDetail(
 		GroupBy:  state.GroupBy,
 		Category: state.Category,
 		Team:     state.Team,
+		Signal:   state.Signal,
 		Sort:     state.Sort,
 		Now:      now,
 		Signals:  signals,
