@@ -1,6 +1,7 @@
 package db_test
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -38,6 +39,7 @@ func TestUpsertOddsRecordsPreKickoffPrimaryHistory(t *testing.T) {
 	t2 := time.Date(2026, 11, 7, 11, 0, 0, 0, time.UTC)
 	t3 := time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
 	t4 := time.Date(2026, 11, 7, 13, 0, 0, 0, time.UTC)
+	t5 := time.Date(2026, 11, 7, 14, 0, 0, 0, time.UTC)
 
 	seed := []db.Odds{
 		{
@@ -51,6 +53,10 @@ func TestUpsertOddsRecordsPreKickoffPrimaryHistory(t *testing.T) {
 		{
 			GameID: scheduled.ID, Book: "draftkings", MarketType: "TOTAL",
 			Side: "OVER", Line: new(43.5), Price: -110, FetchedAt: t1,
+		},
+		{
+			GameID: scheduled.ID, Book: "draftkings", MarketType: "TEAM_TOTAL", Team: "BUF",
+			Side: "OVER", Line: new(21.5), Price: 0, FetchedAt: t1,
 		},
 		{
 			GameID: live.ID, Book: "draftkings", MarketType: "ML", Team: "BUF",
@@ -70,7 +76,12 @@ func TestUpsertOddsRecordsPreKickoffPrimaryHistory(t *testing.T) {
 
 	points, err := store.OddsHistoryForGame(ctx, scheduled.ID)
 	require.NoError(t, err)
-	require.Len(t, points, 2, "primary pre-kickoff rows only; alt, at-kickoff, live, and final are skipped")
+	require.Len(
+		t,
+		points,
+		2,
+		"primary pre-kickoff rows with a price only; alt, zero-price, at-kickoff, live, and final are skipped",
+	)
 	assert.Equal(t, "SPREAD", points[0].MarketType)
 	assert.Equal(t, "-2.5", points[0].LineKey)
 	assert.InDelta(t, -2.5, *points[0].Line, 0.001)
@@ -117,6 +128,19 @@ func TestUpsertOddsRecordsPreKickoffPrimaryHistory(t *testing.T) {
 	assert.Equal(t, "-3.5", points[3].LineKey)
 	assert.InDelta(t, -3.5, *points[3].Line, 0.001)
 	assert.Equal(t, t4, points[3].RecordedAt)
+
+	// A line that reverts to the opening number still appends a snapshot.
+	reverted := repeat[0]
+	reverted.Line = new(-2.5)
+	reverted.FetchedAt = t5
+	_, err = store.UpsertOdds(ctx, []db.Odds{reverted})
+	require.NoError(t, err)
+	points, err = store.OddsHistoryForGame(ctx, scheduled.ID)
+	require.NoError(t, err)
+	require.Len(t, points, 5)
+	assert.Equal(t, "-2.5", points[4].LineKey)
+	assert.InDelta(t, -2.5, *points[4].Line, 0.001)
+	assert.Equal(t, t5, points[4].RecordedAt)
 
 	// No history rows exist for live or final games.
 	for _, id := range []string{live.ID, final.ID} {
@@ -319,6 +343,59 @@ func TestLegPlacementSnapshotCRUD(t *testing.T) {
 	adaSnaps, err = store.LegPlacementSnapshotsForSlipUser(ctx, slip.ID, ada.ID)
 	require.NoError(t, err)
 	assert.Empty(t, adaSnaps)
+}
+
+func TestPlacementSnapshotWritesReuseOuterTransaction(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, _ := openTestStore(t)
+
+	ada := createUser(t, store, "Ada")
+	ben := createUser(t, store, "Ben")
+	group := createTestGroup(t, store, ada)
+	week := createTestWeek(t, store, 9)
+	slip := createTestSlip(t, store, group, week, "Sunday", 1, ada, ben)
+
+	adaLeg, err := store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: ada.ID, MarketType: "SPREAD",
+		Selection: "BUF -2.5", Team: new("BUF"), Side: new("TEAM"),
+		Line: new(-2.5), Odds: -110,
+	})
+	require.NoError(t, err)
+	benLeg, err := store.CreateLeg(ctx, db.Leg{
+		SlipID: slip.ID, UserID: ben.ID, MarketType: "SPREAD",
+		Selection: "MIA +2.5", Team: new("MIA"), Side: new("TEAM"),
+		Line: new(2.5), Odds: -110,
+	})
+	require.NoError(t, err)
+
+	placedAt := time.Date(2026, 11, 7, 16, 0, 0, 0, time.UTC)
+	require.NoError(t, store.UpsertLegPlacementSnapshots(ctx, slip.ID, ben.ID, []db.LegPlacementSnapshot{{
+		LegID: benLeg.ID, Book: "draftkings", Line: new(2.5), Price: -110, PlacedAt: placedAt,
+	}}))
+
+	// Both the upsert and the delete must run on the outer transaction and roll
+	// back with it.
+	rollbackErr := errors.New("roll back placement writes")
+	err = store.Tx(ctx, func(tx *db.Store) error {
+		if err := tx.UpsertLegPlacementSnapshots(ctx, slip.ID, ada.ID, []db.LegPlacementSnapshot{{
+			LegID: adaLeg.ID, Book: "draftkings", Line: new(-2.5), Price: -110, PlacedAt: placedAt,
+		}}); err != nil {
+			return err
+		}
+		if err := tx.DeleteLegPlacementSnapshots(ctx, slip.ID, ben.ID); err != nil {
+			return err
+		}
+		return rollbackErr
+	})
+	require.ErrorIs(t, err, rollbackErr)
+
+	adaSnaps, err := store.LegPlacementSnapshotsForSlipUser(ctx, slip.ID, ada.ID)
+	require.NoError(t, err)
+	assert.Empty(t, adaSnaps, "rolled-back upsert leaves no snapshot")
+	benSnaps, err := store.LegPlacementSnapshotsForSlipUser(ctx, slip.ID, ben.ID)
+	require.NoError(t, err)
+	assert.Len(t, benSnaps, 1, "rolled-back delete leaves the original snapshot")
 }
 
 func TestPruneSettledWeeksDeletesOddsHistory(t *testing.T) {

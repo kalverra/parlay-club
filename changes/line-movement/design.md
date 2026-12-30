@@ -362,3 +362,7 @@ plus phone-width layout verification)
 - [ ] Wire `{{template "line-movement" ...}}` into open slip legs and locked/placed slip legs (replacing numeric-only
       `LegDriftView` while preserving split-book attribution, the quiet export drift count, and share-page redaction of
       per-member placement snapshots), update `docs/concepts/slips.md`, and add slip/export/share rendering tests.
+
+## Reviews
+
+- [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

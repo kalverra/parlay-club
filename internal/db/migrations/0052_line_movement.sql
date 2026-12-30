@@ -13,7 +13,7 @@ CREATE TABLE odds_history (
   recorded_at TEXT NOT NULL
 );
 CREATE INDEX idx_odds_history_lookup
-  ON odds_history (game_id, book, market_type, team, player_name, side, line_key, id);
+  ON odds_history (game_id, book, market_type, team, player_name, side, id);
 CREATE INDEX idx_odds_history_game_time
   ON odds_history (game_id, recorded_at);
 

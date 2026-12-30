@@ -425,7 +425,7 @@ CREATE TABLE odds_history (
   recorded_at TEXT NOT NULL
 );
 CREATE INDEX idx_odds_history_lookup
-  ON odds_history (game_id, book, market_type, team, player_name, side, line_key, id);
+  ON odds_history (game_id, book, market_type, team, player_name, side, id);
 CREATE INDEX idx_odds_history_game_time ON odds_history (game_id, recorded_at);
 
 CREATE TABLE historical_lines (
@@ -828,7 +828,7 @@ how to read it.
   slip and cascading deletes. The first write seeds a `SCHEDULED` pre-game anchor; later writes deduplicate unless
   probability moves `>= 100` bps or `state` changes. Nullable `event_note` records a short movement cause.
 - `odds_history` records deduplicated pre-kickoff `is_alt = 0` snapshots during `Store.UpsertOdds` for `SCHEDULED` games
-  whose incoming `fetched_at` is before `kickoff_utc`, inserting only the first-seen quote or a changed line/price for a
-  key. It adds no paid API calls, and `PruneSettledWeeks` deletes it alongside `odds`.
+  whose incoming `fetched_at` is before `kickoff_utc` and whose price is nonzero, inserting only the first-seen quote or
+  a changed line/price for a selection. It adds no paid API calls, and `PruneSettledWeeks` deletes it alongside `odds`.
 - `leg_placement_snapshots` holds each member's placed leg quote keyed by `(slip_id, user_id, leg_id)`, cascading from
   slips, users, and legs. `sandbox.Clear` and prodclone rewind clean it alongside `odds_history`.

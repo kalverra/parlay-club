@@ -40,8 +40,9 @@ type PreKickoffGame struct {
 }
 
 // recordOddsHistory writes pre-kickoff primary odds snapshots for rows in one
-// upsert batch. A quote is stored when its key has no earlier snapshot or its
-// line or price differs from the newest stored snapshot for that key.
+// upsert batch. A quote is stored when its selection has no earlier snapshot
+// or its line or price differs from the newest stored snapshot for that
+// selection.
 func recordOddsHistory(ctx context.Context, tx *Store, rows []Odds) error {
 	var gameIDs []string
 	seenGames := make(map[string]struct{})
@@ -68,7 +69,7 @@ func recordOddsHistory(ctx context.Context, tx *Store, rows []Odds) error {
 		SELECT line, price
 		FROM odds_history
 		WHERE game_id = ? AND book = ? AND market_type = ? AND team = ?
-			AND player_name = ? AND side = ? AND line_key = ?
+			AND player_name = ? AND side = ?
 		ORDER BY id DESC
 		LIMIT 1`)
 	if err != nil {
@@ -87,7 +88,7 @@ func recordOddsHistory(ctx context.Context, tx *Store, rows []Odds) error {
 	defer func() { _ = insert.Close() }()
 
 	for _, row := range rows {
-		if row.IsAlt {
+		if row.IsAlt || row.Price == 0 {
 			continue
 		}
 		game, ok := games[row.GameID]
@@ -104,7 +105,7 @@ func recordOddsHistory(ctx context.Context, tx *Store, rows []Odds) error {
 			prevPrice int
 		)
 		err := lookup.QueryRowContext(ctx,
-			row.GameID, row.Book, row.MarketType, row.Team, row.PlayerName, row.Side, lineKey,
+			row.GameID, row.Book, row.MarketType, row.Team, row.PlayerName, row.Side,
 		).Scan(&prevLine, &prevPrice)
 		switch {
 		case err == nil:
