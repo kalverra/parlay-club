@@ -277,7 +277,7 @@ Complexity: low (follows the page's existing view, chart, and table patterns)
 
 Risk: medium (chart layout and phone width are only partly covered by handler tests)
 
-- [ ] Add the ticket section with the neutral bar option, table, bucket disclosure, "Too few to say" state, and handler
+- [x] Add the ticket section with the neutral bar option, table, bucket disclosure, "Too few to say" state, and handler
   tests. Check it at 375px, and update the Market-Wide Eval entry in `docs/concepts/docs-hub.md`.
 
 ## Reviews

@@ -180,6 +180,32 @@ func TestMarketEvalPopulatedChartsAndWarmReads(t *testing.T) {
 		assert.Contains(t, body, "Parlay A")
 		assert.Contains(t, body, "Parlay F")
 
+		// Ticket calibration section
+		assert.Contains(t, body, "Do whole tickets land as often as we say?")
+		assert.Contains(
+			t,
+			body,
+			"We built practice tickets from past games and checked how often they landed. Tickets across different games are the control: if both miss the same way, the legs were off, not the combination.",
+		)
+		assert.Contains(t, body, "4 weeks of one season. This checks our math. It is not a way to win.")
+		assert.Contains(t, body, "data-ticket-calibration-table")
+		assert.Contains(t, body, "data-ticket-buckets")
+		assert.Contains(t, body, "By predicted chance")
+		assert.Contains(t, body, "Too few to say")
+		assert.Contains(t, body, "Same-game extra")
+		assert.Contains(t, body, "Over 2–3 legs")
+		assert.Contains(t, body, "Under 2–3 legs")
+		assert.Contains(t, body, "Under 4–6 legs")
+		assert.Contains(t, body, "10–20%")
+		assert.Contains(t, body, "&#43;7.2%")
+		assert.Contains(t, body, "&#43;0.2%")
+		ticketChart := regexp.MustCompile(`(?s)<svg\b[^>]*data-ticket-calibration-chart[^>]*>.*?</svg>`).
+			FindString(body)
+		require.NotEmpty(t, ticketChart)
+		assert.Contains(t, ticketChart, `class="fill-line-strong"`)
+		assert.NotContains(t, ticketChart, "fill-positive")
+		assert.NotContains(t, ticketChart, "fill-danger")
+
 		// Phone-width negative Units P/L must use danger-ink without muted-ink overriding it.
 		assert.NotContains(t, body, "text-ink-muted text-danger-ink")
 		assert.NotContains(t, body, "text-ink-muted text-positive-ink")
@@ -210,6 +236,55 @@ func TestMarketEvalPopulatedChartsAndWarmReads(t *testing.T) {
 		assert.Contains(t, body, "&#43;18.4%")
 	}
 	assert.Equal(t, 1, source.Calls(), "warm reads should be served from memory")
+}
+
+func TestMarketEvalTicketCalibrationSparseAndNoteCopy(t *testing.T) {
+	t.Parallel()
+
+	report := sampleMarketEvalReport()
+	report.TicketCalibration = eval.TicketCalibration{
+		WeeksEvaluated: 7,
+		Rows: []eval.TicketCalibrationRow{
+			{
+				Lean:      "over",
+				Size:      "2-3",
+				Same:      eval.TicketGap{Tickets: 2, Games: 1, Won: 1, ExpectedPct: 25, ActualPct: 50, GapPct: 25},
+				Cross:     eval.TicketGap{Tickets: 2, Games: 1, Won: 0, ExpectedPct: 25, ActualPct: 0, GapPct: -25},
+				ExcessPct: 50,
+				Enough:    false,
+			},
+			{
+				Lean:   "mixed",
+				Size:   "4-6",
+				Enough: false,
+			},
+		},
+	}
+	evalCache, _ := newReportCacheForSnapshot(t, &eval.Snapshot{
+		Report:     report,
+		Version:    eval.SnapshotVersion,
+		ComputedAt: time.Date(2026, 11, 22, 20, 30, 0, 0, time.UTC),
+	})
+	handler := newMarketEvalHandler(t, evalCache)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/market-eval", nil)
+	handler.ServeHTTP(rec, req)
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.Contains(t, body, "Do whole tickets land as often as we say?")
+	assert.Contains(t, body, "7 weeks of one season. This checks our math. It is not a way to win.")
+	assert.Contains(t, body, "Too few to say")
+	assert.NotContains(t, body, "data-ticket-buckets")
+	assert.Contains(t, body, `data-ticket-row="Over 2–3 legs"`)
+	assert.Contains(t, body, `data-ticket-row="Mixed 4–6 legs"`)
+	// Two sparse rows still draw the six-bar chart with no filled excess bars.
+	ticketChart := regexp.MustCompile(`(?s)<svg\b[^>]*data-ticket-calibration-chart[^>]*>.*?</svg>`).FindString(body)
+	require.NotEmpty(t, ticketChart)
+	assert.Contains(t, ticketChart, "Over 2–3")
+	assert.Contains(t, ticketChart, "Mixed 4–6")
+	assert.NotContains(t, ticketChart, "<rect")
 }
 
 func TestMarketEvalBackLinkAndLegacyRedirects(t *testing.T) {
@@ -323,7 +398,7 @@ func TestMarketEvalSVGUsesSemanticThemeTokensAcrossThemes(t *testing.T) {
 			assert.Contains(t, body, `data-theme="`+string(theme)+`"`)
 
 			svgs := svgBlockRe.FindAllString(body, -1)
-			require.Len(t, svgs, 3, "expected 3 inline SVGs (calibration, price tags, parlay grades)")
+			require.Len(t, svgs, 4, "expected 4 inline SVGs (calibration, tickets, price tags, parlay grades)")
 			for _, svg := range svgs {
 				assert.NotRegexp(t, hexColorRe, svg, "SVG must use semantic theme tokens, not hardcoded hex colors")
 			}
@@ -558,6 +633,93 @@ func sampleMarketEvalReport() eval.Report {
 				},
 			},
 		},
+		TicketCalibration: eval.TicketCalibration{
+			WeeksEvaluated: 4,
+			Rows: []eval.TicketCalibrationRow{
+				sampleTicketRow(
+					"over", "2-3",
+					sampleTicketGap(480, 32, 250, 50.0, 52.1, 2.1, 0.8, 3.4, true),
+					sampleTicketGap(960, 36, 500, 50.0, 52.1, 2.1, 1.0, 3.2, true),
+					0.0, -1.7, 1.7, true,
+				),
+				sampleTicketRow(
+					"over", "4-6",
+					sampleTicketGap(4, 2, 1, 12.0, 25.0, 13.0, 0, 0, false),
+					sampleTicketGap(4, 2, 0, 12.0, 0.0, -12.0, 0, 0, false),
+					25.0, 0, 0, false,
+				),
+				sampleTicketRow(
+					"under", "2-3",
+					sampleTicketGap(500, 32, 286, 50.0, 57.2, 7.2, 3.6, 10.8, true),
+					sampleTicketGap(980, 36, 559, 50.0, 57.0, 7.0, 2.3, 11.8, true),
+					0.2, -2.6, 3.0, true,
+				),
+				sampleTicketRow(
+					"under", "4-6",
+					sampleTicketGap(4, 2, 0, 12.0, 0.0, -12.0, 0, 0, false),
+					sampleTicketGap(4, 2, 1, 12.0, 25.0, 13.0, 0, 0, false),
+					-25.0, 0, 0, false,
+				),
+				sampleTicketRow("mixed", "2-3", eval.TicketGap{}, eval.TicketGap{}, 0, 0, 0, false),
+				sampleTicketRow("mixed", "4-6", eval.TicketGap{}, eval.TicketGap{}, 0, 0, 0, false),
+			},
+			Buckets: []eval.TicketChanceBucket{
+				{
+					Lean:  "under",
+					Scope: "same",
+					Label: "10–20%",
+					Gap:   sampleTicketGap(120, 24, 17, 15.0, 14.2, -0.8, -2.0, 0.4, true),
+				},
+				{
+					Lean:  "under",
+					Scope: "cross",
+					Label: "10–20%",
+					Gap:   sampleTicketGap(200, 30, 30, 15.0, 15.0, 0.0, -1.5, 1.5, true),
+				},
+				{
+					Lean:  "over",
+					Scope: "same",
+					Label: "0–5%",
+					Gap:   sampleTicketGap(3, 2, 0, 4.0, 0.0, -4.0, 0, 0, false),
+				},
+			},
+		},
+	}
+}
+
+func sampleTicketRow(
+	lean, size string,
+	same, cross eval.TicketGap,
+	excess, excessLow, excessHigh float64,
+	enough bool,
+) eval.TicketCalibrationRow {
+	return eval.TicketCalibrationRow{
+		Lean:       lean,
+		Size:       size,
+		Same:       same,
+		Cross:      cross,
+		ExcessPct:  excess,
+		ExcessLow:  excessLow,
+		ExcessHigh: excessHigh,
+		Enough:     enough,
+	}
+}
+
+func sampleTicketGap(
+	tickets, games, won int,
+	expected, actual, gap, low, high float64,
+	enough bool,
+) eval.TicketGap {
+	return eval.TicketGap{
+		Tickets:     tickets,
+		Games:       games,
+		Won:         won,
+		ExpectedPct: expected,
+		ActualPct:   actual,
+		GapPct:      gap,
+		LowPct:      low,
+		HighPct:     high,
+		Enough:      enough,
 	}
 }
 
