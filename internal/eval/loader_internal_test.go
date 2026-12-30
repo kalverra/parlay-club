@@ -425,8 +425,9 @@ func TestBuildCanonicalLegsPairClassificationSameTeamAndOpp(t *testing.T) {
 	}
 
 	summary := buildPairDiscovery(MarketSlate{Games: games}, 10)
-	byArch := make(map[string]PairCorrelationRow, len(summary.GreenCandidates))
-	for _, row := range summary.GreenCandidates {
+	green := summary.GreenCandidates()
+	byArch := make(map[string]PairEstimate, len(green))
+	for _, row := range green {
 		byArch[row.Archetype] = row
 	}
 

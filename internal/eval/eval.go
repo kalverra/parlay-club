@@ -17,7 +17,10 @@ import (
 // Price tag payout efficiency, Red/Yellow/Green linter correlation metrics, and
 // structural pair-correlation discovery using default options.
 func EvaluateSlate(slate MarketSlate) Report {
-	return EvaluateSlateWithOptions(slate, Options{MinPairSamples: DefaultMinPairSamples})
+	return EvaluateSlateWithOptions(slate, Options{
+		MinPairSamples: DefaultMinPairSamples,
+		MinPairGames:   DefaultMinPairGames,
+	})
 }
 
 // EvaluateSlateWithOptions computes the full evaluation report for slate with
@@ -40,6 +43,9 @@ func EvaluateSlateWithContext(ctx context.Context, slate MarketSlate, opts Optio
 	if opts.MinPairSamples <= 0 {
 		opts.MinPairSamples = DefaultMinPairSamples
 	}
+	if opts.MinPairGames <= 0 {
+		opts.MinPairGames = DefaultMinPairGames
+	}
 	allLegs := flattenLegs(slate)
 
 	overall := buildCalibrationSummary(allLegs)
@@ -50,7 +56,7 @@ func EvaluateSlateWithContext(ctx context.Context, slate MarketSlate, opts Optio
 	if err != nil {
 		return Report{}, err
 	}
-	pairSummary, err := buildPairDiscoveryCtx(ctx, slate, opts.MinPairSamples)
+	pairSummary, err := buildPairDiscoveryCtx(ctx, slate, opts)
 	if err != nil {
 		return Report{}, err
 	}

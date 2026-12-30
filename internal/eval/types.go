@@ -29,6 +29,7 @@ const DefaultMinPairGames = 20
 // Options configures optional thresholds for EvaluateSlateWithOptions.
 type Options struct {
 	MinPairSamples int // defaults to DefaultMinPairSamples (30) when <= 0
+	MinPairGames   int // defaults to DefaultMinPairGames (20) when <= 0
 }
 
 // MarketFamily groups markets into calibration families.
@@ -197,31 +198,40 @@ type LinterCorrelationRow struct {
 	LiftPct           float64 `json:"lift_pct"`
 }
 
-// PairCorrelationRow summarizes one structural same-game market-pair archetype
-// that met the minimum sample threshold and 95% confidence filter.
-type PairCorrelationRow struct {
-	Archetype         string   `json:"archetype"`
-	Direction         string   `json:"direction"`    // "red" or "green"
-	Relationship      string   `json:"relationship"` // "same_team", "opp", or "game"
-	Pairs             int      `json:"pairs"`
-	JointHits         int      `json:"joint_hits"`
-	EmpiricalJointPct float64  `json:"empirical_joint_pct"`
-	ExpectedJointPct  float64  `json:"expected_joint_pct"`
-	LiftPct           float64  `json:"lift_pct"`
-	LiftCILowPct      float64  `json:"lift_ci_low_pct"`
-	LiftCIHighPct     float64  `json:"lift_ci_high_pct"`
-	ZScore            float64  `json:"z_score"`
-	CoveredByLinter   bool     `json:"covered_by_linter"`
-	CoveredCodes      []string `json:"covered_codes,omitempty"`
+// ChanceRange is the middle 90% of predicted leg chances seen for one side of
+// a pair archetype, stored as percentages.
+type ChanceRange struct {
+	LowPct  float64 `json:"low_pct"`
+	HighPct float64 `json:"high_pct"`
 }
 
-// PairDiscoverySummary holds discovered same-game Red conflicts and Green
-// stacks after minimum-sample and 95% confidence filtering.
+// PairEstimate summarizes one structural same-game market-pair archetype that
+// met the minimum pair and game thresholds.
+type PairEstimate struct {
+	Archetype         string      `json:"archetype"`
+	Relationship      string      `json:"relationship"` // "same_player", "same_team", "opp", or "game"
+	Pairs             int         `json:"pairs"`
+	Games             int         `json:"games"`
+	JointHits         int         `json:"joint_hits"`
+	EmpiricalJointPct float64     `json:"empirical_joint_pct"`
+	ExpectedJointPct  float64     `json:"expected_joint_pct"`
+	LiftPct           float64     `json:"lift_pct"`
+	ShrunkLiftPct     float64     `json:"shrunk_lift_pct"`
+	LiftCILowPct      float64     `json:"lift_ci_low_pct"`
+	LiftCIHighPct     float64     `json:"lift_ci_high_pct"`
+	ChanceA           ChanceRange `json:"chance_a"`
+	ChanceB           ChanceRange `json:"chance_b"`
+	CoveredCodes      []string    `json:"covered_codes,omitempty"`
+}
+
+// PairDiscoverySummary holds one shrunk lift estimate per scored same-game pair
+// archetype. RedCandidates and GreenCandidates are derived views.
 type PairDiscoverySummary struct {
-	MinSamples          int                  `json:"min_samples"`
-	EvaluatedArchetypes int                  `json:"evaluated_archetypes"`
-	RedCandidates       []PairCorrelationRow `json:"red_candidates"`
-	GreenCandidates     []PairCorrelationRow `json:"green_candidates"`
+	MinSamples          int            `json:"min_samples"`
+	MinGames            int            `json:"min_games"`
+	EvaluatedArchetypes int            `json:"evaluated_archetypes"`
+	SeenArchetypes      int            `json:"seen_archetypes"`
+	Estimates           []PairEstimate `json:"estimates"`
 }
 
 // PolicyBacktestRow summarizes simulated weekly parlay outcomes for one

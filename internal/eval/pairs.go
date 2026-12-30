@@ -22,12 +22,19 @@ type pairAccum struct {
 	wonA         int
 	wonB         int
 	jointHits    int
-	expectedSum  float64
-	redCodes     map[string]bool
-	greenCodes   map[string]bool
+	byGame       map[string]sums
+	chanceA      []float64
+	chanceB      []float64
+	coveredCodes map[string]bool
 }
 
-func (acc *pairAccum) record(wonA, wonB bool, pI, pJ float64, findings []analyzer.LintFinding) {
+func (acc *pairAccum) record(
+	gameID string,
+	wonA, wonB bool,
+	pA, pB float64,
+	tokensEqual bool,
+	findings []analyzer.LintFinding,
+) {
 	acc.pairs++
 	if wonA {
 		acc.wonA++
@@ -38,25 +45,66 @@ func (acc *pairAccum) record(wonA, wonB bool, pI, pJ float64, findings []analyze
 	if wonA && wonB {
 		acc.jointHits++
 	}
-	acc.expectedSum += pI * pJ
+	if tokensEqual {
+		acc.chanceA = append(acc.chanceA, pA, pB)
+		acc.chanceB = append(acc.chanceB, pA, pB)
+	} else {
+		acc.chanceA = append(acc.chanceA, pA)
+		acc.chanceB = append(acc.chanceB, pB)
+	}
+	gameSums := acc.byGame[gameID]
+	gameSums[0]++
+	if wonA && wonB {
+		gameSums[1]++
+	}
+	if wonA {
+		gameSums[2]++
+	}
+	if wonB {
+		gameSums[3]++
+	}
+	acc.byGame[gameID] = gameSums
+
 	for _, f := range findings {
 		switch f.Severity {
-		case analyzer.LintRed:
-			acc.redCodes[f.Code] = true
-		case analyzer.LintGreen:
-			acc.greenCodes[f.Code] = true
+		case analyzer.LintRed, analyzer.LintGreen:
+			acc.coveredCodes[f.Code] = true
 		}
 	}
 }
 
+func (acc *pairAccum) totalSums() sums {
+	return sums{
+		float64(acc.pairs),
+		float64(acc.jointHits),
+		float64(acc.wonA),
+		float64(acc.wonB),
+		0,
+		0,
+	}
+}
+
+func pairLiftStat(s sums) (float64, bool) {
+	if s[0] <= 0 {
+		return 0, false
+	}
+	n := s[0]
+	hitA := s[2] / n
+	hitB := s[3] / n
+	return s[1]/n - hitA*hitB, true
+}
+
 func buildPairDiscovery(slate MarketSlate, minSamples int) PairDiscoverySummary {
-	summary, _ := buildPairDiscoveryCtx(context.Background(), slate, minSamples)
+	summary, _ := buildPairDiscoveryCtx(context.Background(), slate, Options{MinPairSamples: minSamples})
 	return summary
 }
 
-func buildPairDiscoveryCtx(ctx context.Context, slate MarketSlate, minSamples int) (PairDiscoverySummary, error) {
-	if minSamples <= 0 {
-		minSamples = DefaultMinPairSamples
+func buildPairDiscoveryCtx(ctx context.Context, slate MarketSlate, opts Options) (PairDiscoverySummary, error) {
+	if opts.MinPairSamples <= 0 {
+		opts.MinPairSamples = DefaultMinPairSamples
+	}
+	if opts.MinPairGames <= 0 {
+		opts.MinPairGames = DefaultMinPairGames
 	}
 
 	accums := make(map[string]*pairAccum)
@@ -66,6 +114,7 @@ func buildPairDiscoveryCtx(ctx context.Context, slate MarketSlate, minSamples in
 			return PairDiscoverySummary{}, err
 		}
 		primary := primaryMarketLegs(g.Legs, nil)
+		primary = filterPairLegs(primary)
 		if len(primary) < 2 {
 			continue
 		}
@@ -92,118 +141,224 @@ func buildPairDiscoveryCtx(ctx context.Context, slate MarketSlate, minSamples in
 				if acc == nil {
 					acc = &pairAccum{
 						relationship: rel,
-						redCodes:     make(map[string]bool),
-						greenCodes:   make(map[string]bool),
+						byGame:       make(map[string]sums),
+						coveredCodes: make(map[string]bool),
 					}
 					accums[archetype] = acc
 				}
 
 				wonA := legI.Result == parlay.Won
 				wonB := legJ.Result == parlay.Won
+				pA, pB := pI, pJ
 				if swapped {
 					wonA, wonB = wonB, wonA
+					pA, pB = pB, pA
 				}
-				acc.record(wonA, wonB, pI, pJ, findings)
+				acc.record(
+					g.Game.ID,
+					wonA,
+					wonB,
+					pA,
+					pB,
+					pairTokensEqual(legI.Leg, legJ.Leg, favTeam, dogTeam),
+					findings,
+				)
 			}
 		}
 		runtime.Gosched()
 	}
 
-	redRows := make([]PairCorrelationRow, 0)
-	greenRows := make([]PairCorrelationRow, 0)
+	type rawEstimate struct {
+		archetype    string
+		relationship string
+		acc          *pairAccum
+		lift         float64
+		se           float64
+		games        int
+	}
 
-	for archetype, acc := range accums {
-		if acc.pairs < minSamples || acc.pairs == 0 {
+	archetypes := make([]string, 0, len(accums))
+	for archetype := range accums {
+		archetypes = append(archetypes, archetype)
+	}
+	slices.Sort(archetypes)
+
+	eligible := make([]rawEstimate, 0, len(archetypes))
+	for _, archetype := range archetypes {
+		acc := accums[archetype]
+		if acc.pairs < opts.MinPairSamples {
+			continue
+		}
+		if len(acc.byGame) < opts.MinPairGames {
 			continue
 		}
 		n := float64(acc.pairs)
-		pHat := float64(acc.jointHits) / n
-		indep := (float64(acc.wonA) / n) * (float64(acc.wonB) / n)
-		eBar := indep
-		if !(eBar > 0 && eBar < 1) {
-			eBar = acc.expectedSum / n
-		}
-		if !(eBar > 0 && eBar < 1) {
+		hitA := float64(acc.wonA) / n
+		hitB := float64(acc.wonB) / n
+		if !(hitA > 0 && hitA < 1 && hitB > 0 && hitB < 1) {
 			continue
 		}
-
-		ciLow, ciHigh := wilsonCI95(pHat, acc.pairs)
-		liftLowPct := (ciLow - eBar) * 100
-		liftHighPct := (ciHigh - eBar) * 100
-
-		var direction string
-		var coveredCodes []string
-		switch {
-		case liftLowPct > 0:
-			direction = "green"
-			coveredCodes = sortedMapKeys(acc.greenCodes)
-		case liftHighPct < 0:
-			direction = "red"
-			coveredCodes = sortedMapKeys(acc.redCodes)
-		default:
-			// 95% confidence interval includes zero.
+		lift := float64(acc.jointHits)/n - hitA*hitB
+		se, games, ok := clusteredErrorWithMin(acc.totalSums(), acc.byGame, pairLiftStat, opts.MinPairGames)
+		if !ok {
 			continue
 		}
-
-		se0 := math.Sqrt(eBar * (1 - eBar) / n)
-		zScore := 0.0
-		if se0 > 0 {
-			zScore = (pHat - eBar) / se0
-		}
-
-		row := PairCorrelationRow{
-			Archetype:         archetype,
-			Direction:         direction,
-			Relationship:      acc.relationship,
-			Pairs:             acc.pairs,
-			JointHits:         acc.jointHits,
-			EmpiricalJointPct: pHat * 100,
-			ExpectedJointPct:  eBar * 100,
-			LiftPct:           (pHat - eBar) * 100,
-			LiftCILowPct:      liftLowPct,
-			LiftCIHighPct:     liftHighPct,
-			ZScore:            zScore,
-			CoveredByLinter:   len(coveredCodes) > 0,
-			CoveredCodes:      coveredCodes,
-		}
-		if direction == "red" {
-			redRows = append(redRows, row)
-		} else {
-			greenRows = append(greenRows, row)
-		}
+		eligible = append(eligible, rawEstimate{
+			archetype:    archetype,
+			relationship: acc.relationship,
+			acc:          acc,
+			lift:         lift,
+			se:           se,
+			games:        games,
+		})
 	}
 
-	slices.SortFunc(redRows, func(a, b PairCorrelationRow) int {
-		if c := cmp.Compare(math.Abs(b.ZScore), math.Abs(a.ZScore)); c != 0 {
-			return c
+	type tauAccum struct {
+		liftSquares float64
+		seSquares   float64
+		n           int
+	}
+	tauAccums := make(map[string]*tauAccum)
+	for _, row := range eligible {
+		acc := tauAccums[row.relationship]
+		if acc == nil {
+			acc = &tauAccum{}
+			tauAccums[row.relationship] = acc
 		}
-		return cmp.Compare(a.Archetype, b.Archetype)
-	})
-	slices.SortFunc(greenRows, func(a, b PairCorrelationRow) int {
-		if c := cmp.Compare(b.ZScore, a.ZScore); c != 0 {
-			return c
+		acc.liftSquares += row.lift * row.lift
+		acc.seSquares += row.se * row.se
+		acc.n++
+	}
+	tauSquared := make(map[string]float64, len(tauAccums))
+	for rel, acc := range tauAccums {
+		n := float64(acc.n)
+		tauSquared[rel] = math.Max(0, acc.liftSquares/n-acc.seSquares/n)
+	}
+
+	estimates := make([]PairEstimate, 0, len(eligible))
+	for _, row := range eligible {
+		acc := row.acc
+		n := float64(acc.pairs)
+		hitA := float64(acc.wonA) / n
+		hitB := float64(acc.wonB) / n
+		tau2 := tauSquared[row.relationship]
+		weight := 0.0
+		if tau2 > 0 {
+			weight = tau2 / (tau2 + row.se*row.se)
 		}
+		shrunkLift := weight * row.lift
+		shrunkSE := row.se * math.Sqrt(weight)
+
+		estimates = append(estimates, PairEstimate{
+			Archetype:         row.archetype,
+			Relationship:      row.relationship,
+			Pairs:             acc.pairs,
+			Games:             row.games,
+			JointHits:         acc.jointHits,
+			EmpiricalJointPct: float64(acc.jointHits) / n * 100,
+			ExpectedJointPct:  hitA * hitB * 100,
+			LiftPct:           row.lift * 100,
+			ShrunkLiftPct:     shrunkLift * 100,
+			LiftCILowPct:      (shrunkLift - z95*shrunkSE) * 100,
+			LiftCIHighPct:     (shrunkLift + z95*shrunkSE) * 100,
+			ChanceA:           chanceRange(acc.chanceA),
+			ChanceB:           chanceRange(acc.chanceB),
+			CoveredCodes:      sortedMapKeys(acc.coveredCodes),
+		})
+	}
+
+	slices.SortFunc(estimates, func(a, b PairEstimate) int {
 		return cmp.Compare(a.Archetype, b.Archetype)
 	})
 
 	return PairDiscoverySummary{
-		MinSamples:          minSamples,
-		EvaluatedArchetypes: len(accums),
-		RedCandidates:       redRows,
-		GreenCandidates:     greenRows,
+		MinSamples:          opts.MinPairSamples,
+		MinGames:            opts.MinPairGames,
+		EvaluatedArchetypes: len(estimates),
+		SeenArchetypes:      len(accums),
+		Estimates:           estimates,
 	}, nil
 }
 
-func wilsonCI95(pHat float64, n int) (low, high float64) {
-	if n <= 0 {
-		return 0, 1
+// filterPairLegs drops props whose team is still unknown. A game total is the
+// only leg allowed to carry no team into pair estimates.
+func filterPairLegs(legs []EvaluatedLeg) []EvaluatedLeg {
+	out := make([]EvaluatedLeg, 0, len(legs))
+	for _, leg := range legs {
+		market := strings.ToUpper(strings.TrimSpace(leg.Leg.Market))
+		if market != "TOTAL" && strings.TrimSpace(leg.Leg.Team) == "" {
+			continue
+		}
+		out = append(out, leg)
 	}
-	nf := float64(n)
-	z2 := z95 * z95
-	denom := 1 + z2/nf
-	center := (pHat + z2/(2*nf)) / denom
-	half := (z95 * math.Sqrt((pHat*(1-pHat))/nf+z2/(4*nf*nf))) / denom
-	return max(0, center-half), min(1, center+half)
+	return out
+}
+
+func pairTokensEqual(a, b analyzer.Leg, favTeam, dogTeam string) bool {
+	da := describeLegForPair(a, favTeam, dogTeam)
+	db := describeLegForPair(b, favTeam, dogTeam)
+	return da.token == db.token
+}
+
+// RedCandidates returns estimates whose interval clears zero below it,
+// strongest shrunk lift first.
+func (s PairDiscoverySummary) RedCandidates() []PairEstimate {
+	return s.candidates(func(e PairEstimate) bool {
+		return e.LiftCIHighPct < 0
+	})
+}
+
+// GreenCandidates returns estimates whose interval clears zero above it,
+// strongest shrunk lift first.
+func (s PairDiscoverySummary) GreenCandidates() []PairEstimate {
+	return s.candidates(func(e PairEstimate) bool {
+		return e.LiftCILowPct > 0
+	})
+}
+
+func (s PairDiscoverySummary) candidates(keep func(PairEstimate) bool) []PairEstimate {
+	out := make([]PairEstimate, 0)
+	for _, estimate := range s.Estimates {
+		if keep(estimate) {
+			out = append(out, estimate)
+		}
+	}
+	slices.SortFunc(out, func(a, b PairEstimate) int {
+		if c := cmp.Compare(math.Abs(b.ShrunkLiftPct), math.Abs(a.ShrunkLiftPct)); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Archetype, b.Archetype)
+	})
+	return out
+}
+
+func chanceRange(values []float64) ChanceRange {
+	if len(values) == 0 {
+		return ChanceRange{}
+	}
+	sorted := slices.Clone(values)
+	slices.Sort(sorted)
+	return ChanceRange{
+		LowPct:  percentileSorted(sorted, 0.05) * 100,
+		HighPct: percentileSorted(sorted, 0.95) * 100,
+	}
+}
+
+func percentileSorted(values []float64, q float64) float64 {
+	if len(values) == 0 {
+		return 0
+	}
+	if len(values) == 1 {
+		return values[0]
+	}
+	pos := q * float64(len(values)-1)
+	lower := int(math.Floor(pos))
+	upper := int(math.Ceil(pos))
+	if lower == upper {
+		return values[lower]
+	}
+	frac := pos - float64(lower)
+	return values[lower]*(1-frac) + values[upper]*frac
 }
 
 func sortedMapKeys(m map[string]bool) []string {

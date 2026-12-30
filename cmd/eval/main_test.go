@@ -188,7 +188,9 @@ func TestRunTextAndJSONReports(t *testing.T) {
 	assert.Equal(t, 4, report.OverallCalibration.N)
 	assert.NotEmpty(t, report.PriceTagEfficiency)
 	assert.Equal(t, 1, report.PairDiscovery.MinSamples)
-	assert.Positive(t, report.PairDiscovery.EvaluatedArchetypes)
+	assert.Equal(t, eval.DefaultMinPairGames, report.PairDiscovery.MinGames)
+	assert.Positive(t, report.PairDiscovery.SeenArchetypes)
+	assert.Zero(t, report.PairDiscovery.EvaluatedArchetypes)
 	assert.Len(t, report.PolicyBacktests, 17)
 	wantPolicies := []string{
 		"2leg_safe", "3leg_balanced", "3leg_longshot", "cross_game_2leg", "green_stack", "red_conflict",

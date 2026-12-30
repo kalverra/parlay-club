@@ -305,8 +305,8 @@ func writeLinterCorrelations(w io.Writer, rows []eval.LinterCorrelationRow) {
 func writePairDiscovery(w io.Writer, summary eval.PairDiscoverySummary) {
 	_, _ = fmt.Fprintf(w, "PAIR CORRELATION DISCOVERY (min_samples=%d, evaluated=%d archetypes)\n",
 		summary.MinSamples, summary.EvaluatedArchetypes)
-	writePairDiscoveryGroup(w, "Candidate Red Conflicts", summary.RedCandidates)
-	writePairDiscoveryGroup(w, "Candidate Green Stacks", summary.GreenCandidates)
+	writePairDiscoveryGroup(w, "Candidate Red Conflicts", summary.RedCandidates())
+	writePairDiscoveryGroup(w, "Candidate Green Stacks", summary.GreenCandidates())
 	_, _ = fmt.Fprintln(w)
 }
 
@@ -383,22 +383,22 @@ func writeParlayGrades(w io.Writer, summary eval.ParlayGradeSummary) {
 	_, _ = fmt.Fprintln(w)
 }
 
-func writePairDiscoveryGroup(w io.Writer, label string, rows []eval.PairCorrelationRow) {
+func writePairDiscoveryGroup(w io.Writer, label string, rows []eval.PairEstimate) {
 	_, _ = fmt.Fprintf(w, "  %s:\n", label)
 	if len(rows) == 0 {
 		_, _ = fmt.Fprintln(w, "    (none)")
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "    Archetype\tRel\tPairs\tJointHits\tEmpJoint%\tExpJoint%\tLift%\t95% CI\tZ\tLinter")
+	_, _ = fmt.Fprintln(tw, "    Archetype\tRel\tPairs\tJointHits\tEmpJoint%\tExpJoint%\tLift%\t95% CI\tLinter")
 	for _, r := range rows {
 		linterStatus := "UNCOVERED"
-		if r.CoveredByLinter {
+		if len(r.CoveredCodes) > 0 {
 			linterStatus = fmt.Sprintf("covered (%s)", strings.Join(r.CoveredCodes, ","))
 		}
-		_, _ = fmt.Fprintf(tw, "    %s\t%s\t%d\t%d\t%.1f%%\t%.1f%%\t%+.1f%%\t[%+.1f%%, %+.1f%%]\t%+.2f\t%s\n",
+		_, _ = fmt.Fprintf(tw, "    %s\t%s\t%d\t%d\t%.1f%%\t%.1f%%\t%+.1f%%\t[%+.1f%%, %+.1f%%]\t%s\n",
 			r.Archetype, r.Relationship, r.Pairs, r.JointHits, r.EmpiricalJointPct, r.ExpectedJointPct,
-			r.LiftPct, r.LiftCILowPct, r.LiftCIHighPct, r.ZScore, linterStatus)
+			r.LiftPct, r.LiftCILowPct, r.LiftCIHighPct, linterStatus)
 	}
 	_ = tw.Flush()
 }
