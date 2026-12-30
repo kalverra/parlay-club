@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Streamline research pages and visual previews](../board-and-research/research-visual-redesign.md) (2026-12-30): Consolidate player and team research pages and in-page previews so the most useful chart and price comparison sit at the top of a phone screen without repeating facts.
 - [Unify Build and Pick Board on the game-first view](../board-and-research/unified-pick-and-build.md) (2026-12-30): Unify the Build tab and the Pick Board into one game-first screen with a compact, FanDuel-style "Best fits for this slip" carousel for the week and for each focused game.
 - [Revamp Research into the Build Slip Builder](../board-and-research/build-tab-revamp.md) (2026-12-29): Turn the Research tab into a visual, slip-aware Build workspace with Best Fits, Game Scripts, and Explore views, strict +EV highlighting, and clickable layman's explainers for betting and stat terms.
 - [Show the chance beside every price](../board-and-research/chances-beside-odds.md) (2026-12-29): Show the Hit chance beside every price, taken only from the analyzer's existing fair reference and drawn by one shared display.
