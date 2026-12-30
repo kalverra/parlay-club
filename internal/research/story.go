@@ -142,7 +142,7 @@ func BuildLineStory(
 	if len(drivers) > 5 {
 		filtered := make([]Driver, 0, len(drivers))
 		for _, d := range drivers {
-			if d.Label == "Injury report" && d.Value == "No designation" {
+			if d.Key == DriverKeyInjuryReport && d.Value == "None" {
 				continue
 			}
 			filtered = append(filtered, d)
@@ -477,7 +477,7 @@ func lineContextGameInjuries(team *TeamBetContext) (Driver, bool) {
 	}
 	return Driver{
 		Key:    DriverKeyInjuryReport,
-		Label:  "Injury report",
+		Label:  "Injury",
 		Value:  strings.Join(notes, " · "),
 		Detail: "Key designations on the latest report.",
 		Tone:   DriverToneWarning,
@@ -659,14 +659,14 @@ func lineContextInjury(player *PlayerReport) Driver {
 	if status == "" {
 		return Driver{
 			Key:    DriverKeyInjuryReport,
-			Label:  "Injury report",
-			Value:  "No designation",
+			Label:  "Injury",
+			Value:  "None",
 			Detail: "No injury status on the latest report.",
 		}
 	}
 	return Driver{
 		Key:    DriverKeyInjuryReport,
-		Label:  "Injury report",
+		Label:  "Injury",
 		Value:  status,
 		Detail: fmt.Sprintf("Latest status for %s.", player.Name),
 		Tone:   DriverToneWarning,

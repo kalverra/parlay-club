@@ -325,6 +325,23 @@ func TestHitChanceFromPrice(t *testing.T) {
 	}
 }
 
+func TestHitChanceFromTwoWay(t *testing.T) {
+	t.Parallel()
+
+	balanced := analyzer.HitChanceFromTwoWay(-113, -113)
+	assert.True(t, balanced.NoVig)
+	assert.InDelta(t, 0.5, balanced.Prob, 1e-6)
+	assert.Equal(t, "50%", balanced.Percent)
+
+	skewed := analyzer.HitChanceFromTwoWay(-115, -105)
+	assert.True(t, skewed.NoVig)
+	assert.Equal(t, "51%", skewed.Percent)
+
+	oneWay := analyzer.HitChanceFromTwoWay(-113, 0)
+	assert.False(t, oneWay.NoVig)
+	assert.Equal(t, "53%", oneWay.Percent)
+}
+
 func TestFormatOddsWithImplied(t *testing.T) {
 	t.Parallel()
 

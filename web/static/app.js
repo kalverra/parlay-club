@@ -650,45 +650,51 @@ document.addEventListener("htmx:afterSettle", () => {
   syncStripOverflow(document);
 });
 
-// Inline term explainers sit inside narrow inline labels near the right edge
-// of a 360px phone. Nudge the popover back inside the viewport after it opens.
+// Inline term explainers render with position: fixed so overflow-hidden cards
+// never clip them. Anchor to the summary trigger and clamp inside the viewport.
 const termTipViewportMargin = 8;
+const termTipGap = 6;
 
-function clampTermTipBody(details) {
+function positionTermTipBody(details) {
+  const summary = details ? details.querySelector("summary") : null;
   const body = details ? details.querySelector("[data-term-tip-body]") : null;
-  if (!body) {
+  if (!summary || !body) {
     return;
   }
-  body.style.left = "";
-  const rect = body.getBoundingClientRect();
-  if (!rect.width) {
+  const triggerRect = summary.getBoundingClientRect();
+  const popWidth = body.offsetWidth;
+  const popHeight = body.offsetHeight;
+  if (!popWidth) {
     return;
   }
   const minLeft = termTipViewportMargin;
-  const maxRight = window.innerWidth - termTipViewportMargin;
-  let shift = 0;
-  if (rect.width > maxRight - minLeft) {
-    shift = minLeft - rect.left;
-  } else if (rect.left < minLeft) {
-    shift = minLeft - rect.left;
-  } else if (rect.right > maxRight) {
-    shift = maxRight - rect.right;
+  const maxLeft = Math.max(minLeft, window.innerWidth - popWidth - termTipViewportMargin);
+  const left = Math.min(Math.max(triggerRect.left, minLeft), maxLeft);
+
+  const spaceBelow = window.innerHeight - triggerRect.bottom - termTipGap - termTipViewportMargin;
+  const spaceAbove = triggerRect.top - termTipGap - termTipViewportMargin;
+  let top = triggerRect.bottom + termTipGap;
+  if (popHeight > spaceBelow && spaceAbove > spaceBelow) {
+    top = Math.max(termTipViewportMargin, triggerRect.top - popHeight - termTipGap);
+  } else {
+    top = Math.min(top, Math.max(termTipViewportMargin, window.innerHeight - popHeight - termTipViewportMargin));
   }
-  if (shift !== 0) {
-    body.style.left = `${Math.round(shift)}px`;
-  }
+
+  body.style.left = `${Math.round(left)}px`;
+  body.style.top = `${Math.round(top)}px`;
 }
 
 function resetTermTipBody(details) {
   const body = details ? details.querySelector("[data-term-tip-body]") : null;
   if (body) {
     body.style.left = "";
+    body.style.top = "";
   }
 }
 
 function clampOpenTermTips() {
   for (const details of document.querySelectorAll("details[data-term-tip][open]")) {
-    clampTermTipBody(details);
+    positionTermTipBody(details);
   }
 }
 
@@ -701,7 +707,12 @@ document.addEventListener(
       syncStripOverflow(event.target);
       if (event.target.matches("details[data-term-tip]")) {
         if (event.target.open) {
-          clampTermTipBody(event.target);
+          for (const other of document.querySelectorAll("details[data-term-tip][open]")) {
+            if (other !== event.target) {
+              other.open = false;
+            }
+          }
+          positionTermTipBody(event.target);
         } else {
           resetTermTipBody(event.target);
         }
@@ -710,6 +721,15 @@ document.addEventListener(
   },
   true,
 );
+
+window.addEventListener("scroll", clampOpenTermTips, { passive: true, capture: true });
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    for (const popover of document.querySelectorAll("details[data-help-popover][open], details[data-term-tip][open]")) {
+      popover.open = false;
+    }
+  }
+});
 
 // Edge-fade cues belong only on strips that actually overflow. Mark each strip
 // when its content is wider than its box so non-scrolling strips stay crisp.
@@ -1395,10 +1415,10 @@ function closeGroupSwitcher(event) {
   }
 }
 
-// Closes an open grade breakdown when a tap lands outside it, so two popovers
-// never stack awkwardly on a phone.
+// Closes an open help popover or term tip when a tap lands outside it, so two
+// popovers never stack awkwardly on a phone.
 function closeHelpPopovers(event) {
-  for (const popover of document.querySelectorAll("details[data-help-popover][open]")) {
+  for (const popover of document.querySelectorAll("details[data-help-popover][open], details[data-term-tip][open]")) {
     if (!popover.contains(event.target)) {
       popover.open = false;
     }

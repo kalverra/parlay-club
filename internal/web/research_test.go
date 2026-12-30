@@ -2063,7 +2063,7 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	require.Greater(t, driversIdx, -1)
 	assert.NotContains(t, body[driversIdx:driversIdx+60], " open", "driver rows start collapsed")
 	assert.NotContains(t, body, "data-expected-vs-actual")
-	assert.Contains(t, body, `data-line-context-row="Injury report"`)
+	assert.Contains(t, body, `data-line-context-row="Injury"`)
 	assert.Contains(t, body, `data-line-context-row="Last-5 median"`)
 	assert.Contains(t, body, "265 vs. 265.5")
 	assert.NotContains(t, body, "data-research-pillars")
@@ -2170,7 +2170,7 @@ func TestResearchBetLineContextShowsForecastInjuryMedianAndRank(t *testing.T) {
 	assert.Contains(t, body, `data-line-context-row="Weather"`)
 	assert.Contains(t, body, "14 mph wind")
 	assert.Contains(t, body, "0.18 in rain")
-	assert.Contains(t, body, `data-line-context-row="Injury report"`)
+	assert.Contains(t, body, `data-line-context-row="Injury"`)
 	assert.Contains(t, body, "Questionable")
 	assert.Contains(t, body, `data-line-context-row="Last-5 median"`)
 	assert.Contains(t, body, "265 vs. 265.5")
@@ -2384,7 +2384,7 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	assert.Contains(t, body, "Why this line is here")
 	assert.Contains(t, body, "data-bet-thesis")
 	assert.Contains(t, body, `data-line-context-row="Team offense"`)
-	assert.Contains(t, body, `data-line-context-row="Injury report"`)
+	assert.Contains(t, body, `data-line-context-row="Injury"`)
 	assert.Contains(t, body, `data-line-context-row="Weather"`)
 	assert.Contains(t, body, "9 mph wind")
 	assert.Contains(t, body, `data-line-context-row="Matchup rank"`)
@@ -3037,7 +3037,7 @@ func TestResearchBetRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	dkHandler.ServeHTTP(betDK, httptest.NewRequestWithContext(t.Context(), http.MethodGet, betURL, nil))
 	require.Equal(t, http.StatusOK, betDK.Code)
 	betDKBody := betDK.Body.String()
-	assert.Contains(t, visibleText(betDKBody), "DK 265.5 52% -110 FD 263.5 53% -115")
+	assert.Contains(t, visibleText(betDKBody), "DK 265.5 50% -110 FD 263.5 51% -115")
 
 	// FanDuel viewer sees FD first on bet detail.
 	fdUser, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("fanduel"))
@@ -3048,7 +3048,7 @@ func TestResearchBetRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	fdHandler.ServeHTTP(betFD, httptest.NewRequestWithContext(t.Context(), http.MethodGet, betURL, nil))
 	require.Equal(t, http.StatusOK, betFD.Code)
 	betFDBody := betFD.Body.String()
-	assert.Contains(t, visibleText(betFDBody), "FD 263.5 53% -115 DK 265.5 52% -110")
+	assert.Contains(t, visibleText(betFDBody), "FD 263.5 51% -115 DK 265.5 50% -110")
 }
 
 func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
@@ -3544,17 +3544,18 @@ func TestResearchBetPreviewPlayerProp(t *testing.T) {
 	assert.Contains(t, body, "Mitchell Trubisky")
 	assert.Contains(t, body, `data-preview-driver="Matchup rank"`)
 	assert.Contains(t, body, `data-preview-driver="Weather"`)
-	assert.Contains(t, body, "data-preview-fdk-snapshot")
-	assert.Contains(t, body, "data-preview-fair")
-	assert.NotContains(t, body, "data-preview-hit", "preview must not repeat the tapped row's own price")
-	assert.Contains(t, body, "52% implied")
-	assert.Less(t,
-		strings.Index(body, `data-snapshot-book="draftkings"`),
-		strings.Index(body, `data-snapshot-book="fanduel"`),
+	assert.NotContains(
+		t,
+		body,
+		"data-preview-fdk-snapshot",
+		"preview must not repeat the books' lines from the row above",
 	)
+	assert.Contains(t, body, "data-preview-fair")
+	assert.Contains(t, body, `data-term-tip="fair-odds"`)
+	assert.NotContains(t, body, "data-preview-hit", "preview must not repeat the tapped row's own price")
 	assert.Contains(t, body, "Full breakdown &amp; charts")
 	assert.Contains(t, body, `href="/build/bet?`)
-	assert.Contains(t, body, "+ Add")
+	assert.NotContains(t, body, "+ Add", "paired over/under preview must not show a single + Add button")
 	assert.Empty(t, refresher.propsSynced)
 }
 
@@ -3679,13 +3680,16 @@ func TestResearchBetPreviewGameLine(t *testing.T) {
 	assert.NotContains(
 		t,
 		body,
-		`data-preview-driver="Injury report"`,
+		`data-preview-driver="Injury"`,
 		"injury pills replace the redundant text tile",
 	)
-	assert.Contains(t, body, "data-preview-fdk-snapshot")
-	assert.Contains(t, body, "data-price-chance")
+	assert.NotContains(
+		t,
+		body,
+		"data-preview-fdk-snapshot",
+		"preview must not repeat the books' lines from the row above",
+	)
 	assert.NotContains(t, body, "data-preview-hit", "preview must not repeat the tapped row's own price")
-	assert.Contains(t, body, "implied")
 	assert.Contains(t, body, "Full breakdown &amp; charts")
 }
 
@@ -3713,7 +3717,7 @@ func TestResearchBetPreviewChartDrawsLineAndBarsOnOneScale(t *testing.T) {
 	require.Greater(t, plot, -1, "the chart wraps its plot in one scaled box")
 	line := strings.Index(body, `data-preview-line`)
 	firstBar := strings.Index(body, `data-preview-bar`)
-	labels := strings.Index(body, `mt-1 flex items-start justify-around`)
+	labels := strings.Index(body, `mt-0.5 flex items-start justify-around`)
 	require.Greater(t, line, plot, "the O/U line is drawn inside the plot box")
 	require.Greater(t, firstBar, line)
 	require.Greater(t, labels, firstBar, "the line and the bars come before the opponent labels")
@@ -4276,7 +4280,7 @@ func TestResearchBetAndPreviewExactLineAltsAndMultiTDs(t *testing.T) {
 	assert.NotContains(t, altBody, "betmgm")
 	assert.Contains(t, altBody, "vs. 199.5")
 
-	// 3. /build/bet/preview with line=199.5 preserves line=199.5 in DetailHref and is_alt=1 in AddHref.
+	// 3. /build/bet/preview with line=199.5 preserves line=199.5 in DetailHref.
 	altPrevURL := "/build/bet/preview?" + url.Values{
 		"game_id":     {game.ID},
 		"market":      {"PASS_YDS"},
@@ -4294,7 +4298,6 @@ func TestResearchBetAndPreviewExactLineAltsAndMultiTDs(t *testing.T) {
 	assert.Contains(t, prevBody, "O/U")
 	assert.Contains(t, prevBody, "199.5")
 	assert.Contains(t, prevBody, "line=199.5")
-	assert.Contains(t, prevBody, "is_alt=1")
 
 	// 4. /build/bet with line=1.5 for ANYTIME_TD resolves 2+ TDs.
 	tdBetURL := "/build/bet?" + url.Values{
@@ -4411,7 +4414,7 @@ func TestResearchBetAndPreviewSignalVsNoise(t *testing.T) {
 	assert.NotContains(t, betEmpty.Body.String(), "Signal vs. noise")
 
 	// 2. With 3 nflverse_player_weeks carrying FFOpportunity and CPOE, both endpoints render it
-	// alongside Matchup rank and Weather while omitting healthy "No designation" injury rows
+	// alongside Matchup rank and Weather while omitting healthy "None" injury rows
 	// when >5 drivers exist.
 	var weeks []db.NFLversePlayerWeek
 	for wk := 1; wk <= 3; wk++ {
@@ -4449,7 +4452,7 @@ func TestResearchBetAndPreviewSignalVsNoise(t *testing.T) {
 	assert.Contains(t, prevBody, "&#43;4.2% CPOE")
 	assert.Contains(t, prevBody, `data-preview-driver="Matchup rank"`)
 	assert.Contains(t, prevBody, `data-preview-driver="Weather"`)
-	assert.NotContains(t, prevBody, `data-preview-driver="Injury report"`)
+	assert.NotContains(t, prevBody, `data-preview-driver="Injury"`)
 
 	betRec := httptest.NewRecorder()
 	handler.ServeHTTP(
@@ -4464,7 +4467,7 @@ func TestResearchBetAndPreviewSignalVsNoise(t *testing.T) {
 	assert.Contains(t, betBody, "Running above expected opportunity")
 	assert.Contains(t, betBody, `data-line-context-row="Matchup rank"`)
 	assert.Contains(t, betBody, `data-line-context-row="Weather"`)
-	assert.NotContains(t, betBody, `data-line-context-row="Injury report"`)
+	assert.NotContains(t, betBody, `data-line-context-row="Injury"`)
 
 	// 3. When the player carries an active injury designation, all 6 drivers render
 	// so Signal vs. noise never crowds out Matchup rank or Weather.
@@ -4487,7 +4490,7 @@ func TestResearchBetAndPreviewSignalVsNoise(t *testing.T) {
 	require.Equal(t, http.StatusOK, injuredRec.Code)
 	injuredBody := injuredRec.Body.String()
 	assert.Contains(t, injuredBody, `data-line-context-row="Signal vs. noise"`)
-	assert.Contains(t, injuredBody, `data-line-context-row="Injury report"`)
+	assert.Contains(t, injuredBody, `data-line-context-row="Injury"`)
 	assert.Contains(t, injuredBody, `data-line-context-row="Matchup rank"`)
 	assert.Contains(t, injuredBody, `data-line-context-row="Weather"`)
 

@@ -89,3 +89,20 @@
 </span>
 {{- end -}}
 {{- end -}}
+{{- define "split-line-subtle" -}}
+{{- if . -}}
+<span
+  class="inline-flex flex-col items-end gap-0.5 rounded-md border border-line bg-surface-2/70 px-2 py-1 font-mono leading-none tabular-nums"
+  title="{{.Raw}}"
+  data-split-line
+>
+  {{- range $i, $item := .Items -}}
+    <span class="inline-flex items-center gap-1 whitespace-nowrap {{if eq $i 0}}text-sm font-bold text-ink{{else}}text-xs font-medium text-ink-muted{{end}}">
+      {{- template "book-logo" $item.Book -}}
+      <span class="sr-only">{{$item.Code}} </span>
+      {{- if $item.Line -}}<span>{{$item.Line}}</span>{{- end -}}
+    </span>
+  {{- end -}}
+</span>
+{{- end -}}
+{{- end -}}

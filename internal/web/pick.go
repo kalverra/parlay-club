@@ -2406,9 +2406,9 @@ func pickRowView(
 
 // splitLineBadge builds an explicit DK vs. FD split-line note ordered with
 // the viewer's homeBook first whenever both books quote different lines. Each
-// book's price carries its own implied chance. The row's own buttons show the
-// primary book's line and price, so the parts also name the other book as the
-// alternate a pick row can show on its own.
+// book's price carries its de-vigged two-way hit chance when both sides exist.
+// The row's own buttons show the primary book's line and price, so the parts
+// also name the other book as the alternate a pick row can show on its own.
 func splitLineBadge(market string, dk, fd *board.BookQuote, linesDiffer bool, homeBook string) *SplitLineParts {
 	if !linesDiffer || dk == nil || fd == nil {
 		return nil
@@ -2456,7 +2456,7 @@ func splitLineItem(book, code, market string, quote *board.BookQuote) SplitLineI
 			lineText = "+" + lineText
 		}
 	}
-	hit := analyzer.HitChanceFromPrice(quote.Odds)
+	hit := analyzer.HitChanceFromTwoWay(quote.Odds, quote.OppOdds)
 	// A split-line comparison is dense, so the pair drops the words beside the
 	// chance. The aria label still reads the whole thing.
 	priceChance := newPriceChanceView(quote.Odds, hit).compact()

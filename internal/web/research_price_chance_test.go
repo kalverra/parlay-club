@@ -91,11 +91,14 @@ func TestResearchBetSnapshotsPairEachBookPriceWithItsOwnChance(t *testing.T) {
 	))
 	require.Equal(t, http.StatusOK, previewRec.Code, previewRec.Body.String())
 	preview := html.UnescapeString(previewRec.Body.String())
-	assert.Contains(t, preview, "data-preview-fdk-snapshot")
-	assert.Contains(t, preview, "data-price-chance")
-	assert.Contains(t, preview, "52% implied", "DraftKings -110 shows its own implied chance")
-	assert.Contains(t, preview, "51% implied", "FanDuel -105 shows its own implied chance")
-	assert.Contains(t, preview, "data-preview-fair", "the fair reference edge sits beside FD vs DK")
+	assert.NotContains(
+		t,
+		preview,
+		"data-preview-fdk-snapshot",
+		"preview must not repeat the books' lines from the row above",
+	)
+	assert.Contains(t, preview, "data-preview-fair", "the fair reference edge stays in the preview")
+	assert.Contains(t, preview, `data-term-tip="fair-odds"`, "the fair chip uses the shared term-tip explainer")
 	assert.NotContains(t, preview, "data-preview-hit", "the preview must not repeat the tapped row's own price")
 	assert.NotContains(t, preview, "50% chance at -110", "the tapped row's own price stays on the row")
 	assert.NotContains(t, preview, "data-preview-implied")

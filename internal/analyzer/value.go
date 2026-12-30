@@ -218,6 +218,18 @@ func HitChanceFromPrice(odds int) HitChance {
 	return hitChanceFromRef(Leg{Odds: odds}, FairRef{})
 }
 
+// HitChanceFromTwoWay de-vigs a two-way book market (odds vs oppOdds) using the
+// power method and returns a no-vig HitChance. When oppOdds is missing or
+// de-vigging fails, it falls back to HitChanceFromPrice(odds).
+func HitChanceFromTwoWay(odds, oppOdds int) HitChance {
+	if odds != 0 && oppOdds != 0 {
+		if p, _, _, ok := parlay.DevigTwoWayPower(odds, oppOdds); ok {
+			return hitChanceFromProb(p, true, odds)
+		}
+	}
+	return HitChanceFromPrice(odds)
+}
+
 // FormatOddsWithImplied prints an American price with its break-even implied
 // chance for prose copy, such as "+145 (41% implied)". An invalid price
 // returns an empty string.

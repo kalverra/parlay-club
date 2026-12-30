@@ -591,28 +591,29 @@ func TestAppJSClampsTermTipsInsideTheViewport(t *testing.T) {
 
 	for _, want := range []string{
 		"termTipViewportMargin = 8",
-		"function clampTermTipBody(details)",
 		`details.querySelector("[data-term-tip-body]")`,
+		"function positionTermTipBody(details)",
 		"function resetTermTipBody(details)",
 		"function clampOpenTermTips()",
 		`document.querySelectorAll("details[data-term-tip][open]")`,
 		`event.target.matches("details[data-term-tip]")`,
-		"body.getBoundingClientRect()",
+		"summary.getBoundingClientRect()",
 		"window.innerWidth",
-		"body.style.left = `${Math.round(shift)}px`",
-		"clampTermTipBody(event.target);",
+		"body.style.left = `${Math.round(left)}px`",
+		"body.style.top = `${Math.round(top)}px`",
+		"positionTermTipBody(event.target);",
 		"resetTermTipBody(event.target);",
 		"clampOpenTermTips();",
 	} {
 		assert.Contains(t, script, want)
 	}
 
-	clampStart := strings.Index(script, "function clampTermTipBody(details)")
+	clampStart := strings.Index(script, "function positionTermTipBody(details)")
 	require.NotEqual(t, -1, clampStart)
 	clampEnd := strings.Index(script[clampStart:], "function resetTermTipBody(details)")
 	require.NotEqual(t, -1, clampEnd)
-	assert.Contains(t, script[clampStart:clampStart+clampEnd], "body.style.left = \"\"",
-		"each open re-measures from the CSS anchor before clamping")
+	assert.Contains(t, script[clampStart:clampStart+clampEnd], "window.innerHeight",
+		"positioning clamps vertically inside the viewport")
 
 	reduced := strings.Index(script, `event.target.matches("details[data-term-tip]")`)
 	require.NotEqual(t, -1, reduced)

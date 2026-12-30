@@ -635,20 +635,19 @@ func TestVersusPickBoardLockedIgnoresEligibilityAndHitSort(t *testing.T) {
 	}
 }
 
-// Combo warnings quote the leg they clash with, so the player page must not
-// compare against an opponent's pick until the Versus reveal.
-func TestPlayerLinesComboWarningsRespectVersusReveal(t *testing.T) {
+// Build-page player lines omit inline combo warnings regardless of slip mode;
+// combo warnings live on the slip screens once conflicting legs are picked.
+func TestPlayerLinesOmitInlineComboWarnings(t *testing.T) {
 	t.Parallel()
 
 	for _, tc := range []struct {
 		name        string
 		mode        db.SlipMode
 		afterReveal bool
-		wantWarning bool
 	}{
-		{name: "co-op shares every pick", mode: db.SlipModeCoOp, wantWarning: true},
-		{name: "versus hides picks before reveal", mode: db.SlipModeVersus},
-		{name: "versus shows picks after reveal", mode: db.SlipModeVersus, afterReveal: true, wantWarning: true},
+		{name: "co-op", mode: db.SlipModeCoOp},
+		{name: "versus before reveal", mode: db.SlipModeVersus},
+		{name: "versus after reveal", mode: db.SlipModeVersus, afterReveal: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -684,11 +683,8 @@ func TestPlayerLinesComboWarningsRespectVersusReveal(t *testing.T) {
 			require.Equal(t, http.StatusOK, rec.Code)
 			body := rec.Body.String()
 			require.Contains(t, body, "Tua Test")
-			if tc.wantWarning {
-				assert.Contains(t, body, "opposite sides")
-			} else {
-				assert.NotContains(t, body, "opposite sides")
-			}
+			assert.NotContains(t, body, `data-combo-warning`)
+			assert.NotContains(t, body, "opposite sides")
 		})
 	}
 }
