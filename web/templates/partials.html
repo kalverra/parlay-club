@@ -215,6 +215,44 @@
 </span>
 {{end}}
 
+{{define "line-movement"}}
+{{if .Moved}}
+<details
+  class="group inline-block max-w-full align-middle"
+  data-line-movement="{{.Direction}}"
+  data-movement-perspective="{{.Perspective}}"
+  {{if .NumericDir}}data-movement-dir="{{.NumericDir}}"{{end}}
+>
+  <summary
+    class="inline-flex max-w-full cursor-pointer list-none items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs font-semibold leading-tight {{.PillClass}}"
+    {{if .Caption}}title="{{.Caption}}"{{end}}
+  >
+    <span class="truncate tabular-nums">{{.Pill}}</span>
+    <span class="ui-disclosure-chevron text-current opacity-70" aria-hidden="true">&#9662;</span>
+  </summary>
+  <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1" data-movement-from>
+      <span class="font-semibold text-ink-muted">{{.FromLabel}}:</span>
+      <span class="flex min-w-0 flex-wrap items-baseline justify-end gap-1.5">
+        <span class="font-medium text-ink">{{.FromText}}</span>
+        {{template "price-chance" .FromPriceChance}}
+      </span>
+    </div>
+    <div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1" data-movement-to>
+      <span class="font-semibold text-ink-muted">{{.ToLabel}}:</span>
+      <span class="flex min-w-0 flex-wrap items-baseline justify-end gap-1.5">
+        <span class="font-medium text-ink">{{.ToText}}</span>
+        {{template "price-chance" .ToPriceChance}}
+      </span>
+    </div>
+    {{if .Caption}}
+      <p class="mt-1.5 text-2xs leading-snug text-ink-muted">{{.Caption}}</p>
+    {{end}}
+  </div>
+</details>
+{{end}}
+{{end}}
+
 {{define "hit-chance-pill"}}
 {{if .Has}}
 <span
@@ -4540,10 +4578,14 @@
 {{end}}
 
 {{define "pick-drift-strip"}}
-  <div class="flex items-center justify-between gap-2 border-t border-line bg-warning-soft px-2.5 py-1.5 text-2xs text-warning-ink" data-drift-strip>
+  <div class="flex items-center justify-between gap-2 border-t border-line bg-surface-2/60 px-2.5 py-1.5 text-2xs text-ink" data-drift-strip>
     <span class="flex min-w-0 items-center gap-1.5">
-      <span class="shrink-0 rounded-full border border-warning/40 bg-surface px-1.5 py-0.5 text-2xs font-semibold text-warning-ink">Moved</span>
-      <span class="truncate font-medium tabular-nums">{{.DriftNote}}</span>
+      {{if .Movement}}
+        {{template "line-movement" .Movement}}
+      {{else}}
+        <span class="rounded-full border border-warning/40 bg-surface px-1.5 py-0.5 text-2xs font-semibold text-warning-ink">Moved</span>
+        <span class="truncate font-medium tabular-nums">{{.DriftNote}}</span>
+      {{end}}
     </span>
     {{if .CanRefresh}}
       <form
@@ -4606,7 +4648,10 @@
       {{template "split-line-badge" .SplitLine}}
     </div>
   {{end}}
-  {{if .DriftNote}}
+  {{if and .Movement (not .PickID)}}
+    <div class="px-2.5 pb-1.5">{{template "line-movement" .Movement}}</div>
+  {{end}}
+  {{if and .Movement .PickID}}
     {{template "pick-drift-strip" .}}
   {{end}}
   {{if .ResearchPreviewURL}}
@@ -5184,24 +5229,36 @@
             {{end}}
           </div>
         </div>
-        {{if $splitLine}}
-          <div class="shrink-0 text-right">
+        <div class="flex shrink-0 flex-col items-end gap-1 text-right">
+          {{if $splitLine}}
             {{template "split-line-subtle" $splitLine}}
-          </div>
-        {{else if .SharedLine}}
-          <span class="shrink-0 rounded-md border border-line bg-surface-2/70 px-2 py-1 font-mono text-sm font-bold leading-none tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>
-        {{end}}
+          {{else if .SharedLine}}
+            <span class="shrink-0 rounded-md border border-line bg-surface-2/70 px-2 py-1 font-mono text-sm font-bold leading-none tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>
+          {{end}}
+          {{if .Movement}}
+            {{template "line-movement" .Movement}}
+          {{end}}
+        </div>
       </div>
       {{$isOU := .IsOU}}
       {{$sharedLine := .SharedLine}}
       {{range .Options}}
         <div class="pick-row min-w-0">
           {{template "pick-ticket-cell" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine "MarketBtn" true "CompactOU" true)}}
+          {{if and .Movement (not .PickID)}}
+            <div class="mt-1">{{template "line-movement" .Movement}}</div>
+          {{end}}
         </div>
       {{end}}
     </div>
   {{else if $singleCellOnly}}
-    <div class="pick-row min-w-0">{{template "pick-ticket-cell" (dict "Option" (index .Options 0) "FlushLeft" true)}}</div>
+    {{$only := index .Options 0}}
+    <div class="pick-row min-w-0">
+      {{template "pick-ticket-cell" (dict "Option" $only "FlushLeft" true)}}
+      {{if and $only.Movement (not $only.PickID)}}
+        <div class="mt-1">{{template "line-movement" $only.Movement}}</div>
+      {{end}}
+    </div>
   {{else}}
     <div class="{{if $singleCol}}ui-ticket-single-grid{{else}}ui-ticket-ou-grid{{end}}">
       <div class="flex min-w-0 items-center justify-between gap-2 pr-1">
@@ -5259,13 +5316,16 @@
             >Research</a>
           {{end}}
         </div>
-        {{if $splitLine}}
-          <div class="shrink-0 text-right">
+        <div class="flex shrink-0 flex-col items-end gap-1 text-right">
+          {{if $splitLine}}
             {{template "split-line-subtle" $splitLine}}
-          </div>
-        {{else if .SharedLine}}
-          <span class="shrink-0 rounded-md border border-line bg-surface-2/70 px-2 py-1 font-mono text-sm font-bold leading-none tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>
-        {{end}}
+          {{else if .SharedLine}}
+            <span class="shrink-0 rounded-md border border-line bg-surface-2/70 px-2 py-1 font-mono text-sm font-bold leading-none tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>
+          {{end}}
+          {{if .Movement}}
+            {{template "line-movement" .Movement}}
+          {{end}}
+        </div>
       </div>
       {{$isOU := .IsOU}}
       {{$sharedLine := .SharedLine}}
@@ -5275,6 +5335,9 @@
             {{template "pick-ou-option" (dict "Option" . "SharedLine" $sharedLine "CompactOU" true)}}
           {{else}}
             {{template "pick-ticket-cell" (dict "Option" .)}}
+          {{end}}
+          {{if and .Movement (not .PickID)}}
+            <div class="mt-1">{{template "line-movement" .Movement}}</div>
           {{end}}
         </div>
       {{end}}
@@ -5334,7 +5397,7 @@
     </details>
   {{end}}
   {{range .Options}}
-    {{if .DriftNote}}
+    {{if and .Movement .PickID}}
       {{template "pick-drift-strip" .}}
     {{end}}
   {{end}}
@@ -5790,9 +5853,9 @@
               {{end}}
             </div>
           {{end}}
-          {{if .DriftNote}}
+          {{if .Movement}}
             <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-              <span class="rounded-full border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-medium text-warning-ink">{{.DriftNote}}</span>
+              {{template "line-movement" .Movement}}
               {{if .Refresh}}
                 <form
                   hx-put="/legs/{{.ID}}"

@@ -686,3 +686,93 @@ func TestLoaderLoadGameConcurrentRace(t *testing.T) {
 	require.Len(t, settled.Rows, 1)
 	assert.Equal(t, finalPrice, settled.Rows[0].Odds)
 }
+
+func TestLoaderAttachesCachedFirstSeenOpeningQuotes(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, week, g1, _, now := seedLoaderFixture(t)
+	loader := board.NewLoader(store)
+
+	findRow := func(rows []board.Row, market string, isAlt bool) board.Row {
+		t.Helper()
+		for _, row := range rows {
+			if row.Market == market && row.IsAlt == isAlt {
+				return row
+			}
+		}
+		require.FailNow(t, "missing row", "market %s alt %v", market, isAlt)
+		return board.Row{}
+	}
+
+	weekBoard, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:      week.ID,
+		HomeBook:    "draftkings",
+		IncludeAlts: true,
+		Now:         now,
+	})
+	require.NoError(t, err)
+	spread := findRow(weekBoard.Rows, "SPREAD", false)
+	require.NotNil(t, spread.OpeningLine)
+	assert.InDelta(t, -3.5, *spread.OpeningLine, 0.001)
+	assert.Equal(t, -110, spread.OpeningPrice)
+	alt := findRow(weekBoard.Rows, "PASS_YDS", true)
+	assert.Nil(t, alt.OpeningLine)
+	assert.Zero(t, alt.OpeningPrice)
+
+	// A real line and price change appends history, but the opening quote stays
+	// the first-seen snapshot and the cached board invalidates on OddsVersion.
+	newLine := -4.5
+	_, err = store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID: g1.ID, Book: "draftkings", MarketType: "SPREAD", Team: "BUF",
+			Side: "TEAM", Line: &newLine, Price: -120, FetchedAt: now.Add(time.Minute),
+		},
+		{
+			GameID: g1.ID, Book: "fanduel", MarketType: "SPREAD", Team: "BUF",
+			Side: "TEAM", Line: &newLine, Price: -118, FetchedAt: now.Add(time.Minute),
+		},
+	})
+	require.NoError(t, err)
+
+	updated, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   week.ID,
+		HomeBook: "draftkings",
+		Now:      now.Add(time.Minute),
+	})
+	require.NoError(t, err)
+	spread = findRow(updated.Rows, "SPREAD", false)
+	require.NotNil(t, spread.Line)
+	assert.InDelta(t, -4.5, *spread.Line, 0.001)
+	assert.Equal(t, -120, spread.Odds)
+	require.NotNil(t, spread.OpeningLine)
+	assert.InDelta(t, -3.5, *spread.OpeningLine, 0.001)
+	assert.Equal(t, -110, spread.OpeningPrice)
+
+	// Each home book receives its own book's opening quote.
+	fanDuelBoard, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:   week.ID,
+		HomeBook: "fanduel",
+		Now:      now.Add(time.Minute),
+	})
+	require.NoError(t, err)
+	fdSpread := findRow(fanDuelBoard.Rows, "SPREAD", false)
+	require.NotNil(t, fdSpread.OpeningLine)
+	assert.InDelta(t, -3.5, *fdSpread.OpeningLine, 0.001)
+	assert.Equal(t, -108, fdSpread.OpeningPrice)
+	assert.Equal(t, -118, fdSpread.Odds)
+
+	// LoadGame attaches the same first-seen quote for the scoped game.
+	gameBoard, err := loader.LoadGame(ctx, board.GameRequest{
+		Game:        &g1,
+		HomeBook:    "draftkings",
+		IncludeAlts: true,
+		Now:         now.Add(time.Minute),
+	})
+	require.NoError(t, err)
+	gameSpread := findRow(gameBoard.Rows, "SPREAD", false)
+	require.NotNil(t, gameSpread.OpeningLine)
+	assert.InDelta(t, -3.5, *gameSpread.OpeningLine, 0.001)
+	assert.Equal(t, -110, gameSpread.OpeningPrice)
+	gameAlt := findRow(gameBoard.Rows, "PASS_YDS", true)
+	assert.Zero(t, gameAlt.OpeningPrice)
+}

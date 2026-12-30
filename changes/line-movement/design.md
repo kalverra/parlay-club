@@ -355,7 +355,7 @@ across pick board, tray, open slip, and locked/placed slip with one component)
 Risk: medium (shared UI partial across multiple screens with `price-chance` and engagement-tracking template guards,
 plus phone-width layout verification)
 
-- [ ] Attach cached first-seen opening quotes to primary rows in `internal/board/loader.go` and add
+- [x] Attach cached first-seen opening quotes to primary rows in `internal/board/loader.go` and add
       `internal/web/movement.go` + shared `{{template "line-movement" ...}}` partial in `web/templates/partials.html`
       (pairing every before/after price via `price-chance`), wiring it into pick-board rows and tray drift strips while
       keeping **Sync line** intact, with board and pick handler tests.

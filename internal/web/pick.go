@@ -200,6 +200,7 @@ type PickLineGroupView struct {
 	TeamLogo       string
 	SharedLine     string
 	SplitLine      *SplitLineParts
+	Movement       *LineMovementView
 	AltToggleLabel string
 	Options        []PickRowView
 	Alts           []PickAltGroupView
@@ -250,6 +251,7 @@ type PickRowView struct {
 	ResearchPreviewURL string
 	ComboWarning       string
 	SplitLine          *SplitLineParts
+	Movement           *LineMovementView
 	DriftNote          string
 	CanRefresh         bool
 	FromDetail         bool
@@ -338,6 +340,7 @@ type TrayLegView struct {
 	SwapPreview *SwapChancePreviewView
 	Locked      bool
 	SplitLine   *SplitLineParts
+	Movement    *LineMovementView
 	DriftNote   string
 	Refresh     *LegRefreshView
 	Reasoning   LegReasoningView
@@ -1660,6 +1663,19 @@ func pickLineGroupView(
 		)
 	}
 	if view.IsOU {
+		if movement := marketLineHeaderMovement(group.Options); movement != nil {
+			view.Movement = movement
+			for i := range view.Options {
+				opt := &view.Options[i]
+				if opt.Movement != nil &&
+					opt.Movement.Perspective == string(analyzer.MovePerspectiveMarket) &&
+					opt.Movement.LineChanged {
+					opt.Movement = nil
+				}
+			}
+		}
+	}
+	if view.IsOU {
 		for _, opt := range view.Options {
 			if opt.PickID != 0 && opt.SplitLine != nil {
 				view.SplitLine = opt.SplitLine
@@ -2143,10 +2159,13 @@ func buildTrayLegs(
 		}
 		if row, ok := rowByLegID[leg.ID]; ok {
 			trayLeg.SplitLine = splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook)
-			if row.Drifted {
-				trayLeg.DriftNote = row.TrayDriftNote
-				if !locked && slip.Status.IsEditable() {
-					trayLeg.Refresh = refreshViewFromRow(row)
+			if row.Picked != 0 {
+				if movement := unplacedMovementView(row); movement != nil {
+					trayLeg.Movement = movement
+					trayLeg.DriftNote = row.TrayDriftNote
+					if !locked && slip.Status.IsEditable() {
+						trayLeg.Refresh = refreshViewFromRow(row)
+					}
 				}
 			}
 		}
@@ -2398,9 +2417,14 @@ func pickRowView(
 	if row.Line != nil {
 		view.Line = formatFloat(*row.Line)
 	}
-	if row.Picked != 0 && row.Drifted {
-		view.DriftNote = row.BoardDriftNote
-		view.CanRefresh = canRefresh
+	if row.Picked != 0 {
+		if movement := unplacedMovementView(row); movement != nil {
+			view.Movement = movement
+			view.DriftNote = row.BoardDriftNote
+			view.CanRefresh = canRefresh
+		}
+	} else if movement := marketMovementView(row); movement != nil {
+		view.Movement = movement
 	}
 	if atLimit && row.Picked == 0 {
 		view.SwapURL = state.SwapURL(slipID, view)

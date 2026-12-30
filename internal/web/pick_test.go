@@ -4136,13 +4136,22 @@ func TestPickBoardAndTrayShowDriftAndSyncLine(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// Board detail shows drift notice and one-tap Sync line form.
+	// Board detail shows the shared movement badge with both Hit chances and
+	// the one-tap Sync line form.
 	detailBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=passing").Body.String())
-	assert.Contains(t, detailBody, "Slip 245.5 · now 252.5")
+	assert.Contains(t, detailBody, `data-line-movement="unfavorable"`)
+	assert.Contains(t, detailBody, `data-movement-perspective="unplaced"`)
+	assert.Contains(t, detailBody, "Worse now · 252.5")
+	assert.Contains(t, detailBody, "Saved:")
+	assert.Contains(t, detailBody, "Over 245.5")
+	assert.Contains(t, detailBody, "Now:")
+	assert.Contains(t, detailBody, "Over 252.5")
+	assert.Contains(t, detailBody, "52% implied")
+	assert.Contains(t, detailBody, "53% implied")
 	assert.Contains(t, detailBody, fmt.Sprintf(`hx-put="/legs/%d"`, leg.ID))
 	assert.Contains(t, detailBody, "Sync line")
 
-	// Tray also shows drift notice and one-tap Sync line form.
+	// Tray also shows the shared movement badge and one-tap Sync line form.
 	trayReq := httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil,
 	)
@@ -4150,7 +4159,11 @@ func TestPickBoardAndTrayShowDriftAndSyncLine(t *testing.T) {
 	fixture.handler.ServeHTTP(trayRec, trayReq)
 	require.Equal(t, http.StatusOK, trayRec.Code)
 	trayBody := html.UnescapeString(trayRec.Body.String())
-	assert.Contains(t, trayBody, "Now 252.5 (-115, 53% implied)")
+	assert.Contains(t, trayBody, `data-line-movement="unfavorable"`)
+	assert.Contains(t, trayBody, `data-movement-perspective="unplaced"`)
+	assert.Contains(t, trayBody, "Worse now · 252.5")
+	assert.Contains(t, trayBody, "52% implied")
+	assert.Contains(t, trayBody, "53% implied")
 	assert.Contains(t, trayBody, "Sync line")
 
 	// Tapping Sync line from the board updates the leg and clears the drift notice.
@@ -4177,7 +4190,7 @@ func TestPickBoardAndTrayShowDriftAndSyncLine(t *testing.T) {
 	assert.Contains(t, syncBody, "252.5")
 	assert.Contains(t, syncBody, `aria-pressed="true"`)
 	assert.NotContains(t, syncBody, "Sync line")
-	assert.NotContains(t, syncBody, "Slip 245.5")
+	assert.NotContains(t, syncBody, `data-movement-perspective="unplaced"`)
 
 	// Stored leg updated and Sam's vote is preserved.
 	updatedLeg, err := fixture.store.LegByID(t.Context(), leg.ID)
@@ -4191,6 +4204,65 @@ func TestPickBoardAndTrayShowDriftAndSyncLine(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, votes, 1, "syncing a moved line preserves votes")
 	assert.Equal(t, 1, votes[0].Value)
+}
+
+func TestPickBoardShowsNeutralOpenedToNowMovement(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+
+	movedAt := game.Kickoff.Add(-time.Hour)
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "TOTAL", Side: "OVER",
+			Line: new(49.5), Price: -110, FetchedAt: movedAt,
+		},
+		{
+			GameID: game.ID, Book: "fanduel", MarketType: "TOTAL", Side: "OVER",
+			Line: new(49.5), Price: -110, FetchedAt: movedAt,
+		},
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "TOTAL", Side: "UNDER",
+			Line: new(49.5), Price: -110, FetchedAt: movedAt,
+		},
+		{
+			GameID: game.ID, Book: "fanduel", MarketType: "TOTAL", Side: "UNDER",
+			Line: new(49.5), Price: -110, FetchedAt: movedAt,
+		},
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "ML", Team: "BUF",
+			Side: "TEAM", Price: -180, FetchedAt: movedAt,
+		},
+		{
+			GameID: game.ID, Book: "fanduel", MarketType: "ML", Team: "BUF",
+			Side: "TEAM", Price: -175, FetchedAt: movedAt,
+		},
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "ML", Team: "MIA",
+			Side: "TEAM", Price: 155, FetchedAt: movedAt,
+		},
+		{
+			GameID: game.ID, Book: "fanduel", MarketType: "ML", Team: "MIA",
+			Side: "TEAM", Price: 150, FetchedAt: movedAt,
+		},
+	})
+	require.NoError(t, err)
+
+	body := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=lines").Body.String())
+	// The paired total header carries one neutral line shift from first seen.
+	assert.Contains(t, body, `data-line-movement="neutral"`)
+	assert.Contains(t, body, `data-movement-perspective="market"`)
+	assert.Contains(t, body, "Opened 48.5 → 49.5")
+	assert.Contains(t, body, "First seen:")
+	assert.Contains(t, body, "49.5")
+	// The single-side moneyline row carries a neutral price-only shift with both
+	// prices paired to their implied chances.
+	assert.Contains(t, body, "Opened 59% → 64%")
+	assert.Contains(t, body, "BUF ML")
+	assert.Contains(t, body, "59% implied")
+	assert.Contains(t, body, "64% implied")
 }
 
 func TestPickTraySyncLineRefreshesTrayAndBoard(t *testing.T) {
