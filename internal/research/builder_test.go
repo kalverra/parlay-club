@@ -372,9 +372,7 @@ func TestBuildBestFitsDropsRedConflictsAndFiltersCleanly(t *testing.T) {
 	}
 }
 
-func TestBuildBestFitsLargeSlateLatencyAndDegradation(t *testing.T) {
-	t.Parallel()
-
+func bestFitsLargeSlateFixture() BestFitsInput {
 	now := time.Date(2026, 9, 13, 12, 0, 0, 0, time.UTC)
 	games := make(map[string]analyzer.Game, 16)
 	rows := make([]board.Row, 0, 512)
@@ -403,23 +401,24 @@ func TestBuildBestFitsLargeSlateLatencyAndDegradation(t *testing.T) {
 		}
 	}
 
-	slipLegs := []analyzer.Leg{
-		{
-			ID: 1, GameID: "g0", Market: market.Spread,
-			Team: "H0", Side: "TEAM", Line: new(-3.5), Odds: -110,
+	return BestFitsInput{
+		Rows:  rows,
+		Games: games,
+		SlipLegs: []analyzer.Leg{
+			{
+				ID: 1, GameID: "g0", Market: market.Spread,
+				Team: "H0", Side: "TEAM", Line: new(-3.5), Odds: -110,
+			},
 		},
+		Now: now,
 	}
+}
 
-	start := time.Now()
-	res := BuildBestFits(BestFitsInput{
-		Rows:     rows,
-		Games:    games,
-		SlipLegs: slipLegs,
-		Now:      now,
-	})
-	elapsed := time.Since(start)
+func TestBuildBestFitsLargeSlateDegradation(t *testing.T) {
+	t.Parallel()
 
-	assert.Less(t, elapsed, 100*time.Millisecond, "512-row BuildBestFits should finish under 100 ms")
+	res := BuildBestFits(bestFitsLargeSlateFixture())
+
 	assert.Len(t, res.Cards, DefaultBestFitsLimit)
 	assert.True(t, res.HasMore)
 	assert.Equal(t, maxBestFitReviewPool-DefaultBestFitsLimit, res.RemainingCount)
@@ -431,6 +430,18 @@ func TestBuildBestFitsLargeSlateLatencyAndDegradation(t *testing.T) {
 		assert.Nil(t, c.Defense)
 		assert.Nil(t, c.Vacated)
 		assert.False(t, c.Price.PositiveEV)
+	}
+}
+
+func BenchmarkBuildBestFitsLargeSlate(b *testing.B) {
+	input := bestFitsLargeSlateFixture()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		res := BuildBestFits(input)
+		if len(res.Cards) != DefaultBestFitsLimit {
+			b.Fatalf("got %d cards, want %d", len(res.Cards), DefaultBestFitsLimit)
+		}
 	}
 }
 

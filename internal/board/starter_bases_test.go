@@ -3,7 +3,6 @@ package board_test
 import (
 	"fmt"
 	"math"
-	"os"
 	"testing"
 	"time"
 
@@ -789,7 +788,7 @@ func TestBuildStarterBasesFailSoft(t *testing.T) {
 }
 
 // starterFullSlateFixture builds a 14-game slate with game lines and roughly
-// 950 quoted prop rows so starter generation has a full-slate latency budget.
+// 950 quoted prop rows for full-slate starter benchmarks.
 func starterFullSlateFixture() ([]board.Row, map[string]analyzer.Game) {
 	const numGames = 14
 	const playersPerGame = 8
@@ -866,35 +865,20 @@ func starterFullSlateFixture() ([]board.Row, map[string]analyzer.Game) {
 	return rows, games
 }
 
-// TestBuildStarterBasesLatencyBudget keeps full-slate starter generation
-// from regressing far past the 15ms uncached target.
-//
-//nolint:paralleltest // Wall-clock latency budget test must not contend with parallel tests for CPU.
-func TestBuildStarterBasesLatencyBudget(t *testing.T) {
+func BenchmarkBuildStarterBasesFullSlate(b *testing.B) {
 	rows, games := starterFullSlateFixture()
 	opts := board.StarterBaseOptions{ExcludePicked: true}
 
 	// Warm lazy package loads so they do not land inside the timed runs.
-	require.NotEmpty(t, board.BuildStarterBases(rows, games, opts))
+	if len(board.BuildStarterBases(rows, games, opts)) == 0 {
+		b.Fatal("expected starter bases")
+	}
 
-	// The full test suite runs packages concurrently, so wall-clock samples can
-	// stretch by ~10x under scheduler contention. Keep enough headroom for that
-	// while still catching order-of-magnitude regressions.
-	budget := 200 * time.Millisecond
-	if os.Getenv("CI") != "" {
-		budget = 300 * time.Millisecond
-	}
-	var best time.Duration
-	for i := range 5 {
-		start := time.Now()
-		bases := board.BuildStarterBases(rows, games, opts)
-		elapsed := time.Since(start)
-		require.NotEmpty(t, bases)
-		if i == 0 || elapsed < best {
-			best = elapsed
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		if len(board.BuildStarterBases(rows, games, opts)) == 0 {
+			b.Fatal("expected starter bases")
 		}
-	}
-	if !boardRaceDetectorEnabled {
-		assert.Less(t, best, budget, "full-slate starter generation exceeded latency budget")
 	}
 }

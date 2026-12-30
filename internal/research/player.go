@@ -715,8 +715,16 @@ func buildUsageTiles(
 		case "WR", "TE":
 			return []UsageTile{
 				{Key: UsageTileKeySnapPct, Label: "Snap % (L3)", Value: fmt.Sprintf("%.0f%%", sig.SnapPct*100)},
-				{Key: UsageTileKeyTargetShare, Label: "Target share", Value: fmt.Sprintf("%.1f%%", sig.TargetShare*100)},
-				{Key: UsageTileKeyAirYardsShare, Label: "Air Yards %", Value: fmt.Sprintf("%.1f%%", sig.AirYardsShare*100)},
+				{
+					Key:   UsageTileKeyTargetShare,
+					Label: "Target share",
+					Value: fmt.Sprintf("%.1f%%", sig.TargetShare*100),
+				},
+				{
+					Key:   UsageTileKeyAirYardsShare,
+					Label: "Air Yards %",
+					Value: fmt.Sprintf("%.1f%%", sig.AirYardsShare*100),
+				},
 				{Key: UsageTileKeyWOPR, Label: "WOPR", Value: fmt.Sprintf("%.2f", sig.WOPR)},
 			}
 		}
@@ -724,7 +732,10 @@ func buildUsageTiles(
 
 	var tiles []UsageTile
 	if sig.HasUsage && sig.SnapPct > 0 {
-		tiles = append(tiles, UsageTile{Key: UsageTileKeySnapPct, Label: "Snap % (L3)", Value: fmt.Sprintf("%.0f%%", sig.SnapPct*100)})
+		tiles = append(
+			tiles,
+			UsageTile{Key: UsageTileKeySnapPct, Label: "Snap % (L3)", Value: fmt.Sprintf("%.0f%%", sig.SnapPct*100)},
+		)
 	}
 	if sig.OppDefRank > 0 {
 		label := oppDefLabel

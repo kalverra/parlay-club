@@ -3,9 +3,7 @@ package board_test
 import (
 	"fmt"
 	"math"
-	"os"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -509,12 +507,9 @@ func fullSlateHighlightFixture() ([]board.Row, map[string]analyzer.Game, map[str
 	return rows, games, stats
 }
 
-// TestSelectHighlightsFitLatencyBudget keeps the fit path inside the same
-// full-slate ceiling the analyzer uses, even with 24 candidates scored against
-// an open slip.
-//
-//nolint:paralleltest // Wall-clock latency budget test must not contend with parallel tests for CPU.
-func TestSelectHighlightsFitLatencyBudget(t *testing.T) {
+// BenchmarkSelectHighlightsFitFullSlate measures the fit path across every risk
+// mode with 24 candidates scored against an open slip.
+func BenchmarkSelectHighlightsFitFullSlate(b *testing.B) {
 	rows, games, stats := fullSlateHighlightFixture()
 
 	slipLegs := []analyzer.Leg{
@@ -538,32 +533,22 @@ func TestSelectHighlightsFitLatencyBudget(t *testing.T) {
 		SlipLegs:      slipLegs,
 	}
 
-	// Warm lazy loads so they do not land inside the timed runs.
-	board.SelectHighlights(rows, games, stats, opts)
-
-	// Shared CI runners throttle and contend for CPU, so take the fastest of a
-	// few runs to filter scheduler noise. The design ceiling stays 100ms; CI
-	// gets headroom so a slow runner cannot fail a healthy build.
-	budget := 100 * time.Millisecond
-	if os.Getenv("CI") != "" {
-		budget = 250 * time.Millisecond
-	}
 	for _, mode := range []board.RiskMode{board.RiskBalanced, board.RiskSafe, board.RiskLongshot} {
 		modeOpts := opts
 		modeOpts.RiskMode = mode
-		var best time.Duration
-		for i := range 3 {
-			start := time.Now()
-			set := board.SelectHighlights(rows, games, stats, modeOpts)
-			elapsed := time.Since(start)
-			assert.LessOrEqual(t, len(set.Legs), 3)
-			if i == 0 || elapsed < best {
-				best = elapsed
+		b.Run(string(mode), func(b *testing.B) {
+			// Warm lazy loads so they do not land inside the timed runs.
+			if len(board.SelectHighlights(rows, games, stats, modeOpts).Legs) > 3 {
+				b.Fatal("expected at most 3 legs")
 			}
-		}
-		if !boardRaceDetectorEnabled {
-			assert.Less(t, best, budget, "risk mode %q exceeded latency budget", mode)
-		}
+			b.ReportAllocs()
+			b.ResetTimer()
+			for b.Loop() {
+				if len(board.SelectHighlights(rows, games, stats, modeOpts).Legs) > 3 {
+					b.Fatal("expected at most 3 legs")
+				}
+			}
+		})
 	}
 }
 

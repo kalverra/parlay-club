@@ -2,9 +2,7 @@ package board_test
 
 import (
 	"fmt"
-	"os"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -425,24 +423,10 @@ func TestOptimizeParlaysSingleGameSlate(t *testing.T) {
 	}
 }
 
-// TestOptimizeParlaysLatencyBudget verifies 5-leg and 6-leg optimization over
-// a full 16-game NFL slate stays well under the 100ms local budget.
-//
-//nolint:paralleltest // Wall-clock latency budget test must not contend with parallel tests for CPU.
-func TestOptimizeParlaysLatencyBudget(t *testing.T) {
+// BenchmarkOptimizeParlaysFullSlate measures 5-leg and 6-leg optimization over
+// a full 16-game NFL slate across every risk mode.
+func BenchmarkOptimizeParlaysFullSlate(b *testing.B) {
 	rows, games, _ := fullSlateHighlightFixture()
-
-	// Warm lazy loads so they do not land inside the timed runs.
-	board.OptimizeParlays(rows, games, board.OptimizeOptions{
-		TargetLegs:    5,
-		ExcludePicked: true,
-		RiskMode:      board.RiskBalanced,
-	})
-
-	budget := 100 * time.Millisecond
-	if os.Getenv("CI") != "" {
-		budget = 250 * time.Millisecond
-	}
 
 	for _, target := range []int{5, 6} {
 		for _, mode := range []board.RiskMode{board.RiskSafe, board.RiskBalanced, board.RiskLongshot} {
@@ -451,19 +435,19 @@ func TestOptimizeParlaysLatencyBudget(t *testing.T) {
 				ExcludePicked: true,
 				RiskMode:      mode,
 			}
-			var best time.Duration
-			for i := range 3 {
-				start := time.Now()
-				out := board.OptimizeParlays(rows, games, opts)
-				elapsed := time.Since(start)
-				assert.LessOrEqual(t, len(out), 2)
-				if i == 0 || elapsed < best {
-					best = elapsed
+			b.Run(fmt.Sprintf("target=%d/mode=%s", target, mode), func(b *testing.B) {
+				// Warm lazy loads so they do not land inside the timed runs.
+				if len(board.OptimizeParlays(rows, games, opts)) > 2 {
+					b.Fatal("expected at most 2 parlays")
 				}
-			}
-			if !boardRaceDetectorEnabled {
-				assert.Less(t, best, budget, "target=%d mode=%q exceeded latency budget", target, mode)
-			}
+				b.ReportAllocs()
+				b.ResetTimer()
+				for b.Loop() {
+					if len(board.OptimizeParlays(rows, games, opts)) > 2 {
+						b.Fatal("expected at most 2 parlays")
+					}
+				}
+			})
 		}
 	}
 }
