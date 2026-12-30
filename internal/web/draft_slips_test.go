@@ -118,7 +118,7 @@ func TestDraftPickBoardTrayAndCommitFlow(t *testing.T) {
 	draft, err := fixture.store.FindOrCreateDraftSlip(t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID)
 	require.NoError(t, err)
 
-	// Empty pick board shows draft header, badge, 0 picks, Review button, and back link to week.
+	// Empty pick board shows draft header, badge, empty dock bar, and back link to week.
 	recBoard := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(
 		recBoard,
@@ -128,8 +128,8 @@ func TestDraftPickBoardTrayAndCommitFlow(t *testing.T) {
 	boardBody := recBoard.Body.String()
 	assert.Contains(t, boardBody, "Build a slip")
 	assert.Contains(t, boardBody, "data-draft-badge")
-	assert.Contains(t, boardBody, "0 picks")
-	assert.Contains(t, boardBody, "Review")
+	assert.Contains(t, boardBody, `class="ui-dock-empty"`)
+	assert.Contains(t, boardBody, "Tap a line to start")
 	assert.Contains(t, boardBody, fmt.Sprintf("/groups/%d/week", fixture.group.ID))
 
 	// Committing an empty draft returns 422 with inline error in #pick-tray.
@@ -209,7 +209,7 @@ func TestDraftPickBoardTrayAndCommitFlow(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	// Dock shows 6 picks, Make slip button, combined odds, and $10 profits preview.
+	// Dock shows six tiles, the stub's odds and chance, and $10 profits preview.
 	recDock := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(
 		recDock,
@@ -217,9 +217,9 @@ func TestDraftPickBoardTrayAndCommitFlow(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, recDock.Code)
 	dockBody := recDock.Body.String()
-	assert.Contains(t, dockBody, "6 picks")
-	assert.Contains(t, dockBody, "Make slip")
-	assert.Contains(t, dockBody, "data-dock-odds")
+	assert.Equal(t, 6, strings.Count(dockBody, `data-dock-tile="`))
+	assert.Contains(t, dockBody, "6 legs picked")
+	assert.NotContains(t, dockBody, "Make slip")
 	assert.Contains(t, dockBody, "$10 profits $")
 
 	// Tray shows 6 picks, prefilled default name ("Week 9 #2" since fixture.slip is "Week 9"), and controls.

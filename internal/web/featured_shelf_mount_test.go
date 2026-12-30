@@ -136,7 +136,7 @@ func TestPickBoardShelfAddsUpdatePickBodyAndRefreshDockAndTray(t *testing.T) {
 
 	dock := pickDock(t, fixture)
 	require.Equal(t, http.StatusOK, dock.Code, dock.Body.String())
-	assert.Contains(t, dock.Body.String(), "2 of 2")
+	assert.Equal(t, 2, strings.Count(dock.Body.String(), `data-dock-tile="`))
 	tray := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(tray, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
@@ -167,7 +167,7 @@ func TestPickBoardShelfAddsUpdatePickBodyAndRefreshDockAndTray(t *testing.T) {
 
 	singleDock := pickDock(t, singleFixture)
 	require.Equal(t, http.StatusOK, singleDock.Code, singleDock.Body.String())
-	assert.Contains(t, singleDock.Body.String(), fmt.Sprintf("1 of %d", singleFixture.slip.LegsPerMember))
+	assert.Equal(t, 1, strings.Count(singleDock.Body.String(), `data-dock-tile="`))
 	legs, err := singleFixture.store.LegsForSlip(t.Context(), singleFixture.slip.ID)
 	require.NoError(t, err)
 	require.Len(t, legs, 1)

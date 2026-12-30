@@ -314,7 +314,7 @@ tap behavior are only checked by the manual pass)
 
 - [x] Add the tile label helper and the `TileTop`, `TileLine`, `OwnerName`, and `Mine` fields to the tray leg view, with
   unit tests for team, player, spread, moneyline, alt-line, and no-player legs.
-- [ ] Rebuild `pick-dock` as one button holding the grabber, the tiles grid with its six-cell cap and overflow tile, and
+- [x] Rebuild `pick-dock` as one button holding the grabber, the tiles grid with its six-cell cap and overflow tile, and
       a stub with the viewer's own chance, profit, stake label, and price; move the heads-up dots beside the chance,
       keep the boost chips and Versus line as spans, drop the gauge, and add the dock guard test.
 - [ ] Reserve the bar's height on `#content` through `--dock-reserve` with its worst-case fallback, add the bar's

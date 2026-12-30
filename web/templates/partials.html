@@ -6011,51 +6011,41 @@
   hx-include="#pick-state"
   hx-swap="outerHTML"
 >
-  <div class="mx-auto flex w-full max-w-6xl items-center gap-3 px-4 py-2">
-    <div class="min-w-0 flex-1">
-      <div class="flex items-center justify-between gap-2">
-        <p class="truncate text-sm font-semibold text-chrome-ink">Your picks</p>
-        <span class="shrink-0 font-mono text-xs text-chrome-muted tabular-nums">{{if .IsDraft}}{{.Picked}} {{if eq .Picked 1}}pick{{else}}picks{{end}}{{else}}{{.Picked}} of {{.Limit}}{{end}}</span>
-      </div>
-      {{if .Legs}}
-        <p class="truncate font-mono text-xs text-chrome-muted tabular-nums" data-dock-odds>
-          {{template "price-chance" .CombinedPriceChance}}{{if .ProfitPreview}} &middot; <span data-dock-payout>{{.ProfitPreview}}</span>{{end}}
-        </p>
-      {{end}}
-      {{if .BoostStatus.Active}}
-        <div class="mt-1 flex flex-wrap items-center gap-1" data-dock-boost-rules>
-          {{range .BoostStatus.Rules}}
-            <span
-              class="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{if .Passed}}border-positive bg-positive-soft text-positive-ink{{else}}border-warning bg-warning-soft text-warning-ink{{end}}"
-              data-boost-rule="{{.Key}}"
-              data-boost-rule-passed="{{if .Passed}}true{{else}}false{{end}}"
-            >{{.Label}}{{if .Passed}} &#10003;{{end}}</span>
-          {{end}}
-          {{if .BoostPreview}}
-            <span class="font-mono text-2xs font-semibold text-chrome-ink tabular-nums" data-dock-boost-preview>{{.BoostPreview}}</span>
-          {{end}}
-        </div>
-      {{end}}
-      {{if .VersusTicket.Show}}
-        <p
-          class="mt-0.5 truncate text-2xs font-semibold {{if .VersusTicket.InBounds}}text-positive-ink{{else}}text-warning-ink{{end}}"
-          data-versus-ticket-target
-          data-in-bounds="{{if .VersusTicket.InBounds}}true{{else}}false{{end}}"
-        >
-          {{.VersusTicket.Label}}
-        </p>
-      {{end}}
-      {{if .Breakdown.Show}}
-        <div class="mt-1.5 flex items-center gap-2" data-dock-chance-gauge>
-          <div class="h-[3px] min-w-0 flex-1 overflow-hidden rounded-full bg-chrome-border/50">
-            <div
-              class="h-full rounded-full transition-all"
-              data-dock-chance-bar
-              style="width: {{printf "%.1f" .Breakdown.FairPct}}%; background-color: var(--chance-{{.Breakdown.Band}}-border);"
-            ></div>
-          </div>
+  <button
+    type="button"
+    class="ui-dock-bar"
+    data-track="open-tray"
+    hx-get="/slips/{{.SlipID}}/tray"
+    hx-include="#pick-state"
+    hx-target="#pick-tray-body"
+    hx-swap="innerHTML"
+    aria-label="{{if .Legs}}{{.Picked}} {{if eq .Picked 1}}leg{{else}}legs{{end}} picked{{if .CombinedPriceChance.Chance}}, {{.CombinedPriceChance.Chance}}{{if .CombinedPriceChance.Implied}} implied{{end}} chance{{end}}{{if .ProfitPreview}}, {{.ProfitPreview}}{{end}}{{else}}No picks yet{{end}}. Open picks"
+  >
+    <span class="ui-dock-grabber" aria-hidden="true"></span>
+    {{if .Legs}}
+      <span class="ui-dock-tiles">
+        {{range .TileLegs}}
+          <span class="ui-dock-tile" data-dock-tile="{{.ID}}">
+            <span class="ui-dock-tile-top">{{.TileTop}}</span>
+            <span class="ui-dock-tile-line">{{.TileLine}}</span>
+            {{if .Review.Hit.Has}}
+              <span class="ui-dock-tile-chance ui-badge ui-badge--pill chance-{{.Review.Hit.Band}}">{{.Review.Hit.Percent}}{{if .Review.Hit.Implied}} implied{{end}}</span>
+            {{end}}
+          </span>
+        {{end}}
+        {{if gt .TileOverflow 0}}
+          <span class="ui-dock-tile ui-dock-tile--overflow" data-dock-overflow="+{{.TileOverflow}}">+{{.TileOverflow}}</span>
+        {{end}}
+      </span>
+    {{else}}
+      <span class="ui-dock-empty">{{if .IsDraft}}Tap a line to start{{else}}No picks yet{{end}}</span>
+    {{end}}
+    {{if .Legs}}
+      <span class="ui-dock-stub">
+        <span class="ui-dock-stub-chance">
+          {{template "price-chance" .CombinedPriceChance}}
           {{if or .Breakdown.HasVigDrag (gt .Breakdown.RedCount 0) (gt .Breakdown.GreenCount 0)}}
-            <div class="flex shrink-0 items-center gap-1" data-dock-factor-dots>
+            <span class="ui-dock-dots">
               {{if .Breakdown.HasVigDrag}}
                 <span class="inline-block h-1.5 w-1.5 rounded-full bg-warning" data-dock-dot="vig" title="Vig drag"></span>
               {{end}}
@@ -6065,24 +6055,42 @@
               {{if gt .Breakdown.GreenCount 0}}
                 <span class="inline-block h-1.5 w-1.5 rounded-full bg-positive" data-dock-dot="stack" title="Stack"></span>
               {{end}}
-            </div>
+            </span>
           {{end}}
-        </div>
-      {{end}}
-    </div>
-    <button
-      data-track="open-tray"
-      type="button"
-      class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
-      hx-get="/slips/{{.SlipID}}/tray"
-      hx-trigger="click"
-      hx-include="#pick-state"
-      hx-target="#pick-tray-body"
-      hx-swap="innerHTML"
-    >
-      {{if .IsDraft}}{{if .Legs}}Make slip{{else}}Review{{end}}{{else}}Slip{{end}}
-    </button>
-  </div>
+        </span>
+        {{if .ProfitPreview}}
+          <span class="ui-dock-profit" data-dock-payout data-dock-stake="{{.PreviewStakeLabel}}">{{.ProfitPreview}}</span>
+        {{end}}
+      </span>
+    {{end}}
+    {{if or .BoostStatus.Active .VersusTicket.Show}}
+      <span class="ui-dock-cues">
+        {{if .BoostStatus.Active}}
+          <span class="ui-dock-boost-rules" data-dock-boost-rules>
+            {{range .BoostStatus.Rules}}
+              <span
+                class="inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{if .Passed}}border-positive bg-positive-soft text-positive-ink{{else}}border-warning bg-warning-soft text-warning-ink{{end}}"
+                data-boost-rule="{{.Key}}"
+                data-boost-rule-passed="{{if .Passed}}true{{else}}false{{end}}"
+              >{{.Label}}{{if .Passed}} &#10003;{{end}}</span>
+            {{end}}
+            {{if .BoostPreview}}
+              <span class="font-mono text-2xs font-semibold text-chrome-ink tabular-nums" data-dock-boost-preview>{{.BoostPreview}}</span>
+            {{end}}
+          </span>
+        {{end}}
+        {{if .VersusTicket.Show}}
+          <span
+            class="truncate text-2xs font-semibold {{if .VersusTicket.InBounds}}text-positive-ink{{else}}text-warning-ink{{end}}"
+            data-versus-ticket-target
+            data-in-bounds="{{if .VersusTicket.InBounds}}true{{else}}false{{end}}"
+          >
+            {{.VersusTicket.Label}}
+          </span>
+        {{end}}
+      </span>
+    {{end}}
+  </button>
 </div>
 {{end}}
 

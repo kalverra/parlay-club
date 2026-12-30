@@ -7,6 +7,28 @@ import (
 	"github.com/kalverra/parlay-club/internal/market"
 )
 
+// dockTileCap is the most cells the dock bar's tile grid shows: three columns
+// by two rows. Beyond the cap the last cell becomes an overflow tile.
+const dockTileCap = 6
+
+// TileLegs returns the legs the dock bar shows as tiles. When there are more
+// than dockTileCap legs, the last cell is reserved for the overflow tile.
+func (d PickDockView) TileLegs() []TrayLegView {
+	if len(d.Legs) <= dockTileCap {
+		return d.Legs
+	}
+	return d.Legs[:dockTileCap-1]
+}
+
+// TileOverflow returns how many legs the overflow tile stands in for, or zero
+// when every leg fits.
+func (d PickDockView) TileOverflow() int {
+	if len(d.Legs) <= dockTileCap {
+		return 0
+	}
+	return len(d.Legs) - (dockTileCap - 1)
+}
+
 // tileLabels derives the short top and line strings a leg tile shows from the
 // leg's own columns and the market catalog, with no extra read.
 func tileLabels(leg db.Leg) (top, line string) {
@@ -52,7 +74,7 @@ func tileLine(leg db.Leg) string {
 		}
 		return number
 	}
-	if marketType == market.ML {
+	if marketType == market.ML || marketType == "MONEYLINE" {
 		return "ML"
 	}
 	if label := db.MarketLabel(marketType); label != "" {

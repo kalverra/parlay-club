@@ -101,8 +101,7 @@ func TestPickBoardEmptyStarterBasesLoadAndRefreshDockAndTray(t *testing.T) {
 	))
 	require.Equal(t, http.StatusOK, dockRec.Code, dockRec.Body.String())
 	dockBody := dockRec.Body.String()
-	assert.Contains(t, dockBody, "2 of 2")
-	assert.Contains(t, dockBody, `data-dock-odds`)
+	assert.Equal(t, added, strings.Count(dockBody, `data-dock-tile="`))
 
 	trayRec := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(trayRec, httptest.NewRequestWithContext(

@@ -73,6 +73,16 @@ func TestTileLabels(t *testing.T) {
 			wantLine: "ML",
 		},
 		{
+			name: "legacy moneyline alias",
+			leg: db.Leg{
+				MarketType: "MONEYLINE",
+				Team:       new("KC"),
+				Side:       new("TEAM"),
+			},
+			wantTop:  "KC",
+			wantLine: "ML",
+		},
+		{
 			name: "alt line",
 			leg: db.Leg{
 				MarketType: "PASS_YDS",
@@ -151,6 +161,40 @@ func TestTileLabels(t *testing.T) {
 			top, line := tileLabels(tc.leg)
 			assert.Equal(t, tc.wantTop, top)
 			assert.Equal(t, tc.wantLine, line)
+		})
+	}
+}
+
+func TestDockTileCapAndOverflow(t *testing.T) {
+	t.Parallel()
+
+	legs := func(n int) []TrayLegView {
+		out := make([]TrayLegView, n)
+		for i := range out {
+			out[i] = TrayLegView{ID: int64(i + 1)}
+		}
+		return out
+	}
+
+	tests := []struct {
+		name         string
+		legs         int
+		wantTiles    int
+		wantOverflow int
+	}{
+		{name: "under the cap", legs: 3, wantTiles: 3, wantOverflow: 0},
+		{name: "at the cap", legs: 6, wantTiles: 6, wantOverflow: 0},
+		{name: "one past the cap", legs: 7, wantTiles: 5, wantOverflow: 2},
+		{name: "long draft", legs: 20, wantTiles: 5, wantOverflow: 15},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dock := PickDockView{Legs: legs(tc.legs)}
+			assert.Len(t, dock.TileLegs(), tc.wantTiles)
+			assert.Equal(t, tc.wantOverflow, dock.TileOverflow())
 		})
 	}
 }

@@ -283,11 +283,12 @@ func TestPickDockShowsTheCombinedPriceOfYourLegs(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	body := html.UnescapeString(recorder.Body.String())
 
-	assert.Contains(t, body, "2 of 3", "the dock counts only the viewer's legs")
+	assert.Equal(t, 2, strings.Count(body, `data-dock-tile="`), "the dock tiles only the viewer's legs")
+	assert.Contains(t, body, "2 legs picked")
 	assert.Contains(t, body, "+339", "the combined American price multiplies the viewer's legs")
 	assert.Contains(t, body, "23% implied", "the dock shows inline implied chance")
 	assert.Contains(t, body, "$10 profits $33.91", "the dock shows the default $10 payout preview")
-	assert.Contains(t, body, "Slip", "the dock keeps the way into the tray")
+	assert.Contains(t, body, `data-track="open-tray"`, "the dock keeps the way into the tray")
 }
 
 func TestPickBoardShowsChipsSortsAndDock(t *testing.T) {
@@ -349,8 +350,9 @@ func TestPickBoardShowsChipsSortsAndDock(t *testing.T) {
 	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/dock"`, fixture.slip.ID))
 	assert.Contains(t, body, `hx-trigger="tray-updated from:body, slip-updated from:body"`,
 		"a new leg or a fresh slip refreshes the dock")
-	assert.Contains(t, body, "Your picks")
-	assert.Contains(t, body, "0 of 2")
+	assert.Contains(t, body, `class="ui-dock-empty"`)
+	assert.Contains(t, body, "No picks yet")
+	assert.NotContains(t, body, "0 of 2", "the bar no longer prints the old count text")
 	assert.Contains(t, body, `hx-target="#pick-tray-body"`, "the dock opens the tray sheet")
 	assert.Contains(t, body, `id="pick-tray-sheet"`)
 	assert.Contains(t, body, `data-close-dock`)
@@ -2092,8 +2094,8 @@ func TestPickControlsMeetTheTouchTarget(t *testing.T) {
 		"the compact sort chips meet the 44px tap floor")
 	assert.Contains(t, body, "inline-flex min-h-11 shrink-0 items-center rounded-md border",
 		"the back link meets the 44px tap floor")
-	assert.Contains(t, body, "inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-4 py-2",
-		"the dock button reaches 48px")
+	assert.Contains(t, body, `class="ui-dock-bar"`,
+		"the whole dock bar is one button")
 }
 
 func TestPickDetailSortsByOddsAndLine(t *testing.T) {
@@ -4569,7 +4571,7 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	// Empty dock omits combined implied chance.
 	emptyDock := get(fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, emptyDock.Code)
-	assert.Contains(t, emptyDock.Body.String(), "0 of 2")
+	assert.Contains(t, emptyDock.Body.String(), "No picks yet")
 	assert.NotContains(t, emptyDock.Body.String(), "Implied chance from combined odds")
 
 	// Unpicked detail omits per-leg implied chances and "tap to add" copy on ticket cells.
@@ -4646,7 +4648,7 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	dockResp := get(fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, dockResp.Code)
 	dockBody := dockResp.Body.String()
-	assert.Contains(t, dockBody, "2 of 2")
+	assert.Contains(t, dockBody, "2 legs picked")
 	assert.Contains(t, dockBody, "29%")
 	assert.Contains(t, dockBody, "$10 profits $21.82")
 }
@@ -6042,19 +6044,116 @@ func TestPickSwapCandidateUsesFairChance(t *testing.T) {
 		"swapping a leg for the identical bet leaves the combined chance unchanged")
 }
 
-func TestPickDockRendersChanceGaugeAndFactorDots(t *testing.T) {
+var dockActingTagRE = regexp.MustCompile(`(?i)<\s*(button|a|label|input|summary)\b`)
+
+func dockInner(t *testing.T, out string) string {
+	t.Helper()
+	start := strings.Index(out, `id="pick-dock"`)
+	require.Greater(t, start, -1, "the pick dock renders")
+	openStart := strings.LastIndex(out[:start], "<")
+	require.GreaterOrEqual(t, openStart, 0)
+	openEndRel := strings.Index(out[start:], ">")
+	require.GreaterOrEqual(t, openEndRel, 0)
+	openEnd := start + openEndRel + 1
+	closeStart := strings.LastIndex(out, "</div>")
+	require.Greater(t, closeStart, openEnd, "the dock closes with its root div")
+	return out[openEnd:closeStart]
+}
+
+func TestPickDockHasOneActingControl(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	legs := make([]webui.TrayLegView, 8)
+	for i := range legs {
+		legs[i] = webui.TrayLegView{
+			ID:        int64(i + 1),
+			Selection: "BUF ML",
+			TileTop:   "BUF",
+			TileLine:  "ML",
+			Review: webui.LegReviewView{
+				Hit: webui.HitChanceView{Has: true, Percent: "52%", Band: 2},
+			},
+		}
+	}
+
+	cases := []struct {
+		name string
+		view webui.PickDockView
+	}{
+		{
+			name: "tiles and stub",
+			view: webui.PickDockView{
+				SlipID:              1,
+				Picked:              len(legs),
+				Limit:               20,
+				Legs:                legs,
+				PreviewStakeLabel:   "$10",
+				ProfitPreview:       "$10 profits $10",
+				CombinedPriceChance: webui.PriceChanceView{Chance: "12%", Price: "+120"},
+			},
+		},
+		{
+			name: "boost and versus",
+			view: webui.PickDockView{
+				SlipID:              1,
+				Picked:              len(legs),
+				Limit:               20,
+				Legs:                legs,
+				PreviewStakeLabel:   "$10",
+				ProfitPreview:       "$10 profits $10",
+				CombinedPriceChance: webui.PriceChanceView{Chance: "12%", Price: "+120"},
+				BoostGoal:           board.BoostGoal{Book: "draftkings"},
+				BoostPctInput:       "25",
+				BoostStatus: board.BoostStatus{
+					Active: true,
+					Rules: []board.BoostRule{
+						{Key: "legs", Label: "2/3 legs", Passed: true},
+					},
+				},
+				BoostPreview: "w/ +25%",
+				VersusTicket: webui.VersusTicketChanceView{
+					Show:  true,
+					Label: "Target 15–35%",
+				},
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			rendered, err := renderer.RenderPartial("pick-dock", tc.view)
+			require.NoError(t, err)
+			out := string(rendered)
+			inner := dockInner(t, out)
+			matches := dockActingTagRE.FindAllStringSubmatch(inner, -1)
+			require.Len(t, matches, 1, "only the bar control may act inside #pick-dock: %s", inner)
+			assert.Equal(t, "button", strings.ToLower(matches[0][1]))
+			assert.Contains(t, inner, `class="ui-dock-bar"`)
+			assert.Contains(t, inner, `data-track="open-tray"`)
+			assert.Contains(t, inner, `hx-get="/slips/1/tray"`)
+		})
+	}
+}
+
+func TestPickDockRendersFactorDotsBesideChance(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 4)
 	game := addGame(t, fixture, gameKickoff())
 
-	// 0-leg dock omits the chance gauge and factor dots.
+	// 0-leg dock omits the gauge and factor dots.
 	emptyDock := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(emptyDock, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID), nil))
 	require.Equal(t, http.StatusOK, emptyDock.Code, emptyDock.Body.String())
 	assert.NotContains(t, emptyDock.Body.String(), `data-dock-chance-gauge`)
 	assert.NotContains(t, emptyDock.Body.String(), `data-dock-factor-dots`)
+	assert.NotContains(t, emptyDock.Body.String(), `data-dock-dot`)
 
 	// Add three legs in the same game that trigger a Red conflict and a Green stack.
 	addStoredLeg(t, fixture, db.Leg{
@@ -6097,10 +6196,9 @@ func TestPickDockRendersChanceGaugeAndFactorDots(t *testing.T) {
 	require.Equal(t, http.StatusOK, dock.Code, dock.Body.String())
 	body := html.UnescapeString(dock.Body.String())
 
-	assert.Contains(t, body, `data-dock-chance-gauge`)
-	assert.Contains(t, body, `data-dock-chance-bar`)
-	assert.Contains(t, body, `var(--chance-`)
-	assert.Contains(t, body, `data-dock-factor-dots`)
+	assert.NotContains(t, body, `data-dock-chance-gauge`)
+	assert.NotContains(t, body, `data-dock-chance-bar`)
+	assert.NotContains(t, body, `data-dock-factor-dots`)
 	assert.Contains(t, body, `data-dock-dot="conflict"`)
 	assert.Contains(t, body, `data-dock-dot="stack"`)
 
@@ -6111,6 +6209,13 @@ func TestPickDockRendersChanceGaugeAndFactorDots(t *testing.T) {
 		SlipID: 1,
 		Picked: 2,
 		Limit:  4,
+		Legs: []webui.TrayLegView{
+			{ID: 1, TileTop: "BUF", TileLine: "ML"},
+		},
+		CombinedPriceChance: webui.PriceChanceView{
+			Chance: "28%",
+			Price:  "+250",
+		},
 		Breakdown: webui.SlipCompoundingView{
 			Show:       true,
 			Band:       2,
@@ -6122,8 +6227,7 @@ func TestPickDockRendersChanceGaugeAndFactorDots(t *testing.T) {
 	})
 	require.NoError(t, err)
 	vigBody := string(vigDock)
-	assert.Contains(t, vigBody, `width: 28.5%`)
-	assert.Contains(t, vigBody, `var(--chance-2-border)`)
+	assert.Contains(t, vigBody, `>28%</span>`)
 	assert.Contains(t, vigBody, `data-dock-dot="vig"`)
 	assert.Contains(t, vigBody, `data-dock-dot="conflict"`)
 	assert.Contains(t, vigBody, `data-dock-dot="stack"`)
@@ -6615,7 +6719,7 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID), nil))
 	require.Equal(t, http.StatusOK, dock.Code, dock.Body.String())
 	dockBody := html.UnescapeString(dock.Body.String())
-	assert.Contains(t, dockBody, `data-dock-odds`)
+	assert.Contains(t, dockBody, `data-dock-tile`)
 	assert.Contains(t, dockBody, `+282`)
 	assert.Contains(t, dockBody, `26% implied`)
 	assert.Contains(t, dockBody, `$10 profits $28.18`)
