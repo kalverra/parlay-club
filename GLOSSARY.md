@@ -228,11 +228,11 @@ Even when legs move together, the offered ticket price rarely pays the full unad
 
 _Avoid:_ combo fee, correlation penalty
 
-## Starter base
+## Quick Pick
 
 One named starting parlay card (`Clean Lines`, `Price Shopper`, `Game-Script Stack`, `All-Day Sweat`, or
 `Honest Longshot`) built deterministically from cached dual-book odds for an empty slip, pick slate, game detail, or
-Build target. Each card shows its grade, combined Hit chance, odds, and legs; loading one adds the legs to the viewer's
+Build target. Each card shows its grade, combined Hit chance, odds, and legs; **+ Add** adds the legs to the viewer's
 open slots in a single batch.
 
-_Avoid:_ auto parlay, preset ticket, template slip
+_Avoid:_ starter base, auto parlay, preset ticket, template slip

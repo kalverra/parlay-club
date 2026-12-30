@@ -232,7 +232,7 @@ Risk: low (small blast radius with strong automated test and docs-lint coverage)
 - [x] Replace "Starter Bases" / "Load base" / "Start draft with base" copy with **Quick Picks** and **+ Add** across
       `web/templates/partials.html`, `internal/web` handlers, and tests (`starter_bases_*_test.go`), keeping all batch
       add endpoints and behavior green.
-- [ ] Update `GLOSSARY.md` (amending `glossary` to replace `Starter base` with `Quick Pick` and adding `starter base` to
+- [x] Update `GLOSSARY.md` (amending `glossary` to replace `Starter base` with `Quick Pick` and adding `starter base` to
       `_Avoid:_`), and update `docs/concepts/slips.md` and `docs/concepts/analyzer.md` to use **Quick Picks**.
 
 ### Phase 2: Add signal filters (`+EV`, `Good Price`, `Stats Edge`) to `board.Query` and `pickState`

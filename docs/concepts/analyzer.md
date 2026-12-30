@@ -2,12 +2,12 @@
 id: analyzer
 title: Analyzer
 type: concept
-summary: How the plain-Go analyzer turns legs, markets, and kickoffs into hit chance, price tags, a Parlay grade, sweat pacing, a construction linter, and deterministic Starter Bases across the slip panel, tray, board, research, and highlights.
-tags: [analyzer, grading, hit-chance, value, parlay, lint, construction, pacing, board, research, highlights, starter-bases, market, hold, odds, tone, slips, tray]
+summary: How the plain-Go analyzer turns legs, markets, and kickoffs into hit chance, price tags, a Parlay grade, sweat pacing, a construction linter, and deterministic Quick Picks across the slip panel, tray, board, research, and highlights.
+tags: [analyzer, grading, hit-chance, value, parlay, lint, construction, pacing, board, research, highlights, quick-picks, market, hold, odds, tone, slips, tray]
 budget:
   max_lines: 340
   max_spans_per_100_lines: 70
-  reason: Covers the five review outputs, the linter table, Starter Bases, and every surface that renders them in one concept doc.
+  reason: Covers the five review outputs, the linter table, Quick Picks, and every surface that renders them in one concept doc.
 ---
 
 # Analyzer
@@ -19,7 +19,7 @@ and conflicting legs. Every pick stays allowed.
 
 `internal/analyzer`'s `GradeLeg`, `ReviewSlip`, and `Lint` are pure Go (no I/O, clock, network, or LLM). The slip panel
 and pick tray call `ReviewSlip` once per request over cached SQLite signals; the pick board, explorer, research bet
-page, highlights strip, and Starter Bases shelf call `GradeLeg` and `Lint` over the same rows.
+page, highlights strip, and Quick Picks shelf call `GradeLeg` and `Lint` over the same rows.
 
 ```mermaid
 flowchart LR
@@ -214,14 +214,14 @@ two-way test `ComputeEV` uses).
 The Record Book replays settled slips through `replay.Cache` and reads the Parlay letter from `ReviewSlip` for Process
 vs. Outcome.
 
-## Starter Bases and highlights
+## Quick Picks and highlights
 
 When the viewer has no legs on an editable slip with 2+ open slots, `board.BuildStarterBases`
-(`internal/board/starter_bases.go`) builds up to 4 named **Starter Bases** from cached dual-book rows with no external
-API calls. The shelf leads the empty slip hub, pick slate, game detail, and Build target; one remaining slot falls back
-to clean single-leg highlights, and once the viewer has legs **Best fits for this slip** takes over.
+(`internal/board/starter_bases.go`) builds up to 4 named **Quick Picks** from cached dual-book rows with no external API
+calls. The shelf leads the empty slip hub, pick slate, game detail, and Build target; one remaining slot falls back to
+clean single-leg highlights, and once the viewer has legs **Best fits for this slip** takes over.
 
-### Starter Bases
+### Quick Picks
 
 It scores each eligible row once with `analyzer.GradeLeg`, dropping alt, viewer-picked, `OTHER`, locked-out,
 boost-floor-failing, already-on-slip, `Rip Off`, ungraded, Versus out-of-range, and Red-conflicting rows. Pools prefer
@@ -253,7 +253,7 @@ cache. Exact pool caps, search bounds, and cache limits live in code comments in
 
 ### Cleanest builds and Best fits
 
-A single-slot fallback, a game detail with no qualifying starter base, explicit `risk` or `legs` query on an empty slip
+A single-slot fallback, a game detail with no qualifying quick pick, explicit `risk` or `legs` query on an empty slip
 (without an active Boost), or full-slate Boost goal on game detail uses `board.SelectHighlights`
 (`internal/board/highlights.go`) and `LoadBoardSignals` with no API calls: **Cleanest builds on the board** (or in this
 game in `#pick-detail`) keeps up to 3 `Good Price` legs ranked by Value score then payout, plus 2–3 leg combos with no

@@ -11,7 +11,7 @@
 ## Concept
 
 - [Access](concepts/access.md): How Google sign-in, open sign-up, signed session and group cookies, and activity logs decide who uses the app, which group they see, and what usage is recorded.
-- [Analyzer](concepts/analyzer.md): How the plain-Go analyzer turns legs, markets, and kickoffs into hit chance, price tags, a Parlay grade, sweat pacing, a construction linter, and deterministic Starter Bases across the slip panel, tray, board, research, and highlights.
+- [Analyzer](concepts/analyzer.md): How the plain-Go analyzer turns legs, markets, and kickoffs into hit chance, price tags, a Parlay grade, sweat pacing, a construction linter, and deterministic Quick Picks across the slip panel, tray, board, research, and highlights.
 - [Response archive](concepts/archive.md): How the external API responses that replay and eval read are kept raw in SQLite, how the source key labels them, and how a superseded summary is replaced.
 - [Bankroll](concepts/bankroll.md): How one private bankroll per signed-in person reconciles deposits, withdrawals, and club wagers, suggests stakes with Kelly-inspired scaling or horizon pacing, and shows soft spend and loss heads-ups.
 - [Data refresh](concepts/data-refresh.md): How page loads, per-game-day pre-fill, and on-demand views sync slate, weather, odds, props, rosters, injuries, and auto-grading with staleness windows, credit floors, and shutdown drain.
@@ -23,7 +23,7 @@
 - [Persistence](concepts/persistence.md): How one SQLite file holds every slip and every cached response, how Litestream restores and replicates it on Cloud Run, why only one process may write to it, and how the local sandbox keeps its own file and stage row.
 - [Pick-Em](concepts/pick-em.md): How straight-up weekly game picks work alongside shared parlay slips, with per-game kickoff locks, post-kickoff reveals, and zero-API auto-grading.
 - [Record Book](concepts/record-book.md): How a group's Record Book builds all-time or single-season Co-Op, Versus, and Pick-Em standings, profiles, highlights, patterns, pick conviction, charts, and lazy history from SQLite without replaying on the main page.
-- [Slips](concepts/slips.md): Shared parlay slips from the slate through grading — slate scopes, deadlines, the hub, per-leg pills, pick reasoning, construction review, live progress, Starter Bases, highlights, the pick board, votes, wagers, and editing rules.
+- [Slips](concepts/slips.md): Shared parlay slips from the slate through grading — slate scopes, deadlines, the hub, per-leg pills, pick reasoning, construction review, live progress, Quick Picks, highlights, the pick board, votes, wagers, and editing rules.
 
 ## Decision
 
