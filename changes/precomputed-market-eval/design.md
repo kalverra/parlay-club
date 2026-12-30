@@ -328,7 +328,7 @@ Risk: medium (touches production `backup.yml` and `deploy.yml` workflows; static
 
 - [x] Update `.github/workflows/backup.yml` to run `cmd/eval --format snapshot` against the verified `$BACKUP_FILE` and
       upload the immutable timestamped JSON to `gs://$BUCKET/eval/market-eval-<version>/<timestamp>.json`.
-- [ ] Update `.github/workflows/deploy.yml` to preserve the verified replica from `verify_replica.sh`, check whether
+- [x] Update `.github/workflows/deploy.yml` to preserve the verified replica from `verify_replica.sh`, check whether
       `gs://$BUCKET/eval/market-eval-<version>/` already has an object, and compute/upload the initial report only when
       missing (before `drain.sh`); add a `mise run eval-report` task in `mise.toml` for local generation from the newest
       verified backup.
@@ -337,3 +337,4 @@ Risk: medium (touches production `backup.yml` and `deploy.yml` workflows; static
 
 - [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
 - [x] Phase 3 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 4 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

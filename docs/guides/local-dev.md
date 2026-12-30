@@ -145,7 +145,8 @@ prints the stage clocks and the synthetic address that signs in as each person. 
 cannot spend an API credit, send a push, or open a GitHub issue, and its clock stays frozen at the stage clock. The run
 is writable; re-run `mise run clone` to reset a stage.
 
-Pick a week with `WEEK=` and a dated backup with `./scripts/prod-clone.sh YYYY-MM-DD`. See
+Pick a week with `WEEK=` and a dated backup with `./scripts/prod-clone.sh YYYY-MM-DD`. `mise run eval-report` computes a
+`data/market-eval.json` snapshot from the newest verified backup for `EVAL_REPORT_FILE` without an API call. See
 [Prod clone](../reference/prod-clone.md) for what stays real, what is derived, and the limits.
 
 ### What reloads

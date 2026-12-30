@@ -68,8 +68,9 @@ replica can corrupt it. If the deploy fails after the drain, the workflow sets s
    `refresh-token`, the VAPID pair, and `reminder-token` are checked separately; when one has an `ENABLED` version the
    job sets `MOUNT_<NAME>=true` so the deploy mounts it, and when one does not the job logs a notice and leaves that
    feature off.
-6. Restores the live replica with Litestream and runs `PRAGMA integrity_check` before spending time on a build. A
-   corrupt replica fails here, so the old revision keeps serving.
+6. Restores the live replica with Litestream, runs `PRAGMA integrity_check` before spending time on a build, and keeps
+   the verified copy. If `gs://$LITESTREAM_BUCKET/eval/market-eval-<SnapshotVersion>/` has no report yet, it publishes
+   the first one from that copy before the build; a corrupt replica fails here, so the old revision keeps serving.
 7. Builds the `Dockerfile` with Buildx and pushes the image to Artifact Registry tagged with the commit SHA, reusing
    layers from the GitHub Actions cache.
 8. Drains the service: sets manual scaling to zero, writes a `drain.req` signal next to `writer.lock` when a live lease

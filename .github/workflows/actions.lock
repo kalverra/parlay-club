@@ -17,6 +17,7 @@ workflows:
         - 'jdx/mise-action@v5.6.0'
     '.github/workflows/deploy.yml':
         - 'actions/checkout@v7.0.1'
+        - 'actions/setup-go@v7.1.0'
         - 'docker/build-push-action@v7.4.0'
         - 'docker/setup-buildx-action@v4.4.1'
         - 'google-github-actions/auth@v3.0.0'

@@ -188,7 +188,7 @@ jobs:
           REPLICA_URL: ${{ vars.LITESTREAM_REPLICA_URL }}
         run: |
           set -euo pipefail
-          deploy/verify_replica.sh "${REPLICA_URL:-gs://$BUCKET/parlay.db}" &
+          deploy/verify_replica.sh "${REPLICA_URL:-gs://$BUCKET/parlay.db}" "$RUNNER_TEMP/replica.db" &
           pid_replica=$!
           deploy/preflight.sh &
           pid_preflight=$!
@@ -209,6 +209,34 @@ jobs:
           tag="${REGION}-docker.pkg.dev/${PROJECT}/${AR_REPO}/${SERVICE}:${SHA}"
           echo "IMAGE=$tag" >> "$GITHUB_ENV"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Go
+        uses: actions/setup-go@v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Seed the market-wide eval report when missing
+        env:
+          BUCKET: ${{ vars.LITESTREAM_BUCKET }}
+        run: |
+          set -euo pipefail
+          version=$(go run ./cmd/eval --print-version)
+          prefix="gs://$BUCKET/eval/market-eval-${version}/"
+          if [ -n "$(gcloud storage ls "$prefix" 2>/dev/null || true)" ]; then
+            echo "market-eval: $prefix already has a report; skipping seed" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          replica="$RUNNER_TEMP/replica.db"
+          if [ ! -f "$replica" ]; then
+            echo "market-eval: no verified replica to seed $prefix" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          report="$RUNNER_TEMP/market-eval.json"
+          go run ./cmd/eval --db "$replica" --format snapshot --out "$report"
+          timestamp=$(date -u +%Y%m%dT%H%M%SZ)
+          object="${prefix}${timestamp}.json"
+          gcloud storage cp --quiet "$report" "$object"
+          echo "market-eval: $object" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
