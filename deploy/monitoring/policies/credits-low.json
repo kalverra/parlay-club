@@ -3,7 +3,7 @@
   "combiner": "OR",
   "enabled": true,
   "documentation": {
-    "content": "Means: paid odds API credits fell below the low threshold.\nLook: the credits chart on the Is the data fresh? dashboard section and the latest third party request logs.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
+    "content": "Means: paid odds API credits are more than 15 percentage points ahead of calendar-month pace (Parlay API 1,000/mo, The Odds API 500/mo).\nLook: the credits chart on the Is the data fresh? dashboard section and the latest third party request logs.\nRunbook: https://github.com/kalverra/parlay-club/blob/main/docs/runbooks/deploy.md#monitoring-and-alerts",
     "mimeType": "text/markdown"
   },
   "alertStrategy": {
@@ -12,9 +12,9 @@
   "notificationChannels": ["${CHANNEL_NAME}"],
   "conditions": [
     {
-      "displayName": "Parlay API < 200 (floor 150) or The Odds API < 60 (floor 40)",
+      "displayName": "Parlay API or The Odds API >15% ahead of monthly credit pace",
       "conditionPrometheusQueryLanguage": {
-        "query": "(sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_sum{monitored_resource=\"cloud_run_revision\",provider=\"parlay\"}[24h])) / (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_count{monitored_resource=\"cloud_run_revision\",provider=\"parlay\"}[24h])) > 0) < 200) or (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_sum{monitored_resource=\"cloud_run_revision\",provider=\"odds\"}[24h])) / (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_count{monitored_resource=\"cloud_run_revision\",provider=\"odds\"}[24h])) > 0) < 60)",
+        "query": "(last_over_time((sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_sum{monitored_resource=\"cloud_run_revision\",provider=\"parlay\"}[1h])) / (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_count{monitored_resource=\"cloud_run_revision\",provider=\"parlay\"}[1h])) > 0))[24h:1h]) < scalar(1000 * (0.85 - day_of_month() / days_in_month()))) or (last_over_time((sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_sum{monitored_resource=\"cloud_run_revision\",provider=\"odds\"}[1h])) / (sum by (provider) (sum_over_time(logging_googleapis_com:user_parlay_odds_credits_remaining_count{monitored_resource=\"cloud_run_revision\",provider=\"odds\"}[1h])) > 0))[24h:1h]) < scalar(500 * (0.85 - day_of_month() / days_in_month())))",
         "duration": "300s",
         "evaluationInterval": "300s"
       }
