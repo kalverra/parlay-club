@@ -701,6 +701,14 @@
     outline-offset: -2px;
   }
 
+  .ui-dock-bar:has(.ui-dock-effect) {
+    grid-template-areas:
+      "grabber grabber"
+      "effect effect"
+      "tiles stub"
+      "cues cues";
+  }
+
   .ui-dock-grabber {
     grid-area: grabber;
     justify-self: center;
@@ -821,7 +829,7 @@
   }
 
   .ui-dock-effect {
-    grid-column: 1 / -1;
+    grid-area: effect;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2059,6 +2067,13 @@ body:has(.ui-tab-bar) .ui-pick-dock {
 
   .ui-dock-bar {
     grid-template-areas:
+      "tiles stub"
+      "cues cues";
+  }
+
+  .ui-dock-bar:has(.ui-dock-effect) {
+    grid-template-areas:
+      "effect effect"
       "tiles stub"
       "cues cues";
   }

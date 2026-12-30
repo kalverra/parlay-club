@@ -11,19 +11,13 @@ import (
 // by two rows. Beyond the cap the last cell becomes an overflow tile.
 const dockTileCap = 6
 
-// TileLegs returns the legs the dock bar shows as tiles. When there are more
-// than dockTileCap legs, the last cell is reserved for the overflow tile.
-func (d PickDockView) TileLegs() []TrayLegView {
-	if len(d.Legs) <= dockTileCap {
-		return d.Legs
+// TileLegs returns the ticket legs the dock bar shows as tiles. When there are
+// more than dockTileCap legs, the last cell is reserved for the overflow tile.
+func (t TicketView) TileLegs() []TicketLegView {
+	if len(t.Legs) <= dockTileCap {
+		return t.Legs
 	}
-	return d.Legs[:dockTileCap-1]
-}
-
-// TileOverflow returns how many legs the overflow tile stands in for, or zero
-// when every leg fits.
-func (d PickDockView) TileOverflow() int {
-	return dockOverflowCount(len(d.Legs))
+	return t.Legs[:dockTileCap-1]
 }
 
 // dockOverflowCount returns how many legs the bar's +N overflow tile stands in

@@ -5773,6 +5773,9 @@
           >$50</button>
         </div>
       </div>
+      {{if .Ticket.ShowEffect}}
+        <p class="mt-1 font-mono text-2xs font-semibold tabular-nums text-ink-muted" data-tray-effect>{{.Ticket.EffectLine}}</p>
+      {{end}}
       {{if .Bankroll.Configured}}
         {{if .Bankroll.SuggestionNote}}
           <p class="mt-1.5 text-2xs leading-snug text-ink-muted" data-tray-suggestion-note>{{.Bankroll.SuggestionNote}}</p>
@@ -6055,28 +6058,31 @@
     hx-include="#pick-state"
     hx-target="#pick-tray-body"
     hx-swap="innerHTML"
-    aria-label="{{if .Ticket.Legs}}{{.Picked}} {{if eq .Picked 1}}leg{{else}}legs{{end}} picked{{if .Ticket.Chance}}, {{.Ticket.Chance}}{{if .Ticket.ImpliedChance}} implied{{end}} chance{{end}}{{if .Ticket.Profit}}, {{.Ticket.StakeLabel}} profits {{.Ticket.Profit}}{{end}}{{else}}No picks yet{{end}}. Open picks"
+    aria-label="{{if .Ticket.Legs}}{{len .Ticket.Legs}} {{if eq (len .Ticket.Legs) 1}}leg{{else}}legs{{end}} picked{{if .Ticket.Chance}}, {{.Ticket.Chance}}{{if .Ticket.ImpliedChance}} implied{{end}} chance{{end}}{{if .Ticket.Profit}}, {{.Ticket.StakeLabel}} profits {{.Ticket.Profit}}{{end}}{{else}}No picks yet{{end}}. Open picks"
   >
     <span class="ui-dock-grabber" aria-hidden="true"></span>
-    {{if .Legs}}
+    {{if .Ticket.ShowEffect}}
+      <span class="ui-dock-effect" data-dock-effect>{{.Ticket.EffectLine}}</span>
+    {{end}}
+    {{if .Ticket.Legs}}
       <span class="ui-dock-tiles">
-        {{range .TileLegs}}
+        {{range .Ticket.TileLegs}}
           <span class="ui-dock-tile" data-dock-tile="{{.ID}}">
             <span class="ui-dock-tile-top">{{.TileTop}}</span>
             <span class="ui-dock-tile-line">{{.TileLine}}</span>
-            {{if .Review.Hit.Has}}
-              <span class="ui-dock-tile-chance ui-badge ui-badge--pill chance-{{.Review.Hit.Band}}">{{.Review.Hit.Percent}}{{if .Review.Hit.Implied}} implied{{end}}</span>
+            {{if .Percent}}
+              <span class="ui-dock-tile-chance ui-badge ui-badge--pill chance-{{.Band}}">{{.Percent}}{{if .Implied}} implied{{end}}</span>
             {{end}}
           </span>
         {{end}}
-        {{if gt .TileOverflow 0}}
-          <span class="ui-dock-tile ui-dock-tile--overflow" data-dock-overflow="+{{.TileOverflow}}">+{{.TileOverflow}}</span>
+        {{if gt .Ticket.Hidden 0}}
+          <span class="ui-dock-tile ui-dock-tile--overflow" data-dock-overflow="+{{.Ticket.Hidden}}">+{{.Ticket.Hidden}}</span>
         {{end}}
       </span>
     {{else}}
       <span class="ui-dock-empty">{{if .IsDraft}}Tap a line to start{{else}}No picks yet{{end}}</span>
     {{end}}
-    {{if .Legs}}
+    {{if .Ticket.Legs}}
       <span class="ui-dock-stub" data-payout data-decimal-odds="{{printf "%.6f" .Ticket.Decimal}}">
         <span class="ui-dock-stub-chance">
           {{template "price-chance" .Ticket.PriceChance}}

@@ -234,10 +234,10 @@ func TestLegRowLabels(t *testing.T) {
 func TestDockTileCapAndOverflow(t *testing.T) {
 	t.Parallel()
 
-	legs := func(n int) []TrayLegView {
-		out := make([]TrayLegView, n)
+	legs := func(n int) []TicketLegView {
+		out := make([]TicketLegView, n)
 		for i := range out {
-			out[i] = TrayLegView{ID: int64(i + 1)}
+			out[i] = TicketLegView{ID: int64(i + 1)}
 		}
 		return out
 	}
@@ -258,10 +258,10 @@ func TestDockTileCapAndOverflow(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 
-			dock := PickDockView{Legs: legs(tc.legs)}
-			assert.Len(t, dock.TileLegs(), tc.wantTiles)
-			assert.Equal(t, tc.wantOverflow, dock.TileOverflow())
+			ticket := TicketView{Legs: legs(tc.legs)}
+			assert.Len(t, ticket.TileLegs(), tc.wantTiles)
 			assert.Equal(t, tc.wantOverflow, dockOverflowCount(tc.legs))
+			assert.Equal(t, tc.wantOverflow, dockOverflowCount(len(ticket.Legs)))
 		})
 	}
 }

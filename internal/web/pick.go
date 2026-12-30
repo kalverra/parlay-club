@@ -1983,8 +1983,6 @@ func (h *slipHandlers) dockFrom(
 		return PickDockView{}, err
 	}
 	combined := parlay.CombinedOdds(combinedLegs)
-	combinedAmerican := parlay.DecimalToAmerican(combined)
-	combinedPrice := formatOdds(combinedAmerican)
 	dock.PreviewStake = previewStake
 	dock.PreviewStakeLabel = parlay.FormatDollars(previewStake)
 
@@ -2027,40 +2025,9 @@ func (h *slipHandlers) dockFrom(
 	for i := range dock.Legs {
 		dock.Legs[i].FairProb = fairProbByID[dock.Legs[i].ID]
 	}
-	ticketChance := ""
-	if breakdown.FairCombinedProb > 0 {
-		ticketChance = analyzer.FormatBreakdownPct(breakdown.FairCombinedProb)
-	}
-	ticket := TicketView{
-		Chance:     ticketChance,
-		Decimal:    combined,
-		StakeLabel: dock.PreviewStakeLabel,
-	}
-	if combined > 1 {
-		ticket.Price = combinedPrice
-	}
-	if profit, _, ok := parlay.PayoutPreview(previewStake, combined); ok {
-		ticket.Profit = parlay.FormatDollars(profit)
-	}
-	combinedHit := combineLegHitsForOdds(view.Mine, legHits)
-	if ticket.Chance != "" && combinedHit.Percent != "" && !combinedHit.NoVig {
-		ticket.ImpliedChance = ticket.Chance
-	}
-	for _, leg := range view.Mine {
-		hit := legHits[leg.ID]
-		tileTop, tileLine := tileLabels(leg)
-		ticket.Legs = append(ticket.Legs, TicketLegView{
-			TileTop:   tileTop,
-			TileLine:  tileLine,
-			Percent:   hit.Percent,
-			Band:      hit.Band,
-			Implied:   hit.Percent != "" && !hit.NoVig,
-			OwnerName: names[leg.UserID],
-			Mine:      leg.UserID == viewerID,
-		})
-	}
-	ticket.Hidden = dockOverflowCount(len(ticket.Legs))
-	dock.Ticket = ticket
+	dock.Ticket = buildTicketView(
+		slip, view, reviewed, names, legHits, previewStake, dock.PreviewStakeLabel, viewerID,
+	)
 	conviction := convictionInputFromLegs(view.Mine, breakdown.Steps, viewerID)
 	if err := h.attachTrayBankroll(
 		ctx, &dock, slip, viewerID, view.Mine, combined, breakdown.FairCombinedProb, conviction, now,
@@ -2144,6 +2111,89 @@ func trayBankrollLimitNote(state bankroll.LimitState) string {
 			state.Name,
 		)
 	}
+}
+
+// buildTicketView fills the ticket numbers both surfaces show. Co-Op totals
+// every visible leg; Versus stays on the viewer's own legs even after reveal.
+func buildTicketView(
+	slip db.Slip,
+	view slips.View,
+	reviewed analyzer.ReviewedSlip,
+	names map[int64]string,
+	legHits map[int64]analyzer.HitChance,
+	previewStake float64,
+	stakeLabel string,
+	viewerID int64,
+) TicketView {
+	legSet := ticketLegs(slip, view)
+	review := reviewed
+	if slip.Mode.IsVersus() {
+		review = reviewed.ForViewer(view.Mine)
+	}
+	breakdown := review.ChanceBreakdown()
+	combined := parlay.CombinedOdds(combinedLegsFor(legSet))
+	chance := ""
+	if breakdown.FairCombinedProb > 0 {
+		chance = analyzer.FormatBreakdownPct(breakdown.FairCombinedProb)
+	}
+	ticket := TicketView{
+		Chance:     chance,
+		Decimal:    combined,
+		StakeLabel: stakeLabel,
+	}
+	if combined > 1 {
+		ticket.Price = formatOdds(parlay.DecimalToAmerican(combined))
+	}
+	if profit, _, ok := parlay.PayoutPreview(previewStake, combined); ok {
+		ticket.Profit = parlay.FormatDollars(profit)
+	}
+	combinedHit := combineLegHitsForOdds(legSet, legHits)
+	if ticket.Chance != "" && combinedHit.Percent != "" && !combinedHit.NoVig {
+		ticket.ImpliedChance = ticket.Chance
+	}
+	var theirsLegs []db.Leg
+	for _, leg := range legSet {
+		hit := legHits[leg.ID]
+		tileTop, tileLine := tileLabels(leg)
+		ticket.Legs = append(ticket.Legs, TicketLegView{
+			ID:        leg.ID,
+			TileTop:   tileTop,
+			TileLine:  tileLine,
+			Percent:   hit.Percent,
+			Band:      hit.Band,
+			Implied:   hit.Percent != "" && !hit.NoVig,
+			OwnerName: names[leg.UserID],
+			Mine:      leg.UserID == viewerID,
+		})
+		if leg.UserID != viewerID {
+			theirsLegs = append(theirsLegs, leg)
+		}
+	}
+	ticket.Hidden = dockOverflowCount(len(ticket.Legs))
+	ticket.Shared = len(theirsLegs) > 0
+	if ticket.Shared && len(view.Mine) > 0 {
+		theirsBreakdown := reviewed.ForViewer(theirsLegs).ChanceBreakdown()
+		if theirsBreakdown.FairCombinedProb > 0 {
+			ticket.TheirsChance = analyzer.FormatBreakdownPct(theirsBreakdown.FairCombinedProb)
+		}
+		theirsCombined := parlay.CombinedOdds(combinedLegsFor(theirsLegs))
+		if theirsCombined > 1 {
+			ticket.TheirsPrice = formatOdds(parlay.DecimalToAmerican(theirsCombined))
+		}
+		ticket.ShowEffect = ticket.TheirsChance != "" && ticket.Chance != ""
+	}
+	return ticket
+}
+
+func combinedLegsFor(legs []db.Leg) []parlay.Leg {
+	out := make([]parlay.Leg, 0, len(legs))
+	for _, leg := range legs {
+		out = append(out, parlay.Leg{
+			Decimal: parlay.AmericanToDecimal(leg.Odds),
+			Result:  leg.Result,
+		})
+	}
+	return out
 }
 
 func buildTrayLegs(

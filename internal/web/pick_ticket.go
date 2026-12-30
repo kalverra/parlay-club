@@ -1,5 +1,22 @@
 package web
 
+import (
+	"strings"
+
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/slips"
+)
+
+// ticketLegs is the set both surfaces total. Co-Op is a shared ticket, so it
+// counts every leg the viewer can see. Versus is a private race, so it stays
+// on the viewer's own legs even after the reveal.
+func ticketLegs(slip db.Slip, view slips.View) []db.Leg {
+	if slip.Mode.IsVersus() {
+		return view.Mine
+	}
+	return view.Visible
+}
+
 // TicketView is the combined ticket both the dock's stub and the sheet's hero
 // read, so the two surfaces cannot show different chances or payouts.
 type TicketView struct {
@@ -22,6 +39,7 @@ type TicketView struct {
 
 // TicketLegView is one leg tile's derived labels and Hit chance.
 type TicketLegView struct {
+	ID        int64
 	TileTop   string
 	TileLine  string
 	Percent   string
@@ -51,4 +69,25 @@ func (t TicketView) HeroPriceChance() PriceChanceView {
 	view.ChanceClass = "text-2xl font-bold text-ink"
 	view.PriceClass = "text-xs font-normal text-ink-muted"
 	return view
+}
+
+// EffectLine prints the shared ticket without the viewer's legs beside the
+// whole ticket. It stays empty unless the effect should show.
+func (t TicketView) EffectLine() string {
+	if !t.ShowEffect {
+		return ""
+	}
+	theirs := "Theirs " + strings.Join(nonEmptyParts(t.TheirsChance, t.TheirsPrice), " · ")
+	yours := "with yours " + strings.Join(nonEmptyParts(t.Chance, t.Price), " · ")
+	return theirs + " → " + yours
+}
+
+func nonEmptyParts(parts ...string) []string {
+	out := make([]string, 0, len(parts))
+	for _, part := range parts {
+		if part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
 }

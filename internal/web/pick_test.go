@@ -243,7 +243,7 @@ func pickDock(t *testing.T, fixture *slipFixture) *httptest.ResponseRecorder {
 	return recorder
 }
 
-func TestPickDockShowsTheCombinedPriceOfYourLegs(t *testing.T) {
+func TestPickDockShowsTheWholeTicketPriceOnCoOp(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 3)
@@ -283,16 +283,28 @@ func TestPickDockShowsTheCombinedPriceOfYourLegs(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	body := html.UnescapeString(recorder.Body.String())
 
-	assert.Equal(t, 2, strings.Count(body, `data-dock-tile="`), "the dock tiles only the viewer's legs")
+	assert.Equal(t, 3, strings.Count(body, `data-dock-tile="`), "the dock tiles the whole visible ticket")
 	assert.Contains(t, body, `class="ui-dock-tile-top">BUF`, "tiles carry the short top label")
 	assert.Contains(t, body, `class="ui-dock-tile-line">ML`, "tiles carry the short line label")
 	assert.Contains(t, body, `class="ui-dock-stub"`, "the combined price and profit sit in the stub")
-	assert.Contains(t, body, `aria-label="2 legs picked, 23% implied chance, $10 profits $33.91. Open picks"`,
+	assert.Contains(t, body, `aria-label="3 legs picked, 12% implied chance, $10 profits $73.83. Open picks"`,
 		"the dock's accessible name carries the leg count, chance, and profit")
-	assert.Contains(t, body, "+339", "the combined American price multiplies the viewer's legs")
-	assert.Contains(t, body, "23% implied", "the dock shows inline implied chance")
-	assert.Contains(t, body, "$10 profits $33.91", "the dock shows the default $10 payout preview")
+	assert.Contains(t, body, "+738", "the combined American price multiplies the whole ticket")
+	assert.Contains(t, body, "12% implied", "the dock shows inline implied chance")
+	assert.Contains(t, body, "$10 profits $73.83", "the dock shows the default $10 payout preview")
+	assert.Contains(t, body, "Theirs 52% · -110 → with yours 12% · +738",
+		"the bar compares the ticket without yours to the whole ticket")
 	assert.Contains(t, body, `data-track="open-tray"`, "the dock keeps the way into the tray")
+
+	tray := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(tray, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
+	trayBody := html.UnescapeString(tray.Body.String())
+	assert.Contains(t, trayBody, "Theirs 52% · -110 → with yours 12% · +738",
+		"the sheet repeats the without-yours line")
+	assert.Contains(t, visibleText(trayBody), "$10 profits $73.83",
+		"the sheet hero repeats the whole-ticket profit")
 }
 
 func TestPickBoardShowsChipsSortsAndDock(t *testing.T) {
@@ -6111,6 +6123,7 @@ func TestPickDockHasOneActingControl(t *testing.T) {
 	require.NoError(t, err)
 
 	legs := make([]webui.TrayLegView, 8)
+	ticketLegs := make([]webui.TicketLegView, 8)
 	for i := range legs {
 		legs[i] = webui.TrayLegView{
 			ID:        int64(i + 1),
@@ -6120,6 +6133,13 @@ func TestPickDockHasOneActingControl(t *testing.T) {
 			Review: webui.LegReviewView{
 				Hit: webui.HitChanceView{Has: true, Percent: "52%", Band: 2},
 			},
+		}
+		ticketLegs[i] = webui.TicketLegView{
+			ID:       int64(i + 1),
+			TileTop:  "BUF",
+			TileLine: "ML",
+			Percent:  "52%",
+			Band:     2,
 		}
 	}
 
@@ -6136,7 +6156,8 @@ func TestPickDockHasOneActingControl(t *testing.T) {
 				Legs:              legs,
 				PreviewStakeLabel: "$10",
 				Ticket: webui.TicketView{
-					Legs:       make([]webui.TicketLegView, len(legs)),
+					Legs:       ticketLegs,
+					Hidden:     3,
 					Chance:     "12%",
 					Price:      "+120",
 					Decimal:    2.2,
@@ -6154,7 +6175,8 @@ func TestPickDockHasOneActingControl(t *testing.T) {
 				Legs:              legs,
 				PreviewStakeLabel: "$10",
 				Ticket: webui.TicketView{
-					Legs:       make([]webui.TicketLegView, len(legs)),
+					Legs:       ticketLegs,
+					Hidden:     3,
 					Chance:     "12%",
 					Price:      "+120",
 					Decimal:    2.2,

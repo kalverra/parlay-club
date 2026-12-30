@@ -364,7 +364,7 @@ ladder and review must keep meaning the viewer's own legs)
 Risk: medium (a wrong scope shows a teammate's or an opponent's numbers, or a total that leaves out a leg; the existing
 Versus fixture and a new Co-Op fixture cover the boundary)
 
-- [ ] Add `ticketLegs` and fill `TicketView` from it: the ticket's legs with owner names, the whole-ticket chance and
+- [x] Add `ticketLegs` and fill `TicketView` from it: the ticket's legs with owner names, the whole-ticket chance and
   price, and the without-yours chance and price; render the without-yours line on the bar and in the sheet, and unit
   test the selector for a draft, a solo slip, a Co-Op slip, and a Versus slip before and after the reveal.
 - [ ] Mark a teammate's tile with their name and a distinct border, and make the ladder disclosure say it covers the
