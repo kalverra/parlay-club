@@ -129,7 +129,7 @@ _Avoid:_ game type, group mode
 
 An uncommitted Single-Player parlay (`status = 'DRAFT'`) created lazily in a solo group so a person can pick up to 20
 legs across any upcoming game in a week before naming and saving it. Drafts stay out of reminders, Live, Record Book,
-recent slips, and share links until committed as `OPEN` or `LOCKED`.
+recent slips, and share links until committed as a `LOCKED` slip.
 
 _Avoid:_ scratch slip, local draft
 

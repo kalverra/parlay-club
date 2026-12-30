@@ -160,12 +160,13 @@ In a solo group (`len(groupMembers) == 1`), tapping **+ Build a slip** (`GET /sl
 `(group_id, week_id, user_id)` with `slate_scope = full_week` and redirects straight to `/slips/{draftID}/pick` with no
 upfront create form. Drafts reuse the full pick board, dock, tray, highlights, and analyzer review up to 20 legs with no
 push notifications and stay hidden from reminders, Live, Record Book, recent slips, and share links (`GET /slips/{id}`
-redirects to the pick board). From the tray, **Save & lock** or **Save open** (`POST /slips/{id}/commit`) promotes the
-draft into a real `OPEN` or `LOCKED` Single-Player slip whose `legs_per_member` and custom `slip_games` scope are
-inferred from its legs; **Clear draft** or **Discard** (`POST /slips/{id}/discard`) deletes it, and `PruneSettledWeeks`
-cleans up abandoned past-week drafts. The Build screen's Quick Picks can also start or fill a draft in one batch via
-`POST /slips/draft/legs/batch`, which lazily creates or reuses the same `(group_id, week_id, user_id)` Draft and adds
-the submitted legs within the 20-leg cap.
+redirects to the pick board). From the tray, **Save slip** (`POST /slips/{id}/commit`) promotes the draft into a real
+`LOCKED` Single-Player slip whose `legs_per_member` and custom `slip_games` scope are inferred from its legs; the line
+under the button notes that saving locks the picks and that they can be reopened to edit. **Clear all selections** or
+**Discard** (`POST /slips/{id}/discard`) deletes the draft, and `PruneSettledWeeks` cleans up abandoned past-week
+drafts. The Build screen's Quick Picks can also start or fill a draft in one batch via `POST /slips/draft/legs/batch`,
+which lazily creates or reuses the same `(group_id, week_id, user_id)` Draft and adds the submitted legs within the
+20-leg cap.
 
 A member can create either a one-off slip or a recurring schedule at `/slips/new` (with optional `?week=`, `?mode=`, and
 `?slate_scope=` or `?scope=`). `GET /slips/new` queries `Store.UpcomingWeeks` (`kickoff_utc > now`, soonest first) and

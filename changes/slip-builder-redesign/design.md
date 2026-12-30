@@ -384,7 +384,7 @@ tests guard that)
       stored `LOCKED` status.
 - [x] Make `commitDraft` always commit locked, remove `commit-draft` from the engagement allowlist, and update the
   commit row in `docs/reference/routes.md`.
-- [ ] Correct the Draft slip entry in `GLOSSARY.md`, whose sentence about committing as open or locked no longer holds,
+- [x] Correct the Draft slip entry in `GLOSSARY.md`, whose sentence about committing as open or locked no longer holds,
   and the draft paragraph in `docs/concepts/slips.md`.
 
 ## Reviews
