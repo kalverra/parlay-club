@@ -512,12 +512,28 @@ type CorrelatedStatView struct {
 	Key        string
 	Label      string
 	Values     []CorrelatedValueView
+	Overlay    *CorrelatedOverlayView
 	RecentAvg  string
 	SeasonAvg  string
 	Delta      string
 	Trend      string
 	TrendArrow string
 	TrendClass string
+}
+
+// CorrelatedOverlayView holds 0-100 SVG coordinates that plot one correlated
+// stat over the game-log bar centers.
+type CorrelatedOverlayView struct {
+	Key    string
+	Points string
+	Dots   []CorrelatedOverlayDotView
+}
+
+// CorrelatedOverlayDotView is one plotted value on a correlated stat overlay.
+type CorrelatedOverlayDotView struct {
+	X       int
+	Y       int
+	Display string
 }
 
 // CorrelatedValueView is one aligned game value in a correlated stat row.
@@ -554,8 +570,9 @@ type MatchupContextView struct {
 
 // UsageTileView is one position-tailored stat tile in the research card.
 type UsageTileView struct {
-	Label string
-	Value string
+	Label           string
+	Value           string
+	SparklinePoints string
 }
 
 // HitBarView is one game's bar in a last-5 chart.
@@ -2048,7 +2065,11 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 	if len(r.UsageTiles) > 0 {
 		tiles := make([]UsageTileView, len(r.UsageTiles))
 		for i, t := range r.UsageTiles {
-			tiles[i] = UsageTileView{Label: t.Label, Value: t.Value}
+			tiles[i] = UsageTileView{
+				Label:           t.Label,
+				Value:           t.Value,
+				SparklinePoints: sparklinePoints(t.Sparkline),
+			}
 		}
 		view.UsageTiles = tiles
 	}
@@ -2269,9 +2290,103 @@ func mapCorrelatedStatViews(stats []research.CorrelatedStat) []CorrelatedStatVie
 				row.Values[i] = CorrelatedValueView{Display: v.Display, HasValue: true}
 			}
 		}
+		row.Overlay = mapCorrelatedOverlayView(s)
 		out = append(out, row)
 	}
 	return out
+}
+
+const (
+	sparklineWidth  = 48.0
+	sparklineHeight = 16.0
+)
+
+// sparklinePoints normalizes a short numeric series into SVG polyline points
+// for a 48x16 viewBox. Short or flat series return "" so no flat line draws.
+func sparklinePoints(values []float64) string {
+	if len(values) < 2 {
+		return ""
+	}
+	minV, maxV := values[0], values[0]
+	for i, v := range values {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return ""
+		}
+		if i == 0 {
+			continue
+		}
+		minV = min(minV, v)
+		maxV = max(maxV, v)
+	}
+	if maxV <= minV {
+		return ""
+	}
+	points := make([]string, len(values))
+	for i, v := range values {
+		x := float64(i) / float64(len(values)-1) * sparklineWidth
+		y := (maxV - v) / (maxV - minV) * sparklineHeight
+		points[i] = formatSVGCoord(x) + "," + formatSVGCoord(y)
+	}
+	return strings.Join(points, " ")
+}
+
+// mapCorrelatedOverlayView plots a correlated stat's present values at the
+// centers of the game-log bars in a 0-100 X/Y space. Series with fewer than
+// two values or no variation return nil.
+func mapCorrelatedOverlayView(s research.CorrelatedStat) *CorrelatedOverlayView {
+	n := len(s.Values)
+	if n == 0 {
+		return nil
+	}
+	var minV, maxV float64
+	valid := 0
+	for _, v := range s.Values {
+		if v.Value == nil {
+			continue
+		}
+		f := *v.Value
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			continue
+		}
+		if valid == 0 || f < minV {
+			minV = f
+		}
+		if valid == 0 || f > maxV {
+			maxV = f
+		}
+		valid++
+	}
+	if valid < 2 || maxV <= minV {
+		return nil
+	}
+	overlay := &CorrelatedOverlayView{
+		Key:  s.Key,
+		Dots: make([]CorrelatedOverlayDotView, 0, valid),
+	}
+	points := make([]string, 0, valid)
+	for i, v := range s.Values {
+		if v.Value == nil {
+			continue
+		}
+		f := *v.Value
+		if math.IsNaN(f) || math.IsInf(f, 0) {
+			continue
+		}
+		x := int(math.Round((float64(i) + 0.5) / float64(n) * 100))
+		y := int(math.Round((maxV - f) / (maxV - minV) * 100))
+		points = append(points, strconv.Itoa(x)+","+strconv.Itoa(y))
+		overlay.Dots = append(overlay.Dots, CorrelatedOverlayDotView{
+			X:       x,
+			Y:       y,
+			Display: v.Display,
+		})
+	}
+	overlay.Points = strings.Join(points, " ")
+	return overlay
+}
+
+func formatSVGCoord(v float64) string {
+	return strconv.FormatFloat(math.Round(v*10)/10, 'f', -1, 64)
 }
 
 func mapDefRankBadge(d *research.DefRank) *DefRankBadge {

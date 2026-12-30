@@ -1,9 +1,11 @@
 package research
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
@@ -97,8 +99,9 @@ type MatchupContext struct {
 
 // UsageTile is one position-tailored stat tile in the research card.
 type UsageTile struct {
-	Label string
-	Value string
+	Label     string
+	Value     string
+	Sparkline []float64
 }
 
 // MarketOption is one selectable market for an athlete without URLs.
@@ -205,6 +208,7 @@ func (s *Service) LoadPlayer(ctx context.Context, req PlayerRequest) (*PlayerRep
 
 	s.populateMatchupContext(ctx, report, logos)
 	sig := s.populateNFLverseResearch(ctx, report, activeMarket, comparisonLine, req.HomeBook)
+	report.UsageTiles = attachUsageSparklines(report.UsageTiles, pWeeks)
 
 	chartGames := markets[activeMarket]
 	chartEntries := entries
@@ -595,6 +599,65 @@ func buildMarketOptions(
 		})
 	}
 	return options
+}
+
+// attachUsageSparklines adds the last five nflverse weekly values to each
+// usage tile that maps to a tracked metric. Weeks without nflverse rows leave
+// Sparkline nil so the view degrades without an empty chart.
+func attachUsageSparklines(tiles []UsageTile, weeks []db.NFLversePlayerWeek) []UsageTile {
+	if len(tiles) == 0 || len(weeks) == 0 {
+		return tiles
+	}
+	sorted := append([]db.NFLversePlayerWeek(nil), weeks...)
+	slices.SortStableFunc(sorted, func(a, b db.NFLversePlayerWeek) int {
+		if c := cmp.Compare(a.Season, b.Season); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.SeasonType, b.SeasonType); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.WeekNum, b.WeekNum)
+	})
+	if len(sorted) > 5 {
+		sorted = sorted[len(sorted)-5:]
+	}
+	out := make([]UsageTile, 0, len(tiles))
+	for _, tile := range tiles {
+		if extract, ok := usageSparklineExtractor(tile.Label); ok {
+			series := make([]float64, 0, len(sorted))
+			for _, w := range sorted {
+				series = append(series, extract(w))
+			}
+			tile.Sparkline = series
+		}
+		out = append(out, tile)
+	}
+	return out
+}
+
+func usageSparklineExtractor(label string) (func(db.NFLversePlayerWeek) float64, bool) {
+	switch label {
+	case "Pass Att/g (L3)":
+		return func(w db.NFLversePlayerWeek) float64 { return float64(w.PassAtt) }, true
+	case "EPA/g (L3)":
+		return func(w db.NFLversePlayerWeek) float64 { return w.TotalEPA }, true
+	case "Rush Att/g (L3)", "Carries/g (L3)":
+		return func(w db.NFLversePlayerWeek) float64 { return float64(w.Carries) }, true
+	case "Snap % (L3)":
+		return func(w db.NFLversePlayerWeek) float64 { return w.OffensePct }, true
+	case "Targets/g (L3)":
+		return func(w db.NFLversePlayerWeek) float64 { return float64(w.Targets) }, true
+	case "RZ Opps/g":
+		return func(w db.NFLversePlayerWeek) float64 { return float64(w.RZOpps) }, true
+	case "Target share":
+		return func(w db.NFLversePlayerWeek) float64 { return w.TargetShare }, true
+	case "Air Yards %":
+		return func(w db.NFLversePlayerWeek) float64 { return w.AirYardsShare }, true
+	case "WOPR":
+		return func(w db.NFLversePlayerWeek) float64 { return w.WOPR }, true
+	default:
+		return nil, false
+	}
 }
 
 func buildUsageTiles(

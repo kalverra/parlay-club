@@ -200,7 +200,7 @@ Risk: low (pure deterministic read-only shaping with strong unit test coverage a
       `SettledGamesBeforeWeek` and optional `historical_lines`) to `TeamBetContext` in
       `internal/research/team_charts.go` and `internal/research/bet.go`, map them in `internal/web/research.go`, and add
       unit tests covering normal weeks, spread vs. total defaults, and Week 1 empty-history fallback.
-- [ ] Populate L5 `Sparkline` values on `UsageTile` in `internal/research/player.go` and normalized SVG polyline points
+- [x] Populate L5 `Sparkline` values on `UsageTile` in `internal/research/player.go` and normalized SVG polyline points
       for both usage sparklines and `CorrelatedStat` chart overlays in `internal/web/research.go`, with unit tests
       covering short/flat series and missing nflverse weeks.
 

@@ -215,12 +215,13 @@ func TestLoadPlayerDetails(t *testing.T) {
 	assert.Equal(t, "G. Pickens", report.OppDefenseChart.Bars[1].Label)
 	assert.Equal(t, BarOutcomeUnder, report.OppDefenseChart.Bars[1].Outcome)
 
-	// WR usage tiles.
+	// WR usage tiles carry the single cached nflverse week as a one-point
+	// sparkline series; the opponent tile has no sparkline.
 	assert.Equal(t, []UsageTile{
-		{Label: "Snap % (L3)", Value: "90%"},
-		{Label: "Target share", Value: "30.0%"},
-		{Label: "Air Yards %", Value: "42.0%"},
-		{Label: "WOPR", Value: "0.78"},
+		{Label: "Snap % (L3)", Value: "90%", Sparkline: []float64{0.90}},
+		{Label: "Target share", Value: "30.0%", Sparkline: []float64{0.30}},
+		{Label: "Air Yards %", Value: "42.0%", Sparkline: []float64{0.42}},
+		{Label: "WOPR", Value: "0.78", Sparkline: []float64{0.78}},
 	}, report.UsageTiles)
 }
 
@@ -294,6 +295,141 @@ func TestBuildUsageTilesByPosition(t *testing.T) {
 	assert.Equal(t, []UsageTile{
 		{Label: "Opp Pass Def", Value: "#12 vs BAL"},
 	}, k)
+}
+
+func TestAttachUsageSparklinesUsesLastFiveChronologicalWeeks(t *testing.T) {
+	t.Parallel()
+
+	// Passed most recent first, as the store returns weeks.
+	weeks := []db.NFLversePlayerWeek{
+		{
+			Season:        2026,
+			SeasonType:    2,
+			WeekNum:       10,
+			OffensePct:    0.90,
+			Targets:       10,
+			TargetShare:   0.30,
+			AirYardsShare: 0.40,
+			WOPR:          0.60,
+			Carries:       4,
+			PassAtt:       38,
+			TotalEPA:      5.0,
+			RZOpps:        2,
+		},
+		{
+			Season:        2026,
+			SeasonType:    2,
+			WeekNum:       9,
+			OffensePct:    0.80,
+			Targets:       8,
+			TargetShare:   0.25,
+			AirYardsShare: 0.35,
+			WOPR:          0.50,
+			Carries:       3,
+			PassAtt:       35,
+			TotalEPA:      4.0,
+			RZOpps:        1,
+		},
+		{
+			Season:        2026,
+			SeasonType:    2,
+			WeekNum:       8,
+			OffensePct:    0.70,
+			Targets:       7,
+			TargetShare:   0.22,
+			AirYardsShare: 0.30,
+			WOPR:          0.45,
+			Carries:       2,
+			PassAtt:       32,
+			TotalEPA:      3.0,
+			RZOpps:        0,
+		},
+		{
+			Season:        2026,
+			SeasonType:    2,
+			WeekNum:       7,
+			OffensePct:    0.60,
+			Targets:       6,
+			TargetShare:   0.20,
+			AirYardsShare: 0.25,
+			WOPR:          0.40,
+			Carries:       1,
+			PassAtt:       30,
+			TotalEPA:      2.0,
+			RZOpps:        3,
+		},
+		{
+			Season:        2026,
+			SeasonType:    2,
+			WeekNum:       6,
+			OffensePct:    0.50,
+			Targets:       5,
+			TargetShare:   0.18,
+			AirYardsShare: 0.20,
+			WOPR:          0.35,
+			Carries:       0,
+			PassAtt:       28,
+			TotalEPA:      1.0,
+			RZOpps:        0,
+		},
+		{
+			Season:        2026,
+			SeasonType:    2,
+			WeekNum:       5,
+			OffensePct:    0.10,
+			Targets:       1,
+			TargetShare:   0.05,
+			AirYardsShare: 0.05,
+			WOPR:          0.10,
+			Carries:       9,
+			PassAtt:       20,
+			TotalEPA:      0.0,
+			RZOpps:        4,
+		},
+	}
+	tiles := []UsageTile{
+		{Label: "Snap % (L3)", Value: "70%"},
+		{Label: "Target share", Value: "25.0%"},
+		{Label: "Air Yards %", Value: "30.0%"},
+		{Label: "WOPR", Value: "0.50"},
+		{Label: "Pass Att/g (L3)", Value: "32.0"},
+		{Label: "EPA/g (L3)", Value: "3.0"},
+		{Label: "Carries/g (L3)", Value: "2.0"},
+		{Label: "Opp Def", Value: "#4 vs BAL"},
+	}
+	tiles = attachUsageSparklines(tiles, weeks)
+
+	assert.Equal(t, []float64{0.50, 0.60, 0.70, 0.80, 0.90}, tiles[0].Sparkline)
+	assert.Equal(t, []float64{0.18, 0.20, 0.22, 0.25, 0.30}, tiles[1].Sparkline)
+	assert.Equal(t, []float64{0.20, 0.25, 0.30, 0.35, 0.40}, tiles[2].Sparkline)
+	assert.Equal(t, []float64{0.35, 0.40, 0.45, 0.50, 0.60}, tiles[3].Sparkline)
+	assert.Equal(t, []float64{28, 30, 32, 35, 38}, tiles[4].Sparkline)
+	assert.Equal(t, []float64{1, 2, 3, 4, 5}, tiles[5].Sparkline)
+	assert.Equal(t, []float64{0, 1, 2, 3, 4}, tiles[6].Sparkline)
+	assert.Nil(t, tiles[7].Sparkline, "opponent tiles have no nflverse series")
+}
+
+func TestAttachUsageSparklinesShortAndMissingWeeks(t *testing.T) {
+	t.Parallel()
+
+	short := []UsageTile{{Label: "Targets/g (L3)", Value: "7.0"}}
+	short = attachUsageSparklines(short, []db.NFLversePlayerWeek{
+		{Season: 2026, SeasonType: 2, WeekNum: 2, Targets: 8},
+		{Season: 2026, SeasonType: 2, WeekNum: 1, Targets: 6},
+	})
+	assert.Equal(t, []float64{6, 8}, short[0].Sparkline)
+
+	missing := []UsageTile{
+		{Label: "Snap % (L3)", Value: "80%"},
+		{Label: "Opp Pass Def", Value: "#4 vs BAL"},
+	}
+	missing = attachUsageSparklines(missing, nil)
+	assert.Nil(t, missing[0].Sparkline)
+	assert.Nil(t, missing[1].Sparkline)
+
+	unknown := []UsageTile{{Label: "Flat tile", Value: "1"}}
+	unknown = attachUsageSparklines(unknown, []db.NFLversePlayerWeek{{Season: 2026, SeasonType: 2, WeekNum: 1}})
+	assert.Nil(t, unknown[0].Sparkline)
 }
 
 func TestExpandedMarketsResearchNFLverseAndOptions(t *testing.T) {
