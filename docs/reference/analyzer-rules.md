@@ -11,8 +11,8 @@ tags: [analyzer, grading, hit-chance, value, parlay, lint, construction, pacing,
 ## Overview
 
 `internal/analyzer` holds the review under a slip. `GradeLeg`, `ReviewSlip`, and `Lint` are pure and deterministic: no
-I/O, no clock, no network, and no LLM calls. The same code runs on the slip panel, the pick tray, the board, the
-explorer, research, highlights, and the Record Book replay.
+I/O, no clock, no network, and no LLM calls. The same code runs on the slip panel, the pick tray, the board, the Build
+screen and featured shelf, research, highlights, and the Record Book replay.
 
 `ReviewSlip` returns a `SlipReview` with one `LegReport` per leg, the `ParlayGrade`, the `SweatPacing`, and the
 `LintFinding` list. A `LegReport` carries a `HitChance`, a `ValueGrade`, and an `ExpectedValue` (`EV`). Every number and
@@ -272,9 +272,9 @@ Pushed, voided, pending, and ungraded entries return the zero value.
 
 Every surface reads the same structs. The slip panel and tray render both leg pills with their receipts plus the compact
 wrapping strip of clickable tags (`slip-review-tags`) for the Parlay grade (with its signed rows), Sweat pacing, and
-Construction review flags, each expanding its receipt inline. The board, explorer, research, and highlights render the
-same leg pills; highlights keep `Good Price` legs and drop candidates that add a Red finding. The Record Book replays
-settled slips through `internal/replay` and reads the Parlay letter for Process vs. Outcome.
+Construction review flags, each expanding its receipt inline. The board, the Build screen and featured shelf, research,
+and highlights render the same leg pills; highlights keep `Good Price` legs and drop candidates that add a Red finding.
+The Record Book replays settled slips through `internal/replay` and reads the Parlay letter for Process vs. Outcome.
 
 ## Related
 

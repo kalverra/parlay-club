@@ -581,13 +581,15 @@ for the Record Book.
 ## Build and Research
 
 The **Build** tab (`GET /build`, `Page.Wide = true`) is the same game-first Pick Board shell as `GET /slips/{id}/pick`,
-with the Build tab active and no back arrow. It reads cached SQLite rows only (zero paid odds calls) and resolves the
-viewer's target editable slip through `slips.LoadView` / `slips.LoadViews` (preserving group and Versus privacy): a
-requested `?slip_id=`, the first editable open club slip, or the viewer's Draft slip created lazily via
-`FindOrCreateDraftSlip` (or forced with `?draft=1`). A compact target-slip switcher in the header switches slips through
-`/build?slip_id=...` and links `+ New draft` (`/build?draft=1`). `pickState` carries build mode on HTMX partial requests
-so every swap, shelf add, boost control, search, and `Hx-Push-Url` stays on `/build?slip_id=...` instead of jumping to
-`/slips/{id}/pick`; full-page URLs drop the internal build flag.
+with the Build tab active and no back arrow. Its page read uses cached SQLite rows only, but it opens the same
+pick-board live stream for an editable target slip, whose production pre-game odds tick calls `KickPickLines` every 60
+seconds (see [Data refresh](data-refresh.md)). It resolves the viewer's target editable slip through `slips.LoadView` /
+`slips.LoadViews` (preserving group and Versus privacy): a requested `?slip_id=`, the first editable open club slip, or
+the viewer's Draft slip created lazily via `FindOrCreateDraftSlip` (or forced with `?draft=1`). A compact target-slip
+switcher in the header switches slips through `/build?slip_id=...` and links `+ New draft` (`/build?draft=1`).
+`pickState` carries build mode on HTMX partial requests so every swap, shelf add, boost control, search, and
+`Hx-Push-Url` stays on `/build?slip_id=...` instead of jumping to `/slips/{id}/pick`; full-page URLs drop the internal
+build flag.
 
 Build mounts the same slate, detail, dock, tray sheet, boost bar, signal filters, and featured shelf described above.
 Empty slips and slips with legs use the same Week shelf and Game shelf, with Quick Pick batch adds and single Best Fit

@@ -4283,7 +4283,7 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 	assert.Contains(t, boardBody, `data-featured-card="best-fit"`)
 	assert.NotContains(t, boardBody, "Cleanest builds in this game")
 	assert.NotContains(t, boardBody, "data-highlight-parlay")
-	assert.NotContains(t, boardBody, "data-starter-bases")
+	assert.NotContains(t, boardBody, "data-quick-picks")
 
 	// Slate partial carries the Good Price count pill and the Week shelf.
 	slateResp := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
@@ -6722,7 +6722,7 @@ func TestPickDetailCategorySwitchSkipsHighlightsAndReusesCache(t *testing.T) {
 	// The dedicated /highlights endpoint continues to render starter highlights.
 	hlRec := get(fmt.Sprintf("/slips/%d/highlights?game=%s", fixture.slip.ID, game.ID))
 	require.Equal(t, http.StatusOK, hlRec.Code, hlRec.Body.String())
-	assert.Contains(t, hlRec.Body.String(), "data-starter-bases")
+	assert.Contains(t, hlRec.Body.String(), "data-quick-picks")
 }
 
 func BenchmarkPickDetailCategorySwitch(b *testing.B) {

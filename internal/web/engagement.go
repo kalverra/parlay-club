@@ -143,7 +143,7 @@ var engagementTapNames = map[string]bool{
 	"slip-mode-once":            true,
 	"slip-mode-recurring":       true,
 	"slip-mode-versus":          true,
-	"starter-base-add":          true,
+	"quick-pick-add":            true,
 	"swap-out":                  true,
 	"swap-pick":                 true,
 	"switch-group":              true,

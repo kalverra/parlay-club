@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	webui "github.com/kalverra/parlay-club/internal/web"
 )
 
 func TestPickBoardMountsWeekShelfInSlateAndDesktopPane(t *testing.T) {
@@ -29,7 +30,7 @@ func TestPickBoardMountsWeekShelfInSlateAndDesktopPane(t *testing.T) {
 	assert.Contains(t, body, `data-featured-shelf="quick_picks"`)
 	assert.Contains(t, body, `data-featured-card="quick-pick"`)
 	assert.NotContains(t, body, `id="pick-slate-bases"`)
-	assert.NotContains(t, body, "data-starter-bases")
+	assert.NotContains(t, body, "data-quick-picks")
 	assert.NotContains(t, body, "data-highlight-leg")
 	assert.NotContains(t, body, "data-highlights-wrap")
 
@@ -67,7 +68,7 @@ func TestPickBoardMountsGameShelfAtTopOfDetail(t *testing.T) {
 	assert.NotContains(t, body, `id="pick-body-week-shelf"`)
 	assert.NotContains(t, body, "data-highlights-wrap")
 	assert.NotContains(t, body, "data-highlight-leg")
-	assert.NotContains(t, body, "data-starter-bases")
+	assert.NotContains(t, body, "data-quick-picks")
 
 	detailIdx := strings.Index(body, `id="pick-detail"`)
 	shelfIdx := strings.Index(body, `data-featured-shelf="game_best_fits"`)
@@ -170,6 +171,32 @@ func TestPickBoardShelfAddsUpdatePickBodyAndRefreshDockAndTray(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, legs, 1)
 	assert.Equal(t, game.ID, *legs[0].GameID)
+}
+
+func TestFeaturedShelfWrapsSGPTaxNotesInDivs(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+	note := "Books trim correlated same-game payouts"
+	raw, err := renderer.RenderPartial("featured-shelf", &webui.FeaturedShelfView{
+		Kind:  "week_best_fits",
+		Title: "Best fits for this slip",
+		QuickPicks: []webui.FeaturedQuickPickView{{
+			Name:     "Game-Script Stack",
+			SGPNote:  note,
+			LegCount: 2,
+		}},
+		Stack: &webui.FeaturedStackCardView{
+			SGPNote:  note,
+			LegCount: 2,
+		},
+	})
+	require.NoError(t, err)
+	body := string(raw)
+
+	assert.Equal(t, 2, assertSGPTaxNoteWrapped(t, body, note))
+	assert.NotContains(t, body, `<p class="border-t border-line px-3 py-1.5 text-2xs text-ink-muted" data-sgp-tax-note>`)
 }
 
 func TestPickBoardFeaturedShelvesStayUnder150KB(t *testing.T) {

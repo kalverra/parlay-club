@@ -19,7 +19,7 @@ import (
 )
 
 var (
-	starterCardRe   = regexp.MustCompile(`(?s)<article[^>]*data-starter-base="([^"]*)"[^>]*>(.*?)</article>`)
+	starterCardRe   = regexp.MustCompile(`(?s)<article[^>]*data-quick-pick="([^"]*)"[^>]*>(.*?)</article>`)
 	starterChanceRe = regexp.MustCompile(`aria-label="(\d+)%`)
 )
 
@@ -151,16 +151,16 @@ func TestSlipHubEmptyStarterBasesLoadAndSwitchToBestFits(t *testing.T) {
 	}
 
 	body := getHighlights()
-	assert.Contains(t, body, "data-starter-bases")
+	assert.Contains(t, body, "data-quick-picks")
 	assert.Contains(t, body, "Quick Picks")
-	assert.Contains(t, body, "data-starter-base")
-	assert.Contains(t, body, "data-starter-leg")
+	assert.Contains(t, body, "data-quick-pick")
+	assert.Contains(t, body, "data-quick-pick-leg")
 	assert.Contains(t, body, "data-parlay-grade")
 	assert.Contains(t, body, "data-price-chance")
-	assert.Contains(t, body, "data-starter-profit-preview")
+	assert.Contains(t, body, "data-quick-pick-profit-preview")
 	assert.Contains(t, body, "$10 profits $")
 	assert.Contains(t, body, "+ Add")
-	assert.Contains(t, body, `data-track="starter-base-add"`)
+	assert.Contains(t, body, `data-track="quick-pick-add"`)
 	assert.NotContains(t, body, "data-legs-toggle")
 	assert.NotContains(t, body, `aria-label="Target legs"`)
 	assert.NotContains(t, body, "data-risk-active")
@@ -183,7 +183,7 @@ func TestSlipHubEmptyStarterBasesLoadAndSwitchToBestFits(t *testing.T) {
 
 	after := getHighlights()
 	assert.Contains(t, after, "Best fits for this slip")
-	assert.NotContains(t, after, "data-starter-bases")
+	assert.NotContains(t, after, "data-quick-picks")
 }
 
 func TestSlipHubCoOpStarterBasesRespectTeammateLegsAndOpenSlots(t *testing.T) {
@@ -233,7 +233,7 @@ func TestSlipHubCoOpStarterBasesRespectTeammateLegsAndOpenSlots(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
 
-	assert.Contains(t, body, "data-starter-bases")
+	assert.Contains(t, body, "data-quick-picks")
 	assert.NotContains(t, body, "Best fits for this slip", "an empty viewer still starts from Quick Picks")
 	assert.NotContains(t, body, `value="PASS_YDS"`, "teammate leg never appears in a viewer base")
 	assertStarterCardsIncludeSlipChance(t, body)
@@ -287,7 +287,7 @@ func TestSlipHubGameDetailFullSlateBoostUsesLegacyHighlights(t *testing.T) {
 	fixture.handler.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
-	assert.NotContains(t, body, "data-starter-bases")
+	assert.NotContains(t, body, "data-quick-picks")
 	assert.Contains(t, body, "data-highlights-wrap")
 	assert.Contains(t, body, "Cleanest builds in this game")
 }
@@ -340,7 +340,7 @@ func TestVersusHubStarterBasesPerLegBoundsAndPrivacy(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
 
-	assert.Contains(t, body, "data-starter-bases")
+	assert.Contains(t, body, "data-quick-picks")
 	assert.Contains(t, body, "+ Add")
 	assert.NotContains(t, body, "Ada", "opponent name never leaks before reveal")
 	assert.NotContains(t, body, "Best fits for this slip", "opponent leg must not trigger fit ranking")
@@ -406,7 +406,7 @@ func TestVersusHubStarterBasesTicketBounds(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
 
-	assert.Contains(t, body, "data-starter-bases")
+	assert.Contains(t, body, "data-quick-picks")
 	assert.NotContains(t, body, "Ada")
 
 	forms := starterBatchForms(body, slip.ID)

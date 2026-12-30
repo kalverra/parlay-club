@@ -60,6 +60,34 @@ func assertEveryPriceChanceHasPercent(t *testing.T, body string) {
 	}
 }
 
+// assertSGPTaxNoteWrapped checks every data-sgp-tax-note row is a div wrapper
+// whose contents include the note text, so the details pop-up stays inside the
+// styled border row instead of being parsed outside a <p>.
+func assertSGPTaxNoteWrapped(t *testing.T, body, note string) int {
+	t.Helper()
+
+	count := 0
+	for pos := 0; pos < len(body); {
+		rel := strings.Index(body[pos:], "data-sgp-tax-note>")
+		if rel == -1 {
+			break
+		}
+		idx := pos + rel
+		start := strings.LastIndex(body[:idx], "<")
+		require.GreaterOrEqual(t, start, 0)
+		openTag := body[start:idx]
+		assert.Truef(t, strings.HasPrefix(openTag, "<div"), "SGP note wrapper must be a div, got %q", openTag)
+		endRel := strings.Index(body[idx:], "</div>")
+		require.Greater(t, endRel, 0)
+		end := idx + endRel + len("</div>")
+		assert.Contains(t, body[start:end], note)
+		count++
+		pos = end
+	}
+	require.Greater(t, count, 0, "expected at least one data-sgp-tax-note wrapper")
+	return count
+}
+
 func TestPickShelfHandlerRendersQuickPicksAndAddsBatch(t *testing.T) {
 	t.Parallel()
 
@@ -73,7 +101,7 @@ func TestPickShelfHandlerRendersQuickPicksAndAddsBatch(t *testing.T) {
 	assert.Contains(t, body, "Quick Picks this week")
 	assert.Contains(t, body, `data-featured-card="quick-pick"`)
 	assert.Contains(t, body, "+ Add")
-	assert.Contains(t, body, `data-track="starter-base-add"`)
+	assert.Contains(t, body, `data-track="quick-pick-add"`)
 	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs/batch"`, fixture.slip.ID))
 	assert.Contains(t, body, `name="from" value="pick"`)
 	assert.Contains(t, body, `hx-target="#pick-body"`)
@@ -131,6 +159,7 @@ func TestPickShelfHandlerRendersFinishAndBestFitsWithRiskSwap(t *testing.T) {
 	assert.Contains(t, body, "Why?")
 	assert.Contains(t, body, "/build/bet/preview")
 	assert.Contains(t, body, `data-fit-tag`)
+	assert.Contains(t, body, `data-term-tip=`)
 	assert.Contains(t, body, `data-track="add-all-legs"`)
 	assert.Contains(t, body, `data-track="add-leg"`)
 	assert.Contains(t, body, `data-featured-card="best-fit"`)
@@ -234,6 +263,8 @@ func TestPickShelfHandlerRendersGameFitsStackAndSingleAdd(t *testing.T) {
 	assert.Contains(t, body, "Same-game stack")
 	assert.Contains(t, body, "Books trim correlated same-game payouts")
 	assert.Contains(t, body, `data-sgp-tax-note`)
+	assert.Contains(t, body, `data-term-tip="sgp-tax"`)
+	assertSGPTaxNoteWrapped(t, body, "Books trim correlated same-game payouts")
 	assert.NotContains(t, body, "Quick Picks this week")
 	assertEveryPriceChanceHasPercent(t, body)
 
@@ -249,6 +280,38 @@ func TestPickShelfHandlerRendersGameFitsStackAndSingleAdd(t *testing.T) {
 	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
 	require.NoError(t, err)
 	require.Len(t, legs, 1)
+}
+
+func TestPickSlateRefreshKeepsFinishAddForm(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	_, game2 := seedBestFitsSlate(t, fixture)
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game2.ID),
+		MarketType: "SPREAD",
+		Team:       new("KC"),
+		Side:       new("TEAM"),
+		Line:       new(-6.5),
+		Odds:       -110,
+		Selection:  "KC -6.5",
+	})
+	rec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID), nil,
+	))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := rec.Body.String()
+
+	assert.Contains(t, body, `data-featured-card="finish"`)
+	idx := strings.Index(body, `data-featured-card="finish"`)
+	require.NotEqual(t, -1, idx)
+	end := strings.Index(body[idx:], "</article>")
+	require.Greater(t, end, 0)
+	finish := body[idx : idx+end]
+	assert.Contains(t, finish, "+ Add")
+	assert.Contains(t, finish, fmt.Sprintf(`hx-post="/slips/%d/legs/batch"`, fixture.slip.ID))
 }
 
 func TestPickShelfHandlerMakesNoExtraSyncCalls(t *testing.T) {

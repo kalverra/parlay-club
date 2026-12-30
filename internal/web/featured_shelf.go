@@ -107,6 +107,7 @@ type FeaturedFitCardView struct {
 	OddsValue       int
 	IsAlt           bool
 	Tag             string
+	TagSlug         string
 	TagClass        string
 	Selection       string
 	Matchup         string
@@ -449,11 +450,10 @@ func featuredFinishCard(input featuredShelfInput, risk board.RiskMode) *Featured
 		input.BoardGames,
 		gamesByID,
 		slipLegs,
-		input.View,
+		input.Slip.Status.IsEditable(),
+		input.RemainingSlots,
 		risk,
 		targetLegs,
-		pickShelfReturnURL(input.Slip.ID, ""),
-		input.Slip.ID,
 	)
 	if auto == nil || len(auto.Legs) == 0 {
 		return nil
@@ -525,12 +525,12 @@ func featuredFitCardViews(cards []research.BestFitCard, input featuredShelfInput
 	for _, game := range input.Games {
 		gamesByID[game.ID] = game
 	}
-	returnURL := pickShelfReturnURL(input.Slip.ID, input.GameID)
+	returnURL := pickShelfReturnURL(input, input.GameID)
 	canAdd := input.Slip.Status.IsEditable() && input.RemainingSlots > 0
 	views := make([]FeaturedFitCardView, 0, len(cards))
 	for _, card := range cards {
 		mapped := mapBestFitCard(card, gamesByID, returnURL, input.Slip.ID, canAdd)
-		tag, class := featuredFitTag(card)
+		tag, slug, class := featuredFitTag(card)
 		reason := card.Impact.Text
 		if reason == "" {
 			reason = board.ValueReason(card.Report.Value)
@@ -548,6 +548,7 @@ func featuredFitCardViews(cards []research.BestFitCard, input featuredShelfInput
 			OddsValue:       mapped.OddsValue,
 			IsAlt:           mapped.IsAlt,
 			Tag:             tag,
+			TagSlug:         slug,
 			TagClass:        class,
 			Selection:       mapped.Selection,
 			Matchup:         mapped.Matchup,
@@ -563,18 +564,18 @@ func featuredFitCardViews(cards []research.BestFitCard, input featuredShelfInput
 	return views
 }
 
-func featuredFitTag(card research.BestFitCard) (string, string) {
+func featuredFitTag(card research.BestFitCard) (string, string, string) {
 	switch {
 	case card.Price.PositiveEV:
-		return "+EV", "border-grade-clean bg-grade-clean-soft text-grade-clean-ink"
+		return "+EV", "ev", "border-grade-clean bg-grade-clean-soft text-grade-clean-ink"
 	case card.Price.LowVig:
-		return "Low vig", "border-line-strong bg-surface-2 text-ink-muted"
+		return "Low vig", "vig", "border-line-strong bg-surface-2 text-ink-muted"
 	case card.Report.Value.Tag == analyzer.PriceTagGood:
-		return "Good Price", "border-grade-clean bg-grade-clean-soft text-grade-clean-ink"
+		return "Good Price", "good-price", "border-grade-clean bg-grade-clean-soft text-grade-clean-ink"
 	case card.HasStatsProof:
-		return "Stats edge", "border-accent bg-accent-soft text-ink"
+		return "Stats edge", "stats-edge", "border-accent bg-accent-soft text-ink"
 	default:
-		return "", ""
+		return "", "", ""
 	}
 }
 
@@ -617,13 +618,15 @@ func featuredGameStackCard(input featuredShelfInput, loader featuredStarterLoade
 			LegCount:            len(legs),
 			CanAdd:              input.RemainingSlots >= len(legs),
 		}
+
 	}
 	return nil
 }
 
-func pickShelfReturnURL(slipID int64, gameID string) string {
-	if gameID != "" {
-		return fmt.Sprintf("/slips/%d/pick?game=%s", slipID, gameID)
-	}
-	return fmt.Sprintf("/slips/%d/pick", slipID)
+// pickShelfReturnURL is the full-page path a shelf research link returns to,
+// preserving Build mode, search, signal, and the focused game.
+func pickShelfReturnURL(input featuredShelfInput, gameID string) string {
+	state := input.State
+	state.GameID = gameID
+	return state.PageURL(input.Slip.ID)
 }

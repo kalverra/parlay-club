@@ -256,26 +256,21 @@ cache. Exact pool caps, search bounds, and cache limits live in code comments in
 
 ### Best fits, Finish my slip, and the hub strip
 
-The pick board and Build screen render one `featured-shelf` carousel at the week level and at the top of the focused
-game. The Week shelf shows 2+ slot Quick Picks on empty slips, or an inline **Finish my slip** card plus up to 6
-cross-game **Best fits** cards once legs exist. **Finish my slip** uses `board.OptimizeParlays` for the active
-**Safe / Balanced / Longshot** mode. The Game shelf shows up to 4 **Best fits in this game** cards plus at most one
-same-game stack loaded from `board.BuildStarterBases` with `SameGameOnly` and `LockedGameID` set to the open game; the
-stack always carries the SGP-tax note. Best Fit cards carry a top tag (`+EV`, `Low vig`, `Good Price`, or `Stats edge`),
-a fit reason, `+ Add`, and a `Why?` link loading `GET /build/bet/preview`; Finish cards show missing legs, combined
-Parlay grade, and `+ Add`, all through `price-chance`.
+Card and layout rules live in [Slips](slips.md#the-pick-board) and the [hub](slips.md#the-hub). This section covers the
+ranking helpers behind them.
 
 `research.BuildBestFits` ranks cached candidates against the active slip: cross-game first, strict
 **Positive expected value (+EV)** first when EV is at least 0.5% against a sharp, consensus, or two-way fair reference,
 then honest low-vig and stats. It drops `Rip Off` and Red-conflicting picks.
 
-The slip hub keeps its lazy `GET /slips/{id}/highlights` strip backed by `board.Suggestions` (`SelectHighlights`, or
-`board.OptimizeParlays` with `legs=2..6`) and the `HighlightsView` cards: `starter-bases-shelf` Quick Picks on a 2+ slot
-empty slip, or **Best fits for this slip** / **Cleanest builds** once legs exist. A **Safe / Balanced /
-Longshot** toggle and the **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar stay on that hub strip via
-`?risk=&legs=`. With `legs` set, `board.OptimizeParlays` returns only new legs for one-tap batch add (cross-game by
-default on multi-game slates, with a 2-leg fallback on a short slate), and an active **Boost goal** filters minimum leg
-odds, SGP shape, and minimum legs, keeping only Red-conflict-free combos passing `board.EvaluateBoostGoal`.
+**Finish my slip** calls `board.OptimizeParlays` with the active **Safe / Balanced / Longshot** mode. The Game shelf's
+same-game stack loads from `board.BuildStarterBases` with `SameGameOnly` and `LockedGameID` set to the open game. The
+slip hub's lazy `GET /slips/{id}/highlights` strip uses `board.Suggestions` (`SelectHighlights`, or
+`board.OptimizeParlays` with `legs=2..6`). A **Safe / Balanced / Longshot** toggle and the
+**Auto | 2 | 3 | 4 | 5 | 6** leg-count bar stay on that hub strip via `?risk=&legs=`. With `legs` set,
+`board.OptimizeParlays` returns only new legs for one-tap batch add (cross-game by default on multi-game slates, with a
+2-leg fallback on a short slate), and an active **Boost goal** filters minimum leg odds, SGP shape, and minimum legs,
+keeping only Red-conflict-free combos passing `board.EvaluateBoostGoal`.
 
 - **Balanced** (default) keeps `Good Price` Value-then-payout ranking and 2- and 3-leg combos.
 - **Safe** prefers `Good Price` legs with 55%+ Hit chance (widening to 45% and `Fair Price` as fallback, never `Rip Off`

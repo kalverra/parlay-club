@@ -518,8 +518,8 @@ type MarketOptionView struct {
 	Href   string
 }
 
-// research renders the full research page or an HTMX sheet partial.
-// research for its market. It reads only cached SQLite data and never syncs.
+// researchBet renders the full bet research page for one selection from
+// cached SQLite data and never syncs.
 func (h *researchHandlers) researchBet(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	page := h.page(r)

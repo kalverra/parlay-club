@@ -67,7 +67,6 @@ func TestFormatOddsCallSitesAreListed(t *testing.T) {
 		"internal/board/board.go:driftPriceInParens":         "prose drift note prints the price with its implied chance beside it",
 		"internal/board/boost.go:evalBoostLegFloor":          "boost rule labels the minimum leg-odds threshold",
 		"internal/board/boost.go:evalBoostMinCombined":       "boost rule pairs the actual combined price with its implied chance and labels the bare minimum threshold",
-		"internal/web/build_fits.go:buildAutoFinishView":     "legacy Odds string kept beside the rendered PriceChance pair",
 		"internal/web/export.go:exportLinkViews":             "legacy Price string kept beside the rendered PriceChance pair",
 		"internal/web/export.go:exportCopyText":              "plain-text export copy lists each leg's price for pasting into a sportsbook",
 		"internal/web/games.go:gameLineView":                 "legacy Price string kept beside the rendered PriceChance pair",

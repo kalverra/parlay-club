@@ -58,7 +58,7 @@ func TestPickBoardEmptyStarterBasesLoadAndRefreshDockAndTray(t *testing.T) {
 	assert.Contains(t, body, "data-featured-leg")
 	assert.Contains(t, body, "Quick Picks")
 	assert.Contains(t, body, "+ Add")
-	assert.Contains(t, body, `data-track="starter-base-add"`)
+	assert.Contains(t, body, `data-track="quick-pick-add"`)
 	assert.Contains(t, body, `hx-include="#pick-state, #pick-q"`)
 	assert.Contains(t, body, `hx-target="#pick-body"`)
 	basesIdx := strings.Index(body, `id="pick-slate-shelf"`)
@@ -295,7 +295,7 @@ func TestPickGameDetailFallsBackWhenStarterShelfEmpty(t *testing.T) {
 	require.Equal(t, http.StatusOK, hlRec.Code, hlRec.Body.String())
 	assert.Contains(t, hlRec.Body.String(), "Cleanest builds in this game")
 	assert.Contains(t, hlRec.Body.String(), "data-highlight-leg")
-	assert.NotContains(t, hlRec.Body.String(), "data-starter-bases")
+	assert.NotContains(t, hlRec.Body.String(), "data-quick-picks")
 }
 
 func TestPickGameDetailPrioritizesGameScriptStack(t *testing.T) {

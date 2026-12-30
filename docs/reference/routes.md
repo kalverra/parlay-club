@@ -231,6 +231,7 @@ slip outside every group is 404.
 | `GET /slips/{id}/pick`                     | Focused pick board: the featured shelf (Quick Picks or Finish/Best fits), game slate, open game's picks, and the dock | Full page; no bottom bar. |
 | `GET /slips/{id}/pick/results`             | `#pick-body` for a search, window, or game change                | Optional `?q=`, `?group=`, `?cat=`, `?win=`, `?sort=`, and `?game=`; `#pick-body` partial. |
 | `GET /slips/{id}/pick/detail`              | `#pick-detail` for a group, category, or sort change             | Optional `?q=`, `?group=`, `?cat=`, `?sort=`, `?win=`, and `?game=`; `#pick-detail` partial, or the "Pick a game" placeholder without an open game. |
+| `GET /slips/{id}/pick/shelf`               | Safe / Balanced / Longshot featured-shelf swap                    | Optional `pickState` query (`?risk=`, `?game=`, `?q=`, `?win=`, `?sig=`, `?build=1`, and the rest); `featured-shelf` partial, plus an out-of-band `#pick-state` block when rendered by the shelf route. |
 | `POST /slips/{id}/pick/refresh`            | Force a pick-time odds refresh on an `OPEN` slip                 | Optional `game`, `q`, `group`, `cat`, `win`, `sort`; `#pick-body` partial (2m cooldown). Returns 422 when the slip is not `OPEN`. |
 | `GET /slips/{id}/pick/swap`                | Swap sheet for one unpicked row                                 | Row fields in the query; swap partial. |
 | `GET /slips/{id}/pick/dock`                | The fixed dock's count and combined price                       | Dock partial. Refreshes on `tray-updated` and `slip-updated`. |
@@ -341,6 +342,7 @@ and graded slips, with links to each sibling slip and their status summaries (`(
 | `GET /slips/{id}/pick/results`  | `#pick-body` for a search, window, or game change                         | `#pick-body` partial |
 | `GET /slips/{id}/pick/slate`    | `#pick-slate` for a live board update                                     | Slate partial |
 | `GET /slips/{id}/pick/detail`   | `#pick-detail` for a group, category, or sort change                      | `#pick-detail` partial, or the "Pick a game" placeholder |
+| `GET /slips/{id}/pick/shelf`    | Safe / Balanced / Longshot featured-shelf swap                            | Optional `pickState` query (`?risk=`, `?game=`, `?q=`, `?win=`, `?sig=`, `?build=1`, and the rest); `featured-shelf` partial, plus an out-of-band `#pick-state` block |
 | `GET /slips/{id}/pick/suggest`  | Live player/game autofill suggestions (`#pick-suggestions`)               | `search-suggestions` partial (zero paid API calls) |
 | `GET /slips/{id}/pick/players/{playerID}` | Slip-scoped player lines page                              | Full page, no bottom bar |
 | `GET /slips/{id}/pick/players/{playerID}/body` | `#player-lines-body` partial for live/swap refreshes          | `#player-lines-body` partial |

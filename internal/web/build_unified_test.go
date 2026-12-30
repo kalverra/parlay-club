@@ -387,6 +387,37 @@ func TestBuildRouteQuickPicksAddThroughPickBody(t *testing.T) {
 	assert.Less(t, len(body), 150*1024, "Build page with Quick Picks must stay under 150 KB")
 }
 
+func TestBuildShelfResearchLinksReturnToBuildWithFilters(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	games := seedStarterPickGames(t, fixture)
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(games[1].ID),
+		MarketType: "SPREAD",
+		Team:       new("KC"),
+		Side:       new("TEAM"),
+		Line:       new(-3.0),
+		Odds:       -110,
+		Selection:  "KC -3",
+	})
+	rec := buildPage(
+		t,
+		fixture.handler,
+		fmt.Sprintf("slip_id=%d&q=KC&sig=good_price", fixture.slip.ID),
+	)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := rec.Body.String()
+	assert.Contains(t, body, `data-featured-card="best-fit"`)
+	assert.Contains(
+		t,
+		body,
+		fmt.Sprintf("from=%%2Fbuild%%3Fq%%3DKC%%26sig%%3Dgood_price%%26slip_id%%3D%d", fixture.slip.ID),
+		"Build shelf research links must return to /build with search and signal preserved",
+	)
+}
+
 func TestRetiredSlipBuilderRoutesAndTemplatesAreGone(t *testing.T) {
 	t.Parallel()
 

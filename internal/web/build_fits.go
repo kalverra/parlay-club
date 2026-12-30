@@ -7,7 +7,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/research"
-	"github.com/kalverra/parlay-club/internal/slips"
 )
 
 const (
@@ -19,16 +18,11 @@ const (
 type BuildAutoFinishView struct {
 	Label               string
 	Grade               analyzer.ParlayGrade
-	GradeLetter         string
-	GradeClass          string
-	CombinedOdds        string
 	CombinedPriceChance PriceChanceView
 	LegCount            int
 	TotalLegs           int
 	CanAddAll           bool
 	NeedsSlots          bool
-	SlipID              int64
-	AddPostURL          string
 	Legs                []BuildAutoFinishLegView
 }
 
@@ -41,13 +35,11 @@ type BuildAutoFinishLegView struct {
 	PlayerID    string
 	PlayerName  string
 	Line        string
-	Odds        string
 	OddsValue   int
 	PriceChance PriceChanceView
 	IsAlt       bool
 	Selection   string
 	Matchup     string
-	BetHref     string
 }
 
 // BestFitCardView is one researched candidate leg mapped for the featured shelf.
@@ -86,11 +78,10 @@ func buildAutoFinishView(
 	boardGames map[string]analyzer.Game,
 	gamesByID map[string]db.Game,
 	slipLegs []analyzer.Leg,
-	activeSlip *slips.View,
+	editable bool,
+	remainingSlots int,
 	riskMode board.RiskMode,
 	targetLegs int,
-	returnURL string,
-	slipID int64,
 ) *BuildAutoFinishView {
 	if len(rows) == 0 || len(boardGames) == 0 || targetLegs <= len(slipLegs) {
 		return nil
@@ -114,20 +105,8 @@ func buildAutoFinishView(
 		if matchup == " @ " {
 			matchup = row.GameID
 		}
-		oddsText := "—"
-		if row.Odds != 0 {
-			oddsText = formatOdds(row.Odds)
-		}
 		priceChance := newPriceChanceView(row.Odds, lh.Report.Hit)
 		priceChance.Class = "text-2xs font-semibold"
-		sel := db.SelectionKey{
-			GameID:     row.GameID,
-			MarketType: row.Market,
-			Team:       row.Team,
-			PlayerName: row.PlayerName,
-			PlayerID:   row.PlayerID,
-			Side:       row.Side,
-		}
 		legs = append(legs, BuildAutoFinishLegView{
 			GameID:      row.GameID,
 			Market:      row.Market,
@@ -136,33 +115,24 @@ func buildAutoFinishView(
 			PlayerID:    row.PlayerID,
 			PlayerName:  row.PlayerName,
 			Line:        researchLineText(row.Line),
-			Odds:        oddsText,
 			OddsValue:   row.Odds,
 			PriceChance: priceChance,
 			IsAlt:       row.IsAlt,
 			Selection:   row.Text,
 			Matchup:     matchup,
-			BetHref:     betResearchHrefWithLine(sel, returnURL, slipID, row.Line, row.IsAlt),
 		})
 	}
 
 	canAddAll := false
 	needsSlots := false
-	addPostURL := ""
-	if activeSlip != nil && activeSlip.Slip.Status.IsEditable() && activeSlip.Next.Step == slips.StepPick {
-		remaining := pickLegLimit(activeSlip.Slip) - len(activeSlip.Mine)
-		if remaining >= len(legs) {
+	if editable {
+		if remainingSlots >= len(legs) {
 			canAddAll = true
-			addPostURL = fmt.Sprintf("/slips/%d/legs/batch", activeSlip.Slip.ID)
 		} else {
 			needsSlots = true
 		}
 	}
 
-	combinedText := ""
-	if hl.CombinedOdds != 0 {
-		combinedText = formatOdds(hl.CombinedOdds)
-	}
 	combinedChances := make([]analyzer.HitChance, 0, len(slipLegs)+len(hl.Legs))
 	for _, leg := range slipLegs {
 		if leg.Odds == 0 {
@@ -187,16 +157,11 @@ func buildAutoFinishView(
 	return &BuildAutoFinishView{
 		Label:               label,
 		Grade:               hl.Grade,
-		GradeLetter:         hl.Grade.Letter,
-		GradeClass:          gradeClass(hl.Grade.Letter),
-		CombinedOdds:        combinedText,
 		CombinedPriceChance: combinedPriceChance,
 		LegCount:            len(legs),
 		TotalLegs:           len(slipLegs) + len(legs),
 		CanAddAll:           canAddAll,
 		NeedsSlots:          needsSlots,
-		SlipID:              slipID,
-		AddPostURL:          addPostURL,
 		Legs:                legs,
 	}
 }

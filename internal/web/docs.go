@@ -375,6 +375,20 @@ var glossaryEntries = []GlossaryEntry{
 		Example:  "If fair odds are +100 (50%) and a book offers +110, the bet is +5% EV.",
 	},
 	{
+		Slug:     "good-price",
+		Term:     "Good Price",
+		Category: "Odds",
+		Summary:  "The top Price tag: the leg's price scores 88 or higher against the market after chalk, hold, key numbers, and the gap to the median book.",
+		Example:  "A low-hold spread at a friendly number can earn Good Price.",
+	},
+	{
+		Slug:     "stats-edge",
+		Term:     "Stats edge",
+		Category: "Usage & efficiency",
+		Summary:  "A Best Fit tag for a leg whose cached usage or efficiency numbers (last five, opportunity, EPA, or vacated usage) back the pick.",
+		Example:  "A receiver drawing more targets than the line expects can carry a Stats edge tag.",
+	},
+	{
 		Slug:     "vig",
 		Term:     "Vig (hold)",
 		Category: "Odds",

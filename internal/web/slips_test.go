@@ -2024,14 +2024,14 @@ func TestSlipHubRendersTopAGradeIdeasDuringPickStep(t *testing.T) {
 	require.Equal(t, http.StatusOK, highlightsResp.Code)
 	body := highlightsResp.Body.String()
 	assert.Contains(t, body, "Quick Picks")
-	assert.Contains(t, body, "data-starter-bases")
-	assert.Contains(t, body, "data-starter-base")
-	assert.Contains(t, body, "data-starter-leg")
+	assert.Contains(t, body, "data-quick-picks")
+	assert.Contains(t, body, "data-quick-pick")
+	assert.Contains(t, body, "data-quick-pick-leg")
 	assert.Contains(t, body, "data-parlay-grade")
 	assert.Contains(t, body, "data-price-chance")
 	assert.Contains(t, body, "$10 profits $")
 	assert.Contains(t, body, "+ Add")
-	assert.Contains(t, body, `data-track="starter-base-add"`)
+	assert.Contains(t, body, `data-track="quick-pick-add"`)
 	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs/batch"`, fixture.slip.ID))
 	assert.Contains(t, body, "Josh Allen")
 	assert.Contains(t, body, "James Cook")
@@ -2231,12 +2231,12 @@ func TestSlipHubHighlightsRenderChancePills(t *testing.T) {
 	body := rec.Body.String()
 	// Empty-slip Quick Picks cards show combined and per-leg chances beside
 	// every price, plus the parlay grade and profit preview.
-	assert.Contains(t, body, "data-starter-bases")
-	assert.Contains(t, body, "data-starter-base")
-	assert.Contains(t, body, "data-starter-leg")
+	assert.Contains(t, body, "data-quick-picks")
+	assert.Contains(t, body, "data-quick-pick")
+	assert.Contains(t, body, "data-quick-pick-leg")
 	assert.Contains(t, body, "data-parlay-grade")
 	assert.Contains(t, body, "data-price-chance")
-	assert.Contains(t, body, "data-starter-profit-preview")
+	assert.Contains(t, body, "data-quick-pick-profit-preview")
 	assert.NotContains(t, body, "51% implied")
 	assert.NotContains(t, body, "data-grade-drawer")
 	assert.NotContains(t, body, "data-legs-toggle")
@@ -3534,7 +3534,7 @@ func TestSlipHighlightsEmptyBalancedKeepsWrapper(t *testing.T) {
 	assert.Contains(t, body, `hx-trigger="board-updated from:body"`)
 	assert.Contains(t, body, `hx-swap="outerHTML"`)
 	assert.NotContains(t, body, "Cleanest builds on the board")
-	assert.NotContains(t, body, "data-starter-bases", "zero qualifying bases hide the shelf")
+	assert.NotContains(t, body, "data-quick-picks", "zero qualifying bases hide the shelf")
 }
 
 func TestSlipHighlightsTargetLegsOptimizer(t *testing.T) {
@@ -3969,7 +3969,7 @@ func TestSlipRiskVoteRemovedAndHighlightsDefaultToBalanced(t *testing.T) {
 		hlRec := httptest.NewRecorder()
 		fixture.handler.ServeHTTP(hlRec, hlReq)
 		require.Equal(t, http.StatusOK, hlRec.Code, hlRec.Body.String())
-		assert.Contains(t, hlRec.Body.String(), `data-starter-bases`)
+		assert.Contains(t, hlRec.Body.String(), `data-quick-picks`)
 		assert.NotContains(t, hlRec.Body.String(), `data-risk-active`)
 
 		// Explicit ?risk=safe and ?risk=longshot are still honored locally.
