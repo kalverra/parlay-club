@@ -1,6 +1,6 @@
 ---
 slug: slip-builder-redesign
-status: designed
+status: implementing
 created: "2026-12-30"
 summary: Redesign the slip builder's bar and sheet as one ticket, with leg tiles on the bar, the same Hit chance and profit up front in the sheet, and one save action.
 area: slips

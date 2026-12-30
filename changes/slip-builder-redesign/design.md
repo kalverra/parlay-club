@@ -312,7 +312,7 @@ style, and script, and a wide set of test expectations to move)
 Risk: medium (the bar is on every pick and Build screen and every leg change; markup is asserted, but phone layout and
 tap behavior are only checked by the manual pass)
 
-- [ ] Add the tile label helper and the `TileTop`, `TileLine`, `OwnerName`, and `Mine` fields to the tray leg view, with
+- [x] Add the tile label helper and the `TileTop`, `TileLine`, `OwnerName`, and `Mine` fields to the tray leg view, with
   unit tests for team, player, spread, moneyline, alt-line, and no-player legs.
 - [ ] Rebuild `pick-dock` as one button holding the grabber, the tiles grid with its six-cell cap and overflow tile, and
       a stub with the viewer's own chance, profit, stake label, and price; move the heads-up dots beside the chance,

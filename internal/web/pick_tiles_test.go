@@ -1,0 +1,156 @@
+package web
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/kalverra/parlay-club/internal/db"
+)
+
+func TestTileLabels(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		leg      db.Leg
+		wantTop  string
+		wantLine string
+	}{
+		{
+			name: "team leg",
+			leg: db.Leg{
+				MarketType: "TEAM_TOTAL",
+				Team:       new("DET"),
+				Side:       new("OVER"),
+				Line:       new(51.5),
+			},
+			wantTop:  "DET",
+			wantLine: "O 51.5",
+		},
+		{
+			name: "player prop",
+			leg: db.Leg{
+				MarketType: "PASS_YDS",
+				Team:       new("KC"),
+				PlayerName: new("Patrick Mahomes"),
+				Side:       new("OVER"),
+				Line:       new(262.5),
+			},
+			wantTop:  "Mahomes",
+			wantLine: "O 262.5",
+		},
+		{
+			name: "spread",
+			leg: db.Leg{
+				MarketType: "SPREAD",
+				Team:       new("BUF"),
+				Side:       new("TEAM"),
+				Line:       new(-2.5),
+			},
+			wantTop:  "BUF",
+			wantLine: "-2.5",
+		},
+		{
+			name: "positive spread",
+			leg: db.Leg{
+				MarketType: "SPREAD",
+				Team:       new("KC"),
+				Side:       new("TEAM"),
+				Line:       new(2.5),
+			},
+			wantTop:  "KC",
+			wantLine: "+2.5",
+		},
+		{
+			name: "moneyline",
+			leg: db.Leg{
+				MarketType: "ML",
+				Team:       new("KC"),
+				Side:       new("TEAM"),
+			},
+			wantTop:  "KC",
+			wantLine: "ML",
+		},
+		{
+			name: "alt line",
+			leg: db.Leg{
+				MarketType: "PASS_YDS",
+				Team:       new("BUF"),
+				PlayerName: new("Josh Allen"),
+				Side:       new("OVER"),
+				Line:       new(199.5),
+				IsAlt:      true,
+			},
+			wantTop:  "Allen",
+			wantLine: "O 199.5",
+		},
+		{
+			name: "multi touchdown alt line",
+			leg: db.Leg{
+				MarketType: "ANYTIME_TD",
+				Team:       new("BUF"),
+				PlayerName: new("Josh Allen"),
+				Side:       new("YES"),
+				Line:       new(1.5),
+				IsAlt:      true,
+			},
+			wantTop:  "Allen",
+			wantLine: "2+ TDs",
+		},
+		{
+			name: "no player total",
+			leg: db.Leg{
+				MarketType: "TOTAL",
+				Side:       new("UNDER"),
+				Line:       new(45.5),
+			},
+			wantTop:  "",
+			wantLine: "U 45.5",
+		},
+		{
+			name: "no player falls back to team",
+			leg: db.Leg{
+				MarketType: "PASS_YDS",
+				Team:       new("BUF"),
+				Side:       new("OVER"),
+				Line:       new(245.5),
+			},
+			wantTop:  "BUF",
+			wantLine: "O 245.5",
+		},
+		{
+			name: "no line falls back to market short label",
+			leg: db.Leg{
+				MarketType: "ANYTIME_TD",
+				Team:       new("BUF"),
+				PlayerName: new("Josh Allen"),
+				Side:       new("YES"),
+			},
+			wantTop:  "Allen",
+			wantLine: "Anytime TD",
+		},
+		{
+			name: "generational suffix dropped from player name",
+			leg: db.Leg{
+				MarketType: "PASS_YDS",
+				Team:       new("KC"),
+				PlayerName: new("Patrick Mahomes II"),
+				Side:       new("OVER"),
+				Line:       new(250.5),
+			},
+			wantTop:  "Mahomes",
+			wantLine: "O 250.5",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			top, line := tileLabels(tc.leg)
+			assert.Equal(t, tc.wantTop, top)
+			assert.Equal(t, tc.wantLine, line)
+		})
+	}
+}
