@@ -290,7 +290,7 @@ func TestPickDockShowsTheCombinedPriceOfYourLegs(t *testing.T) {
 	assert.Contains(t, body, "Slip", "the dock keeps the way into the tray")
 }
 
-func TestPickBoardShowsSearchChipsSortsAndDock(t *testing.T) {
+func TestPickBoardShowsChipsSortsAndDock(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -310,7 +310,8 @@ func TestPickBoardShowsSearchChipsSortsAndDock(t *testing.T) {
 	assert.Contains(t, body, "Paused · Resume")
 	assert.NotContains(t, body, `aria-current="page"`, "the pick board has no tab bar")
 
-	assert.Contains(t, body, `placeholder="Search a team or player"`)
+	assert.NotContains(t, body, `id="pick-q"`, "the inline slate search is retired")
+	assert.NotContains(t, body, `id="pick-detail-q"`, "the mobile in-game filter is retired")
 	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/results"`, fixture.slip.ID))
 	assert.Contains(t, body, "All")
 	assert.Contains(t, body, "Lines")
@@ -342,7 +343,7 @@ func TestPickBoardShowsSearchChipsSortsAndDock(t *testing.T) {
 	assert.Contains(t, body, `hx-sync="this:drop"`, "board-updated refreshes drop duplicate in-flight requests")
 	assert.Contains(t, body, `hx-disinherit="hx-include hx-sync"`, "pick-slate does not pass hx-sync to child controls")
 	assert.Contains(t, body, `hx-disinherit="hx-sync"`, "pick-detail does not pass hx-sync to child controls")
-	assert.Contains(t, body, `hx-sync="this:replace"`, "rapid search input replaces any in-flight search request")
+	assert.NotContains(t, body, `data-search-combobox`, "the pick-board combobox controller is retired")
 
 	assert.Contains(t, body, `id="pick-dock"`, "the dock replaces the aside tray")
 	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/dock"`, fixture.slip.ID))
@@ -452,10 +453,12 @@ func TestPickSignalChipsFilterSlateAndDetail(t *testing.T) {
 	assert.Contains(t, tabRec.Body.String(), `name="sig" value="stats"`)
 	assert.Contains(t, tabRec.Body.String(), "sig=stats")
 
-	// Empty states name the active signal instead of blaming a search.
-	emptySlate := html.UnescapeString(pickBoard(t, fixture, "q=zzz&sig=ev").Body.String())
-	assert.Contains(t, emptySlate, "No games match +EV right now.")
+	// Legacy ?q= is ignored so old bookmarks never trap a person in a filtered board.
+	legacySearch := html.UnescapeString(pickBoard(t, fixture, "q=zzz&sig=ev").Body.String())
+	assert.Contains(t, legacySearch, "game="+game.ID)
+	assert.NotContains(t, legacySearch, "Nothing matches that search")
 
+	// Empty states name the active signal instead of blaming a search.
 	emptyDetail := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=lines&sig=stats").Body.String())
 	assert.Contains(t, emptyDetail, "No lines in this game match Stats Edge.")
 	assert.Contains(t, emptyDetail, "Show all lines")
@@ -579,20 +582,10 @@ func TestPickBoardWiresHTMXIndicators(t *testing.T) {
 		"every #pick-detail target should wire hx-indicator=#pick-detail",
 	)
 
-	// The /pick/results search form must not pass hx-indicator="#pick-body"
-	// down to #pick-q's /pick/suggest autocomplete request.
-	slateStart := strings.Index(body, `id="pick-slate"`)
-	require.GreaterOrEqual(t, slateStart, 0)
-	formRel := strings.Index(body[slateStart:], resultsPrefix)
-	require.GreaterOrEqual(t, formRel, 0)
-	formStart := slateStart + formRel
-	formOpen := body[formStart:min(len(body), formStart+260)]
-	assert.Contains(
-		t,
-		formOpen,
-		`hx-disinherit="hx-indicator"`,
-		"the /pick/results form should disinherit hx-indicator so #pick-q autocomplete does not lock #pick-body",
-	)
+	// The retired inline search box and its autocomplete target stay off the board.
+	assert.NotContains(t, body, `id="pick-q"`)
+	assert.NotContains(t, body, `id="pick-suggestions"`)
+	assert.NotContains(t, body, `/pick/suggest`)
 }
 
 func TestPickBoardOmitsLiveStreamWhenGraded(t *testing.T) {
@@ -660,7 +653,7 @@ func TestPickBoardFallsBackToTheSlateForAnUnknownGame(t *testing.T) {
 	assert.NotContains(t, body, `id="pick-detail"`, "an unknown game opens no detail")
 }
 
-func TestPickBackLinkKeepsTheSearchAndWindow(t *testing.T) {
+func TestPickBackLinkKeepsTheWindowAndDropsLegacySearch(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -684,8 +677,9 @@ func TestPickBackLinkKeepsTheSearchAndWindow(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	body := html.UnescapeString(recorder.Body.String())
 
-	assert.Contains(t, body, fmt.Sprintf(`href="/slips/%d/pick?q=Buffalo&win=sun_early"`, fixture.slip.ID))
-	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/results?q=Buffalo&win=sun_early"`, fixture.slip.ID))
+	assert.Contains(t, body, fmt.Sprintf(`href="/slips/%d/pick?win=sun_early"`, fixture.slip.ID))
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/results?win=sun_early"`, fixture.slip.ID))
+	assert.NotContains(t, body, "q=Buffalo", "legacy ?q= is dropped from board links")
 }
 
 func TestPickBoardSaysWhenTheWeekHasNoGames(t *testing.T) {
@@ -721,6 +715,30 @@ func TestPickBoardSaysWhenTheWeekHasNoLines(t *testing.T) {
 	assert.NotContains(t, body, "Load them")
 }
 
+func TestPickBoardSaysWhenWindowFilterLeavesNoGames(t *testing.T) {
+	t.Parallel()
+
+	loc, err := time.LoadLocation("America/New_York")
+	require.NoError(t, err)
+	now := time.Date(2026, 11, 4, 12, 0, 0, 0, loc) // Wednesday noon ET
+	fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+	game := addSecondGameAt(
+		t, fixture, "401873042", "MIA", "DET", "Miami Dolphins", "Detroit Lions",
+		time.Date(2026, 11, 8, 13, 0, 0, 0, loc),
+	)
+	addGameOdds(t, fixture.store, game.ID)
+
+	body := html.UnescapeString(pickBoard(t, fixture, "win=monday").Body.String())
+	assert.Contains(t, body, "No games in the Monday window right now. Tap Any time to clear the window filter.")
+	assert.NotContains(t, body, "Nothing matches that search")
+	assert.NotContains(
+		t,
+		body,
+		fmt.Sprintf(`hx-get="/slips/%d/pick/results?game=%s"`, fixture.slip.ID, game.ID),
+		"no game cards remain",
+	)
+}
+
 func TestPickBoardSaysWhenEveryGameStarted(t *testing.T) {
 	t.Parallel()
 
@@ -737,7 +755,7 @@ func TestPickBoardSaysWhenEveryGameStarted(t *testing.T) {
 		"the all-started screen does not also list each hidden game")
 }
 
-func TestPickResultsSearchFilterAndSort(t *testing.T) {
+func TestPickResultsFilterAndSortIgnoreLegacySearch(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -747,7 +765,7 @@ func TestPickResultsSearchFilterAndSort(t *testing.T) {
 	addPropOdds(t, fixture.store, game.ID, "REC_YDS", "Ja'Marr Chase", 72.5, -115)
 
 	target := fmt.Sprintf(
-		"/slips/%d/pick/results?game=%s&q=Chase&cat=receiving&sort=hit",
+		"/slips/%d/pick/results?game=%s&q=Chase&cat=passing&sort=hit",
 		fixture.slip.ID,
 		game.ID,
 	)
@@ -756,13 +774,11 @@ func TestPickResultsSearchFilterAndSort(t *testing.T) {
 	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
 	body := html.UnescapeString(recorder.Body.String())
 
-	assert.Contains(t, body, "Ja'Marr Chase")
-	assert.Contains(t, body, "Over 72.5")
-	assert.Contains(t, body, "Receiving Yards O/U", "the market card names the stat above its rows")
-	assert.NotContains(t, body, "Josh Allen")
-	assert.NotContains(t, body, "BUF -3")
-	assert.Contains(t, body, `value="Chase"`)
-	assert.Contains(t, body, `value="receiving"`)
+	assert.Contains(t, body, "Josh Allen", "legacy ?q= no longer filters rows")
+	assert.Contains(t, body, "Over 245.5")
+	assert.NotContains(t, body, "Ja'Marr Chase", "category filtering still applies")
+	assert.NotContains(t, body, `value="Chase"`)
+	assert.Contains(t, body, `value="passing"`)
 	assert.Contains(t, body, `value="hit"`)
 }
 
@@ -1974,7 +1990,7 @@ func TestPickDetailKeepsTheOpenTabAndSortInEveryLink(t *testing.T) {
 		fixture.slip.ID, game.ID))
 }
 
-func TestPickDetailKeepsTheTabThroughALiveRefreshAndSearch(t *testing.T) {
+func TestPickDetailKeepsTheTabThroughALiveRefreshAndFilterSwap(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -1988,27 +2004,27 @@ func TestPickDetailKeepsTheTabThroughALiveRefreshAndSearch(t *testing.T) {
 	assert.Contains(t, boardBody, `data-category="passing"`)
 	assert.Contains(t, boardBody, `data-sort="hit"`)
 	assert.Contains(t, boardBody, `<div id="pick-state" class="hidden">`,
-		"the search form wraps hidden state in #pick-state")
+		"the slate carries hidden state in #pick-state")
 	assert.Contains(t, boardBody, `<input type="hidden" name="cat" value="passing">`,
-		"the search form keeps the open tab")
+		"the hidden state keeps the open tab")
 	assert.Contains(t, boardBody, `<input type="hidden" name="sort" value="hit">`,
-		"the search form keeps the open sort")
+		"the hidden state keeps the open sort")
 	assert.Contains(
 		t,
 		boardBody,
 		fmt.Sprintf(`hx-get="/slips/%d/pick/detail?cat=passing&game=%s&sort=hit"`, fixture.slip.ID, game.ID),
 		"the detail refreshes itself from the resolved tab and sort",
 	)
-	assert.Contains(t, boardBody, `hx-include="#pick-state, #pick-q"`,
+	assert.Contains(t, boardBody, `hx-include="#pick-state"`,
 		"the slate refresh sends the current filters")
 
 	detailBody := html.UnescapeString(pickDetail(t, fixture, query).Body.String())
 	assert.Contains(t, detailBody, `<div id="pick-state" class="hidden" hx-swap-oob="true">`,
 		"a tab or sort swap syncs #pick-state out of band")
 	assert.Contains(t, detailBody, `<input type="hidden" name="cat" value="passing">`,
-		"a tab swap syncs the search form out of band")
+		"a tab swap syncs hidden state out of band")
 	assert.Contains(t, detailBody, `<input type="hidden" name="sort" value="hit">`,
-		"a sort swap syncs the search form out of band")
+		"a sort swap syncs hidden state out of band")
 
 	slate := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(slate, httptest.NewRequestWithContext(
@@ -2022,18 +2038,18 @@ func TestPickDetailKeepsTheTabThroughALiveRefreshAndSearch(t *testing.T) {
 	assert.Contains(t, slateBody, `<input type="hidden" name="sort" value="hit">`,
 		"a slate refresh keeps the open sort")
 
-	search := httptest.NewRecorder()
-	fixture.handler.ServeHTTP(search, httptest.NewRequestWithContext(
+	filtered := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(filtered, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet,
 		fmt.Sprintf("/slips/%d/pick/results?%s&q=Allen", fixture.slip.ID, query), nil))
-	require.Equal(t, http.StatusOK, search.Code, search.Body.String())
-	searchBody := html.UnescapeString(search.Body.String())
-	assert.Contains(t, searchBody, `data-category="passing"`, "a search keeps the open tab")
-	assert.Contains(t, searchBody, `data-sort="hit"`, "a search keeps the open sort")
-	assert.Contains(t, searchBody, `<input type="hidden" name="cat" value="passing">`)
+	require.Equal(t, http.StatusOK, filtered.Code, filtered.Body.String())
+	filteredBody := html.UnescapeString(filtered.Body.String())
+	assert.Contains(t, filteredBody, `data-category="passing"`, "a filter swap keeps the open tab")
+	assert.Contains(t, filteredBody, `data-sort="hit"`, "a filter swap keeps the open sort")
+	assert.Contains(t, filteredBody, `<input type="hidden" name="cat" value="passing">`)
 }
 
-func TestPickSearchPushesTheFullPageURL(t *testing.T) {
+func TestPickLegacySearchIsIgnoredAndDroppedFromPushURL(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -2052,9 +2068,9 @@ func TestPickSearchPushesTheFullPageURL(t *testing.T) {
 
 	assert.Equal(
 		t,
-		fmt.Sprintf("/slips/%d/pick?cat=passing&game=%s&q=Allen&sort=hit", fixture.slip.ID, game.ID),
+		fmt.Sprintf("/slips/%d/pick?cat=passing&game=%s&sort=hit", fixture.slip.ID, game.ID),
 		recorder.Header().Get("Hx-Push-Url"),
-		"a search writes the full page URL into the address bar",
+		"a legacy ?q= is dropped from the full page URL",
 	)
 }
 
@@ -2118,7 +2134,7 @@ func TestPickDetailSortsByOddsAndLine(t *testing.T) {
 	assert.Less(t, hit[2], hit[0])
 }
 
-func TestPickDetailSearchStaysInsideTheOpenGame(t *testing.T) {
+func TestPickDetailIgnoresLegacySearch(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -2127,13 +2143,10 @@ func TestPickDetailSearchStaysInsideTheOpenGame(t *testing.T) {
 	bengals := addSecondGame(t, fixture)
 	addPropOdds(t, fixture.store, bengals.ID, "PASS_YDS", "Joe Burrow", 255.5, -110)
 
-	body := html.UnescapeString(pickDetail(t, fixture, "game="+bills.ID+"&q=pass").Body.String())
-	assert.Contains(t, body, "Josh Allen", "the search matches the open game's rows")
+	body := html.UnescapeString(pickDetail(t, fixture, "game="+bills.ID+"&q=burrow").Body.String())
+	assert.Contains(t, body, "Josh Allen", "legacy ?q= no longer filters the open game's rows")
 	assert.NotContains(t, body, "Joe Burrow", "another game's rows stay out of the detail")
-
-	empty := html.UnescapeString(pickDetail(t, fixture, "game="+bills.ID+"&q=burrow").Body.String())
-	assert.Contains(t, empty, "Nothing matches that search.",
-		"a player on another game does not leak into the open game")
+	assert.NotContains(t, body, "Nothing matches that search.")
 }
 
 func TestPickDetailFallsBackFromTeamTotalsAndUnknownTabs(t *testing.T) {
@@ -2193,7 +2206,7 @@ func TestPickDetailSaysWhenTheGameHasNoLines(t *testing.T) {
 	assert.NotContains(t, body, "Nothing matches that search.")
 }
 
-func TestPickDetailSaysWhenTheSearchMatchesNothing(t *testing.T) {
+func TestPickDetailIgnoresLegacySearchInsteadOfEmptying(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -2202,7 +2215,8 @@ func TestPickDetailSaysWhenTheSearchMatchesNothing(t *testing.T) {
 	addPropOdds(t, fixture.store, game.ID, "PASS_YDS", "Josh Allen", 245.5, -110)
 
 	body := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&q=zzz").Body.String())
-	assert.Contains(t, body, "Nothing matches that search.")
+	assert.Contains(t, body, "Josh Allen")
+	assert.NotContains(t, body, "Nothing matches that search.")
 }
 
 func TestPickDetailFallsBackToAPlaceholderWithoutAnOpenGame(t *testing.T) {
@@ -3190,7 +3204,7 @@ func TestPickDetailScopesToOpenGameAndFiltersScope(t *testing.T) {
 	assert.Contains(t, html.UnescapeString(recOther.Body.String()), "Pick a game to see its lines and props.")
 }
 
-func TestPickPageDataSingleSlatesPassWhenSearchEmpty(t *testing.T) {
+func TestPickPageDataIgnoresLegacySearch(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -3216,7 +3230,7 @@ func TestPickPageDataSingleSlatesPassWhenSearchEmpty(t *testing.T) {
 		Position: "QB",
 	}}))
 
-	// Empty search: both games appear on the slate and game1 detail is open.
+	// Both games appear on the slate and game1 detail stays open without a search.
 	recEmpty := pickBoard(t, fixture, "game="+game1.ID+"&cat=passing")
 	require.Equal(t, http.StatusOK, recEmpty.Code, recEmpty.Body.String())
 	emptyBody := html.UnescapeString(recEmpty.Body.String())
@@ -3224,7 +3238,7 @@ func TestPickPageDataSingleSlatesPassWhenSearchEmpty(t *testing.T) {
 	assert.Contains(t, emptyBody, "CIN @ KC")
 	assert.Contains(t, emptyBody, "Josh Allen")
 
-	// Non-empty search: slate filters to game2, while game1's detail stays open.
+	// Legacy ?q= no longer filters the slate or the open game's rows.
 	reqSearch := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodGet,
@@ -3238,8 +3252,9 @@ func TestPickPageDataSingleSlatesPassWhenSearchEmpty(t *testing.T) {
 	slateHTML, detailHTML, foundDetail := strings.Cut(searchBody, `id="pick-detail"`)
 	require.True(t, foundDetail)
 	assert.Contains(t, slateHTML, "CIN @ KC")
-	assert.NotContains(t, slateHTML, "MIA @ BUF")
-	assert.Contains(t, detailHTML, "Nothing matches that search.")
+	assert.Contains(t, slateHTML, "MIA @ BUF")
+	assert.Contains(t, detailHTML, "Josh Allen")
+	assert.NotContains(t, detailHTML, "Nothing matches that search.")
 }
 
 func TestPickBoardAndDetailReturnCachedRowsWhileAsyncRefreshPublishes(t *testing.T) {
@@ -5191,7 +5206,7 @@ func TestPickDetailRendersGroupBySwitcherAllChipsSectionsAndSiblingGradePopovers
 	assert.Contains(t, gradeBody, `class="pick-grade-row ui-ticket-row"`)
 	assert.Contains(t, gradeBody, `name="from" value="detail"`)
 	assert.Contains(t, gradeBody, `hx-target="#pick-detail"`)
-	assert.Contains(t, gradeBody, `hx-include="#pick-state, #pick-q"`)
+	assert.Contains(t, gradeBody, `hx-include="#pick-state"`)
 	assert.Contains(t, gradeBody, `<div id="pick-state" class="hidden" hx-swap-oob="true">`)
 	assert.Contains(t, gradeBody, `<input type="hidden" name="group" value="grade">`)
 	assertNoReceiptInFormOrButton(t, gradeBody)
@@ -5239,13 +5254,15 @@ func TestPickDetailShowsEmptyStateAndActiveChipForEmptyNarrowedCategory(t *testi
 	addGameOdds(t, fixture.store, game.ID)
 	addPropOdds(t, fixture.store, game.ID, "PASS_YDS", "Josh Allen", 245.5, -110)
 
-	body := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=passing&q=spread").Body.String())
-	assert.Contains(t, body, "Nothing matches that search.")
-	assert.Contains(t, body, `data-category="passing"`)
+	body := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=rushing&q=spread").Body.String())
+	assert.Contains(t, body, "No lines in this game match Rushing.")
+	assert.Contains(t, body, "Tap All to see every market.")
+	assert.NotContains(t, body, "No lines for this game yet.")
+	assert.Contains(t, body, `data-category="rushing"`)
 	assert.Contains(t, body, `aria-current="true"`)
 }
 
-func TestPickDetailSectionsCollapseByDefaultAndAutoOpenWhenSearching(t *testing.T) {
+func TestPickDetailSectionsCollapseByDefaultAndIgnoreLegacySearch(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -5266,7 +5283,7 @@ func TestPickDetailSectionsCollapseByDefaultAndAutoOpenWhenSearching(t *testing.
 		return body[start : idx+end+1]
 	}
 
-	// Default (no search): top 2 sections start open, remaining sections start collapsed.
+	// Top 2 sections start open, remaining sections start collapsed.
 	defaultBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID).Body.String())
 	assert.Contains(t, defaultBody, fmt.Sprintf(`data-game="%s"`, game.ID))
 	for _, key := range []string{"lines", "pass_yds"} {
@@ -5279,11 +5296,12 @@ func TestPickDetailSectionsCollapseByDefaultAndAutoOpenWhenSearching(t *testing.
 	assert.NotContains(t, rushTag, "\nopen\n", "sections beyond the top 2 should start collapsed")
 	assert.Contains(t, defaultBody, "<summary")
 
-	// Searching (q != ""): matching sections auto-open.
-	searchBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&q=cook").Body.String())
-	searchRushTag := sectionTag(t, searchBody, "rush_yds")
-	assert.Contains(t, searchRushTag, `data-keep-open="rush_yds"`)
-	assert.Contains(t, searchRushTag, "\nopen\n", "matching section should auto-open when searching")
+	// A legacy ?q= no longer opens or filters sections.
+	legacyBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&q=cook").Body.String())
+	legacyRushTag := sectionTag(t, legacyBody, "rush_yds")
+	assert.Contains(t, legacyRushTag, `data-keep-open="rush_yds"`)
+	assert.NotContains(t, legacyRushTag, "\nopen\n", "legacy search no longer auto-opens sections")
+	assert.Contains(t, legacyBody, "Josh Allen")
 }
 
 func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
@@ -5473,7 +5491,7 @@ func TestPickTrayRendersSideBadgesForOULegs(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(body, "data-side-badge="))
 }
 
-func TestPickSlateRendersSearchAutofillCombobox(t *testing.T) {
+func TestPickBoardOmitsInlineSearchAndKeepsStandalonePickState(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 5)
@@ -5490,18 +5508,17 @@ func TestPickSlateRendersSearchAutofillCombobox(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	body := rec.Body.String()
-	assert.Contains(t, body, `data-search-combobox`)
-	assert.Contains(t, body, `id="pick-q"`)
-	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/suggest"`, fixture.slip.ID))
-	assert.Contains(t, body, `hx-target="#pick-suggestions"`)
-	assert.Contains(t, body, `hx-trigger="input changed delay:150ms"`)
-	assert.Contains(t, body, `role="combobox"`)
-	assert.Contains(t, body, `aria-autocomplete="list"`)
-	assert.Contains(t, body, `aria-controls="pick-suggestions"`)
-	assert.Contains(t, body, `aria-haspopup="listbox"`)
-	assert.Contains(t, body, `id="pick-suggestions"`)
-	assert.Contains(t, body, `role="listbox"`)
-	assert.Equal(t, 2, strings.Count(body, `hx-preserve`))
+	assert.NotContains(t, body, `data-search-combobox`)
+	assert.NotContains(t, body, `id="pick-q"`)
+	assert.NotContains(t, body, `id="pick-suggestions"`)
+	assert.NotContains(t, body, `/pick/suggest`)
+	assert.NotContains(t, body, `id="pick-detail-q"`)
+	assert.NotContains(t, body, `role="combobox"`)
+	assert.NotContains(t, body, `role="listbox"`)
+	assert.NotContains(t, body, `hx-preserve`)
+	assert.Contains(t, body, `<div id="pick-state" class="hidden">`,
+		"the slate keeps hidden state as a standalone element")
+	assert.Contains(t, body, `hx-include="#pick-state"`)
 }
 
 func TestPickTicketCardsForNonOULinesAnytimeTDAndGrade(t *testing.T) {

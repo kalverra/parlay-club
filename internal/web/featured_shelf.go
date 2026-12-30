@@ -315,7 +315,7 @@ func newFeaturedShelfView(slipID int64, gameID string, risk board.RiskMode, stat
 		RiskChips: featuredRiskChips(slipID, gameID, risk, state),
 		BatchURL:  fmt.Sprintf("/slips/%d/legs/batch", slipID),
 		AddLegURL: fmt.Sprintf("/slips/%d/legs", slipID),
-		Include:   "#pick-state, #pick-q",
+		Include:   "#pick-state",
 		HxTarget:  "#pick-body",
 		HxSwap:    "outerHTML",
 	}
@@ -630,7 +630,7 @@ func featuredGameStackCard(input featuredShelfInput, loader featuredStarterLoade
 }
 
 // pickShelfReturnURL is the full-page path a shelf research link returns to,
-// preserving Build mode, search, signal, and the focused game.
+// preserving Build mode, signal, and the focused game.
 func pickShelfReturnURL(input featuredShelfInput, gameID string) string {
 	state := input.State
 	state.GameID = gameID

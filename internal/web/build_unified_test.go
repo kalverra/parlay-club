@@ -167,8 +167,8 @@ func TestBuildRoutePreservesBuildURLOnHTMXPushesAndReload(t *testing.T) {
 	assert.Contains(t, pageBody, fmt.Sprintf(`hx-push-url="/build?game=%s&amp;slip_id=%d"`, game.ID, fixture.slip.ID))
 	assert.Contains(t, pageBody, fmt.Sprintf(`hx-get="/slips/%d/pick/results?build=1"`, fixture.slip.ID))
 
-	// Search swap pushes /build, not the partial URL, and keeps the build flag
-	// in #pick-state for the next request.
+	// A filter swap pushes /build, not the partial URL, and keeps the build
+	// flag in #pick-state for the next request. Legacy ?q= is dropped.
 	searchRec := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(
 		searchRec,
@@ -178,9 +178,10 @@ func TestBuildRoutePreservesBuildURLOnHTMXPushesAndReload(t *testing.T) {
 		),
 	)
 	require.Equal(t, http.StatusOK, searchRec.Code, searchRec.Body.String())
-	assert.Equal(t, fmt.Sprintf("/build?q=allen&slip_id=%d", fixture.slip.ID), searchRec.Header().Get("Hx-Push-Url"))
+	assert.Equal(t, fmt.Sprintf("/build?slip_id=%d", fixture.slip.ID), searchRec.Header().Get("Hx-Push-Url"))
 	assert.Contains(t, searchRec.Body.String(), `name="build" value="1"`)
 	assert.NotContains(t, searchRec.Header().Get("Hx-Push-Url"), "build=1")
+	assert.NotContains(t, searchRec.Header().Get("Hx-Push-Url"), "q=allen")
 
 	// Signal filter swaps keep both the signal and pushed /build URL.
 	filterRec := httptest.NewRecorder()
@@ -413,9 +414,10 @@ func TestBuildShelfResearchLinksReturnToBuildWithFilters(t *testing.T) {
 	assert.Contains(
 		t,
 		body,
-		fmt.Sprintf("from=%%2Fbuild%%3Fq%%3DKC%%26sig%%3Dgood_price%%26slip_id%%3D%d", fixture.slip.ID),
-		"Build shelf research links must return to /build with search and signal preserved",
+		fmt.Sprintf("from=%%2Fbuild%%3Fsig%%3Dgood_price%%26slip_id%%3D%d", fixture.slip.ID),
+		"Build shelf research links must return to /build with the signal preserved",
 	)
+	assert.NotContains(t, body, "q%3DKC", "retired search text is not carried into shelf links")
 }
 
 func TestRetiredSlipBuilderRoutesAndTemplatesAreGone(t *testing.T) {

@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 )
@@ -431,6 +432,401 @@ func TestSuggestRespectsDefaultAndCustomLimits(t *testing.T) {
 	})
 	assert.Len(t, customRes.Players, 2)
 	assert.Len(t, customRes.Games, 1)
+}
+
+func TestSearchEmptyQueryReturnsUpcomingGamesByKickoff(t *testing.T) {
+	t.Parallel()
+
+	now := at(t, 8, 12, 0)
+	games := []db.Game{
+		{ID: "g6", AwayTeam: "AAA", HomeTeam: "BBB", Kickoff: now.Add(6 * time.Hour), Status: db.GameScheduled},
+		{ID: "g3", AwayTeam: "CCC", HomeTeam: "DDD", Kickoff: now.Add(3 * time.Hour), Status: db.GameScheduled},
+		{ID: "g1", AwayTeam: "EEE", HomeTeam: "FFF", Kickoff: now.Add(time.Hour), Status: db.GameScheduled},
+		{ID: "g_started", AwayTeam: "GGG", HomeTeam: "HHH", Kickoff: now.Add(-time.Minute), Status: db.GameLive},
+		{ID: "g_final", AwayTeam: "III", HomeTeam: "JJJ", Kickoff: now.Add(2 * time.Hour), Status: db.GameFinal},
+		{ID: "g5", AwayTeam: "KKK", HomeTeam: "LLL", Kickoff: now.Add(5 * time.Hour), Status: db.GameScheduled},
+		{ID: "g2", AwayTeam: "MMM", HomeTeam: "NNN", Kickoff: now.Add(2 * time.Hour), Status: db.GameScheduled},
+		{ID: "g4", AwayTeam: "OOO", HomeTeam: "PPP", Kickoff: now.Add(4 * time.Hour), Status: db.GameScheduled},
+	}
+
+	res := board.Search(board.SearchInput{Query: "   ", Games: games, Now: now})
+	require.Len(t, res.Games, 5)
+	assert.Equal(t, []string{"g1", "g2", "g3", "g4", "g5"}, []string{
+		res.Games[0].GameID,
+		res.Games[1].GameID,
+		res.Games[2].GameID,
+		res.Games[3].GameID,
+		res.Games[4].GameID,
+	})
+	assert.Empty(t, res.Players)
+	assert.Empty(t, res.Lines)
+
+	custom := board.Search(board.SearchInput{
+		Query:         "",
+		Games:         games,
+		Now:           now,
+		MaxQuickGames: 2,
+	})
+	require.Len(t, custom.Games, 2)
+	assert.Equal(t, []string{"g1", "g2"}, []string{custom.Games[0].GameID, custom.Games[1].GameID})
+}
+
+func TestSearchPlayersUseOffensiveTiersAliasesAndLimits(t *testing.T) {
+	t.Parallel()
+
+	now := at(t, 8, 12, 0)
+	game := db.Game{
+		ID:       "g_buf_kc",
+		AwayTeam: "BUF",
+		HomeTeam: "KC",
+		AwayName: "Buffalo Bills",
+		HomeName: "Kansas City Chiefs",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	}
+	roster := []db.RosterPlayer{
+		{AthleteID: "chig_id", FullName: "Chig Okonkwo", Team: "BUF", Position: "TE"},
+	}
+	res := board.Search(board.SearchInput{
+		Query:  "Chigoziem",
+		Games:  []db.Game{game},
+		Roster: roster,
+		Aliases: map[string][]string{
+			"chig_id": {"chigoziem okonkwo"},
+		},
+		Now: now,
+	})
+	require.Len(t, res.Players, 1)
+	assert.Equal(t, "chig_id", res.Players[0].PlayerID)
+
+	manyPlayers := make([]db.RosterPlayer, 8)
+	for i := range manyPlayers {
+		manyPlayers[i] = db.RosterPlayer{
+			AthleteID: fmt.Sprintf("p%02d", i),
+			FullName:  fmt.Sprintf("Alpha Player %02d", i),
+			Team:      "AAA",
+			Position:  "WR",
+		}
+	}
+	manyGames := make([]db.Game, 6)
+	for i := range manyGames {
+		manyGames[i] = db.Game{
+			ID:       fmt.Sprintf("g%d", i),
+			AwayTeam: "AAA",
+			HomeTeam: "BBB",
+			AwayName: "Alpha Team",
+			HomeName: "Beta Team",
+			Kickoff:  now.Add(time.Duration(i+1) * time.Hour),
+			Status:   db.GameScheduled,
+		}
+	}
+	limited := board.Search(board.SearchInput{
+		Query:  "Alpha",
+		Games:  manyGames,
+		Roster: manyPlayers,
+		Now:    now,
+	})
+	assert.Len(t, limited.Players, 6)
+	assert.Len(t, limited.Games, 4)
+}
+
+func TestSearchGamesMatchTeamNamesAndVenue(t *testing.T) {
+	t.Parallel()
+
+	now := at(t, 8, 12, 0)
+	venue := "GEHA Field at Arrowhead Stadium"
+	games := []db.Game{
+		{
+			ID:        "g_kc",
+			AwayTeam:  "LV",
+			HomeTeam:  "KC",
+			AwayName:  "Las Vegas Raiders",
+			HomeName:  "Kansas City Chiefs",
+			VenueName: &venue,
+			Kickoff:   now.Add(2 * time.Hour),
+			Status:    db.GameScheduled,
+		},
+	}
+	for _, query := range []string{"KC", "Chiefs", "Arrowhead"} {
+		res := board.Search(board.SearchInput{
+			Query: query,
+			Games: games,
+			Now:   now,
+		})
+		require.Len(t, res.Games, 1, "query %q", query)
+		assert.Equal(t, "g_kc", res.Games[0].GameID)
+	}
+}
+
+func TestSearchLinesMatchMultiTokenQueries(t *testing.T) {
+	t.Parallel()
+
+	now := at(t, 8, 12, 0)
+	started := now.Add(-time.Minute)
+	games := []db.Game{
+		{
+			ID:       "g_buf_kc",
+			AwayTeam: "BUF",
+			HomeTeam: "KC",
+			AwayName: "Buffalo Bills",
+			HomeName: "Kansas City Chiefs",
+			Kickoff:  now.Add(2 * time.Hour),
+			Status:   db.GameScheduled,
+		},
+		{
+			ID:       "g_started",
+			AwayTeam: "MIA",
+			HomeTeam: "NYJ",
+			AwayName: "Miami Dolphins",
+			HomeName: "New York Jets",
+			Kickoff:  started,
+			Status:   db.GameLive,
+		},
+	}
+	kickoff := now.Add(2 * time.Hour)
+	rows := []board.Row{
+		{
+			GameID:     "g_buf_kc",
+			Market:     "PASS_YDS",
+			Team:       "BUF",
+			PlayerID:   "josh_allen",
+			PlayerName: "Josh Allen",
+			Position:   "QB",
+			Side:       "OVER",
+			Line:       new(250.5),
+			Odds:       -110,
+			Kickoff:    kickoff,
+			Text:       "Josh Allen Over 250.5 Pass Yds",
+			Picked:     99,
+		},
+		{
+			GameID:     "g_buf_kc",
+			Market:     "PASS_YDS",
+			Team:       "BUF",
+			PlayerID:   "josh_allen",
+			PlayerName: "Josh Allen",
+			Position:   "QB",
+			Side:       "OVER",
+			Line:       new(300.5),
+			Odds:       150,
+			IsAlt:      true,
+			Kickoff:    kickoff,
+			Text:       "Josh Allen Over 300.5 Pass Yds",
+		},
+		{
+			GameID:     "g_buf_kc",
+			Market:     "REC_YDS",
+			Team:       "KC",
+			PlayerID:   "travis_kelce",
+			PlayerName: "Travis Kelce",
+			Position:   "TE",
+			Side:       "OVER",
+			Line:       new(65.5),
+			Odds:       -115,
+			Kickoff:    kickoff,
+			Text:       "Travis Kelce Over 65.5 Rec Yds",
+		},
+		{
+			GameID:   "g_buf_kc",
+			Market:   "SPREAD",
+			Team:     "BUF",
+			Side:     "AWAY",
+			Line:     new(3.0),
+			Odds:     -110,
+			Kickoff:  kickoff,
+			Text:     "BUF +3",
+			Category: board.CategoryLines,
+		},
+		{
+			GameID:   "g_buf_kc",
+			Market:   "SPREAD",
+			Team:     "KC",
+			Side:     "HOME",
+			Line:     new(-3.0),
+			Odds:     -110,
+			Kickoff:  kickoff,
+			Text:     "KC -3",
+			Category: board.CategoryLines,
+		},
+		{
+			GameID:   "g_buf_kc",
+			Market:   "TOTAL",
+			Side:     "OVER",
+			Line:     new(45.5),
+			Odds:     -110,
+			Kickoff:  kickoff,
+			Text:     "Over 45.5",
+			Category: board.CategoryLines,
+		},
+		{
+			GameID:     "g_buf_kc",
+			Market:     "TACKLES_ASSISTS",
+			Team:       "BUF",
+			PlayerID:   "matt_milano",
+			PlayerName: "Matt Milano",
+			Position:   "LB",
+			Side:       "OVER",
+			Line:       new(6.5),
+			Odds:       -110,
+			Kickoff:    kickoff,
+			Text:       "Matt Milano Over 6.5 Tackles + Ast",
+		},
+		{
+			GameID:     "g_started",
+			Market:     "PASS_YDS",
+			Team:       "BUF",
+			PlayerID:   "josh_allen",
+			PlayerName: "Josh Allen",
+			Position:   "QB",
+			Side:       "OVER",
+			Line:       new(250.5),
+			Odds:       -110,
+			Kickoff:    started,
+			Text:       "Josh Allen Over 250.5 Pass Yds",
+		},
+	}
+
+	search := func(query string) []board.LineSuggestion {
+		res := board.Search(board.SearchInput{
+			Query: query,
+			Games: games,
+			Rows:  rows,
+			Now:   now,
+		})
+		return res.Lines
+	}
+
+	allenPass := search("allen pass")
+	require.Len(t, allenPass, 1)
+	assert.Equal(t, "Josh Allen", allenPass[0].Row.PlayerName)
+	assert.Equal(t, "PASS_YDS", allenPass[0].Row.Market)
+	assert.Equal(t, int64(99), allenPass[0].Row.Picked)
+	assert.NotEmpty(t, allenPass[0].HitChance.Percent)
+	assert.Equal(t, allenPass[0].HitChance, allenPass[0].Row.Report.Hit)
+
+	kelceLine := search("kelce 65")
+	require.Len(t, kelceLine, 1)
+	assert.Equal(t, "Travis Kelce", kelceLine[0].Row.PlayerName)
+	require.NotNil(t, kelceLine[0].Row.Line)
+	assert.InDelta(t, 65.5, *kelceLine[0].Row.Line, 1e-9)
+
+	bufSpread := search("buf spread")
+	require.NotEmpty(t, bufSpread)
+	assert.Equal(t, "BUF", bufSpread[0].Row.Team)
+	assert.Equal(t, "SPREAD", bufSpread[0].Row.Market)
+	assert.Equal(t, "BUF +3", bufSpread[0].Row.Text)
+
+	chiefsSpread := search("chiefs -3")
+	require.Len(t, chiefsSpread, 1)
+	assert.Equal(t, "KC", chiefsSpread[0].Row.Team)
+	assert.Equal(t, "SPREAD", chiefsSpread[0].Row.Market)
+	assert.Equal(t, "KC -3", chiefsSpread[0].Row.Text)
+
+	totalOver := search("over 45")
+	require.Len(t, totalOver, 1)
+	assert.Equal(t, "TOTAL", totalOver[0].Row.Market)
+	assert.Equal(t, "OVER", totalOver[0].Row.Side)
+	require.NotNil(t, totalOver[0].Row.Line)
+	assert.InDelta(t, 45.5, *totalOver[0].Row.Line, 1e-9)
+
+	altQuery := search("allen 300")
+	assert.Empty(t, altQuery, "alternate rows should not surface in search")
+
+	startedQuery := search("josh allen")
+	require.Len(t, startedQuery, 1)
+	assert.Equal(t, "g_buf_kc", startedQuery[0].Row.GameID)
+
+	bufLines := search("buf")
+	require.GreaterOrEqual(t, len(bufLines), 3)
+	assert.Equal(t, "SPREAD", bufLines[0].Row.Market)
+	allenIdx, milanoIdx := -1, -1
+	for i, line := range bufLines {
+		switch line.Row.PlayerName {
+		case "Josh Allen":
+			allenIdx = i
+		case "Matt Milano":
+			milanoIdx = i
+		}
+	}
+	require.NotEqual(t, -1, allenIdx)
+	require.NotEqual(t, -1, milanoIdx)
+	assert.Less(t, allenIdx, milanoIdx, "offensive props rank ahead of defensive props")
+}
+
+func TestSearchLinesPairAnalyzerHitChances(t *testing.T) {
+	t.Parallel()
+
+	now := at(t, 8, 12, 0)
+	game := db.Game{
+		ID:       "g_ml",
+		AwayTeam: "BUF",
+		HomeTeam: "KC",
+		AwayName: "Buffalo Bills",
+		HomeName: "Kansas City Chiefs",
+		Kickoff:  now.Add(time.Hour),
+		Status:   db.GameScheduled,
+	}
+	rows := []board.Row{
+		{
+			GameID:  "g_ml",
+			Market:  "ML",
+			Team:    "BUF",
+			Side:    "TEAM",
+			Odds:    -110,
+			Kickoff: game.Kickoff,
+			Text:    "BUF ML",
+		},
+		{
+			GameID:  "g_ml",
+			Market:  "ML",
+			Team:    "KC",
+			Side:    "TEAM",
+			Odds:    -110,
+			Kickoff: game.Kickoff,
+			Text:    "KC ML",
+			Report: analyzer.LegReport{
+				Hit: analyzer.HitChance{Prob: 0.61, Percent: "61%", Band: 3, NoVig: true},
+			},
+		},
+	}
+	odds := []db.Odds{
+		{GameID: "g_ml", Book: "pinnacle", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -160},
+		{GameID: "g_ml", Book: "pinnacle", MarketType: "ML", Team: "KC", Side: "TEAM", Price: 140},
+	}
+
+	res := board.Search(board.SearchInput{
+		Query: "ML",
+		Games: []db.Game{game},
+		Rows:  rows,
+		Odds:  odds,
+		Now:   now,
+	})
+	require.Len(t, res.Lines, 2)
+
+	var bufLine, kcLine board.LineSuggestion
+	for _, line := range res.Lines {
+		switch line.Row.Team {
+		case "BUF":
+			bufLine = line
+		case "KC":
+			kcLine = line
+		}
+	}
+	require.Equal(t, "BUF", bufLine.Row.Team)
+	require.Equal(t, "KC", kcLine.Row.Team)
+
+	want := analyzer.NewFairProbResolver(odds).HitChance(db.Leg{
+		GameID:     db.OptionalString("g_ml"),
+		MarketType: "ML",
+		Team:       db.OptionalString("BUF"),
+		Side:       db.OptionalString("TEAM"),
+		Odds:       -110,
+	})
+	assert.Equal(t, want, bufLine.HitChance)
+	assert.True(t, bufLine.HitChance.NoVig)
+	assert.Equal(t, bufLine.HitChance, bufLine.Row.Report.Hit)
+	assert.Equal(t, "61%", kcLine.HitChance.Percent)
+	assert.Equal(t, kcLine.Row.Report.Hit, kcLine.HitChance)
 }
 
 func TestSuggestFallbackNameTeamLineCount(t *testing.T) {

@@ -24,7 +24,6 @@ func TestPickStateRoundTrip(t *testing.T) {
 		Rules: db.VersusRules{ChanceRule: db.ChanceRulePerLeg},
 	}
 	want := pickState{
-		Q:        "allen",
 		GroupBy:  board.GroupByGrade,
 		Category: board.CategoryLines,
 		Team:     "BUF",
@@ -42,10 +41,10 @@ func TestPickStateRoundTrip(t *testing.T) {
 	gotURL := parsePickState(req, slip, now)
 	assert.Equal(t, want, gotURL)
 
-	// Hidden fields -> posted form -> state round trip (q stays outside HiddenFields).
+	// Hidden fields -> posted form -> state round trip.
 	form := url.Values{}
 	for _, field := range want.HiddenFields() {
-		assert.NotEqual(t, "q", field.Name, "q must stay outside #pick-state")
+		assert.NotEqual(t, "q", field.Name, "retired search stays outside #pick-state")
 		form.Set(field.Name, field.Value)
 	}
 	postReq := httptest.NewRequestWithContext(
@@ -57,16 +56,19 @@ func TestPickStateRoundTrip(t *testing.T) {
 	postReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	require.NoError(t, postReq.ParseForm())
 	gotPost := parsePickState(postReq, slip, now)
-	wantNoQ := want
-	wantNoQ.Q = ""
-	assert.Equal(t, wantNoQ, gotPost)
+	assert.Equal(t, want, gotPost)
+
+	// A legacy ?q= parameter is ignored and left out of URLs.
+	legacyReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/42/pick?q=allen", nil)
+	legacy := parsePickState(legacyReq, slip, now)
+	assert.Empty(t, legacy.Q, "legacy q must not filter the pick board")
+	assert.NotContains(t, legacy.PageURL(42), "q=")
 
 	// Named changes.
 	assert.Empty(t, want.OpenGame("other-game").Team)
 	assert.Equal(t, "BUF", want.OpenGame(want.GameID).Team)
 
 	back := want.Back()
-	assert.Equal(t, "allen", back.Q)
 	assert.Equal(t, board.WindowSundayEarly, back.Window)
 	assert.True(t, back.Eligible)
 	assert.Empty(t, back.GameID)
@@ -132,7 +134,6 @@ func TestPickStateBoostRoundTripAndValidation(t *testing.T) {
 	assert.Equal(t, "/slips/42/pick", base.PageURL(42))
 
 	want := pickState{
-		Q:        "mahomes",
 		Window:   board.WindowSundayEarly,
 		GameID:   "2026-wk9-buf-kc",
 		RiskMode: board.RiskBalanced,
@@ -160,7 +161,7 @@ func TestPickStateBoostRoundTripAndValidation(t *testing.T) {
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, pageURL, nil)
 	assert.Equal(t, want, parsePickState(req, slip, now))
 
-	// HiddenFields carries boost params; NonBoostHiddenFields excludes them and q.
+	// HiddenFields carries boost params; NonBoostHiddenFields excludes them.
 	form := url.Values{}
 	for _, field := range want.HiddenFields() {
 		form.Set(field.Name, field.Value)

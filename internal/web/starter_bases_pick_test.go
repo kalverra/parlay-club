@@ -59,7 +59,7 @@ func TestPickBoardEmptyStarterBasesLoadAndRefreshDockAndTray(t *testing.T) {
 	assert.Contains(t, body, "Quick Picks")
 	assert.Contains(t, body, "+ Add")
 	assert.Contains(t, body, `data-track="quick-pick-add"`)
-	assert.Contains(t, body, `hx-include="#pick-state, #pick-q"`)
+	assert.Contains(t, body, `hx-include="#pick-state"`)
 	assert.Contains(t, body, `hx-target="#pick-body"`)
 	basesIdx := strings.Index(body, `id="pick-slate-shelf"`)
 	gameIdx := strings.Index(body, fmt.Sprintf(`href="/slips/%d/pick?game=%s"`, fixture.slip.ID, games[0].ID))

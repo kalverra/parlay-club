@@ -34,12 +34,13 @@ func TestPickBoardMountsWeekShelfInSlateAndDesktopPane(t *testing.T) {
 	assert.NotContains(t, body, "data-highlight-leg")
 	assert.NotContains(t, body, "data-highlights-wrap")
 
-	// The phone week shelf sits at the top of #pick-slate above the search box.
+	// The phone week shelf sits at the top of #pick-slate above the slate filters.
 	shelfIdx := strings.Index(body, `id="pick-slate-shelf"`)
-	searchIdx := strings.Index(body, `id="pick-q"`)
+	stateIdx := strings.Index(body, `id="pick-state"`)
 	require.Greater(t, shelfIdx, -1)
-	require.Greater(t, searchIdx, -1)
-	assert.Less(t, shelfIdx, searchIdx, "week shelf must mount above the slate search")
+	require.Greater(t, stateIdx, -1)
+	assert.Less(t, shelfIdx, stateIdx, "week shelf must mount above the slate filter state")
+	assert.NotContains(t, body, `id="pick-q"`)
 
 	// The desktop week shelf replaces the empty right pane and keeps a prompt.
 	desktopIdx := strings.Index(body, `id="pick-body-week-shelf"`)

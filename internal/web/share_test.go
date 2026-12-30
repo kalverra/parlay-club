@@ -90,6 +90,8 @@ func assertPublicShareIsolation(t *testing.T, body string) {
 	assert.NotContains(t, body, `id="slip-export"`)
 	assert.NotContains(t, body, `aria-label="Main"`)
 	assert.NotContains(t, body, `data-group-switcher`)
+	assert.NotContains(t, body, `id="universal-search-trigger"`)
+	assert.NotContains(t, body, `id="universal-search-dialog"`)
 	assert.NotContains(t, body, `data-sibling-switcher`)
 	assert.NotContains(t, body, `data-nudge`)
 	assert.NotContains(t, body, `<form`)

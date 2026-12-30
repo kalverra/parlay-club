@@ -112,6 +112,7 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /pickem`             | Pick-Em tab: weekly straight-up winner picks from cached game lines and weather                     |
 | `GET /games`              | 303 to the active group's week; the pick board owns the week                                     |
 | `GET /build`              | Build tab: unified game-first pick board with target-slip switcher, featured shelf, and Tier 2 sheets |
+| `GET /search/results`     | Signed-in header search results partial (`universal-search-results`): optional `q`, `slip_id`, `build=1`, `from`, and boost params; empty `q` lists upcoming games, typed `q` groups Games, Players (offensive-first with aliases), and analyzer-priced Lines whose actions add to the active editable slip or open `#bet-add-dialog`; cached SQLite + board loader only, zero paid API calls |
 | `GET /record`             | Record Book for the active group, all time or one season (optional `?season=`)                   |
 | `GET /recap`              | Weekly Club Recap for the active group's newest or selected settled week (`?week=`)              |
 | `GET /docs`               | Docs hub: quick jumps, "How systems work" explainers, and common questions                       |
@@ -132,7 +133,11 @@ rows link to Research.
 The layout marks the app header `data-app-header` and draws it only when there is a user, group, week label, or back
 arrow. Its left control is the home button on main screens (`/`, `/groups/{id}/week`, `/live`, `/pickem`, `/build`,
 `/build`, `/record`) and `/join/{token}`, and a back arrow (`data-back`) when `Page.Back` sets a parent. The arrow is a
-plain link to that parent, so it works without JavaScript.
+plain link to that parent, so it works without JavaScript. Signed-in pages also render `#universal-search-trigger`
+before the bankroll pill (44px search icon on phones, compact bar with `⌘K` at `md+`); it opens top-anchored
+`#universal-search-dialog` through the shared modal guard. `Cmd+K` or `Ctrl+K`, or `/`, opens it when no other dialog is
+open; arrow keys move through `[data-search-option]` results, `Enter` activates one, `Escape` closes and restores focus,
+and a direct add fires `search-leg-added` to close the overlay and refresh the board.
 
 | Screen | Parent |
 | ------ | ------ |
@@ -229,10 +234,10 @@ slip outside every group is 404.
 | `POST /slips/{id}/settings`                | Update `legs_per_member`, `member_id`, `slate_scope`, and `game_id` on an `OPEN` slip (`ack_recurring=1` on active recurring group slips) | Updated Manage slip page (calls `reminders.Sync` when scope changes); 422 on validation or rule errors. |
 | `POST /slips/{id}/delete`                  | Hard-delete a slip (`confirm_name` required for `TierHigh`)     | `HX-Redirect` or 303 to `/groups/{groupID}/week`; 422 on confirmation mismatch. |
 | `GET /slips/{id}/pick`                     | Focused pick board: the featured shelf (Quick Picks or Finish/Best fits), game slate, open game's picks, and the dock | Full page; no bottom bar. |
-| `GET /slips/{id}/pick/results`             | `#pick-body` for a search, window, or game change                | Optional `?q=`, `?group=`, `?cat=`, `?win=`, `?sort=`, and `?game=`; `#pick-body` partial. |
-| `GET /slips/{id}/pick/detail`              | `#pick-detail` for a group, category, or sort change             | Optional `?q=`, `?group=`, `?cat=`, `?sort=`, `?win=`, and `?game=`; `#pick-detail` partial, or the "Pick a game" placeholder without an open game. |
-| `GET /slips/{id}/pick/shelf`               | Safe / Balanced / Longshot featured-shelf swap                    | Optional `pickState` query (`?risk=`, `?game=`, `?q=`, `?win=`, `?sig=`, `?build=1`, and the rest); `featured-shelf` partial, plus an out-of-band `#pick-state` block when rendered by the shelf route. |
-| `POST /slips/{id}/pick/refresh`            | Force a pick-time odds refresh on an `OPEN` slip                 | Optional `game`, `q`, `group`, `cat`, `win`, `sort`; `#pick-body` partial (2m cooldown). Returns 422 when the slip is not `OPEN`. |
+| `GET /slips/{id}/pick/results`             | `#pick-body` for a window, filter, or game change                | Optional `?group=`, `?cat=`, `?win=`, `?sort=`, and `?game=` (legacy `?q=` is ignored and dropped); `#pick-body` partial. |
+| `GET /slips/{id}/pick/detail`              | `#pick-detail` for a group, category, or sort change             | Optional `?group=`, `?cat=`, `?sort=`, `?win=`, and `?game=` (legacy `?q=` is ignored); `#pick-detail` partial, or the "Pick a game" placeholder without an open game. |
+| `GET /slips/{id}/pick/shelf`               | Safe / Balanced / Longshot featured-shelf swap                    | Optional `pickState` query (`?risk=`, `?game=`, `?win=`, `?sig=`, `?build=1`, and the rest); `featured-shelf` partial, plus an out-of-band `#pick-state` block when rendered by the shelf route. |
+| `POST /slips/{id}/pick/refresh`            | Force a pick-time odds refresh on an `OPEN` slip                 | Optional `game`, `group`, `cat`, `win`, `sort`; `#pick-body` partial (2m cooldown). Returns 422 when the slip is not `OPEN`. |
 | `GET /slips/{id}/pick/swap`                | Swap sheet for one unpicked row                                 | Row fields in the query; swap partial. |
 | `GET /slips/{id}/pick/dock`                | The fixed dock's count and combined price                       | Dock partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/tray`                     | The viewer's picks, warnings, and one action, loaded into the dock's sheet | Tray partial. Refreshes on `tray-updated` and `slip-updated`. |
@@ -342,8 +347,7 @@ and graded slips, with links to each sibling slip and their status summaries (`(
 | `GET /slips/{id}/pick/results`  | `#pick-body` for a search, window, or game change                         | `#pick-body` partial |
 | `GET /slips/{id}/pick/slate`    | `#pick-slate` for a live board update                                     | Slate partial |
 | `GET /slips/{id}/pick/detail`   | `#pick-detail` for a group, category, or sort change                      | `#pick-detail` partial, or the "Pick a game" placeholder |
-| `GET /slips/{id}/pick/shelf`    | Safe / Balanced / Longshot featured-shelf swap                            | Optional `pickState` query (`?risk=`, `?game=`, `?q=`, `?win=`, `?sig=`, `?build=1`, and the rest); `featured-shelf` partial, plus an out-of-band `#pick-state` block |
-| `GET /slips/{id}/pick/suggest`  | Live player/game autofill suggestions (`#pick-suggestions`)               | `search-suggestions` partial (zero paid API calls) |
+| `GET /slips/{id}/pick/shelf`    | Safe / Balanced / Longshot featured-shelf swap                            | Optional `pickState` query (`?risk=`, `?game=`, `?win=`, `?sig=`, `?build=1`, and the rest); `featured-shelf` partial, plus an out-of-band `#pick-state` block |
 | `GET /slips/{id}/pick/players/{playerID}` | Slip-scoped player lines page                              | Full page, no bottom bar |
 | `GET /slips/{id}/pick/players/{playerID}/body` | `#player-lines-body` partial for live/swap refreshes          | `#player-lines-body` partial |
 | `POST /slips/{id}/pick/refresh` | Manual pick-time odds refresh on an `OPEN` slip with upcoming games      | `#pick-body` partial (2m cooldown); 422 when not `OPEN`  |
@@ -378,7 +382,6 @@ The board's query contract:
 | `game`    | slate, detail | The open game. Absent shows the slate. An unknown game, a kicked-off game, or a game the window hides is dropped. |
 | `group`   | detail        | Grouping mode: `category` (default), `player`, or `grade`. Empty or unknown values resolve to `category`. |
 | `cat`     | detail        | Optional category filter: empty/`All` (default, shows all non-empty sections), `lines`, `passing`, `rushing`, `receiving`, `tds`, `kicking`, or `defense`. `team_totals` folds into `lines`. |
-| `q`       | slate, detail | Search text. Matches a matchup, team, venue, or roster player on the slate, and a row in the open game. |
 | `win`     | slate         | Kickoff window: `thursday`, `sun_morning`, `sun_early`, `sun_late`, `sun_night`, or `monday`, in Eastern time. Unknown values fall back to any time. |
 | `sort`    | detail        | `popular` (default, visibility tier for game lines and usage/breadth/prominence for props), `grade` (highest score first), `player`, `odds` (shortest price first), `line` (highest line first), or `matchup` (softest opposing defense EPA rank first). Unknown values resolve to `popular`. |
 | `sig`     | slate, detail | Signal filter: `ev` (strict `+EV >= 0.5%`), `good_price`, or `stats` (Stats Edge). The slate keeps games with at least one matching unpicked row; the open game filters its rows to matching legs. Unknown values clear the filter. |
@@ -393,14 +396,12 @@ moneyline, Price tag count badges (`Good Price`, `Fair Price`, `Rip Off`) for un
 "Explore N props" or "No props yet". A game with no stored odds still gets a card, with no lines and no props. The open
 game is highlighted.
 
-The search input debounces at 250 ms and swaps `GET /slips/{id}/pick/results`, while also debouncing at 150 ms to
-`GET /slips/{id}/pick/suggest` (`#pick-suggestions`, `hx-preserve`) to surface offensive skill players first
-(`/slips/{id}/pick/players/{playerID}`) alongside games. Window chips are Thursday, Sun morning (before noon Eastern),
-Sun early (before 4), Sun late (before 7), Sun night, and Monday. A chip shows how many rows it covers and appears only
-when it has rows. A card is a link with a plain `href` to `/slips/{id}/pick?game=` and an `hx-get` to the results URL;
-both swap `#pick-body` and push the full page URL. The results response also carries `HX-Push-Url` with the full page
-URL built from the resolved query, so a search writes `q` into the address bar. `#pick-slate` re-fetches itself from
-`GET /slips/{id}/pick/slate` on `board-updated`, so the cards follow a prop sync without touching the open detail.
+Window chips are Thursday, Sun morning (before noon Eastern), Sun early (before 4), Sun late (before 7), Sun night, and
+Monday. A chip shows how many rows it covers and appears only when it has rows. A card is a link with a plain `href` to
+`/slips/{id}/pick?game=` and an `hx-get` to the results URL; both swap `#pick-body` and push the full page URL. The
+results response also carries `HX-Push-Url` with the full page URL built from the resolved query. `#pick-slate`
+re-fetches itself from `GET /slips/{id}/pick/slate` on `board-updated`, so the cards follow a prop sync without touching
+the open detail.
 
 Inside the open game, the detail has a pinned header with the back link, matchup, kickoff, venue, a Research link, and a
 horizontal category chip bar (`All` plus non-empty categories). Below—when the slip is editable, the viewer has open
@@ -410,16 +411,14 @@ reason, price-chance pair, `+ Add` (`from=pick`), and `Why?` preview loading `GE
 narrowed category tabs. The `Group by` switcher (`Category` default, `Player`, `Grade`) and sort chips (`Popular`,
 `Grade`, `Player`, `Odds`, `Line`, `Matchup`) follow. Category, `Group by`, and sort chips swap `#pick-detail` and push
 the full page URL, leaving the slate and its scroll alone. `#pick-detail` re-fetches itself on `board-updated`, and a
-`#pick-detail` swap out-of-band syncs the single hidden `#pick-state` block inside the slate's search form (every filter
-field except `q`, which stays in `#pick-q` with `hx-preserve`). Pick forms and refresh buttons use
-`hx-include="#pick-state, #pick-q"`; the in-game search form uses `hx-include="#pick-state"` alone because it sends its
-own `q`. The "All games" back link drops `game`, `group`, `cat`, `tf`, and `sort`, keeps `q`, `win`, and `eligible`, and
-swaps `#pick-body`.
+`#pick-detail` swap out-of-band syncs the standalone hidden `#pick-state` block in the slate. Pick forms and refresh
+buttons use `hx-include="#pick-state"`; legacy `?q=` is ignored and dropped from URLs. The "All games" back link drops
+`game`, `group`, `cat`, `tf`, and `sort`, keeps `win` and `eligible`, and swaps `#pick-body`.
 
 `GET /slips/{id}/pick/detail` answers with `#pick-detail`: the open game's header, category chips, `Group by` and sort
 chips, and collapsible `<details data-section=... data-keep-open=...>` sections (`Lines` or `Players` in
-`Category`/`Player` modes, or `Good Price`, `Fair Price`, `Rip Off`, and `Ungraded` in `Grade` mode; collapsed when
-`q == ""` and expanded when `q != ""`). Paired `OVER`/`UNDER` rows hoist the shared or split line into the row header
+`Category`/`Player` modes, or `Good Price`, `Fair Price`, `Rip Off`, and `Ungraded` in `Grade` mode; the top two start
+open, or all when narrowed to a category). Paired `OVER`/`UNDER` rows hoist the shared or split line into the row header
 above compact `Over`/`Under` buttons. `board.ScoreRows` scores every gradable row from cached SQLite signals (even at
 `remainingSlots == 0`) so option rows render sibling Price tag `<details>` popovers and a `Research ▾` `<details>`
 disclosure (`bet-research-control`, outside the pick `<form>`) that lazy-loads `GET /build/bet/preview` on first tap
@@ -429,7 +428,7 @@ route renders the "Pick a game" placeholder, not the slate.
 In `Category` and `Player` modes, options use `from=board` (`POST /slips/{id}/legs` with `quick=1&from=board`,
 `DELETE /legs/{id}?from=board`, `PUT /legs/{id}` with `from=board`) and swap `closest .pick-line-group` with the
 refreshed pair row (including pre-pick grade pills via `pickPairRow`) plus `Hx-Trigger: tray-updated`. In `Grade` mode,
-options use `from=detail` (carrying `#pick-state, #pick-q`) and return an out-of-band `#pick-detail` swap with
+options use `from=detail` (carrying `#pick-state`) and return an out-of-band `#pick-detail` swap with
 `Hx-Trigger: tray-updated, slip-updated`.
 
 At the limit, an unpicked option opens `GET /slips/{id}/pick/swap`, which lists unlocked legs; choosing one sends
@@ -452,7 +451,7 @@ so `#pick-slate` and `#pick-detail` refresh in place with the new props. When th
 remain in its slate scope, `GET /slips/{id}/pick` runs `SyncPickLines` (or `SyncPickGame` when an upcoming game is
 open), and `GET /slips/{id}/pick/results` and `GET /slips/{id}/pick/detail` run `SyncPickGame` when an upcoming game is
 selected (`game != ""`). Because `sync_state` stays fresh for 15 minutes (lines) and 30 minutes (props) on game days (2
-hours otherwise), subsequent typing, filtering, sorting, and `board-updated` reloads read SQLite only.
+hours otherwise), subsequent filtering, sorting, and `board-updated` reloads read SQLite only.
 `GET /slips/{id}/pick/slate` and locked or graded slips never trigger odds syncs. On `OPEN` slips with upcoming games,
 `pick-slate` and `pick-detail` also show a "Refresh odds" button that posts `POST /slips/{id}/pick/refresh`, enforces
 group scope and `OPEN` status (422 if locked), runs `ForcePickRefresh` with a 2-minute cooldown, and returns
@@ -507,16 +506,16 @@ SQLite only and never kick metered odds syncs. See [Pick-Em](../concepts/pick-em
 `slips.LoadView` / `slips.LoadViews`: requested `?slip_id=`, the first editable open club slip in the week, or the
 viewer's Draft slip created lazily via `FindOrCreateDraftSlip` (`?draft=1` forces a Draft). A compact target-slip
 switcher (`#build-slip-select` plus `+ New draft`) sits in the header, and `pickState` carries a hidden `build=1` flag
-on HTMX partial requests so shelf adds, signal filters, boost controls, search, and `Hx-Push-Url` stay on
-`/build?slip_id=...`; full-page URLs drop the internal `build` flag. Full-page GETs read cached SQLite rows only and
-never kick `KickPickLines` / `KickPickGame` or another paid sync. The same `pickState` query contract (`game`, `group`,
-`cat`, `q`, `win`, `sig`, `sort`, `eligible`, `risk`, and boost params) round-trips through `/build`; `boost_open=1`
-expands the Boost bar.
+on HTMX partial requests so shelf adds, signal filters, boost controls, and `Hx-Push-Url` stay on `/build?slip_id=...`;
+full-page URLs drop the internal `build` flag. Full-page GETs read cached SQLite rows only and never kick
+`KickPickLines` / `KickPickGame` or another paid sync. The same `pickState` query contract (`game`, `group`, `cat`,
+`win`, `sig`, `sort`, `eligible`, `risk`, and boost params) round-trips through `/build`; `boost_open=1` expands the
+Boost bar.
 
 The old 3-tab Slip Builder (`For your slip` | `By game` | `Search all`), `GET /build/view`, `GET /build/workbench`,
-`/build/suggest`, `#build-workbench`, and the old full-page research template are retired. The pick board's search,
-chips, signal filters, and featured shelf handle browsing, quick adds, and filtering on both `/build` and
-`/slips/{id}/pick`; the Tier 2 bet page keeps `GET /build/bet/preview`.
+`/build/suggest`, `#build-workbench`, and the old full-page research template are retired. The pick board's chips,
+signal filters, and featured shelf handle browsing, quick adds, and filtering on both `/build` and `/slips/{id}/pick`,
+while the header search overlay covers games, players, and lines; the Tier 2 bet page keeps `GET /build/bet/preview`.
 
 `GET /build/bet/preview` is Tier 1 of the consolidated two-tier Research flow. It reads cached SQLite tables only (zero
 paid API calls) via `resolveBetContext` and `buildBetLineStory`, rendering the `research-bet-preview` partial as a

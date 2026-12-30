@@ -274,10 +274,10 @@ introduces context-aware `GET /search/results` with Versus privacy and zero-API 
 Risk: medium (touches slip membership checks, Versus privacy boundaries, and `price-chance` template guards where AST
 and route-walk tests verify invariants)
 
-- [ ] Extend `internal/board/search.go` to return empty-query upcoming games plus ranked `Games`, `Players`
+- [x] Extend `internal/board/search.go` to return empty-query upcoming games plus ranked `Games`, `Players`
       (offensive-first with aliases), and primary `Lines` matching multi-token queries, paired with `analyzer` Hit
       chances, with unit tests in `internal/board/search_test.go`.
-- [ ] Add `internal/web/search.go` serving `GET /search/results` (cached SQLite + `board.Loader` only, context-aware
+- [x] Add `internal/web/search.go` serving `GET /search/results` (cached SQLite + `board.Loader` only, context-aware
       slip vs. browse links, direct `POST /slips/{id}/legs` with `from=search` emitting `search-leg-added` /
       `tray-updated` / `slip-updated` / `board-updated`, or `#bet-add-dialog` fallback) and the
       `universal-search-results` partial in `web/templates/partials.html` (registered in `internal/web/render.go` and
@@ -291,12 +291,12 @@ top-anchored `<dialog>` CSS, and `app.js` shortcut/arrow/focus/close wiring unde
 Risk: medium (modifies global `layout.html` and `app.js` on every signed-in screen, where server tests verify markup,
 bankroll ordering, and modal guards while phone keyboard clearance needs visual verification)
 
-- [ ] Add `Search *SearchContext` to `web.Page` (populated by `buildPage` and slip/pick/build/player handlers), add the
+- [x] Add `Search *SearchContext` to `web.Page` (populated by `buildPage` and slip/pick/build/player handlers), add the
       375px-safe `#universal-search-trigger` (hiding `.WeekLabel` below `sm`, `ml-auto` right cluster, icon on phone /
       compact bar with shortcut hint on `md+`) and top-anchored `<dialog id="universal-search-dialog">` in
       `web/templates/layout.html` and `web/tailwind/input.css` (regenerating `web/static/app.css`), register new
       `data-track` names in `internal/web/engagement.go`, and add layout/share-absence tests.
-- [ ] Wire `web/static/app.js` to open/close `#universal-search-dialog` via `openModalSheet` / `closeModalSheet`,
+- [x] Wire `web/static/app.js` to open/close `#universal-search-dialog` via `openModalSheet` / `closeModalSheet`,
       support `Cmd/Ctrl+K` and `/` shortcuts, arrow-key + Enter result navigation, `search-leg-added` auto-close, and
       handoff to `#bet-add-dialog` when adding outside a slip, with JS static tests in `internal/web/static_test.go`.
 
@@ -307,9 +307,15 @@ across pick templates/handlers, and cleans up retired JS and tests)
 
 Risk: medium (pick-board form state and HTMX swaps rely on `#pick-state` inclusion across many controls and test suites)
 
-- [ ] Remove `#pick-q`, `#pick-suggestions`, and `#pick-detail-q` from `web/templates/partials.html` (keeping
+- [x] Remove `#pick-q`, `#pick-suggestions`, and `#pick-detail-q` from `web/templates/partials.html` (keeping
       `#pick-state` standalone in `#pick-body`), switch all `hx-include="#pick-state, #pick-q"` sites to
       `hx-include="#pick-state"`, retire `fieldQ` board filtering in `internal/web/pick_state.go` / `pick.go` and delete
       `internal/web/suggest.go` (`GET /slips/{id}/pick/suggest`, removing it from `nonScreenRoutes` and `render.go`),
       clean up dead combobox JS and engagement allowlist entries, update `docs/reference/routes.md` and
       `docs/concepts/slips.md`, and update affected pick/board tests.
+
+## Reviews
+
+- [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 3 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

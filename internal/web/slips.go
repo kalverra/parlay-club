@@ -1471,6 +1471,7 @@ func (h *slipHandlers) slipPage(w http.ResponseWriter, r *http.Request) {
 	}
 	page := h.pageForGroup(r, slip.Name, slip.GroupID)
 	page.Back = backLink(groupWeekHref(slip.GroupID))
+	page.Search = searchContextForRequest(r, slip.ID, false)
 	h.renderSlip(w, r, page, slip)
 }
 
@@ -2053,6 +2054,13 @@ func (h *slipHandlers) addLeg(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Hx-Trigger", "tray-updated, slip-updated")
 		h.renderPartialCtx(r.Context(), w, "pick-body", data.Body)
+		return
+	case "search":
+		w.Header().Set(
+			"Hx-Trigger",
+			`{"search-leg-added": true, "tray-updated": true, "slip-updated": true, "board-updated": true}`,
+		)
+		w.WriteHeader(http.StatusOK)
 		return
 	case "research":
 		w.Header().Set("Hx-Trigger", "slip-updated")

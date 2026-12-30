@@ -159,7 +159,7 @@ var nonScreenRoutes = map[string]string{
 	"/slips/{id}/pick/swap":                    "HTMX partial",
 	"/slips/{id}/pick/dock":                    "HTMX partial",
 	"/slips/{id}/pick/shelf":                   "HTMX partial",
-	"/slips/{id}/pick/suggest":                 "HTMX partial",
+	"/search/results":                          "HTMX partial",
 	"/slips/{id}/tray":                         "HTMX partial",
 	"/slips/{id}/panel":                        "HTMX partial",
 	"/slips/{id}/highlights":                   "HTMX partial",

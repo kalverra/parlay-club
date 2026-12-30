@@ -59,6 +59,22 @@ type BackLink struct {
 	Href string
 }
 
+// SearchContext tells the signed-in header search where the viewer is so
+// result links and direct-add actions stay in the current slip or build
+// context.
+type SearchContext struct {
+	// SlipID is non-zero when the viewer is acting on one slip: slip hub, pick
+	// board, slip player lines, or Build.
+	SlipID int64
+	// BuildMode keeps game jumps on /build?slip_id=...&game=....
+	BuildMode bool
+	// ReturnPath is the safe same-site path used for ?return= and ?from= links.
+	ReturnPath string
+	// BoostQuery carries the active pick-board boost params, such as
+	// "bb=1&bp=2", without a leading separator.
+	BoostQuery string
+}
+
 // Page is everything the layout needs from a page.
 type Page struct {
 	Title     string
@@ -85,6 +101,9 @@ type Page struct {
 	// share pages and signed-out pages leave it nil so no private balance
 	// renders there.
 	Bankroll *BankrollChrome
+	// Search holds the signed-in header search context. Public share pages and
+	// signed-out pages leave it nil so no search trigger or overlay renders.
+	Search *SearchContext
 }
 
 // buildPage builds the shell's data for a page. Every full-page handler uses
@@ -99,6 +118,10 @@ func (d Dependencies) buildPage(r *http.Request, title string, tab Tab) Page {
 		if user, ok := d.UserFrom(r.Context()); ok {
 			view := NewUser(user)
 			page.User = &view
+			page.Search = &SearchContext{}
+			if r.URL != nil {
+				page.Search.ReturnPath = safeReturnPath(r.URL.Path)
+			}
 			if d.Push != nil && d.Push.Enabled() {
 				page.PushPublicKey = d.Push.PublicKey()
 			}

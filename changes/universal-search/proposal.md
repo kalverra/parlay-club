@@ -1,6 +1,6 @@
 ---
 slug: universal-search
-status: designed
+status: implementing
 created: "2026-12-30"
 summary: Replace the inline pick-board and mobile game-detail search inputs with one global header search trigger and top-anchored overlay for finding games, players, and lines from any screen.
 accepted_by:

@@ -100,7 +100,7 @@ var partialFiles = map[string]string{
 	"pick-swap":                     partialsFile,
 	"player-lines-body":             partialsFile,
 	"player-line-group":             partialsFile,
-	"search-suggestions":            partialsFile,
+	"universal-search-results":      partialsFile,
 	"research-game":                 partialsFile,
 	"research-player":               partialsFile,
 	"research-bet-preview":          partialsFile,

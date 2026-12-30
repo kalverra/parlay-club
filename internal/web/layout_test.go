@@ -239,6 +239,108 @@ func TestLayoutTopBar(t *testing.T) {
 	assert.Contains(t, out, "bg-sky-500")
 }
 
+func TestLayoutUniversalSearchChrome(t *testing.T) {
+	t.Parallel()
+
+	anon := renderPage(t, "slip", webui.Page{Title: "Slip", Tab: webui.TabWeek})
+	for _, id := range []string{
+		"universal-search-trigger",
+		"universal-search-dialog",
+		"universal-search-q",
+		"universal-search-results",
+	} {
+		assert.NotContains(t, anon, `id="`+id+`"`)
+	}
+	assert.NotContains(t, anon, `data-track="open-search"`)
+	assert.NotContains(t, anon, `data-track="close-search"`)
+
+	plainSignedIn := renderPage(t, "slip", webui.Page{
+		Title: "Slip",
+		Tab:   webui.TabWeek,
+		User:  &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+	})
+	assert.Contains(t, plainSignedIn, `id="universal-search-trigger"`)
+	assert.Contains(t, plainSignedIn, `id="universal-search-dialog"`)
+	assert.Contains(t, plainSignedIn, `hx-get="/search/results"`)
+
+	authed := renderPage(t, "slip", webui.Page{
+		Title:     "Slip",
+		Tab:       webui.TabWeek,
+		WeekLabel: "Week 9",
+		User:      &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+		Bankroll:  &webui.BankrollChrome{Configured: true, BalanceLabel: "$142"},
+		Search: &webui.SearchContext{
+			SlipID:     7,
+			BuildMode:  true,
+			ReturnPath: "/build?slip_id=7",
+			BoostQuery: "bb=1&bp=2",
+		},
+	})
+	assert.Contains(t, authed, `id="universal-search-trigger"`)
+	assert.Contains(t, authed, `data-track="open-search"`)
+	assert.Contains(t, authed, `aria-label="Search games, players, and lines"`)
+	assert.Contains(t, authed, `aria-controls="universal-search-dialog"`)
+	assert.Contains(t, authed, "h-11 w-11")
+	assert.Contains(t, authed, "md:w-56")
+	assert.Contains(t, authed, ">Search…</span>")
+	assert.Contains(t, authed, "⌘K")
+
+	triggerIdx := strings.Index(authed, `id="universal-search-trigger"`)
+	bankrollIdx := strings.Index(authed, `id="header-bankroll-link"`)
+	avatarIdx := strings.Index(authed, `href="/me"`)
+	require.Greater(t, triggerIdx, -1)
+	require.Greater(t, bankrollIdx, -1)
+	require.Greater(t, avatarIdx, -1)
+	assert.Less(t, triggerIdx, bankrollIdx, "the search trigger sits before the balance pill")
+	assert.Less(t, bankrollIdx, avatarIdx, "the balance pill sits immediately before the avatar")
+
+	assert.Contains(t, authed, `id="universal-search-dialog"`)
+	assert.Contains(t, authed, `class="leg-sheet leg-sheet--top"`)
+	assert.Contains(t, authed, `id="universal-search-q"`)
+	assert.Contains(t, authed, `type="search"`)
+	assert.Contains(t, authed, "autofocus")
+	assert.Contains(t, authed, `data-track="close-search"`)
+	assert.Contains(t, authed, "data-close-search-dialog")
+	assert.Contains(t, authed, "data-search-results-url=")
+	assert.Contains(t, authed, `hx-trigger="input changed delay:150ms, search, search-open from:body"`)
+	assert.Contains(t, authed, `hx-sync="this:replace"`)
+	assert.Contains(t, authed, `id="universal-search-results"`)
+	for _, want := range []string{
+		"from=%2Fbuild%3Fslip_id%3D7",
+		"slip_id=7",
+		"build=1",
+		"bb=1",
+		"bp=2",
+	} {
+		assert.Contains(t, authed, want)
+	}
+}
+
+func TestLayoutHeaderUniversalSearchFitsPhoneWidth(t *testing.T) {
+	t.Parallel()
+
+	out := renderPage(t, "slip", webui.Page{
+		Title:     "Slip",
+		Tab:       webui.TabWeek,
+		WeekLabel: "Week 9",
+		User:      &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+		Groups: []webui.GroupOption{
+			{ID: 1, Name: "Sunday Parlay Club", Current: true},
+			{ID: 2, Name: "Travel Pool"},
+		},
+	})
+
+	assert.Contains(t, out, "gap-1.5 px-2.5 sm:gap-2 sm:px-3")
+	assert.NotContains(t, out, `<span class="flex-1"></span>`)
+	assert.Contains(t, out, `class="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2"`)
+
+	weekTag := regexp.MustCompile(`<span[^>]*>Week 9</span>`).FindString(out)
+	require.NotEmpty(t, weekTag)
+	assert.Contains(t, weekTag, "hidden")
+	assert.Contains(t, weekTag, "sm:inline-block", "the week label yields phone header room")
+	assert.Contains(t, out, "max-w-36", "the group switcher stays bounded on phones")
+}
+
 func TestLayoutBackArrowReplacesHome(t *testing.T) {
 	t.Parallel()
 

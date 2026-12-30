@@ -1831,11 +1831,11 @@ func TestResearchBetUsesScopedLoadGame(t *testing.T) {
 	assert.Equal(t, uint64(0), misses)
 }
 
-func TestSuggestReusesSharedBoardCache(t *testing.T) {
+func TestSearchReusesSharedBoardCache(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
-	h, _, store, rawDB, _, _, week, slip := newPartialEquivalenceHandler(t, now)
+	h, _, store, _, _, _, week, slip := newPartialEquivalenceHandler(t, now)
 	ctx := t.Context()
 
 	game, err := store.UpsertGame(ctx, db.Game{
@@ -1883,21 +1883,18 @@ func TestSuggestReusesSharedBoardCache(t *testing.T) {
 	assert.Equal(t, uint64(1), misses)
 	assert.Equal(t, uint64(0), hits)
 
-	// 2. Drop odds to prove pick-board suggest hits the shared cache.
-	_, err = rawDB.ExecContext(ctx, "DROP TABLE odds")
-	require.NoError(t, err)
-
+	// 2. Header search hits the shared week board cache instead of rebuilding rows.
 	handler := NewWithDeps(h.deps)
-	pickReq := httptest.NewRequestWithContext(
+	searchReq := httptest.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
-		fmt.Sprintf("/slips/%d/pick/suggest?q=allen", slip.ID),
+		fmt.Sprintf("/search/results?q=allen&slip_id=%d", slip.ID),
 		nil,
 	)
-	pickRec := httptest.NewRecorder()
-	handler.ServeHTTP(pickRec, pickReq)
-	require.Equal(t, http.StatusOK, pickRec.Code)
-	assert.Contains(t, pickRec.Body.String(), "Josh Allen")
+	searchRec := httptest.NewRecorder()
+	handler.ServeHTTP(searchRec, searchReq)
+	require.Equal(t, http.StatusOK, searchRec.Code)
+	assert.Contains(t, searchRec.Body.String(), "Josh Allen")
 
 	hits, misses = h.deps.Board.CacheStats()
 	assert.Equal(t, uint64(1), misses)

@@ -17,6 +17,7 @@ func (h *researchHandlers) build(w http.ResponseWriter, r *http.Request) {
 	page := sh.pageWithTab(r, "Build", TabResearch)
 	page.Wide = true
 	page.Back = nil
+	page.Search = searchContextForRequest(r, 0, true)
 	now := h.deps.now()
 
 	var (
@@ -70,6 +71,7 @@ func (h *researchHandlers) build(w http.ResponseWriter, r *http.Request) {
 	}
 	data.FromBuild = true
 	data.SlipOptions = options
+	page.Search = searchContextForRequest(r, slip.ID, true)
 	data.Page = page
 	sh.renderPageCtx(ctx, w, "pick", data)
 }

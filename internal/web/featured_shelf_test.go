@@ -208,7 +208,7 @@ func TestBuildFeaturedWeekShelfFinishAndBestFits(t *testing.T) {
 	}
 }
 
-func TestPickShelfReturnURLPreservesBuildModeSearchAndSignal(t *testing.T) {
+func TestPickShelfReturnURLPreservesBuildModeAndSignal(t *testing.T) {
 	t.Parallel()
 
 	input := featuredShelfInput{
@@ -219,11 +219,12 @@ func TestPickShelfReturnURLPreservesBuildModeSearchAndSignal(t *testing.T) {
 		},
 	}
 	got := pickShelfReturnURL(input, "g1")
-	assert.Equal(t, "/build?game=g1&q=burrow&sig=stats&slip_id=7", got)
+	assert.Equal(t, "/build?game=g1&sig=stats&slip_id=7", got)
+	assert.NotContains(t, got, "q=burrow", "retired search text is not carried in shelf links")
 	assert.NotContains(t, got, "build=1")
 
 	input.State.Build = false
-	assert.Equal(t, "/slips/7/pick?game=g1&q=burrow&sig=stats", pickShelfReturnURL(input, "g1"))
+	assert.Equal(t, "/slips/7/pick?game=g1&sig=stats", pickShelfReturnURL(input, "g1"))
 }
 
 func TestBuildFeaturedGameShelfBestFitsAndStack(t *testing.T) {

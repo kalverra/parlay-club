@@ -25,7 +25,7 @@
 
     {{if or .WeekLabel .User .Groups .Back}}
     <header data-app-header class="ui-site-header sticky top-0 z-30 border-b border-chrome-border bg-chrome/95 text-chrome-ink backdrop-blur pt-[env(safe-area-inset-top)]">
-      <div class="mx-auto flex h-14 w-full {{if .Wide}}max-w-6xl{{else}}max-w-3xl{{end}} items-center gap-2 px-3">
+      <div class="mx-auto flex h-14 w-full {{if .Wide}}max-w-6xl{{else}}max-w-3xl{{end}} items-center gap-1.5 px-2.5 sm:gap-2 sm:px-3">
         {{if .Back}}
           <a
             href="{{.Back.Href}}"
@@ -98,34 +98,54 @@
           </details>
         {{end}}
         {{if .WeekLabel}}
-          <span class="shrink-0 text-sm font-semibold text-chrome-ink">{{.WeekLabel}}</span>
+          <span class="hidden shrink-0 text-sm font-semibold text-chrome-ink sm:inline-block">{{.WeekLabel}}</span>
         {{end}}
-        <span class="flex-1"></span>
-        {{if .Sandbox}}
-          <button
-            data-track="open-sandbox"
-            type="button"
-            id="sandbox-drawer-trigger"
-            hx-get="/dev/sandbox/drawer"
-            hx-target="#sandbox-drawer-body"
-            hx-swap="innerHTML"
-            class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 border-warning bg-warning-soft text-warning-ink"
-            title="Sandbox controls ({{.Sandbox.StageLabel}}{{if .Sandbox.PersonaName}} · {{.Sandbox.PersonaName}}{{end}})"
-            aria-label="Sandbox controls"
-            aria-controls="sandbox-drawer-dialog"
-          >
-            <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" />
-            </svg>
-            <span class="hidden sm:inline">{{.Sandbox.StageLabel}}{{if .Sandbox.PersonaName}} · {{.Sandbox.PersonaName}}{{end}}</span>
-          </button>
-        {{end}}
-        {{if .User}}
-          {{if .Bankroll}}{{template "header-bankroll-link" .Bankroll}}{{end}}
-          <a href="/me" class="flex min-h-11 min-w-11 shrink-0 items-center justify-center" aria-label="Your profile" title="{{.User.Name}}">
-            {{template "avatar" .User}}
-          </a>
-        {{end}}
+        <div class="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+          {{if .User}}
+            <button
+              id="universal-search-trigger"
+              data-track="open-search"
+              type="button"
+              aria-label="Search games, players, and lines"
+              aria-haspopup="dialog"
+              aria-controls="universal-search-dialog"
+              class="flex h-11 w-11 shrink-0 items-center justify-center gap-2 rounded-md border border-chrome-border bg-chrome px-0 text-chrome-muted hover:bg-chrome-border/40 hover:text-chrome-ink md:w-56 md:justify-between md:px-3"
+            >
+              <span class="flex min-w-0 items-center gap-2">
+                <svg class="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+                </svg>
+                <span class="hidden truncate text-sm md:inline">Search…</span>
+              </span>
+              <kbd class="hidden shrink-0 rounded border border-chrome-border px-1 font-mono text-2xs text-chrome-muted md:inline-block">⌘K</kbd>
+            </button>
+          {{end}}
+          {{if .Sandbox}}
+            <button
+              data-track="open-sandbox"
+              type="button"
+              id="sandbox-drawer-trigger"
+              hx-get="/dev/sandbox/drawer"
+              hx-target="#sandbox-drawer-body"
+              hx-swap="innerHTML"
+              class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 border-warning bg-warning-soft text-warning-ink"
+              title="Sandbox controls ({{.Sandbox.StageLabel}}{{if .Sandbox.PersonaName}} · {{.Sandbox.PersonaName}}{{end}})"
+              aria-label="Sandbox controls"
+              aria-controls="sandbox-drawer-dialog"
+            >
+              <svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M10.5 6h9.75M10.5 6a1.5 1.5 0 1 1-3 0m3 0a1.5 1.5 0 1 0-3 0M3.75 6H7.5m3 12h9.75m-9.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-3.75 0H7.5m9-6h3.75m-3.75 0a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m-9.75 0h9.75" />
+              </svg>
+              <span class="hidden sm:inline">{{.Sandbox.StageLabel}}{{if .Sandbox.PersonaName}} · {{.Sandbox.PersonaName}}{{end}}</span>
+            </button>
+          {{end}}
+          {{if .User}}
+            {{if .Bankroll}}{{template "header-bankroll-link" .Bankroll}}{{end}}
+            <a href="/me" class="flex min-h-11 min-w-11 shrink-0 items-center justify-center" aria-label="Your profile" title="{{.User.Name}}">
+              {{template "avatar" .User}}
+            </a>
+          {{end}}
+        </div>
       </div>
     </header>
     {{end}}
@@ -191,6 +211,52 @@
     </nav>
     {{end}}
     {{if .User}}
+      <dialog
+        id="universal-search-dialog"
+        class="leg-sheet leg-sheet--top"
+        aria-label="Search games, players, and lines"
+      >
+        <div class="flex max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-2xl sm:max-h-[calc(100dvh-5rem)]">
+          <div class="flex shrink-0 items-center gap-2 border-b border-line/70 bg-surface px-3 py-2">
+            <svg class="h-4 w-4 shrink-0 text-ink-muted" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
+            </svg>
+            <label for="universal-search-q" class="sr-only">Search games, players, and lines</label>
+            <input
+              id="universal-search-q"
+              type="search"
+              name="q"
+              autocomplete="off"
+              spellcheck="false"
+              autofocus
+              placeholder="Search games, players, lines…"
+              class="min-h-11 min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-muted"
+              hx-get="{{.SearchResultsURL}}"
+              hx-trigger="input changed delay:150ms, search, search-open from:body"
+              hx-target="#universal-search-results"
+              hx-swap="innerHTML"
+              hx-sync="this:replace"
+              hx-indicator="#universal-search-results"
+            />
+            <button
+              data-track="close-search"
+              type="button"
+              class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
+              data-close-search-dialog
+            >
+              Close
+            </button>
+          </div>
+          <div
+            id="universal-search-results"
+            class="min-h-0 flex-1 overflow-y-auto"
+            data-search-results-url="{{.SearchResultsURL}}"
+            aria-live="polite"
+          >
+            <p class="px-3 py-4 text-xs text-ink-muted">Loading…</p>
+          </div>
+        </div>
+      </dialog>
       <dialog id="bet-add-dialog" class="leg-sheet" aria-label="Add bet to slip">
         <div
           id="bet-add-dialog-body"

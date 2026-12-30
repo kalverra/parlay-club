@@ -1822,6 +1822,40 @@ dialog.leg-sheet[open]::backdrop {
   }
 }
 
+/* Header search anchors to the top of the viewport so the phone soft keyboard
+   rises beneath the input and results stay visible above it. */
+dialog.leg-sheet--top {
+  margin: 0.5rem auto auto;
+  width: min(36rem, calc(100vw - 1rem));
+  max-width: min(36rem, calc(100vw - 1rem));
+  max-height: calc(100dvh - 1rem);
+  transform: translateY(-0.75rem);
+}
+
+dialog.leg-sheet--top[open] {
+  transform: translateY(0);
+}
+
+@starting-style {
+  dialog.leg-sheet--top[open] {
+    transform: translateY(-0.75rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.leg-sheet--top,
+  dialog.leg-sheet--top[open] {
+    transform: none;
+  }
+}
+
+@media (min-width: 640px) {
+  dialog.leg-sheet--top {
+    margin: 4rem auto auto;
+    max-height: calc(100dvh - 5rem);
+  }
+}
+
 /* Keep the active timeline play marker and its popover above neighboring dots. */
 [data-play-marker-wrap][data-play-open="true"] {
   z-index: 30;

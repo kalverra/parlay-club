@@ -582,6 +582,70 @@ func TestAppJSSharesModalSheetFocusLifecycle(t *testing.T) {
 		"openModalSheet is the one place that opens modal sheets")
 }
 
+func TestAppJSWiresUniversalSearchDialog(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`document.getElementById("universal-search-dialog")`,
+		`document.getElementById("universal-search-trigger")`,
+		`document.getElementById("universal-search-q")`,
+		`document.getElementById("universal-search-results")`,
+		`document.getElementById("pick-state")`,
+		"function universalSearchURLWithLiveBoost(rawURL)",
+		`universalSearchBoostParams = ["bb", "bp", "bt", "bl", "bo", "blo", "bg"]`,
+		`universalSearchInput.addEventListener("htmx:configRequest"`,
+		`event.detail.path = liveURL`,
+		`universalSearchResults.setAttribute("data-search-results-url", liveURL)`,
+		`fromURL.searchParams.append(param, liveBoost[param])`,
+		`parsed.searchParams.set("from", fromURL.pathname + fromURL.search)`,
+		"function openUniversalSearch(trigger)",
+		"function closeUniversalSearch()",
+		"openModalSheet(universalSearchDialog, trigger || universalSearchTrigger)",
+		"closeModalSheet(universalSearchDialog)",
+		`htmx.trigger(document.body, "search-open")`,
+		`universalSearchInput.value = ""`,
+		`[data-close-search-dialog]`,
+		`[data-close-search-on-add]`,
+		`[data-search-option]`,
+		"function anyOtherDialogOpen(dialog)",
+		"function isEditableShortcutTarget(target)",
+		`event.key.toLowerCase() === "k"`,
+		`event.key === "/"`,
+		`input, textarea, select, [contenteditable]`,
+		`"ArrowDown"`,
+		`"ArrowUp"`,
+		`"Enter"`,
+		`"Escape"`,
+		"activeSearchOption.click()",
+		"options[next].focus({ preventScroll: true })",
+		`universalSearchDialog.addEventListener("cancel"`,
+		`document.body.addEventListener("search-leg-added"`,
+		`showToast("Added to your slip.", "success")`,
+		"function modalTriggerOutsideSearch(trigger)",
+		"const sheetTrigger = modalTriggerOutsideSearch(modalRequestTrigger(event))",
+		"closeUniversalSearch();\n    openBetAddDialog",
+		"closeUniversalSearch();\n    openSwapSheet",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	assert.NotContains(t, script, "universalSearchDialog.showModal",
+		"header search opens through the shared modal sheet guard")
+	searchStart := strings.Index(script, "// Header search.")
+	searchEnd := strings.Index(script, "const wagerDialog = document.getElementById")
+	require.NotEqual(t, -1, searchStart)
+	require.NotEqual(t, -1, searchEnd)
+	require.Greater(t, searchEnd, searchStart)
+	assert.NotContains(t, script[searchStart:searchEnd], "aria-activedescendant",
+		"header search moves DOM focus to the active option instead of a dangling active descendant")
+	assert.Equal(t, 1, strings.Count(script, ".showModal()"),
+		"openModalSheet stays the one place that opens modal sheets")
+}
+
 func TestAppJSClampsTermTipsInsideTheViewport(t *testing.T) {
 	t.Parallel()
 

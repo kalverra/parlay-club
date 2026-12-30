@@ -52,11 +52,10 @@ type PickBodyView struct {
 	Detail *PickDetailView
 }
 
-// PickSlateView is the game list: the search box, kickoff-window chips, and one
-// card per upcoming game.
+// PickSlateView is the game list: kickoff-window chips and one card per
+// upcoming game.
 type PickSlateView struct {
 	SlipID      int64
-	Search      string
 	StateFields []PickHiddenField
 	RefreshURL  string
 	CanRefresh  bool
@@ -64,6 +63,7 @@ type PickSlateView struct {
 	WeekShelf   *FeaturedShelfView
 	Signals     []PickChip
 	SignalLabel string
+	WindowLabel string
 	Cards       []PickGameCardView
 	Windows     []PickChip
 	Started     int
@@ -126,13 +126,13 @@ type PickDetailView struct {
 	Venue                 string
 	KickoffISO            string
 	KickoffFallback       string
-	Search                string
 	GroupBy               string
 	Category              string
 	TeamFilter            string
 	Sort                  string
 	Signal                string
 	SignalLabel           string
+	CategoryLabel         string
 	SignalClearHref       string
 	SignalClearPushURL    string
 	RefreshURL            string
@@ -428,12 +428,13 @@ func (h *slipHandlers) pickBoard(w http.ResponseWriter, r *http.Request) {
 	page.Tab = ""
 	page.Wide = true
 	page.Back = back
+	page.Search = searchContextForRequest(r, slip.ID, false)
 	data.Page = page
 	h.renderPageCtx(r.Context(), w, "pick", data)
 }
 
-// pickResults returns the #pick-body partial for HTMX searches, filters, game
-// switches, and sorts.
+// pickResults returns the #pick-body partial for HTMX filters, game switches,
+// and sorts.
 func (h *slipHandlers) pickResults(w http.ResponseWriter, r *http.Request) {
 	slip, _, _, ok := h.loadSlip(w, r, r.PathValue("id"))
 	if !ok {
@@ -498,8 +499,8 @@ func (h *slipHandlers) pickDetail(w http.ResponseWriter, r *http.Request) {
 		h.renderPartialCtx(r.Context(), w, "pick-detail-empty", nil)
 		return
 	}
-	// The tab and sort live in the detail's URL, but the search form still posts
-	// hidden copies. Swap them out of band so the next search keeps the tab.
+	// The tab and sort live in the detail's URL. Swap them out of band so the
+	// next pick mutation keeps the tab.
 	detail.OOB = true
 	h.renderPartialCtx(r.Context(), w, "pick-detail", detail)
 }
@@ -1065,7 +1066,6 @@ func buildPickSlate(
 	state.GameID = model.ResolvedGameID
 	slate := PickSlateView{
 		SlipID:      slip.ID,
-		Search:      state.Q,
 		StateFields: state.HiddenFields(),
 		RefreshURL:  slateHref(slip.ID),
 		Windows:     windowChips(slip.ID, model.WindowCounts, state),
@@ -1082,6 +1082,9 @@ func buildPickSlate(
 		if state.Signal != board.SignalNone {
 			slate.SignalLabel = state.Signal.Label()
 		}
+	}
+	if state.Window != "" {
+		slate.WindowLabel = state.Window.Label()
 	}
 	splitsByGame := gameCardSplitLines(model.Cards, rows, homeBook)
 	for _, card := range model.Cards {
@@ -1202,7 +1205,6 @@ func (h *slipHandlers) buildPickDetail(
 		detailState.Signal = board.SignalNone
 	}
 	model := board.Detail(game, detailRows, board.Query{
-		Q:        detailState.Q,
 		GroupBy:  detailState.GroupBy,
 		Category: detailState.Category,
 		Team:     detailState.Team,
@@ -1315,7 +1317,6 @@ func pickDetailView(
 		Venue:           model.Game.Venue,
 		KickoffISO:      kickoffISO(model.Game.Kickoff),
 		KickoffFallback: kickoffFallback(model.Game.Kickoff),
-		Search:          state.Q,
 		GroupBy:         string(model.GroupBy),
 		Category:        string(activeCategory),
 		TeamFilter:      model.Team,
@@ -1327,6 +1328,9 @@ func pickDetailView(
 		BackPushURL:     backState.PageURL(slipID),
 		FlatSection:     model.GroupBy == board.GroupByCategory && activeCategory != "" && len(model.Sections) == 1,
 		Unloaded:        unloaded,
+	}
+	if activeCategory != "" {
+		view.CategoryLabel = activeCategory.Label()
 	}
 	applyDetailSignal(&view, model.Signal, linkState, slipID)
 	for _, option := range board.DetailGroupBys {
@@ -1402,7 +1406,7 @@ func pickDetailView(
 			Count:         sec.Count,
 			IsMarketTable: isMarketTable,
 			IsOU:          isMarketTable && sec.Market != "ANYTIME_TD",
-			OpenByDefault: activeCategory != "" || state.Q != "" || i < 2,
+			OpenByDefault: activeCategory != "" || i < 2,
 		}
 		if sec.Badge != "" {
 			secView.BadgeClass = gameGradeBadgeClass(sec.Badge)
@@ -2936,7 +2940,7 @@ func (h *slipHandlers) pickStarterShelfView(
 	shelf.BoardURL = ""
 	shelf.PostURL = fmt.Sprintf("/slips/%d/legs/batch", slip.ID)
 	shelf.From = "board"
-	shelf.Include = "#pick-state, #pick-q"
+	shelf.Include = "#pick-state"
 	shelf.HxTarget = "#pick-body"
 	shelf.HxSwap = "outerHTML"
 	shelf.ActionLabel = "Add"

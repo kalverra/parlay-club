@@ -436,10 +436,13 @@ func TestPickTemplatesUseSharedInclude(t *testing.T) {
 	}
 	assert.GreaterOrEqual(t, foundWrite, 7, "expected to inspect all pick write forms and buttons")
 
-	// The in-game search form sends its own q input, so it must include only #pick-state.
+	// Every pick control includes only #pick-state now that search is retired.
 	assert.Contains(t, content, `hx-include="#pick-state"`)
 	assert.NotContains(t, content, `hx-include="#pick-cat, #pick-tf, #pick-win, #pick-sort, #pick-group, #pick-game"`)
-	assert.NotContains(t, content, `hx-include="#pick-q, #pick-cat`)
+	assert.NotContains(t, content, `hx-include="#pick-q`)
+	assert.NotContains(t, content, `id="pick-q"`)
+	assert.NotContains(t, content, `id="pick-detail-q"`)
+	assert.NotContains(t, content, `pick/suggest`)
 }
 
 func TestPickActionsPreserveFullState(t *testing.T) {
@@ -751,8 +754,8 @@ func TestPickActionsPreserveFullState(t *testing.T) {
 				formStart := strings.LastIndex(before, "<form")
 				require.NotEqual(t, -1, formStart)
 				form := findFormWithField(t, rec.Body.String()[formStart:], "hx-put", "/legs/", "from", "detail")
-				// Collect #pick-state and #pick-q from the full page HTML.
-				collectIncludeValues(form.values, rec.Body.String(), "#pick-state, #pick-q")
+				// Collect #pick-state from the full page HTML.
+				collectIncludeValues(form.values, rec.Body.String(), "#pick-state")
 				resp := submitForm(t, h, form)
 				require.Equal(t, http.StatusOK, resp.Code)
 				return resp.Body.String(), stateExpect{

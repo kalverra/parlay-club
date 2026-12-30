@@ -17,8 +17,7 @@ import (
 type pickField int
 
 const (
-	fieldQ pickField = iota
-	fieldGroup
+	fieldGroup pickField = iota
 	fieldCat
 	fieldTeam
 	fieldWindow
@@ -45,12 +44,6 @@ type pickFieldDef struct {
 }
 
 var pickFields = []pickFieldDef{
-	{
-		field: fieldQ,
-		param: "q",
-		get:   func(s pickState) string { return s.Q },
-		set:   func(s *pickState, v string) { s.Q = strings.TrimSpace(v) },
-	},
 	{
 		field: fieldGroup,
 		param: "group",
@@ -314,7 +307,7 @@ func isBoostField(field pickField) bool {
 	}
 }
 
-// pickState holds every filter, sort, search, boost goal, and game selection for the pick board.
+// pickState holds every filter, sort, boost goal, and game selection for the pick board.
 type pickState struct {
 	board.Query
 	Eligible bool
@@ -410,12 +403,12 @@ func (s pickState) WithBoost(goal board.BoostGoal) pickState {
 	return s
 }
 
-// NonBoostHiddenFields returns every state field except q and the boost fields
-// so the Boost Goal form preserves search/filter state while overwriting boost params.
+// NonBoostHiddenFields returns every state field except the boost fields so
+// the Boost Goal form preserves filter state while overwriting boost params.
 func (s pickState) NonBoostHiddenFields() []PickHiddenField {
 	fields := make([]PickHiddenField, 0, len(pickFields))
 	for _, f := range pickFields {
-		if f.field == fieldQ || isBoostField(f.field) {
+		if isBoostField(f.field) {
 			continue
 		}
 		fields = append(fields, PickHiddenField{
@@ -432,14 +425,11 @@ type PickHiddenField struct {
 	Value string
 }
 
-// HiddenFields returns every state field except q in table order, so forms and
-// the out-of-band #pick-state block share one field list.
+// HiddenFields returns every state field in table order, so forms and the
+// out-of-band #pick-state block share one field list.
 func (s pickState) HiddenFields() []PickHiddenField {
-	fields := make([]PickHiddenField, 0, len(pickFields)-1)
+	fields := make([]PickHiddenField, 0, len(pickFields))
 	for _, f := range pickFields {
-		if f.field == fieldQ {
-			continue
-		}
 		fields = append(fields, PickHiddenField{
 			Name:  f.param,
 			Value: f.get(s),

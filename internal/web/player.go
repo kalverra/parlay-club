@@ -137,6 +137,7 @@ func (h *playerHandlers) standalonePlayer(w http.ResponseWriter, r *http.Request
 	page := h.slip().pageWithTab(r, body.Name, TabResearch)
 	page.WeekLabel = weekLabel(week)
 	page.Back = backOrDefault(r.URL.Query().Get("return"), "/build")
+	page.Search = searchContextForRequest(r, 0, false)
 	h.slip().renderPageCtx(r.Context(), w, "player", PlayerPage{
 		Page: page,
 		Body: body,
@@ -180,6 +181,7 @@ func (h *playerHandlers) slipPlayer(w http.ResponseWriter, r *http.Request) {
 	page := sh.pageForGroup(r, body.Name, slip.GroupID)
 	page.Tab = ""
 	page.Back = backLink(backHref)
+	page.Search = searchContextForRequest(r, slip.ID, false)
 	sh.renderPageCtx(r.Context(), w, "player", PlayerPage{
 		Page:     page,
 		SlipID:   slip.ID,

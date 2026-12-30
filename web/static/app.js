@@ -619,18 +619,20 @@ document.addEventListener("htmx:afterSwap", (event) => {
   initResearchCharts(swapRoot);
   syncStripOverflow(swapRoot);
 
-  const sheetTrigger = modalRequestTrigger(event);
+  const sheetTrigger = modalTriggerOutsideSearch(modalRequestTrigger(event));
   if (target && target.id === "leg-sheet-body") {
     openLegSheet(sheetTrigger);
     initReasoningForms(target);
   }
   if (target && target.id === "pick-swap-body") {
+    closeUniversalSearch();
     openSwapSheet(sheetTrigger);
   }
   if (target && target.id === "pick-tray-body") {
     openDockSheet(sheetTrigger);
   }
   if (target && target.id === "bet-add-dialog-body") {
+    closeUniversalSearch();
     openBetAddDialog(sheetTrigger);
   }
   if (target && target.id === "wager-dialog-body") {
@@ -2006,6 +2008,14 @@ document.addEventListener("click", (event) => {
     closeDockSheet();
     return;
   }
+  if (event.target.closest("[data-close-search-dialog]")) {
+    closeUniversalSearch();
+    return;
+  }
+  if (event.target.closest("[data-close-search-on-add]")) {
+    closeUniversalSearch();
+    return;
+  }
   if (event.target.closest("[data-close-bet-add-dialog]")) {
     closeBetAddDialog();
     return;
@@ -2350,6 +2360,282 @@ if (betAddDialog) {
   });
   document.body.addEventListener("slip-updated", closeBetAddDialog);
 }
+
+// Header search. The trigger and dialog only render for signed-in people, so
+// every helper is a no-op on public pages. Opening stays behind the shared
+// modal-sheet lifecycle so focus returns to the opener and the single
+// showModal guard holds.
+const universalSearchDialog = document.getElementById("universal-search-dialog");
+const universalSearchTrigger = document.getElementById("universal-search-trigger");
+const universalSearchInput = document.getElementById("universal-search-q");
+const universalSearchResults = document.getElementById("universal-search-results");
+const universalSearchBoostParams = ["bb", "bp", "bt", "bl", "bo", "blo", "bg"];
+let activeSearchOption = null;
+
+function anyOtherDialogOpen(dialog) {
+  for (const openDialog of document.querySelectorAll("dialog[open]")) {
+    if (openDialog !== dialog) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function searchOptionElements(dialog) {
+  if (!dialog) {
+    return [];
+  }
+  return Array.from(dialog.querySelectorAll("[data-search-option]")).filter(
+    (option) =>
+      option instanceof HTMLElement &&
+      !option.disabled &&
+      !option.closest(".hidden, [hidden]") &&
+      option.getAttribute("aria-disabled") !== "true",
+  );
+}
+
+function setActiveSearchOption(dialog, option) {
+  for (const candidate of searchOptionElements(dialog)) {
+    const active = candidate === option;
+    candidate.classList.toggle("bg-surface-2", active);
+    if (active) {
+      candidate.setAttribute("data-search-active", "true");
+      candidate.scrollIntoView({ block: "nearest" });
+    } else {
+      candidate.removeAttribute("data-search-active");
+    }
+  }
+  activeSearchOption = option || null;
+}
+
+function modalTriggerOutsideSearch(trigger) {
+  if (
+    universalSearchDialog &&
+    trigger instanceof Node &&
+    universalSearchDialog.contains(trigger)
+  ) {
+    return universalSearchTrigger || trigger;
+  }
+  return trigger;
+}
+
+// Pick-board boost changes swap #pick-body without re-rendering the header, so
+// the search endpoint URL must pick up the live boost fields from #pick-state
+// at request time. The rendered slip, build, and return path stay intact.
+function universalSearchURLWithLiveBoost(rawURL) {
+  if (!rawURL) {
+    return rawURL;
+  }
+  const pickState = document.getElementById("pick-state");
+  if (!pickState) {
+    return rawURL;
+  }
+  const origin = window.location && window.location.origin ? window.location.origin : "http://localhost";
+  let parsed;
+  try {
+    parsed = new URL(rawURL, origin);
+  } catch {
+    return rawURL;
+  }
+  const liveBoost = {};
+  for (const param of universalSearchBoostParams) {
+    const field = pickState.querySelector(`input[name="${param}"]`);
+    const value = field && typeof field.value === "string" ? field.value.trim() : "";
+    if (value) {
+      liveBoost[param] = value;
+      parsed.searchParams.set(param, value);
+    } else {
+      parsed.searchParams.delete(param);
+    }
+  }
+  const from = parsed.searchParams.get("from");
+  if (from) {
+    try {
+      const fromURL = new URL(from, origin);
+      for (const param of universalSearchBoostParams) {
+        fromURL.searchParams.delete(param);
+      }
+      for (const param of universalSearchBoostParams) {
+        if (liveBoost[param]) {
+          fromURL.searchParams.append(param, liveBoost[param]);
+        }
+      }
+      parsed.searchParams.set("from", fromURL.pathname + fromURL.search);
+    } catch {
+      // Keep the rendered return path when it cannot be parsed.
+    }
+  }
+  return parsed.pathname + parsed.search;
+}
+
+function openUniversalSearch(trigger) {
+  if (!universalSearchDialog) {
+    return;
+  }
+  if (universalSearchDialog.open) {
+    if (universalSearchInput) {
+      universalSearchInput.focus({ preventScroll: true });
+    }
+    return;
+  }
+  openModalSheet(universalSearchDialog, trigger || universalSearchTrigger);
+  if (universalSearchInput) {
+    universalSearchInput.value = "";
+    if (universalSearchResults) {
+      const baseURL =
+        universalSearchInput.getAttribute("hx-get") ||
+        universalSearchResults.getAttribute("data-search-results-url") ||
+        "";
+      const liveURL = universalSearchURLWithLiveBoost(baseURL);
+      if (liveURL) {
+        universalSearchResults.setAttribute("data-search-results-url", liveURL);
+      }
+    }
+  }
+  setActiveSearchOption(universalSearchDialog, null);
+  if (window.htmx && document.body) {
+    htmx.trigger(document.body, "search-open");
+  }
+}
+
+function closeUniversalSearch() {
+  if (!universalSearchDialog) {
+    return;
+  }
+  setActiveSearchOption(universalSearchDialog, null);
+  closeModalSheet(universalSearchDialog);
+}
+
+function isEditableShortcutTarget(target) {
+  if (!(target instanceof Element)) {
+    return false;
+  }
+  return Boolean(target.closest("input, textarea, select, [contenteditable]"));
+}
+
+if (universalSearchDialog) {
+  universalSearchDialog.addEventListener("click", (event) => {
+    if (event.target === universalSearchDialog) {
+      closeUniversalSearch();
+    }
+  });
+  universalSearchDialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    closeUniversalSearch();
+  });
+  universalSearchDialog.addEventListener("focusin", (event) => {
+    if (!(event.target instanceof Element)) {
+      return;
+    }
+    const option = event.target.closest("[data-search-option]");
+    if (option && universalSearchDialog.contains(option)) {
+      setActiveSearchOption(universalSearchDialog, option);
+    }
+  });
+  document.body.addEventListener("search-leg-added", () => {
+    closeUniversalSearch();
+    showToast("Added to your slip.", "success");
+  });
+  document.addEventListener("htmx:afterSwap", (event) => {
+    const root = swappedRoot(event);
+    if (root && root.id === "universal-search-results") {
+      setActiveSearchOption(universalSearchDialog, null);
+    }
+  });
+}
+
+if (universalSearchTrigger && universalSearchDialog) {
+  universalSearchTrigger.addEventListener("click", () => openUniversalSearch(universalSearchTrigger));
+}
+
+if (universalSearchInput) {
+  universalSearchInput.addEventListener("htmx:configRequest", (event) => {
+    if (!event.detail) {
+      return;
+    }
+    const liveURL = universalSearchURLWithLiveBoost(event.detail.path);
+    if (liveURL) {
+      event.detail.path = liveURL;
+      if (universalSearchResults) {
+        universalSearchResults.setAttribute("data-search-results-url", liveURL);
+      }
+    }
+  });
+  universalSearchInput.addEventListener("input", () => {
+    setActiveSearchOption(universalSearchDialog, null);
+  });
+}
+
+document.addEventListener("keydown", (event) => {
+  if (!universalSearchDialog) {
+    return;
+  }
+  const shortcut = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k";
+  if (!universalSearchDialog.open) {
+    if (anyOtherDialogOpen(universalSearchDialog)) {
+      return;
+    }
+    if (shortcut) {
+      event.preventDefault();
+      openUniversalSearch(universalSearchTrigger);
+      return;
+    }
+    if (
+      event.key === "/" &&
+      !event.metaKey &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !isEditableShortcutTarget(event.target)
+    ) {
+      event.preventDefault();
+      openUniversalSearch(universalSearchTrigger);
+    }
+    return;
+  }
+  if (shortcut) {
+    event.preventDefault();
+    if (universalSearchInput) {
+      universalSearchInput.focus({ preventScroll: true });
+    }
+    return;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeUniversalSearch();
+    return;
+  }
+  const options = searchOptionElements(universalSearchDialog);
+  const focusedOption =
+    event.target instanceof Element ? event.target.closest("[data-search-option]") : null;
+  const onSearchInput = event.target === universalSearchInput;
+  const onSearchOption = focusedOption !== null && options.includes(focusedOption);
+  if ((event.key === "ArrowDown" || event.key === "ArrowUp") && (onSearchInput || onSearchOption)) {
+    if (options.length === 0) {
+      return;
+    }
+    event.preventDefault();
+    const current = options.indexOf(activeSearchOption);
+    let next;
+    if (event.key === "ArrowDown") {
+      next = current >= 0 ? (current + 1) % options.length : 0;
+    } else {
+      next = current >= 0 ? (current - 1 + options.length) % options.length : options.length - 1;
+    }
+    setActiveSearchOption(universalSearchDialog, options[next]);
+    options[next].focus({ preventScroll: true });
+    return;
+  }
+  if (
+    onSearchInput &&
+    event.key === "Enter" &&
+    activeSearchOption &&
+    activeSearchOption.isConnected &&
+    options.includes(activeSearchOption)
+  ) {
+    event.preventDefault();
+    activeSearchOption.click();
+  }
+});
 
 const wagerDialog = document.getElementById("wager-dialog");
 const wagerDialogBody = document.getElementById("wager-dialog-body");
@@ -3611,149 +3897,6 @@ document.addEventListener("change", (event) => {
   const form = input.closest("[data-slip-create-form], [data-slip-manage-form]");
   if (form) {
     updateSelectedGamesCount(form);
-  }
-});
-
-// Search autofill combobox controller for Pick board (#pick-q) and Research
-// (#research-q). Uses delegated listeners so HTMX swaps with hx-preserve keep
-// the open suggestion menu intact and never close on input blur (mobile tap).
-function comboboxParts(combobox) {
-  if (!combobox) {
-    return null;
-  }
-  const input = combobox.querySelector('input[role="combobox"]');
-  const listbox = combobox.querySelector('[role="listbox"]');
-  if (!input || !listbox) {
-    return null;
-  }
-  return { input, listbox };
-}
-
-function comboboxOptions(listbox) {
-  return Array.from(listbox.querySelectorAll('a[role="option"]'));
-}
-
-function setActiveComboboxOption(combobox, option) {
-  const parts = comboboxParts(combobox);
-  if (!parts) {
-    return;
-  }
-  const { input, listbox } = parts;
-  for (const item of comboboxOptions(listbox)) {
-    const active = item === option;
-    item.setAttribute("aria-selected", active ? "true" : "false");
-    item.classList.toggle("bg-surface-2", active);
-  }
-  if (option && option.id) {
-    input.setAttribute("aria-activedescendant", option.id);
-    option.scrollIntoView({ block: "nearest" });
-  } else {
-    input.removeAttribute("aria-activedescendant");
-  }
-}
-
-function syncComboboxExpanded(combobox) {
-  const parts = comboboxParts(combobox);
-  if (!parts) {
-    return;
-  }
-  const { input, listbox } = parts;
-  const open = listbox.children.length > 0;
-  input.setAttribute("aria-expanded", open ? "true" : "false");
-  setActiveComboboxOption(combobox, null);
-}
-
-function closeCombobox(combobox) {
-  const parts = comboboxParts(combobox);
-  if (!parts) {
-    return;
-  }
-  const { input, listbox } = parts;
-  if (listbox.children.length > 0) {
-    listbox.replaceChildren();
-  }
-  input.setAttribute("aria-expanded", "false");
-  input.removeAttribute("aria-activedescendant");
-}
-
-document.addEventListener("htmx:afterSwap", (event) => {
-  const target = event.target instanceof Element ? event.target : null;
-  if (!target || !target.matches('[role="listbox"]')) {
-    return;
-  }
-  const combobox = target.closest("[data-search-combobox]");
-  if (combobox) {
-    syncComboboxExpanded(combobox);
-  }
-});
-
-document.addEventListener("keydown", (event) => {
-  const input = event.target instanceof HTMLInputElement ? event.target : null;
-  if (!input || !input.matches('input[role="combobox"]')) {
-    return;
-  }
-  const combobox = input.closest("[data-search-combobox]");
-  const parts = comboboxParts(combobox);
-  if (!parts) {
-    return;
-  }
-  const { listbox } = parts;
-  const options = comboboxOptions(listbox);
-
-  if (event.key === "Escape") {
-    if (listbox.children.length > 0) {
-      event.preventDefault();
-      closeCombobox(combobox);
-    }
-    return;
-  }
-
-  if (options.length === 0) {
-    return;
-  }
-
-  const activeID = input.getAttribute("aria-activedescendant") || "";
-  const activeIdx = options.findIndex((item) => item.id === activeID);
-
-  if (event.key === "ArrowDown") {
-    event.preventDefault();
-    const nextIdx = activeIdx >= 0 ? (activeIdx + 1) % options.length : 0;
-    setActiveComboboxOption(combobox, options[nextIdx]);
-    return;
-  }
-
-  if (event.key === "ArrowUp") {
-    event.preventDefault();
-    const prevIdx = activeIdx >= 0 ? (activeIdx - 1 + options.length) % options.length : options.length - 1;
-    setActiveComboboxOption(combobox, options[prevIdx]);
-    return;
-  }
-
-  if (event.key === "Enter" && activeIdx >= 0) {
-    const activeOption = options[activeIdx];
-    if (activeOption && activeOption.href) {
-      event.preventDefault();
-      window.location.assign(activeOption.href);
-    }
-  }
-});
-
-document.addEventListener("pointerdown", (event) => {
-  const target = event.target instanceof Node ? event.target : null;
-  for (const combobox of document.querySelectorAll("[data-search-combobox]")) {
-    if (!target || !combobox.contains(target)) {
-      closeCombobox(combobox);
-    }
-  }
-});
-
-document.addEventListener("submit", (event) => {
-  const form = event.target instanceof Element ? event.target : null;
-  if (!form) {
-    return;
-  }
-  for (const combobox of form.querySelectorAll("[data-search-combobox]")) {
-    closeCombobox(combobox);
   }
 });
 

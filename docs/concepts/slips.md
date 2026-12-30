@@ -416,21 +416,19 @@ that has kicked off is left out and counted. Each row carries its game, market, 
 position, side, line, price, display text, a category, and a kickoff window, plus picked-leg drift fields (`PickedLine`,
 `PickedOdds`, `Drifted`, `BoardDriftNote`, `TrayDriftNote`) when bound to a viewer leg.
 
-`board.BuildSlate` (using `board.Slates`) shapes those rows into one card per game still ahead. It filters by the search
-text and the kickoff window, orders cards by kickoff, resolves the open game, counts rows per kickoff window, flags
-games with lines but no loaded props (`Unloaded`), and derives each card's spread, total, moneyline, and slate
-empty-state flags. A game with no stored odds still gets a card, with no lines and no props. The prop count is every row
-outside the lines category, so team totals count as props.
+`board.BuildSlate` (using `board.Slates`) shapes those rows into one card per game still ahead. It filters by the
+kickoff window, orders cards by kickoff, resolves the open game, counts rows per kickoff window, flags games with lines
+but no loaded props (`Unloaded`), and derives each card's spread, total, moneyline, and slate empty-state flags. A game
+with no stored odds still gets a card, with no lines and no props. The prop count is every row outside the lines
+category, so team totals count as props.
 
-The slate leads with one search box and the kickoff-window chips. Search is case- and accent-insensitive and matches a
-matchup, a team, a venue, or a roster player on the game. The input debounces at 250 ms and swaps the body partial, and
-the response pushes the full page URL so `q` survives a refresh or a shared link. Window chips filter by Eastern-time
-kickoff (Thursday, Sunday morning before noon, Sunday early before 4, Sunday late before 7, Sunday night, Monday); a
-Thursday- or Monday-night game that lands on the next day in UTC still reads by its local Eastern day. A chip shows how
-many rows it covers and appears only when it has rows. Each card shows paired away and home team logos beside the
-matchup, venue, kickoff, spread, total, moneyline, Price tag count badges (`Good Price`, `Fair Price`, `Rip Off`) for
-unpicked gradable legs, and either "Explore N props" or "No props yet", and the open game is highlighted. Cards are
-links: a plain `href` to the full page and an `hx-get` that swaps `#pick-body` and pushes the full page URL.
+The slate leads with the kickoff-window chips. Window chips filter by Eastern-time kickoff (Thursday, Sunday morning
+before noon, Sunday early before 4, Sunday late before 7, Sunday night, Monday); a Thursday- or Monday-night game that
+lands on the next day in UTC still reads by its local Eastern day. A chip shows how many rows it covers and appears only
+when it has rows. Each card shows paired away and home team logos beside the matchup, venue, kickoff, spread, total,
+moneyline, Price tag count badges (`Good Price`, `Fair Price`, `Rip Off`) for unpicked gradable legs, and either
+"Explore N props" or "No props yet", and the open game is highlighted. Cards are links: a plain `href` to the full page
+and an `hx-get` that swaps `#pick-body` and pushes the full page URL.
 
 The pick board leads the week view with one compact, horizontally scrollable `featured-shelf` carousel with a `Hide` /
 `Show` toggle. On an editable slip where the viewer has no legs and 2+ open slots remain, the shelf shows up to 4
@@ -469,21 +467,20 @@ sacks, solo tackles, and tackles+assists. An unknown, kicked-off, or hidden game
 - **Grade:** Buckets individual options into collapsible `Good Price`, `Fair Price`, `Rip Off`, and `Ungraded` sections
   (omitting empty buckets) sorted by score so Over and Under can land in different tiers.
 
-Sections start collapsed when search is empty and open automatically when searching; `app.js` preserves open section
-keys across HTMX swaps and resets them when the game changes. Every gradable option carries the two
+The top two sections start open (or all sections when narrowed to a category); `app.js` preserves open section keys
+across HTMX swaps and resets them when the game changes. Every gradable option carries the two
 [review pills](analyzer.md#what-the-slip-panel-shows) with their receipts and a compact `"Research ▾"` `<details>`
 disclosure outside the pick button and form, powered by `board.ScoreRows` and `analyzer.GradeLeg` over cached SQLite
 signals with zero external API calls. Opening the disclosure lazy-loads `GET /build/bet/preview` on first tap (with a
 full-width preview panel on phone screens and a link to `/build/bet`), falling back to a direct `"Research &rarr;"` link
 when no preview URL is set. Option buttons show the price beside the Hit chance pill, with no separate implied line.
 
-Search filters the open game's rows. Sorts are Popular (default), Grade, Player, Odds, Line, and Matchup. `SortPopular`
-ranks game lines by visibility tier (spread, total, moneyline, team total) and player props by cached player usage,
-market breadth, and line/price prominence, breaking ties by grade and name. Grouping, category, and sort chips swap
-`#pick-detail` and out-of-band sync the single hidden `#pick-state` block (every field except `q`) inside the slate's
-search form; pick forms and refresh buttons include `#pick-state, #pick-q`, while the in-game search form includes
-`#pick-state` alone. The back link drops game, grouping, category, team, and sort, keeps search, window, and eligible,
-and swaps `#pick-body`. A live board signal refreshes detail and slate on their own URLs.
+Sorts are Popular (default), Grade, Player, Odds, Line, and Matchup. `SortPopular` ranks game lines by visibility tier
+(spread, total, moneyline, team total) and player props by cached player usage, market breadth, and line/price
+prominence, breaking ties by grade and name. Grouping, category, and sort chips swap `#pick-detail` and out-of-band sync
+the standalone hidden `#pick-state` block in the slate; pick forms and refresh buttons include `#pick-state`. Legacy
+`?q=` parameters are ignored and dropped from URLs. The back link drops game, grouping, category, team, and sort, keeps
+window and eligible, and swaps `#pick-body`. A live board signal refreshes detail and slate on their own URLs.
 
 When open-slip legs are present, `internal/board` passes `BoardSignals` through `ApplySignals` to attach
 `Row.ComboWarning` on options that conflict with the current slip.
@@ -529,20 +526,21 @@ the one week-level "No lines" state instead of a button per game.
 While the slip is `OPEN` and upcoming games remain in its slate scope, opening `/slips/{id}/pick` syncs stale week lines
 via `SyncPickLines` (or `SyncPickGame` when an upcoming game is open), and selecting or refreshing an upcoming game in
 `/pick/results` or `/pick/detail` syncs stale lines and props for that game via `SyncPickGame` (15m lines / 30m props on
-game days; 2h otherwise). Once `sync_state` is fresh, typing, filtering, sorting, and `board-updated` SSE reloads read
-SQLite only and spend no credits. Typing in the board search box also triggers live autofill suggestions from cached
-rosters, player aliases, games, and odds, ranking offensive skill players (QB, RB, WR, TE, K) first—active-line players
-ahead of players on unloaded games—and linking straight to that player's lines page for one-tap picks or on-demand prop
-loading. A phone-first "Refresh odds" button (`POST /slips/{id}/pick/refresh`) appears in the slate and detail header on
-`OPEN` slips with upcoming games, calling `ForcePickRefresh` with a 2-minute cooldown and returning `#pick-body`
-(returning 422 on locked slips). Locked or graded slips and `/pick/slate` refreshes trigger no odds syncs. See
+game days; 2h otherwise). Once `sync_state` is fresh, filtering, sorting, and `board-updated` SSE reloads read SQLite
+only and spend no credits. Search lives in the signed-in header's universal search overlay (`GET /search/results`):
+opening it offers upcoming games, and typing groups Games, Players (offensive-first with nflverse aliases), and Lines,
+each line paired with its Hit chance and an action that adds directly to the active editable slip or opens
+`#bet-add-dialog` elsewhere. It reads only cached SQLite and board data, spending zero odds credits. A phone-first
+"Refresh odds" button (`POST /slips/{id}/pick/refresh`) appears in the slate and detail header on `OPEN` slips with
+upcoming games, calling `ForcePickRefresh` with a 2-minute cooldown and returning `#pick-body` (returning 422 on locked
+slips). Locked or graded slips and `/pick/slate` refreshes trigger no odds syncs. See
 [Data refresh](data-refresh.md).
 
 The board has its own empty states. A week with no stored games says the slate has not synced. A week with games but no
 odds says the lines have not synced, once, instead of offering "Load them" for every game. Once every game has kicked
-off, it says picks are closed. A search or filter that matches nothing keeps "Nothing matches that search." An open game
-with no rows in the current search says the same inside the detail; with no search it says the game's lines have not
-synced. When only some games have started, one line says how many are hidden.
+off, it says picks are closed. A kickoff-window filter that leaves no cards names the active window and points back to
+Any time. A signal or category filter that leaves no rows names the active filter inside the open game; a game with no
+rows says its lines have not synced. When only some games have started, one line says how many are hidden.
 
 The dock shows "Your picks", `Picked of Limit`, combined American odds with its Hit chance (`implied` only as a
 fallback), and a profit preview (e.g., `31% +264 · $10 profits $26.40`), plus a "Slip" button. Previews use the viewer's
