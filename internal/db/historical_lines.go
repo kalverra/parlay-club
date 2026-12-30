@@ -129,10 +129,11 @@ func (s *Store) HistoricalLineGameIDs(ctx context.Context) (map[string]struct{},
 }
 
 // SettledGamesBeforeWeek returns every game in prior weeks whose games are all
-// FINAL, in kickoff order. It feeds the historical-line archive backfill.
+// FINAL with their final scores, in kickoff order. It feeds the historical-line
+// archive backfill and recent team-form charts.
 func (s *Store) SettledGamesBeforeWeek(ctx context.Context, currentWeekID int64) ([]Game, error) {
 	rows, err := s.readConn().QueryContext(ctx, `
-		SELECT id, week_id, odds_event_id, home_team, away_team, home_name, away_name, kickoff_utc
+		SELECT id, week_id, odds_event_id, home_team, away_team, home_name, away_name, kickoff_utc, home_score, away_score
 		FROM games
 		WHERE week_id IN (
 			SELECT week_id
@@ -154,6 +155,8 @@ func (s *Store) SettledGamesBeforeWeek(ctx context.Context, currentWeekID int64)
 			game       Game
 			oddsEvent  sql.NullString
 			kickoffRaw string
+			homeScore  sql.NullInt64
+			awayScore  sql.NullInt64
 		)
 		if err := rows.Scan(
 			&game.ID,
@@ -164,6 +167,8 @@ func (s *Store) SettledGamesBeforeWeek(ctx context.Context, currentWeekID int64)
 			&game.HomeName,
 			&game.AwayName,
 			&kickoffRaw,
+			&homeScore,
+			&awayScore,
 		); err != nil {
 			return nil, fmt.Errorf("list settled games: %w", err)
 		}
@@ -173,6 +178,8 @@ func (s *Store) SettledGamesBeforeWeek(ctx context.Context, currentWeekID int64)
 		}
 		game.OddsEventID = nullableStringPtr(oddsEvent)
 		game.Kickoff = kickoff
+		game.HomeScore = nullableIntPtr(homeScore)
+		game.AwayScore = nullableIntPtr(awayScore)
 		games = append(games, game)
 	}
 	if err := rows.Err(); err != nil {

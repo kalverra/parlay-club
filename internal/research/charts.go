@@ -662,17 +662,10 @@ func newDefRank(rank int, label string) *DefRank {
 	if rank <= 0 {
 		return nil
 	}
-	tier := RankTierNeutral
-	switch {
-	case rank <= 10:
-		tier = RankTierTough
-	case rank >= 23:
-		tier = RankTierSoft
-	}
 	return &DefRank{
 		Rank:  rank,
 		Label: label,
-		Tier:  tier,
+		Tier:  rankTierForRank(rank),
 	}
 }
 

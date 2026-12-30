@@ -57,6 +57,8 @@ type TeamBetContext struct {
 	MarketValue string
 	MarketOdds  int
 	Teams       []TeamEPAContext
+	EPAMatchups []EPAMatchupRow
+	FormChart   *TeamFormChart
 	Injuries    []TeamInjuries
 }
 
@@ -189,6 +191,7 @@ func (s *Service) LoadBet(ctx context.Context, req BetRequest) BetReport {
 	} else {
 		if gameReport, err := s.LoadGame(ctx, game.ID); err == nil {
 			out.TeamContext = buildTeamBetContext(game, gameReport, *bet, analyzedGame)
+			out.TeamContext.FormChart = s.loadTeamFormChart(ctx, game, *bet)
 		}
 	}
 
@@ -223,7 +226,9 @@ func (s *Service) LoadTeamContext(
 		Line:   cloneFloatPtr(line),
 		Odds:   odds,
 	}
-	return buildTeamBetContext(game, gameReport, row, analyzedGame), nil
+	view := buildTeamBetContext(game, gameReport, row, analyzedGame)
+	view.FormChart = s.loadTeamFormChart(ctx, game, row)
+	return view, nil
 }
 
 func betRowSelection(row board.Row) db.SelectionKey {
@@ -274,6 +279,7 @@ func buildTeamBetContext(
 		teamEPAContext(game.AwayTeam, db.StringValue(game.AwayLogo), analyzed),
 		teamEPAContext(game.HomeTeam, db.StringValue(game.HomeLogo), analyzed),
 	}
+	view.EPAMatchups = buildEPAMatchups(view.Teams)
 	return view
 }
 

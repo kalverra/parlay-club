@@ -262,6 +262,8 @@ type TeamBetContextView struct {
 	MarketValue       string
 	MarketPriceChance PriceChanceView
 	Teams             []TeamEPAContextView
+	EPAMatchups       []EPAMatchupRowView
+	FormChart         *TeamFormChartView
 	Injuries          []TeamInjuriesView
 }
 
@@ -287,6 +289,73 @@ type EPARankSpectrumView struct {
 	RankText string
 	Pct      int
 	HasRank  bool
+}
+
+// EPAMatchupRowView pairs one offense against the defense it faces.
+type EPAMatchupRowView struct {
+	Key     string
+	Label   string
+	Phase   string
+	Offense EPAMatchupSideView
+	Defense EPAMatchupSideView
+}
+
+// EPAMatchupSideView is one side of an EPA matchup row.
+type EPAMatchupSideView struct {
+	Team       string
+	Rank       int
+	RankText   string
+	BarPct     int
+	Tier       string
+	BadgeClass string
+	HasEPA     bool
+}
+
+// TeamFormChartView holds the recent-form margin and total bars for a team bet.
+type TeamFormChartView struct {
+	DefaultMode        string
+	Team               string
+	Opponent           string
+	TargetLine         string
+	HasTargetLine      bool
+	TargetLineValue    string
+	MarginBars         []TeamFormBarView
+	TotalBars          []TeamFormBarView
+	MarginSummary      string
+	TotalSummary       string
+	OpponentATSSummary string
+}
+
+// TeamFormBarView is one settled game's margin, total, and cached-line pills.
+type TeamFormBarView struct {
+	Index         int
+	GameID        string
+	Team          string
+	Opponent      string
+	Label         string
+	OpponentLabel string
+	TeamScore     int
+	OppScore      int
+	Margin        int
+	MarginStr     string
+	MarginPct     int
+	MarginOutcome string
+	MarginClass   string
+	Total         int
+	TotalStr      string
+	TotalPct      int
+	TotalOutcome  string
+	TotalClass    string
+	HasATS        bool
+	ClosingSpread string
+	ATSOutcome    string
+	ATSLabel      string
+	ATSClass      string
+	HasOU         bool
+	ClosingTotal  string
+	OUOutcome     string
+	OULabel       string
+	OUClass       string
 }
 
 // GameResearchPage is the full-page wrapper around the standalone game
@@ -985,6 +1054,8 @@ func mapTeamBetContextView(tc *research.TeamBetContext) *TeamBetContextView {
 		MarketLabel:     tc.MarketLabel,
 		MarketValue:     tc.MarketValue,
 		Teams:           teams,
+		EPAMatchups:     mapEPAMatchupViews(tc.EPAMatchups),
+		FormChart:       mapTeamFormChartView(tc.FormChart),
 		Injuries:        mapTeamInjuriesViews(tc.Injuries),
 	}
 	if tc.MarketOdds != 0 {
@@ -994,6 +1065,134 @@ func mapTeamBetContextView(tc *research.TeamBetContext) *TeamBetContextView {
 		)
 	}
 	return view
+}
+
+func mapEPAMatchupViews(rows []research.EPAMatchupRow) []EPAMatchupRowView {
+	if len(rows) == 0 {
+		return nil
+	}
+	out := make([]EPAMatchupRowView, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, EPAMatchupRowView{
+			Key:     row.Key,
+			Label:   row.Label,
+			Phase:   row.Phase,
+			Offense: mapEPAMatchupSideView(row.Offense),
+			Defense: mapEPAMatchupSideView(row.Defense),
+		})
+	}
+	return out
+}
+
+func mapEPAMatchupSideView(side research.EPAMatchupSide) EPAMatchupSideView {
+	rankText := side.RankLabel
+	if rankText == "" {
+		rankText = "—"
+	}
+	return EPAMatchupSideView{
+		Team:       side.Team,
+		Rank:       side.Rank,
+		RankText:   rankText,
+		BarPct:     side.BarPct,
+		Tier:       string(side.Tier),
+		BadgeClass: epaTierBadgeClass(side.Tier),
+		HasEPA:     side.HasEPA,
+	}
+}
+
+func epaTierBadgeClass(tier research.RankTier) string {
+	switch tier {
+	case research.RankTierTough:
+		return "badge-lost"
+	case research.RankTierSoft:
+		return "badge-won"
+	default:
+		return "badge-void"
+	}
+}
+
+func mapTeamFormChartView(chart *research.TeamFormChart) *TeamFormChartView {
+	if chart == nil {
+		return nil
+	}
+	view := &TeamFormChartView{
+		DefaultMode:        chart.DefaultMode,
+		Team:               chart.Team,
+		Opponent:           chart.Opponent,
+		TargetLine:         chart.TargetLine,
+		HasTargetLine:      chart.HasTargetLine,
+		MarginBars:         mapTeamFormBars(chart.MarginBars),
+		TotalBars:          mapTeamFormBars(chart.TotalBars),
+		MarginSummary:      chart.MarginSummary,
+		TotalSummary:       chart.TotalSummary,
+		OpponentATSSummary: chart.OpponentATSSummary,
+	}
+	if chart.TargetLineValue != nil {
+		view.TargetLineValue = formatNumber(*chart.TargetLineValue)
+	}
+	return view
+}
+
+func mapTeamFormBars(bars []research.TeamFormBar) []TeamFormBarView {
+	if len(bars) == 0 {
+		return nil
+	}
+	out := make([]TeamFormBarView, 0, len(bars))
+	for _, bar := range bars {
+		marginClass := teamFormOutcomeClass(bar.MarginOutcome)
+		totalClass := teamFormOutcomeClass(bar.TotalOutcome)
+		atsClass := teamFormOutcomeClass(bar.ATSOutcome)
+		ouClass := teamFormOutcomeClass(bar.OUOutcome)
+		view := TeamFormBarView{
+			Index:         bar.Index,
+			GameID:        bar.GameID,
+			Team:          bar.Team,
+			Opponent:      bar.Opponent,
+			Label:         bar.Label,
+			OpponentLabel: bar.OpponentLabel,
+			TeamScore:     bar.TeamScore,
+			OppScore:      bar.OppScore,
+			Margin:        bar.Margin,
+			MarginStr:     formatSignedNumber(float64(bar.Margin)),
+			MarginPct:     bar.MarginPct,
+			MarginOutcome: string(bar.MarginOutcome),
+			MarginClass:   marginClass,
+			Total:         bar.Total,
+			TotalStr:      formatNumber(float64(bar.Total)),
+			TotalPct:      bar.TotalPct,
+			TotalOutcome:  string(bar.TotalOutcome),
+			TotalClass:    totalClass,
+			HasATS:        bar.ClosingSpread != nil,
+			ATSOutcome:    string(bar.ATSOutcome),
+			ATSLabel:      bar.ATSLabel,
+			ATSClass:      atsClass,
+			HasOU:         bar.ClosingTotal != nil,
+			OUOutcome:     string(bar.OUOutcome),
+			OULabel:       bar.OULabel,
+			OUClass:       ouClass,
+		}
+		if bar.ClosingSpread != nil {
+			view.ClosingSpread = formatSignedNumber(*bar.ClosingSpread)
+		}
+		if bar.ClosingTotal != nil {
+			view.ClosingTotal = formatNumber(*bar.ClosingTotal)
+		}
+		out = append(out, view)
+	}
+	return out
+}
+
+func teamFormOutcomeClass(outcome research.BarOutcome) string {
+	switch outcome {
+	case research.BarOutcomeOver:
+		return "bar-hit"
+	case research.BarOutcomeUnder:
+		return "bar-miss"
+	case research.BarOutcomePush:
+		return "bar-push"
+	default:
+		return "bar-neutral"
+	}
 }
 
 // epaRankSpectrum positions a 1-32 EPA rank on the soft-to-tough scale, with
