@@ -104,7 +104,6 @@ func TestPageCanvasViewsUsePageInkTokens(t *testing.T) {
 				Selection: "BUF ML",
 				Matchup:   "MIA @ BUF",
 				Player:    &webui.PlayerResearchView{},
-				Related:   []webui.ResearchCardView{{Selection: "KC ML"}},
 			},
 		})
 		require.NoError(t, err)
@@ -114,11 +113,7 @@ func TestPageCanvasViewsUsePageInkTokens(t *testing.T) {
 			body,
 			`class="px-1 text-xs font-semibold uppercase tracking-wide text-page-muted">Player research</h2>`,
 		)
-		assert.Contains(
-			t,
-			body,
-			`class="px-1 text-xs font-semibold uppercase tracking-wide text-page-muted">More in this game</h2>`,
-		)
+		assert.NotContains(t, body, "More in this game")
 	})
 }
 

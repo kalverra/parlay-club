@@ -569,7 +569,7 @@ func buildPlayerBetThesis(
 		sentence = "Line accounts for " + strings.TrimPrefix(weatherClause, "in ")
 		weatherClause = ""
 	default:
-		return "Line reflects cached market consensus across available sportsbooks."
+		return ""
 	}
 
 	if roleClause != "" {
@@ -622,7 +622,7 @@ func buildGameBetThesis(
 		if text := betWeatherText(game); text != "" && !game.Indoor {
 			return fmt.Sprintf("Line accounts for %s at kickoff.", text)
 		}
-		return "Line reflects cached market consensus across available sportsbooks."
+		return ""
 	}
 
 	if !game.Indoor && ((game.WindMPH != nil && *game.WindMPH >= 12) || (game.PrecipIN != nil && *game.PrecipIN > 0)) {

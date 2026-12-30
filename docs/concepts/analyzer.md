@@ -204,15 +204,15 @@ tinted chance percent and the Price tag as `<details>` toggles, so both receipts
 other grading chip sits on a leg.
 
 The board sorts, groups, and falls back to the Price tag and Value score. In
-[Build and Research](slips.md#build-and-research), the inline preview (`GET /build/bet/preview`) and detailed bet page
-(`GET /build/bet`) share a **"Why this line is here"** thesis and neutral driver list built from cached SQLite data:
-recent form vs. the line, role and usage (including same-position `Out` teammates), **Signal vs. noise**
-(recency-weighted actual vs. expected opportunity and QB `CPOE` when 3+ `nflverse` weeks exist), injury status, matchup
-rank, and weather. The preview drops the Last-5 median rows when its mini player chart replaces them, drops Team offense
-when its head-to-head EPA matchup bars render, and drops Injury report when its compact injury pills show, so its list
-stays shorter than the full page's. Those are facts, not scores. On the research bet page, the fair edge is
-`HitChance.Prob` minus the best cached price's implied chance, shown only when a real market reference exists (the same
-sharp, consensus, or two-way test `ComputeEV` uses).
+[Build and Research](slips.md#build-and-research), the inline preview (`GET /build/bet/preview`) carries a
+**"Why this line is here"** thesis and neutral driver list built from cached SQLite data: recent form vs. the line, role
+and usage (including same-position `Out` teammates), **Signal vs. noise** (recency-weighted actual vs. expected
+opportunity and QB `CPOE` when 3+ `nflverse` weeks exist), injury status, matchup rank, and weather. The preview drops
+the Last-5 median rows when its mini player chart replaces them, drops Team offense when its head-to-head EPA matchup
+bars render, and drops Injury report when its compact injury pills show. Those are facts, not scores; the detailed bet
+page omits the separate card. On the research bet page, the fair edge is `HitChance.Prob` minus the best cached price's
+implied chance, shown only when a real market reference exists (the same sharp, consensus, or two-way test `ComputeEV`
+uses).
 
 The Record Book replays settled slips through `replay.Cache` and reads the Parlay letter from `ReviewSlip` for Process
 vs. Outcome.

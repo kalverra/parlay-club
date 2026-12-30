@@ -424,6 +424,7 @@ func TestResearchPlayerWindowQuery(t *testing.T) {
 	assert.Contains(t, l5, "window=l10")
 	assert.Contains(t, l5, "window=season")
 	assert.NotContains(t, l5, "overflow-x-auto", "L5 fits a phone without scrolling")
+	assert.NotContains(t, l5, `data-chart-dense`)
 
 	l10 := get("?window=l10")
 	assert.Contains(t, l10, "91803")
@@ -431,10 +432,15 @@ func TestResearchPlayerWindowQuery(t *testing.T) {
 	assert.Contains(t, l10, "Last 10 Games · Pass Yds")
 	assert.Contains(t, l10, "overflow-x-auto")
 	assert.Contains(t, l10, "min-width: ")
+	assert.Contains(t, l10, `data-chart-dense="true"`)
+	assert.Contains(t, l10, "--chart-compact-min-width: 384px")
+	assert.NotContains(t, l10, `data-chart-hide-results`)
 
 	season := get("?window=season")
 	assert.Contains(t, season, "91801")
 	assert.Contains(t, season, "Season · Pass Yds")
+	assert.Contains(t, season, `data-chart-hide-results="true"`)
+	assert.Contains(t, season, "--chart-compact-min-width: 444px")
 
 	fallback := get("?window=bogus")
 	assert.NotContains(t, fallback, "91807", "unknown windows fall back to l5")
@@ -617,8 +623,8 @@ func TestResearchPlayerVisualSummaryHistoricalLinesAndCorrelatedTrends(t *testin
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 
-	// Hit-dot strip and Beat own line pill.
-	assert.Contains(t, body, "data-hit-dot-strip")
+	// Beat own line pill and condensed shape summary.
+	assert.NotContains(t, body, "data-hit-dot-strip")
 	assert.Contains(t, body, "Beat own line")
 	assert.Contains(t, body, "3/5", "three of five games cleared the 60-yard historical line")
 	assert.Contains(t, body, "bg-positive")
@@ -635,8 +641,8 @@ func TestResearchPlayerVisualSummaryHistoricalLinesAndCorrelatedTrends(t *testin
 	assert.Contains(t, body, "vs 60")
 	assert.Contains(t, body, `data-track="research-bar-inspect"`)
 	assert.Contains(t, body, `data-bar-inspect="1"`)
-	assert.Contains(t, body, "data-bar-detail-strip")
-	assert.Contains(t, body, `data-bar-correlated="snap_pct"`)
+	assert.NotContains(t, body, "data-bar-detail-strip")
+	assert.Contains(t, body, "data-chart-cols")
 
 	// Correlated trend rows aligned under the chart.
 	assert.Contains(t, body, "data-correlated-stats")
@@ -648,6 +654,7 @@ func TestResearchPlayerVisualSummaryHistoricalLinesAndCorrelatedTrends(t *testin
 	assert.Contains(t, body, `data-overlay-toggle="snap_pct"`)
 	assert.Contains(t, body, "data-player-chart-overlay")
 	assert.Contains(t, body, `data-overlay-series="snap_pct"`)
+	assert.Contains(t, body, "ui-overlay-dot")
 	assert.Contains(t, body, "Snap %")
 	assert.Contains(t, body, "Targets")
 	assert.Contains(t, body, "Target Share")
@@ -1674,11 +1681,10 @@ func TestResearchPlayerRichChartsAndMatchupContext(t *testing.T) {
 	assert.Contains(t, body, `O/U <span class="font-mono font-semibold tabular-nums text-ink">48.5</span>`)
 	assert.Contains(t, body, "42°F · 14 mph")
 
-	// Hit-rate & L5 range tiles.
-	assert.Contains(t, body, "L5 Hit")
-	assert.Contains(t, body, "4/5")
-	assert.Contains(t, body, "Season Hit")
-	assert.Contains(t, body, "5/6")
+	// Condensed shape summary: range bullet stays in the chart card; the
+	// duplicate hit-dot and season-hit strips are gone.
+	assert.NotContains(t, body, "data-hit-dot-strip")
+	assert.NotContains(t, body, "data-season-hit-strip")
 	assert.Contains(t, body, "L5 Range")
 	assert.Contains(t, body, "50–110")
 
@@ -2054,18 +2060,14 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	assert.Contains(t, body, `data-value-pill="`)
 	assert.Contains(t, body, "data-chance-receipt")
 	assert.Contains(t, body, "data-value-receipt")
-	assert.Contains(t, body, "data-line-context")
-	assert.Contains(t, body, "Why this line is here")
-	assert.Contains(t, body, "data-bet-thesis")
-	assert.Contains(t, body, `data-track="research-why-toggle"`)
-	assert.Contains(t, body, "data-line-context-drivers")
-	driversIdx := strings.Index(body, "data-line-context-drivers")
-	require.Greater(t, driversIdx, -1)
-	assert.NotContains(t, body[driversIdx:driversIdx+60], " open", "driver rows start collapsed")
+	assert.NotContains(t, body, "data-line-context")
+	assert.NotContains(t, body, "Why this line is here")
+	assert.NotContains(t, body, "data-bet-thesis")
+	assert.NotContains(t, body, `data-track="research-why-toggle"`)
+	assert.NotContains(t, body, "data-line-context-drivers")
 	assert.NotContains(t, body, "data-expected-vs-actual")
-	assert.Contains(t, body, `data-line-context-row="Injury"`)
-	assert.Contains(t, body, `data-line-context-row="Last-5 median"`)
-	assert.Contains(t, body, "265 vs. 265.5")
+	assert.NotContains(t, body, `data-line-context-row="Injury"`)
+	assert.NotContains(t, body, `data-line-context-row="Last-5 median"`)
 	assert.NotContains(t, body, "data-research-pillars")
 	assert.NotContains(t, body, "data-research-warnings")
 	assert.NotContains(t, body, "data-grade-breakdown")
@@ -2078,7 +2080,10 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	assert.NotContains(t, body, "Lottery ticket")
 	assert.NotContains(t, body, "+EV")
 	assert.Contains(t, body, "Last 5 Games · Pass Yds")
-	assert.Contains(t, body, "L5 Hit")
+	assert.Contains(t, body, "L5 Range")
+	assert.Contains(t, body, "data-book-prices-table")
+	assert.Contains(t, body, `data-book-logo="fanduel"`)
+	assert.Contains(t, body, `data-book-logo="draftkings"`)
 	assert.Contains(t, body, `data-player-embedded="true"`)
 	assert.NotContains(t, body, "data-player-header", "embedded player omits the duplicate header")
 	assert.NotContains(t, body, "data-player-matchup", "embedded player omits the duplicate matchup strip")
@@ -2161,22 +2166,11 @@ func TestResearchBetLineContextShowsForecastInjuryMedianAndRank(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	body := rec.Body.String()
-	assert.Contains(t, body, "data-line-context")
-	assert.Contains(t, body, "Why this line is here")
-	assert.Contains(t, body, "data-bet-thesis")
-	assert.Contains(t, body, "265 L5 median")
-	assert.Contains(t, body, `data-line-context-row="Role &amp; usage"`)
-	assert.Contains(t, body, "Mitchell Trubisky")
-	assert.Contains(t, body, `data-line-context-row="Weather"`)
-	assert.Contains(t, body, "14 mph wind")
-	assert.Contains(t, body, "0.18 in rain")
-	assert.Contains(t, body, `data-line-context-row="Injury"`)
+	assert.NotContains(t, body, "data-line-context")
+	assert.NotContains(t, body, "Why this line is here")
+	assert.NotContains(t, body, "data-bet-thesis")
+	assert.NotContains(t, body, "data-line-context-row")
 	assert.Contains(t, body, "Questionable")
-	assert.Contains(t, body, `data-line-context-row="Last-5 median"`)
-	assert.Contains(t, body, "265 vs. 265.5")
-	assert.Contains(t, body, `data-line-context-row="Matchup rank"`)
-	assert.Contains(t, body, "Def #2")
-	assert.Less(t, strings.Index(body, `id="research-panel"`), strings.Index(body, "data-line-context"))
 }
 
 func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
@@ -2349,8 +2343,8 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	assert.NotContains(t, body, ">Market<", "the redundant 1-tile Market box is dropped")
 	assert.Contains(t, body, "data-team-form-chart")
 	assert.Contains(t, body, `data-default-mode="margin"`)
-	assert.Contains(t, body, `data-team-form-panel="margin"`)
-	assert.Contains(t, body, `data-team-form-panel="total" hidden`)
+	assert.Contains(t, body, `data-team-form-panel="margin" data-bar-group`)
+	assert.Contains(t, body, `data-team-form-panel="total" data-bar-group hidden`)
 	assert.Contains(t, body, `data-team-form-toggle="margin"`)
 	assert.Contains(t, body, `data-team-form-toggle="total"`)
 	assert.Contains(t, body, `data-track="research-team-chart-toggle"`)
@@ -2360,7 +2354,9 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	assert.Contains(t, body, `data-epa-view-panel="matchup"`)
 	assert.Contains(t, body, `data-epa-view-panel="overall" data-epa-overall hidden`)
 	assert.Contains(t, body, `data-term-tip="epa"`)
-	assert.Contains(t, body, "data-bar-detail-strip")
+	assert.NotContains(t, body, "data-bar-detail-strip")
+	assert.Contains(t, body, "Tap a bar to highlight its line")
+	assert.Contains(t, body, "data-chart-cols")
 	assert.Contains(t, body, `data-track="research-bar-inspect"`)
 	assert.Contains(t, body, `data-bar-inspect="margin-1"`)
 	assert.Contains(t, body, `data-bar-inspect="total-1"`)
@@ -2381,18 +2377,12 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	assert.NotContains(t, body, "Full game sheet")
 	assert.NotContains(t, body, "Full player sheet")
 	assert.Contains(t, body, "De-vig fair")
-	assert.Contains(t, body, "Why this line is here")
-	assert.Contains(t, body, "data-bet-thesis")
-	assert.Contains(t, body, `data-line-context-row="Team offense"`)
-	assert.Contains(t, body, `data-line-context-row="Injury"`)
-	assert.Contains(t, body, `data-line-context-row="Weather"`)
-	assert.Contains(t, body, "9 mph wind")
-	assert.Contains(t, body, `data-line-context-row="Matchup rank"`)
-	assert.Contains(t, body, "MIA defense #2")
+	assert.NotContains(t, body, "data-line-context")
+	assert.NotContains(t, body, "Why this line is here")
+	assert.NotContains(t, body, "data-bet-thesis")
 	assert.Less(t, strings.Index(body, "data-team-hero"), strings.Index(body, "data-team-conditions"))
-	assert.Less(t, strings.Index(body, "data-team-conditions"), strings.Index(body, "data-line-context"))
 	assert.NotContains(t, body, "data-research-warnings")
-	assert.Contains(t, body, "More in this game", "the same game's other markets stay reachable")
+	assert.NotContains(t, body, "More in this game")
 	assert.NotContains(t, body, "Player research")
 	assert.Empty(t, refresher.propsSynced)
 
@@ -2422,6 +2412,35 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 		"team-total bars do not show combined game points")
 	assert.NotContains(t, teamTotalBody, "Under 44.5",
 		"cached combined closing totals are dropped from the team-total panel")
+
+	// Inline game-line previews lead with the recent-form visual.
+	spreadPreviewRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		spreadPreviewRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build/bet/preview?"+values.Encode(), nil),
+	)
+	require.Equal(t, http.StatusOK, spreadPreviewRec.Code)
+	spreadPreview := spreadPreviewRec.Body.String()
+	assert.Contains(t, spreadPreview, `data-preview-team-form="margin"`)
+	assert.Contains(t, spreadPreview, "data-preview-team-form-plot")
+	assert.Contains(t, spreadPreview, "2-1 vs -3")
+	assert.Contains(t, spreadPreview, "Cover -4.5")
+
+	totalPreviewRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		totalPreviewRec,
+		httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			"/build/bet/preview?"+teamTotalValues.Encode(),
+			nil,
+		),
+	)
+	require.Equal(t, http.StatusOK, totalPreviewRec.Code)
+	totalPreview := totalPreviewRec.Body.String()
+	assert.Contains(t, totalPreview, `data-preview-team-form="total"`)
+	assert.Contains(t, totalPreview, "2-1 O/U 21.5")
+	assert.Contains(t, totalPreview, "Team totals")
 	assert.Empty(t, refresher.propsSynced)
 }
 
@@ -3077,9 +3096,9 @@ func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
 	bodyDK := recDK.Body.String()
 
 	assert.Contains(t, bodyDK, `data-side-badge="OVER"`)
-	assert.Contains(t, bodyDK, "data-line-context")
-	assert.Contains(t, bodyDK, "Why this line is here")
-	assert.Contains(t, bodyDK, "data-bet-thesis")
+	assert.NotContains(t, bodyDK, "data-line-context")
+	assert.NotContains(t, bodyDK, "Why this line is here")
+	assert.NotContains(t, bodyDK, "data-bet-thesis")
 	assert.Contains(t, bodyDK, "Compare all 3 books")
 
 	summaryIdx := strings.Index(bodyDK, "data-bet-summary")
@@ -3087,14 +3106,15 @@ func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
 	allBooksIdx := strings.Index(bodyDK, "data-all-books")
 	snapshotIdx := strings.Index(bodyDK, "data-fdk-snapshot")
 	fairIdx := strings.Index(bodyDK, "data-fair-reference")
-	contextIdx := strings.Index(bodyDK, "data-line-context")
 
 	require.Greater(t, summaryIdx, -1)
 	require.Greater(t, playerIdx, summaryIdx)
 	require.Greater(t, allBooksIdx, playerIdx)
 	require.Greater(t, snapshotIdx, allBooksIdx)
 	require.Greater(t, fairIdx, snapshotIdx)
-	require.Greater(t, contextIdx, fairIdx)
+	assert.Contains(t, bodyDK, "data-book-prices-table")
+	assert.Contains(t, bodyDK, `data-book-logo="draftkings"`)
+	assert.Contains(t, bodyDK, `data-book-logo="fanduel"`)
 
 	// Collapsed <details> must not start open.
 	allBooksTagStart := strings.LastIndex(bodyDK[:allBooksIdx], "<details")
@@ -3110,7 +3130,7 @@ func TestResearchBetVisualHierarchyAndFDDKSnapshot(t *testing.T) {
 	require.Greater(t, dkCardIdx, -1)
 	require.Greater(t, fdCardIdx, dkCardIdx)
 	assert.NotContains(t, snapshotBlock, "betmgm")
-	assert.Contains(t, bodyDK[allBooksIdx:contextIdx], ">betmgm<")
+	assert.Contains(t, bodyDK[allBooksIdx:], ">betmgm<")
 
 	// FanDuel homeBook: FD chip appears before DK chip in the snapshot summary.
 	fdUser, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("fanduel"))
@@ -3228,28 +3248,6 @@ func TestBetResearchHrefSharedAcrossSurfaces(t *testing.T) {
 		assert.Contains(t, highlightsBlock, `data-bet-preview-body`)
 		assert.Contains(t, highlightsBlock, `<span>Research</span>`)
 	}
-
-	// 3. Related bets on /build/bet preserve slip_id and include Research -> link.
-	betURL := "/build/bet?" + url.Values{
-		"from":        {slipPath},
-		"game_id":     {game.ID},
-		"market":      {"PASS_YDS"},
-		"player_id":   {"3918298"},
-		"player_name": {"Josh Allen"},
-		"side":        {"OVER"},
-		"slip_id":     {slipIDText},
-	}.Encode()
-	betRec := httptest.NewRecorder()
-	handler.ServeHTTP(betRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, betURL, nil))
-	require.Equal(t, http.StatusOK, betRec.Code)
-	betBody := betRec.Body.String()
-
-	relatedIdx := strings.Index(betBody, "More in this game")
-	require.Greater(t, relatedIdx, -1)
-	relatedBlock := betBody[relatedIdx:]
-	assert.Contains(t, relatedBlock, "/build/bet?")
-	assert.Contains(t, relatedBlock, "slip_id="+slipIDText)
-	assert.Contains(t, relatedBlock, "Research &rarr;")
 }
 
 func TestBetAddSheetListsEligibleSlipsAndEmptyState(t *testing.T) {
@@ -3409,60 +3407,6 @@ func TestBetAddSheetListsEligibleSlipsAndEmptyState(t *testing.T) {
 	handler.ServeHTTP(startedRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, startedSheet, nil))
 	require.Equal(t, http.StatusOK, startedRec.Code)
 	assert.Contains(t, startedRec.Body.String(), "This game has kicked off, so its lines are closed.")
-}
-
-func TestAddButtonsOnResearchCardsAndRelatedBets(t *testing.T) {
-	t.Parallel()
-
-	fixture := newSlipFixture(t, 2)
-	game := addGame(t, fixture, gameKickoff())
-	seedResearchExplorer(t, fixture, game)
-	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
-
-	// 1. /build/bet without slip_id wires Related bets + Add to /bets/add-sheet.
-	baseBetURL := "/build/bet?" + url.Values{
-		"game_id":     {game.ID},
-		"market":      {"PASS_YDS"},
-		"player_id":   {"3918298"},
-		"player_name": {"Josh Allen"},
-		"side":        {"OVER"},
-	}.Encode()
-	noSlipRec := httptest.NewRecorder()
-	handler.ServeHTTP(noSlipRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, baseBetURL, nil))
-	require.Equal(t, http.StatusOK, noSlipRec.Code)
-	noSlipBody := noSlipRec.Body.String()
-	relatedStart := strings.Index(noSlipBody, "More in this game")
-	require.Greater(t, relatedStart, -1)
-	relatedNoSlip := noSlipBody[relatedStart:]
-	assert.Contains(t, relatedNoSlip, `hx-get="/bets/add-sheet?`)
-	assert.Contains(t, relatedNoSlip, `hx-target="#bet-add-dialog-body"`)
-	assert.Contains(t, relatedNoSlip, "+ Add")
-
-	// 2. /build/bet with eligible slip_id wires Related bets + Add directly to /slips/{id}/legs.
-	slipIDText := strconv.FormatInt(fixture.slip.ID, 10)
-	withSlipURL := baseBetURL + "&slip_id=" + slipIDText
-	withSlipRec := httptest.NewRecorder()
-	handler.ServeHTTP(withSlipRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, withSlipURL, nil))
-	require.Equal(t, http.StatusOK, withSlipRec.Code)
-	withSlipBody := withSlipRec.Body.String()
-	relatedWithSlipStart := strings.Index(withSlipBody, "More in this game")
-	require.Greater(t, relatedWithSlipStart, -1)
-	relatedWithSlip := withSlipBody[relatedWithSlipStart:]
-	assert.Contains(t, relatedWithSlip, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))
-	assert.NotContains(t, relatedWithSlip, `hx-get="/bets/add-sheet?`)
-	assert.Contains(t, relatedWithSlip, "+ Add")
-
-	// 3. When slip_id is locked (ineligible), Related bets fall back to /bets/add-sheet.
-	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
-	lockedRec := httptest.NewRecorder()
-	handler.ServeHTTP(lockedRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, withSlipURL, nil))
-	require.Equal(t, http.StatusOK, lockedRec.Code)
-	lockedBody := lockedRec.Body.String()
-	relatedLockedStart := strings.Index(lockedBody, "More in this game")
-	require.Greater(t, relatedLockedStart, -1)
-	relatedLocked := lockedBody[relatedLockedStart:]
-	assert.Contains(t, relatedLocked, `hx-get="/bets/add-sheet?`)
-	assert.Contains(t, relatedLocked, `hx-target="#bet-add-dialog-body"`)
 }
 
 func TestResearchBetPreviewPlayerProp(t *testing.T) {
@@ -4283,8 +4227,8 @@ func TestResearchBetAliasMatchedPropRendersFullPlayerResearch(t *testing.T) {
 	assert.Contains(t, body, headshotURL)
 	assert.Contains(t, body, "TE")
 	assert.Contains(t, body, "Last 5 Games · Rec Yds")
-	assert.Contains(t, body, `data-line-context-row="Last-5 median"`)
-	assert.Contains(t, body, "48 vs. 38.5")
+	assert.NotContains(t, body, "data-line-context")
+	assert.NotContains(t, body, `data-line-context-row="Last-5 median"`)
 }
 
 func TestResearchBetAndPreviewExactLineAltsAndMultiTDs(t *testing.T) {
@@ -4447,7 +4391,7 @@ func TestResearchBetAndPreviewExactLineAltsAndMultiTDs(t *testing.T) {
 	assert.Contains(t, altBody, `name="is_alt" value="1"`)
 	assert.Contains(t, altBody, "Book prices (2)")
 	assert.NotContains(t, altBody, "betmgm")
-	assert.Contains(t, altBody, "vs. 199.5")
+	assert.Contains(t, altBody, "Today's line (199.5)")
 
 	// 3. /build/bet/preview with line=199.5 preserves line=199.5 in DetailHref.
 	altPrevURL := "/build/bet/preview?" + url.Values{
@@ -4485,7 +4429,7 @@ func TestResearchBetAndPreviewExactLineAltsAndMultiTDs(t *testing.T) {
 	assert.Contains(t, tdBody, "Josh Allen 2&#43; TDs")
 	assert.Contains(t, tdBody, `name="is_alt" value="1"`)
 	assert.Contains(t, tdBody, "&#43;450")
-	assert.Contains(t, tdBody, "vs. 1.5")
+	assert.Contains(t, tdBody, "Today's line (1.5)")
 
 	// 5. Line-free primary /build/bet still resolves the primary row (265.5) and includes betmgm.
 	primBetURL := "/build/bet?" + url.Values{
@@ -4630,40 +4574,11 @@ func TestResearchBetAndPreviewSignalVsNoise(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, betRec.Code)
 	betBody := betRec.Body.String()
-	assert.Contains(t, betBody, `data-line-context-row="Signal vs. noise"`)
-	assert.Contains(t, betBody, "285 vs 235 exp yds/g")
-	assert.Contains(t, betBody, "&#43;4.2% CPOE")
-	assert.Contains(t, betBody, "Running above expected opportunity")
-	assert.Contains(t, betBody, `data-line-context-row="Matchup rank"`)
-	assert.Contains(t, betBody, `data-line-context-row="Weather"`)
-	assert.NotContains(t, betBody, `data-line-context-row="Injury"`)
+	assert.NotContains(t, betBody, "data-line-context")
+	assert.NotContains(t, betBody, "data-line-context-row")
+	assert.NotContains(t, betBody, "Why this line is here")
 
-	// 3. When the player carries an active injury designation, all 6 drivers render
-	// so Signal vs. noise never crowds out Matchup rank or Weather.
-	require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
-		{
-			AthleteID:    "3918298",
-			Team:         "BUF",
-			ESPNTeamID:   "2",
-			FullName:     "Josh Allen",
-			Position:     "QB",
-			InjuryStatus: "Questionable",
-			UpdatedAt:    now,
-		},
-	}))
-	injuredRec := httptest.NewRecorder()
-	handler.ServeHTTP(
-		injuredRec,
-		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build/bet?"+values.Encode(), nil),
-	)
-	require.Equal(t, http.StatusOK, injuredRec.Code)
-	injuredBody := injuredRec.Body.String()
-	assert.Contains(t, injuredBody, `data-line-context-row="Signal vs. noise"`)
-	assert.Contains(t, injuredBody, `data-line-context-row="Injury"`)
-	assert.Contains(t, injuredBody, `data-line-context-row="Matchup rank"`)
-	assert.Contains(t, injuredBody, `data-line-context-row="Weather"`)
-
-	// 4. Explorer cards (/build) do not gain Signal vs. noise badges.
+	// 3. Explorer cards (/build) do not gain Signal vs. noise badges.
 	exploreRec := httptest.NewRecorder()
 	handler.ServeHTTP(
 		exploreRec,

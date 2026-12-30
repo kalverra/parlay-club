@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -45,42 +44,6 @@ func (h *researchHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /bets/add-sheet", h.betAddSheet)
 }
 
-// ResearchCardView is one candidate bet card, used for related bets on the
-// detailed bet page.
-type ResearchCardView struct {
-	GameID          string
-	Market          string
-	MarketType      string
-	Side            string
-	Team            string
-	Line            string
-	Selection       string
-	PlayerName      string
-	PlayerID        string
-	Position        string
-	HeadshotURL     string
-	Initials        string
-	TeamLogo        string
-	AwayLogo        string
-	HomeLogo        string
-	Matchup         string
-	KickoffISO      string
-	KickoffFallback string
-	Odds            string
-	OddsValue       int
-	PriceChance     PriceChanceView
-	Review          LegReviewView
-	Reason          string
-	SplitLine       *SplitLineParts
-	IsAlt           bool
-	BetHref         string
-	PreviewHref     string
-	AddHref         string
-	AddPostURL      string
-	AlreadyOnSlip   bool
-	ReturnURL       string
-}
-
 // BetResearchPage is the full per-bet research page.
 type BetResearchPage struct {
 	Page
@@ -119,11 +82,9 @@ type BetResearchView struct {
 	IsAlt           bool
 	Reason          string
 	Review          LegReviewView
-	Story           BetLineStory
 	Pricing         BetPricingView
 	Player          *PlayerResearchView
 	TeamContext     *TeamBetContextView
-	Related         []ResearchCardView
 	AddSlips        []BetAddSlipView
 	BackHref        string
 	ReturnURL       string
@@ -151,11 +112,6 @@ func (v BetResearchView) ReasonTermSlug() string {
 	return valueReasonTermSlug(v.Reason)
 }
 
-// ReasonTermSlug returns the glossary slug for this card's headline price reason.
-func (v ResearchCardView) ReasonTermSlug() string {
-	return valueReasonTermSlug(v.Reason)
-}
-
 // BetLineStory is the deterministic explanation of why a bet's line sits where
 // it does, shared by the inline preview and the detailed bet research page.
 type BetLineStory struct {
@@ -172,6 +128,7 @@ type BetPreviewView struct {
 	Thesis         string
 	PropBar        *BetPreviewPropBarView
 	PlayerChart    *BarChartView
+	FormChart      *TeamFormChartView
 	EPAMatchups    []EPAMatchupRowView
 	InjuryPills    []PreviewInjuryView
 	Drivers        []LineContextView
@@ -239,6 +196,7 @@ type BetPricingView struct {
 // BetBookView is one book's cached line and price for the bet.
 type BetBookView struct {
 	Book        string
+	BookKey     string
 	Line        string
 	PriceChance PriceChanceView
 	Home        bool
@@ -487,45 +445,48 @@ type RosterOptionView struct {
 
 // PlayerResearchView is the view for athlete hit bars and market stats.
 type PlayerResearchView struct {
-	AthleteID        string
-	Name             string
-	Team             string
-	Position         string
-	Jersey           string
-	HeadshotURL      string
-	Initials         string
-	TeamLogo         string
-	InjuryStatus     string
-	GamesPlayed      int
-	Embedded         bool
-	Window           string
-	WindowOptions    []WindowOptionView
-	ActiveMarket     string
-	ActiveMarketName string
-	ComparisonLine   *float64
-	HasLine          bool
-	LineStr          string
-	L5Median         string
-	SeasonMean       string
-	L5HitRate        string
-	SeasonHitRate    string
-	SeasonHitPct     int
-	HitDots          []HitDotView
-	BeatOwnLineTotal int
-	BeatOwnLineRate  string
-	RangeBullet      *RangeBulletView
-	ExpectedVsActual *ExpectedVsActualView
-	CorrelatedStats  []CorrelatedStatView
-	ChartScrollable  bool
-	ChartMinWidthPx  int
-	PlayerChart      BarChartView
-	OppDefenseTitle  string
-	OppOverallBadge  *DefRankBadge
-	OppPosBadge      *DefRankBadge
-	OppDefenseChart  *BarChartView
-	Matchup          *MatchupContextView
-	UsageTiles       []UsageTileView
-	AvailableMarkets []MarketOptionView
+	AthleteID              string
+	Name                   string
+	Team                   string
+	Position               string
+	Jersey                 string
+	HeadshotURL            string
+	Initials               string
+	TeamLogo               string
+	InjuryStatus           string
+	GamesPlayed            int
+	Embedded               bool
+	Window                 string
+	WindowOptions          []WindowOptionView
+	ActiveMarket           string
+	ActiveMarketName       string
+	ComparisonLine         *float64
+	HasLine                bool
+	LineStr                string
+	L5Median               string
+	SeasonMean             string
+	L5HitRate              string
+	SeasonHitRate          string
+	SeasonHitPct           int
+	HitDots                []HitDotView
+	BeatOwnLineTotal       int
+	BeatOwnLineRate        string
+	RangeBullet            *RangeBulletView
+	ExpectedVsActual       *ExpectedVsActualView
+	CorrelatedStats        []CorrelatedStatView
+	ChartScrollable        bool
+	ChartDense             bool
+	ChartHideResults       bool
+	ChartMinWidthPx        int
+	ChartCompactMinWidthPx int
+	PlayerChart            BarChartView
+	OppDefenseTitle        string
+	OppOverallBadge        *DefRankBadge
+	OppPosBadge            *DefRankBadge
+	OppDefenseChart        *BarChartView
+	Matchup                *MatchupContextView
+	UsageTiles             []UsageTileView
+	AvailableMarkets       []MarketOptionView
 }
 
 // WindowOptionView is one L5/L10/Season chart window link.
@@ -654,6 +615,7 @@ type HitBarView struct {
 	OverallDef    *DefRankBadge
 	PosDef        *DefRankBadge
 	Weather       string
+	WeatherShort  string
 	LineStr       string
 	LineValue     string
 	LinePct       int
@@ -780,7 +742,7 @@ func (h *researchHandlers) buildLegResearchPreview(
 			db.StringValue(leg.Side),
 			leg.Line,
 			leg.Odds,
-			research.TeamContextOptions{},
+			research.TeamContextOptions{IncludeFormChart: true},
 		)
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err == nil && tc != nil {
@@ -794,7 +756,7 @@ func (h *researchHandlers) buildLegResearchPreview(
 	}
 
 	view.Missing = true
-	view.MissingMessage = "No cached research available yet."
+	view.MissingMessage = "No research available yet."
 	return view
 }
 
@@ -828,9 +790,10 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 	homeBook := h.researchViewer(ctx)
 	dbStart := time.Now()
 	report := h.researchService().LoadBet(ctx, research.BetRequest{
-		Selection: selection,
-		WantLine:  wantLine,
-		HomeBook:  homeBook,
+		Selection:        selection,
+		WantLine:         wantLine,
+		HomeBook:         homeBook,
+		IncludeFormChart: true,
 	})
 	AddDBTiming(ctx, time.Since(dbStart))
 	if report.Missing {
@@ -853,17 +816,18 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 	story := mapBetLineStory(report.Story)
 	propBar := mapBetPreviewPropBarView(report.PropBar)
 	playerChart := mapPreviewPlayerChart(report.Player)
+	formChart := mapPreviewTeamFormChart(report.TeamContext)
 	epaMatchups := mapPreviewEPAMatchups(report.TeamContext)
 	injuryPills := mapPreviewInjuryPills(report.TeamContext)
 	filterLastFive := propBar != nil || playerChart != nil
 	tileDrivers := story.Drivers
-	if filterLastFive || len(epaMatchups) > 0 || len(injuryPills) > 0 {
+	if filterLastFive || formChart != nil || len(epaMatchups) > 0 || len(injuryPills) > 0 {
 		filtered := make([]LineContextView, 0, len(story.Drivers))
 		for _, d := range story.Drivers {
 			if filterLastFive && d.Key == string(research.DriverKeyLastFiveMedian) {
 				continue
 			}
-			if len(epaMatchups) > 0 && d.Key == string(research.DriverKeyTeamOffense) {
+			if (formChart != nil || len(epaMatchups) > 0) && d.Key == string(research.DriverKeyTeamOffense) {
 				continue
 			}
 			if len(injuryPills) > 0 && d.Key == string(research.DriverKeyInjuryReport) {
@@ -883,6 +847,7 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 		Thesis:      story.Thesis,
 		PropBar:     propBar,
 		PlayerChart: playerChart,
+		FormChart:   formChart,
 		EPAMatchups: epaMatchups,
 		InjuryPills: injuryPills,
 		Drivers:     story.Drivers,
@@ -909,7 +874,7 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 		BackHref:       safeReturnPath(query.Get("from")),
 		ReturnURL:      r.URL.RequestURI(),
 		Missing:        true,
-		MissingMessage: "We couldn't match that bet to this week's cached lines.",
+		MissingMessage: "We couldn't match that bet to this week's lines.",
 	}
 	if view.BackHref == "" {
 		view.BackHref = "/build"
@@ -973,31 +938,8 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 		view.Player = mapPlayerResearchView(report.Player, true)
 	}
 	view.TeamContext = mapTeamBetContextView(report.TeamContext)
-	view.Story = mapBetLineStory(report.Story)
 
-	rawSlipID := query.Get("slip_id")
-	var slipID int64
-	if parsed, err := strconv.ParseInt(strings.TrimSpace(rawSlipID), 10, 64); err == nil && parsed > 0 {
-		slipID = parsed
-	}
-	view.AddSlips = preferBetSlip(h.betAddSlips(ctx, game), rawSlipID)
-	activeAddURL := ""
-	if slipID > 0 {
-		for _, option := range view.AddSlips {
-			if option.SlipID == slipID {
-				activeAddURL = option.PostURL
-				break
-			}
-		}
-	}
-	var analyzedGames map[string]analyzer.Game
-	if report.HasGame {
-		analyzedGames = map[string]analyzer.Game{game.ID: report.AnalyzedGame}
-	}
-	view.Related = relatedBetCards(
-		game, report.Rows, analyzedGames,
-		report.Stats, bet, view.BackHref, view.ReturnURL, homeBook, slipID, activeAddURL,
-	)
+	view.AddSlips = preferBetSlip(h.betAddSlips(ctx, game), query.Get("slip_id"))
 	return view
 }
 
@@ -1075,6 +1017,7 @@ func mapBetBookView(b research.BookQuote) BetBookView {
 	hit := analyzer.HitChanceFromPrice(b.Odds)
 	return BetBookView{
 		Book:        b.Book,
+		BookKey:     db.NormalizeBook(b.Book),
 		Line:        researchLineText(b.Line),
 		PriceChance: newPriceChanceView(b.Odds, hit),
 		Home:        b.Home,
@@ -1119,6 +1062,15 @@ func mapPreviewPlayerChart(p *research.PlayerReport) *BarChartView {
 	}
 	chart := mapBarChartView(p.PlayerChart)
 	return &chart
+}
+
+// mapPreviewTeamFormChart maps the recent-form bars shown in an inline team
+// preview.
+func mapPreviewTeamFormChart(tc *research.TeamBetContext) *TeamFormChartView {
+	if tc == nil || tc.FormChart == nil {
+		return nil
+	}
+	return mapTeamFormChartView(tc.FormChart)
 }
 
 // mapPreviewEPAMatchups maps the head-to-head EPA pairs shown in an inline
@@ -1422,73 +1374,6 @@ func mapTeamInjuriesViews(src []research.TeamInjuries) []TeamInjuriesView {
 		})
 	}
 	return out
-}
-
-// relatedBetCards lists the next-best cached bets in the same game, putting the
-// same player's other markets first.
-func relatedBetCards(
-	game db.Game,
-	rows []board.Row,
-	games map[string]analyzer.Game,
-	stats map[string]analyzer.PlayerStats,
-	current board.Row,
-	from, returnURL, homeBook string,
-	slipID int64,
-	activeAddURL string,
-) []ResearchCardView {
-	result := board.Explore(rows, games, stats, board.ExploreQuery{
-		GameID: game.ID,
-		Sort:   board.ExploreSortGrade,
-		Limit:  len(rows),
-	})
-	related := make([]board.ScoredRow, 0, len(result.Rows))
-	for _, scored := range result.Rows {
-		// The other side of the same market is a hedge, not a related bet.
-		if scored.Row.Market == current.Market {
-			continue
-		}
-		related = append(related, scored)
-	}
-	slices.SortStableFunc(related, func(left, right board.ScoredRow) int {
-		leftSame := current.PlayerID != "" && left.Row.PlayerID == current.PlayerID
-		rightSame := current.PlayerID != "" && right.Row.PlayerID == current.PlayerID
-		if leftSame != rightSame {
-			if leftSame {
-				return -1
-			}
-			return 1
-		}
-		if c := cmp.Compare(right.Report.Value.Score, left.Report.Value.Score); c != 0 {
-			return c
-		}
-		return cmp.Compare(left.Row.Text, right.Row.Text)
-	})
-	const maxRelated = 5
-	if len(related) > maxRelated {
-		related = related[:maxRelated]
-	}
-	cards := researchCards([]db.Game{game}, related, from, homeBook, slipID)
-	if returnURL == "" {
-		returnURL = from
-	}
-	for i := range cards {
-		cards[i].ReturnURL = returnURL
-		if activeAddURL != "" {
-			cards[i].AddPostURL = activeAddURL
-			cards[i].AddHref = ""
-			continue
-		}
-		sel := db.SelectionKey{
-			GameID:     cards[i].GameID,
-			MarketType: cards[i].MarketType,
-			Team:       cards[i].Team,
-			PlayerName: cards[i].PlayerName,
-			PlayerID:   cards[i].PlayerID,
-			Side:       cards[i].Side,
-		}
-		cards[i].AddHref = betAddSheetHref(sel, cards[i].Line, cards[i].OddsValue, returnURL, false)
-	}
-	return cards
 }
 
 // betAddSheet renders the eligible-slip chooser dialog body for one bet.
@@ -1801,71 +1686,6 @@ func (h *researchHandlers) researchViewer(ctx context.Context) string {
 		return ""
 	}
 	return *user.HomeBook
-}
-
-// researchCards maps one explorer page to the candidate cards. from is the
-// explorer URL a card's per-bet page returns to.
-func researchCards(games []db.Game, rows []board.ScoredRow, from, homeBook string, slipID int64) []ResearchCardView {
-	byID := make(map[string]db.Game, len(games))
-	for _, game := range games {
-		byID[game.ID] = game
-	}
-	cards := make([]ResearchCardView, 0, len(rows))
-	for _, scored := range rows {
-		row := scored.Row
-		game := byID[row.GameID]
-		priceChance := newPriceChanceView(row.Odds, scored.Report.Hit)
-		priceChance.Class = "shrink-0"
-		priceChance.PriceClass = "ui-odds text-xs font-semibold text-ink"
-		card := ResearchCardView{
-			GameID:          row.GameID,
-			Market:          researchMarketLabel(row.Market),
-			MarketType:      row.Market,
-			Side:            row.Side,
-			Team:            row.Team,
-			Line:            researchLineText(row.Line),
-			Selection:       row.Text,
-			PlayerName:      row.PlayerName,
-			PlayerID:        row.PlayerID,
-			Position:        row.Position,
-			HeadshotURL:     row.HeadshotURL,
-			Initials:        Initials(row.PlayerName),
-			Matchup:         game.AwayTeam + " @ " + game.HomeTeam,
-			KickoffISO:      kickoffISO(row.Kickoff),
-			KickoffFallback: kickoffFallback(row.Kickoff),
-			Odds:            formatOdds(row.Odds),
-			OddsValue:       row.Odds,
-			PriceChance:     priceChance,
-			Review:          legReviewView(scored.Report, from),
-			Reason:          scored.Reason,
-			SplitLine:       splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
-			IsAlt:           row.IsAlt,
-			AwayLogo:        db.StringValue(game.AwayLogo),
-			HomeLogo:        db.StringValue(game.HomeLogo),
-		}
-		sel := db.SelectionKey{
-			GameID:     row.GameID,
-			MarketType: row.Market,
-			Team:       row.Team,
-			PlayerName: row.PlayerName,
-			PlayerID:   row.PlayerID,
-			Side:       row.Side,
-		}
-		card.BetHref = betResearchHrefWithLine(sel, from, slipID, row.Line, row.IsAlt)
-		card.PreviewHref = betPreviewHrefWithLine(sel, from, slipID, row.Line, row.IsAlt)
-		card.AddHref = betAddSheetHref(sel, card.Line, row.Odds, from, row.IsAlt)
-		if card.Matchup == " @ " {
-			card.Matchup = game.ID
-		}
-		switch row.Team {
-		case game.AwayTeam:
-			card.TeamLogo = card.AwayLogo
-		case game.HomeTeam:
-			card.TeamLogo = card.HomeLogo
-		}
-		cards = append(cards, card)
-	}
-	return cards
 }
 
 // researchMarketLabel names a row's market on its card.
@@ -2206,7 +2026,10 @@ func mapPlayerResearchView(r *research.PlayerReport, embedded bool) *PlayerResea
 	view.CorrelatedStats = mapCorrelatedStatViews(r.CorrelatedStats)
 	if n := len(r.PlayerChart.Bars); n > 5 {
 		view.ChartScrollable = true
+		view.ChartDense = true
+		view.ChartHideResults = n > 10
 		view.ChartMinWidthPx = 96 + n*72
+		view.ChartCompactMinWidthPx = 84 + n*30
 	}
 
 	if r.OppOverallDef != nil {
@@ -2316,6 +2139,7 @@ func mapBarChartView(c research.BarChart) BarChartView {
 		}
 		if b.Weather != "" {
 			out.HasWeather = true
+			bar.WeatherShort = compactChartWeather(b.Weather)
 		}
 		if b.Line != nil {
 			bar.LineStr = "Line " + formatNumber(*b.Line)
@@ -2330,6 +2154,16 @@ func mapBarChartView(c research.BarChart) BarChartView {
 		out.Bars[i] = bar
 	}
 	return out
+}
+
+func compactChartWeather(weather string) string {
+	if weather == "Indoor" {
+		return "Dome"
+	}
+	if i := strings.Index(weather, " · "); i > 0 {
+		return weather[:i]
+	}
+	return weather
 }
 
 // buildPlayerWindowOptions builds the L5/L10/Season toggle links while

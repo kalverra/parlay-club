@@ -304,11 +304,11 @@ func docsHubView() *DocsHubView {
 			{
 				ID:      "sources",
 				Title:   "Where the numbers come from",
-				Summary: "Lines, usage, ratings, and scores come from public feeds and cache in the app's database.",
+				Summary: "Lines, usage, ratings, and scores come from public feeds.",
 				Points: []string{
 					"Game lines come from the Odds API. Player props come from The Parlay API.",
 					"ESPN supplies scores, injuries, and box scores. nflverse supplies usage and efficiency.",
-					"Lines refresh on a game-day morning pre-fill and again when you open a pick screen or a game.",
+					"Lines refresh on game-day mornings and again when you open a pick screen or a game.",
 					"Every rule is plain Go. The app never calls an LLM.",
 				},
 				Links: []DocsLinkView{
@@ -349,7 +349,7 @@ func docsHubView() *DocsHubView {
 			},
 			{
 				Question:  "How fresh are the lines?",
-				Answer:    "Game lines refresh on a game-day morning pre-fill, and again when you open a pick screen. Props load for the game you open, then cache.",
+				Answer:    "Game lines refresh on game-day mornings and again when you open a pick screen. Props load when you open a game.",
 				LinkLabel: "Where the numbers come from",
 				LinkHref:  "#sys-sources",
 			},
@@ -415,7 +415,7 @@ var glossaryEntries = []GlossaryEntry{
 		Slug:     "stats-edge",
 		Term:     "Stats edge",
 		Category: "Usage & efficiency",
-		Summary:  "A Best Fit tag for a leg whose cached usage or efficiency numbers (last five, opportunity, EPA, or vacated usage) back the pick.",
+		Summary:  "A Best Fit tag for a leg whose usage or efficiency numbers (last five, opportunity, EPA, or vacated usage) back the pick.",
 		Example:  "A receiver drawing more targets than the line expects can carry a Stats edge tag.",
 	},
 	{

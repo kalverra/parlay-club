@@ -147,6 +147,11 @@ func TestLayoutWidensForATwoPanePage(t *testing.T) {
 	assert.Contains(t, wide, "max-w-6xl")
 	assert.NotContains(t, wide, "max-w-3xl")
 	assert.Contains(t, wide, "lg:h-[calc(100dvh-3.5rem)]", "the wide page owns the viewport")
+	assert.Contains(t, wide, "lg:pb-4", "a wide page without tabs keeps the standard bottom gutter")
+
+	wideWithTabs := renderPage(t, "slip", webui.Page{Title: "Build", Tab: webui.TabResearch, Wide: true})
+	assert.Contains(t, wideWithTabs, "lg:pb-[calc(var(--tab-bar-h)+1rem)]",
+		"wide pages with the fixed tab bar leave room for it")
 }
 
 func TestLayoutLinksAssets(t *testing.T) {
@@ -206,6 +211,7 @@ func TestLayoutTabBarAndDockShareOneHeightToken(t *testing.T) {
 		regexp.MustCompile(`\.ui-tab-bar\{[^}]*height:calc\(var\(--tab-bar-h\)`),
 		regexp.MustCompile(`\.ui-pick-dock\{[^}]*margin-bottom:0`),
 		regexp.MustCompile(`body:has\(\.ui-tab-bar\) \.ui-pick-dock\{[^}]*bottom:calc\(var\(--tab-bar-h\)`),
+		regexp.MustCompile(`\.ui-pick-page>\.ui-pick-dock\{[^}]*position:static`),
 	} {
 		assert.True(t, want.Match(sheet), "app.css is missing %s", want)
 	}

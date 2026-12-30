@@ -85,7 +85,6 @@ func TestFormatOddsCallSitesAreListed(t *testing.T) {
 		"internal/web/record.go:buildMemberBets":             "legacy Odds string kept beside the rendered PriceChance pair",
 		"internal/web/record.go:buildLeaderboardViews":       "legacy AvgLegOdds string kept beside the rendered AvgLegOddsPriceChance pair",
 		"internal/web/record.go:buildVersusMemberMatches":    "legacy CombinedOdds and HitOdds strings gate the rendered PriceChance pairs",
-		"internal/web/research.go:researchCards":             "legacy Odds string kept beside the rendered PriceChance pair",
 		"internal/web/slips.go:highlightsView":               "legacy CombinedOdds string kept beside the rendered CombinedPriceChance pair",
 		"internal/web/slips.go:legHighlightView":             "legacy Price string kept beside the rendered PriceChance pair",
 		"internal/web/slips.go:legViews":                     "legacy LegView Odds string kept beside the rendered PriceChance pair",

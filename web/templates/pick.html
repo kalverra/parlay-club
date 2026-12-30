@@ -1,6 +1,6 @@
 {{define "content"}}
 <section
-  class="space-y-3 lg:flex lg:h-[calc(100dvh-3.5rem-4.5rem)] lg:min-h-0 lg:flex-col"
+  class="ui-pick-page space-y-3 lg:flex lg:h-full lg:min-h-0 lg:flex-col"
   {{if .SlipID}}data-slip-id="{{.SlipID}}"{{end}}
   {{if .FromBuild}}data-build-mode="1"{{end}}
   {{if .LiveURL}}data-live-url="{{.LiveURL}}"{{end}}

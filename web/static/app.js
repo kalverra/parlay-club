@@ -5202,10 +5202,10 @@ window.addEventListener("resize", () => {
   }
 });
 
-// Research chart interactions: bar tap/hover detail strips, correlated-stat SVG
-// overlays on the player Game Log, and the team page Margin/Total and EPA
-// Matchup/Overall switches. Delegated listeners keep HTMX market/window swaps
-// interactive without per-chart init hooks.
+// Research chart interactions: bar tap/hover column highlights, team form
+// detail strips, correlated-stat SVG overlays on the player Game Log, and the
+// team page Margin/Total and EPA Matchup/Overall switches. Delegated listeners
+// keep HTMX market/window swaps interactive without per-chart init hooks.
 let activeResearchBar = null;
 let activeResearchBarPinned = false;
 
@@ -5290,6 +5290,24 @@ function setResearchBarActive(bar, active) {
   }
   bar.classList.toggle("is-active", active);
   bar.setAttribute("aria-expanded", active ? "true" : "false");
+  const scope = bar.closest("[data-bar-group]") || bar.closest("[data-bar-detail-scope]");
+  if (!scope) {
+    return;
+  }
+  const bars = Array.from(scope.querySelectorAll("[data-bar-inspect]"));
+  const index = bars.indexOf(bar);
+  if (index < 0) {
+    return;
+  }
+  for (const row of scope.querySelectorAll("[data-chart-cols]")) {
+    if (row.hasAttribute("data-player-chart-plot")) {
+      continue;
+    }
+    const cell = row.children[index];
+    if (cell) {
+      cell.classList.toggle("is-bar-highlight", active);
+    }
+  }
 }
 
 let researchBarLeaveTimer = null;
@@ -5401,8 +5419,29 @@ function applyEPAView(card, view) {
   card.setAttribute("data-epa-view", active);
 }
 
+function initPlayerChartScroll(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  const charts = [];
+  if (scope.matches && scope.matches("[data-player-chart-scroll]")) {
+    charts.push(scope);
+  }
+  if (scope.querySelectorAll) {
+    charts.push(...scope.querySelectorAll("[data-player-chart-scroll]"));
+  }
+  for (const chart of charts) {
+    if (!chart || chart.dataset.scrollReady === "true") {
+      continue;
+    }
+    chart.dataset.scrollReady = "true";
+    // Open on the most recent games so L5/L10/Season line up on the right
+    // when a narrow screen still needs horizontal scrolling.
+    chart.scrollLeft = chart.scrollWidth;
+  }
+}
+
 function initResearchCharts(root) {
   const scope = root && root.querySelectorAll ? root : document;
+  initPlayerChartScroll(scope);
   const teamCharts = [];
   if (scope.matches && scope.matches("[data-team-form-chart]")) {
     teamCharts.push(scope);

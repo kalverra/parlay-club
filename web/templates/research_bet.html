@@ -245,21 +245,11 @@
                     aria-pressed="{{if eq .DefaultMode "total"}}true{{else}}false{{end}}"
                   >Total</button>
                 </div>
-                <span class="text-2xs text-ink-subtle">Tap a bar for the game detail</span>
-              </div>
-
-              <div
-                class="mt-2 flex min-h-14 flex-wrap items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-2 text-2xs text-ink-subtle transition-colors"
-                data-bar-detail-strip
-                data-bar-detail-empty="Hover or tap a game bar to inspect"
-                role="status"
-                aria-live="polite"
-              >
-                <span>Hover or tap a game bar to inspect</span>
+                <span class="text-2xs text-ink-subtle">Tap a bar to highlight its line</span>
               </div>
 
               {{if .MarginBars}}
-                <div class="mt-2{{if ne .DefaultMode "margin"}} hidden{{end}}" data-team-form-panel="margin"{{if ne .DefaultMode "margin"}} hidden{{end}}>
+                <div class="mt-2{{if ne .DefaultMode "margin"}} hidden{{end}}" data-team-form-panel="margin" data-bar-group{{if ne .DefaultMode "margin"}} hidden{{end}}>
                   <div class="flex flex-wrap items-center justify-between gap-2 text-2xs">
                     <span class="font-semibold uppercase tracking-wide text-ink-muted">Scoring margin</span>
                     <span class="font-mono tabular-nums text-ink-muted">{{.MarginSummary}}</span>
@@ -287,12 +277,14 @@
                         </div>
                       {{end}}
                     </div>
-                    <div class="mt-1 flex items-start gap-1.5">
+                    <div class="mt-1 flex items-start gap-1.5" data-chart-cols>
                       {{range .MarginBars}}
-                        <div class="flex min-w-0 flex-1 flex-col items-center text-center">
+                        <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
                           <span class="max-w-full truncate text-2xs font-medium leading-tight text-ink">{{.Label}}</span>
                           {{if .HasATS}}
-                            <span class="max-w-full truncate text-2xs leading-tight {{if eq .ATSOutcome "over"}}text-positive-ink{{else if eq .ATSOutcome "under"}}text-danger-ink{{else}}text-ink-subtle{{end}}">{{.ATSLabel}} {{.ClosingSpread}}</span>
+                            <span class="max-w-full truncate rounded px-1 py-0.5 text-2xs font-semibold leading-tight {{if eq .ATSOutcome "over"}}bg-positive-soft text-positive-ink{{else if eq .ATSOutcome "under"}}bg-danger-soft text-danger-ink{{else}}bg-warning-soft text-warning-ink{{end}}">{{.ATSLabel}} {{.ClosingSpread}}</span>
+                          {{else}}
+                            <span class="text-2xs leading-tight text-ink-subtle">&mdash;</span>
                           {{end}}
                         </div>
                       {{end}}
@@ -302,7 +294,7 @@
               {{end}}
 
               {{if .TotalBars}}
-                <div class="mt-3{{if ne .DefaultMode "total"}} hidden{{end}}" data-team-form-panel="total"{{if ne .DefaultMode "total"}} hidden{{end}}>
+                <div class="mt-3{{if ne .DefaultMode "total"}} hidden{{end}}" data-team-form-panel="total" data-bar-group{{if ne .DefaultMode "total"}} hidden{{end}}>
                   <div class="flex flex-wrap items-center justify-between gap-2 text-2xs">
                     <span class="font-semibold uppercase tracking-wide text-ink-muted">{{if .TotalHeading}}{{.TotalHeading}}{{else}}Game totals{{end}}</span>
                     <span class="font-mono tabular-nums text-ink-muted">{{.TotalSummary}}</span>
@@ -330,12 +322,14 @@
                         </div>
                       {{end}}
                     </div>
-                    <div class="mt-1 flex items-start gap-1.5">
+                    <div class="mt-1 flex items-start gap-1.5" data-chart-cols>
                       {{range .TotalBars}}
-                        <div class="flex min-w-0 flex-1 flex-col items-center text-center">
+                        <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
                           <span class="max-w-full truncate text-2xs font-medium leading-tight text-ink">{{.Label}}</span>
                           {{if .HasOU}}
-                            <span class="max-w-full truncate text-2xs leading-tight {{if eq .OUOutcome "over"}}text-positive-ink{{else if eq .OUOutcome "under"}}text-danger-ink{{else}}text-ink-subtle{{end}}">{{.OULabel}} {{.ClosingTotal}}</span>
+                            <span class="max-w-full truncate rounded px-1 py-0.5 text-2xs font-semibold leading-tight {{if eq .OUOutcome "over"}}bg-positive-soft text-positive-ink{{else if eq .OUOutcome "under"}}bg-danger-soft text-danger-ink{{else}}bg-warning-soft text-warning-ink{{end}}">{{.OULabel}} {{.ClosingTotal}}</span>
+                          {{else}}
+                            <span class="text-2xs leading-tight text-ink-subtle">&mdash;</span>
                           {{end}}
                         </div>
                       {{end}}
@@ -405,8 +399,9 @@
                 {{if .View.Pricing.SnapshotBooks}}
                   <span class="flex flex-wrap items-center gap-1.5 font-normal text-2xs text-ink-muted" data-fdk-snapshot>
                     {{range .View.Pricing.SnapshotBooks}}
-                      <span class="inline-flex items-center gap-1 rounded border {{if .Home}}border-accent bg-accent-soft text-ink{{else}}border-line bg-surface-2 text-ink-muted{{end}} px-1.5 py-0.5" data-snapshot-book="{{.Book}}">
-                        <span class="font-semibold">{{.Book}}</span>
+                      <span class="inline-flex items-center gap-1 rounded border {{if .Home}}border-accent bg-accent-soft text-ink{{else}}border-line bg-surface-2 text-ink-muted{{end}} px-1.5 py-0.5" data-snapshot-book="{{.BookKey}}">
+                        {{template "book-logo" .BookKey}}
+                        <span class="font-semibold capitalize">{{.Book}}</span>
                         {{if .Line}}<span class="font-mono tabular-nums">{{.Line}}</span>{{end}}
                         <span class="font-mono font-semibold">{{template "price-chance" .PriceChance}}</span>
                       </span>
@@ -424,139 +419,37 @@
                 {{if .View.Pricing.DevigNote}}<span aria-hidden="true">&middot;</span><span>{{.View.Pricing.DevigNote}}</span>{{end}}
               </p>
             {{end}}
-            <ul class="mt-2 divide-y divide-line border-t border-line">
-              {{range .View.Pricing.Books}}
-                <li class="flex items-center justify-between gap-2 py-1.5 text-xs">
-                  <div class="flex min-w-0 items-center gap-1.5">
-                    <span class="min-w-0 truncate font-medium text-ink">{{.Book}}</span>
-                    {{if .Home}}<span class="rounded border border-accent bg-accent-soft px-1 py-0.5 text-2xs font-semibold text-ink">Your book</span>{{end}}
-                    {{if .Best}}<span class="rounded border border-positive bg-positive-soft px-1 py-0.5 text-2xs font-semibold text-positive-ink">Best</span>{{end}}
-                  </div>
-                  <div class="flex shrink-0 items-center gap-3 text-right">
-                    {{if .Line}}<span class="font-mono tabular-nums text-ink-muted">{{.Line}}</span>{{end}}
-                    <span class="font-semibold text-ink">{{template "price-chance" .PriceChance}}</span>
-                  </div>
-                </li>
-              {{end}}
-            </ul>
+            <div class="mt-2 overflow-x-auto border-t border-line">
+              <table class="w-full border-collapse text-left text-xs" data-book-prices-table>
+                <thead>
+                  <tr class="text-2xs uppercase tracking-wide text-ink-subtle">
+                    <th scope="col" class="py-1.5 pr-2 font-semibold">Book</th>
+                    <th scope="col" class="px-2 py-1.5 text-right font-semibold">Line</th>
+                    <th scope="col" class="py-1.5 pl-2 text-right font-semibold">Price / chance</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-line border-t border-line">
+                  {{range .View.Pricing.Books}}
+                    <tr class="{{if .Home}}bg-accent-soft{{end}}" data-book-row="{{.BookKey}}">
+                      <td class="py-2 pr-2">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          {{template "book-logo" .BookKey}}
+                          <span class="min-w-0 truncate font-medium capitalize text-ink">{{.Book}}</span>
+                          {{if .Home}}<span class="rounded border border-accent bg-surface px-1 py-0.5 text-2xs font-semibold text-ink">Your book</span>{{end}}
+                          {{if .Best}}<span class="rounded border border-positive bg-positive-soft px-1 py-0.5 text-2xs font-semibold text-positive-ink">Best</span>{{end}}
+                        </div>
+                      </td>
+                      <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{if .Line}}{{.Line}}{{else}}&mdash;{{end}}</td>
+                      <td class="py-2 pl-2 text-right font-semibold text-ink">{{template "price-chance" .PriceChance}}</td>
+                    </tr>
+                  {{end}}
+                </tbody>
+              </table>
+            </div>
           </details>
         {{else}}
           <p class="text-xs text-ink-muted">No book has a price for this bet yet.</p>
         {{end}}
-      </div>
-    {{end}}
-
-    <!-- Why this line is here -->
-    {{if or .View.Story.Thesis .View.Story.Drivers}}
-      <div class="ui-card space-y-3 p-4" data-line-context>
-        <div>
-          <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Why this line is here</h2>
-          {{if .View.Story.Thesis}}
-            <p class="mt-1 text-sm font-medium text-ink" data-bet-thesis>{{.View.Story.Thesis}}</p>
-          {{end}}
-        </div>
-        {{if .View.Story.Drivers}}
-          <details class="group" data-line-context-drivers>
-            <summary
-              data-track="research-why-toggle"
-              class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-2xs font-semibold text-ink-muted [&::-webkit-details-marker]:hidden"
-            >
-              <span>Drivers behind this line ({{len .View.Story.Drivers}})</span>
-              <span class="ui-disclosure-chevron shrink-0 text-ink-subtle" aria-hidden="true">&#9662;</span>
-            </summary>
-            <dl class="mt-2 divide-y divide-line rounded-lg border border-line">
-              {{range .View.Story.Drivers}}
-                <div class="flex items-start justify-between gap-3 px-3 py-2" data-line-context-row="{{.Label}}">
-                  <div class="min-w-0 flex-1">
-                    <dt class="text-xs font-medium text-ink">{{.Label}}</dt>
-                    {{if .Detail}}<dd class="mt-0.5 text-2xs text-ink-muted">{{.Detail}}</dd>{{end}}
-                  </div>
-                  <dd class="min-w-0 max-w-[60%] break-words text-right font-mono text-xs font-semibold tabular-nums text-ink">{{.Value}}</dd>
-                </div>
-              {{end}}
-            </dl>
-          </details>
-        {{end}}
-      </div>
-    {{end}}
-
-    <!-- Related bets -->
-    {{if .View.Related}}
-      <div class="space-y-2">
-        <h2 class="px-1 text-xs font-semibold uppercase tracking-wide text-page-muted">More in this game</h2>
-        <div class="space-y-2">
-          {{range .View.Related}}
-            <article class="ui-card p-3">
-              <div class="flex items-start gap-2.5">
-                {{if .HeadshotURL}}
-                  {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-8 w-8" "TextSize" "text-2xs")}}
-                {{else if .TeamLogo}}
-                  {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-7 w-7")}}
-                {{else}}
-                  {{template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "Size" "h-6 w-6")}}
-                {{end}}
-                <div class="min-w-0 flex-1">
-                  <div class="flex items-start justify-between gap-2">
-                    <div class="min-w-0">
-                      <a href="{{.BetHref}}" class="text-sm font-semibold text-ink hover:underline">{{.Selection}}</a>
-                      <p class="mt-0.5 truncate text-2xs text-ink-muted">
-                        {{.Market}}{{if .Reason}} &middot; {{if .ReasonTermSlug}}{{template "term-tip" (termTip .ReasonTermSlug .Reason "/build")}}{{else}}{{.Reason}}{{end}}{{end}}
-                      </p>
-                      {{if .SplitLine}}
-                        <div class="mt-1">{{template "split-line-badge" .SplitLine}}</div>
-                      {{end}}
-                      {{if or .BetHref .AddPostURL .AddHref}}
-                        <div class="mt-1.5 flex flex-wrap items-center gap-3">
-                          {{if .BetHref}}
-                            <a href="{{.BetHref}}" class="text-2xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research &rarr;</a>
-                          {{end}}
-                          {{if .AddPostURL}}
-                            <form action="{{.AddPostURL}}" method="post" hx-post="{{.AddPostURL}}">
-                              <input type="hidden" name="quick" value="1">
-                              <input type="hidden" name="from" value="research">
-                              <input type="hidden" name="return" value="{{.ReturnURL}}">
-                              <input type="hidden" name="game_id" value="{{.GameID}}">
-                              <input type="hidden" name="market_type" value="{{.MarketType}}">
-                              <input type="hidden" name="team" value="{{.Team}}">
-                              <input type="hidden" name="side" value="{{.Side}}">
-                              <input type="hidden" name="player_name" value="{{.PlayerName}}">
-                              {{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}
-                              {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
-                              {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
-                              <input type="hidden" name="odds" value="{{.OddsValue}}">
-                              <button
-                                data-track="add-to-slip"
-                                type="submit"
-                                class="rounded-lg bg-accent px-2.5 py-1 text-2xs font-semibold text-accent-ink hover:opacity-90"
-                              >
-                                + Add
-                              </button>
-                            </form>
-                          {{else if .AddHref}}
-                            <button
-                              data-track="add-bet"
-                              type="button"
-                              hx-get="{{.AddHref}}"
-                              hx-target="#bet-add-dialog-body"
-                              hx-swap="innerHTML"
-                              class="rounded-lg bg-accent px-2.5 py-1 text-2xs font-semibold text-accent-ink hover:opacity-90"
-                            >
-                              + Add
-                            </button>
-                          {{end}}
-                        </div>
-                      {{end}}
-                    </div>
-                    <div class="shrink-0 text-right">
-                      {{template "leg-review-pills" .Review}}
-                      <p class="mt-0.5 text-xs text-ink-muted">{{template "price-chance" (withoutChance .PriceChance)}}</p>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </article>
-          {{end}}
-        </div>
       </div>
     {{end}}
   {{end}}

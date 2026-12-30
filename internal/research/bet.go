@@ -95,7 +95,7 @@ type TeamEPAContext struct {
 func (s *Service) LoadBet(ctx context.Context, req BetRequest) BetReport {
 	out := BetReport{
 		Missing:        true,
-		MissingMessage: "We couldn't match that bet to this week's cached lines.",
+		MissingMessage: "We couldn't match that bet to this week's lines.",
 	}
 	if s == nil || s.store == nil || req.Selection.GameID == "" || req.Selection.MarketType == "" {
 		return out
@@ -107,12 +107,12 @@ func (s *Service) LoadBet(ctx context.Context, req BetRequest) BetReport {
 	}
 	if err != nil {
 		s.logger.Error().Err(err).Str("game_id", req.Selection.GameID).Msg("load game for bet research")
-		out.MissingMessage = "We couldn't load that game's cached odds."
+		out.MissingMessage = "We couldn't load that game's odds."
 		return out
 	}
 	now := s.currentTime()
 	if !now.Before(game.Kickoff) {
-		out.MissingMessage = "That game has kicked off, so its cached lines are closed."
+		out.MissingMessage = "That game has kicked off, so its lines are closed."
 		return out
 	}
 

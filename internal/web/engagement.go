@@ -124,7 +124,6 @@ var engagementTapNames = map[string]bool{
 	"research-epa-view-toggle":   true,
 	"research-overlay-toggle":    true,
 	"research-team-chart-toggle": true,
-	"research-why-toggle":        true,
 	"research-window-toggle":     true,
 	"remove-pick":                true,
 	"reopen-slip":                true,
