@@ -165,6 +165,72 @@ func TestTileLabels(t *testing.T) {
 	}
 }
 
+func TestLegRowLabels(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		leg      db.Leg
+		wantName string
+		wantLine string
+	}{
+		{
+			name: "player prop",
+			leg: db.Leg{
+				Selection:  "Josh Allen Over 245.5 Pass Yds",
+				Team:       new("BUF"),
+				PlayerName: new("Josh Allen"),
+			},
+			wantName: "Josh Allen",
+			wantLine: "Over 245.5 Pass Yds",
+		},
+		{
+			name: "team spread",
+			leg: db.Leg{
+				Selection: "BUF -3.5",
+				Team:      new("BUF"),
+			},
+			wantName: "BUF",
+			wantLine: "-3.5",
+		},
+		{
+			name: "team moneyline",
+			leg: db.Leg{
+				Selection: "BUF ML",
+				Team:      new("BUF"),
+			},
+			wantName: "BUF",
+			wantLine: "ML",
+		},
+		{
+			name: "total without a team",
+			leg: db.Leg{
+				Selection: "Over 47.5",
+			},
+			wantName: "Over 47.5",
+			wantLine: "",
+		},
+		{
+			name: "other market keeps the whole selection",
+			leg: db.Leg{
+				Selection: "Bills win both halves",
+			},
+			wantName: "Bills win both halves",
+			wantLine: "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			name, line := legRowLabels(tc.leg)
+			assert.Equal(t, tc.wantName, name)
+			assert.Equal(t, tc.wantLine, line)
+		})
+	}
+}
+
 func TestDockTileCapAndOverflow(t *testing.T) {
 	t.Parallel()
 

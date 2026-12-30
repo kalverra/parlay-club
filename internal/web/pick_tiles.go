@@ -42,6 +42,25 @@ func tileLabels(leg db.Leg) (top, line string) {
 	return tileTop(leg), tileLine(leg)
 }
 
+// legRowLabels splits a leg's selection into the full name and line the sheet
+// row shows. A player's full name leads their prop line; a team leads a game
+// or team market. Anything else keeps the selection whole as its name.
+func legRowLabels(leg db.Leg) (name, line string) {
+	selection := strings.TrimSpace(leg.Selection)
+	for _, lead := range []string{
+		strings.TrimSpace(db.StringValue(leg.PlayerName)),
+		strings.TrimSpace(db.StringValue(leg.Team)),
+	} {
+		if lead == "" {
+			continue
+		}
+		if rest := strings.TrimSpace(strings.TrimPrefix(selection, lead)); rest != selection && rest != "" {
+			return lead, rest
+		}
+	}
+	return selection, ""
+}
+
 func tileTop(leg db.Leg) string {
 	if name := strings.TrimSpace(db.StringValue(leg.PlayerName)); name != "" {
 		return playerLastName(name)

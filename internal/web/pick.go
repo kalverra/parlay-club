@@ -324,6 +324,8 @@ type TrayBankrollView struct {
 type TrayLegView struct {
 	ID          int64
 	Selection   string
+	RowName     string
+	RowLine     string
 	TileTop     string
 	TileLine    string
 	OwnerName   string
@@ -2160,6 +2162,7 @@ func buildTrayLegs(
 			gameLegCounts[*leg.GameID]++
 		}
 		sideBadge, sideClass := legSideBadge(leg.Side)
+		rowName, rowLine := legRowLabels(leg)
 		tileTop, tileLine := tileLabels(leg)
 		priceChance := newPriceChanceView(leg.Odds, analyzer.HitChance{})
 		priceChance.HideChance = true
@@ -2168,6 +2171,8 @@ func buildTrayLegs(
 		trayLeg := TrayLegView{
 			ID:          leg.ID,
 			Selection:   leg.Selection,
+			RowName:     rowName,
+			RowLine:     rowLine,
 			TileTop:     tileTop,
 			TileLine:    tileLine,
 			Mine:        true,

@@ -346,7 +346,7 @@ the row moves into its content without changing behavior)
 Risk: medium (remove, Sync line, and take are the only ways to change a leg from the sheet, and a receipt that loses its
 place becomes unreachable)
 
-- [ ] Render each leg as a `details` whose summary holds the name, line, odds, chance pill, and Price tag label as spans
+- [x] Render each leg as a `details` whose summary holds the name, line, odds, chance pill, and Price tag label as spans
       only, and whose content holds `leg-review-pills`, the split-line badge, line movement with the Sync line form, the
       take summary and action, and the Remove form or Locked label; add the handler test that the summary holds no
       acting element and the content holds every receipt the fixture has.

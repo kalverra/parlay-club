@@ -5861,73 +5861,84 @@
 
   <ul class="ui-ticket-rows">
     {{range .Legs}}
-      <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-2 px-4 py-2.5">
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-1.5">
-            {{template "side-badge" .}}
-            <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
-          </div>
-          <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-            {{template "price-chance" .PriceChance}}
-            {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
+      <li id="slip-leg-{{.ID}}">
+        <details class="ui-ticket-row" data-leg-row>
+          <summary class="ui-leg-row">
+            <span class="ui-leg-main">
+              {{template "side-badge" .}}
+              <span class="ui-leg-name">{{if .RowName}}{{.RowName}}{{else}}{{.Selection}}{{end}}</span>
+              {{if .RowLine}}<span class="ui-leg-line">{{.RowLine}}</span>{{end}}
+            </span>
+            <span class="ui-leg-meta">
+              <span class="ui-leg-odds">{{template "price-chance" .PriceChance}}</span>
+              {{if .Review.Hit.Has}}
+                <span class="ui-badge ui-badge--pill chance-{{.Review.Hit.Band}}">{{.Review.Hit.Percent}}{{if .Review.Hit.Implied}} implied{{end}}</span>
+              {{end}}
+              {{if .Review.Value.Has}}
+                <span class="ui-badge ui-badge--pill ui-leg-price {{.Review.Value.Class}}">{{.Review.Value.Tag}}</span>
+              {{end}}
+            </span>
+          </summary>
+          <div class="ui-leg-detail">
             {{template "leg-review-pills" .Review}}
+            {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
+            {{if .LintBadges}}
+              <div class="flex flex-wrap items-center gap-1.5" data-tray-lint-badges>
+                {{range .LintBadges}}
+                  <a
+                    href="#construction-review"
+                    class="inline-flex items-center rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.Class}}"
+                    data-tray-lint-badge="{{.Code}}"
+                    data-lint-severity="{{.SeverityKey}}"
+                    title="{{.Title}}"
+                  >{{.Label}}</a>
+                {{end}}
+              </div>
+            {{end}}
+            {{if .Movement}}
+              <div class="flex flex-wrap items-center gap-2 text-xs">
+                {{template "line-movement" .Movement}}
+                {{if .Refresh}}
+                  <form
+                    hx-put="/legs/{{.ID}}"
+                    hx-include="#pick-state"
+                    hx-target="#pick-tray"
+                    hx-swap="outerHTML"
+                  >
+                    <input type="hidden" name="from" value="tray">
+                    <input type="hidden" name="game_id" value="{{.Refresh.GameID}}">
+                    <input type="hidden" name="market_type" value="{{.Refresh.Market}}">
+                    <input type="hidden" name="team" value="{{.Refresh.Team}}">
+                    <input type="hidden" name="side" value="{{.Refresh.Side}}">
+                    <input type="hidden" name="player_name" value="{{.Refresh.PlayerName}}">
+                    {{if .Refresh.PlayerID}}<input type="hidden" name="player_id" value="{{.Refresh.PlayerID}}">{{end}}
+                    {{if .Refresh.Line}}<input type="hidden" name="line" value="{{.Refresh.Line}}">{{end}}
+                    <input type="hidden" name="odds" value="{{.Refresh.Odds}}">
+                    <button type="submit" class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75" data-track="sync-line">Sync line</button>
+                  </form>
+                {{end}}
+              </div>
+            {{end}}
+            {{template "leg-reasoning-summary" .Reasoning}}
+            {{if .Locked}}
+              <span class="text-xs text-ink-subtle">Locked</span>
+            {{else}}
+              <form
+                hx-delete="/legs/{{.ID}}?from=tray"
+                hx-include="#pick-state"
+                hx-target="#pick-tray"
+                hx-swap="outerHTML"
+                hx-disabled-elt="find button"
+                hx-indicator="closest li"
+              >
+                <button type="submit" class="text-xs font-medium text-danger-ink hover:underline disabled:opacity-50" data-leg-delete-btn data-track="remove-pick">
+                  <span class="leg-delete-label">Remove</span>
+                  <span class="leg-delete-busy">Removing&hellip;</span>
+                </button>
+              </form>
+            {{end}}
           </div>
-          {{template "leg-reasoning-summary" .Reasoning}}
-          {{if .LintBadges}}
-            <div class="mt-1.5 flex flex-wrap items-center gap-1.5" data-tray-lint-badges>
-              {{range .LintBadges}}
-                <a
-                  href="#construction-review"
-                  class="inline-flex items-center rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.Class}}"
-                  data-tray-lint-badge="{{.Code}}"
-                  data-lint-severity="{{.SeverityKey}}"
-                  title="{{.Title}}"
-                >{{.Label}}</a>
-              {{end}}
-            </div>
-          {{end}}
-          {{if .Movement}}
-            <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
-              {{template "line-movement" .Movement}}
-              {{if .Refresh}}
-                <form
-                  hx-put="/legs/{{.ID}}"
-                  hx-include="#pick-state"
-                  hx-target="#pick-tray"
-                  hx-swap="outerHTML"
-                >
-                  <input type="hidden" name="from" value="tray">
-                  <input type="hidden" name="game_id" value="{{.Refresh.GameID}}">
-                  <input type="hidden" name="market_type" value="{{.Refresh.Market}}">
-                  <input type="hidden" name="team" value="{{.Refresh.Team}}">
-                  <input type="hidden" name="side" value="{{.Refresh.Side}}">
-                  <input type="hidden" name="player_name" value="{{.Refresh.PlayerName}}">
-                  {{if .Refresh.PlayerID}}<input type="hidden" name="player_id" value="{{.Refresh.PlayerID}}">{{end}}
-                  {{if .Refresh.Line}}<input type="hidden" name="line" value="{{.Refresh.Line}}">{{end}}
-                  <input type="hidden" name="odds" value="{{.Refresh.Odds}}">
-                  <button type="submit" class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75" data-track="sync-line">Sync line</button>
-                </form>
-              {{end}}
-            </div>
-          {{end}}
-        </div>
-        {{if .Locked}}
-          <span class="shrink-0 text-xs text-ink-subtle">Locked</span>
-        {{else}}
-          <form
-            hx-delete="/legs/{{.ID}}?from=tray"
-            hx-include="#pick-state"
-            hx-target="#pick-tray"
-            hx-swap="outerHTML"
-            hx-disabled-elt="find button"
-            hx-indicator="closest li"
-          >
-            <button type="submit" class="text-xs font-medium text-danger-ink hover:underline disabled:opacity-50" data-leg-delete-btn data-track="remove-pick">
-              <span class="leg-delete-label">Remove</span>
-              <span class="leg-delete-busy">Removing&hellip;</span>
-            </button>
-          </form>
-        {{end}}
+        </details>
       </li>
     {{else}}
       <li class="ui-ticket-row px-4 py-2.5 text-sm text-ink-subtle">{{if .IsDraft}}Tap any line on the board to start building your parlay.{{else}}No picks yet.{{end}}</li>

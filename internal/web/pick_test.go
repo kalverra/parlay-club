@@ -995,7 +995,7 @@ func TestPickRowTogglesAddAndRemove(t *testing.T) {
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
 	trayBody := html.UnescapeString(tray.Body.String())
 	assert.Contains(t, trayBody, "1 of 2")
-	assert.Contains(t, trayBody, "BUF ML")
+	assert.Contains(t, visibleText(trayBody), "BUF ML")
 	assert.Contains(t, trayBody, "Remove")
 
 	remove := httptest.NewRecorder()
@@ -1296,7 +1296,7 @@ func TestPickBoardSwapsAtTheLimit(t *testing.T) {
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
 	trayBody := html.UnescapeString(tray.Body.String())
 	assert.Contains(t, trayBody, "1 of 1", "the tray keeps the progress after a swap")
-	assert.Contains(t, trayBody, "MIA ML", "the tray shows the swapped-in pick")
+	assert.Contains(t, visibleText(trayBody), "MIA ML", "the tray shows the swapped-in pick")
 	assert.Contains(t, trayBody, "Review & finalize", "the tray offers the next step at the limit")
 }
 
@@ -4326,7 +4326,7 @@ func TestPickTraySyncLineRefreshesTrayAndBoard(t *testing.T) {
 	require.Equal(t, http.StatusOK, syncRec.Code, syncRec.Body.String())
 	assert.Equal(t, "tray-updated, board-updated", syncRec.Header().Get("Hx-Trigger"))
 	syncBody := html.UnescapeString(syncRec.Body.String())
-	assert.Contains(t, syncBody, "Josh Allen Over 252.5 Pass Yds")
+	assert.Contains(t, visibleText(syncBody), "Josh Allen Over 252.5 Pass Yds")
 	assert.Contains(t, syncBody, "-115")
 	assert.NotContains(t, syncBody, "Sync line")
 }

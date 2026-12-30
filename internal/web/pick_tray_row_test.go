@@ -1,0 +1,161 @@
+package web_test
+
+import (
+	"fmt"
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/db"
+)
+
+var detailTagRE = regexp.MustCompile(`(?i)<\s*/?\s*([a-z0-9:-]+)\b`)
+
+// legRowParts returns the inner HTML of one leg's summary and its detail body.
+func legRowParts(t *testing.T, body string, legID int64) (summary, detail string) {
+	t.Helper()
+
+	startMarker := fmt.Sprintf(`id="slip-leg-%d"`, legID)
+	idx := strings.Index(body, startMarker)
+	require.NotEqual(t, -1, idx, "leg %d renders in the tray", legID)
+	liStart := strings.LastIndex(body[:idx], "<li")
+	require.GreaterOrEqual(t, liStart, 0)
+	after := body[idx+len(startMarker):]
+	end := strings.Index(after, "data-tray-progress")
+	require.NotEqual(t, -1, end)
+	if next := strings.Index(after, `id="slip-leg-`); next != -1 && next < end {
+		end = next
+	}
+	block := body[liStart : idx+len(startMarker)+end]
+
+	detailsStart := strings.Index(block, "<details")
+	require.NotEqual(t, -1, detailsStart, "leg %d is a details disclosure", legID)
+	assert.Contains(t, block[detailsStart:strings.Index(block[detailsStart:], ">")+detailsStart], `data-leg-row`)
+
+	summaryStart := strings.Index(block[detailsStart:], "<summary")
+	require.NotEqual(t, -1, summaryStart)
+	summaryStart += detailsStart
+	summaryOpenEnd := strings.Index(block[summaryStart:], ">")
+	require.Positive(t, summaryOpenEnd)
+	summaryBodyStart := summaryStart + summaryOpenEnd + 1
+	summaryEnd := strings.Index(block[summaryBodyStart:], "</summary>")
+	require.NotEqual(t, -1, summaryEnd)
+
+	summary = block[summaryBodyStart : summaryBodyStart+summaryEnd]
+	detail = block[summaryBodyStart+summaryEnd+len("</summary>"):]
+	return summary, detail
+}
+
+func TestPickTrayLegRowsAreDisclosuresWithReceiptsInTheDetail(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 3)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+
+	// A drifted prop leg with a take and a moved board line for Sync line.
+	movedAt := game.Kickoff.Add(-time.Hour)
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID: game.ID, Book: "draftkings", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(252.5), Price: -115, FetchedAt: movedAt,
+		},
+		{
+			GameID: game.ID, Book: "fanduel", MarketType: "PASS_YDS", Team: "BUF",
+			PlayerName: "Josh Allen", Side: "OVER", Line: new(252.5), Price: -115, FetchedAt: movedAt,
+		},
+	})
+	require.NoError(t, err)
+	propLeg := addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Selection:  "Josh Allen Over 245.5 Pass Yds",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -110,
+	})
+	_, err = fixture.store.UpdateLegReasoning(t.Context(), propLeg.ID, db.LegReasoning{
+		Take: "Trust the matchup.",
+	})
+	require.NoError(t, err)
+
+	// The spread's DK and FD quotes differ, so its row carries the split-line badge.
+	spreadLeg := addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "SPREAD",
+		Selection:  "BUF -3",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Line:       new(-3.0),
+		Odds:       -110,
+	})
+
+	rec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+
+	propSummary, propDetail := legRowParts(t, body, propLeg.ID)
+	for _, match := range detailTagRE.FindAllStringSubmatch(propSummary, -1) {
+		assert.Equal(t, "span", strings.ToLower(match[1]), "the summary holds only spans")
+	}
+	for _, want := range []string{
+		"Josh Allen",
+		"Over 245.5 Pass Yds",
+		"-110",
+		"chance-",
+		"ui-leg-price",
+		"price-",
+	} {
+		assert.Contains(t, propSummary, want)
+	}
+	for _, want := range []string{
+		`data-chance-receipt`,
+		`data-value-receipt`,
+		"Trust the matchup.",
+		fmt.Sprintf(`hx-get="/legs/%d/reasoning?from=tray"`, propLeg.ID),
+		`data-track="reasoning-open"`,
+		`data-line-movement="unfavorable"`,
+		fmt.Sprintf(`hx-put="/legs/%d"`, propLeg.ID),
+		"Sync line",
+		fmt.Sprintf(`hx-delete="/legs/%d?from=tray"`, propLeg.ID),
+		`data-track="remove-pick"`,
+	} {
+		assert.Contains(t, propDetail, want)
+	}
+
+	spreadSummary, spreadDetail := legRowParts(t, body, spreadLeg.ID)
+	for _, match := range detailTagRE.FindAllStringSubmatch(spreadSummary, -1) {
+		assert.Equal(t, "span", strings.ToLower(match[1]), "the summary holds only spans")
+	}
+	for _, want := range []string{
+		"BUF",
+		"-3",
+		"-110",
+		"chance-",
+		"ui-leg-price",
+	} {
+		assert.Contains(t, spreadSummary, want)
+	}
+	for _, want := range []string{
+		`data-split-line`,
+		`data-chance-receipt`,
+		`data-value-receipt`,
+		fmt.Sprintf(`hx-delete="/legs/%d?from=tray"`, spreadLeg.ID),
+		`data-track="remove-pick"`,
+	} {
+		assert.Contains(t, spreadDetail, want)
+	}
+}
