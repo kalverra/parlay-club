@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Track and show line movement](../odds-and-refresh/line-movement.md) (2026-12-30): Persist deduplicated pre-game odds history and per-member placement snapshots from existing fetches, and show clear perspective-aware line movement across pick and slip views.
 - [Run background refreshes via on-demand Cloud Tasks](../odds-and-refresh/cloud-tasks-refresh.md) (2026-12-23): Run background refreshes via on-demand Cloud Tasks
 - [Unify odds sync coordination and shared row mapping](../odds-and-refresh/odds-sync-coordinator.md) (2026-12-21): Extract a dedicated odds-sync coordinator module with one unified provider port and shared pure row-mapping helpers, used by both live refresh and historical replay.
 - [Absorb the SQLite write gate into db.Store](../odds-and-refresh/store-sqlite-write-gate.md) (2026-12-21): Move the single-writer semaphore into the storage layer so every transaction and single-statement write automatically serializes in FIFO order with context cancellation, while chunked bulk odds writes yield the gate between commits.
