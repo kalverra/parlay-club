@@ -45,12 +45,13 @@ active group scope on every query and mutation, and `result` reuses `PENDING`, `
 
 ## Weekly picking flow
 
-Members reach Pick-Em from the bottom-bar **Pick-Em** tab (`/pickem`) or the compact summary card on
-`/groups/{id}/week`. The overview card shows `"Make your Week N picks"` when the viewer has no picks, or
-`"X of Y picked"` with a direct link to `/pickem?week={id}`.
+Members reach Pick-Em from the compact summary card on `/groups/{id}/week`, one tap from the **Week** bottom tab. The
+overview card shows `"Make your Week N picks"` when the viewer has no picks, or `"X of Y picked"` with a direct link to
+`/pickem?week={id}`.
 
 On `/pickem`:
 
+- The **Week** bottom tab stays active, and the header back arrow returns to the active group's week page.
 - A week switcher lets members move across stored weeks.
 - Each game card shows cached spread, total, and moneyline values (when already synced) plus the weather badge. Team
   moneyline prices carry their chance from the cached odds, labeled `implied` when no market reference exists.

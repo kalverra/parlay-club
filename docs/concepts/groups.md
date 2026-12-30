@@ -91,7 +91,8 @@ the active one marked.
 Opening `/groups/{id}/week` makes that group active and always renders the per-group overview page rather than
 redirecting to a single slip or showing an inline create-slip form. The route refuses a group the person does not belong
 to with a 404. Opening a slip from another of their groups switches the active group the same way, so a shared link
-always lands in the right club.
+always lands in the right club. `GET /groups/{id}/record` uses the same membership check, sets `pc_group`, and sends a
+member with a 303 to `/record`.
 
 Logging out clears `pc_group` with the session, so a shared browser forgets the choice. Leaving the active group moves
 the cookie to another group.
@@ -157,24 +158,26 @@ browser refetches it when the tab becomes visible.
 section that spotlights active or upcoming slips (ordered by urgency and earliest deadline) or shows a quiet-state
 `"No active slip right now"` card with `+ Start a slip` when none qualify. For a live Versus slip, the spotlight card
 shows only the viewer's own ticket (and omits the live bar when the viewer has no legs on it), keeping its status line.
-Below the hero, it always renders the 3-metric group record snapshot (`W–L`, `Streak`, `Graded`, linking to `/record`),
-recent non-spotlight slips across weeks, recurring schedules with inline active/leg/delete controls and
-`+ Add recurring slip` (`/slips/new?mode=recurring`), and the members strip linking to `/groups`.
+Below the hero, it always renders the 3-metric group record snapshot (`W–L`, `Streak`, `Graded`, linking to
+`/record?season={season}`), recent non-spotlight slips across weeks, recurring schedules with inline active/leg/delete
+controls and `+ Add recurring slip` (`/slips/new?mode=recurring`), and the members strip linking to `/groups`. The
+Pick-Em summary card opens `/pickem?week={id}`.
 
 `/live` is the cross-group Live view accessible from the bottom bar. It shows active live slips and upcoming locked or
 pre-reveal Versus slips across every group the user belongs to, tagged with each slip's group badge, over one SSE stream
 (`/live/events`). Unjoined groups never appear; tapping a slip opens `/slips/{id}` and switches `pc_group` to that
 slip's group. See [Live updates](live-updates.md).
 
-`/groups` manages the caller's groups. Each card shows the invite link with copy and reset, a leave button when the
-person has more than one group, and a note when they do not. A create form names and starts a new group.
+`/groups` manages the caller's groups. Each card shows the invite link with copy and reset, direct **Week**
+(`/groups/{id}/week`) and **Record Book** (`/groups/{id}/record`) links, a leave button when the person has more than
+one group, and a note when they do not. A create form names and starts a new group. The Record Book link checks
+membership, makes that group active, and redirects to `/record`.
 
-The top bar hides the switcher while a person has one group and shows that group's name as a link to
-`/groups/{id}/week`; group settings stay reachable from the members strip on that page. With more than one group it
-shows the active name; tapping it opens a bottom sheet of groups, and picking one sets `pc_group` and answers with a new
-screen instead of reloading the old one. From Record Book or Pick-Em, the switch stays on that screen for the new group.
-From anywhere else it lands on the group's week page. See [Routes](../reference/routes.md#groups) for the query and
-header rules.
+The top bar shows the group switcher for one or more groups. With one group its popover lists that group and
+**Manage groups**; with more than one it shows the active name, and tapping it opens a sheet of groups plus
+**Manage groups** (`/groups`). Picking a group sets `pc_group` and answers with a new screen instead of reloading the
+old one. From Record Book or Pick-Em, the switch stays on that screen for the new group. From anywhere else it lands on
+the group's week page. See [Routes](../reference/routes.md#groups) for the query and header rules.
 
 ## Trade-offs
 

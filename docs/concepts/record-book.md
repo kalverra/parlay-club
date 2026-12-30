@@ -30,7 +30,11 @@ flowchart LR
 
 The Record Book (`GET /record`) turns a group's graded Co-Op slips for all time or one NFL season into a group page
 with standings, highlights, charts, and lazy history. A **Co-Op | Versus | Pick-Em** toggle switches the same routes
-to `?mode=versus` (Versus standings vs. The House) or `?mode=pickem` (straight-up Pick-Em standings).
+to `?mode=versus` (Versus standings vs. The House) or `?mode=pickem` (straight-up Pick-Em standings). It opens from
+Week's Group Record card and from each group card on `/groups` through `GET /groups/{id}/record`, which checks
+membership, makes that group active, and 303-redirects to `/record`. `/record` keeps `TabRecord` (no bottom tab
+highlighted) and its header back arrow returns to the active group's week page, or to `/groups` via `pc_trail` when
+opened from a group card.
 
 `record.Service` (`internal/record/service.go`) owns period loading, SQLite reads, cached-only grade lookups for main
 pages, replaying lookups for follow-up parts, batched Pick-Em users, precomputed member profiles and history, slump

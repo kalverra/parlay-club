@@ -32,6 +32,7 @@ func TestRecordBookEmptyStateAndInvalidSeason(t *testing.T) {
 	assert.Contains(t, body, "Record Book")
 	assert.Contains(t, body, "All time")
 	assert.Contains(t, body, "No graded slips yet.")
+	assertBackLink(t, body, fmt.Sprintf("/groups/%d/week", f.group.ID))
 
 	named := httptest.NewRecorder()
 	f.handler.ServeHTTP(

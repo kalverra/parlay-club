@@ -729,12 +729,14 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 	isPickEm := mode == recordModePickEm
 	page := h.pageWithTab(r, "Record Book", TabRecord)
 	recSvc := h.recordService()
+	group, ok := h.group(ctx)
+	if ok {
+		page.Back = backLink(groupWeekHref(group.ID))
+	}
 	if recSvc == nil {
 		h.renderPageCtx(ctx, w, "record", RecordPage{Page: page, Mode: mode, IsVersus: isVersus, IsPickEm: isPickEm})
 		return
 	}
-
-	group, ok := h.group(ctx)
 	if !ok {
 		h.renderPageCtx(ctx, w, "record", RecordPage{Page: page, Mode: mode, IsVersus: isVersus, IsPickEm: isPickEm})
 		return

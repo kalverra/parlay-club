@@ -136,7 +136,7 @@ type pickEmGameLines struct {
 
 func (h *pickEmHandlers) index(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	page := h.pageWithTab(r, "Pick-Em", TabPickEm)
+	page := h.pageWithTab(r, "Pick-Em", TabWeek)
 	data := PickEmPage{Page: page}
 
 	if h.deps.Store == nil {
@@ -170,6 +170,7 @@ func (h *pickEmHandlers) index(w http.ResponseWriter, r *http.Request) {
 
 	data.HasGroup = true
 	data.GroupName = group.Name
+	data.Back = backLink(groupWeekHref(group.ID))
 
 	now := h.deps.now()
 	week, found, err := h.resolveWeek(ctx, r.URL.Query().Get("week"), now)

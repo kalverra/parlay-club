@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -173,6 +174,12 @@ func TestPickEmGetRendersCachedLinesWeatherAndPrivacy(t *testing.T) {
 	body := rec.Body.String()
 
 	assert.Contains(t, body, `>Week</a`, "the slim bottom bar still renders on Pick-Em")
+	groupWeek := "/groups/" + strconv.FormatInt(fixture.group.ID, 10) + "/week"
+	assertBackLink(t, body, groupWeek)
+	current := regexp.MustCompile(`(?s)<a\s+href="([^"]+)"[^>]*aria-current="page"`)
+	match := current.FindStringSubmatch(body)
+	require.Len(t, match, 2, "Pick-Em highlights the Week tab")
+	assert.Equal(t, groupWeek, match[1])
 	assert.Contains(t, body, "1 of 2 picked")
 
 	// Cached game lines and weather badges render.

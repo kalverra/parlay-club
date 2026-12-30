@@ -203,7 +203,7 @@ across `internal/groups` and `internal/web`)
       `/record`), register it in `nonScreenRoutes` (`internal/web/engagement_test.go`), add direct **Week** and
       **Record Book** links to every group card in `web/templates/groups.html`, ensure `web/templates/week.html` always
       links to Record Book even before a group has settled slips, and add handler tests.
-- [ ] Update `/pickem` (`internal/web/pickem.go`) to set `TabWeek` and `Back` to the active group's Week, update
+- [x] Update `/pickem` (`internal/web/pickem.go`) to set `TabWeek` and `Back` to the active group's Week, update
       `/record` (`internal/web/record.go`) to keep `TabRecord` and set `Back` to the active group's Week, update
       `navigation_test.go`, `pickem_test.go`, and living docs (`docs/reference/routes.md`, `docs/concepts/groups.md`,
       `docs/concepts/pick-em.md`, `docs/concepts/record-book.md`, `docs/concepts/slips.md`).
@@ -211,3 +211,4 @@ across `internal/groups` and `internal/web`)
 ## Reviews
 
 - [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

@@ -55,9 +55,9 @@ Price pill with in-place receipts; `analyzer.ReviewSlip` produces the Parlay gra
 flags (see [Analyzer](analyzer.md#what-the-slip-panel-shows)). Multiple slips in the active week show one horizontal
 sibling pill switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In `live`,
 `#slip-panel` switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in place
-when `data-live-mode` flips to keep SSE open. The bottom bar keeps Groups, This week, Live, Pick-Em, Build, and Record
-(while the page keeps its "Record Book" title). The hub stays one column at every width; `?` bubbles open matching
-`/docs` sections with `?from=` (see
+when `data-live-mode` flips to keep SSE open. The bottom bar has three icon-plus-label tabs: Week, Live, and Build
+(capped at five). Pick-Em and Record Book open as inner screens with a header back arrow to Week. The hub stays one
+column at every width; `?` bubbles open matching `/docs` sections with `?from=` (see
 [Docs hub](docs-hub.md#help-bubbles)).
 
 When the slip is editable in `pick`, `#slip-highlights` lazy-loads below the ticket card from

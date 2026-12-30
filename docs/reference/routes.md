@@ -5,8 +5,8 @@ type: reference
 summary: Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
 tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa, telemetry, engagement, screen-time]
 budget:
-  max_lines: 910
-  reason: Single reference table covering every HTTP route (including the Quick Picks batch-add route rows and featured shelf paragraphs), bankroll endpoints, Record Book fragment part, HTMX partial, SSE frame, header navigation parent table and trail contract, theme token, and the client timing and engagement beacon contracts in one place; splitting it would scatter the middleware and status-code rules readers need together.
+  max_lines: 920
+  reason: Single reference table covering every HTTP route (including the Quick Picks batch-add route rows and featured shelf paragraphs), bankroll endpoints, Record Book fragment part, HTMX partial, three-tab bottom bar, universal group switcher, per-group Record Book redirect, header navigation parent table and trail contract, theme token, and the client timing and engagement beacon contracts in one place; splitting it would scatter the middleware and status-code rules readers need together.
 ---
 
 # Routes
@@ -109,11 +109,11 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /live`               | Cross-group Live page for active live and upcoming locked/pre-reveal slips across joined groups    |
 | `GET /live/panel`         | `#live-panel` partial refreshed on `slip-updated` and `board-updated`                              |
 | `GET /live/events`        | Single continuous SSE stream (`ServeMany`) across all active/upcoming slips and weeks for the user |
-| `GET /pickem`             | Pick-Em tab: weekly straight-up winner picks from cached game lines and weather                     |
+| `GET /pickem`             | Pick-Em under Week: weekly straight-up winner picks from cached game lines and weather            |
 | `GET /games`              | 303 to the active group's week; the pick board owns the week                                     |
 | `GET /build`              | Build tab: unified game-first pick board with target-slip switcher, featured shelf, and Tier 2 sheets |
 | `GET /search/results`     | Signed-in header search results partial (`universal-search-results`): optional `q`, `slip_id`, `build=1`, `from`, and boost params; empty `q` lists upcoming games, typed `q` groups Games, Players (offensive-first with aliases), and analyzer-priced Lines whose actions add to the active editable slip or open `#bet-add-dialog`; cached SQLite + board loader only, zero paid API calls |
-| `GET /record`             | Record Book for the active group, all time or one season (optional `?season=`)                   |
+| `GET /record`             | Record Book for the active group, all time or one season (optional `?season=`; back arrow to Week) |
 | `GET /recap`              | Weekly Club Recap for the active group's newest or selected settled week (`?week=`)              |
 | `GET /docs`               | Docs hub: quick jumps, "How systems work" explainers, and common questions                       |
 | `GET /docs/glossary`      | Searchable glossary of betting and app terms (optional `?q=`)                                    |
@@ -123,21 +123,21 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /analyzer/guide`     | Catalog-driven grading guide: Hit chance, Price tag, Parlay grade, pacing, and the linter      |
 | `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
 
-The bottom bar has six destinations: Groups (`/`), This week (`/groups/{active}/week`), Live (`/live`), Pick-Em
-(`/pickem`), Build (`/build`), and Record (`/record`; the page keeps the title "Record Book"). Build hosts the same
-game-first pick shell as the pick board with a compact target-slip switcher; the hub links to the pick board, and pick
-rows link to Research.
+The bottom bar has three icon-plus-label destinations (capped at five): Week (`/groups/{active}/week`), Live (`/live`),
+and Build (`/build`). Pick-Em (`/pickem`) and Record Book (`/record`) open with a back arrow to Week; the top-bar
+switcher shows for one or more groups and links to Manage groups (`/groups`). Build hosts the same game-first pick shell
+as the pick board with a compact target-slip switcher; the hub links to the pick board, and pick rows link to Research.
 
 ### Header navigation
 
 The layout marks the app header `data-app-header` and draws it only when there is a user, group, week label, or back
-arrow. Its left control is the home button on main screens (`/`, `/groups/{id}/week`, `/live`, `/pickem`, `/build`,
-`/build`, `/record`) and `/join/{token}`, and a back arrow (`data-back`) when `Page.Back` sets a parent. The arrow is a
-plain link to that parent, so it works without JavaScript. Signed-in pages also render `#universal-search-trigger`
-before the bankroll pill (44px search icon on phones, compact bar with `⌘K` at `md+`); it opens top-anchored
-`#universal-search-dialog` through the shared modal guard. `Cmd+K` or `Ctrl+K`, or `/`, opens it when no other dialog is
-open; arrow keys move through `[data-search-option]` results, `Enter` activates one, `Escape` closes and restores focus,
-and a direct add fires `search-leg-added` to close the overlay and refresh the board.
+arrow. Its left control is the home button on main screens (`/`, `/groups/{id}/week`, `/live`, `/build`) and
+`/join/{token}`, and a back arrow (`data-back`) when `Page.Back` sets a parent, including `/pickem` and `/record`. The
+arrow is a plain link to that parent, so it works without JavaScript. Signed-in pages also render
+`#universal-search-trigger` before the bankroll pill (44px search icon on phones, compact bar with `⌘K` at `md+`); it
+opens top-anchored `#universal-search-dialog` through the shared modal guard. `Cmd+K` or `Ctrl+K`, or `/`, opens it when
+no other dialog is open; arrow keys move through `[data-search-option]` results, `Enter` activates one, `Escape` closes
+and restores focus, and a direct add fires `search-leg-added` to close the overlay and refresh the board.
 
 | Screen | Parent |
 | ------ | ------ |
@@ -146,6 +146,7 @@ and a direct add fires `search-leg-added` to close the overlay and refresh the b
 | `/slips/{id}/pick/players/{id}` | The pick board, with its filters |
 | `/players/{id}` | Safe `?return=` path, or `/build` |
 | `/build/bet` | Safe `?from=` path, or `/build` |
+| `/pickem`, `/record` | The active group's week page |
 | `/record/members/{id}` | `/record` with the same mode and season |
 | `/recap` | `/record` |
 | `/docs` | Safe `?from=` path, or `/` |
@@ -173,8 +174,9 @@ the tab becomes visible instead of holding a stream. A person in one group gets 
 `slips.EnsureWeekSlips` when an upcoming week exists to auto-generate slips for active recurring schedules. It always
 renders the per-group overview landing page (`week.html`): a hero with conditional spotlight cards for active or
 upcoming slips (ordered by urgency and deadline) or a quiet-state CTA to `/slips/new`, followed by the compact Pick-Em
-summary card (when the active week has games, linking to `/pickem?week={id}`), the group record snapshot, recent slips,
-recurring schedules, and members strip. It uses the same group-switch seam as a slip link from another group.
+summary card (when the active week has games, linking to `/pickem?week={id}`), the group record snapshot (to
+`/record?season={season}`), recent slips, recurring schedules, and members strip. It uses the same group-switch seam as
+a slip link from another group.
 
 The slip handler file also serves `/me`, `/record`, and the slip and leg routes below. The pick board, Research, and
 Record Book are described below.
@@ -183,9 +185,10 @@ Record Book are described below.
 
 | Method + path                                     | Purpose                                                                        | Response |
 | ------------------------------------------------- | ------------------------------------------------------------------------------ | -------- |
-| `GET /groups`                                     | Manage groups: create form, invite links, and leave buttons                     | Full page |
+| `GET /groups`                                     | Manage groups: create form, invite links, Week and Record Book links, and leave buttons | Full page |
 | `POST /groups`                                    | Create a group from `name` and make it active                                   | 303 to `/groups` |
 | `POST /groups/switch`                             | Make the group in `group_id` active and land on its screen                      | `HX-Redirect` to `/groups/{id}/week`, `/record`, or `/pickem` |
+| `GET /groups/{id}/record`                         | Make the group in `id` active and send the person to its Record Book            | 404 for non-members; sets `pc_group` and 303 to `/record` |
 | `POST /groups/{id}/reset-invite`                  | Mint a new invite token and kill the old one                                    | `HX-Refresh` |
 | `POST /groups/{id}/leave`                         | Leave the group, keeping the person's legs                                      | 303 to `/groups` |
 | `GET /join/{token}`                               | Join page naming the group and its active members                               | Full page; unknown token 404 |
@@ -476,7 +479,8 @@ with a locked slip, it says picks cannot be added. "Custom leg" opens the same l
 ### Pick-Em
 
 Pick-Em routes require membership in the active group resolved by `Scope`. They read cached `games` and `odds` from
-SQLite only and never kick metered odds syncs. See [Pick-Em](../concepts/pick-em.md).
+SQLite only and never kick metered odds syncs. `GET /pickem` highlights Week in the bottom bar and backs to Week. See
+[Pick-Em](../concepts/pick-em.md).
 
 | Method + path                   | Purpose                                                                      | Response |
 | ------------------------------- | ---------------------------------------------------------------------------- | -------- |
@@ -628,7 +632,8 @@ matching empty or **Load props** state. Both GET routes read cached SQLite table
 (`record.Service.LoadVersusSeason` / `record.BuildVersus`) or `?mode=pickem` for graded Pick-Em standings and pick
 history (`record.Service.LoadPickEmSeason`), defaulting to Co-Op parlays (`parlays`). Omitting `?season=` shows all
 time; a positive year selects one season, and a non-positive or unreadable `?season=` answers `400 Bad Request`. Every
-link, form, chart point, and part route keeps the active mode and period, and all-time week labels carry the year. See
+link, form, chart point, and part route keeps the active mode and period, and all-time week labels carry the year.
+`GET /record` keeps `TabRecord` (no bottom tab current) and backs to Week, or `pc_trail` returns to `/groups`. See
 [Pick-Em](../concepts/pick-em.md) and [Record Book](../concepts/record-book.md).
 
 Both part routes require `HX-Request: true`; a plain visit answers 303 to the matching full page with the same mode and
