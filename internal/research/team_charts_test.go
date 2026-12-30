@@ -271,7 +271,14 @@ func TestTeamContextEPAMatchupsAndFormChart(t *testing.T) {
 
 	teamTotalLine := 23.5
 	teamTotalContext, err := svc.LoadTeamContext(
-		ctx, current.ID, "TEAM_TOTAL", "CIN", "OVER", &teamTotalLine, -110, research.TeamContextOptions{IncludeFormChart: true},
+		ctx,
+		current.ID,
+		"TEAM_TOTAL",
+		"CIN",
+		"OVER",
+		&teamTotalLine,
+		-110,
+		research.TeamContextOptions{IncludeFormChart: true},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, teamTotalContext)
@@ -351,7 +358,16 @@ func TestTeamFormChartWeekOneFallback(t *testing.T) {
 
 	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
 	line := -3.5
-	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, research.TeamContextOptions{IncludeFormChart: true, IncludeStyleMatchup: true})
+	tc, err := svc.LoadTeamContext(
+		ctx,
+		game.ID,
+		"SPREAD",
+		"CIN",
+		"TEAM",
+		&line,
+		-110,
+		research.TeamContextOptions{IncludeFormChart: true, IncludeStyleMatchup: true},
+	)
 	require.NoError(t, err)
 	require.NotNil(t, tc)
 	assert.Nil(t, tc.FormChart, "no settled history means no form chart")
@@ -409,13 +425,31 @@ func TestTeamStyleMatchupPaceAndPassRush(t *testing.T) {
 
 	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
 	line := -3.5
-	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, research.TeamContextOptions{IncludeStyleMatchup: true})
+	tc, err := svc.LoadTeamContext(
+		ctx,
+		game.ID,
+		"SPREAD",
+		"CIN",
+		"TEAM",
+		&line,
+		-110,
+		research.TeamContextOptions{IncludeStyleMatchup: true},
+	)
 	require.NoError(t, err)
 	require.NotNil(t, tc)
 	style := tc.StyleMatchup
 	require.NotNil(t, style)
 
-	noStyle, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, research.TeamContextOptions{})
+	noStyle, err := svc.LoadTeamContext(
+		ctx,
+		game.ID,
+		"SPREAD",
+		"CIN",
+		"TEAM",
+		&line,
+		-110,
+		research.TeamContextOptions{},
+	)
 	require.NoError(t, err)
 	require.NotNil(t, noStyle)
 	assert.Nil(t, noStyle.StyleMatchup, "callers that do not render the style block skip its query")
@@ -518,7 +552,16 @@ func TestTeamStyleMatchupPartialDataBlanksMissingSides(t *testing.T) {
 
 	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
 	line := -3.5
-	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, research.TeamContextOptions{IncludeStyleMatchup: true})
+	tc, err := svc.LoadTeamContext(
+		ctx,
+		game.ID,
+		"SPREAD",
+		"CIN",
+		"TEAM",
+		&line,
+		-110,
+		research.TeamContextOptions{IncludeStyleMatchup: true},
+	)
 	require.NoError(t, err)
 	require.NotNil(t, tc)
 	style := tc.StyleMatchup
@@ -550,7 +593,16 @@ func TestTeamStyleMatchupPartialDataBlanksMissingSides(t *testing.T) {
 	assert.False(t, homeOL.Right.HasValue)
 	assert.Zero(t, homeOL.Right.Rank)
 
-	missing, err := svc.LoadTeamContext(ctx, missingGame.ID, "SPREAD", "T04", "TEAM", &line, -110, research.TeamContextOptions{IncludeStyleMatchup: true})
+	missing, err := svc.LoadTeamContext(
+		ctx,
+		missingGame.ID,
+		"SPREAD",
+		"T04",
+		"TEAM",
+		&line,
+		-110,
+		research.TeamContextOptions{IncludeStyleMatchup: true},
+	)
 	require.NoError(t, err)
 	require.NotNil(t, missing)
 	assert.Nil(t, missing.StyleMatchup, "no style block when neither game team has the metrics")
@@ -622,7 +674,16 @@ func TestTeamFormOpponentATSRequiresAllLinedGames(t *testing.T) {
 
 	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
 	line := -3.5
-	tc, err := svc.LoadTeamContext(ctx, current.ID, "SPREAD", "CIN", "TEAM", &line, -110, research.TeamContextOptions{IncludeFormChart: true})
+	tc, err := svc.LoadTeamContext(
+		ctx,
+		current.ID,
+		"SPREAD",
+		"CIN",
+		"TEAM",
+		&line,
+		-110,
+		research.TeamContextOptions{IncludeFormChart: true},
+	)
 	require.NoError(t, err)
 	require.NotNil(t, tc)
 	require.NotNil(t, tc.FormChart)

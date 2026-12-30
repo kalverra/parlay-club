@@ -171,12 +171,22 @@ func BuildTeamDefenseProfiles(rows []db.NFLverseTeamWeek) map[string]*TeamDefens
 			passRushTeams = append(passRushTeams, t)
 		}
 	}
-	rankTeams(sacksTeams, func(t string) float64 { return profiles[t].SacksAllowedPerGame }, false, func(t string, r int) {
-		profiles[t].SacksAllowedRank = r
-	})
-	rankTeams(passRushTeams, func(t string) float64 { return profiles[t].PassRushPerGame }, true, func(t string, r int) {
-		profiles[t].PassRushRank = r
-	})
+	rankTeams(
+		sacksTeams,
+		func(t string) float64 { return profiles[t].SacksAllowedPerGame },
+		false,
+		func(t string, r int) {
+			profiles[t].SacksAllowedRank = r
+		},
+	)
+	rankTeams(
+		passRushTeams,
+		func(t string) float64 { return profiles[t].PassRushPerGame },
+		true,
+		func(t string, r int) {
+			profiles[t].PassRushRank = r
+		},
+	)
 
 	return profiles
 }
