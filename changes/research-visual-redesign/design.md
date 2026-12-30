@@ -250,3 +250,7 @@ Go template and engagement tests)
       `web/templates/research_bet.html`, `web/static/app.js`, and `web/tailwind/input.css`; register all new
       `data-track` names in `internal/web/engagement.go`, re-run `go generate ./...`, and verify engagement,
       price-guard, and research handler tests.
+
+## Reviews
+
+- [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

@@ -3248,6 +3248,35 @@ func TestResearchBetPreviewGameLine(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
+	injuriesJSON := `[
+		{
+			"team": {"id": "2", "displayName": "Buffalo Bills", "abbreviation": "BUF"},
+			"injuries": [
+				{
+					"status": "Questionable",
+					"athlete": {"id": "3918298", "fullName": "Josh Allen", "position": {"abbreviation": "QB"}},
+					"details": {"type": "Ankle"}
+				},
+				{
+					"status": "Out",
+					"athlete": {"id": "99999", "fullName": "Gabe Davis", "position": {"abbreviation": "WR"}},
+					"details": {"type": "Hip"}
+				}
+			]
+		},
+		{
+			"team": {"id": "15", "displayName": "Miami Dolphins", "abbreviation": "MIA"},
+			"injuries": [
+				{
+					"status": "Doubtful",
+					"athlete": {"id": "4241479", "fullName": "Jaylen Waddle", "position": {"abbreviation": "WR"}},
+					"details": {"type": "Hamstring"}
+				}
+			]
+		}
+	]`
+	_, err = fixture.store.SetGameInjuries(t.Context(), game.ID, injuriesJSON)
+	require.NoError(t, err)
 	require.NoError(t, fixture.store.RecordSync(t.Context(), "nflverse:season:2026", now, nil))
 	_, err = fixture.store.UpsertNFLverseTeamWeeks(t.Context(), []db.NFLverseTeamWeek{
 		{
@@ -3304,6 +3333,16 @@ func TestResearchBetPreviewGameLine(t *testing.T) {
 	)
 	assert.Contains(t, body, `data-preview-driver="Matchup rank"`)
 	assert.Contains(t, body, "MIA defense #2")
+	assert.Contains(t, body, "data-preview-injuries")
+	assert.Contains(t, body, "Josh Allen (Questionable)")
+	assert.Contains(t, body, "Gabe Davis (Out)")
+	assert.NotContains(t, body, "Jaylen Waddle", "injury pills cap at the first two key designations")
+	assert.NotContains(
+		t,
+		body,
+		`data-preview-driver="Injury report"`,
+		"injury pills replace the redundant text tile",
+	)
 	assert.Contains(t, body, "data-preview-fdk-snapshot")
 	assert.Contains(t, body, "data-price-chance")
 	assert.NotContains(t, body, "data-preview-hit", "preview must not repeat the tapped row's own price")

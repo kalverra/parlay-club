@@ -164,8 +164,6 @@ type LegResearchPreviewView struct {
 	Selection      string
 	Player         *PlayerResearchView
 	TeamContext    *TeamBetContextView
-	PlayerChart    *BarChartView
-	EPAMatchups    []EPAMatchupRowView
 	InjuryPills    []PreviewInjuryView
 	DetailHref     string
 	Missing        bool
@@ -179,14 +177,12 @@ type PreviewInjuryView struct {
 	Status string
 }
 
-// BetPreviewPropBarView renders a visual L5 median vs. line range bar for
-// player props when both values are present.
+// BetPreviewPropBarView renders the one-line L5 median vs. line fallback chip
+// for player props when no bar chart is available.
 type BetPreviewPropBarView struct {
 	Median    string
 	Line      string
 	HitRate   string
-	LinePct   int
-	MedianPct int
 	Favorable bool
 }
 
@@ -194,6 +190,7 @@ type BetPreviewPropBarView struct {
 // forecast, the player's injury status, the last-5 median against the line, or
 // the opponent's matchup rank. These are facts, not scores.
 type LineContextView struct {
+	Key    string
 	Label  string
 	Value  string
 	Detail string
@@ -706,7 +703,6 @@ func (h *researchHandlers) buildLegResearchPreview(
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err == nil && report != nil {
 			view.Player = mapPlayerResearchView(report)
-			view.PlayerChart = mapPreviewPlayerChart(report)
 			u := url.Values{}
 			u.Set("leg_id", strconv.FormatInt(leg.ID, 10))
 			u.Set("market", leg.MarketType)
@@ -732,7 +728,6 @@ func (h *researchHandlers) buildLegResearchPreview(
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err == nil && tc != nil {
 			view.TeamContext = mapTeamBetContextView(tc)
-			view.EPAMatchups = mapPreviewEPAMatchups(tc)
 			view.InjuryPills = mapPreviewInjuryPills(tc)
 			u := url.Values{}
 			u.Set("leg_id", strconv.FormatInt(leg.ID, 10))
@@ -808,13 +803,13 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 	if filterLastFive || len(epaMatchups) > 0 || len(injuryPills) > 0 {
 		filtered := make([]LineContextView, 0, len(story.Drivers))
 		for _, d := range story.Drivers {
-			if filterLastFive && d.Label == "Last-5 median" {
+			if filterLastFive && d.Key == string(research.DriverKeyLastFiveMedian) {
 				continue
 			}
-			if len(epaMatchups) > 0 && d.Label == "Team offense" {
+			if len(epaMatchups) > 0 && d.Key == string(research.DriverKeyTeamOffense) {
 				continue
 			}
-			if len(injuryPills) > 0 && d.Label == "Injury report" {
+			if len(injuryPills) > 0 && d.Key == string(research.DriverKeyInjuryReport) {
 				continue
 			}
 			filtered = append(filtered, d)
@@ -1036,6 +1031,7 @@ func mapBetLineStory(s research.BetStory) BetLineStory {
 	drivers := make([]LineContextView, 0, len(s.Drivers))
 	for _, d := range s.Drivers {
 		drivers = append(drivers, LineContextView{
+			Key:    string(d.Key),
 			Label:  d.Label,
 			Value:  d.Value,
 			Detail: d.Detail,
@@ -1056,8 +1052,6 @@ func mapBetPreviewPropBarView(b *research.PropBar) *BetPreviewPropBarView {
 		Median:    formatNumber(b.Median),
 		Line:      formatNumber(b.Line),
 		HitRate:   b.HitRate,
-		LinePct:   b.LinePct,
-		MedianPct: b.MedianPct,
 		Favorable: b.Favorable,
 	}
 }
@@ -1081,12 +1075,13 @@ func mapPreviewEPAMatchups(tc *research.TeamBetContext) []EPAMatchupRowView {
 	return mapEPAMatchupViews(tc.EPAMatchups)
 }
 
-// mapPreviewInjuryPills flattens a team bet's key injuries into compact pills.
+// mapPreviewInjuryPills flattens a team bet's first two key injuries into
+// compact pills, matching the injury-report tile it replaces in previews.
 func mapPreviewInjuryPills(tc *research.TeamBetContext) []PreviewInjuryView {
 	if tc == nil || len(tc.Injuries) == 0 {
 		return nil
 	}
-	pills := make([]PreviewInjuryView, 0)
+	pills := make([]PreviewInjuryView, 0, 2)
 	for _, group := range tc.Injuries {
 		for _, inj := range group.Injuries {
 			if inj.FullName == "" || inj.Status == "" {
@@ -1097,6 +1092,9 @@ func mapPreviewInjuryPills(tc *research.TeamBetContext) []PreviewInjuryView {
 				Team:   group.Abbreviation,
 				Status: inj.Status,
 			})
+			if len(pills) == 2 {
+				return pills
+			}
 		}
 	}
 	if len(pills) == 0 {

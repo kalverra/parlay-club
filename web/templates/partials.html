@@ -3412,7 +3412,7 @@
 
 {{define "research-preview-epa-matchup"}}
 {{if .}}
-<div class="space-y-1.5 rounded-md border border-line bg-surface px-2.5 py-2" data-preview-epa-matchup data-leg-research-epa>
+<div class="space-y-1.5 rounded-md border border-line bg-surface px-2.5 py-2" data-preview-epa-matchup>
   <div class="flex items-center justify-between gap-2 text-2xs text-ink-muted">
     <span class="font-semibold uppercase tracking-wide">EPA matchup</span>
     <span class="text-ink-subtle">#1 strongest</span>
@@ -3573,9 +3573,7 @@
       {{if $p.SeasonMean}}<span class="rounded border border-line bg-surface px-1.5 py-0.5 text-ink-muted">Season <strong class="font-mono text-ink">{{$p.SeasonMean}}</strong></span>{{end}}
     </div>
 
-    {{if .PlayerChart}}
-      {{template "research-preview-player-chart" .PlayerChart}}
-    {{end}}
+    {{template "research-preview-player-chart" $p.PlayerChart}}
 
     {{if or $p.Matchup $p.OppPosBadge $p.OppOverallBadge}}
       <div class="flex flex-wrap items-center gap-1.5 text-2xs text-ink-muted">
@@ -3608,9 +3606,7 @@
         {{- if $tc.Venue}}{{$tc.Venue}}{{end -}}
       </p>
     {{end}}
-    {{if .EPAMatchups}}
-      {{template "research-preview-epa-matchup" .EPAMatchups}}
-    {{end}}
+    {{template "research-preview-epa-matchup" $tc.EPAMatchups}}
     {{if .InjuryPills}}
       <div class="flex flex-wrap gap-1 text-2xs text-ink-muted" data-preview-injuries>
         {{range .InjuryPills}}

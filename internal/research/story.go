@@ -30,10 +30,26 @@ type BetStory struct {
 	Drivers []Driver
 }
 
+// DriverKey identifies a story driver's kind independently of its display
+// label, so callers can filter drivers without matching display text.
+type DriverKey string
+
+// Supported driver keys.
+const (
+	DriverKeyLastFiveMedian DriverKey = "last_five_median"
+	DriverKeyRoleUsage      DriverKey = "role_usage"
+	DriverKeySignalVsNoise  DriverKey = "signal_vs_noise"
+	DriverKeyTeamOffense    DriverKey = "team_offense"
+	DriverKeyInjuryReport   DriverKey = "injury_report"
+	DriverKeyWeather        DriverKey = "weather"
+	DriverKeyMatchupRank    DriverKey = "matchup_rank"
+)
+
 // Driver is one plain fact about the number behind a bet: the forecast, the
 // player's injury status, the last-5 median against the line, or the opponent's
 // matchup rank. These are facts, not scores.
 type Driver struct {
+	Key    DriverKey
 	Label  string
 	Value  string
 	Detail string
@@ -228,6 +244,7 @@ func lineContextSignalVsNoise(bet board.Row, signals analyzer.PlayerStats) (Driv
 	}
 
 	return Driver{
+		Key:    DriverKeySignalVsNoise,
 		Label:  "Signal vs. noise",
 		Value:  value,
 		Detail: detail,
@@ -273,6 +290,7 @@ func lineContextRoleAndUsage(
 		detail = "Recent usage across the last three games."
 	}
 	return Driver{
+		Key:    DriverKeyRoleUsage,
 		Label:  "Role & usage",
 		Value:  value,
 		Detail: detail,
@@ -336,6 +354,7 @@ func lineContextGameOffense(bet board.Row, team *TeamBetContext) (Driver, bool) 
 				continue
 			}
 			return Driver{
+				Key:    DriverKeyTeamOffense,
 				Label:  "Team offense",
 				Value:  fmt.Sprintf("Pass %s · Rush %s", side.OffPass, side.OffRush),
 				Detail: side.Team + " offensive EPA ranks.",
@@ -347,6 +366,7 @@ func lineContextGameOffense(bet board.Row, team *TeamBetContext) (Driver, bool) 
 	if len(team.Teams) == 2 && team.Teams[0].HasEPA && team.Teams[1].HasEPA {
 		away, home := team.Teams[0], team.Teams[1]
 		return Driver{
+			Key:   DriverKeyTeamOffense,
 			Label: "Team offense",
 			Value: fmt.Sprintf(
 				"%s %s/%s · %s %s/%s",
@@ -392,6 +412,7 @@ func lineContextGameInjuries(team *TeamBetContext) (Driver, bool) {
 		return Driver{}, false
 	}
 	return Driver{
+		Key:    DriverKeyInjuryReport,
 		Label:  "Injury report",
 		Value:  strings.Join(notes, " · "),
 		Detail: "Key designations on the latest report.",
@@ -551,6 +572,7 @@ func buildGameBetThesis(
 func lineContextWeather(game db.Game) (Driver, bool) {
 	if game.Indoor {
 		return Driver{
+			Key:    DriverKeyWeather,
 			Label:  "Weather",
 			Value:  "Indoor",
 			Detail: "No wind or rain in the forecast.",
@@ -561,6 +583,7 @@ func lineContextWeather(game db.Game) (Driver, bool) {
 		return Driver{}, false
 	}
 	return Driver{
+		Key:    DriverKeyWeather,
 		Label:  "Weather",
 		Value:  text,
 		Detail: "Forecast at kickoff.",
@@ -571,12 +594,14 @@ func lineContextInjury(player *PlayerReport) Driver {
 	status := strings.TrimSpace(player.InjuryStatus)
 	if status == "" {
 		return Driver{
+			Key:    DriverKeyInjuryReport,
 			Label:  "Injury report",
 			Value:  "No designation",
 			Detail: "No injury status on the latest report.",
 		}
 	}
 	return Driver{
+		Key:    DriverKeyInjuryReport,
 		Label:  "Injury report",
 		Value:  status,
 		Detail: fmt.Sprintf("Latest status for %s.", player.Name),
@@ -600,6 +625,7 @@ func lineContextMedian(player *PlayerReport) (Driver, bool) {
 			detail += " · " + marketName
 		}
 		return Driver{
+			Key:    DriverKeyLastFiveMedian,
 			Label:  "Last-5 median",
 			Value:  fmt.Sprintf("%s vs. %s", median, lineStr),
 			Detail: detail,
@@ -610,6 +636,7 @@ func lineContextMedian(player *PlayerReport) (Driver, bool) {
 		detail = marketName + " median across the last five games."
 	}
 	return Driver{
+		Key:    DriverKeyLastFiveMedian,
 		Label:  "Last-5 median",
 		Value:  median,
 		Detail: detail,
@@ -635,11 +662,17 @@ func lineContextMatchup(
 			if player.Matchup != nil && player.Matchup.Opponent != "" {
 				detail = player.Matchup.Opponent + " defense by EPA allowed."
 			}
-			return Driver{Label: "Matchup rank", Value: label, Detail: detail}, true
+			return Driver{
+				Key:    DriverKeyMatchupRank,
+				Label:  "Matchup rank",
+				Value:  label,
+				Detail: detail,
+			}, true
 		}
 	}
 	if split, rank, ok := analyzer.MatchupDefenseRank(bet.Market, analyzed.OpponentEPA(bet.Team)); ok {
 		return Driver{
+			Key:    DriverKeyMatchupRank,
 			Label:  "Matchup rank",
 			Value:  fmt.Sprintf("#%d vs %s", rank, split),
 			Detail: "Opponent's defense by EPA allowed.",
@@ -660,6 +693,7 @@ func lineContextTeamMatchup(team *TeamBetContext) (Driver, bool) {
 			continue
 		}
 		return Driver{
+			Key:    DriverKeyMatchupRank,
 			Label:  "Matchup rank",
 			Value:  fmt.Sprintf("%s defense %s", side.Team, side.DefOverall),
 			Detail: "Overall defensive rank by EPA allowed.",
