@@ -448,6 +448,8 @@ func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 		".ui-dock-bar {",
 		".ui-dock-tiles {",
 		".ui-dock-tile {",
+		".ui-dock-tile--theirs {",
+		".ui-dock-tile-owner {",
 		".ui-dock-stub {",
 		".ui-help-bubble::after",
 		"inset: -0.875rem;",
@@ -479,6 +481,7 @@ func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-dock-bar"), "grid-template-areas")
 	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-dock-tiles"), "repeat(3,minmax(0,1fr))")
 	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-dock-tile"), "min-width:0")
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-dock-tile--theirs"), "border-style:dashed")
 	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-dock-stub"), "grid-area:stub")
 	assert.Contains(
 		t,

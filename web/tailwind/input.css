@@ -740,8 +740,16 @@
     color: var(--chrome-ink);
   }
 
+  /* A teammate's tile carries a dashed ink border so it reads apart from the
+     viewer's own tiles in every theme. */
+  .ui-dock-tile--theirs {
+    border-color: var(--chrome-ink);
+    border-style: dashed;
+  }
+
   .ui-dock-tile-top,
-  .ui-dock-tile-line {
+  .ui-dock-tile-line,
+  .ui-dock-tile-owner {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -756,6 +764,13 @@
   .ui-dock-tile-line {
     font-family: var(--font-code);
     font-size: 0.6875rem;
+    color: var(--chrome-muted);
+  }
+
+  .ui-dock-tile-owner {
+    font-size: 0.625rem;
+    font-weight: 600;
+    line-height: 0.875rem;
     color: var(--chrome-muted);
   }
 

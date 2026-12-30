@@ -5871,6 +5871,9 @@
         class="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-xs font-semibold text-ink [&::-webkit-details-marker]:hidden"
       >
         <span class="shrink-0">How chance adds up</span>
+        {{if .Ticket.Shared}}
+          <span class="shrink-0 text-2xs font-medium text-ink-muted" data-tray-ladder-scope>your own legs</span>
+        {{end}}
         <span class="min-w-0 truncate font-mono text-2xs font-medium text-ink-muted tabular-nums" data-tray-ladder-summary>{{range $i, $bar := .Breakdown.Bars}}{{if $i}} &rarr; {{end}}{{$bar.Percent}}{{end}}</span>
         <span class="ui-disclosure-chevron ml-auto shrink-0 text-2xs leading-none text-ink-muted" aria-hidden="true">&#9662;</span>
       </summary>
@@ -6067,9 +6070,12 @@
     {{if .Ticket.Legs}}
       <span class="ui-dock-tiles">
         {{range .Ticket.TileLegs}}
-          <span class="ui-dock-tile" data-dock-tile="{{.ID}}">
+          <span class="ui-dock-tile{{if not .Mine}} ui-dock-tile--theirs{{end}}" data-dock-tile="{{.ID}}">
             <span class="ui-dock-tile-top">{{.TileTop}}</span>
             <span class="ui-dock-tile-line">{{.TileLine}}</span>
+            {{if and (not .Mine) .OwnerName}}
+              <span class="ui-dock-tile-owner" data-dock-tile-owner>{{.OwnerName}}</span>
+            {{end}}
             {{if .Percent}}
               <span class="ui-dock-tile-chance ui-badge ui-badge--pill chance-{{.Band}}">{{.Percent}}{{if .Implied}} implied{{end}}</span>
             {{end}}

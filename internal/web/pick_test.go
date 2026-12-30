@@ -307,6 +307,76 @@ func TestPickDockShowsTheWholeTicketPriceOnCoOp(t *testing.T) {
 		"the sheet hero repeats the whole-ticket profit")
 }
 
+func TestPickCoOpDockMarksTeammateTilesAndSheetScopesLadder(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 3)
+	first := addGame(t, fixture, gameKickoff())
+	second := addSecondGame(t, fixture)
+	third := addSecondGameAt(
+		t, fixture, "401772098", "KC", "DEN", "Kansas City Chiefs", "Denver Broncos",
+		gameKickoff().Add(48*time.Hour),
+	)
+
+	partner, err := fixture.store.CreateUserWithIdentity(
+		t.Context(), "Grace", "grace@example.com", "google-grace", "")
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, partner.ID))
+
+	ownFirst := addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(first.ID),
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Odds:       -110,
+	})
+	ownSecond := addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(second.ID),
+		MarketType: "ML",
+		Selection:  "CIN ML",
+		Team:       new("CIN"),
+		Odds:       -110,
+	})
+	theirs := addStoredLeg(t, fixture, db.Leg{
+		UserID:     partner.ID,
+		GameID:     new(third.ID),
+		MarketType: "ML",
+		Selection:  "KC ML",
+		Team:       new("KC"),
+		Odds:       -110,
+	})
+
+	recorder := pickDock(t, fixture)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	dock := html.UnescapeString(recorder.Body.String())
+
+	assert.Contains(t, dock, fmt.Sprintf(`class="ui-dock-tile" data-dock-tile="%d"`, ownFirst.ID))
+	assert.Contains(t, dock, fmt.Sprintf(`class="ui-dock-tile" data-dock-tile="%d"`, ownSecond.ID))
+	assert.Contains(t, dock,
+		fmt.Sprintf(`class="ui-dock-tile ui-dock-tile--theirs" data-dock-tile="%d"`, theirs.ID),
+		"a teammate's tile carries a distinct border")
+	assert.Equal(t, 1, strings.Count(dock, `data-dock-tile-owner`),
+		"only the teammate's tile names its owner")
+	assert.Contains(t, dock, `data-dock-tile-owner>Grace</span>`)
+	assert.Contains(t, dock, "Theirs 52% · -110 → with yours 14% · +596",
+		"the bar compares the whole ticket with the viewer's own legs")
+
+	tray := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(tray, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
+	trayBody := html.UnescapeString(tray.Body.String())
+
+	assert.Contains(t, trayBody, `data-tray-ladder-scope>your own legs</span>`,
+		"the ladder marks that it covers the viewer's own legs on a shared slip")
+	assert.Regexp(t, `data-tray-ladder-summary>[^<]*52%[^<]*→[^<]*27%`, trayBody,
+		"the ladder sums the viewer's own legs, not the whole ticket")
+	assert.Equal(t, 2, strings.Count(trayBody, "data-leg-row"),
+		"the sheet lists only the viewer's own legs as rows")
+}
+
 func TestPickBoardShowsChipsSortsAndDock(t *testing.T) {
 	t.Parallel()
 
@@ -5967,6 +6037,8 @@ func TestPickTrayRendersLadderDisclosureAndHeadsUpLegNotes(t *testing.T) {
 	assert.Contains(t, body, `data-compounding-takeaway`)
 	assert.Contains(t, body, `data-tray-ladder`)
 	assert.Contains(t, visibleText(body), "How chance adds up")
+	assert.NotContains(t, body, `data-tray-ladder-scope`,
+		"a solo slip's ladder needs no shared-ticket scope note")
 	assert.Contains(t, body, `data-tray-ladder-summary`)
 	assert.Regexp(t, `data-tray-ladder-summary>[^<]*%[^<]*→[^<]*%`, body,
 		"the ladder disclosure sums up its percents")

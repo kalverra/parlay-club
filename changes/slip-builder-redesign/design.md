@@ -367,7 +367,7 @@ Versus fixture and a new Co-Op fixture cover the boundary)
 - [x] Add `ticketLegs` and fill `TicketView` from it: the ticket's legs with owner names, the whole-ticket chance and
   price, and the without-yours chance and price; render the without-yours line on the bar and in the sheet, and unit
   test the selector for a draft, a solo slip, a Co-Op slip, and a Versus slip before and after the reveal.
-- [ ] Mark a teammate's tile with their name and a distinct border, and make the ladder disclosure say it covers the
+- [x] Mark a teammate's tile with their name and a distinct border, and make the ladder disclosure say it covers the
   viewer's own legs on a shared slip; add a Co-Op handler fixture for the bar and the sheet, and keep
   `pick_versus_test.go` green.
 - [ ] Update the Co-Op paragraphs in `docs/concepts/slips.md`.
