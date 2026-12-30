@@ -227,8 +227,10 @@ func TestUnchangedAlertPoliciesKeepTheirRules(t *testing.T) {
 	query := creditsLow.Conditions[0].ConditionPrometheusQueryLanguage.Query
 	assert.Contains(t, query, `provider="parlay"`)
 	assert.Contains(t, query, `provider="odds"`)
-	assert.Contains(t, query, ") < 200)")
-	assert.Contains(t, query, ") < 60)")
+	assert.Contains(t, query, "last_over_time(")
+	assert.Contains(t, query, "day_of_month() / days_in_month()")
+	assert.Contains(t, query, "1000 * (0.85 - day_of_month() / days_in_month())")
+	assert.Contains(t, query, "500 * (0.85 - day_of_month() / days_in_month())")
 
 	creditFloor := readDefinition[alertPolicy](t, "policies/credit-floor.json")
 	assert.Equal(t, "Parlay Club — Credit Floor Hit", creditFloor.DisplayName)

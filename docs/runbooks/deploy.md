@@ -239,7 +239,7 @@ minutes, screen views, and buttons). Every alert says what it means, where to lo
 | **Parlay Club — Refresh failures** | 5+ `refresh failed` lines in 15m | refresh failed logs and provider errors on **Is the data fresh?** |
 | **Parlay Club — Prefill failed** | 1+ game-day prefill failed or `prefill: run` failure in 15m | Prefill logs, provider errors, and credits on **Is the data fresh?** |
 | **Parlay Club — Memory > 70%** | Container memory p95 > 70% for 5m | Memory and CPU utilization and instance count on **What does it cost?** |
-| **Parlay Club — Paid API Credits Low** | Parlay API < 200 (floor 150) or The Odds API < 60 (floor 40) | The credits chart on **Is the data fresh?** and the latest third party request logs |
+| **Parlay Club — Paid API Credits Low** | Remaining credits >15 percentage points behind calendar-month pace (Parlay API 1,000/mo, The Odds API 500/mo) | The credits chart on **Is the data fresh?** and the latest third party request logs |
 | **Parlay Club — Credit Floor Hit** | 1+ paid API call paused below its floor in 15m | Logs for paused credit floor calls and the credits chart on **Is the data fresh?** |
 
 Run `deploy/monitoring/apply.sh --check PROJECT_ID ALERT_EMAIL` to compare repo definitions with the live project
