@@ -16,7 +16,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 )
 
-var detailTagRE = regexp.MustCompile(`(?i)<\s*/?\s*([a-z0-9:-]+)\b`)
+var detailTagRE = regexp.MustCompile(`(?i)<\s*/?\s*([a-z][a-z0-9:-]*)\b`)
 
 // legRowParts returns the inner HTML of one leg's summary and its detail body.
 func legRowParts(t *testing.T, body string, legID int64) (summary, detail string) {

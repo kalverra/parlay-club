@@ -360,11 +360,11 @@ type LegRefreshView struct {
 	Odds       int
 }
 
-// TrayLintBadgeView is a compact conflict or stack badge on a tray leg row.
+// TrayLintBadgeView is a construction finding rendered as a heads-up line
+// under a tray leg row.
 type TrayLintBadgeView struct {
 	Code        string
 	SeverityKey string
-	Class       string
 	Label       string
 	Title       string
 }
@@ -2273,7 +2273,6 @@ func trayLintBadgesForLeg(legID int64, lints []LintView) []TrayLintBadgeView {
 				badges = append(badges, TrayLintBadgeView{
 					Code:        lint.Code,
 					SeverityKey: lint.SeverityKey,
-					Class:       lint.Class,
 					Label:       lint.Title,
 					Title:       lint.Detail,
 				})

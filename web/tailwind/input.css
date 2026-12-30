@@ -1208,6 +1208,14 @@
     color: var(--warning-ink);
   }
 
+  .ui-leg-note[data-lint-severity="red"] {
+    color: var(--danger-ink);
+  }
+
+  .ui-leg-note[data-lint-severity="green"] {
+    color: var(--grade-clean-ink);
+  }
+
   .ui-ticket-ou-grid,
   .ui-market-ou-grid {
     display: grid;
