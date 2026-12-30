@@ -520,6 +520,256 @@
     background-repeat: repeat-x;
   }
 
+  /* Shared interactive grammar. Buttons, chips, badges, segmented controls,
+     disclosures, and horizontal strips inherit the active theme's tokens so
+     every screen uses the same controls. */
+  .ui-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    font-weight: 600;
+    line-height: 1.25;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      filter 150ms ease,
+      transform 80ms ease;
+  }
+
+  .ui-btn:focus-visible,
+  .ui-chip:focus-visible,
+  .ui-segmented > :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .ui-btn:active:not(:disabled),
+  .ui-chip:active:not(:disabled),
+  .ui-segmented > :active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .ui-btn:disabled,
+  .ui-btn[aria-disabled="true"],
+  .ui-chip:disabled,
+  .ui-chip[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .ui-btn--primary {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .ui-btn--primary:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+
+  .ui-btn--secondary {
+    border-color: var(--line-strong);
+    background-color: var(--surface);
+    color: var(--ink);
+  }
+
+  .ui-btn--secondary:hover:not(:disabled) {
+    border-color: var(--accent);
+    background-color: var(--surface-2);
+  }
+
+  .ui-btn--ghost {
+    background-color: transparent;
+    color: var(--ink);
+  }
+
+  .ui-btn--ghost:hover:not(:disabled) {
+    background-color: var(--surface-2);
+  }
+
+  .ui-btn--danger {
+    border-color: var(--danger);
+    background-color: var(--danger-soft);
+    color: var(--danger-ink);
+  }
+
+  .ui-btn--danger:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--danger) 14%, var(--danger-soft));
+  }
+
+  .ui-btn--sm {
+    min-height: 2.75rem;
+    padding: 0.25rem 0.625rem;
+    font-size: 0.75rem;
+    line-height: 1.125rem;
+  }
+
+  .ui-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.375rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 0.375rem;
+    background-color: var(--surface-2);
+    color: var(--ink-muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 0.9375rem;
+    white-space: nowrap;
+  }
+
+  .ui-badge--pill {
+    border-radius: 9999px;
+  }
+
+  .ui-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 2.75rem;
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 9999px;
+    background-color: var(--surface);
+    color: var(--ink);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.125rem;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      transform 80ms ease;
+  }
+
+  .ui-chip:hover:not(:disabled) {
+    border-color: var(--accent);
+    background-color: var(--surface-2);
+  }
+
+  .ui-chip[aria-pressed="true"],
+  .ui-chip.is-active,
+  .ui-chip[aria-current="true"] {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .ui-segmented {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 0.125rem;
+    padding: 0.125rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background-color: var(--surface-2);
+  }
+
+  .ui-segmented > button,
+  .ui-segmented > a,
+  .ui-segmented > .ui-segmented-item {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 2.75rem;
+    padding: 0.3125rem 0.625rem;
+    border: 0;
+    border-radius: 0.375rem;
+    background-color: transparent;
+    color: var(--ink-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.125rem;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .ui-segmented > button:hover:not(:disabled),
+  .ui-segmented > a:hover,
+  .ui-segmented > .ui-segmented-item:hover {
+    color: var(--ink);
+  }
+
+  .ui-segmented > [aria-pressed="true"],
+  .ui-segmented > .is-active,
+  .ui-segmented > .ui-segmented-item--active {
+    background-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .ui-disclosure-chevron {
+    display: inline-block;
+    flex: none;
+    transform-origin: center;
+    transition: transform 160ms ease;
+  }
+
+  details[open] > summary .ui-disclosure-chevron {
+    transform: rotate(180deg);
+  }
+
+  .ui-disclosure-body {
+    animation: ui-disclosure-open 160ms ease-out;
+  }
+
+  .ui-strip {
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 0.5rem,
+      #000 calc(100% - 0.5rem),
+      transparent 100%
+    );
+  }
+
+  .ui-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ui-strip > * {
+    scroll-snap-align: start;
+  }
+
+  [data-theme="almanac"] .ui-btn:not(.ui-btn--ghost) {
+    border-width: 2px;
+    border-color: var(--line);
+    box-shadow: 2px 2px 0 #111111;
+  }
+
+  [data-theme="almanac"] .ui-badge,
+  [data-theme="almanac"] .ui-chip,
+  [data-theme="almanac"] .ui-segmented {
+    border-width: 2px;
+    border-color: var(--line);
+  }
+
+  [data-theme="redzone"] .ui-btn,
+  [data-theme="redzone"] .ui-chip,
+  [data-theme="redzone"] .ui-segmented {
+    border-radius: 0.25rem;
+  }
+
   [data-theme="paper-turf"] .ui-slip-card {
     border-radius: 0.625rem;
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
@@ -1224,6 +1474,18 @@
   }
 }
 
+/* Freshly opened disclosure bodies fade in without snapping layout. */
+@keyframes ui-disclosure-open {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* A changed live value gets one short fade-out highlight. The class is added
    by app.js after an HTMX swap and removed when the animation ends. */
 @keyframes live-flash {
@@ -1266,11 +1528,16 @@
 @media (prefers-reduced-motion: reduce) {
   .live-flash,
   .slip-chart-pulse,
+  .ui-disclosure-body,
   #pick-body.htmx-request::after,
   #pick-detail.htmx-request::after,
   #pick-slate.htmx-request::after,
   .ui-tap-pending::after {
     animation: none;
+  }
+
+  .ui-disclosure-chevron {
+    transition: none;
   }
 }
 

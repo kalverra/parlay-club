@@ -252,6 +252,141 @@ func TestTicketCardClassesCompiled(t *testing.T) {
 	assert.Contains(t, compiledCSS, "--positive-soft")
 }
 
+func TestSharedComponentClassesCompiled(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
+	require.NoError(t, err)
+	compiledCSS := string(compiledRaw)
+
+	classes := []string{
+		"ui-btn",
+		"ui-btn--primary",
+		"ui-btn--secondary",
+		"ui-btn--ghost",
+		"ui-btn--danger",
+		"ui-btn--sm",
+		"ui-badge",
+		"ui-badge--pill",
+		"ui-chip",
+		"ui-segmented",
+		"ui-disclosure-chevron",
+		"ui-disclosure-body",
+		"ui-strip",
+	}
+
+	for _, class := range classes {
+		assert.Contains(t, inputCSS, "."+class, "input.css missing .%s", class)
+		assert.Contains(t, compiledCSS, "."+class, "app.css missing .%s", class)
+	}
+
+	for _, want := range []string{
+		".ui-btn:focus-visible",
+		".ui-chip:focus-visible",
+		".ui-segmented > :focus-visible",
+	} {
+		assert.Contains(t, inputCSS, want)
+	}
+
+	for _, want := range []string{
+		".ui-btn:focus-visible",
+		".ui-chip:focus-visible",
+		".ui-segmented>:focus-visible",
+	} {
+		assert.Contains(t, compiledCSS, want)
+	}
+
+	for _, want := range []string{
+		"outline: 2px solid var(--accent);",
+		"outline-offset: 2px;",
+		"min-height: 2.75rem;",
+		"border-radius: 9999px;",
+		"details[open] > summary .ui-disclosure-chevron",
+		"transform: rotate(180deg);",
+		"overscroll-behavior-x: contain;",
+		"scroll-snap-type: x proximity;",
+		"scroll-snap-align: start;",
+		"mask-image: linear-gradient(",
+	} {
+		assert.Contains(t, inputCSS, want)
+	}
+
+	for _, want := range []string{
+		"outline:2px solid var(--accent)",
+		"outline-offset:2px",
+		"min-height:2.75rem",
+		"border-radius:9999px",
+		"details[open]>summary .ui-disclosure-chevron",
+		"transform:rotate(180deg)",
+		"overscroll-behavior-x:contain",
+		"scroll-snap-type:x proximity",
+		"scroll-snap-align:start",
+		"mask-image:linear-gradient",
+		"animation:.16s ease-out ui-disclosure-open",
+	} {
+		assert.Contains(t, compiledCSS, want)
+	}
+
+	// The primitives inherit tokens instead of hardcoding theme colors.
+	for _, check := range []struct {
+		selector string
+		tokens   []string
+	}{
+		{selector: ".ui-btn--primary", tokens: []string{"--accent", "--accent-ink"}},
+		{selector: ".ui-btn--secondary", tokens: []string{"--surface", "--line-strong", "--ink"}},
+		{selector: ".ui-btn--danger", tokens: []string{"--danger", "--danger-soft", "--danger-ink"}},
+		{selector: ".ui-badge", tokens: []string{"--surface-2", "--line-strong", "--ink-muted"}},
+		{selector: ".ui-chip", tokens: []string{"--surface", "--line-strong", "--ink"}},
+		{selector: ".ui-segmented", tokens: []string{"--surface-2", "--line"}},
+		{selector: ".ui-strip", tokens: []string{"overscroll-behavior-x:contain"}},
+	} {
+		rule := compiledRuleBody(t, compiledCSS, check.selector)
+		for _, token := range check.tokens {
+			assert.Contains(t, rule, token, "%s should use %s", check.selector, token)
+		}
+	}
+	assert.Contains(
+		t,
+		compiledCSS,
+		".ui-chip[aria-pressed=true],.ui-chip.is-active,.ui-chip[aria-current=true]",
+	)
+	assert.Contains(t, compiledCSS, "background-color:var(--accent);color:var(--accent-ink)")
+
+	// Theme overrides preserve Almanac's ink borders and RedZone's tight radius.
+	assert.Contains(t, compiledCSS, "[data-theme=almanac] .ui-btn:not(.ui-btn--ghost)")
+	assert.Contains(t, compiledCSS, "[data-theme=almanac] .ui-badge")
+	assert.Contains(t, compiledCSS, "[data-theme=redzone] .ui-btn")
+	assert.Contains(t, compiledCSS, "@media (prefers-reduced-motion:reduce)")
+	assert.Contains(t, compiledCSS, ".ui-disclosure-chevron{transition:none}")
+
+	// Every theme supplies the tokens the shared primitives consume.
+	for _, theme := range testThemeIDs {
+		themeRule := regexp.MustCompile(
+			`\[data-theme=` + regexp.QuoteMeta(theme) + `\][^{]*\{[^}]*--surface:[^}]*--accent:[^}]*--danger:`,
+		)
+		assert.Regexp(
+			t,
+			themeRule,
+			compiledCSS,
+			"compiled app.css missing tokens used by shared primitives for %s",
+			theme,
+		)
+	}
+}
+
+func compiledRuleBody(t *testing.T, css, selector string) string {
+	t.Helper()
+
+	pattern := regexp.MustCompile(regexp.QuoteMeta(selector) + `\s*\{([^}]*)\}`)
+	match := pattern.FindStringSubmatch(css)
+	require.Len(t, match, 2, "missing compiled rule for %s", selector)
+	return match[1]
+}
+
 func TestThemesDefineTheSameTokens(t *testing.T) {
 	t.Parallel()
 

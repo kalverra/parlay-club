@@ -259,7 +259,7 @@ visual spacing needs phone-width verification.)
       `pickem.html`, `recap.html`, and `research_bet.html`, replace ad-hoc card wrappers (`pickem.html`,
       `pick-boost-bar`, `pick-detail-empty`) with `.ui-card`, and add HTML tests asserting page-ink classes on those
       views.
-- [ ] Add shared semantic component classes (`.ui-btn` variants, `.ui-badge` / `.ui-badge--pill`, `.ui-chip`,
+- [x] Add shared semantic component classes (`.ui-btn` variants, `.ui-badge` / `.ui-badge--pill`, `.ui-chip`,
   `.ui-segmented`, `.ui-disclosure-chevron`, `.ui-strip`, and `:focus-visible` rings) to `web/tailwind/input.css`,
   regenerate `web/static/app.css`, and add compiled-CSS assertions in `web/embed_test.go`.
 
