@@ -421,6 +421,63 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 	}
 }
 
+func TestLegSheetMotionAndDisclosureTransitionsCompiled(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
+	require.NoError(t, err)
+	compiledCSS := string(compiledRaw)
+
+	for _, want := range []string{
+		"overscroll-behavior: contain;",
+		"transform: translateY(0.75rem);",
+		"overlay 180ms allow-discrete",
+		"@starting-style {",
+		"dialog.leg-sheet[open]",
+		"dialog.leg-sheet[open]::backdrop",
+		"[aria-expanded=\"true\"] .ui-disclosure-chevron",
+		"transition: transform 160ms ease;",
+	} {
+		assert.Contains(t, inputCSS, want)
+	}
+
+	sheetRule := compiledRuleBody(t, compiledCSS, "dialog.leg-sheet")
+	assert.Contains(t, sheetRule, "overscroll-behavior:contain")
+	assert.Contains(t, sheetRule, "opacity:0")
+	assert.Contains(t, sheetRule, "translateY(.75rem)")
+	assert.Contains(t, sheetRule, "allow-discrete")
+
+	backdropRule := compiledRuleBody(t, compiledCSS, "dialog.leg-sheet::backdrop")
+	assert.Contains(t, backdropRule, "opacity:0")
+	assert.Contains(t, backdropRule, "allow-discrete")
+	assert.Contains(t, backdropRule, "backdrop-filter:blur(2px)")
+
+	compiledCompact := compactCSS(compiledCSS)
+	for _, want := range []string{
+		"dialog.leg-sheet[open]{opacity:1;transform:translateY(0)}",
+		"dialog.leg-sheet[open]::backdrop{opacity:1}",
+		"@starting-style{dialog.leg-sheet[open]{opacity:0;transform:translateY(.75rem)}}",
+		"@starting-style{dialog.leg-sheet[open]::backdrop{opacity:0}}",
+		"details[open]>summary .ui-disclosure-chevron,[aria-expanded=true] .ui-disclosure-chevron",
+		".ui-strip{overscroll-behavior:contain;overscroll-behavior-x:contain;scroll-snap-type:x proximity",
+	} {
+		assert.Contains(t, compiledCompact, compactCSS(want))
+	}
+
+	reducedMotion := compactCSS(reducedMotionCSS(t, compiledCSS))
+	for _, want := range []string{
+		"dialog.leg-sheet",
+		"dialog.leg-sheet::backdrop",
+		"transition:none",
+	} {
+		assert.Contains(t, reducedMotion, want)
+	}
+}
+
 func compactCSS(css string) string {
 	return regexp.MustCompile(`\s+`).ReplaceAllString(css, "")
 }

@@ -347,6 +347,174 @@ function flashLiveChanges(root, before) {
   }
 }
 
+// Shared modal sheet lifecycle: remember what opened a sheet, move focus inside
+// when it lands, and hand focus back to the opener (or a stable fallback
+// selector when an HTMX swap replaced it) on close.
+const modalReturnFocus = new WeakMap();
+const modalFallbackSelectors = new WeakMap();
+const modalRequestTriggers = new WeakMap();
+
+function cssSelectorAttributeValue(value) {
+  return String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+function modalTriggerFallbackSelector(trigger) {
+  if (!(trigger instanceof Element)) {
+    return "";
+  }
+  const explicit = trigger.getAttribute("data-modal-return") || "";
+  if (explicit) {
+    return explicit;
+  }
+  if (trigger.id) {
+    return `#${escapeAttrValue(trigger.id)}`;
+  }
+  for (const attr of ["hx-get", "hx-post", "hx-put", "hx-delete"]) {
+    const value = trigger.getAttribute(attr);
+    if (value) {
+      return `${trigger.tagName.toLowerCase()}[${attr}="${cssSelectorAttributeValue(value)}"]`;
+    }
+  }
+  const track = trigger.getAttribute("data-track") || "";
+  if (track) {
+    return `[data-track="${cssSelectorAttributeValue(track)}"]`;
+  }
+  return "";
+}
+
+function modalFocusTarget(dialog) {
+  if (!dialog) {
+    return null;
+  }
+  const autofocus = dialog.querySelector("[autofocus]");
+  if (autofocus && !autofocus.disabled) {
+    return autofocus;
+  }
+  const fields = dialog.querySelectorAll(
+    'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])',
+  );
+  for (const field of fields) {
+    if (field.classList.contains("sr-only") || field.closest(".hidden, [hidden]")) {
+      continue;
+    }
+    return field;
+  }
+  const heading = dialog.querySelector('h1, h2, [role="heading"]');
+  if (heading) {
+    if (!heading.hasAttribute("tabindex")) {
+      heading.setAttribute("tabindex", "-1");
+    }
+    return heading;
+  }
+  return null;
+}
+
+function restoreModalFocus(dialog) {
+  if (!dialog) {
+    return;
+  }
+  const direct = modalReturnFocus.get(dialog);
+  const fallbackSelector =
+    modalFallbackSelectors.get(dialog) || dialog.dataset.modalFallbackSelector || "";
+  modalReturnFocus.delete(dialog);
+  modalFallbackSelectors.delete(dialog);
+  delete dialog.dataset.modalFallbackSelector;
+
+  const candidates = [];
+  if (direct && direct.isConnected && !direct.disabled) {
+    candidates.push(direct);
+  }
+  if (fallbackSelector) {
+    try {
+      const fallback = document.querySelector(fallbackSelector);
+      if (fallback && fallback !== direct && fallback.isConnected && !fallback.disabled) {
+        candidates.push(fallback);
+      }
+    } catch {
+      // Ignore selectors that no longer parse after a template change.
+    }
+  }
+  for (const target of candidates) {
+    if (typeof target.focus !== "function") {
+      continue;
+    }
+    target.focus({ preventScroll: true });
+    if (document.activeElement === target) {
+      return;
+    }
+  }
+}
+
+function wireModalSheetClose(dialog) {
+  if (dialog.dataset.modalSheetWired === "true") {
+    return;
+  }
+  dialog.dataset.modalSheetWired = "true";
+  dialog.addEventListener("close", () => restoreModalFocus(dialog));
+}
+
+function openModalSheet(dialog, trigger) {
+  if (!dialog || typeof dialog.showModal !== "function") {
+    return;
+  }
+  wireModalSheetClose(dialog);
+  if (!dialog.open) {
+    let opener = trigger instanceof Element ? trigger : null;
+    if (!opener && document.activeElement instanceof Element) {
+      const active = document.activeElement;
+      if (active !== document.body && !dialog.contains(active)) {
+        opener = active;
+      }
+    }
+    if (opener) {
+      modalReturnFocus.set(dialog, opener);
+      const selector = modalTriggerFallbackSelector(opener);
+      if (selector) {
+        modalFallbackSelectors.set(dialog, selector);
+        dialog.dataset.modalFallbackSelector = selector;
+      }
+    }
+    dialog.showModal();
+  }
+  const focusTarget = modalFocusTarget(dialog);
+  if (focusTarget && typeof focusTarget.focus === "function") {
+    focusTarget.focus({ preventScroll: true });
+    if (document.activeElement !== focusTarget) {
+      const heading = dialog.querySelector('h1, h2, [role="heading"]');
+      if (heading && heading !== focusTarget && typeof heading.focus === "function") {
+        if (!heading.hasAttribute("tabindex")) {
+          heading.setAttribute("tabindex", "-1");
+        }
+        heading.focus({ preventScroll: true });
+      }
+    }
+  }
+}
+
+function closeModalSheet(dialog) {
+  if (dialog && dialog.open) {
+    dialog.close();
+  }
+}
+
+function modalRequestTrigger(event) {
+  const detail = (event && event.detail) || {};
+  const xhr = detail.xhr;
+  if (xhr && typeof xhr === "object" && modalRequestTriggers.has(xhr)) {
+    return modalRequestTriggers.get(xhr);
+  }
+  return detail.elt instanceof Element ? detail.elt : null;
+}
+
+document.body.addEventListener("htmx:beforeRequest", (event) => {
+  const detail = (event && event.detail) || {};
+  const xhr = detail.xhr;
+  const elt = detail.elt instanceof Element ? detail.elt : null;
+  if (xhr && typeof xhr === "object" && elt) {
+    modalRequestTriggers.set(xhr, elt);
+  }
+});
+
 document.addEventListener("htmx:beforeSwap", (event) => {
   const target = event.detail && event.detail.target;
   snapshotScrollState(target);
@@ -396,21 +564,22 @@ document.addEventListener("htmx:afterSwap", (event) => {
   initResearchCharts(swapRoot);
   syncStripOverflow(swapRoot);
 
+  const sheetTrigger = modalRequestTrigger(event);
   if (target && target.id === "leg-sheet-body") {
-    openLegSheet();
+    openLegSheet(sheetTrigger);
     initReasoningForms(target);
   }
   if (target && target.id === "pick-swap-body") {
-    openSwapSheet();
+    openSwapSheet(sheetTrigger);
   }
   if (target && target.id === "pick-tray-body") {
-    openDockSheet();
+    openDockSheet(sheetTrigger);
   }
   if (target && target.id === "bet-add-dialog-body") {
-    openBetAddDialog();
+    openBetAddDialog(sheetTrigger);
   }
   if (target && target.id === "wager-dialog-body") {
-    openWagerDialog();
+    openWagerDialog(sheetTrigger);
   }
 });
 
@@ -426,6 +595,48 @@ document.addEventListener("htmx:afterSettle", () => {
   syncStripOverflow(document);
 });
 
+// Inline term explainers sit inside narrow inline labels near the right edge
+// of a 360px phone. Nudge the popover back inside the viewport after it opens.
+const termTipViewportMargin = 8;
+
+function clampTermTipBody(details) {
+  const body = details ? details.querySelector("[data-term-tip-body]") : null;
+  if (!body) {
+    return;
+  }
+  body.style.left = "";
+  const rect = body.getBoundingClientRect();
+  if (!rect.width) {
+    return;
+  }
+  const minLeft = termTipViewportMargin;
+  const maxRight = window.innerWidth - termTipViewportMargin;
+  let shift = 0;
+  if (rect.width > maxRight - minLeft) {
+    shift = minLeft - rect.left;
+  } else if (rect.left < minLeft) {
+    shift = minLeft - rect.left;
+  } else if (rect.right > maxRight) {
+    shift = maxRight - rect.right;
+  }
+  if (shift !== 0) {
+    body.style.left = `${Math.round(shift)}px`;
+  }
+}
+
+function resetTermTipBody(details) {
+  const body = details ? details.querySelector("[data-term-tip-body]") : null;
+  if (body) {
+    body.style.left = "";
+  }
+}
+
+function clampOpenTermTips() {
+  for (const details of document.querySelectorAll("details[data-term-tip][open]")) {
+    clampTermTipBody(details);
+  }
+}
+
 // <details> toggle events do not bubble, so listen in capture phase and
 // re-measure any strip that just gained layout inside a disclosure.
 document.addEventListener(
@@ -433,6 +644,13 @@ document.addEventListener(
   (event) => {
     if (event.target instanceof HTMLDetailsElement) {
       syncStripOverflow(event.target);
+      if (event.target.matches("details[data-term-tip]")) {
+        if (event.target.open) {
+          clampTermTipBody(event.target);
+        } else {
+          resetTermTipBody(event.target);
+        }
+      }
     }
   },
   true,
@@ -457,7 +675,10 @@ function syncStripOverflow(root) {
   }
 }
 
-window.addEventListener("resize", () => syncStripOverflow(document));
+window.addEventListener("resize", () => {
+  syncStripOverflow(document);
+  clampOpenTermTips();
+});
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => {
@@ -1250,17 +1471,14 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (event.target.closest("[data-open-pickem-slip]")) {
-    const dialog = document.getElementById("pickem-to-slip-dialog");
-    if (dialog && typeof dialog.showModal === "function" && !dialog.open) {
-      dialog.showModal();
-    }
+    openModalSheet(
+      document.getElementById("pickem-to-slip-dialog"),
+      event.target.closest("[data-open-pickem-slip]"),
+    );
     return;
   }
   if (event.target.closest("[data-close-pickem-slip]")) {
-    const dialog = document.getElementById("pickem-to-slip-dialog");
-    if (dialog && dialog.open) {
-      dialog.close();
-    }
+    closeModalSheet(document.getElementById("pickem-to-slip-dialog"));
     return;
   }
   const gradeDrawerTrigger = event.target.closest("[data-grade-drawer-trigger]");
@@ -1313,16 +1531,12 @@ document.addEventListener("click", (event) => {
 const legSheet = document.getElementById("leg-sheet");
 const legSheetBody = document.getElementById("leg-sheet-body");
 
-function openLegSheet() {
-  if (legSheet && !legSheet.open) {
-    legSheet.showModal();
-  }
+function openLegSheet(trigger) {
+  openModalSheet(legSheet, trigger);
 }
 
 function closeLegSheet() {
-  if (legSheet && legSheet.open) {
-    legSheet.close();
-  }
+  closeModalSheet(legSheet);
 }
 
 function clearLegSheet() {
@@ -1521,16 +1735,12 @@ document.body.addEventListener("htmx:afterRequest", (event) => {
 const swapSheet = document.getElementById("pick-swap");
 const swapSheetBody = document.getElementById("pick-swap-body");
 
-function openSwapSheet() {
-  if (swapSheet && !swapSheet.open) {
-    swapSheet.showModal();
-  }
+function openSwapSheet(trigger) {
+  openModalSheet(swapSheet, trigger);
 }
 
 function closeSwapSheet() {
-  if (swapSheet && swapSheet.open) {
-    swapSheet.close();
-  }
+  closeModalSheet(swapSheet);
 }
 
 if (swapSheet) {
@@ -1548,16 +1758,12 @@ if (swapSheet) {
 const dockSheet = document.getElementById("pick-tray-sheet");
 const dockSheetBody = document.getElementById("pick-tray-body");
 
-function openDockSheet() {
-  if (dockSheet && !dockSheet.open) {
-    dockSheet.showModal();
-  }
+function openDockSheet(trigger) {
+  openModalSheet(dockSheet, trigger);
 }
 
 function closeDockSheet() {
-  if (dockSheet && dockSheet.open) {
-    dockSheet.close();
-  }
+  closeModalSheet(dockSheet);
 }
 
 if (dockSheet) {
@@ -1571,16 +1777,12 @@ if (dockSheet) {
 const betAddDialog = document.getElementById("bet-add-dialog");
 const betAddDialogBody = document.getElementById("bet-add-dialog-body");
 
-function openBetAddDialog() {
-  if (betAddDialog && !betAddDialog.open) {
-    betAddDialog.showModal();
-  }
+function openBetAddDialog(trigger) {
+  openModalSheet(betAddDialog, trigger);
 }
 
 function closeBetAddDialog() {
-  if (betAddDialog && betAddDialog.open) {
-    betAddDialog.close();
-  }
+  closeModalSheet(betAddDialog);
 }
 
 if (betAddDialog) {
@@ -1595,16 +1797,12 @@ if (betAddDialog) {
 const wagerDialog = document.getElementById("wager-dialog");
 const wagerDialogBody = document.getElementById("wager-dialog-body");
 
-function openWagerDialog() {
-  if (wagerDialog && !wagerDialog.open) {
-    wagerDialog.showModal();
-  }
+function openWagerDialog(trigger) {
+  openModalSheet(wagerDialog, trigger);
 }
 
 function closeWagerDialog() {
-  if (wagerDialog && wagerDialog.open) {
-    wagerDialog.close();
-  }
+  closeModalSheet(wagerDialog);
 }
 
 if (wagerDialog) {
@@ -1659,16 +1857,11 @@ function openTagExplainDialog(button) {
   if (ruleSlot) {
     ruleSlot.textContent = rule;
   }
-  if (!dialog.open) {
-    dialog.showModal();
-  }
+  openModalSheet(dialog, button);
 }
 
 function closeTagExplainDialog() {
-  const dialog = document.getElementById("tag-explain-dialog");
-  if (dialog && dialog.open) {
-    dialog.close();
-  }
+  closeModalSheet(document.getElementById("tag-explain-dialog"));
 }
 
 function openGradeDrawer(trigger) {
@@ -1677,9 +1870,7 @@ function openGradeDrawer(trigger) {
   if (!drawer) {
     return;
   }
-  if (!drawer.open) {
-    drawer.showModal();
-  }
+  openModalSheet(drawer, trigger);
   const target = trigger.getAttribute("data-focus-diag");
   for (const row of drawer.querySelectorAll("[data-diag-row]")) {
     row.classList.remove("ring-2", "ring-accent");
@@ -1694,9 +1885,7 @@ function openGradeDrawer(trigger) {
 }
 
 function closeGradeDrawer(drawer) {
-  if (drawer && drawer.open) {
-    drawer.close();
-  }
+  closeModalSheet(drawer);
 }
 
 function resolveShareFeedback(button) {
@@ -1734,17 +1923,12 @@ function openShareSheet(trigger) {
     dialog.dataset.shareTitle = title;
   }
   setShareFeedback("");
-  if (!dialog.open) {
-    dialog.showModal();
-  }
+  openModalSheet(dialog, trigger);
   loadHtml2Canvas();
 }
 
 function closeShareSheet() {
-  const dialog = document.getElementById("slip-share-dialog");
-  if (dialog && dialog.open) {
-    dialog.close();
-  }
+  closeModalSheet(document.getElementById("slip-share-dialog"));
 }
 
 function resolveShareURL(button) {
@@ -1879,7 +2063,7 @@ document.addEventListener("click", (event) => {
     closeTagExplainDialog();
   }
   if (event.target instanceof HTMLDialogElement && event.target.id === "pickem-to-slip-dialog") {
-    event.target.close();
+    closeModalSheet(event.target);
   }
 });
 
@@ -2501,20 +2685,16 @@ const sandboxDrawerTrigger = document.getElementById("sandbox-drawer-trigger");
 const sandboxDrawerDialog = document.getElementById("sandbox-drawer-dialog");
 const sandboxDrawerBody = document.getElementById("sandbox-drawer-body");
 
-function openSandboxDrawer() {
-  if (sandboxDrawerDialog && !sandboxDrawerDialog.open) {
-    sandboxDrawerDialog.showModal();
-  }
+function openSandboxDrawer(trigger) {
+  openModalSheet(sandboxDrawerDialog, trigger || sandboxDrawerTrigger);
 }
 
 function closeSandboxDrawer() {
-  if (sandboxDrawerDialog && sandboxDrawerDialog.open) {
-    sandboxDrawerDialog.close();
-  }
+  closeModalSheet(sandboxDrawerDialog);
 }
 
 if (sandboxDrawerTrigger && sandboxDrawerDialog) {
-  sandboxDrawerTrigger.addEventListener("click", openSandboxDrawer);
+  sandboxDrawerTrigger.addEventListener("click", () => openSandboxDrawer(sandboxDrawerTrigger));
   sandboxDrawerDialog.addEventListener("click", (event) => {
     if (event.target === sandboxDrawerDialog) {
       closeSandboxDrawer();

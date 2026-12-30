@@ -28,7 +28,7 @@
     </div>
   {{else}}
     {{if gt (len .Weeks) 1}}
-      <nav class="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Choose week">
+      <nav class="ui-strip -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Choose week">
         {{range .Weeks}}
           <a
             href="/pickem?week={{.ID}}"

@@ -292,7 +292,7 @@ where browser timing and focus behavior are only partially covered by static tes
       after mutations, extend optimistic pick toggle to match both `button.ui-ticket-cell` and `button.ui-market-btn`,
       and wire global `.ui-tap-pending` + `aria-busy` for user-initiated HTMX forms and modal triggers (gated by
       `isUserTapOrWrite`), with tests in `internal/web/static_test.go`.
-- [ ] Implement **Expand the same element**, **Rubberband past the edge**, and **Stage the focus**: add
+- [x] Implement **Expand the same element**, **Rubberband past the edge**, and **Stage the focus**: add
       reduced-motion-safe disclosure/chevron transitions, viewport clamping for `[data-term-tip-body]` popovers,
       `overscroll-behavior: contain` and staged backdrop/sheet transitions on `dialog.leg-sheet`, `.ui-strip` snap +
       edge-fade cues on horizontal strips, and a shared modal focus open/restore helper in `web/static/app.js`, with

@@ -529,6 +529,148 @@ func TestAppJSSyncsOverflowingStrips(t *testing.T) {
 	)
 }
 
+func TestAppJSSharesModalSheetFocusLifecycle(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		"function openModalSheet(dialog, trigger)",
+		"function closeModalSheet(dialog)",
+		"function modalFocusTarget(dialog)",
+		"function restoreModalFocus(dialog)",
+		"function wireModalSheetClose(dialog)",
+		"function modalTriggerFallbackSelector(trigger)",
+		`trigger.getAttribute("data-modal-return")`,
+		`dialog.querySelector("[autofocus]")`,
+		`'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])'`,
+		`heading.setAttribute("tabindex", "-1")`,
+		`field.classList.contains("sr-only")`,
+		`field.closest(".hidden, [hidden]")`,
+		`focus({ preventScroll: true })`,
+		`dialog.addEventListener("close", () => restoreModalFocus(dialog))`,
+		"modalFallbackSelectors",
+		"document.querySelector(fallbackSelector)",
+		"modalRequestTriggers",
+		"modalRequestTrigger(event)",
+		"openLegSheet(sheetTrigger)",
+		"openSwapSheet(sheetTrigger)",
+		"openDockSheet(sheetTrigger)",
+		"openBetAddDialog(sheetTrigger)",
+		"openWagerDialog(sheetTrigger)",
+		"openModalSheet(legSheet, trigger)",
+		"closeModalSheet(legSheet)",
+		"openModalSheet(swapSheet, trigger)",
+		"closeModalSheet(swapSheet)",
+		"openModalSheet(dockSheet, trigger)",
+		"closeModalSheet(dockSheet)",
+		"openModalSheet(betAddDialog, trigger)",
+		"closeModalSheet(betAddDialog)",
+		"openModalSheet(wagerDialog, trigger)",
+		"closeModalSheet(wagerDialog)",
+		"openModalSheet(sandboxDrawerDialog, trigger || sandboxDrawerTrigger)",
+		"closeModalSheet(sandboxDrawerDialog)",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	assert.Equal(t, 1, strings.Count(script, ".showModal()"),
+		"openModalSheet is the one place that opens modal sheets")
+}
+
+func TestAppJSClampsTermTipsInsideTheViewport(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		"termTipViewportMargin = 8",
+		"function clampTermTipBody(details)",
+		`details.querySelector("[data-term-tip-body]")`,
+		"function resetTermTipBody(details)",
+		"function clampOpenTermTips()",
+		`document.querySelectorAll("details[data-term-tip][open]")`,
+		`event.target.matches("details[data-term-tip]")`,
+		"body.getBoundingClientRect()",
+		"window.innerWidth",
+		"body.style.left = `${Math.round(shift)}px`",
+		"clampTermTipBody(event.target);",
+		"resetTermTipBody(event.target);",
+		"clampOpenTermTips();",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	clampStart := strings.Index(script, "function clampTermTipBody(details)")
+	require.NotEqual(t, -1, clampStart)
+	clampEnd := strings.Index(script[clampStart:], "function resetTermTipBody(details)")
+	require.NotEqual(t, -1, clampEnd)
+	assert.Contains(t, script[clampStart:clampStart+clampEnd], "body.style.left = \"\"",
+		"each open re-measures from the CSS anchor before clamping")
+
+	reduced := strings.Index(script, `event.target.matches("details[data-term-tip]")`)
+	require.NotEqual(t, -1, reduced)
+	overflow := strings.Index(script, "syncStripOverflow(event.target);")
+	require.NotEqual(t, -1, overflow)
+	assert.Less(t, overflow, reduced, "strip measurement runs before term-tip clamping")
+}
+
+func TestStaticCSSStagesSheetMotionAndStrips(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(source)
+
+	for _, want := range []string{
+		"dialog.leg-sheet",
+		"overscroll-behavior:contain",
+		"@starting-style",
+		"dialog.leg-sheet::backdrop",
+		"dialog.leg-sheet[open]",
+		"dialog.leg-sheet[open]::backdrop",
+		"ui-disclosure-chevron",
+		"ui-strip",
+		"scroll-snap-type:x proximity",
+		"prefers-reduced-motion",
+	} {
+		assert.Contains(t, style, want)
+	}
+}
+
+func TestTemplatesUseSharedStripsAndDisclosureChevrons(t *testing.T) {
+	t.Parallel()
+
+	partialsRaw, err := fs.ReadFile(assets.Templates, "templates/partials.html")
+	require.NoError(t, err)
+	partials := string(partialsRaw)
+	for _, want := range []string{
+		`class="ui-strip ui-disclosure-body mt-2 flex snap-x items-start gap-2.5 overflow-x-auto pb-1" data-featured-shelf-strip`,
+		`class="ui-strip no-scrollbar -mx-1 mt-1.5 overflow-x-auto" aria-label="Markets"`,
+		`aria-label="Signal filters" data-signal-filters`,
+		`aria-label="Compare leg hit chance"`,
+		`class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-parlay-receipt`,
+		"ui-disclosure-chevron",
+	} {
+		assert.Contains(t, partials, want)
+	}
+	assert.NotContains(t, partials, "group-open:rotate-180",
+		"disclosure chevrons use the reduced-motion-safe shared transition")
+
+	pickemRaw, err := fs.ReadFile(assets.Templates, "templates/pickem.html")
+	require.NoError(t, err)
+	assert.Contains(t, string(pickemRaw),
+		`class="ui-strip -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Choose week"`)
+
+	layoutRaw, err := fs.ReadFile(assets.Templates, "templates/layout.html")
+	require.NoError(t, err)
+	assert.Contains(t, string(layoutRaw), "ui-disclosure-chevron")
+}
+
 func TestStaticHandlerStaysInsideStaticDir(t *testing.T) {
 	t.Parallel()
 

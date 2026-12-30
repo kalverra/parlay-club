@@ -314,9 +314,9 @@
           </svg>
         {{end}}
         <span{{if not $pill}} class="underline decoration-line-strong underline-offset-2"{{end}}><span>Research</span></span>
-        <span class="text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+        <span class="ui-disclosure-chevron text-ink-muted" aria-hidden="true">&#9662;</span>
       </summary>
-      <div class="mt-2 rounded-lg border border-line bg-surface px-3 pb-2.5 shadow-sm" data-bet-preview-body>
+      <div class="ui-disclosure-body mt-2 rounded-lg border border-line bg-surface px-3 pb-2.5 shadow-sm" data-bet-preview-body>
         <p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p>
       </div>
     </details>
@@ -493,7 +493,7 @@
         <span>{{.Live.Chart.EndLabel}}</span>
       </div>
       {{if .Live.Chart.LegOverlays}}
-        <div class="mt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="group" aria-label="Compare leg hit chance">
+        <div class="ui-strip mt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="group" aria-label="Compare leg hit chance">
           <button
             data-track="chart-toggle-leg"
             type="button"
@@ -743,9 +743,9 @@
     title="Parlay grade"
   >
     <span>Parlay {{.Letter}} &middot; {{.Score}}</span>
-    <span class="shrink-0 text-2xs leading-none opacity-75 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+    <span class="ui-disclosure-chevron shrink-0 text-2xs leading-none opacity-75" aria-hidden="true">&#9662;</span>
   </summary>
-  <div class="mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-parlay-receipt>
+  <div class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-parlay-receipt>
     <div class="flex items-start justify-between gap-2">
       {{if .Verdict}}<p class="font-medium text-ink">{{.Verdict}}</p>{{else}}<span></span>{{end}}
       {{template "help-bubble" (dict "Href" "/docs/grading#parlay-grade" "Label" "How the Parlay grade works")}}
@@ -779,9 +779,9 @@
           title="Sweat pacing"
         >
           <span class="truncate" data-pacing-line>{{.Pacing.Line}}</span>
-          <span class="shrink-0 text-2xs leading-none text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+          <span class="ui-disclosure-chevron shrink-0 text-2xs leading-none text-ink-muted" aria-hidden="true">&#9662;</span>
         </summary>
-        <div class="mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs">
+        <div class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs">
           <div class="flex items-start justify-between gap-2">
             <p class="text-ink-muted" data-pacing-note>{{.Pacing.Note}}</p>
             {{template "help-bubble" (dict "Href" "/docs/grading#sweat-pacing" "Label" "How sweat pacing works")}}
@@ -812,9 +812,9 @@
         <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true"></span>
         <span class="sr-only">{{.SeverityLabel}}: </span>
         <span class="truncate">{{.Title}}</span>
-        <span class="shrink-0 text-2xs leading-none opacity-75 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+        <span class="ui-disclosure-chevron shrink-0 text-2xs leading-none opacity-75" aria-hidden="true">&#9662;</span>
       </summary>
-      <div class="mt-1.5 w-full rounded-lg border px-3 py-2 text-xs {{.Class}}">
+      <div class="ui-disclosure-body mt-1.5 w-full rounded-lg border px-3 py-2 text-xs {{.Class}}">
         <div class="flex items-center justify-between gap-2">
           <p class="text-2xs font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>
           {{template "help-bubble" (dict "Href" (printf "/docs/grading#lint-%s" .Code) "Label" "What this construction finding means")}}
@@ -879,7 +879,7 @@
 >
   {{if and .Slip.IsVersus .Slip.Revealed .Slip.Versus}}
     {{if gt (len .Siblings) 1}}
-      <nav class="flex items-center gap-2 overflow-x-auto pb-0.5" aria-label="Sibling slips" data-sibling-switcher>
+      <nav class="ui-strip flex items-center gap-2 overflow-x-auto pb-0.5" aria-label="Sibling slips" data-sibling-switcher>
         {{range .Siblings}}
           <a
             href="/slips/{{.ID}}"
@@ -1066,7 +1066,7 @@
         </div>
       </div>
       {{if gt (len .Siblings) 1}}
-        <nav class="mt-3 flex items-center gap-2 overflow-x-auto border-t border-line pt-2.5" aria-label="Sibling slips" data-sibling-switcher>
+        <nav class="ui-strip mt-3 flex items-center gap-2 overflow-x-auto border-t border-line pt-2.5" aria-label="Sibling slips" data-sibling-switcher>
           {{range .Siblings}}
             <a
               href="/slips/{{.ID}}"
@@ -1214,7 +1214,7 @@
     {{end}}
   {{else if eq .Slip.Status "LOCKED"}}
     {{if gt (len .Siblings) 1}}
-      <nav class="flex items-center gap-2 overflow-x-auto pb-0.5" aria-label="Sibling slips" data-sibling-switcher>
+      <nav class="ui-strip flex items-center gap-2 overflow-x-auto pb-0.5" aria-label="Sibling slips" data-sibling-switcher>
         {{range .Siblings}}
           <a
             href="/slips/{{.ID}}"
@@ -1537,7 +1537,7 @@
         </div>
       </div>
       {{if gt (len .Siblings) 1}}
-        <nav class="mt-3 flex items-center gap-2 overflow-x-auto border-t border-line pt-3" aria-label="Sibling slips" data-sibling-switcher>
+        <nav class="ui-strip mt-3 flex items-center gap-2 overflow-x-auto border-t border-line pt-3" aria-label="Sibling slips" data-sibling-switcher>
           {{range .Siblings}}
             <a
               href="/slips/{{.ID}}"
@@ -1730,7 +1730,7 @@
     </div>
   {{else if .Slip.IsVersusLobby}}
     {{if gt (len .Siblings) 1}}
-      <nav class="flex items-center gap-2 overflow-x-auto pb-0.5" aria-label="Sibling slips" data-sibling-switcher>
+      <nav class="ui-strip flex items-center gap-2 overflow-x-auto pb-0.5" aria-label="Sibling slips" data-sibling-switcher>
         {{range .Siblings}}
           <a
             href="/slips/{{.ID}}"
@@ -2011,7 +2011,7 @@
     </div>
   {{else}}
     {{if gt (len .Siblings) 1}}
-      <nav class="flex items-center gap-2 overflow-x-auto pb-0.5" aria-label="Sibling slips" data-sibling-switcher>
+      <nav class="ui-strip flex items-center gap-2 overflow-x-auto pb-0.5" aria-label="Sibling slips" data-sibling-switcher>
         {{range .Siblings}}
           <a
             href="/slips/{{.ID}}"
@@ -4305,7 +4305,7 @@
       {{if .Active}}
         <span class="rounded-full bg-accent px-1.5 py-0.5 text-2xs font-bold text-accent-ink">Active</span>
       {{end}}
-      <span class="text-2xs opacity-70 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
+      <span class="ui-disclosure-chevron text-2xs opacity-70" aria-hidden="true">&#9662;</span>
     </summary>
 
     <div class="ui-card mt-2 space-y-3 p-3">
@@ -4514,7 +4514,7 @@
             class="group inline-flex cursor-pointer items-center gap-1 text-2xs font-medium text-ink-muted hover:text-ink"
           >
             <span class="underline decoration-line-strong underline-offset-2">Research</span>
-            <span class="text-ink-muted transition-transform group-aria-expanded:rotate-180" aria-hidden="true">&#9662;</span>
+            <span class="ui-disclosure-chevron text-ink-muted" aria-hidden="true">&#9662;</span>
           </button>
         {{else if .ResearchURL}}
           <a
@@ -4631,7 +4631,7 @@
       {{template "pick-state" (dict "Fields" .StateFields "OOB" false)}}
     </form>
 
-    <div class="space-y-1.5">{{if .Signals}}<div class="no-scrollbar -mx-1 overflow-x-auto" role="group" aria-label="Signal filters" data-signal-filters><div class="flex w-max items-center gap-1 px-1"><span class="mr-0.5 text-2xs font-semibold uppercase tracking-wide text-page-muted">Signals</span>{{range .Signals}}<a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" data-signal-chip="{{.Value}}" {{if .Active}}aria-current="true"{{end}} class="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}">{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a>{{end}}</div></div>{{end}}<div class="flex items-center justify-between gap-2"><div class="no-scrollbar -mx-1 min-w-0 flex-1 overflow-x-auto"><div class="flex w-max items-center gap-1 px-1">{{range .Windows}}<a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" class="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}">{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a>{{end}}</div></div>{{if .CanRefresh}}<button data-track="refresh-odds" type="button" hx-post="/slips/{{.SlipID}}/pick/refresh" hx-include="#pick-state, #pick-q" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-disabled-elt="this" class="inline-flex min-h-8 shrink-0 items-center rounded-md border border-line-strong bg-surface px-2.5 py-0.5 text-xs font-medium text-ink hover:bg-surface-2 disabled:opacity-50">Refresh odds</button>{{end}}</div></div>
+    <div class="space-y-1.5">{{if .Signals}}<div class="ui-strip no-scrollbar -mx-1 overflow-x-auto" role="group" aria-label="Signal filters" data-signal-filters><div class="flex w-max items-center gap-1 px-1"><span class="mr-0.5 text-2xs font-semibold uppercase tracking-wide text-page-muted">Signals</span>{{range .Signals}}<a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" data-signal-chip="{{.Value}}" {{if .Active}}aria-current="true"{{end}} class="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}">{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a>{{end}}</div></div>{{end}}<div class="flex items-center justify-between gap-2"><div class="ui-strip no-scrollbar -mx-1 min-w-0 flex-1 overflow-x-auto"><div class="flex w-max items-center gap-1 px-1">{{range .Windows}}<a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" class="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}">{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a>{{end}}</div></div>{{if .CanRefresh}}<button data-track="refresh-odds" type="button" hx-post="/slips/{{.SlipID}}/pick/refresh" hx-include="#pick-state, #pick-q" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-disabled-elt="this" class="inline-flex min-h-8 shrink-0 items-center rounded-md border border-line-strong bg-surface px-2.5 py-0.5 text-xs font-medium text-ink hover:bg-surface-2 disabled:opacity-50">Refresh odds</button>{{end}}</div></div>
 
     {{range .Cards}}
       <div class="ui-card transition {{if .Active}}ring-2 ring-accent bg-surface-2{{else}}hover:border-line-strong hover:bg-surface-2{{end}}"><a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" {{if .Active}}aria-current="true"{{end}} class="block p-3"><div class="flex items-center justify-between gap-2"><div class="flex min-w-0 items-center gap-2">{{template "team-logo" (dict "URL" .AwayLogo "Size" "h-6 w-6")}}<p class="truncate font-semibold text-ink">{{.Matchup}}</p>{{template "team-logo" (dict "URL" .HomeLogo "Size" "h-6 w-6")}}</div>{{if .HasProps}}<span class="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink">{{.Props}} prop{{if ne .Props 1}}s{{end}} &rsaquo;</span>{{end}}</div><p class="mt-1 text-xs text-ink-muted">{{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}{{if .Venue}} &middot; {{.Venue}}{{end}}{{if .Weather}} &middot; <span data-game-weather>{{.Weather}}</span>{{end}}</p>{{if or .Spread .Total .Moneyline}}<dl class="mt-2.5 space-y-1 border-t border-line/70 pt-2 text-xs">{{if .Spread}}<div class="flex items-baseline justify-between gap-2"><dt class="shrink-0 text-ink-subtle">Spread</dt><dd class="flex min-w-0 flex-wrap items-center justify-end gap-1.5 font-mono text-ink"><span>{{.Spread}}</span>{{if .SpreadSplit}}{{template "split-line-badge" .SpreadSplit}}{{end}}</dd></div>{{end}}{{if .Total}}<div class="flex items-baseline justify-between gap-2"><dt class="shrink-0 text-ink-subtle">Total</dt><dd class="flex min-w-0 flex-wrap items-center justify-end gap-1.5 font-mono text-ink"><span>{{.Total}}</span>{{if .TotalSplit}}{{template "split-line-badge" .TotalSplit}}{{end}}</dd></div>{{end}}{{if .Moneyline}}<div class="flex items-baseline justify-between gap-2"><dt class="shrink-0 text-ink-subtle">Moneyline</dt><dd class="font-mono text-ink">{{.Moneyline}}</dd></div>{{end}}</dl>{{end}}{{if or .GradeBadges .TopPlayersSummary}}<div class="mt-2 space-y-1.5 border-t border-line/70 pt-2">{{if .GradeBadges}}<div class="flex flex-wrap gap-1" data-game-grade-distribution>{{range .GradeBadges}}<span class="whitespace-nowrap rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.Class}}" title="{{.AriaLabel}}" aria-label="{{.AriaLabel}}" {{if eq .Slug "good"}}data-game-good-price-count{{end}}>{{.Count}} {{.ShortTag}}</span>{{end}}</div>{{end}}{{if .TopPlayersSummary}}<p class="truncate text-xs text-ink-muted" data-game-top-players>Top props: <span class="text-ink">{{.TopPlayersSummary}}</span></p>{{end}}</div>{{end}}</a>{{if .Unloaded}}<div class="flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-3 py-1.5"><p class="min-w-0 text-xs text-ink-muted">Props not loaded yet</p><button data-track="load-props" type="button" class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90" hx-get="/games/{{.ID}}/props?slip={{.SlipID}}" hx-swap="outerHTML" hx-disabled-elt="this">Load them</button></div>{{end}}</div>
@@ -4788,7 +4788,7 @@
       >
     </form>
 
-    <nav class="no-scrollbar -mx-1 mt-1.5 overflow-x-auto" aria-label="Markets">
+    <nav class="ui-strip no-scrollbar -mx-1 mt-1.5 overflow-x-auto" aria-label="Markets">
       <div class="flex w-max items-center gap-1 px-1">
         {{range .Tabs}}
           <a
@@ -4906,7 +4906,7 @@
               aria-hidden="true"
               viewBox="0 0 20 20"
               fill="currentColor"
-              class="h-4 w-4 shrink-0 text-ink-muted transition-transform duration-150 group-open/section:rotate-180"
+              class="ui-disclosure-chevron h-4 w-4 shrink-0 text-ink-muted"
             >
               <path
                 fill-rule="evenodd"
@@ -4999,7 +4999,7 @@
               aria-hidden="true"
               viewBox="0 0 20 20"
               fill="currentColor"
-              class="h-4 w-4 shrink-0 text-ink-muted transition-transform duration-150 group-open/section:rotate-180"
+              class="ui-disclosure-chevron h-4 w-4 shrink-0 text-ink-muted"
             >
               <path
                 fill-rule="evenodd"
@@ -5048,7 +5048,7 @@
               aria-hidden="true"
               viewBox="0 0 20 20"
               fill="currentColor"
-              class="h-4 w-4 shrink-0 text-page-muted transition-transform duration-150 group-open/section:rotate-180"
+              class="ui-disclosure-chevron h-4 w-4 shrink-0 text-page-muted"
             >
               <path
                 fill-rule="evenodd"
@@ -5155,7 +5155,7 @@
               class="group inline-flex w-fit max-w-full cursor-pointer items-center gap-1 text-left text-xs font-semibold leading-tight text-ink hover:underline sm:text-sm"
             >
               <span class="truncate">{{.PlayerName}}</span>
-              <span class="shrink-0 text-2xs text-ink-subtle transition-transform group-aria-expanded:rotate-180" aria-hidden="true">&#9662;</span>
+              <span class="ui-disclosure-chevron shrink-0 text-2xs text-ink-subtle" aria-hidden="true">&#9662;</span>
             </button>
           {{else if $researchURL}}
             <a href="{{$researchURL}}" class="truncate text-xs font-semibold leading-tight text-ink hover:underline sm:text-sm">{{.PlayerName}}</a>
@@ -5198,7 +5198,7 @@
               class="group inline-flex w-fit max-w-full cursor-pointer items-center gap-1 text-left text-2xs font-semibold uppercase leading-tight tracking-wide text-ink-muted hover:text-ink"
             >
               <span class="truncate">{{.Label}}</span>{{if .SharedLine}} <span class="shrink-0 font-mono text-xs tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>{{end}}
-              <span class="shrink-0 text-ink-subtle transition-transform group-aria-expanded:rotate-180" aria-hidden="true">&#9662;</span>
+              <span class="ui-disclosure-chevron shrink-0 text-ink-subtle" aria-hidden="true">&#9662;</span>
             </button>
           {{else if $researchURL}}
             <a
@@ -5226,7 +5226,7 @@
             class="group inline-flex w-fit cursor-pointer items-center gap-1 text-2xs font-medium text-ink-muted hover:text-ink"
           >
             <span class="underline decoration-line-strong underline-offset-2">Research</span>
-            <span class="text-ink-muted transition-transform group-aria-expanded:rotate-180" aria-hidden="true">&#9662;</span>
+            <span class="ui-disclosure-chevron text-ink-muted" aria-hidden="true">&#9662;</span>
           </button>
         {{else if $researchURL}}
           <a
@@ -5290,7 +5290,7 @@
     <details class="border-t border-line/70 bg-surface-2/50" data-alt-drawer>
       <summary class="flex cursor-pointer list-none items-center justify-between px-2.5 py-1.5 text-2xs font-semibold text-ink-muted hover:text-ink">
         <span>{{.AltToggleLabel}}</span>
-        <span class="text-2xs text-ink-subtle" aria-hidden="true">&#9662;</span>
+        <span class="ui-disclosure-chevron text-2xs text-ink-subtle" aria-hidden="true">&#9662;</span>
       </summary>
       <div class="divide-y divide-line/60 border-t border-line/60">
         {{range .Alts}}
@@ -6248,7 +6248,7 @@
 <section class="ui-card p-3" data-featured-shelf="{{.Kind}}" aria-label="{{.Title}}">
   <details class="group" open data-featured-shelf-toggle>
     <summary class="flex cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"><h2 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">{{.Title}}</h2><span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink-muted hover:text-ink"><span class="group-open:hidden">Show</span><span class="hidden group-open:inline">Hide</span></span></summary>
-    <div class="mt-2 flex snap-x items-start gap-2.5 overflow-x-auto pb-1" data-featured-shelf-strip>
+    <div class="ui-strip ui-disclosure-body mt-2 flex snap-x items-start gap-2.5 overflow-x-auto pb-1" data-featured-shelf-strip>
       {{$shelf := .}}
       {{range .QuickPicks}}
         <article
@@ -6396,7 +6396,7 @@
           </div>
           {{if .FitReason}}<p class="ui-ticket-row px-3 py-2 text-2xs font-medium leading-snug text-ink-muted" data-fit-reason>{{.FitReason}}</p>{{end}}
           <div class="mt-auto flex items-end justify-between gap-2 border-t border-line bg-surface-2/40 px-3 py-2">
-            <details class="group min-w-0 flex-1">{{if .PreviewHref}}<summary hx-get="{{.PreviewHref}}" hx-trigger="click" data-load-once hx-target="next [data-bet-preview-body]" hx-swap="innerHTML" class="inline-flex min-h-7 cursor-pointer list-none items-center gap-1 text-2xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75 [&::-webkit-details-marker]:hidden"><span>Why?</span><span class="text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span></summary><div class="mt-1 w-full" data-bet-preview-body><p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p></div>{{else if .BetHref}}<a href="{{.BetHref}}" class="inline-flex min-h-7 items-center text-2xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Why?</a>{{end}}</details>
+            <details class="group min-w-0 flex-1">{{if .PreviewHref}}<summary hx-get="{{.PreviewHref}}" hx-trigger="click" data-load-once hx-target="next [data-bet-preview-body]" hx-swap="innerHTML" class="inline-flex min-h-7 cursor-pointer list-none items-center gap-1 text-2xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75 [&::-webkit-details-marker]:hidden"><span>Why?</span><span class="ui-disclosure-chevron text-ink-muted" aria-hidden="true">&#9662;</span></summary><div class="mt-1 w-full" data-bet-preview-body><p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p></div>{{else if .BetHref}}<a href="{{.BetHref}}" class="inline-flex min-h-7 items-center text-2xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Why?</a>{{end}}</details>
             {{if .CanAdd}}<form class="shrink-0" hx-post="{{$shelf.AddLegURL}}" hx-include="{{$shelf.Include}}" hx-target="{{$shelf.HxTarget}}" hx-swap="{{$shelf.HxSwap}}"><input type="hidden" name="from" value="pick"><input type="hidden" name="game_id" value="{{.GameID}}"><input type="hidden" name="market_type" value="{{.MarketType}}"><input type="hidden" name="team" value="{{.Team}}"><input type="hidden" name="side" value="{{.Side}}"><input type="hidden" name="player_name" value="{{.PlayerName}}">{{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}{{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}{{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}<input type="hidden" name="odds" value="{{.OddsValue}}"><button data-track="add-leg" type="submit" class="ui-btn ui-btn--primary ui-btn--sm">+ Add</button></form>{{else}}<button data-track="add-leg" type="button" disabled class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed opacity-60">+ Add</button>{{end}}
           </div>
         </article>
@@ -7047,7 +7047,7 @@
               <span class="rounded-full border px-2 py-0.5 text-2xs font-medium whitespace-nowrap {{.StatusClass}}">
                 {{.StatusLabel}}
               </span>
-              <span class="text-xs text-ink-subtle" aria-hidden="true">&#9662;</span>
+              <span class="ui-disclosure-chevron text-xs text-ink-subtle" aria-hidden="true">&#9662;</span>
             </div>
           </summary>
 
@@ -7875,7 +7875,7 @@
     <details class="mt-2 rounded-lg border border-line/70 bg-surface-2/40" data-alt-drawer>
       <summary class="flex cursor-pointer list-none items-center justify-between px-2.5 py-1.5 text-2xs font-semibold text-ink-muted hover:text-ink">
         <span>{{.AltToggleLabel}}</span>
-        <span class="text-2xs text-ink-subtle" aria-hidden="true">&#9662;</span>
+        <span class="ui-disclosure-chevron text-2xs text-ink-subtle" aria-hidden="true">&#9662;</span>
       </summary>
       <div class="divide-y divide-line/60 border-t border-line/60">
         {{range .Alts}}
@@ -8072,7 +8072,7 @@
         data-track="live-leg-research"
       >
         <span>Research</span>
-        <span class="transition-transform group-open/leg-research:rotate-180" aria-hidden="true">&#9662;</span>
+        <span class="ui-disclosure-chevron" aria-hidden="true">&#9662;</span>
       </summary>
       <div class="mt-1.5 rounded-lg border border-line bg-surface-2/60 px-2.5 py-2" data-live-leg-research-body>
         <p class="text-2xs text-ink-muted">Loading research&hellip;</p>
@@ -8176,7 +8176,7 @@
                 >
                   Open slip
                 </a>
-                <span class="inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted transition-transform group-open/live-slip:rotate-180" aria-hidden="true">▾</span>
+                <span class="ui-disclosure-chevron inline-flex h-6 w-6 items-center justify-center rounded-md text-ink-muted" aria-hidden="true">▾</span>
               </div>
             </div>
           </summary>
