@@ -343,7 +343,7 @@ Risk: medium (sign-inversion bugs or missed placement clear hooks would misrepor
 - [x] Add `internal/analyzer/movement.go` (`EvaluateMovement`, `CompareQuote`, noise thresholds, and `HitChance`
       integration) with exhaustive table-driven unit tests across spreads, totals, moneylines, props, alt lines, and all
       three perspectives (`market`, `unplaced`, `placed`).
-- [ ] Hook `slips.Service.SetPlaced`, `SetWager`, and `clearPlacedForEdit` to capture and clear
+- [x] Hook `slips.Service.SetPlaced`, `SetWager`, and `clearPlacedForEdit` to capture and clear
       `leg_placement_snapshots` (respecting Co-Op staggered placement and Versus member isolation), attach viewer-only
       `PlacementSnapshots` in `slips.LoadView` (omitted when `viewerID == 0`), and add service and privacy tests.
 

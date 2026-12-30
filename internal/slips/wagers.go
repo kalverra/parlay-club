@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/kalverra/parlay-club/internal/db"
@@ -62,13 +63,21 @@ func (s *Service) SetWager(ctx context.Context, actorID, slipID int64, input Wag
 			if err != nil {
 				return err
 			}
+			var placedAt *time.Time
 			for _, member := range members {
-				if member.User.ID == actorID && member.PlacedAt == nil {
-					if err := tx.SetSlipMemberPlaced(ctx, slipID, actorID, &now); err != nil {
-						return err
-					}
+				if member.User.ID == actorID {
+					placedAt = member.PlacedAt
 					break
 				}
+			}
+			if placedAt == nil {
+				if err := tx.SetSlipMemberPlaced(ctx, slipID, actorID, &now); err != nil {
+					return err
+				}
+				placedAt = &now
+			}
+			if err := capturePlacementSnapshots(ctx, tx, slip, actorID, *placedAt); err != nil {
+				return err
 			}
 		}
 		return nil
