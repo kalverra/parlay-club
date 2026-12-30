@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Measure ticket hit chance against the archive](../evals/measure-ticket-chance.md) (2026-12-30): Measure predicted ticket hit chance against archived results, with cross-game tickets as the control, and keep a lift estimate for every same-game pair archetype we can score, so a corrected chance can be judged on evidence.
 - [Compute the market-wide eval off the box](../evals/precomputed-market-eval.md) (2026-12-30): Compute the market-wide eval off the box
 - [Stop eval snapshot retry loops from saturating Cloud Run](../evals/eval-snapshot-backoff.md) (2026-12-20): Back off failed eval snapshot rebuilds, give persistence its own timeout, raise the replay deadline, and alert on HTTP 429s and snapshot failures.
 - [External picks CSV backtester](../evals/external-picks-backtest.md) (2026-12-19): External picks CSV backtester
