@@ -1,11 +1,9 @@
 # Phase 1 fix
 
 ## Done
-- Gated `.ui-strip` edge fades behind `[data-strip-scrollable]`, with `app.js` marking overflowing strips on load, swaps, and resize.
-- Extended the `prefers-reduced-motion` block to disable transitions and active transforms for `.ui-btn`, `.ui-chip`, and `.ui-segmented` children.
-- Dropped the ad-hoc `shadow-sm` from the boost-bar `.ui-card` so Almanac elevation stays consistent.
-- Made compiled-CSS assertions in `web/embed_test.go` whitespace-insensitive and limited them to selectors and token names; replaced the order-dependent theme regex with per-theme consumed-token checks.
-- Updated the boost-bar contrast test to assert `.ui-card` without `shadow-sm`.
+- Moved the `prefers-reduced-motion` block after the HTMX tap rules and added `a[hx-get]` / `button[hx-*]` selectors so reduced motion disables their transition and active transform.
+- Wired `syncStripOverflow` into `htmx:oobAfterSwap`, `htmx:afterSettle`, and a capture-phase `toggle` listener for `<details>`, and skipped zero-width strips so hidden strips are not marked early.
+- Added `TestAppJSSyncsOverflowingStrips` to pin the load, swap, out-of-band swap, and disclosure paths plus setting and clearing `data-strip-scrollable`.
 
 ## Deviations
 None.
@@ -14,9 +12,9 @@ None.
 None.
 
 ## Next-phase notes
-`.ui-strip` now relies on `syncStripOverflow` in `web/static/app.js` to add `data-strip-scrollable`; any new strip rendered later should be inside a swap target or re-synced so its fade cue appears.
+Strips rendered by out-of-band swaps or revealed inside disclosures now get re-measured automatically. Reduced-motion overrides cover HTMX-tagged controls as well as `.ui-btn` and `.ui-chip`.
 
 ## Commit
-fix(web): tighten shared UI primitives
+fix(web): complete reduced-motion and strip sync
 
-Keep non-scrolling strips crisp, honor reduced motion on the new controls, and stop the CSS tests from pinning minifier output.
+Keep motion off for HTMX-tagged controls and make overflow fades track swaps, out-of-band updates, and disclosure opens.

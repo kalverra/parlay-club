@@ -1528,33 +1528,6 @@
   animation: slip-chart-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .live-flash,
-  .slip-chart-pulse,
-  .ui-disclosure-body,
-  #pick-body.htmx-request::after,
-  #pick-detail.htmx-request::after,
-  #pick-slate.htmx-request::after,
-  .ui-tap-pending::after {
-    animation: none;
-  }
-
-  .ui-disclosure-chevron,
-  .ui-btn,
-  .ui-chip,
-  .ui-segmented > button,
-  .ui-segmented > a,
-  .ui-segmented > .ui-segmented-item {
-    transition: none;
-  }
-
-  .ui-btn:active:not(:disabled),
-  .ui-chip:active:not(:disabled),
-  .ui-segmented > :active:not(:disabled) {
-    transform: none;
-  }
-}
-
 /* Immediate tap press feedback on HTMX controls. */
 a[hx-get],
 button[hx-get],
@@ -1571,6 +1544,43 @@ button[hx-put]:active:not(:disabled),
 button[hx-delete]:active:not(:disabled) {
   transform: scale(0.98);
   opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-flash,
+  .slip-chart-pulse,
+  .ui-disclosure-body,
+  #pick-body.htmx-request::after,
+  #pick-detail.htmx-request::after,
+  #pick-slate.htmx-request::after,
+  .ui-tap-pending::after {
+    animation: none;
+  }
+
+  .ui-disclosure-chevron,
+  .ui-btn,
+  .ui-chip,
+  .ui-segmented > button,
+  .ui-segmented > a,
+  .ui-segmented > .ui-segmented-item,
+  a[hx-get],
+  button[hx-get],
+  button[hx-post],
+  button[hx-put],
+  button[hx-delete] {
+    transition: none;
+  }
+
+  .ui-btn:active:not(:disabled),
+  .ui-chip:active:not(:disabled),
+  .ui-segmented > :active:not(:disabled),
+  a[hx-get]:active:not(:disabled),
+  button[hx-get]:active:not(:disabled),
+  button[hx-post]:active:not(:disabled),
+  button[hx-put]:active:not(:disabled),
+  button[hx-delete]:active:not(:disabled) {
+    transform: none;
+  }
 }
 
 /* Stable-height loading state while pick board HTMX requests are in flight. */

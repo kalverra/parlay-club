@@ -485,6 +485,50 @@ func TestAppJSFormatsTimesOnSwappedRoot(t *testing.T) {
 	assert.Contains(t, script, "formatTimes(swappedRoot(event))")
 }
 
+func TestAppJSSyncsOverflowingStrips(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		"function syncStripOverflow(root)",
+		`strip.setAttribute("data-strip-scrollable", "")`,
+		`strip.removeAttribute("data-strip-scrollable")`,
+		"syncStripOverflow(document);",
+		"syncStripOverflow(swapRoot);",
+		`document.addEventListener("htmx:afterSettle", () => {`,
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	assert.Regexp(
+		t,
+		`(?s)document\.addEventListener\("DOMContentLoaded", \(\) => \{.*?syncStripOverflow\(document\);`,
+		script,
+		"strip overflow syncing should run on load",
+	)
+	assert.Regexp(
+		t,
+		`(?s)document\.addEventListener\("htmx:afterSwap", \(event\) => \{.*?syncStripOverflow\(swapRoot\);`,
+		script,
+		"strip overflow syncing should run after swaps",
+	)
+	assert.Regexp(
+		t,
+		`(?s)document\.addEventListener\("htmx:oobAfterSwap", \(event\) => \{.*?syncStripOverflow\(document\);`,
+		script,
+		"strip overflow syncing should run after out-of-band swaps",
+	)
+	assert.Regexp(
+		t,
+		`(?s)document\.addEventListener\(\s*"toggle",\s*\(event\) => \{\s*if \(event\.target instanceof HTMLDetailsElement\) \{\s*syncStripOverflow\(event\.target\);`,
+		script,
+		"disclosure toggles should re-measure strips in capture phase",
+	)
+}
+
 func TestStaticHandlerStaysInsideStaticDir(t *testing.T) {
 	t.Parallel()
 

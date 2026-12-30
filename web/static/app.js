@@ -415,7 +415,24 @@ document.addEventListener("htmx:afterSwap", (event) => {
 document.addEventListener("htmx:oobAfterSwap", (event) => {
   formatTimes(swappedRoot(event));
   renderLiveStatus();
+  syncStripOverflow(document);
 });
+
+document.addEventListener("htmx:afterSettle", () => {
+  syncStripOverflow(document);
+});
+
+// <details> toggle events do not bubble, so listen in capture phase and
+// re-measure any strip that just gained layout inside a disclosure.
+document.addEventListener(
+  "toggle",
+  (event) => {
+    if (event.target instanceof HTMLDetailsElement) {
+      syncStripOverflow(event.target);
+    }
+  },
+  true,
+);
 
 // Edge-fade cues belong only on strips that actually overflow. Mark each strip
 // when its content is wider than its box so non-scrolling strips stay crisp.
@@ -428,7 +445,7 @@ function syncStripOverflow(root) {
     strips.push(...root.querySelectorAll(".ui-strip"));
   }
   for (const strip of strips) {
-    if (strip.scrollWidth > strip.clientWidth + 1) {
+    if (strip.clientWidth > 0 && strip.scrollWidth > strip.clientWidth + 1) {
       strip.setAttribute("data-strip-scrollable", "");
     } else {
       strip.removeAttribute("data-strip-scrollable");
