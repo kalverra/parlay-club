@@ -245,6 +245,7 @@ var nonPageGETRoutes = map[string]bool{
 	"/games/{id}/props":                        true,
 	"/groups/{id}/schedules":                   true,
 	"/legs/{id}/edit":                          true,
+	"/legs/{id}/reasoning":                     true,
 	"/live/events":                             true,
 	"/live/panel":                              true,
 	"/record/members/{id}/parts/{part}":        true,

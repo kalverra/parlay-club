@@ -343,7 +343,7 @@ that rely on handler and route-walk tests)
       `internal/db/legs.go`, add allowlist validation and `slips.Service.SetLegReasoning` (pre-kickoff owner-only,
       vote-preserving, saving Vegas's chance with each estimate, cleared on canonical pick change in `UpdateLeg`) in
       `internal/slips/reasoning.go`, with store and service tests. Update `docs/reference/schema.md`.
-- [ ] Add `GET /legs/{id}/reasoning` and `PUT /legs/{id}/reasoning` in `internal/web` (guarded by `slips.LegVisible` and
+- [x] Add `GET /legs/{id}/reasoning` and `PUT /legs/{id}/reasoning` in `internal/web` (guarded by `slips.LegVisible` and
       owner check, registered in `nonScreenRoutes` and `engagementTapNames`), build the compact `leg-reasoning` sheet
       with its below-Vegas warning in `web/templates/partials.html` + chip wiring in `web/static/app.js`, render player
       estimate/tags/take on `slip-panel` and `pick-tray` rows plus the one-line player-estimate comparison on

@@ -79,6 +79,7 @@ func NewShareHandler(deps Dependencies) http.Handler {
 			data.Slip.Siblings = nil
 			data.Slip.CanReopen = false
 			data.Slip.ReopenConfirm = ""
+			stripSlipReasoning(data.Slip)
 			if data.Slip.IsVersusLobby {
 				data.Slip.Members = nil
 				data.Slip.Review = SlipReviewView{}

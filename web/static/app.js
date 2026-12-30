@@ -394,6 +394,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
 
   if (target && target.id === "leg-sheet-body") {
     openLegSheet();
+    initReasoningForms(target);
   }
   if (target && target.id === "pick-swap-body") {
     openSwapSheet();
@@ -1320,6 +1321,188 @@ if (legSheet) {
   legSheet.addEventListener("close", clearLegSheet);
   document.body.addEventListener("leg-saved", closeLegSheet);
 }
+
+function reasoningFormFor(element) {
+  return element && element.closest ? element.closest("[data-leg-reasoning-form]") : null;
+}
+
+function reasoningSelectedTier(form) {
+  const checked = form.querySelector('input[name="conviction_tier"]:checked');
+  return checked ? checked.value : "";
+}
+
+function syncReasoningChipStyles(form) {
+  for (const label of form.querySelectorAll("[data-reasoning-chip-label]")) {
+    const input = label.querySelector("[data-reasoning-chip]");
+    const active = Boolean(input && input.checked);
+    label.classList.toggle("border-accent", active);
+    label.classList.toggle("bg-accent-soft", active);
+    label.classList.toggle("text-ink", active);
+    label.classList.toggle("border-line-strong", !active);
+    label.classList.toggle("bg-surface-2", !active);
+    label.classList.toggle("text-ink-muted", !active);
+  }
+}
+
+function syncReasoningTagLimit(form) {
+  const boxes = Array.from(form.querySelectorAll('input[name="reason_tags"]'));
+  const limit = Number(form.dataset.reasoningMaxTags || "3");
+  const checked = boxes.filter((box) => box.checked).length;
+  for (const box of boxes) {
+    box.disabled = !box.checked && checked >= limit;
+  }
+}
+
+function syncReasoningCustom(form) {
+  const custom = form.querySelector("[data-reasoning-custom]");
+  if (!custom) {
+    return;
+  }
+  const isCustom = reasoningSelectedTier(form) === "custom";
+  custom.classList.toggle("hidden", !isCustom);
+  const input = form.querySelector("[data-reasoning-est]");
+  const slider = form.querySelector("[data-reasoning-slider]");
+  const value = form.querySelector("[data-reasoning-custom-value]");
+  if (!input || !slider) {
+    return;
+  }
+  slider.value = input.value;
+  if (value) {
+    value.textContent = `${input.value || "0"}%`;
+  }
+}
+
+function updateReasoningEstForTier(form, tier, chip) {
+  const input = form.querySelector("[data-reasoning-est]");
+  if (!input) {
+    return;
+  }
+  if (tier === "custom") {
+    const previous = form.dataset.reasoningTier || "";
+    const anchor = Number(form.dataset.reasoningAnchor || "");
+    if (previous !== "custom" && Number.isFinite(anchor) && anchor >= 1 && anchor <= 99) {
+      input.value = String(Math.round(anchor));
+    }
+  } else if (tier === "vibes") {
+    input.value = "";
+  } else if (chip && chip.dataset.percent) {
+    input.value = chip.dataset.percent;
+  }
+  form.dataset.reasoningTier = tier;
+}
+
+function updateReasoningWarning(form) {
+  const warning = form.querySelector("[data-reasoning-warning]");
+  if (!warning) {
+    return;
+  }
+  const anchor = Number(form.dataset.reasoningAnchor || "");
+  if (!Number.isFinite(anchor) || anchor <= 0) {
+    warning.classList.add("hidden");
+    return;
+  }
+  const tier = reasoningSelectedTier(form);
+  let estimate = NaN;
+  if (tier === "custom") {
+    const input = form.querySelector("[data-reasoning-est]");
+    estimate = input ? Number(input.value) : NaN;
+  } else if (tier && tier !== "vibes") {
+    const chip = form.querySelector('input[name="conviction_tier"]:checked');
+    estimate = chip && chip.dataset.percent ? Number(chip.dataset.percent) : NaN;
+  }
+  const show = Number.isFinite(estimate) && estimate > 0 && estimate < anchor;
+  if (show) {
+    const text = warning.querySelector("[data-reasoning-warning-text]");
+    if (text) {
+      text.textContent = `Heads up: you give this ${Math.round(estimate)}%. Vegas says ${Math.round(anchor)}%. You're betting against yourself.`;
+    }
+    warning.classList.remove("hidden");
+  } else {
+    warning.classList.add("hidden");
+  }
+}
+
+function initReasoningForm(form) {
+  if (!form) {
+    return;
+  }
+  syncReasoningChipStyles(form);
+  syncReasoningTagLimit(form);
+  syncReasoningCustom(form);
+  updateReasoningWarning(form);
+}
+
+function initReasoningForms(root) {
+  if (!root) {
+    return;
+  }
+  if (root.matches && root.matches("[data-leg-reasoning-form]")) {
+    initReasoningForm(root);
+  }
+  if (root.querySelectorAll) {
+    for (const form of root.querySelectorAll("[data-leg-reasoning-form]")) {
+      initReasoningForm(form);
+    }
+  }
+}
+
+document.addEventListener("change", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) {
+    return;
+  }
+  const form = reasoningFormFor(target);
+  if (!form) {
+    return;
+  }
+  if (target.matches("[data-reasoning-chip]")) {
+    updateReasoningEstForTier(form, target.value, target);
+    syncReasoningChipStyles(form);
+    syncReasoningCustom(form);
+    updateReasoningWarning(form);
+    return;
+  }
+  if (target.matches("[data-reasoning-tag]")) {
+    syncReasoningTagLimit(form);
+  }
+});
+
+document.addEventListener("input", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target || !target.matches("[data-reasoning-slider], [data-reasoning-est]")) {
+    return;
+  }
+  const form = reasoningFormFor(target);
+  if (!form) {
+    return;
+  }
+  const input = form.querySelector("[data-reasoning-est]");
+  const slider = form.querySelector("[data-reasoning-slider]");
+  const value = form.querySelector("[data-reasoning-custom-value]");
+  if (target.matches("[data-reasoning-slider]") && input) {
+    input.value = target.value;
+  } else if (target.matches("[data-reasoning-est]") && slider) {
+    slider.value = target.value;
+  }
+  if (value) {
+    value.textContent = `${target.value || "0"}%`;
+  }
+  updateReasoningWarning(form);
+});
+
+document.body.addEventListener("htmx:afterRequest", (event) => {
+  const detail = event.detail || {};
+  if (!detail.successful) {
+    return;
+  }
+  const source = detail.elt instanceof Element ? detail.elt : event.target instanceof Element ? event.target : null;
+  if (!source) {
+    return;
+  }
+  if (source.matches("[data-leg-reasoning-form]") || source.closest("[data-leg-reasoning-form]")) {
+    closeLegSheet();
+  }
+});
 
 const swapSheet = document.getElementById("pick-swap");
 const swapSheetBody = document.getElementById("pick-swap-body");

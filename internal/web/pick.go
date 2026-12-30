@@ -327,6 +327,7 @@ type TrayLegView struct {
 	SplitLine   *SplitLineParts
 	DriftNote   string
 	Refresh     *LegRefreshView
+	Reasoning   LegReasoningView
 }
 
 // LegRefreshView carries the current board fields needed to sync a drifted leg
@@ -1843,7 +1844,7 @@ func (h *slipHandlers) dockFrom(
 		dock.DraftName = defaultName
 	}
 	trayLegs, combinedLegs, hasSameGame := buildTrayLegs(
-		slip, view.Mine, lockedGames, rowByLegID, homeBook, isDraft,
+		slip, view.Mine, lockedGames, rowByLegID, homeBook, isDraft, view.Games, now, viewerID,
 	)
 	dock.Legs = trayLegs
 	dock.HasSameGameLegs = hasSameGame
@@ -1889,6 +1890,7 @@ func (h *slipHandlers) dockFrom(
 	breakdown := reviewed.ForViewer(view.Mine).ChanceBreakdown()
 	AddBoardTiming(ctx, time.Since(boardStart))
 	dock.Breakdown = newSlipCompoundingView(breakdown)
+	applyPlayerEstimateComparison(&dock.Breakdown, breakdown, view.Mine)
 
 	fairProbByID := make(map[int64]float64, len(breakdown.Steps))
 	for _, step := range breakdown.Steps {
@@ -1988,10 +1990,17 @@ func buildTrayLegs(
 	rowByLegID map[int64]board.Row,
 	homeBook string,
 	isDraft bool,
+	games []db.Game,
+	now time.Time,
+	viewerID int64,
 ) ([]TrayLegView, []parlay.Leg, bool) {
 	trayLegs := make([]TrayLegView, 0, len(mine))
 	combinedLegs := make([]parlay.Leg, 0, len(mine))
 	gameLegCounts := make(map[string]int, len(mine))
+	gameByID := make(map[string]db.Game, len(games))
+	for _, game := range games {
+		gameByID[game.ID] = game
+	}
 	for _, leg := range mine {
 		locked := !isDraft && leg.GameID != nil && lockedGames[*leg.GameID]
 		if leg.Result.Counts() && leg.GameID != nil && *leg.GameID != "" {
@@ -2010,6 +2019,13 @@ func buildTrayLegs(
 			Odds:        formatOdds(leg.Odds),
 			PriceChance: priceChance,
 			Locked:      locked,
+			Reasoning: buildLegReasoningView(
+				leg,
+				viewerID,
+				"You",
+				slip.Status != db.SlipGraded && legPreKickoff(leg, gameByID, now),
+				true,
+			),
 		}
 		if row, ok := rowByLegID[leg.ID]; ok {
 			trayLeg.SplitLine = splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook)

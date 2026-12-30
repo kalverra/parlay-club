@@ -1,0 +1,527 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/slips"
+)
+
+var reasoningReasonOrder = []string{
+	slips.ReasonMatchup,
+	slips.ReasonVolume,
+	slips.ReasonInjury,
+	slips.ReasonWeather,
+	slips.ReasonScript,
+	slips.ReasonLineValue,
+	slips.ReasonVibes,
+}
+
+var reasoningRiskOrder = []string{
+	slips.RiskBlowout,
+	slips.RiskScript,
+	slips.RiskDefense,
+	slips.RiskInjurySnap,
+	slips.RiskTDVariance,
+}
+
+// LegReasoningView is the compact estimate, tags, risk, and take shown under a
+// leg row, plus whether its owner can open the reasoning sheet.
+type LegReasoningView struct {
+	Show         bool
+	HasContent   bool
+	CanEdit      bool
+	FromTray     bool
+	LegID        int64
+	EstimateText string
+	EstimatePct  int
+	DeltaText    string
+	ShowVibes    bool
+	ReasonTags   []string
+	RiskLabel    string
+	Take         string
+}
+
+// ReasoningChipView is one confidence chip in the reasoning sheet.
+type ReasoningChipView struct {
+	Tier       string
+	Label      string
+	Percent    int
+	HasPercent bool
+	Selected   bool
+	IsCustom   bool
+}
+
+// ReasoningOptionView is one checkbox or radio chip in the reasoning sheet.
+type ReasoningOptionView struct {
+	Code    string
+	Label   string
+	Checked bool
+}
+
+// LegReasoningSheetView is everything the compact reasoning sheet draws.
+type LegReasoningSheetView struct {
+	LegID        int64
+	Selection    string
+	Action       string
+	FromTray     bool
+	HasAnchor    bool
+	AnchorPct    int
+	AnchorText   string
+	SelectedTier string
+	Chips        []ReasoningChipView
+	ShowCustom   bool
+	CustomPct    int
+	ReasonOpts   []ReasoningOptionView
+	RiskOpts     []ReasoningOptionView
+	Take         string
+	MaxTags      int
+	MaxTake      int
+	BelowVegas   bool
+	Warning      string
+	CanDrop      bool
+	DropURL      string
+	DropTarget   string
+	IncludeState bool
+}
+
+func clampReasoningPct(pct int) int {
+	if pct < 1 {
+		return 1
+	}
+	if pct > 99 {
+		return 99
+	}
+	return pct
+}
+
+func belowVegasWarning(est, vegas int) string {
+	return fmt.Sprintf(
+		"Heads up: you give this %d%%. Vegas says %d%%. You're betting against yourself.",
+		est,
+		vegas,
+	)
+}
+
+func reasoningTagLabels(csv string) []string {
+	if strings.TrimSpace(csv) == "" {
+		return nil
+	}
+	var labels []string
+	for raw := range strings.SplitSeq(csv, ",") {
+		if label := slips.ReasonTagLabel(strings.TrimSpace(raw)); label != "" {
+			labels = append(labels, label)
+		}
+	}
+	return labels
+}
+
+func reasoningTagSet(csv string) map[string]bool {
+	set := make(map[string]bool)
+	for raw := range strings.SplitSeq(csv, ",") {
+		if code := strings.TrimSpace(raw); code != "" {
+			set[code] = true
+		}
+	}
+	return set
+}
+
+func legReasoningHasContent(leg db.Leg) bool {
+	return leg.ConvictionTier != "" ||
+		leg.EstHitPct != nil ||
+		leg.VegasHitPct != nil ||
+		strings.TrimSpace(leg.ReasonTags) != "" ||
+		leg.RiskTag != "" ||
+		strings.TrimSpace(leg.Take) != ""
+}
+
+// buildLegReasoningView maps one stored leg's reasoning into the compact slip
+// or tray row summary.
+func buildLegReasoningView(
+	leg db.Leg,
+	viewerID int64,
+	ownerFirstName string,
+	canEdit, fromTray bool,
+) LegReasoningView {
+	hasContent := legReasoningHasContent(leg)
+	view := LegReasoningView{
+		Show:       hasContent || canEdit,
+		HasContent: hasContent,
+		CanEdit:    canEdit,
+		FromTray:   fromTray,
+		LegID:      leg.ID,
+		ReasonTags: reasoningTagLabels(leg.ReasonTags),
+		RiskLabel:  slips.RiskTagLabel(leg.RiskTag),
+		Take:       leg.Take,
+	}
+	if leg.EstHitPct != nil {
+		owner := "You"
+		if viewerID <= 0 || viewerID != leg.UserID {
+			owner = ownerFirstName
+			if owner == "" {
+				owner = "Player"
+			}
+		}
+		view.EstimatePct = *leg.EstHitPct
+		view.EstimateText = fmt.Sprintf("%s: %d%%", owner, *leg.EstHitPct)
+		if leg.VegasHitPct != nil {
+			if delta := *leg.EstHitPct - *leg.VegasHitPct; delta >= 3 {
+				view.DeltaText = fmt.Sprintf("+%d pts vs Vegas", delta)
+			}
+		}
+	} else if leg.ConvictionTier == slips.ConvictionVibes {
+		view.ShowVibes = true
+	}
+	return view
+}
+
+func legPreKickoff(leg db.Leg, games map[string]db.Game, now time.Time) bool {
+	gid := db.StringValue(leg.GameID)
+	if gid == "" {
+		return true
+	}
+	game, ok := games[gid]
+	if !ok {
+		return false
+	}
+	return now.Before(game.Kickoff)
+}
+
+// applyPlayerEstimateComparison adds the one-line player-estimate summary to
+// the existing Hit chance by legs card when at least one counting leg carries a
+// saved estimate.
+func applyPlayerEstimateComparison(
+	view *SlipCompoundingView,
+	breakdown analyzer.ChanceBreakdown,
+	legs []db.Leg,
+) {
+	if view == nil || !view.Show || len(breakdown.Steps) == 0 || len(legs) == 0 {
+		return
+	}
+	byID := make(map[int64]db.Leg, len(legs))
+	for _, leg := range legs {
+		byID[leg.ID] = leg
+	}
+	player := 1.0
+	rated := 0
+	for _, step := range breakdown.Steps {
+		prob := step.LegProb
+		if leg, ok := byID[step.LegID]; ok && leg.EstHitPct != nil {
+			prob = float64(*leg.EstHitPct) / 100
+			rated++
+		}
+		if prob <= 0 || prob >= 1 {
+			continue
+		}
+		player *= prob
+	}
+	if rated == 0 || player <= 0 || player >= 1 {
+		return
+	}
+	view.PlayerCompare = true
+	view.PlayerCombinedProb = player
+	view.PlayerCompareLine = fmt.Sprintf(
+		"Your estimates: %s vs. Vegas %s",
+		parlay.FormatChance(player),
+		parlay.FormatChance(breakdown.FairCombinedProb),
+	)
+}
+
+// legReasoningForm serves the owner's compact reasoning sheet.
+func (h *slipHandlers) legReasoningForm(w http.ResponseWriter, r *http.Request) {
+	leg, user, ok := h.loadLeg(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if leg.UserID != user.ID {
+		http.NotFound(w, r)
+		return
+	}
+	slip, err := h.deps.Store.SlipByID(r.Context(), leg.SlipID)
+	if err != nil {
+		h.respondError(w, err)
+		return
+	}
+	view, err := h.buildLegReasoningSheet(
+		r.Context(),
+		slip,
+		leg,
+		user.ID,
+		r.URL.Query().Get("from") == "tray",
+	)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	h.renderPartial(w, "leg-reasoning", view)
+}
+
+// setLegReasoning replaces one owner's reasoning and refreshes the slip and
+// pick tray through their existing update triggers.
+func (h *slipHandlers) setLegReasoning(w http.ResponseWriter, r *http.Request) {
+	leg, user, ok := h.loadLeg(w, r, r.PathValue("id"))
+	if !ok {
+		return
+	}
+	if leg.UserID != user.ID {
+		http.NotFound(w, r)
+		return
+	}
+	if err := readForm(w, r); err != nil {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+	input, err := reasoningInputFromForm(r.PostForm)
+	if err != nil {
+		h.respondError(w, err)
+		return
+	}
+	if _, err := h.deps.Slips.SetLegReasoning(r.Context(), user.ID, leg.ID, input); err != nil {
+		h.respondError(w, err)
+		return
+	}
+	w.Header().Set("Hx-Trigger", "slip-updated, tray-updated")
+	w.WriteHeader(http.StatusOK)
+}
+
+func reasoningInputFromForm(form url.Values) (slips.ReasoningInput, error) {
+	if strings.EqualFold(strings.TrimSpace(form.Get("action")), "clear") {
+		return slips.ReasoningInput{}, nil
+	}
+	var est *int
+	if raw := strings.TrimSpace(form.Get("est_hit_pct")); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil {
+			return slips.ReasoningInput{}, slips.ErrEstimateInvalid
+		}
+		est = &value
+	}
+	return slips.ReasoningInput{
+		ConvictionTier: strings.TrimSpace(form.Get("conviction_tier")),
+		EstHitPct:      est,
+		ReasonTags:     form["reason_tags"],
+		RiskTag:        strings.TrimSpace(form.Get("risk_tag")),
+		Take:           form.Get("take"),
+	}, nil
+}
+
+func (h *slipHandlers) resolveLegVegasPct(ctx context.Context, leg db.Leg) (int, bool, error) {
+	if h.deps.Store == nil {
+		return 0, false, nil
+	}
+	var odds []db.Odds
+	if gid := db.StringValue(leg.GameID); gid != "" {
+		rows, err := h.deps.Store.OddsForGames(ctx, []string{gid})
+		if err != nil {
+			return 0, false, err
+		}
+		odds = rows
+	}
+	pct, ok := slips.ResolvePickHitPct(leg, analyzer.NewFairProbResolver(odds))
+	return pct, ok, nil
+}
+
+func (h *slipHandlers) buildLegReasoningSheet(
+	ctx context.Context,
+	slip db.Slip,
+	leg db.Leg,
+	viewerID int64,
+	fromTray bool,
+) (LegReasoningSheetView, error) {
+	now := h.deps.now()
+	anchor, hasAnchor, err := h.resolveLegVegasPct(ctx, leg)
+	if err != nil {
+		return LegReasoningSheetView{}, err
+	}
+
+	preKickoff := true
+	if gid := db.StringValue(leg.GameID); gid != "" {
+		kickoff, err := h.deps.Store.GameKickoff(ctx, gid)
+		switch {
+		case errors.Is(err, db.ErrGameNotFound):
+			preKickoff = false
+		case err != nil:
+			return LegReasoningSheetView{}, err
+		default:
+			preKickoff = now.Before(kickoff)
+		}
+	}
+
+	canDrop := false
+	if leg.UserID == viewerID && preKickoff {
+		switch slip.Status {
+		case db.SlipDraft:
+			canDrop = true
+		case db.SlipOpen:
+			canDrop = true
+			if slip.Mode.IsVersus() {
+				games, err := h.deps.Store.GamesForWeek(ctx, slip.WeekID)
+				if err != nil {
+					return LegReasoningSheetView{}, err
+				}
+				if slips.IsVersusRevealed(slip, games, now) {
+					canDrop = false
+				}
+			}
+		}
+	}
+
+	selectedTier := leg.ConvictionTier
+	if !hasAnchor && selectedTier != slips.ConvictionVibes {
+		selectedTier = slips.ConvictionUnset
+	}
+
+	chips := make([]ReasoningChipView, 0, 6)
+	chips = append(chips, ReasoningChipView{
+		Tier:     slips.ConvictionVibes,
+		Label:    "Pure vibes",
+		Selected: selectedTier == slips.ConvictionVibes,
+	})
+	if hasAnchor {
+		lessPct := clampReasoningPct(anchor - 5)
+		slightPct := clampReasoningPct(anchor + 5)
+		strongPct := clampReasoningPct(anchor + 10)
+		chips = append(chips,
+			ReasoningChipView{
+				Tier:       slips.ConvictionLess,
+				Label:      fmt.Sprintf("Less likely -5%% (%d%%)", lessPct),
+				Percent:    lessPct,
+				HasPercent: true,
+				Selected:   selectedTier == slips.ConvictionLess,
+			},
+			ReasoningChipView{
+				Tier:       slips.ConvictionSame,
+				Label:      fmt.Sprintf("Same as Vegas (%d%%)", anchor),
+				Percent:    anchor,
+				HasPercent: true,
+				Selected:   selectedTier == slips.ConvictionSame,
+			},
+			ReasoningChipView{
+				Tier:       slips.ConvictionSlight,
+				Label:      fmt.Sprintf("Slight +5%% (%d%%)", slightPct),
+				Percent:    slightPct,
+				HasPercent: true,
+				Selected:   selectedTier == slips.ConvictionSlight,
+			},
+			ReasoningChipView{
+				Tier:       slips.ConvictionStrong,
+				Label:      fmt.Sprintf("Strong +10%% (%d%%)", strongPct),
+				Percent:    strongPct,
+				HasPercent: true,
+				Selected:   selectedTier == slips.ConvictionStrong,
+			},
+			ReasoningChipView{
+				Tier:     slips.ConvictionCustom,
+				Label:    "Custom %",
+				Selected: selectedTier == slips.ConvictionCustom,
+				IsCustom: true,
+			},
+		)
+	}
+
+	customPct := anchor
+	if selectedTier == slips.ConvictionCustom && leg.EstHitPct != nil {
+		customPct = *leg.EstHitPct
+	}
+
+	selectedTags := reasoningTagSet(leg.ReasonTags)
+	reasonOpts := make([]ReasoningOptionView, 0, len(reasoningReasonOrder))
+	for _, code := range reasoningReasonOrder {
+		reasonOpts = append(reasonOpts, ReasoningOptionView{
+			Code:    code,
+			Label:   slips.ReasonTagLabel(code),
+			Checked: selectedTags[code],
+		})
+	}
+	riskOpts := make([]ReasoningOptionView, 0, len(reasoningRiskOrder))
+	for _, code := range reasoningRiskOrder {
+		riskOpts = append(riskOpts, ReasoningOptionView{
+			Code:    code,
+			Label:   slips.RiskTagLabel(code),
+			Checked: leg.RiskTag == code,
+		})
+	}
+
+	view := LegReasoningSheetView{
+		LegID:        leg.ID,
+		Selection:    leg.Selection,
+		Action:       fmt.Sprintf("/legs/%d/reasoning", leg.ID),
+		FromTray:     fromTray,
+		HasAnchor:    hasAnchor,
+		AnchorPct:    anchor,
+		AnchorText:   fmt.Sprintf("Vegas Hit chance: %d%%", anchor),
+		SelectedTier: selectedTier,
+		Chips:        chips,
+		ShowCustom:   hasAnchor && selectedTier == slips.ConvictionCustom,
+		CustomPct:    customPct,
+		ReasonOpts:   reasonOpts,
+		RiskOpts:     riskOpts,
+		Take:         leg.Take,
+		MaxTags:      slips.MaxReasonTags,
+		MaxTake:      slips.MaxReasoningTakeRunes,
+		CanDrop:      canDrop,
+		DropURL:      fmt.Sprintf("/legs/%d", leg.ID),
+		DropTarget:   "#slip-panel",
+	}
+	if fromTray {
+		view.DropURL += "?from=tray"
+		view.DropTarget = "#pick-tray"
+		view.IncludeState = true
+	}
+	if leg.EstHitPct != nil && leg.VegasHitPct != nil && *leg.EstHitPct < *leg.VegasHitPct {
+		view.BelowVegas = true
+		view.Warning = belowVegasWarning(*leg.EstHitPct, *leg.VegasHitPct)
+	}
+	return view, nil
+}
+
+// stripSlipReasoning clears every player-authored reasoning field from a slip
+// view before it leaves the club as a public share card.
+func stripSlipReasoning(view *SlipView) {
+	if view == nil {
+		return
+	}
+	view.Breakdown.PlayerCompare = false
+	view.Breakdown.PlayerCompareLine = ""
+	view.Breakdown.PlayerCombinedProb = 0
+	for i := range view.Members {
+		stripLegReasoning(view.Members[i].Legs)
+	}
+	for i := range view.LockedGames {
+		stripLegReasoning(view.LockedGames[i].Legs)
+	}
+	for i := range view.LiveGames {
+		stripLegReasoning(view.LiveGames[i].Legs)
+	}
+	if view.Versus == nil {
+		return
+	}
+	for i := range view.Versus.Rows {
+		row := &view.Versus.Rows[i]
+		stripLegReasoning(row.Legs)
+		for j := range row.LockedGames {
+			stripLegReasoning(row.LockedGames[j].Legs)
+		}
+		for j := range row.LiveGames {
+			stripLegReasoning(row.LiveGames[j].Legs)
+		}
+	}
+	for i := range view.Versus.DNS {
+		stripLegReasoning(view.Versus.DNS[i].Legs)
+	}
+}
+
+func stripLegReasoning(legs []LegView) {
+	for i := range legs {
+		legs[i].Reasoning = LegReasoningView{}
+	}
+}

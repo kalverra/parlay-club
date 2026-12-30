@@ -283,6 +283,9 @@ type SlipCompoundingView struct {
 	ImpliedCombinedProb float64
 	Bars                []CompoundingBarView
 	Takeaway            string
+	PlayerCompare       bool
+	PlayerCombinedProb  float64
+	PlayerCompareLine   string
 }
 
 // newSlipCompoundingView maps an analyzer.ChanceBreakdown into horizontal

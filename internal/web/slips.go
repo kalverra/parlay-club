@@ -44,9 +44,17 @@ var ruleErrors = []error{
 	slips.ErrMemberHasLegs,
 	slips.ErrScopeDropsLegs,
 	slips.ErrDeleteConfirmMismatch,
+	slips.ErrSlipGraded,
 	slips.ErrOwnVote,
 	slips.ErrVotesClosed,
 	slips.ErrVoteInvalid,
+	slips.ErrConvictionInvalid,
+	slips.ErrEstimateInvalid,
+	slips.ErrEstimateUnavailable,
+	slips.ErrReasonTagInvalid,
+	slips.ErrReasonTagsTooMany,
+	slips.ErrRiskTagInvalid,
+	slips.ErrReasoningTakeTooLong,
 	slips.ErrWagerStakeInvalid,
 	slips.ErrWagerOddsInvalid,
 	slips.ErrWagerBoostInvalid,
@@ -147,6 +155,8 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /slips/{id}/legs", h.addLeg)
 	mux.HandleFunc("POST /slips/{id}/legs/batch", h.addLegsBatch)
 	mux.HandleFunc("GET /legs/{id}/edit", h.editLegForm)
+	mux.HandleFunc("GET /legs/{id}/reasoning", h.legReasoningForm)
+	mux.HandleFunc("PUT /legs/{id}/reasoning", h.setLegReasoning)
 	mux.HandleFunc("PUT /legs/{id}", h.updateLeg)
 	mux.HandleFunc("PUT /legs/{id}/result", h.setLegResult)
 	mux.HandleFunc("POST /legs/{id}/vote", h.voteLeg)
@@ -570,6 +580,7 @@ type LegView struct {
 	Votes              VoteView
 	Live               *LegLiveView
 	Drift              *LegDriftView
+	Reasoning          LegReasoningView
 }
 
 // LegLiveView summarizes live or settled progress for one leg row.
@@ -3106,7 +3117,12 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 // shareCardData loads only the slip data rendered by the slip-share-card partial,
 // skipping activity, votes, sibling slips, and share-token creation.
 func (h *slipHandlers) shareCardData(ctx context.Context, slip db.Slip) (SlipPage, error) {
-	return h.buildSlipPage(ctx, slip, slipPageOptions{includeExtras: false})
+	page, err := h.buildSlipPage(ctx, slip, slipPageOptions{includeExtras: false})
+	if err != nil {
+		return SlipPage{}, err
+	}
+	stripSlipReasoning(page.Slip)
+	return page, nil
 }
 
 type slipPageExtras struct {
@@ -3386,6 +3402,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		legSparklines,
 		splitLines,
 		now,
+		slip.Status,
 	)
 
 	placedCount, reopenConfirm, memberViews := buildSlipMemberViews(members, legsByUser, hasUser, viewerID)
@@ -3449,7 +3466,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		return SlipPage{}, err
 	}
 	breakdown := buildSlipCompounding(
-		slip.Status, liveMode, reviewed.Legs, reviewed.Review, memberViews, lockedGames,
+		slip.Status, liveMode, reviewed.Legs, reviewed.Review, memberViews, lockedGames, visibleLegs,
 	)
 
 	liveView := slipLiveView(slipProg, liveMode)
@@ -4327,11 +4344,16 @@ func legViews(
 	legSparklines map[int64]progress.LegSparkline,
 	splitLines map[int64]*SplitLineParts,
 	now time.Time,
+	slipStatus db.SlipStatus,
 ) map[int64][]LegView {
 	byUser := make(map[int64][]LegView, len(names))
 	for _, leg := range legs {
 		canEdit := open && hasUser && leg.UserID == viewerID
 		canVote := open && hasUser && viewerIsMember && leg.UserID != viewerID
+		canReason := hasUser &&
+			leg.UserID == viewerID &&
+			slipStatus != db.SlipGraded &&
+			legPreKickoff(leg, media.games, now)
 		sideBadge, sideClass := legSideBadge(leg.Side)
 		addURL := ""
 		if hasUser && !canEdit && leg.MarketType != "" && leg.MarketType != "OTHER" && leg.GameID != nil &&
@@ -4385,6 +4407,13 @@ func legViews(
 			Votes:              legVoteView(votes, leg, canVote),
 			Live:               lv,
 			Drift:              buildLegDrift(leg),
+			Reasoning: buildLegReasoningView(
+				leg,
+				viewerID,
+				firstName(names[leg.UserID]),
+				canReason,
+				false,
+			),
 		}
 		applyLegMedia(&view, leg, media)
 		byUser[leg.UserID] = append(byUser[leg.UserID], view)
@@ -6013,13 +6042,16 @@ func buildSlipCompounding(
 	rawReview analyzer.SlipReview,
 	memberViews []SlipMemberView,
 	lockedGames []LockedGameGroup,
+	legs []db.Leg,
 ) SlipCompoundingView {
 	if liveMode || (status != db.SlipOpen && status != db.SlipLocked) {
 		return SlipCompoundingView{}
 	}
 	orderedLegs := orderedAnalyzerLegsForSlip(analyzerLegs, status, memberViews, lockedGames)
 	breakdown := analyzer.BuildChanceBreakdown(orderedLegs, rawReview)
-	return newSlipCompoundingView(breakdown)
+	view := newSlipCompoundingView(breakdown)
+	applyPlayerEstimateComparison(&view, breakdown, legs)
+	return view
 }
 
 func orderedAnalyzerLegsForSlip(

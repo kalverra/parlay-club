@@ -75,6 +75,7 @@ var partialFiles = map[string]string{
 	"slip-activity":                partialsFile,
 	"slip-wager":                   partialsFile,
 	"leg-form":                     partialsFile,
+	"leg-reasoning":                partialsFile,
 	"leg-added":                    partialsFile,
 	"game-props":                   partialsFile,
 	"pick-boost-bar":               partialsFile,

@@ -55,6 +55,10 @@ func TestVersusHiddenLegAnswersNotFoundOnEveryLegRoute(t *testing.T) {
 		"selection":   {"Ben Edited Ada Pick"},
 		"odds":        {"-110"},
 	}
+	reasoningForm := url.Values{
+		"conviction_tier": {"strong"},
+		"take":            {"Ben edited take"},
+	}
 	routes := []struct {
 		name   string
 		method string
@@ -62,6 +66,8 @@ func TestVersusHiddenLegAnswersNotFoundOnEveryLegRoute(t *testing.T) {
 		form   url.Values
 	}{
 		{"edit", http.MethodGet, editPath, nil},
+		{"reasoning_get", http.MethodGet, legPath + "/reasoning", nil},
+		{"reasoning_put", http.MethodPut, legPath + "/reasoning", reasoningForm},
 		{"research_preview", http.MethodGet, previewPath, nil},
 		{"update", http.MethodPut, legPath, updateForm},
 		{"vote", http.MethodPost, legPath + "/vote", url.Values{"value": {"1"}}},

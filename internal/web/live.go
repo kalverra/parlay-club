@@ -401,6 +401,7 @@ func (h *liveHandlers) buildLiveSlipCard(
 			nil,
 			nil,
 			now,
+			slip.Status,
 		)
 		memberViews := make([]SlipMemberView, len(prep.view.Members))
 		for i, person := range prep.view.Members {
@@ -467,6 +468,7 @@ func (h *liveHandlers) buildLiveSlipCard(
 		charts.Sparklines,
 		nil,
 		now,
+		slip.Status,
 	)
 	liveGames, updatedISO, updatedLabel, err := sh.slipLiveGames(
 		ctx,

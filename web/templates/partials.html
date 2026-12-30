@@ -258,6 +258,42 @@
 {{end}}
 {{end}}
 
+{{define "leg-reasoning-summary"}}
+{{if .Show}}
+<div class="mt-1.5 space-y-1" data-leg-reasoning>
+  {{if .HasContent}}
+    <div class="flex flex-wrap items-center gap-1.5 text-2xs">
+      {{if .EstimateText}}
+        <span class="inline-flex items-center rounded-full border border-accent/50 bg-accent-soft px-1.5 py-0.5 font-semibold tabular-nums text-ink" data-leg-reasoning-estimate>{{.EstimateText}}</span>
+        {{if .DeltaText}}<span class="rounded-full border border-positive/40 bg-positive-soft px-1.5 py-0.5 font-medium tabular-nums text-positive-ink" data-leg-reasoning-delta>{{.DeltaText}}</span>{{end}}
+      {{else if .ShowVibes}}
+        <span class="inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 font-semibold text-ink" data-leg-reasoning-vibes>Pure vibes</span>
+      {{end}}
+      {{range .ReasonTags}}
+        <span class="rounded-full border border-line bg-surface-2 px-1.5 py-0.5 text-ink-muted" data-leg-reasoning-tag>{{.}}</span>
+      {{end}}
+      {{if .RiskLabel}}
+        <span class="rounded-full border border-warning/40 bg-warning-soft px-1.5 py-0.5 text-warning-ink" data-leg-reasoning-risk>Risk: {{.RiskLabel}}</span>
+      {{end}}
+    </div>
+    {{if .Take}}
+      <p class="text-xs italic leading-snug text-ink-muted" data-leg-reasoning-take>&ldquo;{{.Take}}&rdquo;</p>
+    {{end}}
+  {{end}}
+  {{if .CanEdit}}
+    <button
+      data-track="reasoning-open"
+      type="button"
+      class="text-2xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
+      hx-get="/legs/{{.LegID}}/reasoning{{if .FromTray}}?from=tray{{end}}"
+      hx-target="#leg-sheet-body"
+      hx-swap="innerHTML"
+    >{{if .HasContent}}Edit take{{else}}Add take{{end}}</button>
+  {{end}}
+</div>
+{{end}}
+{{end}}
+
 {{define "bet-research-control"}}
   {{- $previewURL := .PreviewURL -}}
   {{- $url := .URL -}}
@@ -1130,6 +1166,7 @@
                         </span>
                       {{end}}
                     </div>
+                    {{template "leg-reasoning-summary" .Reasoning}}
                   </div>
                 </div>
                 <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink" data-owner-badge>
@@ -1420,6 +1457,7 @@
                       {{end}}
                       {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
                     </div>
+                    {{template "leg-reasoning-summary" .Reasoning}}
                   </div>
                 </div>
               </li>
@@ -1628,6 +1666,7 @@
                     {{end}}
                     {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
                   </div>
+                  {{template "leg-reasoning-summary" .Reasoning}}
                   {{with .Live}}
                     {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $.Slip.ID "IsShare" false)}}
                     {{template "live-leg-research-disclosure" $leg}}
@@ -1870,6 +1909,7 @@
                           {{template "leg-review-pills" .Review}}
                           {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
                         </div>
+                        {{template "leg-reasoning-summary" .Reasoning}}
                       </div>
                     </div>
                     {{if .CanEdit}}
@@ -2284,6 +2324,7 @@
                       {{end}}
                       {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
                     </div>
+                    {{template "leg-reasoning-summary" .Reasoning}}
                     {{with .Live}}
                       {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $.Slip.ID "IsShare" false)}}
                       {{template "live-leg-research-disclosure" $leg}}
@@ -2895,6 +2936,182 @@
     class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl"
   ></div>
 </dialog>
+{{end}}
+
+{{define "leg-reasoning"}}
+<div class="space-y-3" data-leg-reasoning-sheet>
+  <form
+    class="space-y-3"
+    data-leg-reasoning-form
+    data-reasoning-anchor="{{if .HasAnchor}}{{.AnchorPct}}{{end}}"
+    data-reasoning-tier="{{.SelectedTier}}"
+    data-reasoning-max-tags="{{.MaxTags}}"
+    hx-put="{{.Action}}"
+    hx-swap="none"
+  >
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0">
+        <h2 class="truncate font-display text-lg font-semibold">{{.Selection}}</h2>
+        {{if .HasAnchor}}<p class="mt-0.5 text-xs text-ink-muted" data-reasoning-anchor-text>{{.AnchorText}}</p>{{end}}
+      </div>
+      <button
+        data-track="close-leg-sheet"
+        type="button"
+        class="shrink-0 rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+        data-close-leg-sheet
+      >
+        Close
+      </button>
+    </div>
+    <p
+      data-form-error
+      class="hidden rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink"
+      role="alert"
+    ></p>
+
+    <div class="space-y-1.5">
+      <p class="text-sm font-medium text-ink">What chance do you give it?</p>
+      <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="What chance do you give it?">
+        {{range .Chips}}
+          <label
+            data-reasoning-chip-label
+            class="inline-flex cursor-pointer items-center rounded-full border px-2.5 py-1 text-xs font-medium transition {{if .Selected}}border-accent bg-accent-soft text-ink{{else}}border-line-strong bg-surface-2 text-ink-muted hover:border-accent hover:text-ink{{end}}"
+          >
+            <input
+              type="radio"
+              name="conviction_tier"
+              value="{{.Tier}}"
+              class="sr-only"
+              data-reasoning-chip
+              data-tier="{{.Tier}}"
+              {{if .HasPercent}}data-percent="{{.Percent}}"{{end}}
+              {{if .IsCustom}}data-custom="1"{{end}}
+              {{if .Selected}}checked{{end}}
+            >
+            <span>{{.Label}}</span>
+          </label>
+        {{end}}
+      </div>
+    </div>
+
+    {{if .HasAnchor}}
+      <div class="{{if not .ShowCustom}}hidden{{end}} space-y-1.5 rounded-lg border border-line bg-surface-2/50 p-2.5" data-reasoning-custom>
+        <div class="flex items-center justify-between gap-2 text-xs text-ink-muted">
+          <label for="reasoning-custom-pct">Your chance</label>
+          <span class="font-mono font-semibold text-ink tabular-nums" data-reasoning-custom-value>{{.CustomPct}}%</span>
+        </div>
+        <input
+          id="reasoning-custom-pct"
+          type="range"
+          min="1"
+          max="99"
+          step="1"
+          value="{{.CustomPct}}"
+          class="w-full accent-[var(--accent)]"
+          data-reasoning-slider
+        >
+        <input
+          type="number"
+          name="est_hit_pct"
+          min="1"
+          max="99"
+          inputmode="numeric"
+          value="{{.CustomPct}}"
+          class="w-full rounded-md border border-line-strong bg-surface px-2 py-1 text-sm text-ink tabular-nums"
+          data-reasoning-est
+        >
+      </div>
+    {{end}}
+
+    <div
+      class="{{if not .BelowVegas}}hidden {{end}}rounded-lg border border-warning bg-warning-soft px-3 py-2 text-xs text-warning-ink"
+      data-reasoning-warning
+      role="status"
+    >
+      <p data-reasoning-warning-text>{{.Warning}}</p>
+    </div>
+
+    <div class="space-y-1.5">
+      <p class="text-sm font-medium text-ink">Why?</p>
+      <div class="flex flex-wrap gap-1.5" role="group" aria-label="Why? (up to {{.MaxTags}})">
+        {{range .ReasonOpts}}
+          <label class="inline-flex cursor-pointer items-center rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-accent hover:text-ink has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
+            <input
+              type="checkbox"
+              name="reason_tags"
+              value="{{.Code}}"
+              class="sr-only"
+              data-reasoning-tag
+              {{if .Checked}}checked{{end}}
+            >
+            <span>{{.Label}}</span>
+          </label>
+        {{end}}
+      </div>
+    </div>
+
+    <div class="space-y-1.5">
+      <p class="text-sm font-medium text-ink">Biggest risk?</p>
+      <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Biggest risk?">
+        {{range .RiskOpts}}
+          <label class="inline-flex cursor-pointer items-center rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink-muted hover:border-accent hover:text-ink has-[:checked]:border-warning has-[:checked]:bg-warning-soft has-[:checked]:text-warning-ink">
+            <input
+              type="radio"
+              name="risk_tag"
+              value="{{.Code}}"
+              class="sr-only"
+              data-reasoning-risk
+              {{if .Checked}}checked{{end}}
+            >
+            <span>{{.Label}}</span>
+          </label>
+        {{end}}
+      </div>
+    </div>
+
+    <label class="block space-y-1 text-xs font-medium text-ink">
+      One-line take
+      <input
+        type="text"
+        name="take"
+        maxlength="{{.MaxTake}}"
+        value="{{.Take}}"
+        placeholder="Why you like it, in one line"
+        class="w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm font-normal text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+      >
+    </label>
+
+    <div class="flex flex-wrap items-center gap-2">
+      <button
+        data-track="save-reasoning"
+        type="submit"
+        class="min-w-0 flex-1 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+      >Save</button>
+      <button
+        data-track="clear-reasoning"
+        type="submit"
+        name="action"
+        value="clear"
+        class="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-ink hover:bg-surface-2"
+      >Clear</button>
+      {{if .CanDrop}}
+        <button
+          {{if .FromTray}}data-track="remove-pick"{{else}}data-track="delete-leg"{{end}}
+          type="button"
+          class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm font-semibold text-danger-ink hover:opacity-90"
+          hx-delete="{{.DropURL}}"
+          {{if .IncludeState}}hx-include="#pick-state"{{end}}
+          hx-target="{{.DropTarget}}"
+          hx-swap="outerHTML"
+          hx-disabled-elt="this"
+          data-leg-reasoning-drop
+        >
+          Drop this leg
+        </button>
+      {{end}}
+    </div>
+  </form>
+</div>
 {{end}}
 
 {{define "leg-added"}}
@@ -5750,6 +5967,9 @@
           {{end}}
         </div>
       {{end}}
+      {{if .PlayerCompare}}
+        <p class="mt-2 text-2xs font-medium leading-snug text-ink" data-compounding-player-estimate>{{.PlayerCompareLine}}</p>
+      {{end}}
       {{if .Takeaway}}
         <p class="mt-2 text-2xs leading-snug text-ink-muted" data-compounding-takeaway>{{.Takeaway}}</p>
       {{end}}
@@ -5913,6 +6133,7 @@
             {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
             {{template "leg-review-pills" .Review}}
           </div>
+          {{template "leg-reasoning-summary" .Reasoning}}
           {{if .LintBadges}}
             <div class="mt-1.5 flex flex-wrap items-center gap-1.5" data-tray-lint-badges>
               {{range .LintBadges}}
@@ -7027,6 +7248,7 @@
                                   {{resultLabel .Result .GradedBy}}
                                 </span>
                               </div>
+                              {{if not $isShare}}{{template "leg-reasoning-summary" .Reasoning}}{{end}}
                             </div>
                           </div>
                           {{with .Live}}
@@ -7067,6 +7289,7 @@
                               {{resultLabel .Result .GradedBy}}
                             </span>
                           </div>
+                          {{if not $isShare}}{{template "leg-reasoning-summary" .Reasoning}}{{end}}
                         </li>
                       {{end}}
                     </ul>
@@ -7106,6 +7329,7 @@
                             {{resultLabel .Result .GradedBy}}
                           </span>
                         </div>
+                        {{if not $isShare}}{{template "leg-reasoning-summary" .Reasoning}}{{end}}
                       </div>
                     </div>
                     {{with .Live}}
