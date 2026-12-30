@@ -296,7 +296,7 @@ Risk: medium (changes the production `/docs/market-eval` read path and removes b
 - [x] Switch `internal/web/market_eval.go` and `web/templates/market_eval.html` to `eval.ReportCache`, replace the
       background-warming card with an unavailable state, update the freshness label to show when it was computed
       (refreshed nightly), and update `internal/web/market_eval_test.go`.
-- [ ] Wire `eval.ReportCache` in `cmd/server/main.go` (GCS in prod via `LITESTREAM_REPLICA_URL`/`LITESTREAM_BUCKET`,
+- [x] Wire `eval.ReportCache` in `cmd/server/main.go` (GCS in prod via `LITESTREAM_REPLICA_URL`/`LITESTREAM_BUCKET`,
       optional `EVAL_REPORT_FILE` in `internal/config` for dev/clone), `cmd/server/sandbox.go` (`ComputeInMemory` on
       bootstrap/reset), and `cmd/server/clone.go`; remove `EvalSnapshotSource` and all eval-refresh wiring from
       `internal/refresh` (deleting `internal/refresh/eval_snapshot_test.go`). Update `docs/concepts/data-refresh.md`,

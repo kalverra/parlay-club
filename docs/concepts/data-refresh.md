@@ -62,10 +62,8 @@ unthrottled. A 60-second in-memory cooldown and a `refresh-{unix/60}` task key (
 collapse repeated page loads to at most one task per minute. Any non-409 enqueue error rolls back the cooldown and falls
 back to in-process `Kick()`. Cloud Tasks calls `POST /internal/refresh`, which runs `RunKick(ctx)` synchronously under a
 3-minute timeout linked to server shutdown. `RunKick` executes the same pass as `Kick()` (scoreboard, settled-week
-pruning, `maybeRunGameDayPrefill` or `freeSourcesFor`, coalesced synchronous `eval:snapshot` refresh, and
-`notifyAfterPass`), returning an error only on fatal store reads or cancellation so individual source failures stay
-fail-soft and avoid Cloud Tasks retry storms. When a RunKick pass executes the nflverse season sync (including during
-game-day pre-fill), it defers the eval snapshot to the next pass so both memory peaks do not overlap in one request.
+pruning, `maybeRunGameDayPrefill` or `freeSourcesFor`, and `notifyAfterPass`), returning an error only on fatal store
+reads or cancellation so individual source failures stay fail-soft and avoid Cloud Tasks retry storms.
 
 On the first authenticated full-page `GET` that enters a game-day pre-fill window (`gameDayPrefillWindow`: at or after
 6:00 AM `America/New_York` on a calendar date with at least one upcoming non-`FINAL` game), `Kick()` checks
@@ -162,16 +160,9 @@ syncs:
    lines table, then delete `odds` rows and clear `games.injuries_json`, leaving `boxscore_json` and the current week
    intact. The one-time archive backfill fills settled games missing rows and records `historical_lines:backfill` in the
    sync state row.
-6. Refresh the market-wide evaluation snapshot (`RefreshIfStale`, single 90s rebuild deadline covering replay and
-   `EvaluateSlateWithContext` plus 10s save, shutdown-aware). It checks the watermark and recomputes only when a game
-   turns final, `nflverse_player_aliases` changes, or a newer espn:summary archive row advances `MAX(id)`. Rebuilds use
-   `LoadMarketSlateCached`, caching each final game's gzipped coverage, game metadata, and graded legs in
-   `eval_game_cache` (dropping `Sharp`, `SharpByLine`, and `Quotes` once legs are graded and `HoldPct` is captured)
-   keyed by SnapshotVersion plus scores, teams, kickoff, latest summary row id, and alias state; only misses replay and
-   persist incrementally so interrupted cold rebuilds resume. `Kick()` runs it asynchronously (`s.wg`, cancelled on
-   Shutdown) with a 5-minute failure backoff on `eval:snapshot` (cleared on success or `ClearBackoff()`); RunKick runs
-   it inline unless the same pass executed the nflverse season sync, in which case it defers to the next pass;
-   `RunOnce()` runs it inline.
+
+Market-wide evaluation reports are not refreshed by the service. The nightly backup workflow computes them off the box
+from the restored replica, and `/docs/market-eval` reads the latest published report from GCS.
 
 Within a source, `singleflight` keyed by `sync_state` shares one fetch across concurrent loads and re-checks staleness
 inside the flight so late joiners never double-fetch.

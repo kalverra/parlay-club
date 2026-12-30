@@ -14,7 +14,6 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
-	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/ingest/weather"
 	"github.com/kalverra/parlay-club/internal/oddsync"
@@ -360,14 +359,6 @@ func TestRunKickRunsFullPassSynchronously(t *testing.T) {
 		},
 	}
 
-	var mu sync.Mutex
-	var order []string
-	record := func(step string) {
-		mu.Lock()
-		defer mu.Unlock()
-		order = append(order, step)
-	}
-
 	service := New(Deps{
 		Store:       store,
 		Scoreboard:  fakeScoreboard{board: espnWeek()},
@@ -380,94 +371,20 @@ func TestRunKickRunsFullPassSynchronously(t *testing.T) {
 		assert.NoError(t, service.Shutdown(context.Background()))
 	})
 
-	var evalDone atomic.Bool
-	service.refreshEval = func(_ context.Context, _ time.Time) (bool, error) {
-		record("eval")
-		evalDone.Store(true)
-		return true, nil
-	}
+	var afterPassDone atomic.Bool
 	service.SetAfterPass(func(ctx context.Context) {
 		require.NoError(t, ctx.Err())
-		assert.True(t, evalDone.Load(), "notifyAfterPass must run after synchronous eval")
-		record("afterPass")
+		_, stateErr := store.SyncState(ctx, ScoreboardSource)
+		require.NoError(t, stateErr)
+		afterPassDone.Store(true)
 	})
 
 	require.NoError(t, service.RunKick(t.Context()), "individual source failures stay fail-soft")
-	assert.True(t, evalDone.Load())
-	assert.Equal(t, []string{"eval", "afterPass"}, order)
+	assert.True(t, afterPassDone.Load(), "notifyAfterPass must run after the synchronous pass")
 	assert.Zero(t, lineCalls.Load(), "RunKick must omit odds:lines outside pre-fill")
 
 	_, err := store.SyncState(t.Context(), ScoreboardSource)
 	require.NoError(t, err)
-}
-
-func TestRunKickCoalescesEvalSnapshotWithInFlightRun(t *testing.T) {
-	t.Parallel()
-
-	now := novemberTime(8, 14, 0)
-	store := openTestStore(t)
-	service := New(Deps{
-		Store:      store,
-		Scoreboard: fakeScoreboard{board: espnWeek()},
-		Now:        func() time.Time { return now },
-		Logger:     zerolog.Nop(),
-	})
-	t.Cleanup(func() {
-		assert.NoError(t, service.Shutdown(context.Background()))
-	})
-
-	var evalCalls atomic.Int32
-	started := make(chan struct{})
-	release := make(chan struct{})
-	service.refreshEval = func(ctx context.Context, _ time.Time) (bool, error) {
-		evalCalls.Add(1)
-		close(started)
-		select {
-		case <-release:
-		case <-ctx.Done():
-			return false, ctx.Err()
-		}
-		return false, nil
-	}
-
-	service.triggerEvalSnapshot(now)
-	<-started
-
-	require.NoError(t, service.RunKick(t.Context()))
-	assert.Equal(t, int32(1), evalCalls.Load(), "RunKick must coalesce with an in-flight eval")
-	assert.True(t, service.evalRunning.Load())
-
-	close(release)
-	service.wait()
-	assert.False(t, service.evalRunning.Load())
-}
-
-func TestRunKickRespectsEvalSnapshotBackoff(t *testing.T) {
-	t.Parallel()
-
-	now := novemberTime(8, 14, 0)
-	service := New(Deps{
-		Store:      openTestStore(t),
-		Scoreboard: fakeScoreboard{board: espnWeek()},
-		Now:        func() time.Time { return now },
-		Logger:     zerolog.Nop(),
-	})
-	t.Cleanup(func() {
-		assert.NoError(t, service.Shutdown(context.Background()))
-	})
-
-	var evalCalls atomic.Int32
-	service.refreshEval = func(context.Context, time.Time) (bool, error) {
-		evalCalls.Add(1)
-		return false, errors.New("eval failed")
-	}
-
-	require.NoError(t, service.RunKick(t.Context()))
-	assert.Equal(t, int32(1), evalCalls.Load())
-	assert.True(t, service.paused(EvalSnapshotSource, now))
-
-	require.NoError(t, service.RunKick(t.Context()))
-	assert.Equal(t, int32(1), evalCalls.Load(), "backoff must skip retry within 5 minutes")
 }
 
 func TestRunKickCancelledOnShutdown(t *testing.T) {
@@ -554,7 +471,7 @@ func (c cancelOnForecast) Forecast(_ context.Context, _ weather.Venue, _ time.Ti
 	return weather.Forecast{}, context.Canceled
 }
 
-func TestRunKickSkipsEvalWhenCancelledDuringSources(t *testing.T) {
+func TestRunKickReturnsCanceledWhenCancelledDuringSources(t *testing.T) {
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(t.Context())
@@ -571,127 +488,6 @@ func TestRunKickSkipsEvalWhenCancelledDuringSources(t *testing.T) {
 		assert.NoError(t, service.Shutdown(context.Background()))
 	})
 
-	var evalCalls atomic.Int32
-	service.refreshEval = func(_ context.Context, _ time.Time) (bool, error) {
-		evalCalls.Add(1)
-		return true, nil
-	}
-
 	err := service.RunKick(ctx)
 	require.ErrorIs(t, err, context.Canceled)
-	assert.Zero(t, evalCalls.Load(), "RunKick must not start eval after ctx is cancelled")
-}
-
-func TestRunKickDefersEvalWhenNFLverseRuns(t *testing.T) {
-	t.Parallel()
-
-	clock := &fakeClock{now: novemberTime(8, 14, 0)}
-	nflv := &fakeNFLverseClient{}
-	service := New(Deps{
-		Store:      openTestStore(t),
-		Scoreboard: fakeScoreboard{board: espnWeek()},
-		NFLverse:   nflv,
-		Now:        clock.Now,
-		Logger:     zerolog.Nop(),
-	})
-	t.Cleanup(func() {
-		assert.NoError(t, service.Shutdown(context.Background()))
-	})
-
-	var evalCalls atomic.Int32
-	service.refreshEval = func(_ context.Context, _ time.Time) (bool, error) {
-		evalCalls.Add(1)
-		return true, nil
-	}
-
-	// First pass runs nflverse (never synced), so eval must be deferred.
-	require.NoError(t, service.RunKick(t.Context()))
-	assert.Equal(t, 1, nflv.calls)
-	assert.Zero(t, evalCalls.Load(), "RunKick must defer eval on a pass that ran nflverse")
-
-	// Next pass sees fresh nflverse, so eval runs inline.
-	clock.Advance(20 * time.Minute)
-	require.NoError(t, service.RunKick(t.Context()))
-	assert.Equal(t, 1, nflv.calls)
-	assert.Equal(t, int32(1), evalCalls.Load(), "RunKick must run eval once nflverse is fresh")
-
-	// Once nflverse is stale again (6h on game day), eval is deferred again.
-	clock.Advance(7 * time.Hour)
-	require.NoError(t, service.RunKick(t.Context()))
-	assert.Equal(t, 2, nflv.calls)
-	assert.Equal(t, int32(1), evalCalls.Load(), "RunKick must defer eval again when nflverse re-runs")
-}
-
-func TestRunKickDefersEvalWhenPrefillRunsNFLverse(t *testing.T) {
-	t.Parallel()
-
-	clock := &fakeClock{now: novemberTime(8, 6, 30)}
-	board := espnWeek()
-	board.Games[0].Status = espn.Scheduled
-	nflv := &fakeNFLverseClient{}
-	service := New(Deps{
-		Store:      openTestStore(t),
-		Scoreboard: fakeScoreboard{board: board},
-		NFLverse:   nflv,
-		Now:        clock.Now,
-		Logger:     zerolog.Nop(),
-	})
-	t.Cleanup(func() {
-		assert.NoError(t, service.Shutdown(context.Background()))
-	})
-
-	var evalCalls atomic.Int32
-	service.refreshEval = func(_ context.Context, _ time.Time) (bool, error) {
-		evalCalls.Add(1)
-		return true, nil
-	}
-
-	// Game-day pre-fill runs nflverse, so eval must be deferred.
-	require.NoError(t, service.RunKick(t.Context()))
-	assert.Equal(t, 1, nflv.calls)
-	assert.Zero(t, evalCalls.Load(), "RunKick must defer eval when pre-fill ran nflverse")
-
-	// Next pass skips pre-fill and nflverse, so eval runs inline.
-	clock.Advance(20 * time.Minute)
-	require.NoError(t, service.RunKick(t.Context()))
-	assert.Equal(t, 1, nflv.calls)
-	assert.Equal(t, int32(1), evalCalls.Load(), "RunKick must run eval on the following pass")
-}
-
-func TestRunKickDefersEvalWhenFailedPrefillRanNFLverse(t *testing.T) {
-	t.Parallel()
-
-	clock := &fakeClock{now: novemberTime(8, 6, 30)}
-	board := espnWeek()
-	board.Games[0].Status = espn.Scheduled
-	nflv := &fakeNFLverseClient{}
-	service := New(Deps{
-		Store:       openTestStore(t),
-		Scoreboard:  fakeScoreboard{board: board},
-		PrimaryOdds: &oddsync.MemoryProvider{EventsErr: errors.New("odds are down")},
-		NFLverse:    nflv,
-		Now:         clock.Now,
-		Logger:      zerolog.Nop(),
-	})
-	t.Cleanup(func() {
-		assert.NoError(t, service.Shutdown(context.Background()))
-	})
-
-	var evalCalls atomic.Int32
-	service.refreshEval = func(_ context.Context, _ time.Time) (bool, error) {
-		evalCalls.Add(1)
-		return true, nil
-	}
-
-	// Pre-fill fails odds with zero progress after running nflverse and falls
-	// through to freeSourcesFor; eval must still be deferred on this pass.
-	require.NoError(t, service.RunKick(t.Context()))
-	assert.Equal(t, 1, nflv.calls)
-	assert.Zero(t, evalCalls.Load(), "RunKick must defer eval when a failed pre-fill already ran nflverse")
-
-	// Next pass (while pre-fill is in backoff and nflverse is fresh) runs eval inline.
-	clock.Advance(2 * time.Minute)
-	require.NoError(t, service.RunKick(t.Context()))
-	assert.Equal(t, 1, nflv.calls)
-	assert.Equal(t, int32(1), evalCalls.Load(), "RunKick must run eval on the following pass")
 }

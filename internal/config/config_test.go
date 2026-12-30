@@ -45,6 +45,7 @@ func TestLoadDevDefaults(t *testing.T) {
 	assert.False(t, cfg.PushEnabled())
 	assert.Equal(t, zerolog.DebugLevel, cfg.LogLevel)
 	assert.Empty(t, cfg.HolidayPreview)
+	assert.Empty(t, cfg.EvalReportFile)
 }
 
 func TestLoadDevDefaultBaseURLFollowsThePort(t *testing.T) {
@@ -80,6 +81,7 @@ func TestLoadOverridesEveryValue(t *testing.T) {
 		"VAPID_PRIVATE_KEY":    "  private-key  ",
 		"LOG_LEVEL":            "warn",
 		"HOLIDAY_PREVIEW":      "  christmas  ",
+		"EVAL_REPORT_FILE":     "  data/market-eval.json  ",
 	}))
 	require.NoError(t, err)
 
@@ -104,6 +106,7 @@ func TestLoadOverridesEveryValue(t *testing.T) {
 	assert.True(t, cfg.PushEnabled())
 	assert.Equal(t, zerolog.WarnLevel, cfg.LogLevel)
 	assert.Equal(t, config.HolidayPreviewChristmas, cfg.HolidayPreview)
+	assert.Equal(t, "data/market-eval.json", cfg.EvalReportFile)
 }
 
 func TestLoadProdDefaults(t *testing.T) {
@@ -140,6 +143,7 @@ func TestLoadProdDefaults(t *testing.T) {
 	assert.False(t, cfg.PushEnabled())
 	assert.Equal(t, zerolog.InfoLevel, cfg.LogLevel)
 	assert.Empty(t, cfg.HolidayPreview)
+	assert.Empty(t, cfg.EvalReportFile)
 }
 
 func TestLoadErrors(t *testing.T) {
@@ -424,6 +428,21 @@ func TestLoadRejectsHolidayPreviewInProd(t *testing.T) {
 	}))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "HOLIDAY_PREVIEW is not allowed in prod")
+}
+
+func TestLoadRejectsEvalReportFileInProd(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.Load(envFrom(map[string]string{
+		"APP_ENV":              config.EnvProd,
+		"EVAL_REPORT_FILE":     "data/market-eval.json",
+		"SESSION_KEY":          strings.Repeat("k", 32),
+		"GOOGLE_CLIENT_ID":     "client-id",
+		"GOOGLE_CLIENT_SECRET": "client-secret",
+		"BASE_URL":             "https://parlay.example.com",
+	}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "EVAL_REPORT_FILE is not allowed in prod")
 }
 
 func TestLoadOddsAPIKeysWithParlayAndOddsAPI(t *testing.T) {

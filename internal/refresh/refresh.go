@@ -13,7 +13,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	// Embed the zone database so America/New_York resolves in a container
@@ -24,7 +23,6 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
 	"github.com/kalverra/parlay-club/internal/ingest/nflverse"
@@ -50,9 +48,6 @@ const (
 	GradeSource = "grade"
 	// GameDayPrefillSource is the sync_state key for the one-shot per-game-day pre-fill.
 	GameDayPrefillSource = "prefill:gameday"
-	// EvalSnapshotSource is the in-memory backoff key for background market
-	// eval snapshot refreshes.
-	EvalSnapshotSource = "eval:snapshot"
 	// weatherSourcePrefix keys per-game forecasts.
 	weatherSourcePrefix = "weather:"
 	// nflverseSourcePrefix keys per-season nflverse efficiency and usage syncs.
@@ -146,7 +141,6 @@ const (
 	failureBackoff          = 5 * time.Minute
 	syncTimeout             = 30 * time.Second
 	bulkSyncTimeout         = 90 * time.Second
-	evalSnapshotTimeout     = 90 * time.Second
 	requestTimeout          = 10 * time.Second
 	defaultWeatherPace      = 250 * time.Millisecond
 	// DisableWeatherPace disables inter-request pacing in laneWeather when
@@ -234,7 +228,6 @@ type Deps struct {
 	NFLverse     NFLverseClient
 	Slips        SlipGrader
 	Publisher    Publisher
-	EvalCache    *eval.SnapshotCache
 	// WeatherPace is the delay between executed Open-Meteo fetches in
 	// laneWeather. Zero defaults to 250ms; a negative value (such as
 	// DisableWeatherPace) disables pacing.
@@ -255,11 +248,6 @@ type Service struct {
 	nflverse    NFLverseClient
 	slips       SlipGrader
 	publisher   Publisher
-	evalCache   *eval.SnapshotCache
-	evalRunning atomic.Bool
-	// refreshEval defaults to evalCache.RefreshIfStale; tests override it to
-	// block or count async eval runs.
-	refreshEval func(context.Context, time.Time) (bool, error)
 	weatherPace time.Duration
 	now         Clock
 	logger      zerolog.Logger
@@ -358,7 +346,6 @@ func New(deps Deps) *Service {
 		nflverse:     deps.NFLverse,
 		slips:        deps.Slips,
 		publisher:    deps.Publisher,
-		evalCache:    deps.EvalCache,
 		weatherPace:  weatherPace,
 		now:          now,
 		logger:       deps.Logger,
@@ -439,7 +426,7 @@ func (s *Service) RunKick(ctx context.Context) error {
 	unregister := context.AfterFunc(s.stopCtx, stopWork)
 	defer unregister()
 
-	return s.runKickPass(ctx, true)
+	return s.runKickPass(ctx)
 }
 
 // Shutdown stops starting passes, cancels the ones in flight, and waits for
@@ -496,14 +483,16 @@ func durationMS(d time.Duration) float64 {
 
 // kick runs the slate first, then the free sources that depend on it.
 func (s *Service) kick(ctx context.Context) {
-	_ = s.runKickPass(ctx, false)
+	_ = s.runKickPass(ctx)
 }
 
 // runKickPass runs the slate first, then the free sources that depend on it.
 // The slate sync may add or change the week's games, so the free-source pass
 // reads them again. Page-load kicks omit odds:lines to avoid spending credits
-// outside RunPrefill, RunOnce, and pick-time refreshes.
-func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
+// outside RunPrefill, RunOnce, and pick-time refreshes. Market-wide eval
+// snapshots are computed off the box by the nightly backup workflow, so this
+// pass no longer emits the retired "eval snapshot refresh failed" log line.
+func (s *Service) runKickPass(ctx context.Context) error {
 	start := time.Now()
 	sourcesCount := 0
 	defer func() {
@@ -533,154 +522,31 @@ func (s *Service) runKickPass(ctx context.Context, syncEval bool) error {
 	}
 	s.pruneSettledWeeks(ctx, week)
 
-	prefillRan, prefillNFLverseRan := s.maybeRunGameDayPrefill(ctx, games, now)
+	prefillRan := s.maybeRunGameDayPrefill(ctx, games, now)
 	if prefillRan {
-		if err := s.kickCancelled(ctx); err != nil {
-			return err
-		}
-		s.maybeRefreshEval(ctx, now, syncEval, prefillNFLverseRan)
 		return s.kickCancelled(ctx)
 	}
 
-	var nflverseRan atomic.Bool
 	sources, err := s.freeSourcesFor(ctx, week, games, now)
 	if err != nil {
 		s.logger.Error().Err(err).Msg("build refresh sources")
 	}
-	if syncEval {
-		trackNFLverseRun(sources, &nflverseRan)
-	}
 	sourcesCount = len(sources)
 	_ = s.runScheduledSources(ctx, now, sources)
-	if err := s.kickCancelled(ctx); err != nil {
-		return err
-	}
-	s.maybeRefreshEval(ctx, now, syncEval, prefillNFLverseRan || nflverseRan.Load())
 	return s.kickCancelled(ctx)
 }
 
-func trackNFLverseRun(sources []source, ran *atomic.Bool) {
-	for i := range sources {
-		if !strings.HasPrefix(sources[i].key, nflverseSourcePrefix) {
-			continue
-		}
-		origRun := sources[i].run
-		sources[i].run = func(runCtx context.Context) (bool, error) {
-			ran.Store(true)
-			return origRun(runCtx)
-		}
-	}
-}
-
-func (s *Service) maybeRefreshEval(ctx context.Context, now time.Time, syncEval, nflverseRan bool) {
-	if syncEval {
-		if nflverseRan {
-			s.logger.Debug().Msg("defer eval snapshot refresh after nflverse sync")
-			return
-		}
-		s.refreshEvalSnapshotSync(ctx, now)
-		return
-	}
-	s.triggerEvalSnapshot(now)
-}
-
-func (s *Service) hasEvalRefresher() bool {
-	return s.store != nil && (s.evalCache != nil || s.refreshEval != nil)
-}
-
-// refreshEvalSnapshotSync runs refreshEvalSnapshot synchronously when no other
-// eval refresh is in flight and EvalSnapshotSource is not in backoff.
-func (s *Service) refreshEvalSnapshotSync(ctx context.Context, now time.Time) {
-	if !s.hasEvalRefresher() || s.paused(EvalSnapshotSource, now) || s.stopping() {
-		return
-	}
-	if !s.evalRunning.CompareAndSwap(false, true) {
-		return
-	}
-	defer s.evalRunning.Store(false)
-	s.refreshEvalSnapshot(ctx, now)
-}
-
-// triggerEvalSnapshot launches refreshEvalSnapshot in a background goroutine
-// tracked by s.wg and bounded by s.stopCtx. Concurrent kicks coalesce while a
-// refresh is already running, and recent failures pause retries for
-// failureBackoff.
-func (s *Service) triggerEvalSnapshot(now time.Time) {
-	if !s.hasEvalRefresher() || s.paused(EvalSnapshotSource, now) {
-		return
-	}
-
-	s.stopMu.Lock()
-	defer s.stopMu.Unlock()
-	if s.stopping() {
-		return
-	}
-	if !s.evalRunning.CompareAndSwap(false, true) {
-		return
-	}
-
-	s.wg.Go(func() {
-		defer s.evalRunning.Store(false)
-		s.refreshEvalSnapshot(s.stopCtx, now)
-	})
-}
-
-// refreshEvalSnapshot updates the cached market-wide evaluation snapshot when
-// the settled-data watermark or SnapshotVersion has changed. It runs off the
-// request path with a shutdown-aware context (SnapshotCache applies separate
-// replay and save timeouts) and pauses background retries after failures.
-func (s *Service) refreshEvalSnapshot(ctx context.Context, now time.Time) {
-	if !s.hasEvalRefresher() || s.stopping() {
-		return
-	}
-
-	baseCtx, cancelBase := context.WithCancel(context.WithoutCancel(ctx))
-	defer cancelBase()
-	unregister := context.AfterFunc(s.stopCtx, cancelBase)
-	defer unregister()
-
-	start := time.Now()
-	var (
-		rebuilt bool
-		err     error
-	)
-	if s.refreshEval != nil {
-		evalCtx, cancel := context.WithTimeout(baseCtx, evalSnapshotTimeout)
-		defer cancel()
-		rebuilt, err = s.refreshEval(evalCtx, now)
-	} else {
-		rebuilt, err = s.evalCache.RefreshIfStale(baseCtx, s.store, now)
-	}
-	if err != nil {
-		if !s.stopping() {
-			s.logger.Warn().
-				Err(err).
-				Float64("duration_ms", durationMS(time.Since(start))).
-				Msg("eval snapshot refresh failed")
-			s.backOff(EvalSnapshotSource, s.now())
-		}
-		return
-	}
-	s.clearBackoff(EvalSnapshotSource)
-	if rebuilt {
-		s.logger.Info().
-			Float64("duration_ms", durationMS(time.Since(start))).
-			Msg("eval snapshot refreshed")
-	}
-}
-
 type prefillFlightResult struct {
-	ran         bool
-	nflverseRan bool
+	ran bool
 }
 
 // maybeRunGameDayPrefill triggers RunPrefill once per Eastern game date when
 // upcoming games remain on that date, deduplicating concurrent page loads with
 // singleflight and backing off for 5 minutes on zero-progress failures so
 // kick can still fall back to freeSourcesFor.
-func (s *Service) maybeRunGameDayPrefill(ctx context.Context, games []db.Game, now time.Time) (bool, bool) {
+func (s *Service) maybeRunGameDayPrefill(ctx context.Context, games []db.Game, now time.Time) bool {
 	if !gameDayPrefillWindow(games, now) || s.paused(GameDayPrefillSource, now) {
-		return false, false
+		return false
 	}
 
 	src := source{
@@ -695,10 +561,10 @@ func (s *Service) maybeRunGameDayPrefill(ctx context.Context, games []db.Game, n
 			s.logger.Error().Err(err).Str("source", GameDayPrefillSource).Msg("check game-day prefill")
 			s.backOff(GameDayPrefillSource, now)
 		}
-		return false, false
+		return false
 	}
 	if !due {
-		return false, false
+		return false
 	}
 
 	res, err, _ := s.flight.Do(GameDayPrefillSource, func() (any, error) {
@@ -710,14 +576,14 @@ func (s *Service) maybeRunGameDayPrefill(ctx context.Context, games []db.Game, n
 		prefillCtx, cancel := context.WithTimeout(ctx, prefillKickTimeout)
 		defer cancel()
 
-		report, nflverseRan, err := s.runPrefill(prefillCtx)
+		report, err := s.runPrefill(prefillCtx)
 		if err != nil && !report.LinesSynced && report.PropsSynced == 0 {
-			return prefillFlightResult{nflverseRan: nflverseRan}, err
+			return prefillFlightResult{}, err
 		}
 		if err != nil && !s.stopping() {
 			s.logger.Error().Err(err).Str("source", GameDayPrefillSource).Msg("game-day prefill partial failure")
 		}
-		return prefillFlightResult{ran: true, nflverseRan: nflverseRan}, nil
+		return prefillFlightResult{ran: true}, nil
 	})
 	got, _ := res.(prefillFlightResult)
 	if err != nil {
@@ -725,10 +591,10 @@ func (s *Service) maybeRunGameDayPrefill(ctx context.Context, games []db.Game, n
 			s.logger.Error().Err(err).Str("source", GameDayPrefillSource).Msg("game-day prefill failed")
 			s.backOff(GameDayPrefillSource, now)
 		}
-		return false, got.nflverseRan
+		return false
 	}
 	s.clearBackoff(GameDayPrefillSource)
-	return got.ran, got.nflverseRan
+	return got.ran
 }
 
 // RunOnce is the synchronous counterpart used by sandbox bootstrap and tests.
@@ -760,7 +626,6 @@ func (s *Service) RunOnce(ctx context.Context) error {
 	}
 	sources = append(sources, s.oddsSource(games, now))
 	errs = append(errs, s.runScheduledSources(ctx, now, sources)...)
-	s.refreshEvalSnapshot(ctx, now)
 	return errors.Join(errs...)
 }
 
@@ -784,15 +649,14 @@ type PrefillReport struct {
 // when invoked manually with no upcoming games today, always with 15m
 // idempotency and no fallback EventProps calls).
 func (s *Service) RunPrefill(ctx context.Context) (PrefillReport, error) {
-	report, _, err := s.runPrefill(ctx)
-	return report, err
+	return s.runPrefill(ctx)
 }
 
-func (s *Service) runPrefill(ctx context.Context) (PrefillReport, bool, error) {
+func (s *Service) runPrefill(ctx context.Context) (PrefillReport, error) {
 	s.stopMu.Lock()
 	if s.stopping() {
 		s.stopMu.Unlock()
-		return PrefillReport{}, false, context.Canceled
+		return PrefillReport{}, context.Canceled
 	}
 	s.wg.Add(1)
 	s.stopMu.Unlock()
@@ -806,11 +670,10 @@ func (s *Service) runPrefill(ctx context.Context) (PrefillReport, bool, error) {
 	now := s.now()
 	var report PrefillReport
 	var errs []error
-	var nflverseRan atomic.Bool
 
 	_, games, err := s.currentWeek(ctx)
 	if err != nil {
-		return report, false, fmt.Errorf("read current games: %w", err)
+		return report, fmt.Errorf("read current games: %w", err)
 	}
 	if err := s.refreshWithTimeout(ctx, s.scoreboardSource(games, now), now); err != nil {
 		errs = append(errs, err)
@@ -818,7 +681,7 @@ func (s *Service) runPrefill(ctx context.Context) (PrefillReport, bool, error) {
 
 	week, games, err := s.currentWeek(ctx)
 	if err != nil {
-		return report, false, errors.Join(append(errs, fmt.Errorf("read current games: %w", err))...)
+		return report, errors.Join(append(errs, fmt.Errorf("read current games: %w", err))...)
 	}
 	report.WeekID = week.ID
 	s.pruneSettledWeeks(ctx, week)
@@ -854,7 +717,6 @@ func (s *Service) runPrefill(ctx context.Context) (PrefillReport, bool, error) {
 	if err != nil {
 		errs = append(errs, err)
 	}
-	trackNFLverseRun(freeSources, &nflverseRan)
 	report.FreeSourcesRun = len(freeSources)
 	errs = append(errs, s.runScheduledSources(ctx, now, freeSources)...)
 
@@ -886,7 +748,7 @@ func (s *Service) runPrefill(ctx context.Context) (PrefillReport, bool, error) {
 		}
 	}
 
-	return report, nflverseRan.Load(), errors.Join(errs...)
+	return report, errors.Join(errs...)
 }
 
 func upcomingWeekGames(games []db.Game, now time.Time) []db.Game {

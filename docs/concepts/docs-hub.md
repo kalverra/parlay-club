@@ -34,11 +34,15 @@ The overview and glossary render from static Go structs and read no database. Th
   `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay scoring row with its points, and every
   construction-lint code at `#lint-<code>`. Adding a scoring or lint code without a catalog entry leaves it off the
   page, so the guide cannot drift from live points.
-- **Market-Wide Eval (`GET /docs/market-eval`)**: reads `eval.SnapshotCache.Get` (backed by `eval_snapshots`) with no
-  archive scans on the request path. Renders inline SVG hit-chance calibration, Price tag ROI, and synthetic `A`–`F`
-  Parlay grade charts plus policy backtest and linter lift tables, or an empty/warming state when no settled data or
-  cached snapshot exists yet. Reached through contextual `?from=` links from Record Book, Profile, and Grading & Rules
-  rather than a fourth switcher entry.
+- **Market-Wide Eval (`GET /docs/market-eval`)**: reads `eval.ReportCache.Get` with no archive scans on the request
+  path. Production lazily loads versioned immutable JSON objects from
+  `gs://$LITESTREAM_BUCKET/eval/market-eval-<SnapshotVersion>/` with an in-memory cache, a 15-minute revalidation TTL,
+  and stale-on-error fallback. The nightly backup workflow publishes the objects off the box; the page's freshness line
+  says when the report was computed. Sandbox computes the report in memory from its seeded history, and local dev or
+  clone runs can point `EVAL_REPORT_FILE` at a snapshot written by `cmd/eval --format snapshot`. Renders inline SVG
+  hit-chance calibration, Price tag ROI, and synthetic `A`–`F` Parlay grade charts plus policy backtest and linter lift
+  tables, or an unavailable state when no report is published yet. Reached through contextual `?from=` links from Record
+  Book, Profile, and Grading & Rules rather than a fourth switcher entry.
 
 Every path sets `page.Tab = TabDocs` and renders the switcher, so the Docs tab stays lit and an older `/analyzer/guide`
 bookmark still lands on the grading guide with its section marked.

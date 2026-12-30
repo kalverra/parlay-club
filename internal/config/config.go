@@ -68,6 +68,9 @@ type Config struct {
 	// CloneNow overrides the stage clock the clone database carries.
 	CloneNow       string
 	HolidayPreview string
+	// EvalReportFile optionally points local dev and clone runs at a
+	// SnapshotPayload JSON file produced by cmd/eval --format snapshot.
+	EvalReportFile string
 }
 
 // Offline reports whether the server runs without any provider: the Sunday
@@ -97,6 +100,7 @@ func Load(env Env) (Config, error) {
 	port := portOr(env, &problems)
 	sandbox := sandboxOr(env, prod, &problems)
 	holidayPreview := holidayPreviewOr(env, prod, &problems)
+	evalReportFile := evalReportFileOr(env, prod, &problems)
 
 	dbPath := valueOr(env, "DB_PATH", defaultDBPath)
 	if sandbox {
@@ -150,6 +154,7 @@ func Load(env Env) (Config, error) {
 		CloneSandbox:       clone,
 		CloneNow:           cloneNow,
 		HolidayPreview:     holidayPreview,
+		EvalReportFile:     evalReportFile,
 	}
 
 	if prod && len(cfg.SessionKey) < minSessionKeySize {
@@ -288,6 +293,21 @@ func holidayPreviewOr(env Env, prod bool, problems *[]error) string {
 	}
 	if prod {
 		*problems = append(*problems, errors.New("HOLIDAY_PREVIEW is not allowed in prod"))
+		return ""
+	}
+	return raw
+}
+
+// evalReportFileOr parses EVAL_REPORT_FILE. It is a local dev and clone
+// inspection aid; prod reads versioned reports from GCS and rejects a local
+// override instead of silently serving stale bytes.
+func evalReportFileOr(env Env, prod bool, problems *[]error) string {
+	raw := strings.TrimSpace(env("EVAL_REPORT_FILE"))
+	if raw == "" {
+		return ""
+	}
+	if prod {
+		*problems = append(*problems, errors.New("EVAL_REPORT_FILE is not allowed in prod"))
 		return ""
 	}
 	return raw

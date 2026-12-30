@@ -27,6 +27,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
+	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/ingest/espn"
@@ -1899,7 +1900,6 @@ func TestProdServicesShareSlipsInstanceAndInvalidateReplayCache(t *testing.T) {
 		store,
 		&live.Hub{},
 		replayCache,
-		nil,
 		ingestClient,
 		zerolog.Nop(),
 	)
@@ -2409,6 +2409,79 @@ func TestNewLeaseManagerEnvGuard(t *testing.T) {
 		assert.True(t, enabled)
 		assert.NotNil(t, mgr)
 	})
+}
+
+func TestEvalReportBucket(t *testing.T) {
+	t.Parallel()
+
+	envFrom := func(values map[string]string) config.Env {
+		return func(key string) string { return values[key] }
+	}
+	tests := []struct {
+		name    string
+		env     map[string]string
+		want    string
+		wantErr bool
+	}{
+		{
+			name: "replica url wins",
+			env: map[string]string{
+				"LITESTREAM_REPLICA_URL": "gs://replica-bucket/parlay.db",
+				"LITESTREAM_BUCKET":      "fallback-bucket",
+			},
+			want: "replica-bucket",
+		},
+		{
+			name: "bucket fallback",
+			env:  map[string]string{"LITESTREAM_BUCKET": " bucket-name "},
+			want: "bucket-name",
+		},
+		{
+			name: "non gs replica disables the report bucket",
+			env: map[string]string{
+				"LITESTREAM_REPLICA_URL": "file:///tmp/parlay.db",
+				"LITESTREAM_BUCKET":      "fallback-bucket",
+			},
+		},
+		{
+			name:    "malformed gs replica errors",
+			env:     map[string]string{"LITESTREAM_REPLICA_URL": "gs://"},
+			wantErr: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := evalReportBucket(envFrom(tt.env))
+			if tt.wantErr {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestNewEvalReportCacheReadsLocalFile(t *testing.T) {
+	t.Parallel()
+
+	computedAt := time.Date(2026, 12, 28, 3, 17, 0, 0, time.UTC)
+	payload, err := json.Marshal(eval.SnapshotPayload{
+		Version:    eval.SnapshotVersion,
+		ComputedAt: computedAt,
+		Report:     eval.Report{},
+	})
+	require.NoError(t, err)
+	path := filepath.Join(t.TempDir(), "market-eval.json")
+	require.NoError(t, os.WriteFile(path, payload, 0o600))
+
+	cache := newEvalReportCache(config.Config{EvalReportFile: path}, zerolog.Nop())
+	snap, ok, err := cache.Get(t.Context())
+	require.NoError(t, err)
+	require.True(t, ok)
+	assert.Equal(t, eval.SnapshotVersion, snap.Version)
+	assert.Equal(t, computedAt, snap.ComputedAt)
 }
 
 func TestNewLeaseWaitLogger(t *testing.T) {

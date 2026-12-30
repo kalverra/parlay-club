@@ -2,8 +2,8 @@
 id: config
 title: Configuration
 type: reference
-summary: Environment variables the server reads, including dev defaults, odds and Web Push keys, the pre-fill and reminder bearer tokens, the Cloud Tasks queue, the sandbox switch, the holiday preview, and the values it rejects in prod.
-tags: [config, environment, startup, google, oauth, odds, parlay-api, the-odds-api, prefill, reminders, cloud-tasks, sandbox, offline, holiday, theme, preview, github, bug-reports, vapid, push, web-push]
+summary: Environment variables the server reads, including dev defaults, odds and Web Push keys, pre-fill and reminder tokens, Cloud Tasks queues, the sandbox and clone switches, the local eval report file, and the values it rejects in prod.
+tags: [config, environment, startup, google, oauth, odds, parlay-api, the-odds-api, prefill, reminders, cloud-tasks, sandbox, offline, holiday, theme, preview, eval, report, github, bug-reports, vapid, push, web-push]
 ---
 
 # Configuration
@@ -40,8 +40,9 @@ exits with status 1 when any value is invalid.
 | `PROD_CLONE_DB`        | empty                    | Path to one prod clone stage database. Setting it serves that database offline with a frozen clock and no ingest clients. It cannot be combined with `SUNDAY_SANDBOX`. Rejected in prod. See [Prod clone](prod-clone.md). |
 | `PROD_CLONE_NOW`       | empty                    | Overrides the stage clock the clone database carries. An RFC 3339 time. Optional in a clone run. |
 | `HOLIDAY_PREVIEW`      | empty                    | `thanksgiving` or `christmas` forces that holiday theme on whatever the date. Works in dev and the sandbox. Rejected in prod. |
-| `LITESTREAM_BUCKET`    | unset                    | Read by Litestream, not by the app. The entrypoint restores and replicates `gs://$LITESTREAM_BUCKET/parlay.db`. |
-| `LITESTREAM_REPLICA_URL` | unset                  | Read by Litestream, not by the app. Overrides the entrypoint's default replica URL. Point it at a fresh prefix after a recovery; see [Database recovery](../runbooks/database-recovery.md). |
+| `EVAL_REPORT_FILE`     | empty                    | Optional path to a `SnapshotPayload` JSON file written by `cmd/eval --format snapshot`. Dev and clone runs serve it for `/docs/market-eval`; rejected in prod. Sandbox ignores it and computes in memory. |
+| `LITESTREAM_BUCKET`    | unset                    | The entrypoint restores and replicates `gs://$LITESTREAM_BUCKET/parlay.db`. The app also reads it to locate `eval/market-eval-<SnapshotVersion>/` for precomputed eval reports. |
+| `LITESTREAM_REPLICA_URL` | unset                  | Overrides the entrypoint's default replica URL. The app also derives the eval report bucket from it (falling back to `LITESTREAM_BUCKET`). Point it at a fresh prefix after a recovery; see [Database recovery](../runbooks/database-recovery.md). |
 | `ALLOW_GCS_LEASE`      | unset                    | Set to `1` to allow `gs://` writer lease acquisition when `APP_ENV` is not `prod`; otherwise `cmd/server` refuses `gs://` leases outside `prod`. Use only for intentional manual recovery. |
 | `K_REVISION`           | unset                    | Set by Cloud Run to the active revision name. `cmd/server` uses it as the prefix for GCS writer lease holder IDs, falling back to the hostname when unset. |
 
@@ -66,6 +67,12 @@ season. `thanksgiving` or `christmas` forces that holiday on every page whatever
 Eastern year like the real window. It works in dev and with `SUNDAY_SANDBOX=1`. Production rejects any value so an
 out-of-season theme cannot reach users; the normal holiday windows still apply there. See [Routes](routes.md#themes) for
 the dates.
+
+`EVAL_REPORT_FILE` is trimmed of surrounding whitespace and lets a dev or prod clone server serve `/docs/market-eval`
+from a local snapshot file produced by `go run ./cmd/eval --format snapshot --out data/market-eval.json`. Production
+rejects any value and reads versioned report objects from the GCS bucket derived from `LITESTREAM_REPLICA_URL` (then
+`LITESTREAM_BUCKET`). Sandbox mode ignores the file and computes its report in memory from the seeded history. See
+[Docs hub](../concepts/docs-hub.md).
 
 `BASE_URL` is trimmed of trailing slashes and must be an `http` or `https` URL with a host, in both dev and prod. A bare
 hostname, a missing host, or another scheme such as `ftp://` fails startup. `http` stays allowed so local dev and
@@ -136,6 +143,7 @@ The server prints every problem it finds, one per line, and exits 1. It does not
 | `SUNDAY_SANDBOX` is not a boolean        | `SUNDAY_SANDBOX must be a boolean, got "..."`                  |
 | `HOLIDAY_PREVIEW` is set in prod         | `HOLIDAY_PREVIEW is not allowed in prod`                       |
 | `HOLIDAY_PREVIEW` is not a known holiday | `HOLIDAY_PREVIEW must be "thanksgiving" or "christmas", got "..."` |
+| `EVAL_REPORT_FILE` is set in prod        | `EVAL_REPORT_FILE is not allowed in prod`                      |
 | `LOG_LEVEL` is not a known level         | `LOG_LEVEL is not a known level, got "..."`                    |
 
 Dev accepts a short `SESSION_KEY` and no Google values, so a fresh checkout starts without secrets.

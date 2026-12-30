@@ -179,7 +179,6 @@ func run() error {
 	var (
 		refresher     *refresh.Service
 		slipService   *slips.Service
-		evalCache     *eval.SnapshotCache
 		reportCache   *eval.ReportCache
 		sandboxRun    *sandboxRuntime
 		appNow        func() time.Time
@@ -201,7 +200,7 @@ func run() error {
 		runtime.cookies = cookies
 		runtime.renderer = renderer
 		runtime.replayCache = replayCache
-		reportCache = eval.NewReportCache(nil)
+		reportCache = runtime.evalCache
 		refresher = runtime.refresher
 		slipService = runtime.slips
 		sandboxRun = runtime
@@ -223,14 +222,12 @@ func run() error {
 		appNow = services.now
 	default:
 		loadHistory(ctx, logger, store)
-		evalCache = eval.NewSnapshotCache(eval.WithGamePace(15 * time.Millisecond))
-		reportCache = eval.NewReportCache(nil)
+		reportCache = newEvalReportCache(cfg, logger)
 		refresher, slipService = newProdServices(
 			cfg,
 			store,
 			hub,
 			replayCache,
-			evalCache,
 			newIngestClient(store, logger),
 			logger,
 		)
@@ -506,7 +503,6 @@ func newProdServices(
 	store *db.Store,
 	hub *live.Hub,
 	replayCache *replay.Cache,
-	evalCache *eval.SnapshotCache,
 	ingestClient *http.Client,
 	logger zerolog.Logger,
 ) (*refresh.Service, *slips.Service) {
@@ -525,10 +521,53 @@ func newProdServices(
 		NFLverse:     nflverse.NewClient("", bulkClient),
 		Slips:        slipService,
 		Publisher:    hub,
-		EvalCache:    evalCache,
 		Logger:       logger,
 	})
 	return refresher, slipService
+}
+
+// newEvalReportCache wires the market-wide eval report source. Production
+// reads versioned immutable objects from the Litestream bucket; local dev and
+// clone runs can point EVAL_REPORT_FILE at a snapshot produced by cmd/eval.
+// Anything else serves the unavailable state until a report exists.
+func newEvalReportCache(cfg config.Config, logger zerolog.Logger) *eval.ReportCache {
+	if cfg.IsProd() {
+		bucket, err := evalReportBucket(os.Getenv)
+		if err != nil {
+			logger.Error().Err(err).Msg("eval report: resolve GCS bucket")
+			return eval.NewReportCache(nil)
+		}
+		if bucket == "" {
+			logger.Warn().Msg("eval report: no GCS bucket configured; /docs/market-eval is unavailable")
+			return eval.NewReportCache(nil)
+		}
+		return eval.NewReportCache(eval.NewGCSReportSource(nil, "", bucket))
+	}
+	if cfg.EvalReportFile != "" {
+		return eval.NewReportCache(eval.NewFileReportSource(cfg.EvalReportFile))
+	}
+	return eval.NewReportCache(nil)
+}
+
+// evalReportBucket resolves the GCS bucket that holds Litestream and eval
+// report objects, matching the writer lease's LITESTREAM_REPLICA_URL then
+// LITESTREAM_BUCKET precedence.
+func evalReportBucket(env config.Env) (string, error) {
+	if env == nil {
+		env = os.Getenv
+	}
+	replicaURL := strings.TrimSpace(env("LITESTREAM_REPLICA_URL"))
+	if replicaURL != "" {
+		if !strings.HasPrefix(replicaURL, "gs://") {
+			return "", nil
+		}
+		bucket, _, err := lease.ParseGCSReplicaURL(replicaURL)
+		if err != nil {
+			return "", err
+		}
+		return bucket, nil
+	}
+	return strings.TrimSpace(env("LITESTREAM_BUCKET")), nil
 }
 
 // newProvider builds the Google sign-in provider, or returns nil when Google is

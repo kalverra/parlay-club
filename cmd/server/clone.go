@@ -85,7 +85,8 @@ func requireCloneDatabase(path string) error {
 }
 
 // cloneServices is what a clone run wires in place of the prod services: a
-// frozen clock, the slip service, and the eval cache. There is no refresher.
+// frozen clock, the slip service, and the eval report cache. There is no
+// refresher.
 type cloneServices struct {
 	now       func() time.Time
 	slips     *slips.Service
@@ -111,7 +112,7 @@ func newCloneServices(
 	return cloneServices{
 		now:       runtime.now,
 		slips:     slipService,
-		evalCache: eval.NewReportCache(nil),
+		evalCache: newEvalReportCache(cfg, logger),
 	}, nil
 }
 

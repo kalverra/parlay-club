@@ -301,8 +301,8 @@ and offers **Try Safe highlights** when Safe mode is suggested.
 `internal/eval` and `cmd/eval` audit the analyzer against archived pre-kickoff slates without touching live request
 paths or making external API calls. They load snapshots with `fetched_at < kickoff`, deduplicate each selection to one
 median-price canonical line, and grade settled outcomes against final scores and archived ESPN boxscores
-(`grader.GradeLeg`). The in-app [Market-Wide Eval](docs-hub.md#overview) screen (`/docs/market-eval`) serves the cached
-eval report snapshot refreshed in background `Kick()`.
+(`grader.GradeLeg`). The in-app [Market-Wide Eval](docs-hub.md#overview) screen (`/docs/market-eval`) serves the
+precomputed nightly report cached in memory, and sandbox computes the same report from its seeded history.
 
 Run `go run ./cmd/eval --db <path> [--season N] [--from-week N] [--to-week N] [--min-samples N] [--format text|json]`
 against a read-only copy (`db.OpenReadOnly`):

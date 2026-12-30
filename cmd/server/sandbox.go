@@ -55,7 +55,7 @@ type sandboxRuntime struct {
 	// replayCache is set by the composition root after construction; stage
 	// transitions and resets invalidate it.
 	replayCache *replay.Cache
-	evalCache   *eval.SnapshotCache
+	evalCache   *eval.ReportCache
 	logger      zerolog.Logger
 	refresher   *refresh.Service
 	slips       *slips.Service
@@ -113,7 +113,7 @@ func newSandboxRuntimeWithRegistry(
 
 	scenario := sandbox.NewScenario(sandbox.Morning, sandbox.MorningTime())
 	slipService := slips.New(store, hub, scenario.Now)
-	evalCache := &eval.SnapshotCache{}
+	evalCache := eval.NewReportCache(nil)
 	refresher := refresh.New(refresh.Deps{
 		Store:       store,
 		Scoreboard:  espn.NewClient("", client),
@@ -122,7 +122,6 @@ func newSandboxRuntimeWithRegistry(
 		NFLverse:    nflverse.NewClient("", client),
 		Slips:       slipService,
 		Publisher:   hub,
-		EvalCache:   evalCache,
 		WeatherPace: refresh.DisableWeatherPace,
 		Now:         scenario.Now,
 		Logger:      logger,
@@ -161,9 +160,14 @@ func newSandboxRuntimeWithRegistry(
 		return nil, err
 	default:
 		// An Air restart keeps the selected stage, the scenario clock, and every
-		// manual edit. It does not rebuild the morning.
+		// manual edit. It does not rebuild the morning, but the in-memory eval
+		// report is rebuilt over the restored database so /docs/market-eval
+		// stays available without mucking with the saved state.
 		scenario.Set(saved)
 		transport.SetStage(saved.Stage)
+		if err := runtime.evalCache.ComputeInMemory(ctx, store, saved.Now); err != nil {
+			return nil, fmt.Errorf("sandbox eval report: %w", err)
+		}
 	}
 
 	return runtime, nil
@@ -341,8 +345,8 @@ func (r *sandboxRuntime) rebuildMorning(
 		r.replayCache.InvalidateAll()
 	}
 	if r.evalCache != nil {
-		if _, err := r.evalCache.RefreshIfStale(ctx, r.store, state.Now); err != nil {
-			return sandbox.Seed{}, fmt.Errorf("sandbox eval snapshot: %w", err)
+		if err := r.evalCache.ComputeInMemory(ctx, r.store, state.Now); err != nil {
+			return sandbox.Seed{}, fmt.Errorf("sandbox eval report: %w", err)
 		}
 	}
 	return seed, nil

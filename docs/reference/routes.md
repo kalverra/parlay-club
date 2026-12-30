@@ -661,12 +661,12 @@ See [Docs hub](../concepts/docs-hub.md) and [Analyzer](../concepts/analyzer.md).
 | -------------------- | ------------------------------------------------------------------------------- | -------- |
 | `GET /docs`             | Docs hub: quick jumps, six "How systems work" explainers, and common questions | Full page; optional `?from=` back-arrow override. |
 | `GET /docs/glossary`    | Searchable glossary of betting and app terms                                    | Full page; optional `?q=` search and `?from=` back-arrow override. |
-| `GET /docs/market-eval` | Full-slate archived NFL market calibration, Price tag, Parlay grade, and linter charts | Full page from `eval.SnapshotCache.Get` (zero archive scans); optional `?from=` back-arrow override. |
+| `GET /docs/market-eval` | Full-slate archived NFL market calibration, Price tag, Parlay grade, and linter charts | Full page from `eval.ReportCache.Get` (zero archive scans); optional `?from=` back-arrow override. |
 
 All three routes render behind `RequireUser` and `Scope`, set `page.Tab = TabDocs`, and share the `docs-nav` switcher
 (`Overview`, `Glossary`, `Grading & Rules`), forwarding `?from=` when `safeReturnPath` accepts it.
-`GET /docs/market-eval` renders `web/templates/market_eval.html` (inline SVG charts and tables, or warming/empty states)
-and is linked via `?from=` from Record Book, Profile, and Grading & Rules.
+`GET /docs/market-eval` renders `web/templates/market_eval.html` (inline SVG charts and tables, or an unavailable state
+until a nightly report is published) and is linked via `?from=` from Record Book, Profile, and Grading & Rules.
 
 `GET /docs` builds its content from static Go structs in `internal/web/docs.go` and reads no database. Sections carry
 stable anchors `#sys-grading`, `#sys-odds`, `#sys-live`, `#sys-autograde`, `#sys-sources`, and `#sys-export`; other

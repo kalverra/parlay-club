@@ -400,28 +400,28 @@ func TestSandboxBootstrapReplaysTheMorningOffline(t *testing.T) {
 	assert.Len(t, slipLegs, len(seed.Legs))
 }
 
-func TestSandboxBootstrapAndResetPopulateEvalSnapshot(t *testing.T) {
+func TestSandboxBootstrapAndResetPopulateEvalReport(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping slow sandbox E2E test in -short mode")
 	}
 	t.Parallel()
 
-	_, store, runtime := openFreshSandbox(t, &live.Hub{}, sandboxCookies())
+	_, _, runtime := openFreshSandbox(t, &live.Hub{}, sandboxCookies())
 
-	snap, ok, err := runtime.evalCache.Get(t.Context(), store)
+	snap, ok, err := runtime.evalCache.Get(t.Context())
 	require.NoError(t, err)
-	require.True(t, ok, "bootstrap must populate eval_snapshots after SeedHistory")
+	require.True(t, ok, "bootstrap must populate the in-memory eval report after SeedHistory")
 	assert.Positive(t, snap.Report.Coverage.FinalGames)
 	assert.Positive(t, snap.Report.Coverage.SettledLegs)
 
-	// Reset clears eval_snapshots and rebuildMorning must repopulate it with
-	// the seeded historical games rather than leaving an empty 0-game report.
+	// Reset invalidates and rebuilds the report from the seeded historical
+	// games rather than leaving an empty 0-game report.
 	_, err = runtime.Reset(t.Context())
 	require.NoError(t, err)
 
-	resetSnap, ok, err := runtime.evalCache.Get(t.Context(), store)
+	resetSnap, ok, err := runtime.evalCache.Get(t.Context())
 	require.NoError(t, err)
-	require.True(t, ok, "reset must repopulate eval_snapshots after SeedHistory")
+	require.True(t, ok, "reset must repopulate the in-memory eval report after SeedHistory")
 	assert.Positive(t, resetSnap.Report.Coverage.FinalGames)
 	assert.Positive(t, resetSnap.Report.Coverage.SettledLegs)
 }
