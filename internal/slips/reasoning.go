@@ -81,6 +81,24 @@ var reasonTagOrder = []string{
 	ReasonVibes,
 }
 
+var riskTagOrder = []string{
+	RiskBlowout,
+	RiskScript,
+	RiskDefense,
+	RiskInjurySnap,
+	RiskTDVariance,
+}
+
+// ReasonTagCodes returns the canonical order of reason tag codes for pickers.
+func ReasonTagCodes() []string {
+	return append([]string(nil), reasonTagOrder...)
+}
+
+// RiskTagCodes returns the canonical order of risk tag codes for pickers.
+func RiskTagCodes() []string {
+	return append([]string(nil), riskTagOrder...)
+}
+
 // ReasoningInput is the owner-submitted reasoning for one leg. EstHitPct is
 // only consulted for custom estimates; tier chips are anchored on the server's
 // current Vegas chance.

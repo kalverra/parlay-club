@@ -377,3 +377,7 @@ Risk: low (read-only views built from saved numbers, covered by table-driven cha
       weeks, popovers, and captions, with builder and handler tests. Update `docs/concepts/record-book.md`.
 - [ ] Add `BuildGroupConvictionScatter` and render it beside **Skill vs. Chalk** on `/record`, with builder and handler
       tests. Update `docs/concepts/record-book.md` and `docs/concepts/slips.md`.
+
+## Reviews
+
+- [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

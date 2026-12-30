@@ -16,24 +16,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
-var reasoningReasonOrder = []string{
-	slips.ReasonMatchup,
-	slips.ReasonVolume,
-	slips.ReasonInjury,
-	slips.ReasonWeather,
-	slips.ReasonScript,
-	slips.ReasonLineValue,
-	slips.ReasonVibes,
-}
-
-var reasoningRiskOrder = []string{
-	slips.RiskBlowout,
-	slips.RiskScript,
-	slips.RiskDefense,
-	slips.RiskInjurySnap,
-	slips.RiskTDVariance,
-}
-
 // LegReasoningView is the compact estimate, tags, risk, and take shown under a
 // leg row, plus whether its owner can open the reasoning sheet.
 type LegReasoningView struct {
@@ -70,28 +52,29 @@ type ReasoningOptionView struct {
 
 // LegReasoningSheetView is everything the compact reasoning sheet draws.
 type LegReasoningSheetView struct {
-	LegID        int64
-	Selection    string
-	Action       string
-	FromTray     bool
-	HasAnchor    bool
-	AnchorPct    int
-	AnchorText   string
-	SelectedTier string
-	Chips        []ReasoningChipView
-	ShowCustom   bool
-	CustomPct    int
-	ReasonOpts   []ReasoningOptionView
-	RiskOpts     []ReasoningOptionView
-	Take         string
-	MaxTags      int
-	MaxTake      int
-	BelowVegas   bool
-	Warning      string
-	CanDrop      bool
-	DropURL      string
-	DropTarget   string
-	IncludeState bool
+	LegID         int64
+	Selection     string
+	Action        string
+	FromTray      bool
+	HasAnchor     bool
+	AnchorPct     int
+	AnchorImplied bool
+	AnchorText    string
+	SelectedTier  string
+	Chips         []ReasoningChipView
+	ShowCustom    bool
+	CustomPct     int
+	ReasonOpts    []ReasoningOptionView
+	RiskOpts      []ReasoningOptionView
+	Take          string
+	MaxTags       int
+	MaxTake       int
+	BelowVegas    bool
+	Warning       string
+	CanDrop       bool
+	DropURL       string
+	DropTarget    string
+	IncludeState  bool
 }
 
 func clampReasoningPct(pct int) int {
@@ -314,20 +297,24 @@ func reasoningInputFromForm(form url.Values) (slips.ReasoningInput, error) {
 	}, nil
 }
 
-func (h *slipHandlers) resolveLegVegasPct(ctx context.Context, leg db.Leg) (int, bool, error) {
+func (h *slipHandlers) resolveLegVegasPct(ctx context.Context, leg db.Leg) (int, bool, bool, error) {
 	if h.deps.Store == nil {
-		return 0, false, nil
+		return 0, false, false, nil
 	}
 	var odds []db.Odds
 	if gid := db.StringValue(leg.GameID); gid != "" {
 		rows, err := h.deps.Store.OddsForGames(ctx, []string{gid})
 		if err != nil {
-			return 0, false, err
+			return 0, false, false, err
 		}
 		odds = rows
 	}
-	pct, ok := slips.ResolvePickHitPct(leg, analyzer.NewFairProbResolver(odds))
-	return pct, ok, nil
+	resolver := analyzer.NewFairProbResolver(odds)
+	pct, ok := slips.ResolvePickHitPct(leg, resolver)
+	if !ok {
+		return 0, false, false, nil
+	}
+	return pct, true, !resolver.HitChance(leg).NoVig, nil
 }
 
 func (h *slipHandlers) buildLegReasoningSheet(
@@ -338,7 +325,7 @@ func (h *slipHandlers) buildLegReasoningSheet(
 	fromTray bool,
 ) (LegReasoningSheetView, error) {
 	now := h.deps.now()
-	anchor, hasAnchor, err := h.resolveLegVegasPct(ctx, leg)
+	anchor, hasAnchor, anchorImplied, err := h.resolveLegVegasPct(ctx, leg)
 	if err != nil {
 		return LegReasoningSheetView{}, err
 	}
@@ -434,16 +421,18 @@ func (h *slipHandlers) buildLegReasoningSheet(
 	}
 
 	selectedTags := reasoningTagSet(leg.ReasonTags)
-	reasonOpts := make([]ReasoningOptionView, 0, len(reasoningReasonOrder))
-	for _, code := range reasoningReasonOrder {
+	reasonCodes := slips.ReasonTagCodes()
+	reasonOpts := make([]ReasoningOptionView, 0, len(reasonCodes))
+	for _, code := range reasonCodes {
 		reasonOpts = append(reasonOpts, ReasoningOptionView{
 			Code:    code,
 			Label:   slips.ReasonTagLabel(code),
 			Checked: selectedTags[code],
 		})
 	}
-	riskOpts := make([]ReasoningOptionView, 0, len(reasoningRiskOrder))
-	for _, code := range reasoningRiskOrder {
+	riskCodes := slips.RiskTagCodes()
+	riskOpts := make([]ReasoningOptionView, 0, len(riskCodes))
+	for _, code := range riskCodes {
 		riskOpts = append(riskOpts, ReasoningOptionView{
 			Code:    code,
 			Label:   slips.RiskTagLabel(code),
@@ -451,26 +440,36 @@ func (h *slipHandlers) buildLegReasoningSheet(
 		})
 	}
 
+	anchorText := ""
+	if hasAnchor {
+		if anchorImplied {
+			anchorText = fmt.Sprintf("Implied from the price: %d%%", anchor)
+		} else {
+			anchorText = fmt.Sprintf("Vegas Hit chance: %d%%", anchor)
+		}
+	}
+
 	view := LegReasoningSheetView{
-		LegID:        leg.ID,
-		Selection:    leg.Selection,
-		Action:       fmt.Sprintf("/legs/%d/reasoning", leg.ID),
-		FromTray:     fromTray,
-		HasAnchor:    hasAnchor,
-		AnchorPct:    anchor,
-		AnchorText:   fmt.Sprintf("Vegas Hit chance: %d%%", anchor),
-		SelectedTier: selectedTier,
-		Chips:        chips,
-		ShowCustom:   hasAnchor && selectedTier == slips.ConvictionCustom,
-		CustomPct:    customPct,
-		ReasonOpts:   reasonOpts,
-		RiskOpts:     riskOpts,
-		Take:         leg.Take,
-		MaxTags:      slips.MaxReasonTags,
-		MaxTake:      slips.MaxReasoningTakeRunes,
-		CanDrop:      canDrop,
-		DropURL:      fmt.Sprintf("/legs/%d", leg.ID),
-		DropTarget:   "#slip-panel",
+		LegID:         leg.ID,
+		Selection:     leg.Selection,
+		Action:        fmt.Sprintf("/legs/%d/reasoning", leg.ID),
+		FromTray:      fromTray,
+		HasAnchor:     hasAnchor,
+		AnchorPct:     anchor,
+		AnchorImplied: anchorImplied,
+		AnchorText:    anchorText,
+		SelectedTier:  selectedTier,
+		Chips:         chips,
+		ShowCustom:    hasAnchor && selectedTier == slips.ConvictionCustom,
+		CustomPct:     customPct,
+		ReasonOpts:    reasonOpts,
+		RiskOpts:      riskOpts,
+		Take:          leg.Take,
+		MaxTags:       slips.MaxReasonTags,
+		MaxTake:       slips.MaxReasoningTakeRunes,
+		CanDrop:       canDrop,
+		DropURL:       fmt.Sprintf("/legs/%d", leg.ID),
+		DropTarget:    "#slip-panel",
 	}
 	if fromTray {
 		view.DropURL += "?from=tray"

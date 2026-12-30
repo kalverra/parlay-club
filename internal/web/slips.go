@@ -3466,7 +3466,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		return SlipPage{}, err
 	}
 	breakdown := buildSlipCompounding(
-		slip.Status, liveMode, reviewed.Legs, reviewed.Review, memberViews, lockedGames, visibleLegs,
+		slip.Status, liveMode, reviewed.Legs, reviewed.Review, memberViews, lockedGames, visibleLegs, viewerID,
 	)
 
 	liveView := slipLiveView(slipProg, liveMode)
@@ -6043,6 +6043,7 @@ func buildSlipCompounding(
 	memberViews []SlipMemberView,
 	lockedGames []LockedGameGroup,
 	legs []db.Leg,
+	viewerID int64,
 ) SlipCompoundingView {
 	if liveMode || (status != db.SlipOpen && status != db.SlipLocked) {
 		return SlipCompoundingView{}
@@ -6050,7 +6051,13 @@ func buildSlipCompounding(
 	orderedLegs := orderedAnalyzerLegsForSlip(analyzerLegs, status, memberViews, lockedGames)
 	breakdown := analyzer.BuildChanceBreakdown(orderedLegs, rawReview)
 	view := newSlipCompoundingView(breakdown)
-	applyPlayerEstimateComparison(&view, breakdown, legs)
+	viewerLegs := make([]db.Leg, 0, len(legs))
+	for _, leg := range legs {
+		if leg.UserID == viewerID {
+			viewerLegs = append(viewerLegs, leg)
+		}
+	}
+	applyPlayerEstimateComparison(&view, breakdown, viewerLegs)
 	return view
 }
 

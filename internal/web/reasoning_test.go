@@ -13,7 +13,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
 )
@@ -31,6 +33,7 @@ func TestLegReasoningSheetSavesAndShowsOnSlipAndTray(t *testing.T) {
 
 	fixture := newSlipFixture(t, 1)
 	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
 	leg := addStoredLeg(t, fixture, db.Leg{
 		UserID:     fixture.user.ID,
 		GameID:     &game.ID,
@@ -242,7 +245,10 @@ func TestLegReasoningCustomBelowVegasWarnsAndClampsLowAnchor(t *testing.T) {
 	require.Equal(t, http.StatusOK, custom.Code, custom.Body.String())
 	sheet := getPath(t, fixture.handler, sheetPath)
 	require.Equal(t, http.StatusOK, sheet.Code, sheet.Body.String())
-	assert.Contains(t, html.UnescapeString(sheet.Body.String()), "betting against yourself")
+	sheetBody := html.UnescapeString(sheet.Body.String())
+	assert.Contains(t, sheetBody, "Implied from the price: 3%")
+	assert.NotContains(t, sheetBody, "Vegas Hit chance:")
+	assert.Contains(t, sheetBody, "betting against yourself")
 
 	less := putForm(t, fixture.handler, sheetPath, url.Values{
 		"conviction_tier": {slips.ConvictionLess},
@@ -380,6 +386,72 @@ func TestVersusHiddenLegReasoningIsNotFoundAndShareOmitsIt(t *testing.T) {
 	assert.NotContains(t, shareBody, "data-leg-reasoning")
 	assert.NotContains(t, shareBody, "data-compounding-player-estimate")
 	assert.NotContains(t, shareBody, "Ada: ", "share card omits player estimates")
+}
+
+func TestCoOpPanelPlayerEstimateCountsOnlyViewerLegs(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 1)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+
+	sam, err := fixture.store.CreateUserWithIdentity(
+		t.Context(), "Sam", "sam@example.com", "google-sam", "",
+	)
+	require.NoError(t, err)
+	_, err = fixture.store.JoinByToken(t.Context(), sam.ID, fixture.group.InviteToken)
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, sam.ID))
+
+	adaLeg := addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     &game.ID,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Odds:       -110,
+	})
+	samLeg := addStoredLeg(t, fixture, db.Leg{
+		UserID:     sam.ID,
+		GameID:     &game.ID,
+		MarketType: "TOTAL",
+		Selection:  "Over 47.5",
+		Side:       new("OVER"),
+		Odds:       -110,
+	})
+
+	_, err = fixture.store.UpdateLegReasoning(t.Context(), adaLeg.ID, db.LegReasoning{
+		ConvictionTier: slips.ConvictionCustom,
+		EstHitPct:      new(99),
+		VegasHitPct:    new(50),
+	})
+	require.NoError(t, err)
+	_, err = fixture.store.UpdateLegReasoning(t.Context(), samLeg.ID, db.LegReasoning{
+		ConvictionTier: slips.ConvictionCustom,
+		EstHitPct:      new(1),
+		VegasHitPct:    new(50),
+	})
+	require.NoError(t, err)
+
+	oddsRows, err := fixture.store.OddsForGames(t.Context(), []string{game.ID})
+	require.NoError(t, err)
+	resolver := analyzer.NewFairProbResolver(oddsRows)
+	adaMarket := resolver.HitChance(adaLeg).Prob
+	samMarket := resolver.HitChance(samLeg).Prob
+	wantPlayer := 0.99 * samMarket
+	wantVegas := adaMarket * samMarket
+	wantLine := fmt.Sprintf(
+		"Your estimates: %s vs. Vegas %s",
+		parlay.FormatChance(wantPlayer),
+		parlay.FormatChance(wantVegas),
+	)
+
+	panel := getPath(t, fixture.handler, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID))
+	require.Equal(t, http.StatusOK, panel.Code, panel.Body.String())
+	panelBody := html.UnescapeString(panel.Body.String())
+	assert.Contains(t, panelBody, "Sam: 1%")
+	assert.Contains(t, panelBody, wantLine)
 }
 
 func TestSlipPanelMarksAddTakeForOwnPreKickoffLeg(t *testing.T) {

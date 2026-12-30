@@ -877,9 +877,7 @@ func TestBuildStarterBasesLatencyBudget(t *testing.T) {
 	// Warm lazy package loads so they do not land inside the timed runs.
 	require.NotEmpty(t, board.BuildStarterBases(rows, games, opts))
 
-	// The full test suite runs packages concurrently, so keep headroom for
-	// scheduler contention while still catching meaningful regressions.
-	budget := 50 * time.Millisecond
+	budget := 15 * time.Millisecond
 	if os.Getenv("CI") != "" {
 		budget = 75 * time.Millisecond
 	}
