@@ -4725,9 +4725,14 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	assert.Contains(t, visibleText(detailDK), "DK 68.5 53% implied -111 · FD 66.5 53% implied -115")
 	assert.Contains(t, detailDK, `data-price-chance`)
 	assert.Contains(t, detailDK, `>53% implied</span>`)
+	assert.Contains(t, detailDK, `data-chance-pill="2"`)
+	assert.Contains(t, detailDK, "ui-badge ui-badge--pill chance-2")
+	assert.Contains(t, detailDK, "ui-odds")
 
 	trayDK := get(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID))
 	assert.Contains(t, visibleText(trayDK), "DK 68.5 53% implied -111 · FD 66.5 53% implied -115")
+	assert.Contains(t, trayDK, "ui-badge ui-badge--pill chance-2")
+	assert.Contains(t, trayDK, "ui-odds")
 
 	panelDK := get(fmt.Sprintf("/slips/%d/panel", fixture.slip.ID))
 	assert.Contains(t, visibleText(panelDK), "DK 68.5 53% implied -111 · FD 66.5 53% implied -115")
@@ -5287,6 +5292,8 @@ func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
 	assert.Contains(t, unpicked, `hx-target="#pick-detail"`)
 	assert.NotContains(t, unpicked, "tap to add")
 	assert.Contains(t, unpicked, "52% implied")
+	assert.Contains(t, unpicked, "ui-badge ui-badge--pill chance-2")
+	assert.Contains(t, unpicked, "ui-odds")
 	// Inline review spans live inside the button without interactive <details> receipts.
 	ouIdx := strings.Index(unpicked, `class="pick-line-group"`)
 	require.Greater(t, ouIdx, -1)
@@ -5600,6 +5607,55 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 	parlayULIdx := strings.Index(out[parlayLegsIdx:], `<ul class="ui-ticket-rows">`)
 	require.Greater(t, parlayULIdx, -1)
 	assert.NotContains(t, out[parlayLegsIdx+parlayULIdx:], "implied")
+}
+
+func TestSplitLineRowsUseChancePillAndOddsBadge(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	parts := &webui.SplitLineParts{
+		Raw: "DK 68.5 52% implied at -110 · FD 66.5 53% implied at -115",
+		Items: []webui.SplitLineItem{
+			{
+				Book:           "draftkings",
+				Code:           "DK",
+				Line:           "68.5",
+				PriceChance:    webui.PriceChanceView{Price: "-110"},
+				RowPriceChance: webui.PriceChanceView{Price: "-110", HideChance: true, PriceClass: "ui-odds shrink-0"},
+				Review: webui.LegReviewView{Hit: webui.HitChanceView{
+					Has: true, Percent: "52%", Implied: true, Band: 2,
+				}},
+			},
+			{
+				Book:           "fanduel",
+				Code:           "FD",
+				Line:           "66.5",
+				PriceChance:    webui.PriceChanceView{Price: "-115"},
+				RowPriceChance: webui.PriceChanceView{Price: "-115", HideChance: true, PriceClass: "ui-odds shrink-0"},
+				Review: webui.LegReviewView{Hit: webui.HitChanceView{
+					Has: true, Percent: "53%", Implied: true, Band: 2,
+				}},
+			},
+		},
+	}
+	rendered, err := renderer.RenderPartial("pick-line-group", webui.PickLineGroupView{
+		ID:         "split-group",
+		IsOU:       true,
+		SharedLine: "68.5",
+		Label:      "Receiving Yards",
+		Options: []webui.PickRowView{
+			{Side: "OVER", Line: "68.5", Text: "Over 68.5", SplitLine: parts},
+			{Side: "UNDER", Line: "68.5", Text: "Under 68.5"},
+		},
+	})
+	require.NoError(t, err)
+	out := string(rendered)
+	assert.Contains(t, out, "ui-badge ui-badge--pill chance-2")
+	assert.Contains(t, out, "ui-odds")
+	assert.Contains(t, out, `data-chance-pill="2"`)
+	assert.Contains(t, visibleText(out), "DK 68.5 52% implied -110 · FD 66.5 53% implied -115")
 }
 
 func TestPickGameHighlightsRiskModeEndpoint(t *testing.T) {

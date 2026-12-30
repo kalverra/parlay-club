@@ -56,7 +56,17 @@ func assertEveryPriceChanceHasPercent(t *testing.T, body string) {
 		if len(snippet) > 400 {
 			snippet = snippet[:400]
 		}
-		assert.Containsf(t, snippet, "%", "price-chance pair %d should show its Hit chance percent", i)
+		before := parts[i]
+		if len(before) > 400 {
+			before = before[len(before)-400:]
+		}
+		paired := strings.Contains(snippet, "%") || strings.Contains(before, "data-chance-pill=")
+		assert.Truef(
+			t,
+			paired,
+			"price-chance pair %d should show its Hit chance percent inline or in a chance pill",
+			i,
+		)
 	}
 }
 
@@ -165,6 +175,15 @@ func TestPickShelfHandlerRendersFinishAndBestFitsWithRiskSwap(t *testing.T) {
 	assert.Contains(t, body, `data-featured-card="best-fit"`)
 	assert.NotContains(t, body, "Quick Picks this week")
 	assertEveryPriceChanceHasPercent(t, body)
+
+	fitIdx := strings.Index(body, `data-featured-card="best-fit"`)
+	require.Greater(t, fitIdx, -1)
+	fitEnd := strings.Index(body[fitIdx:], "</article>")
+	require.Greater(t, fitEnd, -1)
+	fitCard := body[fitIdx : fitIdx+fitEnd]
+	assert.Contains(t, fitCard, `data-chance-pill="`)
+	assert.Contains(t, fitCard, "ui-badge ui-badge--pill chance-")
+	assert.Contains(t, fitCard, "ui-odds")
 
 	safeChip := buttonContaining(t, body, `data-risk-mode="safe"`)
 	assert.Contains(t, safeChip, `data-track="highlight-risk"`)

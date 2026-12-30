@@ -111,7 +111,12 @@
   {{- if .Prefix -}}<span>{{.Prefix}}</span>{{- end -}}
   {{- range $i, $item := .Items -}}
     {{- if gt $i 0 -}}<span class="text-ink-subtle" aria-hidden="true">&middot;</span>{{- end -}}
-    <span class="inline-flex items-center gap-0.5">{{$item.Code}}{{if $item.Line}} {{$item.Line}}{{end}} {{template "price-chance" $item.PriceChance}}</span>
+    <span class="inline-flex items-center gap-0.5">
+      <span>{{$item.Code}}</span>
+      {{- if $item.Line}}<span>{{$item.Line}}</span>{{end -}}
+      {{template "leg-review-inline" $item.Review}}
+      {{template "price-chance" $item.RowPriceChance}}
+    </span>
   {{- end -}}
 </span>
 {{- end -}}

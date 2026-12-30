@@ -1401,6 +1401,15 @@
     color: var(--chance-4-ink);
   }
 
+  .chance-1,
+  .chance-2,
+  .chance-3,
+  .chance-4 {
+    font-family: var(--font-code);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+
   /* Construction findings keep their own severity colors. */
   .lint-red {
     border-color: var(--danger);

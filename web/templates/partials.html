@@ -214,16 +214,19 @@
 </span>
 {{end}}
 
-{{define "leg-review-inline"}}
-{{if .Hit.Has}}
-<span class="inline-flex flex-wrap items-center gap-1 text-2xs leading-tight" data-leg-review>
-  <span
-    class="inline-flex items-center rounded border px-1 py-px font-mono text-xs font-semibold tabular-nums chance-{{.Hit.Band}}"
-    data-chance-pill="{{.Hit.Band}}"
-    title="Chance to hit {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}"
-  >{{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}</span>
-</span>
+{{define "hit-chance-pill"}}
+{{if .Has}}
+<span
+  class="ui-badge ui-badge--pill chance-{{.Band}}"
+  data-chance-pill="{{.Band}}"
+  data-leg-review
+  title="Chance to hit {{.Percent}}{{if .Implied}} implied{{end}}"
+>{{.Percent}}{{if .Implied}} implied{{end}}</span>
 {{end}}
+{{end}}
+
+{{define "leg-review-inline"}}
+{{template "hit-chance-pill" .Hit}}
 {{end}}
 
 {{define "leg-review-pills"}}
@@ -232,7 +235,7 @@
   {{if .Hit.Has}}
     <details class="relative max-w-full" data-chance-pill="{{.Hit.Band}}">
       <summary
-        class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold chance-{{.Hit.Band}}"
+        class="ui-badge ui-badge--pill chance-{{.Hit.Band}} cursor-pointer list-none"
         title="Chance to hit {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}"
       >
         {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}
@@ -5368,10 +5371,8 @@
       {{end}}
       {{if .PickID}}<span class="shrink-0 text-2xs font-bold" aria-hidden="true">&#10003;</span>{{end}}
     </span>
-    <span class="flex items-center justify-center gap-1 leading-tight" data-leg-review>
-      {{if .Review.Hit.Has}}
-        <span class="font-mono text-xs tabular-nums text-ink-muted" data-chance-pill="{{.Review.Hit.Band}}" title="Chance to hit {{.Review.Hit.Percent}}{{if .Review.Hit.Implied}} implied{{end}}">{{.Review.Hit.Percent}}{{if .Review.Hit.Implied}} implied{{end}}</span>
-      {{end}}
+    <span class="flex flex-wrap items-center justify-center gap-1 leading-tight">
+      {{template "leg-review-inline" .Review}}
       {{template "price-chance" .PriceChance}}
     </span>
   {{end}}
@@ -6387,7 +6388,10 @@
               <p class="mt-1 text-sm font-semibold leading-tight text-ink">{{.Selection}}</p>
               <p class="mt-0.5 truncate text-2xs text-ink-muted">{{.Matchup}}{{if .KickoffFallback}} &middot; <time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}</p>
             </div>
-            {{template "price-chance" .PriceChance}}
+            <span class="flex shrink-0 flex-wrap items-center justify-end gap-1">
+              {{template "leg-review-inline" .Review}}
+              {{template "price-chance" .PriceChance}}
+            </span>
           </div>
           {{if .FitReason}}<p class="text-2xs font-medium leading-snug text-ink-muted" data-fit-reason>{{.FitReason}}</p>{{end}}
           <div class="mt-auto flex items-end justify-between gap-2 border-t border-line pt-2">

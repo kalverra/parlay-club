@@ -271,7 +271,7 @@ screens while preserving HTMX targets, `data-live-key`, and `price-chance` guard
 Risk: high (Modifies the primary pick-building surfaces where narrow-viewport wrapping and five-theme styling are only
 partially covered by automated HTML tests.)
 
-- [ ] Unify price + Hit chance rendering across `pick-ou-cell-body`, `pick-cell-body`, `pick-market-btn-body`,
+- [x] Unify price + Hit chance rendering across `pick-ou-cell-body`, `pick-cell-body`, `pick-market-btn-body`,
   `BestFits` cards, and secondary-book rows in `web/templates/partials.html` so Hit chance uses one band-tinted pill
   grammar and odds use one mono badge treatment, updating pick and price-chance tests to cover the unified markup.
 - [ ] Align `.ui-ticket-cell` and `.ui-market-btn` surface grammar and migrate `BestFits` and `highlights-strip` cards

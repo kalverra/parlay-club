@@ -246,10 +246,12 @@ type SplitLineParts struct {
 
 // SplitLineItem is one book's portion of a split-line comparison.
 type SplitLineItem struct {
-	Book        string // "draftkings" or "fanduel"
-	Code        string // "DK" or "FD"
-	Line        string // e.g. "200.5" or "-3.5"; may be empty
-	PriceChance PriceChanceView
+	Book           string // "draftkings" or "fanduel"
+	Code           string // "DK" or "FD"
+	Line           string // e.g. "200.5" or "-3.5"; may be empty
+	PriceChance    PriceChanceView
+	RowPriceChance PriceChanceView // price-only badge for the compact prop row echo
+	Review         LegReviewView
 }
 
 // templateDict builds a map from alternating key/value pairs for template calls.

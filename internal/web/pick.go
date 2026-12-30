@@ -2408,11 +2408,19 @@ func splitLineItem(book, code, market string, quote *board.BookQuote) SplitLineI
 			lineText = "+" + lineText
 		}
 	}
+	hit := analyzer.HitChanceFromPrice(quote.Odds)
+	priceChance := newPriceChanceView(quote.Odds, hit)
+	rowPriceChance := priceChance
+	rowPriceChance.HideChance = true
+	rowPriceChance.AriaLabel = rowPriceChance.ariaLabel()
+	rowPriceChance.PriceClass = "ui-odds shrink-0"
 	return SplitLineItem{
-		Book:        book,
-		Code:        code,
-		Line:        lineText,
-		PriceChance: newPriceChanceView(quote.Odds, analyzer.HitChanceFromPrice(quote.Odds)),
+		Book:           book,
+		Code:           code,
+		Line:           lineText,
+		PriceChance:    priceChance,
+		RowPriceChance: rowPriceChance,
+		Review:         LegReviewView{Hit: hitChanceView(hit)},
 	}
 }
 

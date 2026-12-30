@@ -58,6 +58,7 @@ type BestFitCardView struct {
 	KickoffISO      string
 	KickoffFallback string
 	PriceChance     PriceChanceView
+	Review          LegReviewView
 	BetHref         string
 	CanAdd          bool
 }
@@ -180,7 +181,9 @@ func mapBestFitCard(
 		matchup = row.GameID
 	}
 	priceChance := newPriceChanceView(row.Odds, c.Report.Hit)
-	priceChance.Class = "text-sm font-semibold"
+	priceChance.HideChance = true
+	priceChance.AriaLabel = priceChance.ariaLabel()
+	priceChance.PriceClass = "ui-odds shrink-0"
 	sel := db.SelectionKey{
 		GameID:     row.GameID,
 		MarketType: row.Market,
@@ -203,6 +206,7 @@ func mapBestFitCard(
 		KickoffFallback: kickoffFallback(row.Kickoff),
 		OddsValue:       row.Odds,
 		PriceChance:     priceChance,
+		Review:          legReviewView(c.Report),
 		IsAlt:           row.IsAlt,
 		BetHref:         betResearchHrefWithLine(sel, returnURL, slipID, row.Line, row.IsAlt),
 		CanAdd:          canAdd && row.Market != "" && row.Market != "OTHER",
