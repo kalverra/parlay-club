@@ -39,6 +39,9 @@ type NFLverseTeamWeek struct {
 	DefRushEPAAllowed float64
 	PlaysPerGame      float64
 	PassRate          float64
+	SacksSuffered     int
+	DefSacks          float64
+	DefQBHits         int
 	UpdatedAt         time.Time
 }
 
@@ -80,13 +83,37 @@ type NFLversePlayerWeek struct {
 	ExpRecTDs     float64
 	CarryShare    float64
 	CPOE          float64
-	UpdatedAt     time.Time
+	DefenseSnaps  int
+	DefensePct    float64
+	PassAirYards  int
+	PassYAC       int
+	PassInts      int
+	ExpPassInts   float64
+	SacksSuffered int
+	RecAirYards   int
+	RecYAC        int
+	Pass20        int
+	Rush20        int
+	Rec20         int
+	Rec40         int
+
+	NGSTimeToThrow      *float64
+	NGSAggressiveness   *float64
+	NGSIntendedAirYards *float64
+	NGSStackedBoxPct    *float64
+	NGSRYOEPerAtt       *float64
+	NGSRushEfficiency   *float64
+	NGSAvgSeparation    *float64
+	NGSAvgCushion       *float64
+	NGSYACAboveExp      *float64
+
+	UpdatedAt time.Time
 }
 
 const nflverseTeamWeekColumns = `
 	season, season_type, week_num, team, off_pass_epa, off_rush_epa,
 	def_pass_epa_allowed, def_rush_epa_allowed, plays_per_game, pass_rate,
-	updated_at`
+	sacks_suffered, def_sacks, def_qb_hits, updated_at`
 
 const nflversePlayerWeekColumns = `
 	espn_id, season, season_type, week_num, team, opponent, player_name,
@@ -94,7 +121,13 @@ const nflversePlayerWeekColumns = `
 	pass_att, pass_yds, pass_tds, carries, rush_yds, rush_tds, targets,
 	receptions, rec_yds, rec_tds, kicker_pts, total_epa, rz_opps,
 	exp_pass_yds, exp_rush_yds, exp_rec_yds, exp_receptions,
-	exp_pass_tds, exp_rush_tds, exp_rec_tds, carry_share, cpoe, updated_at`
+	exp_pass_tds, exp_rush_tds, exp_rec_tds, carry_share, cpoe,
+	defense_snaps, defense_pct, pass_air_yards, pass_yac, pass_ints,
+	exp_pass_ints, sacks_suffered, rec_air_yards, rec_yac, pass_20, rush_20,
+	rec_20, rec_40, ngs_time_to_throw, ngs_aggressiveness,
+	ngs_intended_air_yards, ngs_stacked_box_pct, ngs_ryoe_per_att,
+	ngs_rush_efficiency, ngs_avg_separation, ngs_avg_cushion,
+	ngs_yac_above_exp, updated_at`
 
 // valueTuples builds a multi-row SQL VALUES placeholder list for rows tuples of
 // cols parameters each.
@@ -425,8 +458,8 @@ func (s *Store) UpsertNFLverseTeamWeeks(ctx context.Context, rows []NFLverseTeam
 			INSERT INTO nflverse_team_weeks (
 				season, season_type, week_num, team, off_pass_epa, off_rush_epa,
 				def_pass_epa_allowed, def_rush_epa_allowed, plays_per_game,
-				pass_rate, updated_at
-			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+				pass_rate, sacks_suffered, def_sacks, def_qb_hits, updated_at
+			) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (season, season_type, week_num, team) DO UPDATE SET
 				off_pass_epa = excluded.off_pass_epa,
 				off_rush_epa = excluded.off_rush_epa,
@@ -434,13 +467,19 @@ func (s *Store) UpsertNFLverseTeamWeeks(ctx context.Context, rows []NFLverseTeam
 				def_rush_epa_allowed = excluded.def_rush_epa_allowed,
 				plays_per_game = excluded.plays_per_game,
 				pass_rate = excluded.pass_rate,
+				sacks_suffered = excluded.sacks_suffered,
+				def_sacks = excluded.def_sacks,
+				def_qb_hits = excluded.def_qb_hits,
 				updated_at = excluded.updated_at
 			WHERE nflverse_team_weeks.off_pass_epa IS NOT excluded.off_pass_epa
 				OR nflverse_team_weeks.off_rush_epa IS NOT excluded.off_rush_epa
 				OR nflverse_team_weeks.def_pass_epa_allowed IS NOT excluded.def_pass_epa_allowed
 				OR nflverse_team_weeks.def_rush_epa_allowed IS NOT excluded.def_rush_epa_allowed
 				OR nflverse_team_weeks.plays_per_game IS NOT excluded.plays_per_game
-				OR nflverse_team_weeks.pass_rate IS NOT excluded.pass_rate`)
+				OR nflverse_team_weeks.pass_rate IS NOT excluded.pass_rate
+				OR nflverse_team_weeks.sacks_suffered IS NOT excluded.sacks_suffered
+				OR nflverse_team_weeks.def_sacks IS NOT excluded.def_sacks
+				OR nflverse_team_weeks.def_qb_hits IS NOT excluded.def_qb_hits`)
 		if err != nil {
 			return fmt.Errorf("prepare upsert nflverse team weeks: %w", err)
 		}
@@ -458,6 +497,9 @@ func (s *Store) UpsertNFLverseTeamWeeks(ctx context.Context, rows []NFLverseTeam
 				row.DefRushEPAAllowed,
 				row.PlaysPerGame,
 				row.PassRate,
+				row.SacksSuffered,
+				row.DefSacks,
+				row.DefQBHits,
 				formatTimestamp(row.UpdatedAt),
 			)
 			if err != nil {
@@ -544,6 +586,9 @@ func (s *Store) NFLverseTeamWeeksForSeasonTypes(
 			&item.DefRushEPAAllowed,
 			&item.PlaysPerGame,
 			&item.PassRate,
+			&item.SacksSuffered,
+			&item.DefSacks,
+			&item.DefQBHits,
 			&updatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan nflverse team week: %w", err)
@@ -568,7 +613,7 @@ func (s *Store) UpsertNFLversePlayerWeeks(ctx context.Context, rows []NFLversePl
 		return false, nil
 	}
 	const (
-		cols      = 36
+		cols      = 58
 		batchSize = 100
 		prefix    = `
 			INSERT INTO nflverse_player_weeks (
@@ -579,7 +624,12 @@ func (s *Store) UpsertNFLversePlayerWeeks(ctx context.Context, rows []NFLversePl
 				receptions, rec_yds, rec_tds, kicker_pts, total_epa,
 				rz_opps, exp_pass_yds, exp_rush_yds, exp_rec_yds,
 				exp_receptions, exp_pass_tds, exp_rush_tds, exp_rec_tds,
-				carry_share, cpoe, updated_at
+				carry_share, cpoe, defense_snaps, defense_pct, pass_air_yards,
+				pass_yac, pass_ints, exp_pass_ints, sacks_suffered,
+				rec_air_yards, rec_yac, pass_20, rush_20, rec_20, rec_40,
+				ngs_time_to_throw, ngs_aggressiveness, ngs_intended_air_yards,
+				ngs_stacked_box_pct, ngs_ryoe_per_att, ngs_rush_efficiency,
+				ngs_avg_separation, ngs_avg_cushion, ngs_yac_above_exp, updated_at
 			) VALUES `
 		suffix = `
 			ON CONFLICT (espn_id, season, season_type, week_num) DO UPDATE SET
@@ -614,6 +664,28 @@ func (s *Store) UpsertNFLversePlayerWeeks(ctx context.Context, rows []NFLversePl
 				exp_rec_tds = excluded.exp_rec_tds,
 				carry_share = excluded.carry_share,
 				cpoe = excluded.cpoe,
+				defense_snaps = excluded.defense_snaps,
+				defense_pct = excluded.defense_pct,
+				pass_air_yards = excluded.pass_air_yards,
+				pass_yac = excluded.pass_yac,
+				pass_ints = excluded.pass_ints,
+				exp_pass_ints = excluded.exp_pass_ints,
+				sacks_suffered = excluded.sacks_suffered,
+				rec_air_yards = excluded.rec_air_yards,
+				rec_yac = excluded.rec_yac,
+				pass_20 = excluded.pass_20,
+				rush_20 = excluded.rush_20,
+				rec_20 = excluded.rec_20,
+				rec_40 = excluded.rec_40,
+				ngs_time_to_throw = excluded.ngs_time_to_throw,
+				ngs_aggressiveness = excluded.ngs_aggressiveness,
+				ngs_intended_air_yards = excluded.ngs_intended_air_yards,
+				ngs_stacked_box_pct = excluded.ngs_stacked_box_pct,
+				ngs_ryoe_per_att = excluded.ngs_ryoe_per_att,
+				ngs_rush_efficiency = excluded.ngs_rush_efficiency,
+				ngs_avg_separation = excluded.ngs_avg_separation,
+				ngs_avg_cushion = excluded.ngs_avg_cushion,
+				ngs_yac_above_exp = excluded.ngs_yac_above_exp,
 				updated_at = excluded.updated_at
 			WHERE nflverse_player_weeks.team IS NOT excluded.team
 				OR nflverse_player_weeks.opponent IS NOT excluded.opponent
@@ -645,7 +717,29 @@ func (s *Store) UpsertNFLversePlayerWeeks(ctx context.Context, rows []NFLversePl
 				OR nflverse_player_weeks.exp_rush_tds IS NOT excluded.exp_rush_tds
 				OR nflverse_player_weeks.exp_rec_tds IS NOT excluded.exp_rec_tds
 				OR nflverse_player_weeks.carry_share IS NOT excluded.carry_share
-				OR nflverse_player_weeks.cpoe IS NOT excluded.cpoe`
+				OR nflverse_player_weeks.cpoe IS NOT excluded.cpoe
+				OR nflverse_player_weeks.defense_snaps IS NOT excluded.defense_snaps
+				OR nflverse_player_weeks.defense_pct IS NOT excluded.defense_pct
+				OR nflverse_player_weeks.pass_air_yards IS NOT excluded.pass_air_yards
+				OR nflverse_player_weeks.pass_yac IS NOT excluded.pass_yac
+				OR nflverse_player_weeks.pass_ints IS NOT excluded.pass_ints
+				OR nflverse_player_weeks.exp_pass_ints IS NOT excluded.exp_pass_ints
+				OR nflverse_player_weeks.sacks_suffered IS NOT excluded.sacks_suffered
+				OR nflverse_player_weeks.rec_air_yards IS NOT excluded.rec_air_yards
+				OR nflverse_player_weeks.rec_yac IS NOT excluded.rec_yac
+				OR nflverse_player_weeks.pass_20 IS NOT excluded.pass_20
+				OR nflverse_player_weeks.rush_20 IS NOT excluded.rush_20
+				OR nflverse_player_weeks.rec_20 IS NOT excluded.rec_20
+				OR nflverse_player_weeks.rec_40 IS NOT excluded.rec_40
+				OR nflverse_player_weeks.ngs_time_to_throw IS NOT excluded.ngs_time_to_throw
+				OR nflverse_player_weeks.ngs_aggressiveness IS NOT excluded.ngs_aggressiveness
+				OR nflverse_player_weeks.ngs_intended_air_yards IS NOT excluded.ngs_intended_air_yards
+				OR nflverse_player_weeks.ngs_stacked_box_pct IS NOT excluded.ngs_stacked_box_pct
+				OR nflverse_player_weeks.ngs_ryoe_per_att IS NOT excluded.ngs_ryoe_per_att
+				OR nflverse_player_weeks.ngs_rush_efficiency IS NOT excluded.ngs_rush_efficiency
+				OR nflverse_player_weeks.ngs_avg_separation IS NOT excluded.ngs_avg_separation
+				OR nflverse_player_weeks.ngs_avg_cushion IS NOT excluded.ngs_avg_cushion
+				OR nflverse_player_weeks.ngs_yac_above_exp IS NOT excluded.ngs_yac_above_exp`
 	)
 
 	changed := false
@@ -701,6 +795,28 @@ func (s *Store) UpsertNFLversePlayerWeeks(ctx context.Context, rows []NFLversePl
 					row.ExpRecTDs,
 					row.CarryShare,
 					row.CPOE,
+					row.DefenseSnaps,
+					row.DefensePct,
+					row.PassAirYards,
+					row.PassYAC,
+					row.PassInts,
+					row.ExpPassInts,
+					row.SacksSuffered,
+					row.RecAirYards,
+					row.RecYAC,
+					row.Pass20,
+					row.Rush20,
+					row.Rec20,
+					row.Rec40,
+					row.NGSTimeToThrow,
+					row.NGSAggressiveness,
+					row.NGSIntendedAirYards,
+					row.NGSStackedBoxPct,
+					row.NGSRYOEPerAtt,
+					row.NGSRushEfficiency,
+					row.NGSAvgSeparation,
+					row.NGSAvgCushion,
+					row.NGSYACAboveExp,
 					formatTimestamp(row.UpdatedAt),
 				)
 			}
@@ -998,6 +1114,28 @@ func scanNFLversePlayerWeeks(rows *sql.Rows) ([]NFLversePlayerWeek, error) {
 			&item.ExpRecTDs,
 			&item.CarryShare,
 			&item.CPOE,
+			&item.DefenseSnaps,
+			&item.DefensePct,
+			&item.PassAirYards,
+			&item.PassYAC,
+			&item.PassInts,
+			&item.ExpPassInts,
+			&item.SacksSuffered,
+			&item.RecAirYards,
+			&item.RecYAC,
+			&item.Pass20,
+			&item.Rush20,
+			&item.Rec20,
+			&item.Rec40,
+			&item.NGSTimeToThrow,
+			&item.NGSAggressiveness,
+			&item.NGSIntendedAirYards,
+			&item.NGSStackedBoxPct,
+			&item.NGSRYOEPerAtt,
+			&item.NGSRushEfficiency,
+			&item.NGSAvgSeparation,
+			&item.NGSAvgCushion,
+			&item.NGSYACAboveExp,
 			&updatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan nflverse player week: %w", err)

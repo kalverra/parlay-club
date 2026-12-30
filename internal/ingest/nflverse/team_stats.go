@@ -26,6 +26,9 @@ type TeamWeek struct {
 	OppCarries      int
 	OppPassingYards int
 	OppRushingYards int
+	SacksSuffered   int
+	DefSacks        float64
+	DefQBHits       int
 }
 
 var teamStatsColumns = []string{
@@ -40,6 +43,12 @@ var teamStatsColumns = []string{
 	"carries",
 	"passing_yards",
 	"rushing_yards",
+}
+
+var optionalTeamStatsColumns = []string{
+	"sacks_suffered",
+	"def_sacks",
+	"def_qb_hits",
 }
 
 type teamWeekKey struct {
@@ -71,7 +80,7 @@ func (c *Client) TeamStats(ctx context.Context, season int) ([]TeamWeek, error) 
 }
 
 func parseTeamStats(body io.Reader) ([]TeamWeek, error) {
-	rows, err := parseCSV(body, teamStatsColumns, parseTeamStatsRow)
+	rows, err := parseCSVWithOptional(body, teamStatsColumns, optionalTeamStatsColumns, parseTeamStatsRow)
 	if err != nil {
 		return nil, err
 	}
@@ -152,18 +161,33 @@ func parseTeamStatsRow(record []string, cols map[string]int, line int) (TeamWeek
 	if err != nil {
 		return TeamWeek{}, false, err
 	}
+	sacksSuffered, err := parseOptionalInt(optionalCell(record, cols, "sacks_suffered"), "sacks_suffered", line)
+	if err != nil {
+		return TeamWeek{}, false, err
+	}
+	defSacks, err := parseOptionalFloat(optionalCell(record, cols, "def_sacks"), "def_sacks", line)
+	if err != nil {
+		return TeamWeek{}, false, err
+	}
+	defQBHits, err := parseOptionalInt(optionalCell(record, cols, "def_qb_hits"), "def_qb_hits", line)
+	if err != nil {
+		return TeamWeek{}, false, err
+	}
 
 	return TeamWeek{
-		Season:       season,
-		SeasonType:   seasonType,
-		Week:         week,
-		Team:         mapTeam(teamRaw),
-		Opponent:     mapTeam(oppRaw),
-		PassingEPA:   passEPA,
-		RushingEPA:   rushEPA,
-		Attempts:     attempts,
-		Carries:      carries,
-		PassingYards: passYds,
-		RushingYards: rushYds,
+		Season:        season,
+		SeasonType:    seasonType,
+		Week:          week,
+		Team:          mapTeam(teamRaw),
+		Opponent:      mapTeam(oppRaw),
+		PassingEPA:    passEPA,
+		RushingEPA:    rushEPA,
+		Attempts:      attempts,
+		Carries:       carries,
+		PassingYards:  passYds,
+		RushingYards:  rushYds,
+		SacksSuffered: sacksSuffered,
+		DefSacks:      defSacks,
+		DefQBHits:     defQBHits,
 	}, true, nil
 }

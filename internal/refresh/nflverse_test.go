@@ -24,8 +24,14 @@ type fakeNFLverseClient struct {
 	playerStats   []nflverse.PlayerWeek
 	snapCounts    []nflverse.SnapCount
 	opportunities []nflverse.PlayerOpportunity
+	ngsPassing    []nflverse.NGSPassing
+	ngsRushing    []nflverse.NGSRushing
+	ngsReceiving  []nflverse.NGSReceiving
 	err           error
 	oppErr        error
+	ngsPassErr    error
+	ngsRushErr    error
+	ngsRecvErr    error
 	calls         int
 }
 
@@ -66,6 +72,36 @@ func (f *fakeNFLverseClient) FFOpportunity(context.Context, int) ([]nflverse.Pla
 		return nil, f.oppErr
 	}
 	return f.opportunities, nil
+}
+
+func (f *fakeNFLverseClient) NextGenPassing(context.Context, int) ([]nflverse.NGSPassing, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.ngsPassErr != nil {
+		return nil, f.ngsPassErr
+	}
+	return f.ngsPassing, nil
+}
+
+func (f *fakeNFLverseClient) NextGenRushing(context.Context, int) ([]nflverse.NGSRushing, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.ngsRushErr != nil {
+		return nil, f.ngsRushErr
+	}
+	return f.ngsRushing, nil
+}
+
+func (f *fakeNFLverseClient) NextGenReceiving(context.Context, int) ([]nflverse.NGSReceiving, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.ngsRecvErr != nil {
+		return nil, f.ngsRecvErr
+	}
+	return f.ngsReceiving, nil
 }
 
 func TestSyncNFLverseWritesTablesAndPublishesOnce(t *testing.T) {
@@ -635,6 +671,7 @@ func TestSyncNFLverseFFOpportunityFailsSoftAndKeepsCarryShareCPOE(t *testing.T) 
 	assert.InDelta(t, 6.4, byID["3915511"].CPOE, 1e-9)
 	assert.InDelta(t, 3.0/25.0, byID["3915511"].CarryShare, 1e-9)
 	assert.Zero(t, byID["3915511"].ExpPassYds)
+	assert.Zero(t, byID["3915511"].ExpPassInts)
 
 	assert.InDelta(t, 15.0/25.0, byID["4429202"].CarryShare, 1e-9)
 	assert.Zero(t, byID["4429202"].ExpRushYds)
@@ -642,6 +679,440 @@ func TestSyncNFLverseFFOpportunityFailsSoftAndKeepsCarryShareCPOE(t *testing.T) 
 	state, err := store.SyncState(t.Context(), NFLverseSource(2026))
 	require.NoError(t, err)
 	assert.Equal(t, now, state.FetchedAt)
+
+	// Once the feed recovers, expected-opportunity values persist.
+	client.oppErr = nil
+	client.opportunities = []nflverse.PlayerOpportunity{
+		{
+			PlayerID:    "00-0036442",
+			PlayerName:  "Joe Burrow",
+			Position:    "QB",
+			Team:        "CIN",
+			Season:      2026,
+			SeasonType:  nflverse.SeasonTypeRegular,
+			Week:        8,
+			ExpPassYds:  285.5,
+			ExpPassTDs:  2.1,
+			ExpPassInts: 0.85,
+		},
+		{
+			PlayerID:   "00-0038389",
+			PlayerName: "Chase Brown",
+			Position:   "RB",
+			Team:       "CIN",
+			Season:     2026,
+			SeasonType: nflverse.SeasonTypeRegular,
+			Week:       8,
+			ExpRushYds: 72.5,
+		},
+	}
+	changed, err = service.syncNFLverse(t.Context(), week, now.Add(time.Hour))
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	playerRows, err = store.NFLversePlayerWeeksForSeason(t.Context(), 2026, nflverse.SeasonTypeRegular)
+	require.NoError(t, err)
+	require.Len(t, playerRows, 2)
+	byID = map[string]db.NFLversePlayerWeek{}
+	for _, r := range playerRows {
+		byID[r.ESPNID] = r
+	}
+	assert.InDelta(t, 285.5, byID["3915511"].ExpPassYds, 1e-9)
+	assert.InDelta(t, 2.1, byID["3915511"].ExpPassTDs, 1e-9)
+	assert.InDelta(t, 0.85, byID["3915511"].ExpPassInts, 1e-9)
+	assert.InDelta(t, 72.5, byID["4429202"].ExpRushYds, 1e-9)
+
+	// A later feed failure preserves the stored values instead of erasing them.
+	client.oppErr = errors.New("ffopportunity 500")
+	changed, err = service.syncNFLverse(t.Context(), week, now.Add(2*time.Hour))
+	require.NoError(t, err)
+	assert.False(t, changed)
+
+	playerRows, err = store.NFLversePlayerWeeksForSeason(t.Context(), 2026, nflverse.SeasonTypeRegular)
+	require.NoError(t, err)
+	require.Len(t, playerRows, 2)
+	byID = map[string]db.NFLversePlayerWeek{}
+	for _, r := range playerRows {
+		byID[r.ESPNID] = r
+	}
+	assert.InDelta(t, 285.5, byID["3915511"].ExpPassYds, 1e-9)
+	assert.InDelta(t, 2.1, byID["3915511"].ExpPassTDs, 1e-9)
+	assert.InDelta(t, 0.85, byID["3915511"].ExpPassInts, 1e-9)
+	assert.InDelta(t, 72.5, byID["4429202"].ExpRushYds, 1e-9)
+	assert.InDelta(t, 6.4, byID["3915511"].CPOE, 1e-9)
+	assert.InDelta(t, 3.0/25.0, byID["3915511"].CarryShare, 1e-9)
+
+	state, err = store.SyncState(t.Context(), NFLverseSource(2026))
+	require.NoError(t, err)
+	assert.Equal(t, now.Add(2*time.Hour), state.FetchedAt)
+}
+
+func TestSyncNFLverseWritesAdvancedStatsAndMergesNGS(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.November, 8, 13, 0, 0, 0, time.UTC)
+	store, week, _ := weekTestStore(t, now)
+	ptr := func(v float64) *float64 { return &v }
+
+	client := &fakeNFLverseClient{
+		players: []nflverse.Player{
+			{GSISID: "00-0036442", PFRID: "BurrJo01", ESPNID: "3915511", DisplayName: "Joe Burrow", Position: "QB"},
+			{GSISID: "00-0036900", PFRID: "ChasJa00", ESPNID: "4362628", DisplayName: "Ja'Marr Chase", Position: "WR"},
+			{GSISID: "00-0038389", PFRID: "BrowCh00", ESPNID: "4429202", DisplayName: "Chase Brown", Position: "RB"},
+			{
+				GSISID:      "00-0033068",
+				PFRID:       "HendTr00",
+				ESPNID:      "3116165",
+				DisplayName: "Trey Hendrickson",
+				Position:    "DE",
+			},
+		},
+		teamStats: []nflverse.TeamWeek{{
+			Season:        2026,
+			SeasonType:    nflverse.SeasonTypeRegular,
+			Week:          9,
+			Team:          "CIN",
+			Opponent:      "BAL",
+			Attempts:      36,
+			Carries:       24,
+			SacksSuffered: 2,
+			DefSacks:      3.5,
+			DefQBHits:     8,
+		}},
+		playerStats: []nflverse.PlayerWeek{
+			{
+				PlayerID:             "00-0036442",
+				PlayerName:           "Joe Burrow",
+				Position:             "QB",
+				Team:                 "CIN",
+				Opponent:             "BAL",
+				Season:               2026,
+				SeasonType:           nflverse.SeasonTypeRegular,
+				Week:                 9,
+				Attempts:             36,
+				PassingYards:         310,
+				PassingAirYards:      245,
+				PassingYAC:           130,
+				PassingInterceptions: 1,
+				SacksSuffered:        2,
+				Passing20:            3,
+			},
+			{
+				PlayerID:          "00-0036900",
+				PlayerName:        "Ja'Marr Chase",
+				Position:          "WR",
+				Team:              "CIN",
+				Opponent:          "BAL",
+				Season:            2026,
+				SeasonType:        nflverse.SeasonTypeRegular,
+				Week:              9,
+				ReceivingAirYards: 130,
+				ReceivingYAC:      42,
+				Receiving20:       2,
+				Receiving40:       1,
+			},
+			{
+				PlayerID:     "00-0038389",
+				PlayerName:   "Chase Brown",
+				Position:     "RB",
+				Team:         "CIN",
+				Opponent:     "BAL",
+				Season:       2026,
+				SeasonType:   nflverse.SeasonTypeRegular,
+				Week:         9,
+				Carries:      18,
+				RushingYards: 84,
+				Rushing20:    1,
+			},
+		},
+		snapCounts: []nflverse.SnapCount{{
+			PFRPlayerID:  "HendTr00",
+			Player:       "Trey Hendrickson",
+			Team:         "CIN",
+			Season:       2026,
+			SeasonType:   nflverse.SeasonTypeRegular,
+			Week:         9,
+			OffenseSnaps: 0,
+			OffensePct:   0,
+			DefenseSnaps: 42,
+			DefensePct:   0.78,
+		}},
+		opportunities: []nflverse.PlayerOpportunity{{
+			PlayerID:    "00-0036442",
+			PlayerName:  "Joe Burrow",
+			Position:    "QB",
+			Team:        "CIN",
+			Season:      2026,
+			SeasonType:  nflverse.SeasonTypeRegular,
+			Week:        9,
+			ExpPassInts: 0.85,
+		}},
+		ngsPassing: []nflverse.NGSPassing{
+			{
+				PlayerID:            "00-0036442",
+				Season:              2026,
+				SeasonType:          nflverse.SeasonTypeRegular,
+				Week:                9,
+				AvgTimeToThrow:      ptr(2.65),
+				Aggressiveness:      ptr(14.5),
+				AvgIntendedAirYards: ptr(8.2),
+			},
+			// Unmatched and off-week rows fail soft.
+			{
+				PlayerID:       "00-9999999",
+				Season:         2026,
+				SeasonType:     nflverse.SeasonTypeRegular,
+				Week:           9,
+				AvgTimeToThrow: ptr(3.1),
+			},
+			{
+				PlayerID:       "00-0036442",
+				Season:         2026,
+				SeasonType:     nflverse.SeasonTypeRegular,
+				Week:           8,
+				AvgTimeToThrow: ptr(2.4),
+			},
+		},
+		ngsRushing: []nflverse.NGSRushing{{
+			PlayerID:      "00-0038389",
+			Season:        2026,
+			SeasonType:    nflverse.SeasonTypeRegular,
+			Week:          9,
+			StackedBoxPct: ptr(23.5),
+			RYOEPerAtt:    ptr(-0.4),
+			Efficiency:    ptr(4.1),
+		}},
+		ngsReceiving: []nflverse.NGSReceiving{{
+			PlayerID:      "00-0036900",
+			Season:        2026,
+			SeasonType:    nflverse.SeasonTypeRegular,
+			Week:          9,
+			AvgCushion:    ptr(5.4),
+			AvgSeparation: ptr(3.1),
+			YACAboveExp:   ptr(1.2),
+		}},
+	}
+
+	service := New(Deps{Store: store, NFLverse: client, Logger: zerolog.Nop()})
+	changed, err := service.syncNFLverse(t.Context(), week, now)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	teamRows, err := store.NFLverseTeamWeeksForSeason(t.Context(), 2026, nflverse.SeasonTypeRegular)
+	require.NoError(t, err)
+	require.Len(t, teamRows, 1)
+	assert.Equal(t, 2, teamRows[0].SacksSuffered)
+	assert.InDelta(t, 3.5, teamRows[0].DefSacks, 1e-9)
+	assert.Equal(t, 8, teamRows[0].DefQBHits)
+
+	playerRows, err := store.NFLversePlayerWeeksForSeason(t.Context(), 2026, nflverse.SeasonTypeRegular)
+	require.NoError(t, err)
+	require.Len(t, playerRows, 4)
+	byID := map[string]db.NFLversePlayerWeek{}
+	for _, row := range playerRows {
+		byID[row.ESPNID] = row
+	}
+
+	burrow := byID["3915511"]
+	assert.Equal(t, 245, burrow.PassAirYards)
+	assert.Equal(t, 130, burrow.PassYAC)
+	assert.Equal(t, 1, burrow.PassInts)
+	assert.Equal(t, 2, burrow.SacksSuffered)
+	assert.Equal(t, 3, burrow.Pass20)
+	assert.InDelta(t, 0.85, burrow.ExpPassInts, 1e-9)
+	require.NotNil(t, burrow.NGSTimeToThrow)
+	require.NotNil(t, burrow.NGSAggressiveness)
+	require.NotNil(t, burrow.NGSIntendedAirYards)
+	assert.InDelta(t, 2.65, *burrow.NGSTimeToThrow, 1e-9)
+	assert.InDelta(t, 14.5, *burrow.NGSAggressiveness, 1e-9)
+	assert.InDelta(t, 8.2, *burrow.NGSIntendedAirYards, 1e-9)
+
+	chase := byID["4362628"]
+	assert.Equal(t, 130, chase.RecAirYards)
+	assert.Equal(t, 42, chase.RecYAC)
+	assert.Equal(t, 2, chase.Rec20)
+	assert.Equal(t, 1, chase.Rec40)
+	require.NotNil(t, chase.NGSAvgSeparation)
+	require.NotNil(t, chase.NGSAvgCushion)
+	require.NotNil(t, chase.NGSYACAboveExp)
+	assert.InDelta(t, 3.1, *chase.NGSAvgSeparation, 1e-9)
+	assert.InDelta(t, 5.4, *chase.NGSAvgCushion, 1e-9)
+	assert.InDelta(t, 1.2, *chase.NGSYACAboveExp, 1e-9)
+	assert.Nil(t, chase.NGSTimeToThrow)
+
+	brown := byID["4429202"]
+	assert.Equal(t, 1, brown.Rush20)
+	require.NotNil(t, brown.NGSStackedBoxPct)
+	require.NotNil(t, brown.NGSRYOEPerAtt)
+	require.NotNil(t, brown.NGSRushEfficiency)
+	assert.InDelta(t, 23.5, *brown.NGSStackedBoxPct, 1e-9)
+	assert.InDelta(t, -0.4, *brown.NGSRYOEPerAtt, 1e-9)
+	assert.InDelta(t, 4.1, *brown.NGSRushEfficiency, 1e-9)
+
+	defender := byID["3116165"]
+	assert.Equal(t, 42, defender.DefenseSnaps)
+	assert.InDelta(t, 0.78, defender.DefensePct, 1e-9)
+	assert.Nil(t, defender.NGSStackedBoxPct)
+}
+
+func TestSyncNFLverseNGSFailsSoft(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.November, 8, 13, 0, 0, 0, time.UTC)
+	store, week, _ := weekTestStore(t, now)
+	ptr := func(v float64) *float64 { return &v }
+	client := &fakeNFLverseClient{
+		players: []nflverse.Player{
+			{GSISID: "00-0036442", PFRID: "BurrJo01", ESPNID: "3915511", DisplayName: "Joe Burrow", Position: "QB"},
+			{GSISID: "00-0036900", PFRID: "ChasJa00", ESPNID: "4362628", DisplayName: "Ja'Marr Chase", Position: "WR"},
+			{GSISID: "00-0038389", PFRID: "BrowCh00", ESPNID: "4429202", DisplayName: "Chase Brown", Position: "RB"},
+		},
+		playerStats: []nflverse.PlayerWeek{
+			{
+				PlayerID:        "00-0036442",
+				PlayerName:      "Joe Burrow",
+				Position:        "QB",
+				Team:            "CIN",
+				Opponent:        "BAL",
+				Season:          2026,
+				SeasonType:      nflverse.SeasonTypeRegular,
+				Week:            9,
+				Attempts:        36,
+				PassingYards:    310,
+				PassingAirYards: 245,
+			},
+			{
+				PlayerID:          "00-0036900",
+				PlayerName:        "Ja'Marr Chase",
+				Position:          "WR",
+				Team:              "CIN",
+				Opponent:          "BAL",
+				Season:            2026,
+				SeasonType:        nflverse.SeasonTypeRegular,
+				Week:              9,
+				Targets:           11,
+				Receptions:        9,
+				ReceivingYards:    142,
+				ReceivingAirYards: 130,
+			},
+			{
+				PlayerID:     "00-0038389",
+				PlayerName:   "Chase Brown",
+				Position:     "RB",
+				Team:         "CIN",
+				Opponent:     "BAL",
+				Season:       2026,
+				SeasonType:   nflverse.SeasonTypeRegular,
+				Week:         9,
+				Carries:      18,
+				RushingYards: 84,
+			},
+		},
+		ngsPassErr: errors.New("ngs passing 500"),
+		ngsRushErr: errors.New("ngs rushing 404"),
+		ngsRecvErr: errors.New("ngs receiving bad csv"),
+	}
+
+	service := New(Deps{Store: store, NFLverse: client, Logger: zerolog.Nop()})
+	changed, err := service.syncNFLverse(t.Context(), week, now)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	playerRows, err := store.NFLversePlayerWeeksForSeason(t.Context(), 2026, nflverse.SeasonTypeRegular)
+	require.NoError(t, err)
+	require.Len(t, playerRows, 3)
+	byID := map[string]db.NFLversePlayerWeek{}
+	for _, row := range playerRows {
+		byID[row.ESPNID] = row
+	}
+	assert.Equal(t, 245, byID["3915511"].PassAirYards)
+	assert.Nil(t, byID["3915511"].NGSTimeToThrow)
+	assert.Nil(t, byID["4429202"].NGSStackedBoxPct)
+	assert.Nil(t, byID["4362628"].NGSAvgSeparation)
+
+	state, err := store.SyncState(t.Context(), NFLverseSource(2026))
+	require.NoError(t, err)
+	assert.Equal(t, now, state.FetchedAt)
+
+	// Once the feeds recover, NGS values persist.
+	client.ngsPassErr = nil
+	client.ngsRushErr = nil
+	client.ngsRecvErr = nil
+	client.ngsPassing = []nflverse.NGSPassing{{
+		PlayerID:            "00-0036442",
+		Season:              2026,
+		SeasonType:          nflverse.SeasonTypeRegular,
+		Week:                9,
+		AvgTimeToThrow:      ptr(2.65),
+		Aggressiveness:      ptr(14.5),
+		AvgIntendedAirYards: ptr(8.2),
+	}}
+	client.ngsRushing = []nflverse.NGSRushing{{
+		PlayerID:      "00-0038389",
+		Season:        2026,
+		SeasonType:    nflverse.SeasonTypeRegular,
+		Week:          9,
+		StackedBoxPct: ptr(23.5),
+		RYOEPerAtt:    ptr(-0.4),
+		Efficiency:    ptr(4.1),
+	}}
+	client.ngsReceiving = []nflverse.NGSReceiving{{
+		PlayerID:      "00-0036900",
+		Season:        2026,
+		SeasonType:    nflverse.SeasonTypeRegular,
+		Week:          9,
+		AvgCushion:    ptr(5.4),
+		AvgSeparation: ptr(3.1),
+		YACAboveExp:   ptr(1.2),
+	}}
+
+	changed, err = service.syncNFLverse(t.Context(), week, now.Add(time.Hour))
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	playerRows, err = store.NFLversePlayerWeeksForSeason(t.Context(), 2026, nflverse.SeasonTypeRegular)
+	require.NoError(t, err)
+	require.Len(t, playerRows, 3)
+	byID = map[string]db.NFLversePlayerWeek{}
+	for _, row := range playerRows {
+		byID[row.ESPNID] = row
+	}
+	require.NotNil(t, byID["3915511"].NGSTimeToThrow)
+	assert.InDelta(t, 2.65, *byID["3915511"].NGSTimeToThrow, 1e-9)
+	require.NotNil(t, byID["4429202"].NGSStackedBoxPct)
+	assert.InDelta(t, 23.5, *byID["4429202"].NGSStackedBoxPct, 1e-9)
+	require.NotNil(t, byID["4362628"].NGSAvgSeparation)
+	assert.InDelta(t, 3.1, *byID["4362628"].NGSAvgSeparation, 1e-9)
+
+	// A later feed failure preserves the stored NGS values instead of erasing them.
+	client.ngsPassErr = errors.New("ngs passing 503")
+	client.ngsRushErr = errors.New("ngs rushing timeout")
+	client.ngsRecvErr = errors.New("ngs receiving 502")
+	changed, err = service.syncNFLverse(t.Context(), week, now.Add(2*time.Hour))
+	require.NoError(t, err)
+	assert.False(t, changed)
+
+	playerRows, err = store.NFLversePlayerWeeksForSeason(t.Context(), 2026, nflverse.SeasonTypeRegular)
+	require.NoError(t, err)
+	require.Len(t, playerRows, 3)
+	byID = map[string]db.NFLversePlayerWeek{}
+	for _, row := range playerRows {
+		byID[row.ESPNID] = row
+	}
+	require.NotNil(t, byID["3915511"].NGSTimeToThrow)
+	require.NotNil(t, byID["3915511"].NGSAggressiveness)
+	require.NotNil(t, byID["3915511"].NGSIntendedAirYards)
+	assert.InDelta(t, 2.65, *byID["3915511"].NGSTimeToThrow, 1e-9)
+	assert.InDelta(t, 14.5, *byID["3915511"].NGSAggressiveness, 1e-9)
+	assert.InDelta(t, 8.2, *byID["3915511"].NGSIntendedAirYards, 1e-9)
+	require.NotNil(t, byID["4429202"].NGSStackedBoxPct)
+	assert.InDelta(t, 23.5, *byID["4429202"].NGSStackedBoxPct, 1e-9)
+	require.NotNil(t, byID["4362628"].NGSAvgSeparation)
+	assert.InDelta(t, 3.1, *byID["4362628"].NGSAvgSeparation, 1e-9)
+
+	state, err = store.SyncState(t.Context(), NFLverseSource(2026))
+	require.NoError(t, err)
+	assert.Equal(t, now.Add(2*time.Hour), state.FetchedAt)
 }
 
 func TestSyncNFLverseUpsertsAliasesAndReconcilesProps(t *testing.T) {

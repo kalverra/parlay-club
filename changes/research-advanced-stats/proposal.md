@@ -1,6 +1,6 @@
 ---
 slug: research-advanced-stats
-status: designed
+status: implementing
 created: "2026-12-29"
 summary: Enrich player and team research cards with already-downloaded nflverse metrics and free weekly AWS Next Gen Stats, presented as compact visual tiles, overlays, and one-tap glossary explainers.
 accepted_by:

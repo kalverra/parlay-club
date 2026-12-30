@@ -1,7 +1,8 @@
 // Package nflverse fetches pre-aggregated NFL team, player, snap count,
-// expected-opportunity, and player-ID crosswalk CSVs from nflverse-data and
-// ffverse/ffopportunity GitHub releases. The client takes a base URL and an
-// HTTP client, returns plain structs, and never touches the database.
+// expected-opportunity, Next Gen Stats, and player-ID crosswalk CSVs from
+// nflverse-data and ffverse/ffopportunity GitHub releases. The client takes a
+// base URL and an HTTP client, returns plain structs, and never touches the
+// database.
 package nflverse
 
 import (
@@ -80,16 +81,6 @@ func (c *Client) getURL(ctx context.Context, targetURL, label string) (*http.Res
 		return nil, fmt.Errorf("get %s: unexpected status %s", label, resp.Status)
 	}
 	return resp, nil
-}
-
-// parseCSV reads a CSV stream by header name, resolving required columns once
-// and calling parseRow for every data row (1-indexed line >= 2).
-func parseCSV[T any](
-	body io.Reader,
-	required []string,
-	parseRow func(record []string, cols map[string]int, line int) (T, bool, error),
-) ([]T, error) {
-	return parseCSVWithOptional(body, required, nil, parseRow)
 }
 
 // parseCSVWithOptional reads a CSV stream by header name, resolving required
@@ -217,4 +208,17 @@ func parseOptionalFloat(value, column string, line int) (float64, error) {
 		return 0, fmt.Errorf("row %d %s %q: %w", line, column, value, err)
 	}
 	return parsed, nil
+}
+
+// parseOptionalFloatPtr parses a nullable float cell, returning nil when blank,
+// "NA", or "NaN".
+func parseOptionalFloatPtr(value, column string, line int) (*float64, error) {
+	if value == "" || strings.EqualFold(value, "NA") || strings.EqualFold(value, "NaN") {
+		return nil, nil
+	}
+	parsed, err := strconv.ParseFloat(value, 64)
+	if err != nil {
+		return nil, fmt.Errorf("row %d %s %q: %w", line, column, value, err)
+	}
+	return &parsed, nil
 }

@@ -1066,6 +1066,7 @@ func fakeNFLverse(t *testing.T) *httptest.Server {
 		playerStatsCSV = "player_id,player_name,player_display_name,position,team,opponent_team,season,week,season_type,target_share,air_yards_share,wopr,passing_epa,rushing_epa,receiving_epa,targets,carries,attempts,receptions,receiving_yards,rushing_yards,passing_yards,passing_tds,rushing_tds,receiving_tds,fg_made,pat_made\n"
 		snapCountsCSV  = "pfr_player_id,player,team,season,game_type,week,offense_snaps,offense_pct\n"
 		opportunityCSV = "season,posteam,week,player_id,full_name,position,receptions_exp,pass_yards_gained_exp,rec_yards_gained_exp,rush_yards_gained_exp,pass_touchdown_exp,rec_touchdown_exp,rush_touchdown_exp\n"
+		ngsCSV         = "season,season_type,week,player_gsis_id\n"
 	)
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1082,6 +1083,10 @@ func fakeNFLverse(t *testing.T) *httptest.Server {
 			_, _ = io.WriteString(w, snapCountsCSV)
 		case "/ff_opportunity/ep_weekly_2026.csv":
 			_, _ = io.WriteString(w, opportunityCSV)
+		case "/nextgen_stats/ngs_passing.csv",
+			"/nextgen_stats/ngs_rushing.csv",
+			"/nextgen_stats/ngs_receiving.csv":
+			_, _ = io.WriteString(w, ngsCSV)
 		default:
 			t.Errorf("unexpected nflverse path %q", r.URL.Path)
 			http.NotFound(w, r)

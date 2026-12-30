@@ -161,12 +161,12 @@ fail-soft refresh merging across ingest, db, and refresh)
 Risk: medium (adds persistent schema columns and parses external CSV feeds where missing cells or upstream schema drift
 must fail soft)
 
-- [ ] Extend `internal/ingest/nflverse` (`player_stats.go`, `team_stats.go`, `snap_counts.go`, `opportunity.go`) to
+- [x] Extend `internal/ingest/nflverse` (`player_stats.go`, `team_stats.go`, `snap_counts.go`, `opportunity.go`) to
       parse air yards, YAC, explosive plays, sacks, QB hits, interceptions, expected interceptions, and defensive snaps
       as optional columns, add `internal/ingest/nflverse/nextgen.go` for `ngs_passing.csv`, `ngs_rushing.csv`, and
       `ngs_receiving.csv` (filtering to `season` and `week > 0`), add unit tests with fixtures, and update
       `docs/reference/data-sources.md`.
-- [ ] Add migration `internal/db/migrations/0051_research_advanced_stats.sql` with additive columns (nullable `REAL` for
+- [x] Add migration `internal/db/migrations/0051_research_advanced_stats.sql` with additive columns (nullable `REAL` for
       NGS fields), extend `internal/db/nflverse.go` structs, upserts, and scanners, wire fail-soft NGS fetching and
       merging in `internal/refresh/nflverse.go` and `internal/refresh/refresh.go` (plus test fakes), add DB and refresh
       tests, and update `docs/reference/schema.md`.
@@ -179,7 +179,7 @@ details, and PASS_INT stories while handling NULL NGS gaps cleanly)
 Risk: low (pure deterministic read-only shaping in `internal/research` with strong unit test coverage and no schema or
 sync side effects)
 
-- [ ] Extend `UsageTile` with `TermSlug` and emit market-scoped NGS/air-yards/explosive/def-snap tiles (capped at 4
+- [x] Extend `UsageTile` with `TermSlug` and emit market-scoped NGS/air-yards/explosive/def-snap tiles (capped at 4
       tiles, omitting metrics with fewer than 2 non-NULL weeks) in `internal/research/player.go`, add `Air Yards` and
       `Def Snap %` correlated overlays and bar-tap YAC/explosive details in `internal/research/correlated.go`, add
       neutral `PASS_INT` actual-vs-expected context in `internal/research/story.go`, and add unit tests covering each
@@ -193,9 +193,15 @@ Complexity: low (follows existing `EPAMatchupRow`, `term-tip`, and `glossaryEntr
 Risk: medium (adds new mobile UI blocks and interactive `term-tip` popovers where 375px layout and copy rules need
 template, copy-guard, and visual verification)
 
-- [ ] Add `TeamStyleMatchup` (Pace, Pass Rate, and Pass Rush vs. Protection with ranks and tiers) to
+- [x] Add `TeamStyleMatchup` (Pace, Pass Rate, and Pass Rush vs. Protection with ranks and tiers) to
       `internal/research/team_charts.go` and `internal/research/bet.go`, map it and `UsageTile.TermSlug` in
       `internal/web/research.go`, add plain-English `glossaryEntries` in `internal/web/docs.go`, render `term-tip` on
       new player tiles and the compact team style block in `web/templates/partials.html` and
       `web/templates/research_bet.html`, run `go generate ./...`, and verify research, glossary, copy-guard, and
       price-guard tests.
+
+## Reviews
+
+- [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 3 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [ ] Final review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

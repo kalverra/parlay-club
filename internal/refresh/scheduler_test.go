@@ -150,6 +150,18 @@ func (*gatedNFLverse) FFOpportunity(context.Context, int) ([]nflverse.PlayerOppo
 	return nil, nil
 }
 
+func (*gatedNFLverse) NextGenPassing(context.Context, int) ([]nflverse.NGSPassing, error) {
+	return nil, nil
+}
+
+func (*gatedNFLverse) NextGenRushing(context.Context, int) ([]nflverse.NGSRushing, error) {
+	return nil, nil
+}
+
+func (*gatedNFLverse) NextGenReceiving(context.Context, int) ([]nflverse.NGSReceiving, error) {
+	return nil, nil
+}
+
 func seedSchedulerSlate(t *testing.T, now time.Time, outdoorCount, indoorCount int) (*db.Store, espn.Scoreboard) {
 	t.Helper()
 

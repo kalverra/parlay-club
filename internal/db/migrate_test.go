@@ -16,7 +16,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 50
+const latestSchemaVersion = 51
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -1742,6 +1742,90 @@ func TestMigration0050DropEvalCacheTables(t *testing.T) {
 			"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table).Scan(&count))
 		assert.Zero(t, count, "%s must be dropped", table)
 	}
+}
+
+func TestMigration0051ResearchAdvancedStats(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0050 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0051" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 50")
+	require.NoError(t, err)
+
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO nflverse_team_weeks (
+			season, season_type, week_num, team, off_pass_epa, off_rush_epa,
+			def_pass_epa_allowed, def_rush_epa_allowed, plays_per_game, pass_rate, updated_at
+		) VALUES (2026, 2, 9, 'BUF', 1.0, 2.0, 3.0, 4.0, 60.0, 0.55, '2026-12-29T00:00:00Z');
+		INSERT INTO nflverse_player_weeks (
+			espn_id, season, season_type, week_num, team, offense_snaps, offense_pct,
+			target_share, air_yards_share, wopr, carries, targets, total_epa, updated_at
+		) VALUES ('4362628', 2026, 2, 9, 'CIN', 60, 0.9, 0.3, 0.4, 0.7, 0, 10, 8.0, '2026-12-29T00:00:00Z');
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	var (
+		sacksSuffered, defQBHits                     int
+		defSacks                                     float64
+		defenseSnaps, pass20, rush20, rec20, rec40   int
+		defensePct, expPassInts                      float64
+		ngsTimeToThrow, ngsAggression, ngsSeparation sql.NullFloat64
+	)
+	require.NoError(t, database.QueryRowContext(t.Context(), `
+		SELECT sacks_suffered, def_sacks, def_qb_hits
+		FROM nflverse_team_weeks WHERE season = 2026 AND season_type = 2 AND week_num = 9 AND team = 'BUF'`).Scan(
+		&sacksSuffered, &defSacks, &defQBHits,
+	))
+	assert.Zero(t, sacksSuffered)
+	assert.Zero(t, defSacks)
+	assert.Zero(t, defQBHits)
+
+	require.NoError(t, database.QueryRowContext(t.Context(), `
+		SELECT defense_snaps, defense_pct, exp_pass_ints, pass_20, rush_20, rec_20, rec_40,
+		       ngs_time_to_throw, ngs_aggressiveness, ngs_avg_separation
+		FROM nflverse_player_weeks WHERE espn_id = '4362628' AND season = 2026`).Scan(
+		&defenseSnaps, &defensePct, &expPassInts, &pass20, &rush20, &rec20, &rec40,
+		&ngsTimeToThrow, &ngsAggression, &ngsSeparation,
+	))
+	assert.Zero(t, defenseSnaps)
+	assert.Zero(t, defensePct)
+	assert.Zero(t, expPassInts)
+	assert.Zero(t, pass20)
+	assert.Zero(t, rush20)
+	assert.Zero(t, rec20)
+	assert.Zero(t, rec40)
+	assert.False(t, ngsTimeToThrow.Valid)
+	assert.False(t, ngsAggression.Valid)
+	assert.False(t, ngsSeparation.Valid)
+
+	_, err = database.ExecContext(t.Context(), `
+		UPDATE nflverse_player_weeks
+		SET ngs_time_to_throw = 2.65, ngs_avg_separation = 3.1
+		WHERE espn_id = '4362628' AND season = 2026`)
+	require.NoError(t, err)
+	require.NoError(t, database.QueryRowContext(t.Context(), `
+		SELECT ngs_time_to_throw, ngs_avg_separation
+		FROM nflverse_player_weeks WHERE espn_id = '4362628' AND season = 2026`).Scan(
+		&ngsTimeToThrow, &ngsSeparation,
+	))
+	require.True(t, ngsTimeToThrow.Valid)
+	assert.InDelta(t, 2.65, ngsTimeToThrow.Float64, 1e-9)
+	require.True(t, ngsSeparation.Valid)
+	assert.InDelta(t, 3.1, ngsSeparation.Float64, 1e-9)
 }
 
 func userCount(t *testing.T, database *sql.DB) int {

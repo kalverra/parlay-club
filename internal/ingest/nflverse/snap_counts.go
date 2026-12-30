@@ -17,6 +17,8 @@ type SnapCount struct {
 	Week         int
 	OffenseSnaps int
 	OffensePct   float64
+	DefenseSnaps int
+	DefensePct   float64
 }
 
 var snapCountColumns = []string{
@@ -28,6 +30,11 @@ var snapCountColumns = []string{
 	"week",
 	"offense_snaps",
 	"offense_pct",
+}
+
+var optionalSnapCountColumns = []string{
+	"defense_snaps",
+	"defense_pct",
 }
 
 // SnapCounts fetches snap_counts_{season}.csv and returns one SnapCount per
@@ -51,7 +58,7 @@ func (c *Client) SnapCounts(ctx context.Context, season int) ([]SnapCount, error
 }
 
 func parseSnapCounts(body io.Reader) ([]SnapCount, error) {
-	return parseCSV(body, snapCountColumns, parseSnapCountRow)
+	return parseCSVWithOptional(body, snapCountColumns, optionalSnapCountColumns, parseSnapCountRow)
 }
 
 func parseSnapCountRow(record []string, cols map[string]int, line int) (SnapCount, bool, error) {
@@ -84,6 +91,14 @@ func parseSnapCountRow(record []string, cols map[string]int, line int) (SnapCoun
 	if err != nil {
 		return SnapCount{}, false, err
 	}
+	defSnaps, err := parseOptionalInt(optionalCell(record, cols, "defense_snaps"), "defense_snaps", line)
+	if err != nil {
+		return SnapCount{}, false, err
+	}
+	defPct, err := parseOptionalFloat(optionalCell(record, cols, "defense_pct"), "defense_pct", line)
+	if err != nil {
+		return SnapCount{}, false, err
+	}
 
 	return SnapCount{
 		PFRPlayerID:  pfrID,
@@ -94,5 +109,7 @@ func parseSnapCountRow(record []string, cols map[string]int, line int) (SnapCoun
 		Week:         week,
 		OffenseSnaps: snaps,
 		OffensePct:   pct,
+		DefenseSnaps: defSnaps,
+		DefensePct:   defPct,
 	}, true, nil
 }

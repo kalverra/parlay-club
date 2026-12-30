@@ -26,10 +26,11 @@ func (s *Service) nflverseSource(week db.Week, games []db.Game, now time.Time) s
 }
 
 // syncNFLverse fetches the nflverse CSVs for week.Season, joins player usage,
-// snap counts, team carry share, and fail-soft expected-opportunity rows onto
-// ESPN IDs, upserts the tables in one transaction, and records the sync. Any
-// core fetch failure leaves stored rows and sync_state untouched so the caller
-// backs off and retries; an FFOpportunity failure logs a warning and continues.
+// snap counts, team carry share, fail-soft expected-opportunity, and fail-soft
+// Next Gen Stats rows onto ESPN IDs, upserts the tables in one transaction, and
+// records the sync. Any core fetch failure leaves stored rows and sync_state
+// untouched so the caller backs off and retries; FFOpportunity and Next Gen
+// Stats failures log a warning, continue, and keep their stored columns.
 func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time) (bool, error) {
 	if s.nflverse == nil || week.Season <= 0 ||
 		(week.SeasonType != nflverse.SeasonTypeRegular && week.SeasonType != nflverse.SeasonTypePostseason) {
@@ -53,14 +54,7 @@ func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time)
 	if err != nil {
 		return false, fmt.Errorf("nflverse snap counts: %w", err)
 	}
-	opportunities, err := s.nflverse.FFOpportunity(ctx, week.Season)
-	if err != nil {
-		s.logger.Warn().
-			Err(err).
-			Int("season", week.Season).
-			Msg("nflverse ff_opportunity unavailable; continuing without expected opportunity")
-		opportunities = nil
-	}
+	feeds := s.fetchNFLverseOptionalFeeds(ctx, week.Season)
 
 	playerIDRows, espnByGSIS, espnByPFR := buildNFLversePlayerIDs(players, now)
 	aliasRows := buildNFLversePlayerAliases(players, now)
@@ -69,12 +63,18 @@ func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time)
 		playerStats,
 		snapCounts,
 		teamStats,
-		opportunities,
+		feeds.opportunities,
+		feeds.ngsPassing,
+		feeds.ngsRushing,
+		feeds.ngsReceiving,
 		espnByGSIS,
 		espnByPFR,
 		week.Season,
 		now,
 	)
+	if err := s.preserveUnavailableNFLverseFeeds(ctx, week.Season, playerWeekRows, feeds); err != nil {
+		return false, err
+	}
 
 	changed := false
 	aliasChanged := false
@@ -114,6 +114,93 @@ func (s *Service) syncNFLverse(ctx context.Context, week db.Week, now time.Time)
 		s.publishWeek(ctx, week.ID)
 	}
 	return changed, nil
+}
+
+// nflverseOptionalFeeds holds the fail-soft nflverse feeds for one season,
+// along with which of them were unavailable so stored values can be kept.
+type nflverseOptionalFeeds struct {
+	opportunities            []nflverse.PlayerOpportunity
+	ngsPassing               []nflverse.NGSPassing
+	ngsRushing               []nflverse.NGSRushing
+	ngsReceiving             []nflverse.NGSReceiving
+	opportunitiesUnavailable bool
+	ngsPassingUnavailable    bool
+	ngsRushingUnavailable    bool
+	ngsReceivingUnavailable  bool
+}
+
+// fetchNFLverseOptionalFeeds fetches FFOpportunity and the three Next Gen Stats
+// feeds. Any failure logs a warning and leaves that feed unavailable rather
+// than failing the sync.
+func (s *Service) fetchNFLverseOptionalFeeds(ctx context.Context, season int) nflverseOptionalFeeds {
+	var feeds nflverseOptionalFeeds
+	var err error
+	feeds.opportunities, err = s.nflverse.FFOpportunity(ctx, season)
+	if err != nil {
+		s.logger.Warn().
+			Err(err).
+			Int("season", season).
+			Msg("nflverse ff_opportunity unavailable; continuing without expected opportunity")
+		feeds.opportunities = nil
+		feeds.opportunitiesUnavailable = true
+	}
+	feeds.ngsPassing, err = s.nflverse.NextGenPassing(ctx, season)
+	if err != nil {
+		s.logger.Warn().
+			Err(err).
+			Int("season", season).
+			Msg("nflverse next gen passing unavailable; continuing without NGS passing")
+		feeds.ngsPassing = nil
+		feeds.ngsPassingUnavailable = true
+	}
+	feeds.ngsRushing, err = s.nflverse.NextGenRushing(ctx, season)
+	if err != nil {
+		s.logger.Warn().
+			Err(err).
+			Int("season", season).
+			Msg("nflverse next gen rushing unavailable; continuing without NGS rushing")
+		feeds.ngsRushing = nil
+		feeds.ngsRushingUnavailable = true
+	}
+	feeds.ngsReceiving, err = s.nflverse.NextGenReceiving(ctx, season)
+	if err != nil {
+		s.logger.Warn().
+			Err(err).
+			Int("season", season).
+			Msg("nflverse next gen receiving unavailable; continuing without NGS receiving")
+		feeds.ngsReceiving = nil
+		feeds.ngsReceivingUnavailable = true
+	}
+	return feeds
+}
+
+// preserveUnavailableNFLverseFeeds loads the season's stored player weeks and
+// carries forward columns for any optional feed that failed this sync.
+func (s *Service) preserveUnavailableNFLverseFeeds(
+	ctx context.Context,
+	season int,
+	rows []db.NFLversePlayerWeek,
+	feeds nflverseOptionalFeeds,
+) error {
+	if !feeds.anyUnavailable() {
+		return nil
+	}
+	stored, err := s.store.NFLversePlayerWeeksForSeasonTypes(
+		ctx,
+		season,
+		nflverse.SeasonTypeRegular,
+		nflverse.SeasonTypePostseason,
+	)
+	if err != nil {
+		return fmt.Errorf("nflverse stored player weeks: %w", err)
+	}
+	preserveUnavailableFeeds(rows, stored, feeds)
+	return nil
+}
+
+func (f nflverseOptionalFeeds) anyUnavailable() bool {
+	return f.opportunitiesUnavailable || f.ngsPassingUnavailable ||
+		f.ngsRushingUnavailable || f.ngsReceivingUnavailable
 }
 
 // nflverseRetiredSeasonGap is how many seasons past the current one a player's
@@ -252,6 +339,9 @@ func buildNFLverseTeamWeeks(
 			DefRushEPAAllowed: tw.OppRushingEPA,
 			PlaysPerGame:      plays,
 			PassRate:          passRate,
+			SacksSuffered:     tw.SacksSuffered,
+			DefSacks:          tw.DefSacks,
+			DefQBHits:         tw.DefQBHits,
 			UpdatedAt:         now,
 		})
 	}
@@ -277,6 +367,9 @@ func buildNFLversePlayerWeeks(
 	snapCounts []nflverse.SnapCount,
 	teamStats []nflverse.TeamWeek,
 	opportunities []nflverse.PlayerOpportunity,
+	ngsPassing []nflverse.NGSPassing,
+	ngsRushing []nflverse.NGSRushing,
+	ngsReceiving []nflverse.NGSReceiving,
 	espnByGSIS map[string]string,
 	espnByPFR map[string]string,
 	season int,
@@ -352,6 +445,16 @@ func buildNFLversePlayerWeeks(
 			TotalEPA:      ps.PassingEPA + ps.RushingEPA + ps.ReceivingEPA,
 			CarryShare:    carryShare,
 			CPOE:          ps.PassingCPOE,
+			PassAirYards:  ps.PassingAirYards,
+			PassYAC:       ps.PassingYAC,
+			PassInts:      ps.PassingInterceptions,
+			SacksSuffered: ps.SacksSuffered,
+			RecAirYards:   ps.ReceivingAirYards,
+			RecYAC:        ps.ReceivingYAC,
+			Pass20:        ps.Passing20,
+			Rush20:        ps.Rushing20,
+			Rec20:         ps.Receiving20,
+			Rec40:         ps.Receiving40,
 			UpdatedAt:     now,
 		}
 	}
@@ -387,6 +490,8 @@ func buildNFLversePlayerWeeks(
 		}
 		row.OffenseSnaps = sc.OffenseSnaps
 		row.OffensePct = sc.OffensePct
+		row.DefenseSnaps = sc.DefenseSnaps
+		row.DefensePct = sc.DefensePct
 		byKey[key] = row
 	}
 
@@ -436,12 +541,168 @@ func buildNFLversePlayerWeeks(
 		row.ExpPassTDs = opp.ExpPassTDs
 		row.ExpRushTDs = opp.ExpRushTDs
 		row.ExpRecTDs = opp.ExpRecTDs
+		row.ExpPassInts = opp.ExpPassInts
 		byKey[key] = row
 	}
+
+	mergeNGSPassing(byKey, ngsPassing, espnByGSIS, season)
+	mergeNGSRushing(byKey, ngsRushing, espnByGSIS, season)
+	mergeNGSReceiving(byKey, ngsReceiving, espnByGSIS, season)
 
 	rows := make([]db.NFLversePlayerWeek, 0, len(order))
 	for _, key := range order {
 		rows = append(rows, byKey[key])
 	}
 	return rows
+}
+
+// preserveUnavailableFeeds copies stored values for any fail-soft feed that
+// could not be fetched this sync, so a transient upstream error does not turn
+// previously stored columns into zeroes or NULLs.
+func preserveUnavailableFeeds(
+	rows []db.NFLversePlayerWeek,
+	stored []db.NFLversePlayerWeek,
+	feeds nflverseOptionalFeeds,
+) {
+	if len(rows) == 0 || len(stored) == 0 {
+		return
+	}
+	byKey := make(map[nflversePlayerWeekKey]db.NFLversePlayerWeek, len(stored))
+	for _, row := range stored {
+		byKey[nflversePlayerWeekKey{
+			espnID:     row.ESPNID,
+			season:     row.Season,
+			seasonType: row.SeasonType,
+			week:       row.WeekNum,
+		}] = row
+	}
+	for i := range rows {
+		row := &rows[i]
+		prev, ok := byKey[nflversePlayerWeekKey{
+			espnID:     row.ESPNID,
+			season:     row.Season,
+			seasonType: row.SeasonType,
+			week:       row.WeekNum,
+		}]
+		if !ok {
+			continue
+		}
+		if feeds.opportunitiesUnavailable {
+			row.ExpPassYds = prev.ExpPassYds
+			row.ExpRushYds = prev.ExpRushYds
+			row.ExpRecYds = prev.ExpRecYds
+			row.ExpReceptions = prev.ExpReceptions
+			row.ExpPassTDs = prev.ExpPassTDs
+			row.ExpRushTDs = prev.ExpRushTDs
+			row.ExpRecTDs = prev.ExpRecTDs
+			row.ExpPassInts = prev.ExpPassInts
+		}
+		if feeds.ngsPassingUnavailable {
+			row.NGSTimeToThrow = prev.NGSTimeToThrow
+			row.NGSAggressiveness = prev.NGSAggressiveness
+			row.NGSIntendedAirYards = prev.NGSIntendedAirYards
+		}
+		if feeds.ngsRushingUnavailable {
+			row.NGSStackedBoxPct = prev.NGSStackedBoxPct
+			row.NGSRYOEPerAtt = prev.NGSRYOEPerAtt
+			row.NGSRushEfficiency = prev.NGSRushEfficiency
+		}
+		if feeds.ngsReceivingUnavailable {
+			row.NGSAvgCushion = prev.NGSAvgCushion
+			row.NGSAvgSeparation = prev.NGSAvgSeparation
+			row.NGSYACAboveExp = prev.NGSYACAboveExp
+		}
+	}
+}
+
+// ngsWeekKey resolves a Next Gen Stats row to the player-week key it decorates.
+// Rows that are off-season, preseason, aggregates (week <= 0), or unmatched to
+// a known GSIS player return ok=false.
+func ngsWeekKey(
+	gsisID string,
+	season, seasonType, week int,
+	espnByGSIS map[string]string,
+	targetSeason int,
+) (nflversePlayerWeekKey, bool) {
+	if season != targetSeason ||
+		(seasonType != nflverse.SeasonTypeRegular && seasonType != nflverse.SeasonTypePostseason) ||
+		week <= 0 {
+		return nflversePlayerWeekKey{}, false
+	}
+	espnID, ok := espnByGSIS[gsisID]
+	if !ok {
+		return nflversePlayerWeekKey{}, false
+	}
+	return nflversePlayerWeekKey{
+		espnID:     espnID,
+		season:     season,
+		seasonType: seasonType,
+		week:       week,
+	}, true
+}
+
+func mergeNGSPassing(
+	byKey map[nflversePlayerWeekKey]db.NFLversePlayerWeek,
+	rows []nflverse.NGSPassing,
+	espnByGSIS map[string]string,
+	season int,
+) {
+	for _, p := range rows {
+		key, ok := ngsWeekKey(p.PlayerID, p.Season, p.SeasonType, p.Week, espnByGSIS, season)
+		if !ok {
+			continue
+		}
+		row, exists := byKey[key]
+		if !exists {
+			continue
+		}
+		row.NGSTimeToThrow = p.AvgTimeToThrow
+		row.NGSAggressiveness = p.Aggressiveness
+		row.NGSIntendedAirYards = p.AvgIntendedAirYards
+		byKey[key] = row
+	}
+}
+
+func mergeNGSRushing(
+	byKey map[nflversePlayerWeekKey]db.NFLversePlayerWeek,
+	rows []nflverse.NGSRushing,
+	espnByGSIS map[string]string,
+	season int,
+) {
+	for _, r := range rows {
+		key, ok := ngsWeekKey(r.PlayerID, r.Season, r.SeasonType, r.Week, espnByGSIS, season)
+		if !ok {
+			continue
+		}
+		row, exists := byKey[key]
+		if !exists {
+			continue
+		}
+		row.NGSStackedBoxPct = r.StackedBoxPct
+		row.NGSRYOEPerAtt = r.RYOEPerAtt
+		row.NGSRushEfficiency = r.Efficiency
+		byKey[key] = row
+	}
+}
+
+func mergeNGSReceiving(
+	byKey map[nflversePlayerWeekKey]db.NFLversePlayerWeek,
+	rows []nflverse.NGSReceiving,
+	espnByGSIS map[string]string,
+	season int,
+) {
+	for _, r := range rows {
+		key, ok := ngsWeekKey(r.PlayerID, r.Season, r.SeasonType, r.Week, espnByGSIS, season)
+		if !ok {
+			continue
+		}
+		row, exists := byKey[key]
+		if !exists {
+			continue
+		}
+		row.NGSAvgCushion = r.AvgCushion
+		row.NGSAvgSeparation = r.AvgSeparation
+		row.NGSYACAboveExp = r.YACAboveExp
+		byKey[key] = row
+	}
 }

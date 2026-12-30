@@ -56,6 +56,37 @@ type Driver struct {
 	Tone   DriverTone
 }
 
+// PassIntExpectation summarizes actual interceptions against expected
+// interceptions across weeks that carry an expected value.
+type PassIntExpectation struct {
+	Actual   int
+	Expected float64
+	Weeks    int
+}
+
+// buildPassIntExpectation aggregates actual and expected interceptions for a
+// player's loaded weeks. Fewer than three qualifying weeks returns nil so the
+// story leaves out noisy small samples.
+func buildPassIntExpectation(weeks []db.NFLversePlayerWeek) *PassIntExpectation {
+	var (
+		actual   int
+		expected float64
+		count    int
+	)
+	for _, w := range weeks {
+		if w.ExpPassInts <= 0 {
+			continue
+		}
+		actual += w.PassInts
+		expected += w.ExpPassInts
+		count++
+	}
+	if count < 3 {
+		return nil
+	}
+	return &PassIntExpectation{Actual: actual, Expected: expected, Weeks: count}
+}
+
 // PropBar holds the L5 median vs. comparison line geometry for player props.
 type PropBar struct {
 	Median    float64
@@ -86,6 +117,9 @@ func BuildLineStory(
 			drivers = append(drivers, row)
 		}
 		if row, ok := lineContextSignalVsNoise(bet, signals); ok {
+			drivers = append(drivers, row)
+		}
+		if row, ok := lineContextPassIntExpected(bet, player); ok {
 			drivers = append(drivers, row)
 		}
 		if player != nil {
@@ -247,6 +281,36 @@ func lineContextSignalVsNoise(bet board.Row, signals analyzer.PlayerStats) (Driv
 		Key:    DriverKeySignalVsNoise,
 		Label:  "Signal vs. noise",
 		Value:  value,
+		Detail: detail,
+		Tone:   DriverToneNeutral,
+	}, true
+}
+
+func lineContextPassIntExpected(bet board.Row, player *PlayerReport) (Driver, bool) {
+	if player == nil || player.PassIntExpectation == nil ||
+		strings.ToUpper(strings.TrimSpace(bet.Market)) != market.PassInt {
+		return Driver{}, false
+	}
+	ctx := player.PassIntExpectation
+	if ctx.Weeks < 3 || ctx.Expected <= 0 {
+		return Driver{}, false
+	}
+	actualPerGame := float64(ctx.Actual) / float64(ctx.Weeks)
+	expectedPerGame := ctx.Expected / float64(ctx.Weeks)
+	diff := actualPerGame - expectedPerGame
+	var detail string
+	switch {
+	case diff >= 0.35:
+		detail = "Interceptions ran above expected—turnover variance can swing either way."
+	case diff <= -0.35:
+		detail = "Interceptions ran below expected—turnover variance can swing either way."
+	default:
+		detail = "Tracking expected interception opportunity closely."
+	}
+	return Driver{
+		Key:    DriverKeySignalVsNoise,
+		Label:  "Signal vs. noise",
+		Value:  fmt.Sprintf("%.1f vs %.1f exp INTs/g", actualPerGame, expectedPerGame),
 		Detail: detail,
 		Tone:   DriverToneNeutral,
 	}, true

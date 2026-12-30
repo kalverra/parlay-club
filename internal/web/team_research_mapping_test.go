@@ -48,6 +48,38 @@ func TestMapTeamBetContextViewMapsMatchupsAndFormChart(t *testing.T) {
 				},
 			},
 		},
+		StyleMatchup: &research.TeamStyleMatchup{
+			PaceRows: []research.TeamStyleRow{
+				{
+					Key:      "pace_plays",
+					Label:    "Plays/gm",
+					TermSlug: "pace",
+					Left: research.TeamStyleSide{
+						Team: "BAL", Label: "Plays/gm", ValueLabel: "70.0",
+						Rank: 1, RankLabel: "#1", BarPct: 100, Tier: research.RankTierTough, HasValue: true,
+					},
+					Right: research.TeamStyleSide{
+						Team: "CIN", Label: "Plays/gm", ValueLabel: "60.0",
+						Rank: 2, RankLabel: "#2", BarPct: 97, Tier: research.RankTierTough, HasValue: true,
+					},
+				},
+			},
+			PassRushRows: []research.TeamStyleRow{
+				{
+					Key:      "away_ol_vs_home_pass_rush",
+					Label:    "Away O-Line vs Home Pass Rush",
+					TermSlug: "pass-rush",
+					Left: research.TeamStyleSide{
+						Team: "BAL", Label: "Sacks allowed/gm", ValueLabel: "3.0",
+						Rank: 32, RankLabel: "#32", BarPct: 0, Tier: research.RankTierSoft, HasValue: true,
+					},
+					Right: research.TeamStyleSide{
+						Team: "CIN", Label: "Sacks + QB hits/gm", ValueLabel: "2.0",
+						Rank: 32, RankLabel: "#32", BarPct: 0, Tier: research.RankTierSoft, HasValue: true,
+					},
+				},
+			},
+		},
 		FormChart: &research.TeamFormChart{
 			DefaultMode:     research.TeamFormModeMargin,
 			Team:            "CIN",
@@ -90,6 +122,27 @@ func TestMapTeamBetContextViewMapsMatchupsAndFormChart(t *testing.T) {
 	assert.Equal(t, 97, view.EPAMatchups[0].Offense.BarPct)
 	assert.Equal(t, "tough", view.EPAMatchups[0].Offense.Tier)
 	assert.Equal(t, "badge-lost", view.EPAMatchups[0].Offense.BadgeClass)
+
+	style := view.StyleMatchup
+	require.NotNil(t, style)
+	require.Len(t, style.PaceRows, 1)
+	pace := style.PaceRows[0]
+	assert.Equal(t, "pace_plays", pace.Key)
+	assert.Equal(t, "pace", pace.TermSlug)
+	assert.Equal(t, "70.0", pace.Left.Value)
+	assert.Equal(t, "#1", pace.Left.RankText)
+	assert.Equal(t, 100, pace.Left.BarPct)
+	assert.Equal(t, "tough", pace.Left.Tier)
+	assert.Equal(t, "badge-lost", pace.Left.BadgeClass)
+	assert.True(t, pace.Left.HasValue)
+	require.Len(t, style.PassRushRows, 1)
+	passRush := style.PassRushRows[0]
+	assert.Equal(t, "pass-rush", passRush.TermSlug)
+	assert.Equal(t, "3.0", passRush.Left.Value)
+	assert.Equal(t, "#32", passRush.Left.RankText)
+	assert.Equal(t, "soft", passRush.Left.Tier)
+	assert.Equal(t, "badge-won", passRush.Left.BadgeClass)
+	assert.Equal(t, "badge-won", passRush.Right.BadgeClass)
 
 	chart := view.FormChart
 	require.NotNil(t, chart)

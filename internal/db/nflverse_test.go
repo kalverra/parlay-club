@@ -360,6 +360,153 @@ func TestUpsertNFLversePlayerWeeksIdempotentAndQuery(t *testing.T) {
 	assert.Empty(t, emptySeasonTypes)
 }
 
+func TestUpsertNFLverseAdvancedStatsRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	first := time.Date(2026, time.November, 8, 12, 0, 0, 0, time.UTC)
+	second := first.Add(6 * time.Hour)
+	ptr := func(v float64) *float64 { return &v }
+
+	teamRows := []db.NFLverseTeamWeek{{
+		Season:        2026,
+		SeasonType:    2,
+		WeekNum:       9,
+		Team:          "BUF",
+		OffPassEPA:    10.5,
+		OffRushEPA:    2.5,
+		PlaysPerGame:  64,
+		PassRate:      0.62,
+		SacksSuffered: 2,
+		DefSacks:      3.5,
+		DefQBHits:     8,
+		UpdatedAt:     first,
+	}}
+	changed, err := store.UpsertNFLverseTeamWeeks(t.Context(), teamRows)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	gotTeams, err := store.NFLverseTeamWeeksForSeason(t.Context(), 2026, 2)
+	require.NoError(t, err)
+	require.Len(t, gotTeams, 1)
+	assert.Equal(t, teamRows[0], gotTeams[0])
+
+	teamRows[0].UpdatedAt = second
+	changed, err = store.UpsertNFLverseTeamWeeks(t.Context(), teamRows)
+	require.NoError(t, err)
+	assert.False(t, changed, "identical advanced team stats do not bump updated_at")
+
+	teamRows[0].DefSacks = 4.0
+	changed, err = store.UpsertNFLverseTeamWeeks(t.Context(), teamRows)
+	require.NoError(t, err)
+	assert.True(t, changed, "a new pass-rush value triggers an update")
+	gotTeams, err = store.NFLverseTeamWeeksForSeason(t.Context(), 2026, 2)
+	require.NoError(t, err)
+	assert.InDelta(t, 4.0, gotTeams[0].DefSacks, 1e-9)
+	assert.Equal(t, second, gotTeams[0].UpdatedAt)
+
+	playerRows := []db.NFLversePlayerWeek{
+		{
+			ESPNID:              "3915511",
+			Season:              2026,
+			SeasonType:          2,
+			WeekNum:             9,
+			Team:                "CIN",
+			PlayerName:          "Joe Burrow",
+			Position:            "QB",
+			DefenseSnaps:        0,
+			DefensePct:          0,
+			PassAirYards:        245,
+			PassYAC:             120,
+			PassInts:            1,
+			ExpPassInts:         0.85,
+			SacksSuffered:       2,
+			Pass20:              3,
+			NGSTimeToThrow:      ptr(2.65),
+			NGSAggressiveness:   ptr(14.5),
+			NGSIntendedAirYards: ptr(8.2),
+			UpdatedAt:           first,
+		},
+		{
+			ESPNID:           "4362628",
+			Season:           2026,
+			SeasonType:       2,
+			WeekNum:          9,
+			Team:             "CIN",
+			PlayerName:       "Ja'Marr Chase",
+			Position:         "WR",
+			RecAirYards:      130,
+			RecYAC:           42,
+			Rec20:            2,
+			Rec40:            1,
+			NGSAvgSeparation: ptr(3.1),
+			NGSAvgCushion:    ptr(5.4),
+			NGSYACAboveExp:   ptr(1.2),
+			UpdatedAt:        first,
+		},
+		{
+			ESPNID:     "4429202",
+			Season:     2026,
+			SeasonType: 2,
+			WeekNum:    9,
+			Team:       "CIN",
+			PlayerName: "Chase Brown",
+			Position:   "RB",
+			Rush20:     1,
+			UpdatedAt:  first,
+		},
+	}
+	changed, err = store.UpsertNFLversePlayerWeeks(t.Context(), playerRows)
+	require.NoError(t, err)
+	assert.True(t, changed)
+
+	burrowRows, err := store.NFLversePlayerWeeksForPlayer(t.Context(), "3915511", 2026, 2)
+	require.NoError(t, err)
+	require.Len(t, burrowRows, 1)
+	assert.Equal(t, playerRows[0], burrowRows[0])
+	assert.Nil(t, burrowRows[0].NGSStackedBoxPct)
+	assert.Nil(t, burrowRows[0].NGSAvgSeparation)
+
+	chaseRows, err := store.NFLversePlayerWeeksForPlayer(t.Context(), "4362628", 2026, 2)
+	require.NoError(t, err)
+	require.Len(t, chaseRows, 1)
+	assert.Equal(t, playerRows[1], chaseRows[0])
+
+	brownRows, err := store.NFLversePlayerWeeksForPlayer(t.Context(), "4429202", 2026, 2)
+	require.NoError(t, err)
+	require.Len(t, brownRows, 1)
+	assert.Equal(t, playerRows[2], brownRows[0])
+	assert.Nil(t, brownRows[0].NGSTimeToThrow)
+
+	// Idempotent rerun leaves every row unchanged.
+	for i := range playerRows {
+		playerRows[i].UpdatedAt = second
+	}
+	changed, err = store.UpsertNFLversePlayerWeeks(t.Context(), playerRows)
+	require.NoError(t, err)
+	assert.False(t, changed)
+
+	// Changing a nullable NGS value updates the row and its timestamp.
+	playerRows[0].NGSTimeToThrow = ptr(2.9)
+	changed, err = store.UpsertNFLversePlayerWeeks(t.Context(), playerRows)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	byPlayer, err := store.NFLversePlayerWeeksForPlayer(t.Context(), "3915511", 2026, 2)
+	require.NoError(t, err)
+	require.NotNil(t, byPlayer[0].NGSTimeToThrow)
+	assert.InDelta(t, 2.9, *byPlayer[0].NGSTimeToThrow, 1e-9)
+	assert.Equal(t, second, byPlayer[0].UpdatedAt)
+
+	// Setting an NGS value back to NULL also updates the row.
+	playerRows[0].NGSTimeToThrow = nil
+	changed, err = store.UpsertNFLversePlayerWeeks(t.Context(), playerRows)
+	require.NoError(t, err)
+	assert.True(t, changed)
+	byPlayer, err = store.NFLversePlayerWeeksForPlayer(t.Context(), "3915511", 2026, 2)
+	require.NoError(t, err)
+	assert.Nil(t, byPlayer[0].NGSTimeToThrow)
+}
+
 func TestPruneNFLversePlayersRemovesStaleRows(t *testing.T) {
 	t.Parallel()
 

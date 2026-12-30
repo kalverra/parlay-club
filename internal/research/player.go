@@ -49,41 +49,42 @@ type PlayerRequest struct {
 // PlayerReport holds cached player hit bars, matchup context, usage tiles,
 // and opponent-defense signals without URLs or presentation classes.
 type PlayerReport struct {
-	AthleteID        string
-	Name             string
-	Team             string
-	Position         string
-	Jersey           string
-	HeadshotURL      string
-	TeamLogo         string
-	InjuryStatus     string
-	GamesPlayed      int
-	Window           string
-	ActiveMarket     string
-	ActiveMarketName string
-	ComparisonLine   *float64
-	L5Median         *float64
-	SeasonMean       *float64
-	L5Hits           int
-	L5Total          int
-	SeasonHits       int
-	SeasonTotal      int
-	OwnLineHits      int
-	OwnLineTotal     int
-	L5Min            *float64
-	L5Max            *float64
-	PlayerChart      BarChart
-	CorrelatedStats  []CorrelatedStat
-	ExpectedVsActual *ExpectedVsActual
-	OppDefenseTitle  string
-	OppOverallRank   int
-	OppPosRank       int
-	OppOverallDef    *DefRank
-	OppPosDef        *DefRank
-	OppDefenseChart  *BarChart
-	Matchup          *MatchupContext
-	UsageTiles       []UsageTile
-	AvailableMarkets []MarketOption
+	AthleteID          string
+	Name               string
+	Team               string
+	Position           string
+	Jersey             string
+	HeadshotURL        string
+	TeamLogo           string
+	InjuryStatus       string
+	GamesPlayed        int
+	Window             string
+	ActiveMarket       string
+	ActiveMarketName   string
+	ComparisonLine     *float64
+	L5Median           *float64
+	SeasonMean         *float64
+	L5Hits             int
+	L5Total            int
+	SeasonHits         int
+	SeasonTotal        int
+	OwnLineHits        int
+	OwnLineTotal       int
+	L5Min              *float64
+	L5Max              *float64
+	PlayerChart        BarChart
+	CorrelatedStats    []CorrelatedStat
+	ExpectedVsActual   *ExpectedVsActual
+	PassIntExpectation *PassIntExpectation
+	OppDefenseTitle    string
+	OppOverallRank     int
+	OppPosRank         int
+	OppOverallDef      *DefRank
+	OppPosDef          *DefRank
+	OppDefenseChart    *BarChart
+	Matchup            *MatchupContext
+	UsageTiles         []UsageTile
+	AvailableMarkets   []MarketOption
 }
 
 // MatchupContext holds this week's game context for the player's team.
@@ -112,6 +113,20 @@ const (
 	UsageTileKeyTargetShare   UsageTileKey = "target_share"
 	UsageTileKeyAirYardsShare UsageTileKey = "air_yards_share"
 	UsageTileKeyWOPR          UsageTileKey = "wopr"
+
+	UsageTileKeyTimeToThrow    UsageTileKey = "ngs_time_to_throw"
+	UsageTileKeyTightWindow    UsageTileKey = "ngs_tight_window_pct"
+	UsageTileKeyADOT           UsageTileKey = "ngs_adot"
+	UsageTileKeyExpPassInts    UsageTileKey = "exp_pass_ints"
+	UsageTileKeySeparation     UsageTileKey = "ngs_separation"
+	UsageTileKeyAirYards       UsageTileKey = "air_yards"
+	UsageTileKeyYAC            UsageTileKey = "yac"
+	UsageTileKeyYACPlus        UsageTileKey = "ngs_yac_above_exp"
+	UsageTileKeyExplosivePlays UsageTileKey = "rec_20"
+	UsageTileKeyStackedBox     UsageTileKey = "ngs_stacked_box_pct"
+	UsageTileKeyRYOE           UsageTileKey = "ngs_ryoe_per_att"
+	UsageTileKeyExplosiveRuns  UsageTileKey = "rush_20"
+	UsageTileKeyDefSnapPct     UsageTileKey = "def_snap_pct"
 )
 
 // UsageTile is one position-tailored stat tile in the research card.
@@ -119,6 +134,7 @@ type UsageTile struct {
 	Key       UsageTileKey
 	Label     string
 	Value     string
+	TermSlug  string
 	Sparkline []float64
 }
 
@@ -225,7 +241,8 @@ func (s *Service) LoadPlayer(ctx context.Context, req PlayerRequest) (*PlayerRep
 	report.AvailableMarkets = buildMarketOptions(optionMarkets, activeMarket)
 
 	s.populateMatchupContext(ctx, report, logos)
-	sig := s.populateNFLverseResearch(ctx, report, activeMarket, comparisonLine, req.HomeBook)
+	report.PassIntExpectation = buildPassIntExpectation(pWeeks)
+	sig := s.populateNFLverseResearch(ctx, report, activeMarket, comparisonLine, req.HomeBook, pWeeks)
 	report.UsageTiles = attachUsageSparklines(report.UsageTiles, pWeeks)
 
 	chartGames := markets[activeMarket]
@@ -474,6 +491,7 @@ func (s *Service) populateNFLverseResearch(
 	activeMarket string,
 	comparisonLine *float64,
 	homeBook string,
+	weeks []db.NFLversePlayerWeek,
 ) analyzer.PlayerResearchSignals {
 	sig := analyzer.LoadPlayerResearchSignals(
 		ctx, s.store, s.currentTime(), report.AthleteID, report.Team, report.Position, activeMarket,
@@ -488,7 +506,9 @@ func (s *Service) populateNFLverseResearch(
 		oppDefRank = fmt.Sprintf("#%d vs %s", sig.OppDefRank, sig.Opponent)
 	}
 
-	report.UsageTiles = buildUsageTiles(report.Position, sig, oppDefLabel, oppDefRank)
+	report.UsageTiles = buildUsageTiles(
+		report.Position, sig, oppDefLabel, oppDefRank, activeMarket, report.Window, weeks,
+	)
 
 	normPos := db.NormalizePosition(report.Position)
 	oppRoleLabel := sig.OppRoleLabel
@@ -673,6 +693,8 @@ func usageSparklineExtractor(key UsageTileKey) (func(db.NFLversePlayerWeek) floa
 		return func(w db.NFLversePlayerWeek) float64 { return w.AirYardsShare }, true
 	case UsageTileKeyWOPR:
 		return func(w db.NFLversePlayerWeek) float64 { return w.WOPR }, true
+	case UsageTileKeyDefSnapPct:
+		return func(w db.NFLversePlayerWeek) float64 { return w.DefensePct }, true
 	default:
 		return nil, false
 	}
@@ -682,11 +704,46 @@ func buildUsageTiles(
 	position string,
 	sig analyzer.PlayerResearchSignals,
 	oppDefLabel, oppDefRank string,
+	activeMarket, window string,
+	weeks []db.NFLversePlayerWeek,
 ) []UsageTile {
-	if !sig.HasUsage && sig.OppDefRank <= 0 {
+	if !sig.HasUsage && sig.OppDefRank <= 0 && len(weeks) == 0 {
 		return nil
 	}
 
+	advanced := buildMarketUsageTiles(activeMarket, window, weeks)
+	base := buildBaseUsageTiles(position, sig, oppDefLabel, oppDefRank)
+	return mergeUsageTiles(advanced, base)
+}
+
+func mergeUsageTiles(advanced, base []UsageTile) []UsageTile {
+	const maxUsageTiles = 4
+	out := make([]UsageTile, 0, maxUsageTiles)
+	seen := make(map[UsageTileKey]struct{}, maxUsageTiles)
+	add := func(tiles []UsageTile) {
+		for _, tile := range tiles {
+			if len(out) >= maxUsageTiles {
+				return
+			}
+			if tile.Key != "" {
+				if _, ok := seen[tile.Key]; ok {
+					continue
+				}
+				seen[tile.Key] = struct{}{}
+			}
+			out = append(out, tile)
+		}
+	}
+	add(advanced)
+	add(base)
+	return out
+}
+
+func buildBaseUsageTiles(
+	position string,
+	sig analyzer.PlayerResearchSignals,
+	oppDefLabel, oppDefRank string,
+) []UsageTile {
 	normPos := db.NormalizePosition(position)
 	if sig.HasUsage {
 		switch normPos {
@@ -745,4 +802,192 @@ func buildUsageTiles(
 		tiles = append(tiles, UsageTile{Label: label, Value: oppDefRank})
 	}
 	return tiles
+}
+
+// buildMarketUsageTiles emits the 1-4 advanced tiles that explain the active
+// market. Each metric needs at least two weeks with data in the active window
+// so a single outlier or a legacy zero-filled row never turns into a tile.
+func buildMarketUsageTiles(
+	activeMarket, window string,
+	weeks []db.NFLversePlayerWeek,
+) []UsageTile {
+	if len(weeks) == 0 {
+		return nil
+	}
+	windowWeeks := usageWindowWeeks(weeks, window)
+
+	type metric struct {
+		key      UsageTileKey
+		label    string
+		termSlug string
+		extract  func(db.NFLversePlayerWeek) (float64, bool)
+		format   func(float64) string
+	}
+	ngs := func(get func(db.NFLversePlayerWeek) *float64) func(db.NFLversePlayerWeek) (float64, bool) {
+		return func(w db.NFLversePlayerWeek) (float64, bool) {
+			v := get(w)
+			if v == nil {
+				return 0, false
+			}
+			return *v, true
+		}
+	}
+	nonzero := func(get func(db.NFLversePlayerWeek) int) func(db.NFLversePlayerWeek) (float64, bool) {
+		return func(w db.NFLversePlayerWeek) (float64, bool) {
+			v := get(w)
+			if v == 0 {
+				return 0, false
+			}
+			return float64(v), true
+		}
+	}
+	positiveFloat := func(get func(db.NFLversePlayerWeek) float64) func(db.NFLversePlayerWeek) (float64, bool) {
+		return func(w db.NFLversePlayerWeek) (float64, bool) {
+			v := get(w)
+			if v <= 0 {
+				return 0, false
+			}
+			return v, true
+		}
+	}
+
+	timeToThrow := metric{
+		key: UsageTileKeyTimeToThrow, label: "Time to Throw", termSlug: "time-to-throw",
+		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSTimeToThrow }),
+		format:  func(v float64) string { return fmt.Sprintf("%.2fs", v) },
+	}
+	tightWindow := metric{
+		key: UsageTileKeyTightWindow, label: "Tight-Window %", termSlug: "tight-window-pct",
+		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSAggressiveness }),
+		format:  func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
+	}
+	adot := metric{
+		key: UsageTileKeyADOT, label: "aDOT", termSlug: "air-yards",
+		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSIntendedAirYards }),
+		format:  func(v float64) string { return fmt.Sprintf("%.1f yd", v) },
+	}
+	expInts := metric{
+		key: UsageTileKeyExpPassInts, label: "Exp INTs",
+		extract: positiveFloat(func(w db.NFLversePlayerWeek) float64 { return w.ExpPassInts }),
+		format:  func(v float64) string { return fmt.Sprintf("%.2f", v) },
+	}
+	separation := metric{
+		key: UsageTileKeySeparation, label: "Separation", termSlug: "separation",
+		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSAvgSeparation }),
+		format:  func(v float64) string { return fmt.Sprintf("%.1f yd", v) },
+	}
+	airYards := metric{
+		key: UsageTileKeyAirYards, label: "Air Yards", termSlug: "air-yards",
+		extract: nonzero(func(w db.NFLversePlayerWeek) int { return w.RecAirYards }),
+		format:  func(v float64) string { return fmt.Sprintf("%.1f", v) },
+	}
+	yac := metric{
+		key: UsageTileKeyYAC, label: "YAC", termSlug: "yac",
+		extract: nonzero(func(w db.NFLversePlayerWeek) int { return w.RecYAC }),
+		format:  func(v float64) string { return fmt.Sprintf("%.1f", v) },
+	}
+	yacPlus := metric{
+		key: UsageTileKeyYACPlus, label: "YAC+", termSlug: "yac",
+		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSYACAboveExp }),
+		format:  func(v float64) string { return fmt.Sprintf("%+.1f", v) },
+	}
+	explosivePlays := metric{
+		key: UsageTileKeyExplosivePlays, label: "20+ Yd Plays", termSlug: "explosive-plays",
+		extract: nonzero(func(w db.NFLversePlayerWeek) int { return w.Rec20 }),
+		format:  func(v float64) string { return fmt.Sprintf("%.1f", v) },
+	}
+	stackedBox := metric{
+		key: UsageTileKeyStackedBox, label: "Stacked Box %", termSlug: "stacked-box",
+		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSStackedBoxPct }),
+		format:  func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
+	}
+	ryoe := metric{
+		key: UsageTileKeyRYOE, label: "RYOE/Att", termSlug: "ryoe",
+		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSRYOEPerAtt }),
+		format:  func(v float64) string { return fmt.Sprintf("%+.2f", v) },
+	}
+	explosiveRuns := metric{
+		key: UsageTileKeyExplosiveRuns, label: "20+ Yd Runs", termSlug: "explosive-plays",
+		extract: nonzero(func(w db.NFLversePlayerWeek) int { return w.Rush20 }),
+		format:  func(v float64) string { return fmt.Sprintf("%.1f", v) },
+	}
+	defSnapPct := metric{
+		key: UsageTileKeyDefSnapPct, label: "Def Snap %", termSlug: "def-snap-share",
+		extract: positiveFloat(func(w db.NFLversePlayerWeek) float64 { return w.DefensePct }),
+		format:  func(v float64) string { return fmt.Sprintf("%.0f%%", v*100) },
+	}
+
+	marketID := strings.ToUpper(strings.TrimSpace(activeMarket))
+	var metrics []metric
+	switch marketID {
+	case market.PassYds, market.PassAtt, market.PassComp, market.PassTDs,
+		market.PassInt, market.PassRushYds:
+		metrics = []metric{timeToThrow, tightWindow, adot}
+		if marketID == market.PassInt {
+			metrics = append(metrics, expInts)
+		}
+	case market.RecYds, market.Receptions, market.Targets, market.LongestRec, market.RecTDs:
+		metrics = []metric{separation, airYards}
+		if marketID == market.LongestRec {
+			metrics = append(metrics, explosivePlays)
+		}
+		metrics = append(metrics, yac, yacPlus)
+	case market.RushYds, market.RushAtt, market.LongestRush, market.RushTDs, market.RushRecYds:
+		metrics = []metric{stackedBox, ryoe}
+		if marketID == market.LongestRush {
+			metrics = append(metrics, explosiveRuns)
+		}
+	case market.Sacks, market.SoloTackles, market.TacklesAssists:
+		metrics = []metric{defSnapPct}
+	default:
+		return nil
+	}
+
+	tiles := make([]UsageTile, 0, len(metrics))
+	for _, m := range metrics {
+		var (
+			sum   float64
+			count int
+		)
+		for _, w := range windowWeeks {
+			v, ok := m.extract(w)
+			if !ok {
+				continue
+			}
+			sum += v
+			count++
+		}
+		if count < 2 {
+			continue
+		}
+		tiles = append(tiles, UsageTile{
+			Key:      m.key,
+			Label:    m.label,
+			Value:    m.format(sum / float64(count)),
+			TermSlug: m.termSlug,
+		})
+	}
+	return tiles
+}
+
+func usageWindowWeeks(weeks []db.NFLversePlayerWeek, window string) []db.NFLversePlayerWeek {
+	sorted := append([]db.NFLversePlayerWeek(nil), weeks...)
+	slices.SortStableFunc(sorted, func(a, b db.NFLversePlayerWeek) int {
+		if c := cmp.Compare(a.Season, b.Season); c != 0 {
+			return c
+		}
+		if c := cmp.Compare(a.SeasonType, b.SeasonType); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.WeekNum, b.WeekNum)
+	})
+	count := len(sorted)
+	switch NormalizeWindow(window) {
+	case WindowL10:
+		count = min(10, count)
+	case WindowSeason:
+	default:
+		count = min(5, count)
+	}
+	return sorted[len(sorted)-count:]
 }

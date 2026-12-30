@@ -272,7 +272,7 @@ func TestBuildUsageTilesByPosition(t *testing.T) {
 		OppDefRank:     4,
 	}
 
-	qb := buildUsageTiles("QB", sig, "Opp Pass Def", "#4 vs BAL")
+	qb := buildUsageTiles("QB", sig, "Opp Pass Def", "#4 vs BAL", "", "", nil)
 	assert.Equal(t, []UsageTile{
 		{Key: UsageTileKeyPassAtt, Label: "Pass Att/g (L3)", Value: "34.2"},
 		{Key: UsageTileKeyEPA, Label: "EPA/g (L3)", Value: "6.4"},
@@ -280,7 +280,7 @@ func TestBuildUsageTilesByPosition(t *testing.T) {
 		{Label: "Opp Pass Def", Value: "#4 vs BAL"},
 	}, qb)
 
-	rb := buildUsageTiles("FB", sig, "Opp Rush Def", "#4 vs BAL")
+	rb := buildUsageTiles("FB", sig, "Opp Rush Def", "#4 vs BAL", "", "", nil)
 	assert.Equal(t, []UsageTile{
 		{Key: UsageTileKeySnapPct, Label: "Snap % (L3)", Value: "80%"},
 		{Key: UsageTileKeyCarries, Label: "Carries/g (L3)", Value: "16.5"},
@@ -291,7 +291,7 @@ func TestBuildUsageTilesByPosition(t *testing.T) {
 	k := buildUsageTiles("K", analyzer.PlayerResearchSignals{
 		HasUsage:   true,
 		OppDefRank: 12,
-	}, "Opp Pass Def", "#12 vs BAL")
+	}, "Opp Pass Def", "#12 vs BAL", "", "", nil)
 	assert.Equal(t, []UsageTile{
 		{Label: "Opp Pass Def", Value: "#12 vs BAL"},
 	}, k)
@@ -487,4 +487,145 @@ func TestExpandedMarketsResearchNFLverseAndOptions(t *testing.T) {
 	assert.True(t, opts[0].Active)
 	assert.Equal(t, "SOLO_TACKLES", opts[1].Market)
 	assert.Equal(t, "TACKLES_ASSISTS", opts[2].Market)
+}
+
+func TestBuildUsageTilesMarketScopedByPositionGroup(t *testing.T) {
+	t.Parallel()
+
+	ptr := func(v float64) *float64 { return &v }
+	sig := analyzer.PlayerResearchSignals{
+		HasUsage:       true,
+		SnapPct:        0.80,
+		TargetShare:    0.25,
+		AirYardsShare:  0.35,
+		WOPR:           0.55,
+		CarriesPerGame: 16.5,
+		TargetsPerGame: 7.0,
+		PassAttPerGame: 34.2,
+		RZOppsPerGame:  3.0,
+		EPAPerGame:     5.1,
+		OppDefRank:     4,
+	}
+	weeks := []db.NFLversePlayerWeek{
+		{
+			WeekNum: 8, NGSTimeToThrow: ptr(2.4), NGSAggressiveness: ptr(20),
+			NGSIntendedAirYards: ptr(8.1), NGSAvgSeparation: ptr(3.0),
+			NGSYACAboveExp: ptr(0.4), NGSStackedBoxPct: ptr(24),
+			NGSRYOEPerAtt: ptr(0.2), RecAirYards: 60, RecYAC: 25,
+			Rec20: 1, Rush20: 1, DefensePct: 0.80, ExpPassInts: 0.8, PassInts: 1,
+		},
+		{
+			WeekNum: 9, NGSTimeToThrow: ptr(2.6), NGSAggressiveness: ptr(30),
+			NGSIntendedAirYards: ptr(10.3), NGSAvgSeparation: ptr(3.4),
+			NGSYACAboveExp: ptr(0.8), NGSStackedBoxPct: ptr(32),
+			NGSRYOEPerAtt: ptr(-0.1), RecAirYards: 80, RecYAC: 35,
+			Rec20: 2, Rush20: 2, DefensePct: 0.90, ExpPassInts: 0.9, PassInts: 0,
+		},
+		{
+			WeekNum: 10, NGSTimeToThrow: ptr(2.5), NGSAggressiveness: ptr(25),
+			NGSIntendedAirYards: ptr(9.2), NGSAvgSeparation: ptr(3.2),
+			NGSYACAboveExp: ptr(0.6), NGSStackedBoxPct: ptr(28),
+			NGSRYOEPerAtt: ptr(0.1), RecAirYards: 70, RecYAC: 30,
+			Rec20: 1, Rush20: 1, DefensePct: 1.0, ExpPassInts: 0.7, PassInts: 1,
+		},
+	}
+
+	qb := buildUsageTiles("QB", sig, "Opp Pass Def", "#4 vs BAL", "PASS_YDS", "l5", weeks)
+	require.Len(t, qb, 4)
+	assert.Equal(t, []UsageTileKey{
+		UsageTileKeyTimeToThrow, UsageTileKeyTightWindow, UsageTileKeyADOT, UsageTileKeyPassAtt,
+	}, []UsageTileKey{qb[0].Key, qb[1].Key, qb[2].Key, qb[3].Key})
+	assert.Equal(t, "2.50s", qb[0].Value)
+	assert.Equal(t, "25%", qb[1].Value)
+	assert.Equal(t, "9.2 yd", qb[2].Value)
+	assert.Equal(t, "time-to-throw", qb[0].TermSlug)
+	assert.Equal(t, "tight-window-pct", qb[1].TermSlug)
+
+	qbInt := buildUsageTiles("QB", sig, "Opp Pass Def", "#4 vs BAL", "PASS_INT", "l5", weeks)
+	require.Len(t, qbInt, 4)
+	assert.Equal(t, UsageTileKeyExpPassInts, qbInt[3].Key)
+	assert.Equal(t, "0.80", qbInt[3].Value)
+
+	wr := buildUsageTiles("WR", sig, "Opp Pass Def", "#10 vs BAL", "REC_YDS", "l5", weeks)
+	require.Len(t, wr, 4)
+	assert.Equal(t, []UsageTileKey{
+		UsageTileKeySeparation, UsageTileKeyAirYards, UsageTileKeyYAC, UsageTileKeyYACPlus,
+	}, []UsageTileKey{wr[0].Key, wr[1].Key, wr[2].Key, wr[3].Key})
+	assert.Equal(t, "3.2 yd", wr[0].Value)
+	assert.Equal(t, "70.0", wr[1].Value)
+	assert.Equal(t, "30.0", wr[2].Value)
+	assert.Equal(t, "+0.6", wr[3].Value)
+	assert.Equal(t, "separation", wr[0].TermSlug)
+	assert.Equal(t, "air-yards", wr[1].TermSlug)
+	assert.Equal(t, "yac", wr[2].TermSlug)
+
+	wrLong := buildUsageTiles("WR", sig, "Opp Pass Def", "#10 vs BAL", "LONGEST_REC", "l5", weeks)
+	require.Len(t, wrLong, 4)
+	assert.Equal(t, UsageTileKeyExplosivePlays, wrLong[2].Key)
+	assert.Equal(t, "1.3", wrLong[2].Value)
+	assert.Equal(t, "explosive-plays", wrLong[2].TermSlug)
+
+	rb := buildUsageTiles("RB", sig, "Opp Rush Def", "#8 vs BAL", "RUSH_YDS", "l5", weeks)
+	require.Len(t, rb, 4)
+	assert.Equal(t, UsageTileKeyStackedBox, rb[0].Key)
+	assert.Equal(t, UsageTileKeyRYOE, rb[1].Key)
+	assert.Equal(t, "28%", rb[0].Value)
+	assert.Equal(t, "+0.07", rb[1].Value)
+	assert.Equal(t, "stacked-box", rb[0].TermSlug)
+	assert.Equal(t, "ryoe", rb[1].TermSlug)
+
+	rbLong := buildUsageTiles("RB", sig, "Opp Rush Def", "#8 vs BAL", "LONGEST_RUSH", "l5", weeks)
+	require.Len(t, rbLong, 4)
+	assert.Equal(t, UsageTileKeyExplosiveRuns, rbLong[2].Key)
+	assert.Equal(t, "1.3", rbLong[2].Value)
+
+	defSig := sig
+	defSig.SnapPct = 0
+	def := buildUsageTiles("LB", defSig, "Opp Pass Def", "#12 vs BAL", "SACKS", "l5", weeks)
+	require.Len(t, def, 2)
+	assert.Equal(t, UsageTileKeyDefSnapPct, def[0].Key)
+	assert.Equal(t, "90%", def[0].Value)
+	assert.Equal(t, "def-snap-share", def[0].TermSlug)
+
+	defWithSpark := attachUsageSparklines(def, weeks)
+	assert.Equal(t, []float64{0.80, 0.90, 1.0}, defWithSpark[0].Sparkline)
+}
+
+func TestBuildUsageTilesOmitsMissingNGSAndFallsBackToBase(t *testing.T) {
+	t.Parallel()
+
+	ptr := func(v float64) *float64 { return &v }
+	sig := analyzer.PlayerResearchSignals{
+		HasUsage:       true,
+		SnapPct:        0.80,
+		TargetShare:    0.25,
+		AirYardsShare:  0.35,
+		WOPR:           0.55,
+		TargetsPerGame: 7.0,
+	}
+	// Only one week has non-NULL NGS; every NGS tile is omitted and the WR
+	// shape tiles fill the card instead.
+	weeks := []db.NFLversePlayerWeek{
+		{WeekNum: 9, NGSAvgSeparation: ptr(3.1)},
+		{WeekNum: 10},
+	}
+
+	tiles := buildUsageTiles("WR", sig, "Opp Pass Def", "#10 vs BAL", "REC_YDS", "l5", weeks)
+	require.Len(t, tiles, 4)
+	for _, tile := range tiles {
+		assert.NotEqual(t, UsageTileKeySeparation, tile.Key)
+		assert.NotEqual(t, UsageTileKeyAirYards, tile.Key)
+	}
+	assert.Equal(t, UsageTileKeySnapPct, tiles[0].Key)
+	assert.Equal(t, "80%", tiles[0].Value)
+
+	// Two present weeks clear the minimum, but missing pointer weeks stay skipped.
+	twoWeeks := []db.NFLversePlayerWeek{
+		{WeekNum: 9, NGSAvgSeparation: ptr(3.0)},
+		{WeekNum: 10, NGSAvgSeparation: ptr(4.0)},
+	}
+	sep := buildUsageTiles("WR", sig, "Opp Pass Def", "#10 vs BAL", "REC_YDS", "l5", twoWeeks)
+	require.NotEmpty(t, sep)
+	assert.Equal(t, UsageTileKeySeparation, sep[0].Key)
+	assert.Equal(t, "3.5 yd", sep[0].Value)
 }

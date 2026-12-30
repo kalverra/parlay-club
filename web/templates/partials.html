@@ -4189,7 +4189,10 @@
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {{range .UsageTiles}}
           <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center" data-usage-tile>
-            <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}</p>
+            <div class="flex items-center justify-center gap-1 text-2xs font-semibold uppercase tracking-wide text-ink-muted">
+              <span class="min-w-0 truncate">{{.Label}}</span>
+              {{if .TermSlug}}{{template "term-tip" (termTip .TermSlug "?" "/build")}}{{end}}
+            </div>
             <div class="mt-1 flex items-center justify-center gap-1.5">
               <p class="font-mono text-base font-bold tabular-nums text-ink">{{.Value}}</p>
               {{if .SparklinePoints}}
@@ -8417,6 +8420,36 @@
       </div>
     </section>
   {{end}}
+</div>
+{{end}}
+
+{{define "team-style-row"}}
+<div class="space-y-1" data-team-style-row="{{.Key}}">
+  <div class="flex items-center justify-between gap-2 text-2xs">
+    <span class="inline-flex min-w-0 items-center gap-1 font-semibold text-ink-muted">
+      <span>{{.Label}}</span>
+      {{if .TermSlug}}{{template "term-tip" (termTip .TermSlug "?" "/build")}}{{end}}
+    </span>
+  </div>
+  <div class="flex items-center gap-1.5">
+    <div class="flex min-w-0 flex-1 items-center gap-1.5">
+      <span class="w-8 shrink-0 text-right font-mono text-2xs font-semibold tabular-nums {{if .Left.HasValue}}text-ink{{else}}text-ink-subtle{{end}}">{{.Left.RankText}}</span>
+      <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" title="{{.Left.Team}} {{.Left.Label}} {{.Left.Value}} · {{.Left.RankText}}{{if .Left.Tier}} · {{.Left.Tier}}{{end}}">
+        <div class="ml-auto h-full rounded-full border {{if .Left.HasValue}}{{.Left.BadgeClass}}{{else}}badge-void{{end}}" style="width: {{.Left.BarPct}}%;" data-style-tier="{{.Left.Tier}}"></div>
+      </div>
+    </div>
+    <span class="h-4 w-px shrink-0 bg-line-strong" aria-hidden="true"></span>
+    <div class="flex min-w-0 flex-1 items-center gap-1.5">
+      <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" title="{{.Right.Team}} {{.Right.Label}} {{.Right.Value}} · {{.Right.RankText}}{{if .Right.Tier}} · {{.Right.Tier}}{{end}}">
+        <div class="h-full rounded-full border {{if .Right.HasValue}}{{.Right.BadgeClass}}{{else}}badge-void{{end}}" style="width: {{.Right.BarPct}}%;" data-style-tier="{{.Right.Tier}}"></div>
+      </div>
+      <span class="w-8 shrink-0 font-mono text-2xs font-semibold tabular-nums {{if .Right.HasValue}}text-ink{{else}}text-ink-subtle{{end}}">{{.Right.RankText}}</span>
+    </div>
+  </div>
+  <div class="flex items-center justify-between gap-2 text-2xs text-ink-muted">
+    <span class="min-w-0"><span class="font-semibold text-ink">{{.Left.Team}}</span> <span class="font-mono tabular-nums">{{.Left.Value}}</span>{{if .Left.HasValue}} <span class="text-ink-subtle">{{.Left.Label}}</span>{{end}}</span>
+    <span class="min-w-0 text-right">{{if .Right.HasValue}}<span class="text-ink-subtle">{{.Right.Label}}</span> {{end}}<span class="font-mono tabular-nums">{{.Right.Value}}</span> <span class="font-semibold text-ink">{{.Right.Team}}</span></span>
+  </div>
 </div>
 {{end}}
 

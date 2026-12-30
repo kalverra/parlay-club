@@ -26,50 +26,56 @@ func TestCorrelatedMetricDefsByMarket(t *testing.T) {
 		{
 			name:   "WR receiving yards",
 			market: market.RecYds,
-			keys:   []string{"snap_pct", "targets", "target_share"},
-			labels: []string{"Snap %", "Targets", "Target Share"},
+			keys:   []string{"snap_pct", "targets", "target_share", "air_yards", "yac", "explosive_plays"},
+			labels: []string{"Snap %", "Targets", "Target Share", "Air Yards", "YAC", "20+ Yd Plays"},
 		},
 		{
 			name:   "TE receptions",
 			market: market.Receptions,
-			keys:   []string{"snap_pct", "targets", "target_share"},
-			labels: []string{"Snap %", "Targets", "Target Share"},
+			keys:   []string{"snap_pct", "targets", "target_share", "air_yards", "yac", "explosive_plays"},
+			labels: []string{"Snap %", "Targets", "Target Share", "Air Yards", "YAC", "20+ Yd Plays"},
 		},
 		{
 			name:   "WR targets",
 			market: market.Targets,
-			keys:   []string{"snap_pct", "targets", "target_share"},
-			labels: []string{"Snap %", "Targets", "Target Share"},
+			keys:   []string{"snap_pct", "targets", "target_share", "air_yards", "yac", "explosive_plays"},
+			labels: []string{"Snap %", "Targets", "Target Share", "Air Yards", "YAC", "20+ Yd Plays"},
 		},
 		{
 			name:   "RB rushing yards",
 			market: market.RushYds,
-			keys:   []string{"snap_pct", "carries", "carry_share"},
-			labels: []string{"Snap %", "Carries", "Carry Share"},
+			keys:   []string{"snap_pct", "carries", "carry_share", "explosive_plays"},
+			labels: []string{"Snap %", "Carries", "Carry Share", "20+ Yd Runs"},
 		},
 		{
 			name:   "RB rushing attempts",
 			market: market.RushAtt,
-			keys:   []string{"snap_pct", "carries", "carry_share"},
-			labels: []string{"Snap %", "Carries", "Carry Share"},
+			keys:   []string{"snap_pct", "carries", "carry_share", "explosive_plays"},
+			labels: []string{"Snap %", "Carries", "Carry Share", "20+ Yd Runs"},
 		},
 		{
 			name:   "RB rush plus receiving yards",
 			market: market.RushRecYds,
-			keys:   []string{"snap_pct", "carries", "targets"},
-			labels: []string{"Snap %", "Carries", "Targets"},
+			keys:   []string{"snap_pct", "carries", "targets", "explosive_plays"},
+			labels: []string{"Snap %", "Carries", "Targets", "20+ Yd Runs"},
 		},
 		{
 			name:   "QB passing yards",
 			market: market.PassYds,
-			keys:   []string{"pass_att", "cpoe", "total_epa"},
-			labels: []string{"Pass Att", "CPOE", "Total EPA"},
+			keys:   []string{"pass_att", "cpoe", "total_epa", "air_yards"},
+			labels: []string{"Pass Att", "CPOE", "Total EPA", "Air Yards"},
 		},
 		{
 			name:   "QB pass plus rush yards",
 			market: market.PassRushYds,
-			keys:   []string{"pass_att", "cpoe", "total_epa"},
-			labels: []string{"Pass Att", "CPOE", "Total EPA"},
+			keys:   []string{"pass_att", "cpoe", "total_epa", "air_yards"},
+			labels: []string{"Pass Att", "CPOE", "Total EPA", "Air Yards"},
+		},
+		{
+			name:   "defensive snaps overlay",
+			market: market.Sacks,
+			keys:   []string{"def_snap_pct"},
+			labels: []string{"Def Snap %"},
 		},
 		{
 			name:   "anytime touchdown",
@@ -102,15 +108,21 @@ func TestCorrelatedMetricFormatters(t *testing.T) {
 	t.Parallel()
 
 	weeks := []db.NFLversePlayerWeek{{
-		OffensePct:  0.85,
-		Targets:     9,
-		TargetShare: 0.30,
-		Carries:     14,
-		CarryShare:  0.60,
-		PassAtt:     34,
-		CPOE:        4.2,
-		TotalEPA:    -1.5,
-		RZOpps:      3,
+		OffensePct:   0.85,
+		Targets:      9,
+		TargetShare:  0.30,
+		Carries:      14,
+		CarryShare:   0.60,
+		PassAtt:      34,
+		CPOE:         4.2,
+		TotalEPA:     -1.5,
+		RZOpps:       3,
+		RecAirYards:  75,
+		PassAirYards: 210,
+		RecYAC:       42,
+		Rec20:        2,
+		Rush20:       1,
+		DefensePct:   0.72,
 	}}
 	defs := map[string]correlatedMetricDef{}
 	for _, def := range correlatedMetricDefs(market.AnytimeTD) {
@@ -126,6 +138,15 @@ func TestCorrelatedMetricFormatters(t *testing.T) {
 	}
 	assert.Equal(t, "9", wrDefs[correlatedKeyTargets].Format(wrDefs[correlatedKeyTargets].Extract(weeks[0])))
 	assert.Equal(t, "30%", wrDefs[correlatedKeyTargetShare].Format(wrDefs[correlatedKeyTargetShare].Extract(weeks[0])))
+	assert.Equal(t, "75", wrDefs[correlatedKeyAirYards].Format(wrDefs[correlatedKeyAirYards].Extract(weeks[0])))
+	assert.Equal(t, "42", wrDefs[correlatedKeyYAC].Format(wrDefs[correlatedKeyYAC].Extract(weeks[0])))
+	assert.Equal(t, "2", wrDefs[correlatedKeyExplosive20].Format(wrDefs[correlatedKeyExplosive20].Extract(weeks[0])))
+
+	defDefs := map[string]correlatedMetricDef{}
+	for _, def := range correlatedMetricDefs(market.Sacks) {
+		defDefs[def.Key] = def
+	}
+	assert.Equal(t, "72%", defDefs[correlatedKeyDefSnapPct].Format(defDefs[correlatedKeyDefSnapPct].Extract(weeks[0])))
 
 	qbDefs := map[string]correlatedMetricDef{}
 	for _, def := range correlatedMetricDefs(market.PassYds) {
@@ -134,6 +155,7 @@ func TestCorrelatedMetricFormatters(t *testing.T) {
 	assert.Equal(t, "34", qbDefs[correlatedKeyPassAtt].Format(qbDefs[correlatedKeyPassAtt].Extract(weeks[0])))
 	assert.Equal(t, "+4.2%", qbDefs[correlatedKeyCPOE].Format(qbDefs[correlatedKeyCPOE].Extract(weeks[0])))
 	assert.Equal(t, "-1.5", qbDefs[correlatedKeyTotalEPA].Format(qbDefs[correlatedKeyTotalEPA].Extract(weeks[0])))
+	assert.Equal(t, "210", qbDefs[correlatedKeyAirYards].Format(qbDefs[correlatedKeyAirYards].Extract(weeks[0])))
 }
 
 func TestBuildCorrelatedStatsAlignsToChartBars(t *testing.T) {
@@ -166,7 +188,7 @@ func TestBuildCorrelatedStatsAlignsToChartBars(t *testing.T) {
 	}
 
 	buildCorrelatedStats(report, weeks, entries, market.RecYds)
-	require.Len(t, report.CorrelatedStats, 3)
+	require.Len(t, report.CorrelatedStats, 6)
 
 	snap := report.CorrelatedStats[0]
 	assert.Equal(t, "snap_pct", snap.Key)
@@ -237,7 +259,7 @@ func TestCorrelatedTrendMatchesDisplayPrecision(t *testing.T) {
 	}
 
 	buildCorrelatedStats(report, weeks, entries, market.RecYds)
-	require.Len(t, report.CorrelatedStats, 3)
+	require.Len(t, report.CorrelatedStats, 6)
 
 	targets := report.CorrelatedStats[1]
 	assert.InDelta(t, 1.0/3.0, targets.Delta, 1e-6)
@@ -445,6 +467,9 @@ func TestLoadPlayerPopulatesCorrelatedStats(t *testing.T) {
 			Targets:     6 + i,
 			TargetShare: 0.20 + float64(i)*0.02,
 			RecYds:      recYds[i],
+			RecAirYards: 40 + i*5,
+			RecYAC:      25 + i*2,
+			Rec20:       1 + i%2,
 			ExpRecYds:   expRecYds[i],
 			UpdatedAt:   now,
 		})
@@ -459,11 +484,14 @@ func TestLoadPlayerPopulatesCorrelatedStats(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.Len(t, report.PlayerChart.Bars, 5)
-	require.Len(t, report.CorrelatedStats, 3)
-	assert.Equal(t, []string{"Snap %", "Targets", "Target Share"}, []string{
+	require.Len(t, report.CorrelatedStats, 6)
+	assert.Equal(t, []string{"Snap %", "Targets", "Target Share", "Air Yards", "YAC", "20+ Yd Plays"}, []string{
 		report.CorrelatedStats[0].Label,
 		report.CorrelatedStats[1].Label,
 		report.CorrelatedStats[2].Label,
+		report.CorrelatedStats[3].Label,
+		report.CorrelatedStats[4].Label,
+		report.CorrelatedStats[5].Label,
 	})
 	require.Len(t, report.CorrelatedStats[0].Values, 5)
 	require.NotNil(t, report.CorrelatedStats[0].Values[0].Value)
@@ -471,6 +499,9 @@ func TestLoadPlayerPopulatesCorrelatedStats(t *testing.T) {
 	assert.Equal(t, "80%", report.CorrelatedStats[0].Values[0].Display)
 	assert.Equal(t, "6", report.CorrelatedStats[1].Values[0].Display)
 	assert.Equal(t, "20%", report.CorrelatedStats[2].Values[0].Display)
+	assert.Equal(t, "40", report.CorrelatedStats[3].Values[0].Display)
+	assert.Equal(t, "25", report.CorrelatedStats[4].Values[0].Display)
+	assert.Equal(t, "1", report.CorrelatedStats[5].Values[0].Display)
 	require.NotNil(t, report.CorrelatedStats[0].Values[4].Value)
 	assert.InDelta(t, 0.96, *report.CorrelatedStats[0].Values[4].Value, 1e-9)
 	assert.Equal(t, TrendUp, report.CorrelatedStats[0].Trend)

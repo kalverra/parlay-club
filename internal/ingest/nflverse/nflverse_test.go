@@ -45,6 +45,22 @@ func csvServer(t *testing.T, wantPath string, body []byte) *httptest.Server {
 	return server
 }
 
+func multiCSVServer(t *testing.T, bodies map[string][]byte) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, ok := bodies[r.URL.Path]
+		if !ok {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		assert.Equal(t, "parlay-club", r.Header.Get("User-Agent"))
+		w.Header().Set("Content-Type", "text/csv")
+		_, _ = w.Write(body)
+	}))
+	t.Cleanup(server.Close)
+	return server
+}
+
 func buildCSV(t *testing.T, header []string, rows ...[]string) []byte {
 	t.Helper()
 	var buf bytes.Buffer
@@ -178,6 +194,9 @@ func TestTeamStatsParsesSavedFixtureAndMapsAllTeams(t *testing.T) {
 	assert.Equal(t, lac.Carries, ari.OppCarries)
 	assert.Equal(t, lac.PassingYards, ari.OppPassingYards)
 	assert.Equal(t, lac.RushingYards, ari.OppRushingYards)
+	assert.Equal(t, 1, ari.SacksSuffered)
+	assert.InDelta(t, 3.0, ari.DefSacks, 1e-9)
+	assert.Equal(t, 5, ari.DefQBHits)
 }
 
 func TestPlayerStatsParsesSavedFixture(t *testing.T) {
@@ -216,6 +235,25 @@ func TestPlayerStatsParsesSavedFixture(t *testing.T) {
 	assert.Equal(t, 228, stafford.PassingYards)
 	assert.Equal(t, 1, stafford.PassingTDs)
 	assert.InDelta(t, -4.18803408378508, stafford.PassingCPOE, 1e-9)
+	assert.Equal(t, 306, stafford.PassingAirYards)
+	assert.Equal(t, 115, stafford.PassingYAC)
+	assert.Equal(t, 1, stafford.PassingInterceptions)
+	assert.Equal(t, 1, stafford.SacksSuffered)
+	assert.Equal(t, 1, stafford.Passing20)
+
+	waller, ok := byID["00-0031610"]
+	require.True(t, ok)
+	assert.Equal(t, 103, waller.ReceivingAirYards)
+	assert.Equal(t, 26, waller.ReceivingYAC)
+	assert.Equal(t, 1, waller.Receiving20)
+	assert.Equal(t, 0, waller.Receiving40)
+
+	jefferson, ok := byID["00-0030294"]
+	require.True(t, ok)
+	assert.InDelta(t, 0.5, jefferson.DefSacks, 1e-9)
+	assert.Equal(t, 1, jefferson.DefQBHits)
+	assert.Equal(t, 3, jefferson.DefTacklesSolo)
+	assert.Equal(t, 2, jefferson.DefTackleAssists)
 
 	folk, ok := byID["00-0025565"]
 	require.True(t, ok)
@@ -237,6 +275,7 @@ func TestSnapCountsParsesSavedFixture(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, rows, 1401)
 
+	var emmanwori nflverse.SnapCount
 	for _, r := range rows {
 		assert.NotEmpty(t, r.PFRPlayerID)
 		assert.Equal(t, 2026, r.Season)
@@ -244,7 +283,12 @@ func TestSnapCountsParsesSavedFixture(t *testing.T) {
 		assert.Equal(t, 9, r.Week)
 		_, ok := espnTeamCodes[r.Team]
 		assert.True(t, ok, "team code %q is not an ESPN abbreviation", r.Team)
+		if r.PFRPlayerID == "EmmaNi00" {
+			emmanwori = r
+		}
 	}
+	assert.Equal(t, 53, emmanwori.DefenseSnaps)
+	assert.InDelta(t, 1.0, emmanwori.DefensePct, 1e-9)
 }
 
 func TestFFOpportunityParsesSavedFixture(t *testing.T) {
@@ -278,6 +322,7 @@ func TestFFOpportunityParsesSavedFixture(t *testing.T) {
 	assert.InDelta(t, 5.92, stafford.ExpRushYds, 1e-9)
 	assert.InDelta(t, 2.03, stafford.ExpPassTDs, 1e-9)
 	assert.InDelta(t, 0.02, stafford.ExpRushTDs, 1e-9)
+	assert.InDelta(t, 0.79, stafford.ExpPassInts, 1e-9)
 }
 
 func TestFFOpportunityPostseasonAndOptionalCells(t *testing.T) {
@@ -308,6 +353,7 @@ func TestFFOpportunityPostseasonAndOptionalCells(t *testing.T) {
 	assert.InDelta(t, 1.8, rows[0].ExpPassTDs, 1e-9)
 	assert.InDelta(t, 0.35, rows[0].ExpRushTDs, 1e-9)
 	assert.Zero(t, rows[0].ExpRecYds)
+	assert.Zero(t, rows[0].ExpPassInts, "missing optional pass_interception_exp stays zero")
 
 	assert.Equal(t, "LAR", rows[1].Team)
 	assert.Equal(t, "RB", rows[1].Position)
@@ -342,6 +388,9 @@ func TestReorderedColumnsAndTeamMapping(t *testing.T) {
 	assert.Equal(t, "LAR", rows[0].Opponent)
 	assert.Equal(t, nflverse.SeasonTypePostseason, rows[0].SeasonType)
 	assert.InDelta(t, 8.4, rows[0].OppPassingEPA, 1e-9)
+	assert.Zero(t, rows[0].SacksSuffered, "missing optional team columns default to zero")
+	assert.Zero(t, rows[0].DefSacks)
+	assert.Zero(t, rows[0].DefQBHits)
 }
 
 func TestSnapCountsPostseasonGameTypes(t *testing.T) {
@@ -365,7 +414,245 @@ func TestSnapCountsPostseasonGameTypes(t *testing.T) {
 	assert.Equal(t, "LV", rows[2].Team)
 	for _, r := range rows {
 		assert.Equal(t, nflverse.SeasonTypePostseason, r.SeasonType)
+		assert.Zero(t, r.DefenseSnaps, "missing optional snap columns default to zero")
+		assert.Zero(t, r.DefensePct)
 	}
+}
+
+func TestNextGenStatsParsesSavedFixtures(t *testing.T) {
+	t.Parallel()
+
+	t.Run("passing", func(t *testing.T) {
+		t.Parallel()
+		raw := readFixture(t, "ngs_passing_2026.csv")
+		server := csvServer(t, "/nextgen_stats/ngs_passing.csv", raw)
+
+		rows, err := nflverse.NewClient(server.URL, server.Client()).NextGenPassing(t.Context(), 2026)
+		require.NoError(t, err)
+		assert.Len(t, rows, 30)
+
+		byID := make(map[string]nflverse.NGSPassing, len(rows))
+		for _, r := range rows {
+			assert.Equal(t, 2026, r.Season)
+			assert.Equal(t, nflverse.SeasonTypeRegular, r.SeasonType)
+			assert.Equal(t, 9, r.Week)
+			_, ok := espnTeamCodes[r.Team]
+			assert.True(t, ok, "team code %q is not an ESPN abbreviation", r.Team)
+			byID[r.PlayerID] = r
+		}
+
+		lock, ok := byID["00-0035704"]
+		require.True(t, ok)
+		assert.Equal(t, "Drew Lock", lock.PlayerName)
+		assert.Equal(t, "QB", lock.Position)
+		assert.Equal(t, "SEA", lock.Team)
+		require.NotNil(t, lock.AvgTimeToThrow)
+		require.NotNil(t, lock.Aggressiveness)
+		require.NotNil(t, lock.AvgIntendedAirYards)
+		assert.InDelta(t, 2.40553571428571, *lock.AvgTimeToThrow, 1e-9)
+		assert.InDelta(t, 28.5714285714286, *lock.Aggressiveness, 1e-9)
+		assert.InDelta(t, 5.37821428571429, *lock.AvgIntendedAirYards, 1e-9)
+
+		daniels, ok := byID["00-0039910"]
+		require.True(t, ok)
+		assert.Equal(t, "WSH", daniels.Team, "WAS maps to ESPN's WSH")
+	})
+
+	t.Run("rushing", func(t *testing.T) {
+		t.Parallel()
+		raw := readFixture(t, "ngs_rushing_2026.csv")
+		server := csvServer(t, "/nextgen_stats/ngs_rushing.csv", raw)
+
+		rows, err := nflverse.NewClient(server.URL, server.Client()).NextGenRushing(t.Context(), 2026)
+		require.NoError(t, err)
+		assert.Len(t, rows, 30)
+
+		byID := make(map[string]nflverse.NGSRushing, len(rows))
+		for _, r := range rows {
+			assert.Equal(t, 2026, r.Season)
+			assert.Equal(t, nflverse.SeasonTypeRegular, r.SeasonType)
+			assert.Equal(t, 9, r.Week)
+			_, ok := espnTeamCodes[r.Team]
+			assert.True(t, ok, "team code %q is not an ESPN abbreviation", r.Team)
+			byID[r.PlayerID] = r
+		}
+
+		coleman, ok := byID["00-0041496"]
+		require.True(t, ok)
+		assert.Equal(t, "Jonah Coleman", coleman.PlayerName)
+		assert.Equal(t, "RB", coleman.Position)
+		assert.Equal(t, "DEN", coleman.Team)
+		require.NotNil(t, coleman.StackedBoxPct)
+		require.NotNil(t, coleman.RYOEPerAtt)
+		require.NotNil(t, coleman.Efficiency)
+		assert.InDelta(t, 23.5294117647059, *coleman.StackedBoxPct, 1e-9)
+		assert.InDelta(t, -0.721467187091815, *coleman.RYOEPerAtt, 1e-9)
+		assert.InDelta(t, 4.11052631578947, *coleman.Efficiency, 1e-9)
+	})
+
+	t.Run("receiving", func(t *testing.T) {
+		t.Parallel()
+		raw := readFixture(t, "ngs_receiving_2026.csv")
+		server := csvServer(t, "/nextgen_stats/ngs_receiving.csv", raw)
+
+		rows, err := nflverse.NewClient(server.URL, server.Client()).NextGenReceiving(t.Context(), 2026)
+		require.NoError(t, err)
+		assert.Len(t, rows, 71)
+
+		byID := make(map[string]nflverse.NGSReceiving, len(rows))
+		for _, r := range rows {
+			assert.Equal(t, 2026, r.Season)
+			assert.Equal(t, nflverse.SeasonTypeRegular, r.SeasonType)
+			assert.Equal(t, 9, r.Week)
+			_, ok := espnTeamCodes[r.Team]
+			assert.True(t, ok, "team code %q is not an ESPN abbreviation", r.Team)
+			byID[r.PlayerID] = r
+		}
+
+		moore, ok := byID["00-0034827"]
+		require.True(t, ok)
+		assert.Equal(t, "DJ Moore", moore.PlayerName)
+		assert.Equal(t, "WR", moore.Position)
+		assert.Equal(t, "BUF", moore.Team)
+		require.NotNil(t, moore.AvgCushion)
+		require.NotNil(t, moore.AvgSeparation)
+		require.NotNil(t, moore.YACAboveExp)
+		assert.InDelta(t, 9.37, *moore.AvgCushion, 1e-9)
+		assert.InDelta(t, 3.47741739660392, *moore.AvgSeparation, 1e-9)
+		assert.InDelta(t, -1.06534587713105, *moore.YACAboveExp, 1e-9)
+
+		mitchell, ok := byID["00-0039890"]
+		require.True(t, ok)
+		assert.Nil(t, mitchell.YACAboveExp, "blank avg_yac_above_expectation stays nil")
+		require.NotNil(t, mitchell.AvgCushion)
+		require.NotNil(t, mitchell.AvgSeparation)
+	})
+}
+
+func TestNextGenStatsFiltersRowsAndKeepsNullableCells(t *testing.T) {
+	t.Parallel()
+
+	passingHeader := []string{
+		"season", "season_type", "week", "player_gsis_id", "player_display_name",
+		"player_position", "team_abbr", "avg_time_to_throw", "aggressiveness",
+		"avg_intended_air_yards",
+	}
+	passingBody := buildCSV(t, passingHeader,
+		[]string{"2026", "REG", "0", "00-1", "Season Total", "QB", "LA", "2.5", "20", "9"},
+		[]string{"2025", "REG", "9", "00-2", "Other Season", "QB", "BUF", "2.5", "20", "9"},
+		[]string{"2026", "PRE", "1", "00-3", "Preseason", "QB", "BUF", "2.5", "20", "9"},
+		[]string{"2026", "REG", "9", "00-4", "Blank Cells", "QB", "WAS", "", "NA", "NaN"},
+		[]string{"2026", "POST", "19", "00-5", "Postseason", "QB", "LA", "2.25", "15.5", "8.5"},
+		[]string{"2026", "REG", "10", "", "No ID", "QB", "BUF", "2.5", "20", "9"},
+	)
+	rushingHeader := []string{
+		"season", "season_type", "week", "player_gsis_id", "player_display_name",
+		"player_position", "team_abbr", "efficiency",
+		"percent_attempts_gte_eight_defenders", "rush_yards_over_expected_per_att",
+	}
+	rushingBody := buildCSV(t, rushingHeader,
+		[]string{"2026", "REG", "9", "00-1", "Full Back", "FB", "WAS", "", "NA", "0.5"},
+		[]string{"2026", "REG", "9", "00-2", "Blank Back", "RB", "BUF", "3.1", "", ""},
+	)
+	receivingHeader := []string{
+		"season", "season_type", "week", "player_gsis_id", "player_display_name",
+		"player_position", "team_abbr", "avg_cushion", "avg_separation",
+		"avg_yac_above_expectation",
+	}
+	receivingBody := buildCSV(t, receivingHeader,
+		[]string{"2026", "REG", "9", "00-1", "Receiver One", "WR", "LA", "", "NA", "NaN"},
+		[]string{"2026", "REG", "9", "00-2", "Receiver Two", "TE", "WAS", "4.5", "2.5", "1.25"},
+	)
+	server := multiCSVServer(t, map[string][]byte{
+		"/nextgen_stats/ngs_passing.csv":   passingBody,
+		"/nextgen_stats/ngs_rushing.csv":   rushingBody,
+		"/nextgen_stats/ngs_receiving.csv": receivingBody,
+	})
+	client := nflverse.NewClient(server.URL, server.Client())
+
+	passing, err := client.NextGenPassing(t.Context(), 2026)
+	require.NoError(t, err)
+	require.Len(t, passing, 2)
+	assert.Equal(t, "00-4", passing[0].PlayerID)
+	assert.Equal(t, "WSH", passing[0].Team)
+	assert.Nil(t, passing[0].AvgTimeToThrow)
+	assert.Nil(t, passing[0].Aggressiveness)
+	assert.Nil(t, passing[0].AvgIntendedAirYards)
+	assert.Equal(t, "00-5", passing[1].PlayerID)
+	assert.Equal(t, "LAR", passing[1].Team)
+	assert.Equal(t, nflverse.SeasonTypePostseason, passing[1].SeasonType)
+	assert.Equal(t, 19, passing[1].Week)
+	require.NotNil(t, passing[1].AvgTimeToThrow)
+	require.NotNil(t, passing[1].Aggressiveness)
+	require.NotNil(t, passing[1].AvgIntendedAirYards)
+	assert.InDelta(t, 2.25, *passing[1].AvgTimeToThrow, 1e-9)
+	assert.InDelta(t, 15.5, *passing[1].Aggressiveness, 1e-9)
+	assert.InDelta(t, 8.5, *passing[1].AvgIntendedAirYards, 1e-9)
+
+	rushing, err := client.NextGenRushing(t.Context(), 2026)
+	require.NoError(t, err)
+	require.Len(t, rushing, 2)
+	assert.Equal(t, "RB", rushing[0].Position, "FB normalizes to RB")
+	assert.Equal(t, "WSH", rushing[0].Team)
+	assert.Nil(t, rushing[0].Efficiency)
+	assert.Nil(t, rushing[0].StackedBoxPct)
+	require.NotNil(t, rushing[0].RYOEPerAtt)
+	assert.InDelta(t, 0.5, *rushing[0].RYOEPerAtt, 1e-9)
+	assert.Nil(t, rushing[1].StackedBoxPct)
+	assert.Nil(t, rushing[1].RYOEPerAtt)
+	require.NotNil(t, rushing[1].Efficiency)
+	assert.InDelta(t, 3.1, *rushing[1].Efficiency, 1e-9)
+
+	receiving, err := client.NextGenReceiving(t.Context(), 2026)
+	require.NoError(t, err)
+	require.Len(t, receiving, 2)
+	assert.Equal(t, "LAR", receiving[0].Team)
+	assert.Nil(t, receiving[0].AvgCushion)
+	assert.Nil(t, receiving[0].AvgSeparation)
+	assert.Nil(t, receiving[0].YACAboveExp)
+	assert.Equal(t, "WSH", receiving[1].Team)
+	require.NotNil(t, receiving[1].AvgCushion)
+	require.NotNil(t, receiving[1].AvgSeparation)
+	require.NotNil(t, receiving[1].YACAboveExp)
+	assert.InDelta(t, 4.5, *receiving[1].AvgCushion, 1e-9)
+	assert.InDelta(t, 2.5, *receiving[1].AvgSeparation, 1e-9)
+	assert.InDelta(t, 1.25, *receiving[1].YACAboveExp, 1e-9)
+}
+
+func TestNextGenStatsMissingOptionalColumnsStayNil(t *testing.T) {
+	t.Parallel()
+
+	header := []string{"season", "season_type", "week", "player_gsis_id"}
+	body := buildCSV(t, header, []string{"2026", "REG", "9", "00-1"})
+	server := multiCSVServer(t, map[string][]byte{
+		"/nextgen_stats/ngs_passing.csv":   body,
+		"/nextgen_stats/ngs_rushing.csv":   body,
+		"/nextgen_stats/ngs_receiving.csv": body,
+	})
+	client := nflverse.NewClient(server.URL, server.Client())
+
+	passing, err := client.NextGenPassing(t.Context(), 2026)
+	require.NoError(t, err)
+	require.Len(t, passing, 1)
+	assert.Empty(t, passing[0].PlayerName)
+	assert.Empty(t, passing[0].Team)
+	assert.Nil(t, passing[0].AvgTimeToThrow)
+	assert.Nil(t, passing[0].Aggressiveness)
+	assert.Nil(t, passing[0].AvgIntendedAirYards)
+
+	rushing, err := client.NextGenRushing(t.Context(), 2026)
+	require.NoError(t, err)
+	require.Len(t, rushing, 1)
+	assert.Nil(t, rushing[0].StackedBoxPct)
+	assert.Nil(t, rushing[0].RYOEPerAtt)
+	assert.Nil(t, rushing[0].Efficiency)
+
+	receiving, err := client.NextGenReceiving(t.Context(), 2026)
+	require.NoError(t, err)
+	require.Len(t, receiving, 1)
+	assert.Nil(t, receiving[0].AvgCushion)
+	assert.Nil(t, receiving[0].AvgSeparation)
+	assert.Nil(t, receiving[0].YACAboveExp)
 }
 
 func TestParserErrors(t *testing.T) {
@@ -490,6 +777,10 @@ func TestParserErrors(t *testing.T) {
 		assert.Zero(t, rows[0].AirYardsShare)
 		assert.Equal(t, 200, rows[0].PassingYards)
 		assert.Equal(t, 2, rows[0].PassingTDs)
+		assert.Zero(t, rows[0].PassingAirYards, "missing optional advanced player columns default to zero")
+		assert.Zero(t, rows[0].PassingYAC)
+		assert.Zero(t, rows[0].DefSacks)
+		assert.Zero(t, rows[0].DefQBHits)
 
 		assert.Equal(t, "Patrick Ricard", rows[1].PlayerName)
 		assert.Equal(t, "RB", rows[1].Position, "FB normalizes to RB")
@@ -519,6 +810,37 @@ func TestParserErrors(t *testing.T) {
 		_, err = c.FFOpportunity(t.Context(), 2026)
 		require.Error(t, err)
 		assert.Contains(t, err.Error(), "404")
+		_, err = c.NextGenPassing(t.Context(), 0)
+		require.Error(t, err)
+		_, err = c.NextGenRushing(t.Context(), -1)
+		require.Error(t, err)
+		_, err = c.NextGenReceiving(t.Context(), 0)
+		require.Error(t, err)
+		_, err = c.NextGenPassing(t.Context(), 2026)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "404")
+	})
+
+	t.Run("next gen missing required column and bad float", func(t *testing.T) {
+		t.Parallel()
+		missingBody := buildCSV(t, []string{"season", "week"}, []string{"2026", "9"})
+		missingSrv := multiCSVServer(t, map[string][]byte{
+			"/nextgen_stats/ngs_rushing.csv": missingBody,
+		})
+		_, err := nflverse.NewClient(missingSrv.URL, missingSrv.Client()).NextGenRushing(t.Context(), 2026)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "missing required columns")
+		assert.Contains(t, err.Error(), "player_gsis_id")
+
+		header := []string{"season", "season_type", "week", "player_gsis_id", "avg_time_to_throw"}
+		badBody := buildCSV(t, header, []string{"2026", "REG", "9", "00-1", "bad"})
+		badSrv := multiCSVServer(t, map[string][]byte{
+			"/nextgen_stats/ngs_passing.csv": badBody,
+		})
+		_, err = nflverse.NewClient(badSrv.URL, badSrv.Client()).NextGenPassing(t.Context(), 2026)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "row 2")
+		assert.Contains(t, err.Error(), "avg_time_to_throw")
 	})
 
 	t.Run("ff opportunity missing required column and bad float", func(t *testing.T) {

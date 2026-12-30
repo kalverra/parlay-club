@@ -37,6 +37,21 @@ type PlayerWeek struct {
 	ReceivingTDs   int
 	FGMade         int
 	PATMade        int
+
+	PassingAirYards      int
+	PassingYAC           int
+	PassingInterceptions int
+	SacksSuffered        int
+	Passing20            int
+	Rushing20            int
+	ReceivingAirYards    int
+	ReceivingYAC         int
+	Receiving20          int
+	Receiving40          int
+	DefSacks             float64
+	DefQBHits            int
+	DefTacklesSolo       int
+	DefTackleAssists     int
 }
 
 var playerStatsColumns = []string{
@@ -71,6 +86,20 @@ var playerStatsColumns = []string{
 
 var optionalPlayerStatsColumns = []string{
 	"passing_cpoe",
+	"passing_air_yards",
+	"passing_yards_after_catch",
+	"passing_interceptions",
+	"sacks_suffered",
+	"passing_20",
+	"rushing_20",
+	"receiving_air_yards",
+	"receiving_yards_after_catch",
+	"receiving_20",
+	"receiving_40",
+	"def_sacks",
+	"def_qb_hits",
+	"def_tackles_solo",
+	"def_tackle_assists",
 }
 
 // PlayerStats fetches stats_player_week_{season}.csv and returns one PlayerWeek
@@ -180,6 +209,35 @@ func parsePlayerStatsRow(record []string, cols map[string]int, line int) (Player
 		if err != nil {
 			return PlayerWeek{}, false, err
 		}
+	}
+
+	optionalInts := []struct {
+		col string
+		dst *int
+	}{
+		{"passing_air_yards", &pw.PassingAirYards},
+		{"passing_yards_after_catch", &pw.PassingYAC},
+		{"passing_interceptions", &pw.PassingInterceptions},
+		{"sacks_suffered", &pw.SacksSuffered},
+		{"passing_20", &pw.Passing20},
+		{"rushing_20", &pw.Rushing20},
+		{"receiving_air_yards", &pw.ReceivingAirYards},
+		{"receiving_yards_after_catch", &pw.ReceivingYAC},
+		{"receiving_20", &pw.Receiving20},
+		{"receiving_40", &pw.Receiving40},
+		{"def_qb_hits", &pw.DefQBHits},
+		{"def_tackles_solo", &pw.DefTacklesSolo},
+		{"def_tackle_assists", &pw.DefTackleAssists},
+	}
+	for _, n := range optionalInts {
+		*n.dst, err = parseOptionalInt(optionalCell(record, cols, n.col), n.col, line)
+		if err != nil {
+			return PlayerWeek{}, false, err
+		}
+	}
+	pw.DefSacks, err = parseOptionalFloat(optionalCell(record, cols, "def_sacks"), "def_sacks", line)
+	if err != nil {
+		return PlayerWeek{}, false, err
 	}
 
 	return pw, true, nil

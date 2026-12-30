@@ -24,6 +24,7 @@ type PlayerOpportunity struct {
 	ExpPassTDs    float64
 	ExpRushTDs    float64
 	ExpRecTDs     float64
+	ExpPassInts   float64
 }
 
 var opportunityColumns = []string{
@@ -44,6 +45,7 @@ var opportunityColumns = []string{
 
 var optionalOpportunityColumns = []string{
 	"season_type",
+	"pass_interception_exp",
 }
 
 // FFOpportunity fetches ep_weekly_{season}.csv and returns one PlayerOpportunity
@@ -133,6 +135,12 @@ func parseFFOpportunityRow(record []string, cols map[string]int, line int) (Play
 		if err != nil {
 			return PlayerOpportunity{}, false, err
 		}
+	}
+	opp.ExpPassInts, err = parseOptionalFloat(
+		optionalCell(record, cols, "pass_interception_exp"), "pass_interception_exp", line,
+	)
+	if err != nil {
+		return PlayerOpportunity{}, false, err
 	}
 
 	return opp, true, nil

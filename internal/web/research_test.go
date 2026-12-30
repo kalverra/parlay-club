@@ -2277,6 +2277,11 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 			OffRushEPA:        0.04,
 			DefPassEPAAllowed: 0.03,
 			DefRushEPAAllowed: 0.08,
+			PlaysPerGame:      68.5,
+			PassRate:          0.62,
+			SacksSuffered:     2,
+			DefSacks:          3,
+			DefQBHits:         4,
 			UpdatedAt:         now,
 		},
 		{
@@ -2288,6 +2293,11 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 			OffRushEPA:        0.01,
 			DefPassEPAAllowed: 0.14,
 			DefRushEPAAllowed: 0.11,
+			PlaysPerGame:      61.0,
+			PassRate:          0.54,
+			SacksSuffered:     3,
+			DefSacks:          2,
+			DefQBHits:         2,
 			UpdatedAt:         now,
 		},
 	})
@@ -2326,6 +2336,16 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	assert.Contains(t, body, "Soft #32")
 	assert.Contains(t, body, "BUF")
 	assert.Contains(t, body, "MIA")
+	assert.Contains(t, body, "data-team-style-matchup")
+	assert.Contains(t, body, `data-team-style-row="pace_plays"`)
+	assert.Contains(t, body, `data-team-style-row="pace_pass_rate"`)
+	assert.Contains(t, body, `data-team-style-row="away_ol_vs_home_pass_rush"`)
+	assert.Contains(t, body, `data-team-style-row="home_ol_vs_away_pass_rush"`)
+	assert.Contains(t, body, `data-style-tier="tough"`)
+	assert.Contains(t, body, `data-term-tip="pace"`)
+	assert.Contains(t, body, `data-term-tip="pass-rate"`)
+	assert.Contains(t, body, `data-term-tip="pass-rush"`)
+	assert.Contains(t, body, "62%")
 	assert.NotContains(t, body, ">Market<", "the redundant 1-tile Market box is dropped")
 	assert.Contains(t, body, "data-team-form-chart")
 	assert.Contains(t, body, `data-default-mode="margin"`)
@@ -2414,22 +2434,28 @@ func TestResearchBetExpectedVsActualCallout(t *testing.T) {
 	now := time.Now().UTC()
 
 	require.NoError(t, fixture.store.RecordSync(t.Context(), "nflverse:season:2026", now, nil))
+	timeToThrow := 2.4
+	aggressiveness := 18.0
+	intendedAirYards := 8.5
 	weeks := make([]db.NFLversePlayerWeek, 0, 5)
 	for week := 1; week <= 5; week++ {
 		weeks = append(weeks, db.NFLversePlayerWeek{
-			Season:     2026,
-			SeasonType: 2,
-			WeekNum:    week,
-			ESPNID:     "3918298",
-			PlayerName: "Josh Allen",
-			Team:       "BUF",
-			Position:   "QB",
-			PassAtt:    35,
-			PassYds:    300,
-			ExpPassYds: 200,
-			OffensePct: 0.95,
-			TotalEPA:   0.4,
-			UpdatedAt:  now,
+			Season:              2026,
+			SeasonType:          2,
+			WeekNum:             week,
+			ESPNID:              "3918298",
+			PlayerName:          "Josh Allen",
+			Team:                "BUF",
+			Position:            "QB",
+			PassAtt:             35,
+			PassYds:             300,
+			ExpPassYds:          200,
+			OffensePct:          0.95,
+			TotalEPA:            0.4,
+			NGSTimeToThrow:      &timeToThrow,
+			NGSAggressiveness:   &aggressiveness,
+			NGSIntendedAirYards: &intendedAirYards,
+			UpdatedAt:           now,
 		})
 	}
 	_, err := fixture.store.UpsertNFLversePlayerWeeks(t.Context(), weeks)
@@ -2453,6 +2479,12 @@ func TestResearchBetExpectedVsActualCallout(t *testing.T) {
 	body := rec.Body.String()
 	assert.Contains(t, body, "data-expected-vs-actual")
 	assert.Contains(t, body, `data-term-tip="xyds"`)
+	assert.Contains(t, body, `data-term-tip="time-to-throw"`)
+	assert.Contains(t, body, `data-term-tip="tight-window-pct"`)
+	assert.Contains(t, body, `data-term-tip="air-yards"`)
+	assert.Contains(t, body, "Time to Throw")
+	assert.Contains(t, body, "Tight-Window %")
+	assert.Contains(t, body, "aDOT")
 	assert.Contains(t, body, "Actual 300 vs 200 exp yds")
 	assert.Contains(t, body, "Actual")
 	assert.Contains(t, body, "Expected")

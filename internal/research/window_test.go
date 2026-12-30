@@ -92,7 +92,7 @@ func TestLoadPlayerWindowSlicesBarsAndCorrelatedRows(t *testing.T) {
 		assert.InDelta(t, 30, report.PlayerChart.Bars[0].Value, 1e-9, "oldest bar is week 3")
 		assert.InDelta(t, 120, report.PlayerChart.Bars[9].Value, 1e-9, "latest bar is week 12")
 
-		require.Len(t, report.CorrelatedStats, 3)
+		require.Len(t, report.CorrelatedStats, 6)
 		for _, stat := range report.CorrelatedStats {
 			require.Len(t, stat.Values, 10)
 		}
@@ -123,7 +123,7 @@ func TestLoadPlayerWindowSlicesBarsAndCorrelatedRows(t *testing.T) {
 		require.Len(t, report.PlayerChart.Bars, 5)
 		assert.InDelta(t, 80, report.PlayerChart.Bars[0].Value, 1e-9, "oldest bar is week 8")
 		assert.InDelta(t, 120, report.PlayerChart.Bars[4].Value, 1e-9, "latest bar is week 12")
-		require.Len(t, report.CorrelatedStats, 3)
+		require.Len(t, report.CorrelatedStats, 6)
 		require.Len(t, report.CorrelatedStats[0].Values, 5)
 		assert.Equal(t, "8%", report.CorrelatedStats[0].Values[0].Display)
 		assert.Equal(t, "12%", report.CorrelatedStats[0].Values[4].Display)
@@ -142,7 +142,7 @@ func TestLoadPlayerWindowSlicesBarsAndCorrelatedRows(t *testing.T) {
 		require.Len(t, report.PlayerChart.Bars, totalWeeks)
 		assert.InDelta(t, 10, report.PlayerChart.Bars[0].Value, 1e-9, "oldest bar is week 1")
 		assert.InDelta(t, 120, report.PlayerChart.Bars[totalWeeks-1].Value, 1e-9)
-		require.Len(t, report.CorrelatedStats, 3)
+		require.Len(t, report.CorrelatedStats, 6)
 		require.Len(t, report.CorrelatedStats[0].Values, totalWeeks)
 		assert.Equal(t, "1%", report.CorrelatedStats[0].Values[0].Display)
 		assert.Equal(t, "12%", report.CorrelatedStats[0].Values[totalWeeks-1].Display)

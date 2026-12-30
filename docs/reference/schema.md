@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, private bankroll ledgers, push subscriptions, notification settings,
 reminder tasks, results checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run
-sequentially from `internal/db/migrations/` (versions `0001` through `0050`; see [Migrations](#migrations)).
+sequentially from `internal/db/migrations/` (versions `0001` through `0051`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -146,7 +146,10 @@ writer handle.
   to `legs` for optional pre-kickoff pick reasoning.
 - `0050_drop_eval_cache_tables.sql` drops `eval_game_cache` and `eval_snapshots`. Market-wide eval reports now live in
   versioned GCS objects read by `eval.ReportCache`, so the SQLite caches and their tables are retired.
-- Never edit an applied file. Add `0051_name.sql` and up.
+- `0051_research_advanced_stats.sql` adds defensive snaps, air yards, YAC, interceptions, expected interceptions, sacks,
+  and explosive-play counts to `nflverse_player_weeks`, nullable `REAL` Next Gen Stats columns (`ngs_time_to_throw`
+  through `ngs_yac_above_exp`), and sack/pass-rush totals to `nflverse_team_weeks`.
+- Never edit an applied file. Add `0052_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -162,8 +165,8 @@ writer handle.
 | `historical_lines` | One compact primary closing line per settled game, market, team, and player. |
 | `nflverse_player_aliases` | Normalized nflverse player name variants keyed by ESPN athlete ID. |
 | `nflverse_player_ids`   | Crosswalk mapping ESPN athlete IDs to nflverse GSIS and PFR IDs. |
-| `nflverse_team_weeks`   | Weekly team offensive and defensive-allowed EPA, play volume, and pass rate. |
-| `nflverse_player_weeks` | Weekly player snaps, target/air-yards/carry share, WOPR, volume, total EPA, CPOE, expected opportunity, opponent, position, and box stats. |
+| `nflverse_team_weeks`   | Weekly team offensive and defensive-allowed EPA, play volume, pass rate, sacks allowed, and defensive sacks/QB hits. |
+| `nflverse_player_weeks` | Weekly player snaps (offense and defense), target/air-yards/carry share, WOPR, volume, total EPA, CPOE, expected opportunity, air yards, YAC, explosive plays, sacks, interceptions, opponent, position, box stats, and nullable Next Gen Stats. |
 | `slips`           | One shared parlay per group per week, with status, `slate_scope` (`thursday`, `sunday_main`, `weekend`, `full_week`, `custom`), and result. |
 | `group_slip_schedule_skips` | Per-week skip markers for recurring group slip schedules whose generated slip was deleted. |
 | `slip_games`      | Explicit eligible games for `custom` one-off slips.          |
@@ -321,6 +324,9 @@ CREATE TABLE nflverse_team_weeks (
   def_rush_epa_allowed REAL    NOT NULL,
   plays_per_game       REAL    NOT NULL,
   pass_rate            REAL    NOT NULL,
+  sacks_suffered       INTEGER NOT NULL DEFAULT 0,
+  def_sacks            REAL    NOT NULL DEFAULT 0,
+  def_qb_hits          INTEGER NOT NULL DEFAULT 0,
   updated_at           TEXT    NOT NULL,       -- RFC 3339 UTC
   PRIMARY KEY (season, season_type, week_num, team)
 );
@@ -362,6 +368,22 @@ CREATE TABLE nflverse_player_weeks (
   exp_rec_tds     REAL    NOT NULL DEFAULT 0,
   carry_share     REAL    NOT NULL DEFAULT 0,  -- player carries / team carries
   cpoe            REAL    NOT NULL DEFAULT 0,  -- passing_cpoe when present in nflverse
+  defense_snaps   INTEGER NOT NULL DEFAULT 0,
+  defense_pct     REAL    NOT NULL DEFAULT 0,
+  pass_air_yards  INTEGER NOT NULL DEFAULT 0,
+  pass_yac        INTEGER NOT NULL DEFAULT 0,
+  pass_ints       INTEGER NOT NULL DEFAULT 0,
+  exp_pass_ints   REAL    NOT NULL DEFAULT 0,
+  sacks_suffered  INTEGER NOT NULL DEFAULT 0,
+  rec_air_yards   INTEGER NOT NULL DEFAULT 0,
+  rec_yac         INTEGER NOT NULL DEFAULT 0,
+  pass_20         INTEGER NOT NULL DEFAULT 0,
+  rush_20         INTEGER NOT NULL DEFAULT 0,
+  rec_20          INTEGER NOT NULL DEFAULT 0,
+  rec_40          INTEGER NOT NULL DEFAULT 0,
+  ngs_time_to_throw REAL, ngs_aggressiveness REAL, ngs_intended_air_yards REAL, -- nullable Next Gen Stats
+  ngs_stacked_box_pct REAL, ngs_ryoe_per_att REAL, ngs_rush_efficiency REAL,
+  ngs_avg_separation REAL, ngs_avg_cushion REAL, ngs_yac_above_exp REAL,
   PRIMARY KEY (espn_id, season, season_type, week_num)
 );
 CREATE INDEX idx_nflverse_player_weeks_opp_pos
@@ -693,8 +715,11 @@ how to read it.
   season rows keyed by ESPN IDs and team abbreviations. Syncs upsert them idempotently and move `updated_at` only when a
   stored value changes (or when a new `(espn_id, norm_name)` alias is inserted), filtering retired players
   (`last_season` before `season - 1`) and pruning stale rows from `nflverse_player_ids` and `nflverse_player_aliases` in
-  the same transaction. `nflverse_player_weeks` also stores derived `carry_share`, optional `cpoe`, and fail-soft
-  `ff_opportunity` expected volume/TD metrics (all `0` when absent).
+  the same transaction. `nflverse_player_weeks` also stores derived `carry_share`, optional `cpoe`, air yards, YAC,
+  explosive plays, sacks, interceptions, defensive snaps, and fail-soft `ff_opportunity` expected volume/TD/interception
+  metrics (all `0` when absent), plus fail-soft Next Gen Stats columns that stay `NULL` when a player has no NGS row or
+  the feed is unavailable. `nflverse_team_weeks` stores sack, defensive-sack, and QB-hit totals alongside EPA, pace, and
+  pass rate.
 - A slip's reference odds are not stored; any view that shows them computes them.
 - `leg_votes` holds only cast votes. Clearing one deletes its row, and deleting a leg cascades. A vote changes no slip
   or leg field and writes no activity entry.

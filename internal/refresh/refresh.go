@@ -209,6 +209,9 @@ type NFLverseClient interface {
 	PlayerStats(ctx context.Context, season int) ([]nflverse.PlayerWeek, error)
 	SnapCounts(ctx context.Context, season int) ([]nflverse.SnapCount, error)
 	FFOpportunity(ctx context.Context, season int) ([]nflverse.PlayerOpportunity, error)
+	NextGenPassing(ctx context.Context, season int) ([]nflverse.NGSPassing, error)
+	NextGenRushing(ctx context.Context, season int) ([]nflverse.NGSRushing, error)
+	NextGenReceiving(ctx context.Context, season int) ([]nflverse.NGSReceiving, error)
 }
 
 // Publisher receives live change signals. *live.Hub satisfies it.

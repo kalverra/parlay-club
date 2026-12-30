@@ -81,6 +81,10 @@ const (
 	correlatedKeyTotalEPA    = "total_epa"
 	correlatedKeyRZOpps      = "rz_opps"
 	correlatedKeyTouches     = "touches"
+	correlatedKeyAirYards    = "air_yards"
+	correlatedKeyYAC         = "yac"
+	correlatedKeyExplosive20 = "explosive_plays"
+	correlatedKeyDefSnapPct  = "def_snap_pct"
 )
 
 const expectedMeaningfulGapPct = 10.0
@@ -220,19 +224,65 @@ func correlatedMetricDefs(activeMarket string) []correlatedMetricDef {
 		Format:      formatWhole,
 		FormatDelta: formatSignedWhole,
 	}
+	receivingAirYards := correlatedMetricDef{
+		Key:         correlatedKeyAirYards,
+		Label:       "Air Yards",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return float64(w.RecAirYards) },
+		Format:      formatWhole,
+		FormatDelta: formatSignedWhole,
+	}
+	passingAirYards := correlatedMetricDef{
+		Key:         correlatedKeyAirYards,
+		Label:       "Air Yards",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return float64(w.PassAirYards) },
+		Format:      formatWhole,
+		FormatDelta: formatSignedWhole,
+	}
+	yac := correlatedMetricDef{
+		Key:         correlatedKeyYAC,
+		Label:       "YAC",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return float64(w.RecYAC) },
+		Format:      formatWhole,
+		FormatDelta: formatSignedWhole,
+	}
+	receivingExplosive := correlatedMetricDef{
+		Key:         correlatedKeyExplosive20,
+		Label:       "20+ Yd Plays",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return float64(w.Rec20) },
+		Format:      formatWhole,
+		FormatDelta: formatSignedWhole,
+	}
+	rushingExplosive := correlatedMetricDef{
+		Key:         correlatedKeyExplosive20,
+		Label:       "20+ Yd Runs",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return float64(w.Rush20) },
+		Format:      formatWhole,
+		FormatDelta: formatSignedWhole,
+	}
+	defSnapPct := correlatedMetricDef{
+		Key:         correlatedKeyDefSnapPct,
+		Label:       "Def Snap %",
+		Extract:     func(w db.NFLversePlayerWeek) float64 { return w.DefensePct },
+		Format:      formatPercent,
+		FormatDelta: formatSignedPercent,
+	}
 
 	switch strings.ToUpper(strings.TrimSpace(activeMarket)) {
 	case market.RecYds, market.Receptions, market.Targets, market.LongestRec, market.RecTDs:
-		return []correlatedMetricDef{snapPct, targets, targetShare}
+		return []correlatedMetricDef{
+			snapPct, targets, targetShare, receivingAirYards, yac, receivingExplosive,
+		}
 	case market.RushYds, market.RushAtt, market.LongestRush, market.RushTDs:
-		return []correlatedMetricDef{snapPct, carries, carryShare}
+		return []correlatedMetricDef{snapPct, carries, carryShare, rushingExplosive}
 	case market.RushRecYds:
-		return []correlatedMetricDef{snapPct, carries, targets}
+		return []correlatedMetricDef{snapPct, carries, targets, rushingExplosive}
 	case market.PassYds, market.PassAtt, market.PassComp, market.PassTDs,
 		market.PassInt, market.PassRushYds:
-		return []correlatedMetricDef{passAtt, cpoe, totalEPA}
+		return []correlatedMetricDef{passAtt, cpoe, totalEPA, passingAirYards}
 	case market.AnytimeTD:
 		return []correlatedMetricDef{rzOpps, snapPct, touches}
+	case market.Sacks, market.SoloTackles, market.TacklesAssists:
+		return []correlatedMetricDef{defSnapPct}
 	default:
 		return nil
 	}

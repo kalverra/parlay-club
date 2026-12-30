@@ -95,7 +95,7 @@ func TestMapPlayerResearchViewSparklinesAndOverlays(t *testing.T) {
 		AthleteID: "p1",
 		Name:      "Player One",
 		UsageTiles: []research.UsageTile{
-			{Label: "Snap % (L3)", Value: "80%", Sparkline: []float64{0.70, 0.80}},
+			{Label: "Snap % (L3)", Value: "80%", TermSlug: "snap-share", Sparkline: []float64{0.70, 0.80}},
 			{Label: "Opp Def", Value: "#4 vs BAL"},
 		},
 		CorrelatedStats: []research.CorrelatedStat{
@@ -111,7 +111,9 @@ func TestMapPlayerResearchViewSparklinesAndOverlays(t *testing.T) {
 	}, false)
 	require.Len(t, view.UsageTiles, 2)
 	assert.Equal(t, "0,16 48,0", view.UsageTiles[0].SparklinePoints)
+	assert.Equal(t, "snap-share", view.UsageTiles[0].TermSlug)
 	assert.Empty(t, view.UsageTiles[1].SparklinePoints, "tiles without a series have no points")
+	assert.Empty(t, view.UsageTiles[1].TermSlug)
 	require.Len(t, view.CorrelatedStats, 1)
 	require.NotNil(t, view.CorrelatedStats[0].Overlay)
 	assert.Equal(t, "25,100 75,0", view.CorrelatedStats[0].Overlay.Points)

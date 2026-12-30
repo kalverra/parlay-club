@@ -403,21 +403,29 @@ from `https://github.com/ffverse/ffopportunity/releases/download/latest-data` (`
 `nflverse.NewClient(baseURL, httpClient)` defaults an empty base URL to `DefaultBaseURL` and a nil client to a 30 second
 timeout, sends `User-Agent: parlay-club`, and parses every CSV by header name. A missing required column or non-numeric
 cell is an error; optional columns (`first_name`, `common_first_name`, `football_name`, `last_name`, and `last_season`
-on `players.csv`, `passing_cpoe` on player stats, `season_type` on `ep_weekly`) are read when present.
+on `players.csv`, `passing_cpoe` and the advanced player stat columns listed below, `sacks_suffered`, `def_sacks`, and
+`def_qb_hits` on team stats, `defense_snaps` and `defense_pct` on snap counts, and `season_type` and
+`pass_interception_exp` on `ep_weekly`) are read when present.
 
 | Method | Path | Key columns / behavior |
 | --- | --- | --- |
 | `Players(ctx)` | `GET /players/players.csv` | Maps `gsis_id`, `pfr_id`, and `espn_id` (plus `display_name`, `latest_team`, `position`, and optional `first_name`, `common_first_name`, `football_name`, `last_name`, `last_season`); skips rows missing `gsis_id` or `espn_id`. |
-| `TeamStats(ctx, season)` | `GET /stats_team/stats_team_week_{season}.csv` | Reads `season`, `week`, `season_type`, `team`, `opponent_team`, `passing_epa`, `rushing_epa`, `attempts`, `carries`, `passing_yards`, `rushing_yards`, and joins each game's opponent row onto `OppPassingEPA`, `OppRushingEPA`, `OppAttempts`, `OppCarries`, `OppPassingYards`, and `OppRushingYards`. |
-| `PlayerStats(ctx, season)` | `GET /stats_player/stats_player_week_{season}.csv` | Reads `player_id` (GSIS ID), `player_display_name` (falling back to `player_name`), `position` (`FB`/`HB` normalized to `RB`), `team`, `opponent_team` (mapped via `mapTeam`), `season`, `week`, `season_type`, `target_share`, `air_yards_share`, `wopr`, `passing_epa`, optional `passing_cpoe`, `rushing_epa`, `receiving_epa`, `targets`, `carries`, `attempts`, `receptions`, yard/TD counts (`passing_*`, `rushing_*`, `receiving_*`), `fg_made`, and `pat_made` (stored as `kicker_pts = 3*fg_made + pat_made`); skips rows missing identity cells and defaults blank/`NA` optional stat cells to `0`. |
-| `SnapCounts(ctx, season)` | `GET /snap_counts/snap_counts_{season}.csv` | Reads `pfr_player_id`, `player`, `team`, `season`, `game_type` (`REG`, `POST`, `WC`, `DIV`, `CON`, `SB`, `PRE`), `week`, `offense_snaps`, and `offense_pct`. |
-| `FFOpportunity(ctx, season)` | `GET https://github.com/ffverse/ffopportunity/releases/download/latest-data/ep_weekly_{season}.csv` (or `/ff_opportunity/ep_weekly_{season}.csv` on custom base URLs) | Reads `season`, `posteam` (mapped via `mapTeam`), `week` (deriving `SeasonTypeRegular` vs `SeasonTypePostseason` when optional `season_type` is absent), `player_id` (GSIS ID), `full_name`, `position` (`FB`/`HB` normalized to `RB`), and expected volume/TD columns (`pass_yards_gained_exp`, `rush_yards_gained_exp`, `rec_yards_gained_exp`, `receptions_exp`, `pass_touchdown_exp`, `rush_touchdown_exp`, `rec_touchdown_exp`); defaults blank/`NA` numeric cells to `0`, and refresh treats failures as fail-soft. |
+| `TeamStats(ctx, season)` | `GET /stats_team/stats_team_week_{season}.csv` | Reads `season`, `week`, `season_type`, `team`, `opponent_team`, `passing_epa`, `rushing_epa`, `attempts`, `carries`, `passing_yards`, and `rushing_yards`; reads optional `sacks_suffered`, `def_sacks` (float, preserving half-sacks), and `def_qb_hits`; and joins each game's opponent row onto `OppPassingEPA`, `OppRushingEPA`, `OppAttempts`, `OppCarries`, `OppPassingYards`, and `OppRushingYards`. |
+| `PlayerStats(ctx, season)` | `GET /stats_player/stats_player_week_{season}.csv` | Reads `player_id` (GSIS ID), `player_display_name` (falling back to `player_name`), `position` (`FB`/`HB` normalized to `RB`), `team`, `opponent_team` (mapped via `mapTeam`), `season`, `week`, `season_type`, `target_share`, `air_yards_share`, `wopr`, `passing_epa`, `rushing_epa`, `receiving_epa`, `targets`, `carries`, `attempts`, `receptions`, yard/TD counts (`passing_*`, `rushing_*`, `receiving_*`), `fg_made`, and `pat_made` (stored as `kicker_pts = 3*fg_made + pat_made`); reads optional `passing_cpoe`, `passing_air_yards`, `passing_yards_after_catch`, `passing_interceptions`, `sacks_suffered`, `passing_20`, `rushing_20`, `receiving_air_yards`, `receiving_yards_after_catch`, `receiving_20`, `receiving_40`, `def_sacks` (float, preserving half-sacks), `def_qb_hits`, `def_tackles_solo`, and `def_tackle_assists`; skips rows missing identity cells and defaults blank/`NA` optional stat cells to `0`. |
+| `SnapCounts(ctx, season)` | `GET /snap_counts/snap_counts_{season}.csv` | Reads `pfr_player_id`, `player`, `team`, `season`, `game_type` (`REG`, `POST`, `WC`, `DIV`, `CON`, `SB`, `PRE`), `week`, `offense_snaps`, and `offense_pct`, plus optional `defense_snaps` and `defense_pct` (defaulting to `0` when absent). |
+| `FFOpportunity(ctx, season)` | `GET https://github.com/ffverse/ffopportunity/releases/download/latest-data/ep_weekly_{season}.csv` (or `/ff_opportunity/ep_weekly_{season}.csv` on custom base URLs) | Reads `season`, `posteam` (mapped via `mapTeam`), `week` (deriving `SeasonTypeRegular` vs `SeasonTypePostseason` when optional `season_type` is absent), `player_id` (GSIS ID), `full_name`, `position` (`FB`/`HB` normalized to `RB`), and expected volume/TD columns (`pass_yards_gained_exp`, `rush_yards_gained_exp`, `rec_yards_gained_exp`, `receptions_exp`, `pass_touchdown_exp`, `rush_touchdown_exp`, `rec_touchdown_exp`), plus optional `pass_interception_exp` (`ExpPassInts`); defaults blank/`NA` numeric cells to `0`, and refresh treats failures as fail-soft. |
+| `NextGenPassing(ctx, season)` | `GET /nextgen_stats/ngs_passing.csv` | Streams the multi-season CSV, keeps only rows matching `season` with `week > 0` and `season_type` `REG`/`POST` (skipping the `week = 0` season aggregate and preseason rows), maps `team_abbr` via `mapTeam`, and reads `player_gsis_id`, `player_display_name`, `player_position`, and optional `avg_time_to_throw`, `aggressiveness`, and `avg_intended_air_yards` (`*float64`). |
+| `NextGenRushing(ctx, season)` | `GET /nextgen_stats/ngs_rushing.csv` | Same season/week/season-type filter as passing; reads `efficiency`, `percent_attempts_gte_eight_defenders` (`StackedBoxPct`), and `rush_yards_over_expected_per_att` (`RYOEPerAtt`) as `*float64`. |
+| `NextGenReceiving(ctx, season)` | `GET /nextgen_stats/ngs_receiving.csv` | Same season/week/season-type filter as passing; reads `avg_cushion` (`AvgCushion`), `avg_separation` (`AvgSeparation`), and `avg_yac_above_expectation` (`YACAboveExp`) as `*float64`. |
 
 - Season types normalize to ESPN integers: `PRE` → `1`, `REG` → `2`, and `POST`/`WC`/`DIV`/`CON`/`SB` → `3`. When
   `ep_weekly_{season}.csv` omits `season_type`, weeks `> 18` (`> 17` for seasons `<= 2020`) map to `3` and earlier weeks
   map to `2`.
 - Team abbreviations that differ from ESPN normalize via `mapTeam`: `JAC` → `JAX`, `LA` → `LAR`, `OAK` → `LV`, `SD` →
   `LAC`, `STL` → `LAR`, and `WAS` → `WSH`.
+- Next Gen Stats files cover every season back to 2016 under `/nextgen_stats/`. Blank, `NA`, or `NaN` stat cells stay
+  `nil` (`NULL` in SQLite later) rather than becoming zero, so low-volume players do not look like zeroes. Missing
+  optional stat columns also parse as `nil`.
 - Refresh filters `players.csv` to active or recent players (`LastSeason == 0 || LastSeason >= season-1`), upserts
   regular and postseason rows for the active season into `nflverse_player_ids`, `nflverse_player_aliases` (normalized
   `display_name`, `first_name + last_name`, `common_first_name + last_name`, and `football_name + last_name` variants
@@ -428,7 +436,8 @@ on `players.csv`, `passing_cpoe` on player stats, `season_type` on `ep_weekly`) 
   `nflverse_player_aliases` changes (`aliasChanged`), refresh runs `db.BackfillCanonicalPlayers` after commit to
   reconcile previously unlinked cached odds and open slip legs; see [Data refresh](../concepts/data-refresh.md). Bulk
   `nflverse` responses are not archived in `api_responses` or `api_bodies`. Real 2026 fixtures saved on 2026-11-15 (and
-  `ep_weekly_2026.csv` saved on 2026-11-25) live in `internal/ingest/nflverse/testdata/`.
+  `ep_weekly_2026.csv` saved on 2026-11-25, and `ngs_{passing,rushing,receiving}_2026.csv` saved on 2026-12-29) live in
+  `internal/ingest/nflverse/testdata/`.
 
 ## Player matching
 

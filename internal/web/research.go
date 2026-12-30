@@ -266,6 +266,7 @@ type TeamBetContextView struct {
 	MarketPriceChance PriceChanceView
 	Teams             []TeamEPAContextView
 	EPAMatchups       []EPAMatchupRowView
+	StyleMatchup      *TeamStyleMatchupView
 	FormChart         *TeamFormChartView
 	Injuries          []TeamInjuriesView
 }
@@ -312,6 +313,35 @@ type EPAMatchupSideView struct {
 	Tier       string
 	BadgeClass string
 	HasEPA     bool
+}
+
+// TeamStyleMatchupView holds the away and home pace, pass-rate, and pass-rush
+// versus protection rows for a game market.
+type TeamStyleMatchupView struct {
+	PaceRows     []TeamStyleRowView
+	PassRushRows []TeamStyleRowView
+}
+
+// TeamStyleRowView pairs two teams' values and ranks on one style metric.
+type TeamStyleRowView struct {
+	Key      string
+	Label    string
+	TermSlug string
+	Left     TeamStyleSideView
+	Right    TeamStyleSideView
+}
+
+// TeamStyleSideView is one side of a team style row.
+type TeamStyleSideView struct {
+	Team       string
+	Label      string
+	Value      string
+	Rank       int
+	RankText   string
+	BarPct     int
+	Tier       string
+	BadgeClass string
+	HasValue   bool
 }
 
 // TeamFormChartView holds the recent-form margin and total bars for a team bet.
@@ -577,6 +607,7 @@ type MatchupContextView struct {
 type UsageTileView struct {
 	Label           string
 	Value           string
+	TermSlug        string
 	SparklinePoints string
 }
 
@@ -721,6 +752,7 @@ func (h *researchHandlers) buildLegResearchPreview(
 			leg.Line,
 			leg.Odds,
 			false,
+			false,
 		)
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err == nil && tc != nil {
@@ -856,11 +888,12 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	homeBook := h.researchViewer(ctx)
 	dbStart := time.Now()
 	report := h.researchService().LoadBet(ctx, research.BetRequest{
-		Selection:        selection,
-		WantLine:         wantLine,
-		Window:           strings.TrimSpace(query.Get("window")),
-		HomeBook:         homeBook,
-		IncludeFormChart: true,
+		Selection:           selection,
+		WantLine:            wantLine,
+		Window:              strings.TrimSpace(query.Get("window")),
+		HomeBook:            homeBook,
+		IncludeFormChart:    true,
+		IncludeStyleMatchup: true,
 	})
 	AddDBTiming(ctx, time.Since(dbStart))
 	if report.Missing {
@@ -1130,6 +1163,7 @@ func mapTeamBetContextView(tc *research.TeamBetContext) *TeamBetContextView {
 		MarketValue:     tc.MarketValue,
 		Teams:           teams,
 		EPAMatchups:     mapEPAMatchupViews(tc.EPAMatchups),
+		StyleMatchup:    mapTeamStyleMatchupView(tc.StyleMatchup),
 		FormChart:       mapTeamFormChartView(tc.FormChart),
 		Injuries:        mapTeamInjuriesViews(tc.Injuries),
 	}
@@ -1183,6 +1217,55 @@ func epaTierBadgeClass(tier research.RankTier) string {
 		return "badge-won"
 	default:
 		return "badge-void"
+	}
+}
+
+func mapTeamStyleMatchupView(matchup *research.TeamStyleMatchup) *TeamStyleMatchupView {
+	if matchup == nil {
+		return nil
+	}
+	view := &TeamStyleMatchupView{
+		PaceRows:     mapTeamStyleRows(matchup.PaceRows),
+		PassRushRows: mapTeamStyleRows(matchup.PassRushRows),
+	}
+	if len(view.PaceRows) == 0 && len(view.PassRushRows) == 0 {
+		return nil
+	}
+	return view
+}
+
+func mapTeamStyleRows(rows []research.TeamStyleRow) []TeamStyleRowView {
+	if len(rows) == 0 {
+		return nil
+	}
+	out := make([]TeamStyleRowView, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, TeamStyleRowView{
+			Key:      row.Key,
+			Label:    row.Label,
+			TermSlug: row.TermSlug,
+			Left:     mapTeamStyleSideView(row.Left),
+			Right:    mapTeamStyleSideView(row.Right),
+		})
+	}
+	return out
+}
+
+func mapTeamStyleSideView(side research.TeamStyleSide) TeamStyleSideView {
+	rankText := side.RankLabel
+	if rankText == "" {
+		rankText = "—"
+	}
+	return TeamStyleSideView{
+		Team:       side.Team,
+		Label:      side.Label,
+		Value:      side.ValueLabel,
+		Rank:       side.Rank,
+		RankText:   rankText,
+		BarPct:     side.BarPct,
+		Tier:       string(side.Tier),
+		BadgeClass: epaTierBadgeClass(side.Tier),
+		HasValue:   side.HasValue,
 	}
 }
 
@@ -2130,6 +2213,7 @@ func mapPlayerResearchView(r *research.PlayerReport, embedded bool) *PlayerResea
 			tiles[i] = UsageTileView{
 				Label:           t.Label,
 				Value:           t.Value,
+				TermSlug:        t.TermSlug,
 				SparklinePoints: sparklinePoints(t.Sparkline),
 			}
 		}

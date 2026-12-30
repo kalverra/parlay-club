@@ -1,6 +1,7 @@
 package research_test
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -266,10 +267,11 @@ func TestTeamContextEPAMatchupsAndFormChart(t *testing.T) {
 	})
 	require.NotNil(t, previewReport.TeamContext)
 	assert.Nil(t, previewReport.TeamContext.FormChart, "previews do not load the form chart")
+	assert.Nil(t, previewReport.TeamContext.StyleMatchup, "previews do not load the team style matchup")
 
 	teamTotalLine := 23.5
 	teamTotalContext, err := svc.LoadTeamContext(
-		ctx, current.ID, "TEAM_TOTAL", "CIN", "OVER", &teamTotalLine, -110, true,
+		ctx, current.ID, "TEAM_TOTAL", "CIN", "OVER", &teamTotalLine, -110, true, false,
 	)
 	require.NoError(t, err)
 	require.NotNil(t, teamTotalContext)
@@ -349,12 +351,208 @@ func TestTeamFormChartWeekOneFallback(t *testing.T) {
 
 	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
 	line := -3.5
-	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, true)
+	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, true, true)
 	require.NoError(t, err)
 	require.NotNil(t, tc)
 	assert.Nil(t, tc.FormChart, "no settled history means no form chart")
+	assert.Nil(t, tc.StyleMatchup, "week-one rows without pace or pass-rush data omit the style block")
 	require.Len(t, tc.EPAMatchups, 4, "EPA matchup pairings still render")
 	assert.True(t, tc.EPAMatchups[0].Offense.HasEPA)
+}
+
+func TestTeamStyleMatchupPaceAndPassRush(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, _ := dbtest.OpenStore(t)
+	now := time.Date(2026, time.November, 15, 12, 0, 0, 0, time.UTC)
+
+	week, err := store.UpsertWeek(ctx, 2026, 2, 6)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:       "style-game",
+		WeekID:   week.ID,
+		HomeTeam: "CIN",
+		AwayTeam: "BAL",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	rows := []db.NFLverseTeamWeek{
+		{
+			Season: 2026, SeasonType: 2, WeekNum: 1, Team: "BAL",
+			PlaysPerGame: 70, PassRate: 0.40, SacksSuffered: 3, DefSacks: 3, DefQBHits: 5,
+			UpdatedAt: now,
+		},
+		{
+			Season: 2026, SeasonType: 2, WeekNum: 1, Team: "CIN",
+			PlaysPerGame: 60, PassRate: 0.65, SacksSuffered: 1, DefSacks: 1, DefQBHits: 1,
+			UpdatedAt: now,
+		},
+	}
+	for i := 1; i <= 30; i++ {
+		rows = append(rows, db.NFLverseTeamWeek{
+			Season: 2026, SeasonType: 2, WeekNum: 1, Team: fmt.Sprintf("T%02d", i),
+			PlaysPerGame: 50, PassRate: 0.50, SacksSuffered: 2, DefSacks: 3, DefQBHits: 1,
+			UpdatedAt: now,
+		})
+	}
+	_, err = store.UpsertNFLverseTeamWeeks(ctx, rows)
+	require.NoError(t, err)
+
+	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
+	line := -3.5
+	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, false, true)
+	require.NoError(t, err)
+	require.NotNil(t, tc)
+	style := tc.StyleMatchup
+	require.NotNil(t, style)
+
+	noStyle, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, false, false)
+	require.NoError(t, err)
+	require.NotNil(t, noStyle)
+	assert.Nil(t, noStyle.StyleMatchup, "callers that do not render the style block skip its query")
+
+	require.Len(t, style.PaceRows, 2)
+	plays := style.PaceRows[0]
+	assert.Equal(t, "pace_plays", plays.Key)
+	assert.Equal(t, "pace", plays.TermSlug)
+	assert.Equal(t, "BAL", plays.Left.Team)
+	assert.Equal(t, "70.0", plays.Left.ValueLabel)
+	assert.Equal(t, 1, plays.Left.Rank)
+	assert.Equal(t, "#1", plays.Left.RankLabel)
+	assert.Equal(t, 100, plays.Left.BarPct)
+	assert.Equal(t, research.RankTierTough, plays.Left.Tier)
+	assert.Equal(t, "CIN", plays.Right.Team)
+	assert.Equal(t, "60.0", plays.Right.ValueLabel)
+	assert.Equal(t, 2, plays.Right.Rank)
+
+	passRate := style.PaceRows[1]
+	assert.Equal(t, "pace_pass_rate", passRate.Key)
+	assert.Equal(t, "pass-rate", passRate.TermSlug)
+	assert.Equal(t, "40%", passRate.Left.ValueLabel)
+	assert.Equal(t, 32, passRate.Left.Rank)
+	assert.Equal(t, research.RankTierSoft, passRate.Left.Tier)
+	assert.Equal(t, 0, passRate.Left.BarPct)
+	assert.Equal(t, "65%", passRate.Right.ValueLabel)
+	assert.Equal(t, 1, passRate.Right.Rank)
+	assert.Equal(t, research.RankTierTough, passRate.Right.Tier)
+
+	require.Len(t, style.PassRushRows, 2)
+	awayOL := style.PassRushRows[0]
+	assert.Equal(t, "away_ol_vs_home_pass_rush", awayOL.Key)
+	assert.Equal(t, "pass-rush", awayOL.TermSlug)
+	assert.Equal(t, "BAL", awayOL.Left.Team)
+	assert.Equal(t, "3.0", awayOL.Left.ValueLabel)
+	assert.Equal(t, 32, awayOL.Left.Rank)
+	assert.Equal(t, research.RankTierSoft, awayOL.Left.Tier)
+	assert.Equal(t, "CIN", awayOL.Right.Team)
+	assert.Equal(t, "2.0", awayOL.Right.ValueLabel)
+	assert.Equal(t, 32, awayOL.Right.Rank)
+
+	homeOL := style.PassRushRows[1]
+	assert.Equal(t, "home_ol_vs_away_pass_rush", homeOL.Key)
+	assert.Equal(t, "CIN", homeOL.Left.Team)
+	assert.Equal(t, "1.0", homeOL.Left.ValueLabel)
+	assert.Equal(t, 1, homeOL.Left.Rank)
+	assert.Equal(t, research.RankTierTough, homeOL.Left.Tier)
+	assert.Equal(t, "BAL", homeOL.Right.Team)
+	assert.Equal(t, "8.0", homeOL.Right.ValueLabel)
+	assert.Equal(t, 1, homeOL.Right.Rank)
+	assert.Equal(t, 100, homeOL.Right.BarPct)
+	assert.Equal(t, research.RankTierTough, homeOL.Right.Tier)
+}
+
+func TestTeamStyleMatchupPartialDataBlanksMissingSides(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, _ := dbtest.OpenStore(t)
+	now := time.Date(2026, time.November, 15, 12, 0, 0, 0, time.UTC)
+
+	week, err := store.UpsertWeek(ctx, 2026, 2, 6)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:       "style-partial-game",
+		WeekID:   week.ID,
+		HomeTeam: "CIN",
+		AwayTeam: "BAL",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+	missingGame, err := store.UpsertGame(ctx, db.Game{
+		ID:       "style-missing-game",
+		WeekID:   week.ID,
+		HomeTeam: "T04",
+		AwayTeam: "T03",
+		Kickoff:  now.Add(3 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+
+	rows := []db.NFLverseTeamWeek{
+		{Season: 2026, SeasonType: 2, WeekNum: 1, Team: "BAL", UpdatedAt: now},
+		{
+			Season: 2026, SeasonType: 2, WeekNum: 1, Team: "CIN",
+			PlaysPerGame: 60, PassRate: 0.65, SacksSuffered: 1, DefSacks: 1, DefQBHits: 1,
+			UpdatedAt: now,
+		},
+		{
+			Season: 2026, SeasonType: 2, WeekNum: 1, Team: "T01",
+			PlaysPerGame: 50, PassRate: 0.50, SacksSuffered: 2, DefSacks: 3, DefQBHits: 1,
+			UpdatedAt: now,
+		},
+		{
+			Season: 2026, SeasonType: 2, WeekNum: 1, Team: "T02",
+			PlaysPerGame: 55, PassRate: 0.45, SacksSuffered: 2, DefSacks: 2, DefQBHits: 2,
+			UpdatedAt: now,
+		},
+		{Season: 2026, SeasonType: 2, WeekNum: 1, Team: "T03", UpdatedAt: now},
+		{Season: 2026, SeasonType: 2, WeekNum: 1, Team: "T04", UpdatedAt: now},
+	}
+	_, err = store.UpsertNFLverseTeamWeeks(ctx, rows)
+	require.NoError(t, err)
+
+	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
+	line := -3.5
+	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, false, true)
+	require.NoError(t, err)
+	require.NotNil(t, tc)
+	style := tc.StyleMatchup
+	require.NotNil(t, style)
+
+	require.Len(t, style.PaceRows, 2)
+	for _, row := range style.PaceRows {
+		assert.Equal(t, "—", row.Left.ValueLabel, "a side without data shows a blank, not 0.0")
+		assert.Equal(t, "—", row.Left.RankLabel)
+		assert.Zero(t, row.Left.Rank)
+		assert.False(t, row.Left.HasValue)
+		assert.True(t, row.Right.HasValue)
+	}
+
+	require.Len(t, style.PassRushRows, 2)
+	awayOL := style.PassRushRows[0]
+	assert.Equal(t, "away_ol_vs_home_pass_rush", awayOL.Key)
+	assert.Equal(t, "—", awayOL.Left.ValueLabel)
+	assert.False(t, awayOL.Left.HasValue)
+	assert.Zero(t, awayOL.Left.Rank)
+	assert.Equal(t, "2.0", awayOL.Right.ValueLabel)
+	assert.True(t, awayOL.Right.HasValue)
+
+	homeOL := style.PassRushRows[1]
+	assert.Equal(t, "home_ol_vs_away_pass_rush", homeOL.Key)
+	assert.Equal(t, "1.0", homeOL.Left.ValueLabel)
+	assert.True(t, homeOL.Left.HasValue)
+	assert.Equal(t, "—", homeOL.Right.ValueLabel)
+	assert.False(t, homeOL.Right.HasValue)
+	assert.Zero(t, homeOL.Right.Rank)
+
+	missing, err := svc.LoadTeamContext(ctx, missingGame.ID, "SPREAD", "T04", "TEAM", &line, -110, false, true)
+	require.NoError(t, err)
+	require.NotNil(t, missing)
+	assert.Nil(t, missing.StyleMatchup, "no style block when neither game team has the metrics")
 }
 
 func outcomeForTest(label string) research.BarOutcome {
@@ -423,7 +621,7 @@ func TestTeamFormOpponentATSRequiresAllLinedGames(t *testing.T) {
 
 	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
 	line := -3.5
-	tc, err := svc.LoadTeamContext(ctx, current.ID, "SPREAD", "CIN", "TEAM", &line, -110, true)
+	tc, err := svc.LoadTeamContext(ctx, current.ID, "SPREAD", "CIN", "TEAM", &line, -110, true, false)
 	require.NoError(t, err)
 	require.NotNil(t, tc)
 	require.NotNil(t, tc.FormChart)

@@ -469,3 +469,75 @@ func TestLineContextSignalVsNoise(t *testing.T) {
 		})
 	}
 }
+
+func TestBuildPassIntExpectationRequiresThreeWeeks(t *testing.T) {
+	t.Parallel()
+
+	two := []db.NFLversePlayerWeek{
+		{PassInts: 1, ExpPassInts: 0.8},
+		{PassInts: 0, ExpPassInts: 0.9},
+		{PassInts: 2, ExpPassInts: 0},
+	}
+	assert.Nil(t, buildPassIntExpectation(two))
+
+	three := append([]db.NFLversePlayerWeek{}, two...)
+	three = append(three, db.NFLversePlayerWeek{PassInts: 1, ExpPassInts: 1.3})
+	got := buildPassIntExpectation(three)
+	require.NotNil(t, got)
+	assert.Equal(t, 2, got.Actual)
+	assert.InDelta(t, 3.0, got.Expected, 1e-9)
+	assert.Equal(t, 3, got.Weeks)
+}
+
+func TestLineContextPassIntActualVsExpected(t *testing.T) {
+	t.Parallel()
+
+	player := &PlayerReport{
+		PassIntExpectation: &PassIntExpectation{Actual: 6, Expected: 2.4, Weeks: 4},
+	}
+	got, ok := lineContextPassIntExpected(board.Row{Market: "PASS_INT"}, player)
+	require.True(t, ok)
+	assert.Equal(t, DriverKeySignalVsNoise, got.Key)
+	assert.Equal(t, DriverToneNeutral, got.Tone)
+	assert.Equal(t, "1.5 vs 0.6 exp INTs/g", got.Value)
+	assert.Contains(t, got.Detail, "above expected")
+
+	_, ok = lineContextPassIntExpected(board.Row{Market: "PASS_YDS"}, player)
+	assert.False(t, ok, "only the PASS_INT market shows interception context")
+
+	near, ok := lineContextPassIntExpected(board.Row{Market: "PASS_INT"}, &PlayerReport{
+		PassIntExpectation: &PassIntExpectation{Actual: 3, Expected: 3.0, Weeks: 4},
+	})
+	require.True(t, ok)
+	assert.Equal(t, "0.8 vs 0.8 exp INTs/g", near.Value)
+	assert.Contains(t, near.Detail, "Tracking expected interception opportunity closely")
+
+	_, ok = lineContextPassIntExpected(board.Row{Market: "PASS_INT"}, &PlayerReport{})
+	assert.False(t, ok)
+}
+
+func TestBuildLineStoryPassIntAddsExpectedContext(t *testing.T) {
+	t.Parallel()
+
+	game := db.Game{ID: "game-int", HomeTeam: "CIN", AwayTeam: "BAL", Indoor: true}
+	line := 1.5
+	bet := board.Row{
+		GameID: game.ID, Market: "PASS_INT", Team: "CIN", Side: "OVER",
+		PlayerID: "p1", PlayerName: "Joe Burrow", Position: "QB", Line: &line,
+	}
+	player := &PlayerReport{
+		Name: "Joe Burrow", Position: "QB", Team: "CIN",
+		PassIntExpectation: &PassIntExpectation{Actual: 1, Expected: 2.8, Weeks: 4},
+	}
+	story := BuildLineStory(game, bet, player, nil, analyzer.Game{}, analyzer.PlayerStats{})
+	var found bool
+	for _, d := range story.Drivers {
+		if d.Key == DriverKeySignalVsNoise {
+			found = true
+			assert.Equal(t, "0.2 vs 0.7 exp INTs/g", d.Value)
+			assert.Contains(t, d.Detail, "below expected")
+			assert.Equal(t, DriverToneNeutral, d.Tone)
+		}
+	}
+	assert.True(t, found)
+}
