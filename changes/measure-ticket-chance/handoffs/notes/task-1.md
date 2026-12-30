@@ -15,7 +15,23 @@ None.
 ## Open issues
 
 - Shared-name rows with a blank team stay blank; they are not guessed onto either team.
-- No production-clone before/after numbers were collected in this task.
+
+## Clone before/after
+
+Ran `go run ./cmd/eval --db data/prod-clone/prod-2026-12-29.db --format text` on the parent revision (`a0940d69`) and
+on the phase-1 worktree.
+
+| Metric | Before | After |
+| ------ | ------ | ----- |
+| Canonical legs | 67,141 | 64,438 |
+| Settled legs | 61,749 (won 29,330, lost 32,419, void 4,151, needs_grading 1,007) | 59,316 (won 28,110, lost 31,206, void 3,964, needs_grading 924) |
+| Overall leg calibration | N=61,749, Expected=49.4%, Actual=47.5%, Error=-1.9%, Brier=0.2145 | N=59,316, Expected=49.6%, Actual=47.4%, Error=-2.2%, Brier=0.2133 |
+| Price tag Good Price | 6,653 decided, 49.6% hit, -4.8% ROI | 5,230 decided, 49.4% hit, -4.6% ROI |
+| Price tag Fair Price | 20,565 decided, 49.8% hit, -6.1% ROI | 17,474 decided, 49.8% hit, -6.0% ROI |
+| Price tag Rip Off | 34,531 decided, 45.7% hit, -12.9% ROI | 36,612 decided, 45.9% hit, -12.6% ROI |
+| Parlay grade A/B/C/D | 3,279/5,294/174/3 slips; 14.1%/3.3%/8.0%/0.0% hit | 2,817/5,702/228/3 slips; 14.2%/3.3%/5.7%/0.0% hit |
+
+Removing the duplicate prop legs moved coverage and calibration slightly; grading logic did not change.
 
 ## Next-phase notes
 

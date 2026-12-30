@@ -179,7 +179,8 @@ or legs:
   shows its note when present; and each construction flag shows severity, title, detail, and leg chips that scroll to
   the leg row. With no graded leg, pacing, or finding, it hides.
 
-Live slips show the Price tag pill and tag strip beneath game-card rows; they refresh on `slip-updated` and the board.
+Live slips show the Price tag pill and tag strip beneath game-card rows; they refresh on `slip-updated` and
+`board-updated`.
 
 ## What the pick tray shows
 
@@ -201,10 +202,10 @@ The board sorts, groups, and falls back to the Price tag and Value score. In
 **"Why this line is here"** thesis and neutral driver list built from cached SQLite data: recent form vs. the line, role
 and usage (including same-position `Out` teammates), **Signal vs. noise** (recency-weighted actual vs. expected
 opportunity and QB `CPOE` when 3+ `nflverse` weeks exist), injury status, matchup rank, and weather. The preview drops
-Last-5 median rows for its mini player chart, Team offense for head-to-head EPA bars, and Injury report for compact
-injury pills. Those are facts, not scores; the detailed bet page omits the card. On the research bet page, the fair edge
-is `HitChance.Prob` minus the best cached price's implied chance, shown only with a real market reference (the same
-sharp, consensus, or two-way test `ComputeEV` uses).
+Last-5 median rows when its mini player chart replaces them, Team offense when its head-to-head EPA matchup bars render,
+and Injury report when its compact injury pills show. Those are facts, not scores; the detailed bet page omits the card.
+On the research bet page, the fair edge is `HitChance.Prob` minus the best cached price's implied chance, shown only
+with a real market reference (the same sharp, consensus, or two-way test `ComputeEV` uses).
 
 The Record Book replays settled slips through `replay.Cache` and reads the Parlay letter from `ReviewSlip` for Process
 vs. Outcome.

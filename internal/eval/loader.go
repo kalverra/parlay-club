@@ -255,11 +255,27 @@ type playerIdentity struct {
 	position  string
 }
 
-// resolvePlayers builds one identity per normalized player name for the game
-// before rows are grouped. The archived roster wins; a name missing a team on
-// every row takes the single home or away team seen on the game's own rows.
-// When both teams appear for one name, two players share it, so each row keeps
-// its own team.
+// canonicalRow returns the implied probability and normalized market for a row
+// that can become a canonical leg. Rows without a valid price or market are
+// skipped before both player resolution and grouping.
+func canonicalRow(row db.Odds) (prob float64, market string, ok bool) {
+	prob = parlay.ImpliedProb(row.Price)
+	if !(prob > 0 && prob < 1) {
+		return 0, "", false
+	}
+	market = strings.ToUpper(strings.TrimSpace(row.MarketType))
+	if market == "" {
+		return 0, "", false
+	}
+	return prob, market, true
+}
+
+// resolvePlayers returns one identity per row, parallel to rows by index, built
+// per normalized player name for the game before rows are grouped. The
+// archived roster wins; a name missing a team on every row takes the single
+// home or away team seen on the game's own rows. When both teams appear for one
+// name, two players share it, so each row keeps its own team, roster athlete
+// ID, and position, while blank-team rows of that name stay blank.
 func resolvePlayers(
 	game db.Game,
 	rows []db.Odds,
@@ -275,12 +291,8 @@ func resolvePlayers(
 
 	teamsByName := make(map[string]map[string]struct{})
 	for _, row := range rows {
-		prob := parlay.ImpliedProb(row.Price)
-		if !(prob > 0 && prob < 1) {
-			continue
-		}
-		market := strings.ToUpper(strings.TrimSpace(row.MarketType))
-		if market == "" || market == "TOTAL" {
+		_, market, ok := canonicalRow(row)
+		if !ok || market == "TOTAL" {
 			continue
 		}
 		normName := db.NormalizePlayerName(strings.TrimSpace(row.PlayerName))
@@ -370,21 +382,14 @@ func buildCanonicalLegs(
 	groups := make(map[canonicalKey]*canonicalGroup, len(rows))
 
 	for i, row := range rows {
-		prob := parlay.ImpliedProb(row.Price)
-		if !(prob > 0 && prob < 1) {
-			continue
-		}
-		market := strings.ToUpper(strings.TrimSpace(row.MarketType))
-		if market == "" {
+		prob, market, ok := canonicalRow(row)
+		if !ok {
 			continue
 		}
 		team := strings.ToUpper(strings.TrimSpace(row.Team))
 		side := strings.ToUpper(strings.TrimSpace(row.Side))
 		if market == "ANYTIME_TD" && side == "" {
 			side = "YES"
-		}
-		if market == "TOTAL" {
-			team = ""
 		}
 
 		playerName := strings.TrimSpace(row.PlayerName)

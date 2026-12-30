@@ -183,6 +183,22 @@ func TestBuildCanonicalLegsKeepsSharedNamesApart(t *testing.T) {
 		HomeTeam: "NE",
 		AwayTeam: "BUF",
 	}
+	roster := []db.RosterPlayer{
+		{
+			AthleteID: "espn-ne-smith",
+			FullName:  "Alex Smith",
+			NormName:  db.NormalizePlayerName("Alex Smith"),
+			Team:      "NE",
+			Position:  "WR",
+		},
+		{
+			AthleteID: "espn-buf-smith",
+			FullName:  "Alex Smith",
+			NormName:  db.NormalizePlayerName("Alex Smith"),
+			Team:      "BUF",
+			Position:  "CB",
+		},
+	}
 	line := 40.5
 	rows := []db.Odds{
 		{
@@ -203,18 +219,35 @@ func TestBuildCanonicalLegsKeepsSharedNamesApart(t *testing.T) {
 			Line:       &line,
 			Price:      -110,
 		},
+		{
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			Team:       "",
+			PlayerName: "Alex Smith",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -110,
+		},
 	}
 
 	var nextID int64 = 1
-	legs := buildCanonicalLegs(game, rows, nil, &nextID)
-	require.Len(t, legs, 2, "two players sharing a name on different teams must stay apart")
+	legs := buildCanonicalLegs(game, rows, roster, &nextID)
+	require.Len(t, legs, 3, "shared-name teams stay apart and the blank row stays blank")
 
-	teams := make(map[string]bool, len(legs))
+	byTeam := make(map[string]analyzer.Leg, len(legs))
 	for _, leg := range legs {
-		teams[leg.Team] = true
+		byTeam[leg.Team] = leg
 	}
-	assert.True(t, teams["NE"])
-	assert.True(t, teams["BUF"])
+	require.Contains(t, byTeam, "NE")
+	require.Contains(t, byTeam, "BUF")
+	require.Contains(t, byTeam, "")
+
+	assert.Equal(t, "espn-ne-smith", byTeam["NE"].PlayerID)
+	assert.Equal(t, "WR", byTeam["NE"].Position)
+	assert.Equal(t, "espn-buf-smith", byTeam["BUF"].PlayerID)
+	assert.Equal(t, "CB", byTeam["BUF"].Position)
+	assert.Empty(t, byTeam[""].PlayerID, "blank row of a shared name must keep no athlete ID")
+	assert.Empty(t, byTeam[""].Position, "blank row of a shared name must keep no position")
 }
 
 func TestBuildCanonicalLegsLeavesNeverKnownTeamBlank(t *testing.T) {
