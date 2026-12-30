@@ -266,7 +266,7 @@ func TestTicketCardClassesCompiled(t *testing.T) {
 			selectors: []string{".ui-ticket-cell--picked:hover:not(:disabled)", ".ui-market-btn--picked:hover:not(:disabled)"},
 		},
 	} {
-		body := sharedCSSTRule(t, bodies, shared.selectors...)
+		body := sharedCSSRule(t, bodies, shared.selectors...)
 		if shared.name == "surface" {
 			assert.Regexp(
 				t,
@@ -441,9 +441,9 @@ func cssRuleBodies(css string) map[string][]string {
 	return bodies
 }
 
-// sharedCSSTRule returns the body of a rule that lists every selector, in any
+// sharedCSSRule returns the body of a rule that lists every selector, in any
 // order or formatting and alongside other selectors.
-func sharedCSSTRule(t *testing.T, bodies map[string][]string, selectors ...string) string {
+func sharedCSSRule(t *testing.T, bodies map[string][]string, selectors ...string) string {
 	t.Helper()
 
 	for _, candidate := range bodies[selectors[0]] {
