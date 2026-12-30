@@ -315,7 +315,7 @@ removal; verified by migration tests and `deploy/monitoring` tests)
       unused SQLite persistence in `internal/eval/cache*.go`, remove table references from
       `internal/db/migrate_test.go`, `internal/sandbox/reset.go`, and `internal/prodclone/rewind.go`, and update
       `docs/reference/schema.md`.
-- [ ] Remove the dead production eval-snapshot-failure metric, policy, dashboard panel, and test assertions in
+- [x] Remove the dead production eval-snapshot-failure metric, policy, dashboard panel, and test assertions in
       `deploy/monitoring/` while keeping the Cloud Run HTTP 429 alert intact.
 
 ### Phase 4: Publish versioned reports from backup and deploy workflows and add local task
