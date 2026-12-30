@@ -518,10 +518,9 @@ probability snapshots without touching the database:
 
 ## Bankroll math
 
-`internal/bankroll` holds deterministic bankroll math and a thin `Service` that reads `db.Store` for one signed-in user.
-`math.go` reconciles balances, `sizing.go` suggests stakes, and `limits.go` evaluates soft limits. Nothing in the
-package blocks a pick or wager. Defaults and bounds: `baseUnitPct` defaults to `5%` (range `1%`–`25%`) and `betsPerWeek`
-defaults to `2` (range `1`–`20`).
+`internal/bankroll` holds deterministic bankroll math and a thin `Service` that reads `db.Store` for one signed-in user;
+`math.go` reconciles balances, `sizing.go` suggests stakes, and `limits.go` evaluates soft limits. Nothing blocks a pick
+or wager. Defaults and bounds: `baseUnitPct` defaults to `5%` (range `1%`–`25%`), `betsPerWeek` to `2` (`1`–`20`).
 
 ### Balance reconciliation
 
@@ -572,6 +571,16 @@ On a `$200` balance at the default `5%` base unit (`$10`), fallback implied prob
 | `+1200` (4 legs) | `7.7%`    | `$3`    | `0.3u`  |
 | `+4500` (6 legs) | `2.2%`    | `$1.50` | `0.15u` |
 | `+264` + `50%` boost | `27.5%` | `$7`   | `0.7u`  |
+
+### Pick conviction nudge
+
+Counting legs with estimates multiply each rated leg's `est_hit_pct / 100` by market chance for unrated legs into
+`playerCombinedProb`. `SuggestKelly` blends 75/25 toward market and clamps
+`kellyCurve(pBlended, boostPct) / marketScale` to `[0.75, 1.25]`, with
+`pBlended = clamp(0.75 × pMarket + 0.25 × playerCombinedProb, 0.01, 0.99)`. Pure vibes uses
+`max(marketScale × 0.75, 0.15)`; changed stakes name both amounts (`"$7 · market $6, nudged for your read"`), vibes adds
+`"Vibes pick — kept light at $X (market-scaled $Y)."`, and `SuggestHorizon` never raises high-conviction stakes but
+trims pure-vibes per-bet stakes to 0.75x. Unrated tickets keep the formulas above.
 
 ### Horizon pacing
 
@@ -629,7 +638,7 @@ projected = usage + candidateOutlay
 | `LimitWindow(period, now, weeks) (time.Time, time.Time)`                             | Half-open ET window; `WeekWindow`, `MonthWindow`, and `SeasonWindow` expose the pieces. |
 | `(*Service).Summary(ctx, userID, now) (Summary, error)`                              | Loaded settings, entries, wagers, and reconciled balance.                    |
 | `(*Service).SetBalance(ctx, userID, target, note, now) (db.BankrollEntry, bool, error)` | Adjustment entry for the signed delta, and whether one was needed.        |
-| `(*Service).Suggest(summary, decimalOdds, fairProb, boostPct) Suggestion`            | Suggestion from the saved sizing mode and available balance.                 |
+| `(*Service).Suggest(summary, decimalOdds, fairProb, boostPct, conviction) Suggestion` | Suggestion from the saved sizing mode, available balance, and conviction.  |
 | `(*Service).LimitState(summary, candidateOutlay, excludeSlipID) LimitState`          | Soft limit evaluation using current window usage.                            |
 
 ## Where it shows up

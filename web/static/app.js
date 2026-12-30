@@ -4350,9 +4350,29 @@ function bankrollPeriodTitle(period) {
   return period ? period.charAt(0).toUpperCase() + period.slice(1) : "";
 }
 
-function bankrollKelly(available, baseUnitPct, odds, fairProb, boost) {
+function bankrollKellyScale(probability, boost) {
+  const qOverP = (1 - probability) / probability;
+  let scale = Math.min(Math.max(1 / Math.sqrt(Math.max(qOverP, 1)), 0.15), 1);
+  if (boost > 0) {
+    scale = Math.min(scale * (1 + Math.min(boost, 100) / 250), 1.25);
+  }
+  return scale;
+}
+
+function bankrollConviction(value) {
+  if (!value) {
+    return { rated: 0, vibes: 0, playerProb: 0 };
+  }
+  return {
+    rated: Math.max(0, Number.isFinite(value.rated) ? Math.trunc(value.rated) : 0),
+    vibes: Math.max(0, Number.isFinite(value.vibes) ? Math.trunc(value.vibes) : 0),
+    playerProb: Number.isFinite(value.playerProb) ? value.playerProb : 0,
+  };
+}
+
+function bankrollKelly(available, baseUnitPct, odds, fairProb, boost, convictionInput) {
   if (!(available > 0) || !Number.isFinite(available)) {
-    return { amount: 0, label: bankrollFormatDollars(0) };
+    return { amount: 0, label: bankrollFormatDollars(0), note: "" };
   }
   const basePct = Number.isFinite(baseUnitPct) && baseUnitPct > 0 ? baseUnitPct : 5;
   const baseUnit = available * (basePct / 100);
@@ -4361,27 +4381,64 @@ function bankrollKelly(available, baseUnitPct, odds, fairProb, boost) {
   if (!(probability > 0 && probability < 1)) {
     probability = decimal > 1 ? 1 / decimal : 0.5;
   }
-  const qOverP = (1 - probability) / probability;
-  let scale = Math.min(Math.max(1 / Math.sqrt(Math.max(qOverP, 1)), 0.15), 1);
-  if (boost > 0) {
-    scale = Math.min(scale * (1 + Math.min(boost, 100) / 250), 1.25);
+  const conviction = bankrollConviction(convictionInput);
+  const marketScale = bankrollKellyScale(probability, boost);
+  let scale = marketScale;
+  if (conviction.playerProb > 0 && conviction.rated > 0 && marketScale > 0) {
+    const blendedProb = Math.min(
+      Math.max(0.75 * probability + 0.25 * conviction.playerProb, 0.01),
+      0.99,
+    );
+    const blendedScale = bankrollKellyScale(blendedProb, boost);
+    const ratio = Math.min(Math.max(blendedScale / marketScale, 0.75), 1.25);
+    scale = marketScale * ratio;
+  } else if (conviction.vibes > 0 && conviction.rated === 0) {
+    scale = Math.max(marketScale * 0.75, 0.15);
   }
+  const marketAmount = bankrollRoundFriendly(
+    Math.min(baseUnit * marketScale, available),
+    available,
+  );
   const amount = bankrollRoundFriendly(Math.min(baseUnit * scale, available), available);
   const units = baseUnit > 0 ? bankrollFormatUnits(amount / baseUnit) : "";
-  const label = units ? `${bankrollFormatDollars(amount)} · ${units}` : bankrollFormatDollars(amount);
-  return { amount, baseUnit, scale, units, label };
+  let label = units ? `${bankrollFormatDollars(amount)} · ${units}` : bankrollFormatDollars(amount);
+  let note = "";
+  const pureVibes = conviction.vibes > 0 && conviction.rated === 0;
+  if (pureVibes) {
+    if (amount !== marketAmount) {
+      note = `Vibes pick — kept light at ${bankrollFormatDollars(amount)} (market-scaled ${bankrollFormatDollars(marketAmount)}).`;
+    }
+  } else if (amount !== marketAmount) {
+    label = `${bankrollFormatDollars(amount)} · market ${bankrollFormatDollars(marketAmount)}, nudged for your read`;
+  }
+  return { amount, baseUnit, scale, units, label, note };
 }
 
-function bankrollHorizon(available, weeksLeft, betsPerWeek, placed) {
+function bankrollHorizon(available, weeksLeft, betsPerWeek, placed, convictionInput) {
   const weeks = Math.max(1, Number.isFinite(weeksLeft) ? Math.trunc(weeksLeft) : 1);
   const perWeek = Math.max(1, Number.isFinite(betsPerWeek) ? Math.trunc(betsPerWeek) : 2);
   const already = Math.max(0, Number.isFinite(placed) ? Math.trunc(placed) : 0);
   const safeAvailable = available > 0 && Number.isFinite(available) ? available : 0;
   const remainingBets = Math.max((weeks - 1) * perWeek + Math.max(perWeek - already, 1), 1);
   const weeklyBudget = safeAvailable / weeks;
-  const amount = bankrollRoundFriendly(Math.min(safeAvailable / remainingBets, safeAvailable), safeAvailable);
+  const marketAmount = bankrollRoundFriendly(
+    Math.min(safeAvailable / remainingBets, safeAvailable),
+    safeAvailable,
+  );
+  const conviction = bankrollConviction(convictionInput);
+  let amount = marketAmount;
+  let note = "";
+  if (conviction.vibes > 0 && conviction.rated === 0) {
+    amount = bankrollRoundFriendly(
+      Math.min((safeAvailable / remainingBets) * 0.75, safeAvailable),
+      safeAvailable,
+    );
+    if (amount !== marketAmount) {
+      note = `Vibes pick — kept light at ${bankrollFormatDollars(amount)} (market-scaled ${bankrollFormatDollars(marketAmount)}).`;
+    }
+  }
   const label = `${bankrollFormatDollars(amount)}/bet · ${bankrollFormatDollars(weeklyBudget)}/wk to last ${weeks} ${weeks === 1 ? "wk" : "wks"}`;
-  return { amount, weeklyBudget, weeksLeft: weeks, remainingBets, label };
+  return { amount, weeklyBudget, weeksLeft: weeks, remainingBets, label, note };
 }
 
 function bankrollLimit(used, limitAmount, period, kind, candidate, includeHeadroom) {
@@ -4514,19 +4571,28 @@ function syncBankrollSettings(form) {
   }
 }
 
+function bankrollWagerConviction(container) {
+  return {
+    rated: Number.parseInt(container.dataset.convictionRated || "0", 10) || 0,
+    vibes: Number.parseInt(container.dataset.convictionVibes || "0", 10) || 0,
+    playerProb: Number.parseFloat(container.dataset.convictionPlayerProb || "0") || 0,
+  };
+}
+
 function bankrollWagerSuggestion(container, odds, boost) {
   const available = Number.parseFloat(container.dataset.available || "0");
   const mode = container.dataset.sizingMode || "kelly";
+  const conviction = bankrollWagerConviction(container);
   if (mode === "horizon") {
     const betsPerWeek = Math.max(1, Number.parseInt(container.dataset.betsPerWeek || "2", 10) || 2);
     const placed = Math.max(0, Number.parseInt(container.dataset.betsPlacedThisWeek || "0", 10) || 0);
     const weeksLeft = Math.max(1, Number.parseInt(container.dataset.weeksLeft || "1", 10) || 1);
-    return bankrollHorizon(available, weeksLeft, betsPerWeek, placed);
+    return bankrollHorizon(available, weeksLeft, betsPerWeek, placed, conviction);
   }
   const parsedBase = Number.parseFloat(container.dataset.baseUnitPct || "5");
   const basePct = Number.isFinite(parsedBase) && parsedBase > 0 ? parsedBase : 5;
   const fairProb = Number.parseFloat(container.dataset.fairProb || "0");
-  return bankrollKelly(available, basePct, odds, fairProb, boost);
+  return bankrollKelly(available, basePct, odds, fairProb, boost, conviction);
 }
 
 function syncTrayBankroll(container, stake) {
@@ -4566,6 +4632,12 @@ function syncWagerBankroll(form) {
   const suggestionEl = container.querySelector("[data-wager-suggestion]");
   if (suggestionEl) {
     suggestionEl.textContent = `Suggested: ${suggestion.label}`;
+  }
+  const suggestionNoteEl = container.querySelector("[data-wager-suggestion-note]");
+  if (suggestionNoteEl) {
+    const note = suggestion.note || "";
+    suggestionNoteEl.textContent = note;
+    suggestionNoteEl.classList.toggle("hidden", !note);
   }
   const useButton = container.querySelector("[data-stake-preset]");
   if (useButton) {

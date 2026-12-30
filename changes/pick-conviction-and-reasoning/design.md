@@ -357,7 +357,7 @@ reasoning through `wagerView` and `pick-tray`)
 Risk: low (pure deterministic math with tight `[0.75, 1.25]` bounds and additive UI copy, fully verified by table-driven
 unit and handler tests)
 
-- [ ] Extend `internal/bankroll` (`SuggestInput`, `SuggestKelly`, `SuggestHorizon`) with `0.75/0.25` market shrinkage,
+- [x] Extend `internal/bankroll` (`SuggestInput`, `SuggestKelly`, `SuggestHorizon`) with `0.75/0.25` market shrinkage,
   `[0.75, 1.25]` conviction cap, and `0.75x` pure-vibes trim, wire counting legs' reasoning into `wagerView` and
   `pick-tray` in `internal/web`, and add unit and handler tests verifying bounded nudges, vibes trims, and unchanged
   output for unrated tickets. Update `docs/concepts/bankroll.md` and `docs/reference/odds-math.md`.

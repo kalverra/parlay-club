@@ -122,7 +122,12 @@ func (s *Service) SetBalance(
 // Suggest returns the user's deterministic suggested stake from their saved
 // sizing mode and current balance. fairProb is the analyzer hit chance when
 // available; non-positive or invalid values fall back to implied probability.
-func (s *Service) Suggest(summary Summary, decimalOdds, fairProb, boostPct float64) Suggestion {
+// conviction carries any player estimates on the ticket for a bounded nudge.
+func (s *Service) Suggest(
+	summary Summary,
+	decimalOdds, fairProb, boostPct float64,
+	conviction ConvictionInput,
+) Suggestion {
 	if !summary.Configured {
 		return Suggestion{}
 	}
@@ -135,6 +140,7 @@ func (s *Service) Suggest(summary Summary, decimalOdds, fairProb, boostPct float
 			BetsPlacedThisWeek: PlacedThisWeek(summary.Wagers, settings.TrackedSince, summary.Now),
 			Now:                summary.Now,
 			Weeks:              summary.Weeks,
+			Conviction:         conviction,
 		})
 	}
 	return SuggestKelly(KellyInput{
@@ -143,6 +149,7 @@ func (s *Service) Suggest(summary Summary, decimalOdds, fairProb, boostPct float
 		FairProb:    fairProb,
 		DecimalOdds: decimalOdds,
 		BoostPct:    boostPct,
+		Conviction:  conviction,
 	})
 }
 

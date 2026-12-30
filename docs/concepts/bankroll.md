@@ -52,8 +52,8 @@ numbers. See [Bankroll math](../reference/odds-math.md#bankroll-math) for the ex
 - **Log wager and pick tray:** `slip-wager` shows a `Suggested:` banner with one-tap **Use $X** fill plus live,
   non-blocking limit and balance heads-ups. `pick-tray` shows a tappable `Suggested: $X` preview chip beside
   `$5`/`$10`/`$25`/`$50` and a one-line soft limit headroom or heads-up that follows the selected preview stake. Both
-  use the analyzer fair combined Hit chance when present (falling back to implied odds) and only the viewer's
-  own/visible legs. Every save still goes through.
+  use the analyzer fair combined Hit chance when present (falling back to implied odds), the counting legs' saved pick
+  conviction, and only the viewer's own/visible legs. Every save still goes through.
 
 ## Sizing
 
@@ -64,6 +64,10 @@ numbers. See [Bankroll math](../reference/odds-math.md#bankroll-math) for the ex
   shows a live sample ladder for `+200`, `+500`, and `+1200`.
 - **Horizon pacing:** spreads available balance across the current week, the ET calendar month, or the remaining NFL
   season, divided among the chosen bets per week. The headline reads like `"$10/bet · $20/wk to last 10 wks"`.
+- **Pick conviction nudge:** counting legs with saved estimates blend their combined player estimate 75/25 toward the
+  market chance and shift Kelly-inspired sizing by at most ±25% of the market-scaled scale, so an extreme read never
+  blows up a stake. A pure-vibes ticket with no estimate trims to 75% in either mode, and horizon pacing never raises
+  the budget for high conviction. Shifts name both the suggested and market-scaled amounts in the helper copy.
 
 See [Bankroll math](../reference/odds-math.md#bankroll-math) for the formulas, defaults, bounds, and sample stakes.
 

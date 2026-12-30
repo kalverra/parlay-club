@@ -444,6 +444,186 @@ func TestSuggestKellyBoostCapsAtOneAndQuarterUnits(t *testing.T) {
 	assert.InDelta(t, 1.3, got.Units, 1e-9)
 }
 
+func TestSuggestKellyConvictionBounds(t *testing.T) {
+	t.Parallel()
+
+	base := bankroll.KellyInput{
+		Available:   200,
+		BaseUnitPct: 5,
+		FairProb:    1.0 / 6.0,
+		DecimalOdds: parlay.AmericanToDecimal(500),
+	}
+	market := bankroll.SuggestKelly(base)
+	assert.InDelta(t, 4.5, market.Amount, 1e-9)
+	assert.Equal(t, "$4.50 · 0.45u", market.Label)
+
+	t.Run("extreme high estimate caps at twenty five percent lift", func(t *testing.T) {
+		t.Parallel()
+		in := base
+		in.Conviction = bankroll.ConvictionInput{
+			RatedCount:         1,
+			TotalCount:         1,
+			PlayerCombinedProb: 0.99,
+		}
+		got := bankroll.SuggestKelly(in)
+		assert.InDelta(t, 1.25, got.Scale/market.Scale, 1e-9)
+		assert.InDelta(t, 6, got.Amount, 1e-9)
+		assert.Equal(t, "$6 · market $4.50, nudged for your read", got.Label)
+		assert.Empty(t, got.Note)
+	})
+
+	t.Run("lower estimate trims within bounds and explains the nudge", func(t *testing.T) {
+		t.Parallel()
+		in := bankroll.KellyInput{
+			Available:   200,
+			BaseUnitPct: 5,
+			FairProb:    0.275,
+			DecimalOdds: parlay.AmericanToDecimal(264),
+			Conviction: bankroll.ConvictionInput{
+				RatedCount:         1,
+				TotalCount:         1,
+				PlayerCombinedProb: 0.01,
+			},
+		}
+		market := bankroll.SuggestKelly(bankroll.KellyInput{
+			Available:   200,
+			BaseUnitPct: 5,
+			FairProb:    0.275,
+			DecimalOdds: parlay.AmericanToDecimal(264),
+		})
+		got := bankroll.SuggestKelly(in)
+		ratio := got.Scale / market.Scale
+		assert.GreaterOrEqual(t, ratio, 0.75-1e-9)
+		assert.LessOrEqual(t, ratio, 1.25+1e-9)
+		assert.Less(t, got.Amount, market.Amount)
+		assert.Equal(t, "$5 · market $6, nudged for your read", got.Label)
+	})
+
+	t.Run("pure vibes trims to seventy five percent and notes both amounts", func(t *testing.T) {
+		t.Parallel()
+		in := bankroll.KellyInput{
+			Available:   200,
+			BaseUnitPct: 5,
+			FairProb:    0.275,
+			DecimalOdds: parlay.AmericanToDecimal(264),
+			Conviction: bankroll.ConvictionInput{
+				VibesCount: 1,
+				TotalCount: 1,
+			},
+		}
+		market := bankroll.SuggestKelly(bankroll.KellyInput{
+			Available:   200,
+			BaseUnitPct: 5,
+			FairProb:    0.275,
+			DecimalOdds: parlay.AmericanToDecimal(264),
+		})
+		got := bankroll.SuggestKelly(in)
+		assert.InDelta(t, market.Scale*0.75, got.Scale, 1e-9)
+		assert.InDelta(t, 4.5, got.Amount, 1e-9)
+		assert.Equal(t, "$4.50 · 0.45u", got.Label)
+		assert.Equal(t, "Vibes pick — kept light at $4.50 (market-scaled $6).", got.Note)
+	})
+
+	t.Run("pure vibes scale floors at fifteen percent", func(t *testing.T) {
+		t.Parallel()
+		got := bankroll.SuggestKelly(bankroll.KellyInput{
+			Available:   200,
+			BaseUnitPct: 5,
+			FairProb:    1.0 / 26.0,
+			DecimalOdds: 27,
+			Conviction: bankroll.ConvictionInput{
+				VibesCount: 1,
+				TotalCount: 1,
+			},
+		})
+		assert.InDelta(t, 0.15, got.Scale, 1e-9)
+		assert.InDelta(t, 1.5, got.Amount, 1e-9)
+		assert.Equal(t, "Vibes pick — kept light at $1.50 (market-scaled $2).", got.Note)
+	})
+
+	t.Run("rated leg takes precedence over a vibes teammate", func(t *testing.T) {
+		t.Parallel()
+		got := bankroll.SuggestKelly(bankroll.KellyInput{
+			Available:   200,
+			BaseUnitPct: 5,
+			FairProb:    0.275,
+			DecimalOdds: parlay.AmericanToDecimal(264),
+			Conviction: bankroll.ConvictionInput{
+				RatedCount:         1,
+				VibesCount:         1,
+				TotalCount:         2,
+				PlayerCombinedProb: 0.5,
+			},
+		})
+		assert.Empty(t, got.Note)
+		assert.Contains(t, got.Label, "nudged for your read")
+		assert.Greater(t, got.Amount, 6.0)
+	})
+
+	t.Run("unrated ticket matches market baseline", func(t *testing.T) {
+		t.Parallel()
+		got := bankroll.SuggestKelly(bankroll.KellyInput{
+			Available:   200,
+			BaseUnitPct: 5,
+			FairProb:    base.FairProb,
+			DecimalOdds: base.DecimalOdds,
+		})
+		assert.Equal(t, market, got)
+	})
+}
+
+func TestSuggestHorizonConvictionBounds(t *testing.T) {
+	t.Parallel()
+
+	base := bankroll.HorizonInput{
+		Available:   200,
+		Period:      db.HorizonPeriodWeek,
+		BetsPerWeek: 2,
+		Now:         etTime(2026, time.December, 30, 15, 0),
+	}
+	market := bankroll.SuggestHorizon(base)
+	assert.InDelta(t, 100, market.Amount, 1e-9)
+
+	t.Run("high conviction never raises the horizon budget", func(t *testing.T) {
+		t.Parallel()
+		in := base
+		in.Conviction = bankroll.ConvictionInput{
+			RatedCount:         1,
+			TotalCount:         1,
+			PlayerCombinedProb: 0.99,
+		}
+		got := bankroll.SuggestHorizon(in)
+		assert.Equal(t, market, got)
+	})
+
+	t.Run("pure vibes trims the per-bet stake only", func(t *testing.T) {
+		t.Parallel()
+		in := base
+		in.Conviction = bankroll.ConvictionInput{
+			VibesCount: 1,
+			TotalCount: 1,
+		}
+		got := bankroll.SuggestHorizon(in)
+		assert.InDelta(t, 75, got.Amount, 1e-9)
+		assert.InDelta(t, 200, got.WeeklyBudget, 1e-9)
+		assert.Equal(t, "$75/bet · $200/wk to last 1 wk", got.Label)
+		assert.Equal(t, "Vibes pick — kept light at $75 (market-scaled $100).", got.Note)
+	})
+
+	t.Run("rated leg with a vibes teammate stays on market pace", func(t *testing.T) {
+		t.Parallel()
+		in := base
+		in.Conviction = bankroll.ConvictionInput{
+			RatedCount:         1,
+			VibesCount:         1,
+			TotalCount:         2,
+			PlayerCombinedProb: 0.5,
+		}
+		got := bankroll.SuggestHorizon(in)
+		assert.Equal(t, market, got)
+	})
+}
+
 func TestSuggestHorizon(t *testing.T) {
 	t.Parallel()
 
@@ -1034,7 +1214,7 @@ func TestServiceSummarySetBalanceAndSizing(t *testing.T) {
 	assert.InDelta(t, 50, samSummary.Balance.Available, 1e-9)
 	assert.Len(t, samSummary.Entries, 1)
 
-	kelly := svc.Suggest(summary, 3, 0, 0)
+	kelly := svc.Suggest(summary, 3, 0, 0, bankroll.ConvictionInput{})
 	assert.Equal(t, db.SizingModeKelly, kelly.Mode)
 	assert.Positive(t, kelly.Amount)
 	assert.LessOrEqual(t, kelly.Amount, summary.Balance.Available)
@@ -1055,7 +1235,7 @@ func TestServiceSummarySetBalanceAndSizing(t *testing.T) {
 	summary, err = svc.Summary(ctx, ada.ID, now)
 	require.NoError(t, err)
 	require.Len(t, summary.Weeks, 1)
-	horizon := svc.Suggest(summary, 3, 0, 0)
+	horizon := svc.Suggest(summary, 3, 0, 0, bankroll.ConvictionInput{})
 	assert.Equal(t, db.SizingModeHorizon, horizon.Mode)
 	assert.Equal(t, 10, horizon.WeeksLeft)
 

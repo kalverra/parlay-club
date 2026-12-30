@@ -2724,6 +2724,10 @@
       data-bets-placed-this-week="{{.Bankroll.PlacedThisWeek}}"
       data-weeks-left="{{.Bankroll.WeeksLeft}}"
       data-fair-prob="{{printf "%.6f" .Bankroll.FairProb}}"
+      data-conviction-rated="{{.Bankroll.ConvictionRated}}"
+      data-conviction-vibes="{{.Bankroll.ConvictionVibes}}"
+      data-conviction-total="{{.Bankroll.ConvictionTotal}}"
+      data-conviction-player-prob="{{printf "%.6f" .Bankroll.ConvictionPlayer}}"
       {{if .Bankroll.LimitApplies}}
       data-limit-active="{{if .Bankroll.LimitActive}}true{{else}}false{{end}}"
       data-limit-period="{{.Bankroll.LimitPeriod}}"
@@ -2743,6 +2747,10 @@
           >Use {{.Bankroll.SuggestedUse}}</button>
         {{end}}
       </div>
+      <p
+        class="text-2xs leading-snug text-ink-muted {{if not .Bankroll.SuggestionNote}}hidden{{end}}"
+        data-wager-suggestion-note
+      >{{.Bankroll.SuggestionNote}}</p>
       <div class="{{if not (or .Bankroll.LimitHeadsUp .Bankroll.BalanceHeadsUp)}}hidden{{end}} space-y-1 text-xs text-warning-ink" data-wager-heads-up>
         <p class="{{if not .Bankroll.LimitHeadsUp}}hidden{{end}}" data-wager-limit-heads-up>{{.Bankroll.LimitHeadsUp}}</p>
         <p class="{{if not .Bankroll.BalanceHeadsUp}}hidden{{end}}" data-wager-balance-heads-up>{{.Bankroll.BalanceHeadsUp}}</p>
@@ -6045,6 +6053,9 @@
         >$50</button>
       </div>
       {{if .Bankroll.Configured}}
+        {{if .Bankroll.SuggestionNote}}
+          <p class="mt-1.5 text-2xs leading-snug text-ink-muted" data-tray-suggestion-note>{{.Bankroll.SuggestionNote}}</p>
+        {{end}}
         <p
           class="mt-1.5 text-2xs text-ink-muted tabular-nums {{if not .Bankroll.LimitNote}}hidden{{end}}"
           data-tray-bankroll

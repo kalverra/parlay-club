@@ -17,7 +17,23 @@ const (
 	boostScaleDiv   = 250.0
 	defaultSeasonWk = 18
 	postseasonWks   = 4
+
+	convictionMarketWeight = 0.75
+	convictionPlayerWeight = 0.25
+	minConvictionRatio     = 0.75
+	maxConvictionRatio     = 1.25
+	vibesTrim              = 0.75
 )
+
+// ConvictionInput summarizes a pick ticket's player estimates for a bounded
+// nudge to the market-based suggestion. PlayerCombinedProb is zero when no
+// counting leg carries an estimate.
+type ConvictionInput struct {
+	RatedCount         int
+	VibesCount         int
+	TotalCount         int
+	PlayerCombinedProb float64
+}
 
 // KellyInput holds the inputs for Kelly-inspired variance scaling.
 type KellyInput struct {
@@ -26,6 +42,7 @@ type KellyInput struct {
 	FairProb    float64
 	DecimalOdds float64
 	BoostPct    float64
+	Conviction  ConvictionInput
 }
 
 // HorizonInput holds the inputs for week, month, or season horizon pacing.
@@ -36,6 +53,7 @@ type HorizonInput struct {
 	BetsPlacedThisWeek int
 	Now                time.Time
 	Weeks              []db.Week
+	Conviction         ConvictionInput
 }
 
 // Suggestion is a deterministic suggested stake with display copy.
@@ -49,11 +67,14 @@ type Suggestion struct {
 	WeeksLeft     int
 	RemainingBets int
 	Label         string
+	Note          string
 }
 
 // SuggestKelly scales the player's base unit down smoothly as the hit chance
 // drops, instead of cutting straight to zero on vigged parlays. A profit boost
-// nudges the scale up, capped at 1.25 units.
+// nudges the scale up, capped at 1.25 units. Player conviction shrinks toward
+// the market chance and can shift the scale by at most 25%, while pure-vibes
+// tickets are trimmed to 75% of the market-scaled stake.
 func SuggestKelly(in KellyInput) Suggestion {
 	baseUnitPct := in.BaseUnitPct
 	if !(baseUnitPct > 0) || math.IsNaN(baseUnitPct) || math.IsInf(baseUnitPct, 0) {
@@ -76,14 +97,11 @@ func SuggestKelly(in KellyInput) Suggestion {
 		probability = 0.5
 	}
 
-	qOverP := (1 - probability) / probability
-	scale := clampFloat(1/math.Sqrt(math.Max(qOverP, 1)), minKellyScale, 1)
-	if in.BoostPct > 0 {
-		boost := math.Min(in.BoostPct, maxBoostPct)
-		scale = math.Min(scale*(1+boost/boostScaleDiv), maxBoostScale)
-	}
+	marketScale := kellyScale(probability, in.BoostPct)
+	scale := convictionAdjustedScale(marketScale, probability, in.BoostPct, in.Conviction)
 	suggestion.Scale = scale
 
+	marketAmount := RoundFriendly(math.Min(baseUnit*marketScale, in.Available), in.Available)
 	amount := RoundFriendly(math.Min(baseUnit*scale, in.Available), in.Available)
 	suggestion.Amount = amount
 	if baseUnit > 0 {
@@ -93,16 +111,71 @@ func SuggestKelly(in KellyInput) Suggestion {
 		suggestion.Label = FormatDollars(0)
 		return suggestion
 	}
-	if units := formatUnits(suggestion.Units); units != "" {
-		suggestion.Label = fmt.Sprintf("%s · %s", FormatDollars(amount), units)
-	} else {
-		suggestion.Label = FormatDollars(amount)
+	pureVibes := in.Conviction.VibesCount > 0 && in.Conviction.RatedCount == 0
+	if pureVibes {
+		if amount != marketAmount {
+			suggestion.Note = fmt.Sprintf(
+				"Vibes pick — kept light at %s (market-scaled %s).",
+				FormatDollars(amount),
+				FormatDollars(marketAmount),
+			)
+		}
+		suggestion.Label = formatKellyLabel(amount, suggestion.Units)
+		return suggestion
 	}
+	if amount != marketAmount {
+		suggestion.Label = fmt.Sprintf(
+			"%s · market %s, nudged for your read",
+			FormatDollars(amount),
+			FormatDollars(marketAmount),
+		)
+		return suggestion
+	}
+	suggestion.Label = formatKellyLabel(amount, suggestion.Units)
 	return suggestion
+}
+
+func kellyScale(probability, boostPct float64) float64 {
+	qOverP := (1 - probability) / probability
+	scale := clampFloat(1/math.Sqrt(math.Max(qOverP, 1)), minKellyScale, 1)
+	if boostPct > 0 {
+		boost := math.Min(boostPct, maxBoostPct)
+		scale = math.Min(scale*(1+boost/boostScaleDiv), maxBoostScale)
+	}
+	return scale
+}
+
+func convictionAdjustedScale(
+	marketScale, marketProb, boostPct float64,
+	conviction ConvictionInput,
+) float64 {
+	if conviction.PlayerCombinedProb > 0 && conviction.RatedCount > 0 && marketScale > 0 {
+		blendedProb := clampFloat(
+			convictionMarketWeight*marketProb+convictionPlayerWeight*conviction.PlayerCombinedProb,
+			0.01,
+			0.99,
+		)
+		blendedScale := kellyScale(blendedProb, boostPct)
+		ratio := clampFloat(blendedScale/marketScale, minConvictionRatio, maxConvictionRatio)
+		return marketScale * ratio
+	}
+	if conviction.VibesCount > 0 && conviction.RatedCount == 0 {
+		return math.Max(marketScale*vibesTrim, minKellyScale)
+	}
+	return marketScale
+}
+
+func formatKellyLabel(amount, units float64) string {
+	if formatted := formatUnits(units); formatted != "" {
+		return fmt.Sprintf("%s · %s", FormatDollars(amount), formatted)
+	}
+	return FormatDollars(amount)
 }
 
 // SuggestHorizon spreads the remaining available bankroll across the horizon's
 // remaining weeks and bets, returning a per-bet stake and a headline budget.
+// High conviction never raises the horizon budget, while pure-vibes tickets
+// trim the per-bet amount to 75% of the paced stake.
 func SuggestHorizon(in HorizonInput) Suggestion {
 	period := in.Period
 	if !period.Valid() {
@@ -123,7 +196,22 @@ func SuggestHorizon(in HorizonInput) Suggestion {
 		available = 0
 	}
 	weeklyBudget := available / float64(weeksLeft)
-	amount := RoundFriendly(math.Min(available/float64(remainingBets), available), available)
+	marketAmount := RoundFriendly(math.Min(available/float64(remainingBets), available), available)
+	amount := marketAmount
+	note := ""
+	if in.Conviction.VibesCount > 0 && in.Conviction.RatedCount == 0 {
+		amount = RoundFriendly(
+			math.Min(available/float64(remainingBets)*vibesTrim, available),
+			available,
+		)
+		if amount != marketAmount {
+			note = fmt.Sprintf(
+				"Vibes pick — kept light at %s (market-scaled %s).",
+				FormatDollars(amount),
+				FormatDollars(marketAmount),
+			)
+		}
+	}
 
 	return Suggestion{
 		Mode:          db.SizingModeHorizon,
@@ -138,6 +226,7 @@ func SuggestHorizon(in HorizonInput) Suggestion {
 			weeksLeft,
 			weeksWord(weeksLeft),
 		),
+		Note: note,
 	}
 }
 

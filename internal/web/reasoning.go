@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/bankroll"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/slips"
@@ -217,6 +218,59 @@ func applyPlayerEstimateComparison(
 		parlay.FormatChance(player),
 		parlay.FormatChance(breakdown.FairCombinedProb),
 	)
+}
+
+// convictionInputFromLegs summarizes the counting legs' saved estimates and
+// vibes tiers for the bankroll suggestion hook. PlayerCombinedProb stays zero
+// unless at least one counting leg carries an estimate and every counting leg
+// has a usable chance.
+func convictionInputFromLegs(
+	legs []db.Leg,
+	steps []analyzer.ChanceStep,
+) bankroll.ConvictionInput {
+	var input bankroll.ConvictionInput
+	counting := make(map[int64]db.Leg, len(legs))
+	for _, leg := range legs {
+		if !leg.Result.Counts() {
+			continue
+		}
+		counting[leg.ID] = leg
+		input.TotalCount++
+		if leg.ConvictionTier == slips.ConvictionVibes {
+			input.VibesCount++
+		}
+		if leg.EstHitPct != nil {
+			input.RatedCount++
+		}
+	}
+	if input.RatedCount == 0 {
+		return input
+	}
+	player := 1.0
+	ratedInSteps := 0
+	for _, step := range steps {
+		leg, ok := counting[step.LegID]
+		if !ok {
+			continue
+		}
+		prob := step.LegProb
+		if leg.EstHitPct != nil {
+			if *leg.EstHitPct < 1 || *leg.EstHitPct > 99 {
+				return input
+			}
+			prob = float64(*leg.EstHitPct) / 100
+			ratedInSteps++
+		}
+		if !(prob > 0 && prob < 1) {
+			return input
+		}
+		player *= prob
+	}
+	if ratedInSteps != input.RatedCount || !(player > 0 && player < 1) {
+		return input
+	}
+	input.PlayerCombinedProb = player
+	return input
 }
 
 // legReasoningForm serves the owner's compact reasoning sheet.

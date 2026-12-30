@@ -724,12 +724,17 @@ type WagerView struct {
 // copy, and live-preview data for one My wager form. Configured is false when
 // the person has not set up a bankroll yet.
 type WagerBankrollView struct {
-	Configured      bool
-	SuggestedLabel  string
-	SuggestedAmount string
-	SuggestedUse    string
-	LimitHeadsUp    string
-	BalanceHeadsUp  string
+	Configured       bool
+	SuggestedLabel   string
+	SuggestedAmount  string
+	SuggestedUse     string
+	SuggestionNote   string
+	LimitHeadsUp     string
+	BalanceHeadsUp   string
+	ConvictionRated  int
+	ConvictionVibes  int
+	ConvictionTotal  int
+	ConvictionPlayer float64
 
 	Available       float64
 	BalanceHeadroom float64
@@ -4847,17 +4852,21 @@ func (h *slipHandlers) attachWagerBankroll(
 	}
 
 	fairProb := 0.0
+	var breakdown analyzer.ChanceBreakdown
 	if len(legs) > 0 {
 		reviewed := analyzer.ReviewSlipFromStore(
 			ctx, h.deps.Store, now, slip.WeekID, games, legs, memberStateNames(members),
 		)
-		fairProb = reviewed.ChanceBreakdown().FairCombinedProb
+		breakdown = reviewed.ChanceBreakdown()
+		fairProb = breakdown.FairCombinedProb
 	}
+	conviction := convictionInputFromLegs(legs, breakdown.Steps)
 	suggestion := service.Suggest(
 		summary,
 		parlay.AmericanToDecimal(odds),
 		fairProb,
 		boostPct,
+		conviction,
 	)
 	candidateOutlay := 0.0
 	if stake > 0 {
@@ -4889,22 +4898,27 @@ func (h *slipHandlers) attachWagerBankroll(
 	}
 
 	bank := WagerBankrollView{
-		Configured:      true,
-		SuggestedLabel:  suggestion.Label,
-		Available:       summary.Balance.Available,
-		BalanceHeadroom: headroom,
-		BalanceApplies:  balanceApplies,
-		SizingMode:      string(settings.SizingMode),
-		BaseUnitPct:     settings.BaseUnitPct,
-		BetsPerWeek:     settings.BetsPerWeek,
-		FairProb:        fairProb,
-		LimitApplies:    limitApplies,
-		LimitActive:     limit.Active,
-		LimitPeriod:     string(settings.LimitPeriod),
-		LimitKind:       string(settings.LimitKind),
-		LimitUsed:       limit.Used,
-		LimitHeadsUp:    limit.Headline,
-		BalanceHeadsUp:  balanceHeadsUp,
+		Configured:       true,
+		SuggestedLabel:   suggestion.Label,
+		SuggestionNote:   suggestion.Note,
+		Available:        summary.Balance.Available,
+		BalanceHeadroom:  headroom,
+		BalanceApplies:   balanceApplies,
+		SizingMode:       string(settings.SizingMode),
+		BaseUnitPct:      settings.BaseUnitPct,
+		BetsPerWeek:      settings.BetsPerWeek,
+		FairProb:         fairProb,
+		ConvictionRated:  conviction.RatedCount,
+		ConvictionVibes:  conviction.VibesCount,
+		ConvictionTotal:  conviction.TotalCount,
+		ConvictionPlayer: conviction.PlayerCombinedProb,
+		LimitApplies:     limitApplies,
+		LimitActive:      limit.Active,
+		LimitPeriod:      string(settings.LimitPeriod),
+		LimitKind:        string(settings.LimitKind),
+		LimitUsed:        limit.Used,
+		LimitHeadsUp:     limit.Headline,
+		BalanceHeadsUp:   balanceHeadsUp,
 	}
 	if suggestion.Amount > 0 {
 		bank.SuggestedAmount = formatInputNumber(suggestion.Amount)

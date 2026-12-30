@@ -303,6 +303,7 @@ type TrayBankrollView struct {
 	SuggestedAmount string
 	SuggestedUse    string
 	SuggestedActive bool
+	SuggestionNote  string
 	LimitActive     bool
 	LimitPeriod     string
 	LimitKind       string
@@ -1901,8 +1902,9 @@ func (h *slipHandlers) dockFrom(
 	}
 	dock.CombinedPriceChance = newPriceChanceView(combinedAmerican, combineLegHitsForOdds(view.Mine, legHits))
 	dock.CombinedPriceChance.Class = "font-semibold"
+	conviction := convictionInputFromLegs(view.Mine, breakdown.Steps)
 	if err := h.attachTrayBankroll(
-		ctx, &dock, slip, viewerID, view.Mine, combined, breakdown.FairCombinedProb, now,
+		ctx, &dock, slip, viewerID, view.Mine, combined, breakdown.FairCombinedProb, conviction, now,
 	); err != nil {
 		return PickDockView{}, err
 	}
@@ -1930,6 +1932,7 @@ func (h *slipHandlers) attachTrayBankroll(
 	userID int64,
 	legs []db.Leg,
 	combined, fairProb float64,
+	conviction bankroll.ConvictionInput,
 	now time.Time,
 ) error {
 	if h.deps.Store == nil || h.deps.Bankroll == nil || userID <= 0 || len(legs) == 0 || !(combined > 1) {
@@ -1943,11 +1946,12 @@ func (h *slipHandlers) attachTrayBankroll(
 	if !summary.Configured {
 		return nil
 	}
-	suggestion := service.Suggest(summary, combined, fairProb, 0)
+	suggestion := service.Suggest(summary, combined, fairProb, 0, conviction)
 	limit := service.LimitState(summary, dock.PreviewStake, slip.ID)
 	bank := TrayBankrollView{
 		Configured:     true,
 		SuggestedLabel: suggestion.Label,
+		SuggestionNote: suggestion.Note,
 		LimitActive:    limit.Active,
 		LimitPeriod:    string(limit.Period),
 		LimitKind:      string(limit.Kind),
