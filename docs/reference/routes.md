@@ -442,9 +442,10 @@ At the limit, an unpicked option opens `GET /slips/{id}/pick/swap`, which lists 
 analyzer warnings that name one of their legs, any active **Boost goal** rule checklist and boosted payout preview, and
 one action back to the hub. It loads into the dock's sheet, reads `#pick-state` via `hx-include`, and refreshes on
 `tray-updated` and `slip-updated`. Tray Sync-line, Remove, and Draft-commit forms also include `#pick-state`.
-`GET /slips/{id}/pick/dock` renders the fixed dock's "N of M", combined price, and active **Boost goal** status, reading
-`#pick-state` and refreshing on the same two signals. Removing a leg from the tray fires both `tray-updated` and
-`board-updated`, so the dock and the board follow.
+`GET /slips/{id}/pick/dock` renders the fixed dock's bar: the viewer's leg tiles (capped at six with a `+N` overflow)
+beside a stub with the combined price, Hit chance, and profit preview, plus any active **Boost goal** rules and Versus
+target line, reading `#pick-state` and refreshing on the same two signals. Removing a leg from the tray fires both
+`tray-updated` and `board-updated`, so the dock and the board follow.
 
 A game with stored lines but no prop rows offers "Load them" on its slate card and in its open detail. The button calls
 `GET /games/{id}/props?slip=` with `hx-swap="outerHTML"` and `hx-disabled-elt="this"`, which kicks off `KickGameProps`

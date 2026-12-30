@@ -683,6 +683,7 @@
     align-items: center;
     column-gap: 0.625rem;
     row-gap: 0.25rem;
+    min-height: 2.75rem;
     width: 100%;
     max-width: 72rem;
     margin-inline: auto;
@@ -1915,11 +1916,11 @@ body:has(.ui-tab-bar) .ui-pick-dock {
   margin-bottom: 0;
 }
 
-/* Pick pages reserve the measured dock height above the home indicator. The
+/* Pages with a dock reserve its measured height above the home indicator. The
    two-row fallback in --dock-reserve applies until app.js measures the rendered
    bar; above lg the dock sits in flow and the wide padding stays in charge. */
 @media (max-width: 63.999rem) {
-  #content:has(.ui-pick-page) {
+  #content:has(.ui-pick-dock) {
     padding-bottom: calc(var(--dock-reserve) + env(safe-area-inset-bottom));
   }
 }

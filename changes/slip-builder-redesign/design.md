@@ -386,3 +386,7 @@ tests guard that)
   commit row in `docs/reference/routes.md`.
 - [ ] Correct the Draft slip entry in `GLOSSARY.md`, whose sentence about committing as open or locked no longer holds,
   and the draft paragraph in `docs/concepts/slips.md`.
+
+## Reviews
+
+- [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

@@ -287,7 +287,8 @@ func TestPickDockShowsTheCombinedPriceOfYourLegs(t *testing.T) {
 	assert.Contains(t, body, `class="ui-dock-tile-top">BUF`, "tiles carry the short top label")
 	assert.Contains(t, body, `class="ui-dock-tile-line">ML`, "tiles carry the short line label")
 	assert.Contains(t, body, `class="ui-dock-stub"`, "the combined price and profit sit in the stub")
-	assert.Contains(t, body, "2 legs picked")
+	assert.Contains(t, body, `aria-label="2 legs picked, 23% implied chance, $10 profits $33.91. Open picks"`,
+		"the dock's accessible name carries the leg count, chance, and profit")
 	assert.Contains(t, body, "+339", "the combined American price multiplies the viewer's legs")
 	assert.Contains(t, body, "23% implied", "the dock shows inline implied chance")
 	assert.Contains(t, body, "$10 profits $33.91", "the dock shows the default $10 payout preview")

@@ -563,26 +563,27 @@ off, it says picks are closed. A kickoff-window filter that leaves no cards name
 Any time. A signal or category filter that leaves no rows names the active filter inside the open game; a game with no
 rows says its lines have not synced. When only some games have started, one line says how many are hidden.
 
-The dock is one bar button: a capped three-column grid of leg tiles showing each visible leg's short top label (team or
-player last name), short line (`O 2.5`, `-2.5`, `ML`), and tinted per-leg Hit chance, with a `+N` overflow tile past six
-legs, beside a stub with the combined price, Hit chance (`implied` only as a fallback), and profit preview (e.g.,
-`+264 · 31% · $10 profits $26.40`), plus heads-up dots, active boost rule chips, and any Versus ticket target. Previews
-use the viewer's latest wager stake when positive, or `$10` by default; an empty slip shows "No picks yet" (or "Tap a
-line to start" on a draft) with no tiles or stub. Tapping anywhere on the bar loads `GET /slips/{id}/tray` into a
-`dialog` sheet with a **Parlay payout** summary (combined odds with one Hit chance, live payout line, client-side
-$5/$10/$25/$50 stake chips saved in `sessionStorage`, and a straight-math note when legs share a game), a configured
-bankroll's `Suggested: $X` chip and soft limit note ([Bankroll](bankroll.md)), and the **Hit chance by legs** staircase
-card above the viewer's legs, each with an Over/Under badge when applicable, odds, chance and Value pills with receipts,
-and remove buttons (or "Locked" after kickoff). Below the legs sit progress ("1 of 2") and the same compact wrapping tag
-strip (`slip-review-tags`) for **Parlay grade**, **Sweat pacing**, and **Construction review** flags that name one of
-the viewer's legs; friend-only findings stay on the hub. The sheet ends with "Done", "Back to slip" while waiting on
-others, or "Review & finalize" at the limit. Both the dock (`GET /slips/{id}/pick/dock`) and tray watch `tray-updated`
-and `slip-updated` so any leg change updates the count, the price, and the review without a reload. When a
-**Boost goal** is active on the pick board (via the boost query params, or started from the solo
-**+ Use a profit boost** link with `boost_open=1`), the dock, tray, and highlights include `#pick-state`, render live
-pass/fail rule chips and boosted return previews, and note that sportsbooks price SGP odds lower than straight math. The
-client mirrors book and boost % in sessionStorage keyed by slip ID (preserving it across Draft commit) and passes them
-when opening `GET /slips/{id}/wagers/me`, prefilling **My wager** only when no wager is saved yet.
+The dock is one bar button: a capped three-column grid of leg tiles, one for each of the viewer's legs, showing its
+short top label (team or player last name), short line (`O 2.5`, `-2.5`, `ML`), and tinted per-leg Hit chance, with a
+`+N` overflow tile past six legs, beside a stub with the combined price, Hit chance (`implied` only as a fallback), and
+profit preview (e.g., `+264 · 31% · $10 profits $26.40`), plus heads-up dots, active boost rule chips, and any Versus
+ticket target. Previews use the viewer's latest wager stake when positive, or `$10` by default; an empty slip shows "No
+picks yet" (or "Tap a line to start" on a draft) with no tiles or stub. Tapping anywhere on the bar loads
+`GET /slips/{id}/tray` into a `dialog` sheet with a **Parlay payout** summary (combined odds with one Hit chance, live
+payout line, client-side $5/$10/$25/$50 stake chips saved in `sessionStorage`, and a straight-math note when legs share
+a game), a configured bankroll's `Suggested: $X` chip and soft limit note ([Bankroll](bankroll.md)), and the
+**Hit chance by legs** staircase card above the viewer's legs, each with an Over/Under badge when applicable, odds,
+chance and Value pills with receipts, and remove buttons (or "Locked" after kickoff). Below the legs sit progress ("1 of
+2") and the same compact wrapping tag strip (`slip-review-tags`) for **Parlay grade**, **Sweat pacing**, and
+**Construction review** flags that name one of the viewer's legs; friend-only findings stay on the hub. The sheet ends
+with "Done", "Back to slip" while waiting on others, or "Review & finalize" at the limit. Both the dock
+(`GET /slips/{id}/pick/dock`) and tray watch `tray-updated` and `slip-updated` so any leg change updates the count, the
+price, and the review without a reload. When a **Boost goal** is active on the pick board (via the boost query params,
+or started from the solo **+ Use a profit boost** link with `boost_open=1`), the dock, tray, and highlights include
+`#pick-state`, render live pass/fail rule chips and boosted return previews, and note that sportsbooks price SGP odds
+lower than straight math. The client mirrors book and boost % in sessionStorage keyed by slip ID (preserving it across
+Draft commit) and passes them when opening `GET /slips/{id}/wagers/me`, prefilling **My wager** only when no wager is
+saved yet.
 
 `GET /games` is a 303 to the active group's week, so old links still land somewhere useful. `GET /games/{id}/props`
 without `?slip=` still renders the standalone prop partial for one game, with team totals and player props grouped under
