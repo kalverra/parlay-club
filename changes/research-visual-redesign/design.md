@@ -233,7 +233,7 @@ Risk: medium (restructures primary research page markup and existing template as
       (preserving `embedded=1` on market and window HTMX links), promote the Game Log bar chart directly under the
       header, group `L5 Range`, `Actual vs Expected`, and sparkline `UsageTiles` into one `Shape & Usage` card, collapse
       `Why this line is here` drivers, and update tests for both embedded and standalone routes.
-- [ ] Update the team section in `web/templates/research_bet.html` to drop the duplicate matchup and 1-tile Market box,
+- [x] Update the team section in `web/templates/research_bet.html` to drop the duplicate matchup and 1-tile Market box,
       place the head-to-head EPA matchup chart and Recent Margins / Game Totals L5 bar chart above the fold, keep
       conditions and key injuries compact below, and update `internal/web/research_test.go`.
 

@@ -2220,6 +2220,39 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	_, err = fixture.store.SetGameInjuries(t.Context(), game.ID, injuriesJSON)
 	require.NoError(t, err)
 
+	// Prior settled games feed the recent L5 margin and total bars.
+	prevWeek, err := fixture.store.UpsertWeek(t.Context(), 2026, 2, 8)
+	require.NoError(t, err)
+	addFinal := func(id, home, away string, homeScore, awayScore int) {
+		t.Helper()
+		_, err := fixture.store.UpsertGame(t.Context(), db.Game{
+			ID:        id,
+			WeekID:    prevWeek.ID,
+			HomeTeam:  home,
+			AwayTeam:  away,
+			HomeName:  home,
+			AwayName:  away,
+			Kickoff:   now.Add(-72 * time.Hour),
+			Status:    db.GameFinal,
+			HomeScore: new(homeScore),
+			AwayScore: new(awayScore),
+			UpdatedAt: now,
+		})
+		require.NoError(t, err)
+	}
+	addFinal("prev-buf-1", "BUF", "CLE", 24, 17)
+	addFinal("prev-buf-2", "PIT", "BUF", 27, 20)
+	addFinal("prev-buf-3", "BUF", "NYJ", 30, 20)
+	_, err = fixture.store.UpsertHistoricalLines(t.Context(), []db.HistoricalLine{
+		{GameID: "prev-buf-1", MarketType: "SPREAD", Team: "BUF", Line: -4.5, CapturedAt: now},
+		{GameID: "prev-buf-1", MarketType: "TOTAL", Line: 44.5, CapturedAt: now},
+		{GameID: "prev-buf-2", MarketType: "SPREAD", Team: "BUF", Line: 3.5, CapturedAt: now},
+		{GameID: "prev-buf-2", MarketType: "TOTAL", Line: 45.5, CapturedAt: now},
+		{GameID: "prev-buf-3", MarketType: "SPREAD", Team: "BUF", Line: -4.0, CapturedAt: now},
+		{GameID: "prev-buf-3", MarketType: "TOTAL", Line: 48.5, CapturedAt: now},
+	})
+	require.NoError(t, err)
+
 	require.NoError(t, fixture.store.RecordSync(t.Context(), "nflverse:season:2026", now, nil))
 	_, err = fixture.store.UpsertNFLverseTeamWeeks(t.Context(), []db.NFLverseTeamWeek{
 		{
@@ -2265,17 +2298,38 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 
 	body := rec.Body.String()
 	assert.Contains(t, body, "BUF -3")
-	assert.Contains(t, body, "Team context")
-	assert.Contains(t, body, "EPA ranks")
-	assert.Contains(t, body, "Off pass")
-	assert.Contains(t, body, "Def overall")
-	assert.Contains(t, body, "data-epa-spectrum")
-	assert.Contains(t, body, `data-epa-rank="off_pass"`)
-	assert.Contains(t, body, `data-epa-rank="def_overall"`)
+	assert.Contains(t, body, "data-team-context")
+	assert.Contains(t, body, "data-team-hero")
+	assert.Contains(t, body, "Head-to-head EPA matchup")
+	assert.Contains(t, body, "data-epa-matchup-chart")
+	for _, key := range []string{
+		"away_off_pass_vs_home_def_pass",
+		"away_off_rush_vs_home_def_rush",
+		"home_off_pass_vs_away_def_pass",
+		"home_off_rush_vs_away_def_rush",
+	} {
+		assert.Contains(t, body, `data-epa-matchup-row="`+key+`"`)
+	}
 	assert.Contains(t, body, "Soft #32")
 	assert.Contains(t, body, "BUF")
 	assert.Contains(t, body, "MIA")
-	assert.Contains(t, body, "Key injuries")
+	assert.NotContains(t, body, ">Market<", "the redundant 1-tile Market box is dropped")
+	assert.Contains(t, body, "data-team-form-chart")
+	assert.Contains(t, body, `data-default-mode="margin"`)
+	assert.Contains(t, body, `data-team-form-panel="margin"`)
+	assert.Contains(t, body, `data-team-form-panel="total"`)
+	assert.Contains(t, body, "2-1 vs -3", "margin bars compare against the current spread")
+	assert.Contains(t, body, "Cover -4.5", "cached closing spreads show ATS results on bars")
+	assert.Contains(t, body, "Under 44.5", "cached closing totals show O/U results on bars")
+	assert.Contains(t, body, "L3 avg 46.0")
+	assert.Contains(t, body, "Overall EPA ranks")
+	assert.Contains(t, body, "data-epa-spectrum")
+	assert.Contains(t, body, `data-epa-rank="off_pass"`)
+	assert.Contains(t, body, `data-epa-rank="def_overall"`)
+	assert.Contains(t, body, "Off pass")
+	assert.Contains(t, body, "Def overall")
+	assert.Contains(t, body, "data-team-conditions")
+	assert.Contains(t, body, "Conditions &amp; key injuries")
 	assert.Contains(t, body, "Josh Allen")
 	assert.Contains(t, body, "Questionable")
 	assert.NotContains(t, body, "Full game sheet")
@@ -2289,7 +2343,8 @@ func TestResearchBetGameMarketRendersTeamContext(t *testing.T) {
 	assert.Contains(t, body, "9 mph wind")
 	assert.Contains(t, body, `data-line-context-row="Matchup rank"`)
 	assert.Contains(t, body, "MIA defense #2")
-	assert.Less(t, strings.Index(body, "data-line-context"), strings.Index(body, "Team context"))
+	assert.Less(t, strings.Index(body, "data-line-context"), strings.Index(body, "data-team-hero"))
+	assert.Less(t, strings.Index(body, "data-team-hero"), strings.Index(body, "data-team-conditions"))
 	assert.NotContains(t, body, "data-research-warnings")
 	assert.Contains(t, body, "More in this game", "the same game's other markets stay reachable")
 	assert.NotContains(t, body, "Player research")
