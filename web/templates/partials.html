@@ -3901,7 +3901,14 @@
     {{end}}
 
     {{if .PlayerChart.Bars}}
-      <div class="mt-3 rounded-lg border border-line bg-surface-2 px-2 pt-6 pb-2 sm:px-3">
+      <div class="mt-3 rounded-lg border border-line bg-surface-2 px-2 pt-3 pb-2 sm:px-3" data-bar-detail-scope>
+        <div
+          class="mb-2 hidden flex-wrap items-center gap-1.5 rounded-lg border border-accent/50 bg-accent-soft px-2.5 py-2 text-2xs text-ink"
+          data-bar-detail-strip
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
         <div class="{{if .ChartScrollable}}overflow-x-auto{{end}}" data-player-chart-scroll>
           <div{{if .ChartScrollable}} style="min-width: {{.ChartMinWidthPx}}px;"{{end}}>
             <div class="relative h-40">
@@ -3915,79 +3922,149 @@
                   </span>
                 </div>
               {{end}}
-              <div class="flex h-full items-end gap-1.5 sm:gap-4">
+              <div class="flex h-full items-stretch gap-1.5 sm:gap-4">
                 <div class="h-full w-14 shrink-0 sm:w-20"></div>
-                {{range .PlayerChart.Bars}}
-                  <div class="relative flex h-full min-w-0 flex-1 items-end justify-center">
-                    <div
-                      class="relative w-full rounded-t-md border-t-2 {{.ResultClass}}"
-                      style="height: {{.HeightPct}}%; min-height: 2px;"
+                <div class="relative flex h-full min-w-0 flex-1 items-end gap-1.5 sm:gap-4" data-player-chart-plot>
+                  {{range $i, $bar := .PlayerChart.Bars}}
+                    <button
+                      type="button"
+                      data-track="research-bar-inspect"
+                      data-bar-inspect="{{.Index}}"
+                      data-bar-title="{{.Label}} &middot; {{.ValueStr}}{{if .ResultText}} &middot; {{.ResultText}}{{end}}"
+                      data-bar-detail="{{.Label}} {{.ValueStr}}{{if .ResultText}} · {{.ResultText}}{{end}}{{if .OpponentLabel}} · vs {{.OpponentLabel}}{{end}}{{with .OverallDef}} · {{.Label}}{{end}}{{with .PosDef}} · {{.Label}}{{end}}{{if .Weather}} · {{.Weather}}{{end}}{{if .HasOwnLine}} · vs {{.LineValue}} own line{{end}}"
+                      data-bar-opponent="{{if and .OpponentLabel (ne .OpponentLabel .Label)}}vs {{.OpponentLabel}}{{end}}"
+                      data-bar-def-overall="{{with .OverallDef}}{{.Label}}{{end}}"
+                      data-bar-def-pos="{{with .PosDef}}{{.Label}}{{end}}"
+                      data-bar-weather="{{.Weather}}"
+                      {{if .HasOwnLine}}data-bar-own-line="vs {{.LineValue}} own line ({{if .BeatOwnLine}}beat{{else}}missed{{end}})"{{end}}
+                      aria-expanded="false"
+                      aria-label="{{.Label}} {{.ValueStr}}{{if .ResultText}}, {{.ResultText}}{{end}}"
+                      class="relative flex h-full min-w-0 flex-1 items-end justify-center rounded-sm"
                     >
-                      <span class="pointer-events-none absolute inset-x-0 -top-5 text-center font-mono text-2xs font-bold tabular-nums text-ink">
-                        {{.ValueStr}}
+                      <span
+                        class="relative block w-full rounded-t-md border-t-2 {{.ResultClass}}"
+                        style="height: {{.HeightPct}}%; min-height: 2px;"
+                      >
+                        <span class="pointer-events-none absolute inset-x-0 -top-5 text-center font-mono text-2xs font-bold tabular-nums text-ink">
+                          {{.ValueStr}}
+                        </span>
                       </span>
-                    </div>
-                    {{if .HasOwnLine}}
-                      <div
-                        class="absolute inset-x-0 z-10 border-t-2 border-ink"
-                        style="bottom: {{.LinePct}}%;"
-                        title="Own line {{.LineValue}} · {{if .BeatOwnLine}}Beat{{else}}Did not beat{{end}} own line"
-                        data-own-line-tick
-                      ></div>
-                    {{end}}
-                  </div>
-                {{end}}
+                      {{if .HasOwnLine}}
+                        <span
+                          class="pointer-events-none absolute inset-x-0 z-10 block border-t-2 border-ink"
+                          style="bottom: {{.LinePct}}%;"
+                          title="Own line {{.LineValue}} · {{if .BeatOwnLine}}Beat{{else}}Did not beat{{end}} own line"
+                          data-own-line-tick
+                        ></span>
+                      {{end}}
+                      {{range $stat := $.CorrelatedStats}}
+                        {{with index $stat.Values $i}}
+                          {{if .HasValue}}
+                            <span
+                              class="hidden"
+                              data-bar-correlated="{{$stat.Key}}"
+                              data-bar-correlated-label="{{$stat.Label}}"
+                              aria-hidden="true"
+                            >{{.Display}}</span>
+                          {{end}}
+                        {{end}}
+                      {{end}}
+                    </button>
+                  {{end}}
+                  {{if .CorrelatedStats}}
+                    <svg
+                      class="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible"
+                      viewBox="0 0 100 100"
+                      preserveAspectRatio="none"
+                      aria-hidden="true"
+                      data-player-chart-overlay
+                    >
+                      {{range .CorrelatedStats}}
+                        {{with .Overlay}}
+                          <g data-overlay-series="{{.Key}}" hidden>
+                            <polyline
+                              points="{{.Points}}"
+                              fill="none"
+                              stroke="currentColor"
+                              stroke-width="2"
+                              stroke-linecap="round"
+                              stroke-linejoin="round"
+                              vector-effect="non-scaling-stroke"
+                              class="text-accent"
+                            />
+                            {{range .Dots}}
+                              <circle cx="{{.X}}" cy="{{.Y}}" r="2" fill="currentColor" class="text-accent" />
+                            {{end}}
+                          </g>
+                        {{end}}
+                      {{end}}
+                    </svg>
+                  {{end}}
+                </div>
               </div>
             </div>
 
             <div class="mt-1.5 flex items-start gap-1.5 sm:gap-4">
               <div class="w-14 shrink-0 sm:w-20"></div>
-              {{range .PlayerChart.Bars}}
-                <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
-                  {{if .ResultText}}
-                    <span class="text-2xs font-semibold leading-tight {{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">
-                      {{.ResultText}}
-                    </span>
-                  {{end}}
-                  <span class="max-w-full truncate text-2xs font-medium text-ink">{{.Label}}</span>
-                  {{if .OverallDef}}
-                    <span class="max-w-full truncate rounded border px-1 py-0.5 text-2xs font-semibold leading-none {{.OverallDef.BadgeClass}}">
-                      {{.OverallDef.Label}}
-                    </span>
-                  {{end}}
-                  {{if .PosDef}}
-                    <span class="max-w-full truncate rounded border px-1 py-0.5 text-2xs font-semibold leading-none {{.PosDef.BadgeClass}}">
-                      {{.PosDef.Label}}
-                    </span>
-                  {{end}}
-                  {{if .HasOwnLine}}
-                    <span class="max-w-full truncate font-mono text-2xs leading-tight tabular-nums {{if .BeatOwnLine}}text-positive-ink{{else}}text-danger-ink{{end}}">vs {{.LineValue}}</span>
-                  {{end}}
-                  {{if .Weather}}
-                    <span class="max-w-full truncate text-2xs leading-tight text-ink-subtle">{{.Weather}}</span>
-                  {{end}}
-                </div>
-              {{end}}
+              <div class="flex min-w-0 flex-1 items-start gap-1.5 sm:gap-4">
+                {{range .PlayerChart.Bars}}
+                  <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
+                    {{if .ResultText}}
+                      <span class="text-2xs font-semibold leading-tight {{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">
+                        {{.ResultText}}
+                      </span>
+                    {{end}}
+                    <span class="max-w-full truncate text-2xs font-medium text-ink">{{.Label}}</span>
+                    <div class="hidden flex-col items-center gap-0.5 sm:flex">
+                      {{if .OverallDef}}
+                        <span class="max-w-full truncate rounded border px-1 py-0.5 text-2xs font-semibold leading-none {{.OverallDef.BadgeClass}}">
+                          {{.OverallDef.Label}}
+                        </span>
+                      {{end}}
+                      {{if .PosDef}}
+                        <span class="max-w-full truncate rounded border px-1 py-0.5 text-2xs font-semibold leading-none {{.PosDef.BadgeClass}}">
+                          {{.PosDef.Label}}
+                        </span>
+                      {{end}}
+                      {{if .HasOwnLine}}
+                        <span class="max-w-full truncate font-mono text-2xs leading-tight tabular-nums {{if .BeatOwnLine}}text-positive-ink{{else}}text-danger-ink{{end}}">vs {{.LineValue}}</span>
+                      {{end}}
+                      {{if .Weather}}
+                        <span class="max-w-full truncate text-2xs leading-tight text-ink-subtle">{{.Weather}}</span>
+                      {{end}}
+                    </div>
+                  </div>
+                {{end}}
+              </div>
             </div>
 
             {{if .CorrelatedStats}}
               <div class="mt-3 space-y-1 border-t border-line pt-2" data-correlated-stats>
                 {{range .CorrelatedStats}}
-                  <div class="flex items-center gap-1.5 sm:gap-4" data-correlated-stat="{{.Key}}" data-trend="{{.Trend}}">
-                    <div class="flex w-14 shrink-0 flex-col leading-tight sm:w-20">
+                  <button
+                    type="button"
+                    data-track="research-overlay-toggle"
+                    data-overlay-toggle="{{.Key}}"
+                    data-correlated-stat="{{.Key}}"
+                    data-trend="{{.Trend}}"
+                    aria-pressed="false"
+                    {{if not .Overlay}}disabled{{end}}
+                    class="flex w-full items-center gap-1.5 rounded-md border border-transparent px-1 py-1 text-left transition-colors hover:border-line hover:bg-surface disabled:cursor-default disabled:opacity-60 sm:gap-4"
+                  >
+                    <span class="flex w-14 shrink-0 flex-col leading-tight sm:w-20">
                       <span class="text-2xs font-semibold text-ink">{{.Label}}</span>
                       <span class="text-2xs {{.TrendClass}}" title="Recent 3 avg {{.RecentAvg}} vs season {{.SeasonAvg}} ({{.Delta}})">
                         {{.TrendArrow}} {{.Delta}}
                       </span>
-                    </div>
-                    <div class="flex min-w-0 flex-1 gap-1.5 sm:gap-4">
+                    </span>
+                    <span class="flex min-w-0 flex-1 gap-1.5 sm:gap-4">
                       {{range .Values}}
                         <span class="min-w-0 flex-1 truncate text-center font-mono text-2xs tabular-nums {{if .HasValue}}text-ink-muted{{else}}text-ink-subtle{{end}}">
                           {{if .HasValue}}{{.Display}}{{else}}&mdash;{{end}}
                         </span>
                       {{end}}
-                    </div>
-                  </div>
+                    </span>
+                  </button>
                 {{end}}
               </div>
             {{end}}
@@ -4087,7 +4164,10 @@
     {{with .ExpectedVsActual}}
       <div class="rounded-lg border border-line bg-surface-2 p-3.5" data-expected-vs-actual>
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Actual vs expected</span>
+          <span class="inline-flex items-center gap-1 text-2xs font-semibold uppercase tracking-wide text-ink-muted">
+            Actual vs expected
+            {{template "term-tip" (termTip "xyds" "?" "/build")}}
+          </span>
           <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{if .Over}}border-positive bg-positive-soft text-positive-ink{{else}}border-warning bg-warning-soft text-warning-ink{{end}}">
             {{.Summary}}
           </span>

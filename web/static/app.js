@@ -391,6 +391,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
   restoreLivePanelState(target, swapRoot);
   restoreSlipChartOverlays(document);
   restoreTrayPayoutStake(swapRoot);
+  initResearchCharts(swapRoot);
 
   if (target && target.id === "leg-sheet-body") {
     openLegSheet();
@@ -419,11 +420,13 @@ if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => {
     formatTimes(document);
     restoreTrayPayoutStake(document);
+    initResearchCharts(document);
     applyLiveFilterAlive(document.getElementById("live-panel"));
   });
 } else {
   formatTimes(document);
   restoreTrayPayoutStake(document);
+  initResearchCharts(document);
   applyLiveFilterAlive(document.getElementById("live-panel"));
 }
 
@@ -4059,6 +4062,376 @@ window.addEventListener("resize", () => {
   const popover = recordChartPopover(activeRecordChart);
   if (popover && !popover.hidden) {
     positionRecordChartPopover(activeRecordChart, popover, activeRecordChartPoint);
+  }
+});
+
+// Research chart interactions: bar tap/hover detail strips, correlated-stat SVG
+// overlays on the player Game Log, and the team page Margin/Total and EPA
+// Matchup/Overall switches. Delegated listeners keep HTMX market/window swaps
+// interactive without per-chart init hooks.
+let activeResearchBar = null;
+let activeResearchBarPinned = false;
+
+function researchBarFinePointer(event) {
+  if (event.pointerType !== "mouse") {
+    return false;
+  }
+  if (typeof window.matchMedia !== "function") {
+    return true;
+  }
+  return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+}
+
+function researchBarChips(bar) {
+  const chips = [];
+  const add = (text) => {
+    const trimmed = (text || "").trim();
+    if (trimmed && !chips.includes(trimmed)) {
+      chips.push(trimmed);
+    }
+  };
+  add(bar.getAttribute("data-bar-opponent"));
+  add(bar.getAttribute("data-bar-def-overall"));
+  add(bar.getAttribute("data-bar-def-pos"));
+  add(bar.getAttribute("data-bar-weather"));
+  add(bar.getAttribute("data-bar-meta"));
+  add(bar.getAttribute("data-bar-own-line"));
+  for (const value of bar.querySelectorAll("[data-bar-correlated]")) {
+    const label = value.getAttribute("data-bar-correlated-label") || "";
+    const display = (value.textContent || "").trim();
+    if (display) {
+      add(label ? `${label} ${display}` : display);
+    }
+  }
+  if (chips.length === 0 && !(bar.getAttribute("data-bar-title") || "").trim()) {
+    add(bar.getAttribute("data-bar-detail"));
+  }
+  return chips;
+}
+
+function renderResearchBarStrip(scope, bar) {
+  const strip = scope ? scope.querySelector("[data-bar-detail-strip]") : null;
+  if (!strip || !bar) {
+    return;
+  }
+  const title = (bar.getAttribute("data-bar-title") || "").trim();
+  const chips = researchBarChips(bar).filter((chip) => !title.includes(chip));
+  strip.replaceChildren();
+  if (!title && chips.length === 0) {
+    strip.hidden = true;
+    strip.classList.add("hidden");
+    strip.classList.remove("flex");
+    return;
+  }
+  if (title) {
+    const heading = document.createElement("span");
+    heading.className = "w-full font-semibold text-ink";
+    heading.textContent = title;
+    strip.appendChild(heading);
+  }
+  for (const chip of chips) {
+    const item = document.createElement("span");
+    item.className = "rounded border border-line bg-surface px-1.5 py-0.5";
+    item.textContent = chip;
+    strip.appendChild(item);
+  }
+  strip.hidden = false;
+  strip.classList.remove("hidden");
+  strip.classList.add("flex");
+}
+
+function setResearchBarActive(bar, active) {
+  if (!bar) {
+    return;
+  }
+  bar.classList.toggle("is-active", active);
+  bar.setAttribute("aria-expanded", active ? "true" : "false");
+}
+
+function closeResearchBar(bar = activeResearchBar) {
+  if (!bar) {
+    activeResearchBar = null;
+    activeResearchBarPinned = false;
+    return;
+  }
+  const scope = bar.closest("[data-bar-detail-scope]");
+  setResearchBarActive(bar, false);
+  if (scope) {
+    const strip = scope.querySelector("[data-bar-detail-strip]");
+    if (strip) {
+      strip.hidden = true;
+      strip.classList.add("hidden");
+      strip.classList.remove("flex");
+      strip.replaceChildren();
+    }
+  }
+  if (activeResearchBar === bar) {
+    activeResearchBar = null;
+    activeResearchBarPinned = false;
+  }
+}
+
+function openResearchBar(bar, { pinned = false } = {}) {
+  const scope = bar ? bar.closest("[data-bar-detail-scope]") : null;
+  if (!scope) {
+    return;
+  }
+  if (activeResearchBar && activeResearchBar !== bar) {
+    closeResearchBar(activeResearchBar);
+  }
+  activeResearchBar = bar;
+  activeResearchBarPinned = pinned;
+  setResearchBarActive(bar, true);
+  renderResearchBarStrip(scope, bar);
+}
+
+function applyResearchOverlay(chart, key) {
+  if (!chart) {
+    return;
+  }
+  for (const group of chart.querySelectorAll("[data-overlay-series]")) {
+    const show = key !== "" && group.getAttribute("data-overlay-series") === key;
+    group.toggleAttribute("hidden", !show);
+  }
+  for (const toggle of chart.querySelectorAll("[data-overlay-toggle]")) {
+    const pressed = key !== "" && toggle.getAttribute("data-overlay-toggle") === key;
+    toggle.setAttribute("aria-pressed", pressed ? "true" : "false");
+  }
+  chart.setAttribute("data-active-overlay", key);
+}
+
+function applyTeamFormMode(chart, mode) {
+  if (!chart) {
+    return;
+  }
+  const panels = Array.from(chart.querySelectorAll("[data-team-form-panel]"));
+  if (panels.length === 0) {
+    return;
+  }
+  let active = mode;
+  if (!panels.some((panel) => panel.getAttribute("data-team-form-panel") === active)) {
+    active = panels[0].getAttribute("data-team-form-panel") || "margin";
+  }
+  for (const panel of panels) {
+    const show = panel.getAttribute("data-team-form-panel") === active;
+    panel.hidden = !show;
+    panel.classList.toggle("hidden", !show);
+  }
+  for (const toggle of chart.querySelectorAll("[data-team-form-toggle]")) {
+    const pressed = toggle.getAttribute("data-team-form-toggle") === active;
+    toggle.setAttribute("aria-pressed", pressed ? "true" : "false");
+  }
+  chart.setAttribute("data-active-mode", active);
+}
+
+function applyEPAView(card, view) {
+  if (!card) {
+    return;
+  }
+  const panels = Array.from(card.querySelectorAll("[data-epa-view-panel]"));
+  if (panels.length === 0) {
+    return;
+  }
+  let active = view;
+  if (!panels.some((panel) => panel.getAttribute("data-epa-view-panel") === active)) {
+    active = panels[0].getAttribute("data-epa-view-panel") || "matchup";
+  }
+  for (const panel of panels) {
+    const show = panel.getAttribute("data-epa-view-panel") === active;
+    panel.hidden = !show;
+    panel.classList.toggle("hidden", !show);
+  }
+  for (const toggle of card.querySelectorAll("[data-epa-view-toggle]")) {
+    const pressed = toggle.getAttribute("data-epa-view-toggle") === active;
+    toggle.setAttribute("aria-pressed", pressed ? "true" : "false");
+  }
+  card.setAttribute("data-epa-view", active);
+}
+
+function initResearchCharts(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  const teamCharts = [];
+  if (scope.matches && scope.matches("[data-team-form-chart]")) {
+    teamCharts.push(scope);
+  }
+  if (scope.querySelectorAll) {
+    teamCharts.push(...scope.querySelectorAll("[data-team-form-chart]"));
+  }
+  for (const chart of teamCharts) {
+    if (chart.dataset.researchReady === "true") {
+      continue;
+    }
+    chart.dataset.researchReady = "true";
+    applyTeamFormMode(chart, chart.getAttribute("data-default-mode") || "margin");
+  }
+
+  const epaCards = [];
+  if (scope.matches && scope.matches("[data-epa-card]")) {
+    epaCards.push(scope);
+  }
+  if (scope.querySelectorAll) {
+    epaCards.push(...scope.querySelectorAll("[data-epa-card]"));
+  }
+  for (const card of epaCards) {
+    if (card.dataset.researchReady === "true") {
+      continue;
+    }
+    card.dataset.researchReady = "true";
+    applyEPAView(card, "matchup");
+  }
+
+  const overlayCharts = [];
+  if (scope.matches && scope.matches("[data-player-chart-card]")) {
+    overlayCharts.push(scope);
+  }
+  if (scope.querySelectorAll) {
+    overlayCharts.push(...scope.querySelectorAll("[data-player-chart-card]"));
+  }
+  const seen = new Set();
+  for (const chart of overlayCharts) {
+    if (!chart || seen.has(chart) || !chart.querySelector("[data-overlay-series]")) {
+      continue;
+    }
+    seen.add(chart);
+    applyResearchOverlay(chart, chart.getAttribute("data-active-overlay") || "");
+  }
+}
+
+document.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) {
+    return;
+  }
+
+  const bar = target.closest("[data-bar-inspect]");
+  if (bar) {
+    if (activeResearchBar === bar && activeResearchBarPinned) {
+      closeResearchBar(bar);
+    } else {
+      openResearchBar(bar, { pinned: true });
+    }
+    return;
+  }
+
+  const overlayToggle = target.closest("[data-overlay-toggle]");
+  if (overlayToggle && !overlayToggle.disabled) {
+    const chart = overlayToggle.closest("[data-player-chart-card]");
+    if (chart) {
+      const key = overlayToggle.getAttribute("data-overlay-toggle") || "";
+      const current = chart.getAttribute("data-active-overlay") || "";
+      applyResearchOverlay(chart, current === key ? "" : key);
+    }
+    if (activeResearchBar) {
+      closeResearchBar(activeResearchBar);
+    }
+    return;
+  }
+
+  const teamToggle = target.closest("[data-team-form-toggle]");
+  if (teamToggle) {
+    const chart = teamToggle.closest("[data-team-form-chart]");
+    const mode = teamToggle.getAttribute("data-team-form-toggle") || "";
+    if (chart) {
+      applyTeamFormMode(chart, mode);
+    }
+    if (activeResearchBar) {
+      closeResearchBar(activeResearchBar);
+    }
+    return;
+  }
+
+  const epaToggle = target.closest("[data-epa-view-toggle]");
+  if (epaToggle) {
+    const card = epaToggle.closest("[data-epa-card]");
+    const view = epaToggle.getAttribute("data-epa-view-toggle") || "";
+    if (card) {
+      applyEPAView(card, view);
+    }
+    return;
+  }
+
+  if (activeResearchBar && !target.closest("[data-bar-detail-strip]")) {
+    closeResearchBar(activeResearchBar);
+  }
+});
+
+document.addEventListener(
+  "pointerenter",
+  (event) => {
+    if (!researchBarFinePointer(event)) {
+      return;
+    }
+    const target = event.target instanceof Element ? event.target : null;
+    const bar = target ? target.closest("[data-bar-inspect]") : null;
+    if (!bar) {
+      return;
+    }
+    if (activeResearchBar === bar && activeResearchBarPinned) {
+      return;
+    }
+    openResearchBar(bar, { pinned: false });
+  },
+  { capture: true },
+);
+
+document.addEventListener(
+  "pointerleave",
+  (event) => {
+    if (!researchBarFinePointer(event) || !activeResearchBar || activeResearchBarPinned) {
+      return;
+    }
+    const target = event.target instanceof Element ? event.target : null;
+    const bar = target ? target.closest("[data-bar-inspect]") : null;
+    if (!bar || bar !== activeResearchBar) {
+      return;
+    }
+    const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+    const scope = bar.closest("[data-bar-detail-scope]");
+    const strip = scope ? scope.querySelector("[data-bar-detail-strip]") : null;
+    if (related && (bar.contains(related) || (strip && strip.contains(related)))) {
+      return;
+    }
+    closeResearchBar(activeResearchBar);
+  },
+  { capture: true },
+);
+
+document.addEventListener("focusin", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  const bar = target ? target.closest("[data-bar-inspect]") : null;
+  if (!bar) {
+    return;
+  }
+  if (activeResearchBar === bar && activeResearchBarPinned) {
+    return;
+  }
+  openResearchBar(bar, { pinned: false });
+});
+
+document.addEventListener("focusout", (event) => {
+  if (!activeResearchBar || activeResearchBarPinned) {
+    return;
+  }
+  const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+  const scope = activeResearchBar.closest("[data-bar-detail-scope]");
+  if (related && scope && scope.contains(related)) {
+    return;
+  }
+  closeResearchBar(activeResearchBar);
+});
+
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || !activeResearchBar) {
+    return;
+  }
+  const bar = activeResearchBar;
+  closeResearchBar(bar);
+  bar.focus();
+});
+
+document.addEventListener("htmx:beforeSwap", () => {
+  if (activeResearchBar) {
+    closeResearchBar(activeResearchBar);
   }
 });
 

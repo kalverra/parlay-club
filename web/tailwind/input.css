@@ -1523,3 +1523,42 @@ details:not([open]) > :not(summary) {
 [data-term-tip-body] a:hover {
   text-decoration: underline;
 }
+
+/* Research charts: bar inspection targets, correlated-stat SVG overlays, and
+   segmented view toggles. */
+[data-bar-inspect] {
+  cursor: pointer;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-bar-inspect]:focus-visible,
+[data-bar-inspect].is-active {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+[data-bar-detail-strip] {
+  overflow-wrap: break-word;
+}
+
+[data-overlay-series] polyline,
+[data-overlay-series] circle {
+  vector-effect: non-scaling-stroke;
+}
+
+[data-overlay-series] circle {
+  stroke: var(--surface-2);
+  stroke-width: 1.5px;
+}
+
+[data-overlay-toggle][aria-pressed="true"] {
+  border-color: var(--accent);
+  background-color: var(--accent-soft);
+}
+
+[data-team-form-toggle][aria-pressed="true"],
+[data-epa-view-toggle][aria-pressed="true"] {
+  background-color: var(--accent);
+  color: var(--accent-ink);
+}

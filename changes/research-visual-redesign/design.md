@@ -245,7 +245,7 @@ Complexity: low (self-contained progressive-enhancement vanilla JS in `web/stati
 Risk: medium (client-side DOM toggles and mobile popover positioning rely on manual/browser verification in addition to
 Go template and engagement tests)
 
-- [ ] Implement bar tap/hover inspection popovers, correlated-stat SVG polyline overlay toggles on the player Game Log
+- [x] Implement bar tap/hover inspection popovers, correlated-stat SVG polyline overlay toggles on the player Game Log
       chart, and `Margin | Total` plus `Matchup | Overall` switches on the team page in `web/templates/partials.html`,
       `web/templates/research_bet.html`, `web/static/app.js`, and `web/tailwind/input.css`; register all new
       `data-track` names in `internal/web/engagement.go`, re-run `go generate ./...`, and verify engagement,
