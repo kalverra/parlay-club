@@ -2,8 +2,11 @@
 id: local-dev
 title: Local development
 type: guide
-summary: Start the app with hot reload, preview holiday themes, run the offline Sunday sandbox, and set up the git hooks.
-tags: [development, mise, air, tailwind, server, sandbox, offline, holiday, theme, preview]
+summary: Start the app with hot reload, preview holiday themes, run the offline Sunday sandbox or a prod clone, and set up the git hooks.
+tags: [development, mise, air, tailwind, server, sandbox, clone, offline, holiday, theme, preview]
+budget:
+  max_lines: 330
+  reason: The guide is the one place that names every way to run the app locally (hot reload, the Sunday sandbox, and the prod clone), and each needs its own short section.
 ---
 
 # Local development
@@ -126,6 +129,24 @@ rm -f data/sunday-sandbox.db*
 
 The normal dev database is separate, so that command never touches your own slips. Production rejects
 `SUNDAY_SANDBOX=1`; see [Configuration](../reference/config.md).
+
+## Run a prod clone
+
+The prod clone is the other offline sandbox. It rewinds a real production backup, so you can look at one week before,
+during, and after its games with production's own people, slips, prices, and live chances.
+
+```sh
+mise run clone                     # newest nightly backup, builds every stage for week 2026216
+mise run clone-serve STAGE=during  # serve one stage
+```
+
+`mise run clone` verifies the backup, writes `before.db`, `during.db`, and `after.db` under `data/prod-clone/`, and
+prints the stage clocks and the synthetic address that signs in as each person. A clone run has no refresher, so it
+cannot spend an API credit, send a push, or open a GitHub issue, and its clock stays frozen at the stage clock. The run
+is writable; re-run `mise run clone` to reset a stage.
+
+Pick a week with `WEEK=` and a dated backup with `./scripts/prod-clone.sh YYYY-MM-DD`. See
+[Prod clone](../reference/prod-clone.md) for what stays real, what is derived, and the limits.
 
 ### What reloads
 

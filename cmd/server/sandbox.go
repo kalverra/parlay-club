@@ -775,7 +775,7 @@ func (r *sandboxRuntime) finishRebuild(w http.ResponseWriter, user db.User, seed
 // Sandbox mode forces the dev form and never discovers Google, even when .env
 // carries real client values.
 func authSettings(ctx context.Context, cfg config.Config) (auth.Provider, bool, error) {
-	if cfg.Sandbox {
+	if cfg.Offline() {
 		return nil, true, nil //nolint:nilnil // no provider is the sandbox case.
 	}
 	provider, err := newProvider(ctx, cfg)

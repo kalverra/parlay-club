@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/rs/zerolog"
 )
@@ -61,8 +62,17 @@ type Config struct {
 	VAPIDPrivateKey    string
 	LogLevel           zerolog.Level
 	Sandbox            bool
-	HolidayPreview     string
+	// CloneSandbox serves a frozen prod clone stage: a fixed clock, no ingest
+	// clients, and no background refresh. It is dev-only, like Sandbox.
+	CloneSandbox bool
+	// CloneNow overrides the stage clock the clone database carries.
+	CloneNow       string
+	HolidayPreview string
 }
+
+// Offline reports whether the server runs without any provider: the Sunday
+// sandbox, or a prod clone stage. Neither may reach a paid API or send push.
+func (c Config) Offline() bool { return c.Sandbox || c.CloneSandbox }
 
 // IsProd reports whether production rules apply.
 func (c Config) IsProd() bool { return c.AppEnv == EnvProd }
@@ -93,6 +103,23 @@ func Load(env Env) (Config, error) {
 		dbPath = SandboxDBPath
 	}
 
+	cloneDB := strings.TrimSpace(env("PROD_CLONE_DB"))
+	clone := cloneDB != ""
+	cloneNow := strings.TrimSpace(env("PROD_CLONE_NOW"))
+	switch {
+	case prod && clone:
+		problems = append(problems, errors.New("PROD_CLONE_DB is not allowed in prod"))
+	case sandbox && clone:
+		problems = append(problems, errors.New("PROD_CLONE_DB cannot be combined with SUNDAY_SANDBOX"))
+	case clone:
+		dbPath = cloneDB
+		if cloneNow != "" {
+			if _, err := time.Parse(time.RFC3339, cloneNow); err != nil {
+				problems = append(problems, fmt.Errorf("PROD_CLONE_NOW must be an RFC 3339 time, got %q", cloneNow))
+			}
+		}
+	}
+
 	reminderQueue := strings.TrimSpace(env("REMINDER_QUEUE"))
 	refreshQueue := strings.TrimSpace(env("REFRESH_QUEUE"))
 	if refreshQueue == "" {
@@ -120,6 +147,8 @@ func Load(env Env) (Config, error) {
 		VAPIDPrivateKey:    strings.TrimSpace(env("VAPID_PRIVATE_KEY")),
 		LogLevel:           levelOr(env, prod, &problems),
 		Sandbox:            sandbox,
+		CloneSandbox:       clone,
+		CloneNow:           cloneNow,
 		HolidayPreview:     holidayPreview,
 	}
 

@@ -27,6 +27,14 @@ run = "./scripts/dev.sh"
 description = "Run the offline Sunday sandbox with hot reload"
 run = "SUNDAY_SANDBOX=1 ./scripts/dev.sh"
 
+[tasks.clone]
+description = "Download the newest verified prod backup and build before/during/after clone stages"
+run = "./scripts/prod-clone.sh"
+
+[tasks.clone-serve]
+description = "Serve one prod clone stage offline; STAGE=before|during|after, WEEK=2026216"
+run = "PROD_CLONE_DB=\"data/prod-clone/week-${WEEK:-2026216}/${STAGE:-during}.db\" ./scripts/dev.sh"
+
 [tasks.setup]
 description = "Install the git hooks in this clone"
 run = "lefthook install"

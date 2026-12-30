@@ -32,7 +32,7 @@
 ## Guide
 
 - [GCP setup](guides/gcp-setup.md): Create the Google Cloud project resources once, add the secrets and GitHub variables, and run the first deploy that puts the app on Cloud Run.
-- [Local development](guides/local-dev.md): Start the app with hot reload, preview holiday themes, run the offline Sunday sandbox, and set up the git hooks.
+- [Local development](guides/local-dev.md): Start the app with hot reload, preview holiday themes, run the offline Sunday sandbox or a prod clone, and set up the git hooks.
 
 ## Reference
 
@@ -41,6 +41,7 @@
 - [Data sources](reference/data-sources.md): ESPN scoreboard, rosters, game logs, and injuries, Open-Meteo weather, Parlay API and The Odds API lines, props, and credits, nflverse, player matching, and the API archive.
 - [External picks backtest](reference/external-picks.md): CLI flags, CSV schema, proxy mapping, payout tables, dual grading, CLV formulas, and report output for backtesting external picks with cmd/eval --picks.
 - [Odds math](reference/odds-math.md): Formulas in internal/parlay for odds, implied probability, de-vigging, payouts, units, and protection, internal/progress for live progress and hit chance, and internal/bankroll for balance, sizing, and limits.
+- [Prod clone](reference/prod-clone.md): How a verified production backup becomes frozen before, during, and after stage databases for one week, what stays real, what is derived, and how to serve a stage offline.
 - [Routes](reference/routes.md): Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
 - [Sandbox replay](reference/sandbox-replay.md): The fail-closed HTTP transport and named week 9 response registry behind the local Sunday sandbox, including the fixtures they replay, the labeled empty fallbacks, provenance, and how startup, reset, stages, and seeded people work.
 - [Database schema](reference/schema.md): SQLite schema, migrations, connection pools, and table conventions for groups, users, games, odds, historical lines, slips, legs, rosters, game logs, bankroll, push, reminders, results checks, and the API archive.

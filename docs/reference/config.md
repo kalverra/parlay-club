@@ -37,6 +37,8 @@ exits with status 1 when any value is invalid.
 | `VAPID_PRIVATE_KEY`    | empty                    | The matching private key. A secret: the deploy workflow mounts it from Secret Manager. Optional in dev and prod. |
 | `LOG_LEVEL`            | `debug`                  | A zerolog level: `trace`, `debug`, `info`, `warn`, `error`, `fatal`, `panic`, `disabled`. `prod` defaults to `info`. |
 | `SUNDAY_SANDBOX`       | empty                    | `1` runs the offline Sunday sandbox. It fixes the database to `sunday-sandbox.db` in `data` and ignores `DB_PATH`. Rejected in prod. |
+| `PROD_CLONE_DB`        | empty                    | Path to one prod clone stage database. Setting it serves that database offline with a frozen clock and no ingest clients. It cannot be combined with `SUNDAY_SANDBOX`. Rejected in prod. See [Prod clone](prod-clone.md). |
+| `PROD_CLONE_NOW`       | empty                    | Overrides the stage clock the clone database carries. An RFC 3339 time. Optional in a clone run. |
 | `HOLIDAY_PREVIEW`      | empty                    | `thanksgiving` or `christmas` forces that holiday theme on whatever the date. Works in dev and the sandbox. Rejected in prod. |
 | `LITESTREAM_BUCKET`    | unset                    | Read by Litestream, not by the app. The entrypoint restores and replicates `gs://$LITESTREAM_BUCKET/parlay.db`. |
 | `LITESTREAM_REPLICA_URL` | unset                  | Read by Litestream, not by the app. Overrides the entrypoint's default replica URL. Point it at a fresh prefix after a recovery; see [Database recovery](../runbooks/database-recovery.md). |
@@ -52,6 +54,12 @@ history import and Google provider construction, and forces the dev sign-in form
 week 9 responses in `internal/sandbox` through a fail-closed replay transport, so `ODDS_API_KEY` and `THE_ODDS_API_KEY`
 are unused and no credits are spent. `mise run sandbox` sets the variable for the normal hot-reload loop; see
 [Local development](../guides/local-dev.md).
+
+`PROD_CLONE_DB` is a development switch too. It names a database one of `mise run clone`'s stages wrote, and the server
+then runs with no refresher at all: no ingest clients, no page-load kick, no push, and no GitHub issue creation. The
+clock is the stage clock the database carries, so kickoff locks and pickers agree with the data. `PROD_CLONE_NOW`
+overrides that clock. A missing clone file fails startup instead of creating an empty one. See
+[Prod clone](prod-clone.md).
 
 `HOLIDAY_PREVIEW` is trimmed of surrounding whitespace and is a development switch for checking a holiday theme out of
 season. `thanksgiving` or `christmas` forces that holiday on every page whatever the date, keyed with the current
@@ -122,6 +130,9 @@ The server prints every problem it finds, one per line, and exits 1. It does not
 | `BASE_URL` is empty in prod              | `BASE_URL is required in prod`                                 |
 | `BASE_URL` has no `http`/`https` scheme or host | `BASE_URL must be an http or https URL with a host, got "..."` |
 | `SUNDAY_SANDBOX` is true in prod         | `SUNDAY_SANDBOX is not allowed in prod`                        |
+| `PROD_CLONE_DB` is set in prod           | `PROD_CLONE_DB is not allowed in prod`                         |
+| `PROD_CLONE_DB` is set with `SUNDAY_SANDBOX` | `PROD_CLONE_DB cannot be combined with SUNDAY_SANDBOX`     |
+| `PROD_CLONE_NOW` is not an RFC 3339 time | `PROD_CLONE_NOW must be an RFC 3339 time, got "..."`           |
 | `SUNDAY_SANDBOX` is not a boolean        | `SUNDAY_SANDBOX must be a boolean, got "..."`                  |
 | `HOLIDAY_PREVIEW` is set in prod         | `HOLIDAY_PREVIEW is not allowed in prod`                       |
 | `HOLIDAY_PREVIEW` is not a known holiday | `HOLIDAY_PREVIEW must be "thanksgiving" or "christmas", got "..."` |

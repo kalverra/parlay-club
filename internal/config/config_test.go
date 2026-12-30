@@ -536,3 +536,78 @@ func TestLoadRefreshQueueFallsBackToReminderQueue(t *testing.T) {
 		assert.Equal(t, "projects/p/locations/r/queues/refresh", cfg.RefreshQueue)
 	})
 }
+
+func TestLoadCloneSandboxUsesTheCloneDatabase(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := config.Load(envFrom(map[string]string{
+		"PROD_CLONE_DB":  "./data/prod-clone/week-2026216/during.db",
+		"PROD_CLONE_NOW": "2026-12-27T20:30:00Z",
+		"DB_PATH":        "/tmp/normal-dev.db",
+	}))
+	require.NoError(t, err)
+
+	assert.True(t, cfg.CloneSandbox)
+	assert.False(t, cfg.Sandbox)
+	assert.True(t, cfg.Offline())
+	assert.Equal(t, "./data/prod-clone/week-2026216/during.db", cfg.DBPath, "clone mode ignores DB_PATH")
+	assert.Equal(t, "2026-12-27T20:30:00Z", cfg.CloneNow)
+}
+
+func TestLoadCloneSandboxNeedsNoClockOverride(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := config.Load(envFrom(map[string]string{
+		"PROD_CLONE_DB": "./data/prod-clone/week-2026216/before.db",
+	}))
+	require.NoError(t, err)
+
+	assert.True(t, cfg.Offline())
+	assert.Empty(t, cfg.CloneNow)
+}
+
+func TestLoadRejectsCloneInProd(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.Load(envFrom(map[string]string{
+		"APP_ENV":              config.EnvProd,
+		"PROD_CLONE_DB":        "./data/prod-clone/after.db",
+		"SESSION_KEY":          strings.Repeat("k", 32),
+		"GOOGLE_CLIENT_ID":     "client-id",
+		"GOOGLE_CLIENT_SECRET": "client-secret",
+		"BASE_URL":             "https://parlay.example.com",
+	}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PROD_CLONE_DB is not allowed in prod")
+}
+
+func TestLoadRejectsCloneCombinedWithSandbox(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.Load(envFrom(map[string]string{
+		"SUNDAY_SANDBOX": "1",
+		"PROD_CLONE_DB":  "./data/prod-clone/after.db",
+	}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PROD_CLONE_DB cannot be combined with SUNDAY_SANDBOX")
+}
+
+func TestLoadRejectsUnparsableCloneClock(t *testing.T) {
+	t.Parallel()
+
+	_, err := config.Load(envFrom(map[string]string{
+		"PROD_CLONE_DB":  "./data/prod-clone/after.db",
+		"PROD_CLONE_NOW": "yesterday",
+	}))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "PROD_CLONE_NOW must be an RFC 3339 time")
+}
+
+func TestLoadNormalDevIsNotOffline(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := config.Load(envFrom(nil))
+	require.NoError(t, err)
+
+	assert.False(t, cfg.Offline())
+}

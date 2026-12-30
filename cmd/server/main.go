@@ -128,7 +128,14 @@ func run() error {
 		Str("env", cfg.AppEnv).
 		Int("port", cfg.Port).
 		Bool("sandbox", cfg.Sandbox).
+		Bool("clone", cfg.CloneSandbox).
 		Msg("starting")
+
+	if cfg.CloneSandbox {
+		if err := requireCloneDatabase(cfg.DBPath); err != nil {
+			return err
+		}
+	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -180,7 +187,8 @@ func run() error {
 		sandboxApp    func(*http.ServeMux)
 		sandboxChrome func(context.Context) *web.SandboxChrome
 	)
-	if cfg.Sandbox {
+	switch {
+	case cfg.Sandbox:
 		root, err := repoRoot()
 		if err != nil {
 			return err
@@ -202,7 +210,17 @@ func run() error {
 		drain = runtime.Shutdown
 		sandboxApp = runtime.MountRoutes
 		sandboxChrome = runtime.Chrome
-	} else {
+	case cfg.CloneSandbox:
+		// A clone run has no refresher at all: no ingest clients, no page-load
+		// kick, and no pass that could rewrite the frozen data.
+		services, err := newCloneServices(ctx, database, store, hub, replayCache, cfg, logger)
+		if err != nil {
+			return err
+		}
+		evalCache = services.evalCache
+		slipService = services.slips
+		appNow = services.now
+	default:
 		loadHistory(ctx, logger, store)
 		evalCache = eval.NewSnapshotCache(eval.WithGamePace(15 * time.Millisecond))
 		refresher, slipService = newProdServices(
@@ -226,7 +244,7 @@ func run() error {
 	}
 
 	var streamOpts []live.StreamOption
-	if !cfg.Sandbox {
+	if !cfg.Offline() {
 		streamOpts = append(
 			streamOpts,
 			live.WithLiveTick(25*time.Second, refresher.KickLive),
@@ -235,11 +253,8 @@ func run() error {
 			}),
 		)
 	}
-	stream := live.NewStream(hub, refresher.LiveWindow, streamOpts...)
-	pushService := push.New(store, logger, push.Keys{
-		Public:  cfg.VAPIDPublicKey,
-		Private: cfg.VAPIDPrivateKey,
-	}, push.Options{Subject: cfg.BaseURL})
+	stream := live.NewStream(hub, liveWindowFor(refresher), streamOpts...)
+	pushService := push.New(store, logger, pushKeysFor(cfg), push.Options{Subject: cfg.BaseURL})
 	// Events send inside the request that caused them, because Cloud Run
 	// throttles CPU after the response. An off server passes an untyped nil:
 	// a typed nil pointer inside the Notifier interface is not nil.
@@ -252,7 +267,7 @@ func run() error {
 	reminderService := reminders.New(reminders.Deps{
 		Store:   store,
 		Sender:  pushService,
-		Results: refresher,
+		Results: resultsSyncerFor(refresher),
 		Now:     appNow,
 		Logger:  logger,
 	})
@@ -260,7 +275,7 @@ func run() error {
 	if sandboxRun != nil {
 		sandboxRun.reminders = reminderService
 	}
-	if !cfg.Sandbox && cfg.IsProd() && cfg.RefreshQueue != "" && cfg.RefreshToken != "" {
+	if !cfg.Offline() && cfg.IsProd() && cfg.RefreshQueue != "" && cfg.RefreshToken != "" {
 		client, err := cloudtasks.New(cfg.RefreshQueue)
 		if err != nil {
 			logger.Error().Err(err).Msg("refresh: cloud tasks client; falling back to in-process kick")
@@ -276,17 +291,13 @@ func run() error {
 			kick = dispatcher.Dispatch
 		}
 	}
-	refresher.SetAfterPass(func(passCtx context.Context) {
-		if err := reminderService.SyncNow(passCtx); err != nil {
-			logger.Warn().Err(err).Msg("reminders: sync after refresh")
-		}
-	})
+	setAfterPass(refresher, reminderService, logger)
 
 	bugService := bugs.NewService(bugs.Deps{
 		Store:       store,
 		Repo:        cfg.GitHubRepo,
 		BaseURL:     cfg.BaseURL,
-		GitHubToken: cfg.GitHubToken,
+		GitHubToken: githubTokenFor(cfg),
 		Logger:      logger,
 	})
 	deps := web.Dependencies{
@@ -300,7 +311,7 @@ func run() error {
 		Slips:         slipService,
 		Bugs:          bugService,
 		Stream:        stream,
-		Refresh:       refresher,
+		Refresh:       webRefresherFor(refresher),
 		Reminders:     reminderService,
 		ReplayCache:   replayCache,
 		EvalCache:     evalCache,
@@ -317,10 +328,10 @@ func run() error {
 			web.ScreenshotHandler(store, logger),
 			web.NewShareHandler(deps),
 			newHealthzHandler(database, logger),
-			newPrefillHandler(ctx, cfg.PrefillToken, cfg.Sandbox, refresher, logger),
+			newPrefillHandler(ctx, cfg.PrefillToken, cfg.Offline(), refresher, logger),
 			newReminderHandler(cfg.ReminderToken, reminderService, logger),
-			newRefreshHandler(ctx, cfg.RefreshToken, cfg.Sandbox, refresher, logger),
-			newResultsHandler(ctx, cfg.ReminderToken, cfg.Sandbox, reminderService, logger),
+			newRefreshHandler(ctx, cfg.RefreshToken, cfg.Offline(), refresher, logger),
+			newResultsHandler(ctx, cfg.ReminderToken, cfg.Offline(), reminderService, logger),
 			handlers,
 			groupHandlers,
 			scope,
@@ -356,7 +367,7 @@ func configureReminderScheduler(
 	reminderService *reminders.Service,
 	logger zerolog.Logger,
 ) reminders.Scheduler {
-	if cfg.Sandbox {
+	if cfg.Offline() {
 		return nil
 	}
 	if cfg.IsProd() {
