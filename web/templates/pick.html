@@ -1,9 +1,11 @@
 {{define "content"}}
 <section
   class="space-y-3 lg:flex lg:h-[calc(100dvh-3.5rem-4.5rem)] lg:min-h-0 lg:flex-col"
+  data-slip-id="{{.SlipID}}"
+  {{if .FromBuild}}data-build-mode="1"{{end}}
   {{if .LiveURL}}data-live-url="{{.LiveURL}}"{{end}}
 >
-  <div class="flex items-center justify-between gap-3">
+  <div class="flex flex-wrap items-center justify-between gap-2">
     <div class="flex min-w-0 items-center gap-2">
       <h1 class="min-w-0 truncate font-display text-lg font-semibold">{{.SlipName}}</h1>
       {{if .IsDraft}}
@@ -28,6 +30,27 @@
         >Paused &middot; Resume</button>
       {{end}}
     </div>
+    {{if and .FromBuild .SlipOptions}}
+      <div class="flex min-w-0 shrink-0 items-center gap-1.5" data-build-slip-switcher>
+        <label for="build-slip-select" class="sr-only">Target slip</label>
+        <select
+          id="build-slip-select"
+          data-track="build-switch-slip"
+          data-build-slip-select
+          class="max-w-44 rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-xs text-ink"
+        >
+          {{range .SlipOptions}}
+            <option value="{{.Href}}"{{if .Selected}} selected{{end}}>
+              {{.Name}} ({{if .IsDraft}}{{.PickCount}} legs{{else}}{{.PickCount}}/{{.Limit}}{{end}})
+            </option>
+          {{end}}
+        </select>
+        <a
+          href="/build?draft=1"
+          class="inline-flex shrink-0 items-center rounded-md border border-line-strong bg-surface px-2 py-1 text-2xs font-medium text-ink hover:bg-surface-2"
+        >+ New draft</a>
+      </div>
+    {{end}}
   </div>
 
   {{if .IsVersus}}

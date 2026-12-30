@@ -26,7 +26,7 @@ func TestBuildScreenEmptyStarterBasesLoadAndSwitchToAutoFinish(t *testing.T) {
 	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
 
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build", nil))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?view=slip", nil))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
 
@@ -68,7 +68,7 @@ func TestBuildScreenEmptyStarterBasesLoadAndSwitchToAutoFinish(t *testing.T) {
 	assert.Len(t, legs, added)
 
 	after := httptest.NewRecorder()
-	handler.ServeHTTP(after, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build", nil))
+	handler.ServeHTTP(after, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?view=slip", nil))
 	require.Equal(t, http.StatusOK, after.Code, after.Body.String())
 	afterBody := after.Body.String()
 	assert.NotContains(t, afterBody, "data-starter-bases", "loaded legs switch Build to completion mode")
@@ -132,7 +132,7 @@ func TestBuildScreenNoSlipUsesDraftBatchAndReusesDraft(t *testing.T) {
 
 	// The next Build load shows the loaded draft in completion mode.
 	after := httptest.NewRecorder()
-	handler.ServeHTTP(after, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build", nil))
+	handler.ServeHTTP(after, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?view=slip", nil))
 	require.Equal(t, http.StatusOK, after.Code, after.Body.String())
 	afterBody := after.Body.String()
 	assert.NotContains(t, afterBody, "data-starter-bases")
@@ -255,7 +255,7 @@ func TestBuildScreenCoOpStarterBasesScopeAndOpenSlots(t *testing.T) {
 	handler.ServeHTTP(
 		rec,
 		httptest.NewRequestWithContext(
-			t.Context(), http.MethodGet, fmt.Sprintf("/build?slip_id=%d", slip.ID), nil,
+			t.Context(), http.MethodGet, fmt.Sprintf("/build?view=slip&slip_id=%d", slip.ID), nil,
 		),
 	)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -342,7 +342,7 @@ func TestBuildScreenVersusStarterBasesPerLegBoundsAndPrivacy(t *testing.T) {
 	handler.ServeHTTP(
 		rec,
 		httptest.NewRequestWithContext(
-			t.Context(), http.MethodGet, fmt.Sprintf("/build?slip_id=%d", slip.ID), nil,
+			t.Context(), http.MethodGet, fmt.Sprintf("/build?view=slip&slip_id=%d", slip.ID), nil,
 		),
 	)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -428,7 +428,7 @@ func TestBuildScreenVersusStarterBasesTicketBounds(t *testing.T) {
 	handler.ServeHTTP(
 		rec,
 		httptest.NewRequestWithContext(
-			t.Context(), http.MethodGet, fmt.Sprintf("/build?slip_id=%d", slip.ID), nil,
+			t.Context(), http.MethodGet, fmt.Sprintf("/build?view=slip&slip_id=%d", slip.ID), nil,
 		),
 	)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -479,7 +479,7 @@ func TestBuildScreenHidesStarterBasesWithOneOpenSlot(t *testing.T) {
 	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
 
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build", nil))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?view=slip", nil))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
 	assert.NotContains(t, body, "data-starter-bases")
@@ -523,7 +523,7 @@ func TestBuildScreenHidesStarterBasesWhenSlipPastPick(t *testing.T) {
 	handler.ServeHTTP(
 		rec,
 		httptest.NewRequestWithContext(
-			t.Context(), http.MethodGet, fmt.Sprintf("/build?slip_id=%d", slip.ID), nil,
+			t.Context(), http.MethodGet, fmt.Sprintf("/build?view=slip&slip_id=%d", slip.ID), nil,
 		),
 	)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())

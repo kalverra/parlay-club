@@ -25,8 +25,7 @@ func TestShellPages(t *testing.T) {
 		heading string
 	}{
 		{"/", "Groups"},
-		{"/build", "Slip Builder"},
-		{"/build", "Slip Builder"},
+		{"/build", "Build a slip"},
 		{"/record", "Record Book"},
 	}
 
@@ -39,7 +38,11 @@ func TestShellPages(t *testing.T) {
 
 			assert.Equal(t, http.StatusOK, recorder.Code)
 			assert.Equal(t, "text/html; charset=utf-8", recorder.Header().Get("Content-Type"))
-			assert.Contains(t, recorder.Body.String(), `<h1 class="text-xl font-semibold">`+test.heading+"</h1>")
+			assert.Regexp(
+				t,
+				`(?s)<h1[^>]*>`+regexp.QuoteMeta(test.heading)+"</h1>",
+				recorder.Body.String(),
+			)
 		})
 	}
 }

@@ -34,7 +34,7 @@ func (h *researchHandlers) researchService() *research.Service {
 
 // Routes mounts the Research tab and endpoints.
 func (h *researchHandlers) Routes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /build", h.research)
+	mux.HandleFunc("GET /build", h.build)
 	mux.HandleFunc("GET /build/workbench", h.buildWorkbench)
 	mux.HandleFunc("GET /build/bet", h.researchBet)
 	mux.HandleFunc("GET /build/bet/preview", h.researchBetPreview)

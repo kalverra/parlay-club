@@ -61,7 +61,7 @@ func TestBuildBestFitsAndAutoFinishShowChances(t *testing.T) {
 	handler := researchHandlerWithRefresher(t, fixture, dkUser, &researchTestRefresher{})
 
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build", nil))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?view=slip", nil))
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
 	assert.Contains(t, body, `data-best-fit-card`)

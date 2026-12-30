@@ -24,6 +24,7 @@ const (
 	fieldWindow
 	fieldSignal
 	fieldRisk
+	fieldBuild
 	fieldSort
 	fieldGame
 	fieldEligible
@@ -114,6 +115,20 @@ var pickFields = []pickFieldDef{
 		},
 		set: func(s *pickState, v string) {
 			s.RiskMode = board.ParseRiskMode(v)
+		},
+	},
+	{
+		field: fieldBuild,
+		param: "build",
+		get: func(s pickState) string {
+			if s.Build {
+				return "1"
+			}
+			return ""
+		},
+		set: func(s *pickState, v string) {
+			raw := strings.TrimSpace(v)
+			s.Build = raw == "1" || strings.EqualFold(raw, "true")
 		},
 	},
 	{
@@ -305,6 +320,9 @@ type pickState struct {
 	Eligible bool
 	RiskMode board.RiskMode
 	Boost    board.BoostGoal
+	// Build marks a request entered through /build so full-page URL pushes
+	// stay on /build?slip_id=... instead of jumping to /slips/{id}/pick.
+	Build bool
 }
 
 // riskMode returns the effective Finish style, defaulting zero-valued states to
@@ -456,6 +474,17 @@ func (s pickState) DetailURL(slipID int64) string {
 }
 
 func (s pickState) PageURL(slipID int64) string {
+	if s.Build {
+		values := s.values()
+		values.Del("build")
+		if slipID > 0 {
+			values.Set("slip_id", strconv.FormatInt(slipID, 10))
+		}
+		if encoded := values.Encode(); encoded != "" {
+			return "/build?" + encoded
+		}
+		return "/build"
+	}
 	return s.encodeURL(fmt.Sprintf("/slips/%d/pick", slipID))
 }
 

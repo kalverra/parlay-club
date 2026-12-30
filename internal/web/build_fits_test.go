@@ -246,7 +246,7 @@ func TestBuildBestFitsAutoFinishFiltersAndTermTips(t *testing.T) {
 	handler := researchHandlerWithRefresher(t, fixture, dkUser, &researchTestRefresher{})
 
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build", nil))
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build?view=slip", nil))
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 

@@ -277,7 +277,7 @@ privacy)
 Risk: medium (changes the primary Build tab entry point and route surface; handler, Versus route-walk, and engagement
 tests verify contracts, while end-to-end navigation needs sandbox verification)
 
-- [ ] Route `GET /build` through the unified `pick.html` / `#pick-body` shell with `TabResearch` active, resolving the
+- [x] Route `GET /build` through the unified `pick.html` / `#pick-body` shell with `TabResearch` active, resolving the
       target slip via `slips.LoadView` / `slips.LoadViews` (requested `?slip_id=`, open club slip, or lazy Draft slip
       with `?draft=1`), adding a compact target-slip switcher in the header, preserving `/build` in `Hx-Push-Url` and
       zero-credit cached reads, and adding end-to-end handler tests (including Versus privacy and Boost goals).

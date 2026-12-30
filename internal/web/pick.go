@@ -37,6 +37,10 @@ type PickPage struct {
 	Boost         PickBoostBarView
 	Body          PickBodyView
 	Dock          PickDockView
+	// FromBuild marks the unified /build entry point and mounts the compact
+	// target-slip switcher in the header.
+	FromBuild   bool
+	SlipOptions []BuildSlipOption
 }
 
 // PickBodyView is the #pick-body partial: the slate and, when a game is open,
@@ -399,6 +403,7 @@ func (h *slipHandlers) pickBoard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state := parsePickState(r, slip, h.deps.now())
+	state.Build = false
 	if err := h.kickPickIfOpen(r.Context(), slip, state.Query, true); err != nil {
 		h.serverError(w, err)
 		return

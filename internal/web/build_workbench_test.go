@@ -60,22 +60,26 @@ func TestBuildWorkbenchDraftFallbackAndReuse(t *testing.T) {
 	require.NoError(t, fixture.store.SetSlipStatus(ctx, fixture.slip.ID, db.SlipLocked))
 	handler := buildWorkbenchTestHandler(t, fixture, fixture.user, fixture.group)
 
-	// No open slip exists: GET /build seamlessly creates and binds a Draft slip.
+	// No open slip exists: GET /build seamlessly creates and binds a Draft
+	// slip inside the unified pick shell.
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build", nil))
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 
-	assert.Contains(t, body, `id="build-workbench"`)
-	assert.Contains(t, body, `data-build-dock`)
-	assert.Contains(t, body, `data-build-sheet-toggle`)
-	assert.Contains(t, body, "Draft slip")
-	assert.Contains(t, body, "No legs on this slip yet.")
-
 	draft, found, err := fixture.store.DraftSlipForWeek(ctx, fixture.group.ID, fixture.week.ID, fixture.user.ID)
 	require.NoError(t, err)
 	require.True(t, found)
+
+	assert.Contains(t, body, `id="pick-body"`)
+	assert.Contains(t, body, `data-build-mode="1"`)
+	assert.Contains(t, body, `id="build-slip-select"`)
+	assert.Contains(t, body, "Build a slip")
+	assert.Contains(t, body, "Draft slip")
+	assert.Contains(t, body, `href="/build?draft=1"`)
+	assert.NotContains(t, body, `id="build-workbench"`)
 	assert.Contains(t, body, fmt.Sprintf(`data-slip-id="%d"`, draft.ID))
+	assert.Contains(t, body, fmt.Sprintf(`value="/build?slip_id=%d" selected`, draft.ID))
 
 	// A second visit reuses the same Draft slip without creating a duplicate.
 	rec2 := httptest.NewRecorder()
@@ -117,7 +121,8 @@ func TestBuildWorkbenchSelectsActiveOpenSlipAndSwitches(t *testing.T) {
 	body := rec.Body.String()
 	assert.Contains(t, body, fmt.Sprintf(`data-slip-id="%d"`, openSlip.ID))
 	assert.Contains(t, body, "Club Main")
-	assert.Contains(t, body, "New Draft")
+	assert.Contains(t, body, `id="build-slip-select"`)
+	assert.Contains(t, body, "+ New draft")
 
 	// ?slip_id= pointing to another group's slip falls back safely to own open slip.
 	crossRec := httptest.NewRecorder()
@@ -138,6 +143,7 @@ func TestBuildWorkbenchSelectsActiveOpenSlipAndSwitches(t *testing.T) {
 	require.True(t, found)
 	assert.Contains(t, draftRec.Body.String(), fmt.Sprintf(`data-slip-id="%d"`, draft.ID))
 	assert.Contains(t, draftRec.Body.String(), `id="build-slip-select"`)
+	assert.Contains(t, draftRec.Body.String(), fmt.Sprintf(`value="/build?slip_id=%d" selected`, draft.ID))
 }
 
 func TestBuildWorkbenchAddAndRemoveLegHTMX(t *testing.T) {
@@ -332,7 +338,8 @@ func TestBuildViewSwitcherAndExploreSlipImpact(t *testing.T) {
 	require.NoError(t, fixture.store.SetSlipStatus(ctx, fixture.slip.ID, db.SlipLocked))
 	handler := buildWorkbenchTestHandler(t, fixture, fixture.user, fixture.group)
 
-	// 1. View switcher renders inside Build shell and pins Draft slip_id.
+	// 1. The unified /build shell renders the pick board with the Draft slip
+	// selected as the target.
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build", nil))
 	require.Equal(t, http.StatusOK, rec.Code)
@@ -341,17 +348,14 @@ func TestBuildViewSwitcherAndExploreSlipImpact(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 
-	assert.Contains(t, body, `data-build-view-switcher`)
-	assert.Contains(t, body, "For your slip")
-	assert.Contains(t, body, "By game")
-	assert.Contains(t, body, "Search all")
-	assert.Contains(t, body, fmt.Sprintf(`hx-get="/build/view?slip_id=%d"`, draft.ID))
-	assert.Contains(t, body, fmt.Sprintf(`hx-get="/build/view?slip_id=%d&amp;view=games"`, draft.ID))
-	assert.Contains(t, body, fmt.Sprintf(`hx-get="/build/view?slip_id=%d&amp;view=search"`, draft.ID))
-	assert.Contains(t, body, fmt.Sprintf(`hx-post="/slips/%d/legs"`, draft.ID))
-	assert.Contains(t, body, `data-build-view-panel="slip"`)
-	assert.Contains(t, body, `data-fit-impact`)
-	assert.Contains(t, body, "Starts your slip at Grade")
+	assert.Contains(t, body, `id="pick-body"`)
+	assert.Contains(t, body, `data-build-mode="1"`)
+	assert.Contains(t, body, `id="build-slip-select"`)
+	assert.Contains(t, body, fmt.Sprintf(`value="/build?slip_id=%d" selected`, draft.ID))
+	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pick/results"`, draft.ID))
+	assert.Contains(t, body, `id="pick-dock"`)
+	assert.NotContains(t, body, `data-build-view-switcher`)
+	assert.NotContains(t, body, `data-build-view-panel="slip"`)
 
 	// 2. Switching to Best Fits and Game Scripts via HTMX swaps cleanly and keeps slip_id.
 	fitsRec := httptest.NewRecorder()
@@ -601,7 +605,7 @@ func TestBuildRejectsUnjoinedSlipAndNormalizesStaleSlipID(t *testing.T) {
 	assert.Contains(
 		t,
 		pageBody,
-		fmt.Sprintf(`hx-get="/build/view?slip_id=%d"`, fixture.slip.ID),
+		fmt.Sprintf(`value="/build?slip_id=%d" selected`, fixture.slip.ID),
 	)
 	assert.NotContains(t, pageBody, fmt.Sprintf(`slip_id=%d`, unjoinedSlip.ID))
 
@@ -637,7 +641,7 @@ func TestBuildRejectsUnjoinedSlipAndNormalizesStaleSlipID(t *testing.T) {
 	assert.Contains(
 		t,
 		draftRec.Body.String(),
-		fmt.Sprintf(`hx-get="/build/view?slip_id=%d"`, draft.ID),
+		fmt.Sprintf(`value="/build?slip_id=%d" selected`, draft.ID),
 	)
 }
 

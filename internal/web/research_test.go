@@ -2215,7 +2215,7 @@ func TestResearchTargetedGameOffersPropsButton(t *testing.T) {
 
 	// A targeted game with lines but no props offers the explicit load button.
 	req := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build?view=search&game_id="+game.ID, nil,
+		t.Context(), http.MethodGet, "/build/view?view=search&game_id="+game.ID, nil,
 	)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
@@ -3444,7 +3444,7 @@ func TestAddButtonsOnResearchCardsAndRelatedBets(t *testing.T) {
 
 	// 1. Research Explorer mounts #bet-add-dialog and wires + Add on cards directly to the active target slip.
 	resRec := httptest.NewRecorder()
-	handler.ServeHTTP(resRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build", nil))
+	handler.ServeHTTP(resRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?view=search", nil))
 	require.Equal(t, http.StatusOK, resRec.Code)
 	resBody := resRec.Body.String()
 	assert.Contains(t, resBody, `<dialog id="bet-add-dialog" class="leg-sheet"`)
@@ -4417,7 +4417,7 @@ func TestResearchExploreLimitPlayersAndSizeCap(t *testing.T) {
 
 	// 1. Default Best Fits page stays under 150 KB and caps initial cards at 15.
 	fitsRec := httptest.NewRecorder()
-	handler.ServeHTTP(fitsRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build", nil))
+	handler.ServeHTTP(fitsRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build?view=slip", nil))
 	require.Equal(t, http.StatusOK, fitsRec.Code)
 	fitsBody := fitsRec.Body.String()
 	assert.Less(t, len(fitsBody), 150*1024, "Best Fits HTML must stay under 150 KB")
