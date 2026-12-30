@@ -180,9 +180,7 @@ func mapBestFitCard(
 	if matchup == " @ " {
 		matchup = row.GameID
 	}
-	priceChance := newPriceChanceView(row.Odds, c.Report.Hit)
-	priceChance.HideChance = true
-	priceChance.AriaLabel = priceChance.ariaLabel()
+	priceChance := newPriceChanceView(row.Odds, c.Report.Hit).withoutChance()
 	priceChance.PriceClass = "ui-odds shrink-0"
 	sel := db.SelectionKey{
 		GameID:     row.GameID,

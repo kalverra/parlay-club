@@ -2410,9 +2410,7 @@ func splitLineItem(book, code, market string, quote *board.BookQuote) SplitLineI
 	}
 	hit := analyzer.HitChanceFromPrice(quote.Odds)
 	priceChance := newPriceChanceView(quote.Odds, hit)
-	rowPriceChance := priceChance
-	rowPriceChance.HideChance = true
-	rowPriceChance.AriaLabel = rowPriceChance.ariaLabel()
+	rowPriceChance := priceChance.withoutChance()
 	rowPriceChance.PriceClass = "ui-odds shrink-0"
 	return SplitLineItem{
 		Book:           book,

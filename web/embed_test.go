@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -250,17 +251,31 @@ func TestTicketCardClassesCompiled(t *testing.T) {
 		assert.Contains(t, compiledCSS, "."+class, "app.css missing .%s", class)
 	}
 
-	for _, shared := range []string{
-		".ui-ticket-cell,\n  .ui-market-btn {",
-		".ui-ticket-cell--good,\n  .ui-market-btn--good {",
-		".ui-ticket-cell--fair,\n  .ui-market-btn--fair {",
-		".ui-ticket-cell--ripoff,\n  .ui-market-btn--ripoff {",
-		".ui-ticket-cell--picked,\n  .ui-market-btn--picked {",
-		".ui-ticket-cell--picked:hover:not(:disabled),\n  .ui-market-btn--picked:hover:not(:disabled) {",
+	bodies := cssRuleBodies(inputCSS)
+	for _, shared := range []struct {
+		name      string
+		selectors []string
+	}{
+		{name: "surface", selectors: []string{".ui-ticket-cell", ".ui-market-btn"}},
+		{name: "good", selectors: []string{".ui-ticket-cell--good", ".ui-market-btn--good"}},
+		{name: "fair", selectors: []string{".ui-ticket-cell--fair", ".ui-market-btn--fair"}},
+		{name: "ripoff", selectors: []string{".ui-ticket-cell--ripoff", ".ui-market-btn--ripoff"}},
+		{name: "picked", selectors: []string{".ui-ticket-cell--picked", ".ui-market-btn--picked"}},
+		{
+			name:      "picked hover",
+			selectors: []string{".ui-ticket-cell--picked:hover:not(:disabled)", ".ui-market-btn--picked:hover:not(:disabled)"},
+		},
 	} {
-		assert.Contains(t, inputCSS, shared, "pick cells and market buttons should share surface grammar")
+		body := sharedCSSTRule(t, bodies, shared.selectors...)
+		if shared.name == "surface" {
+			assert.Regexp(
+				t,
+				`min-height\s*:\s*2\.75rem\s*;`,
+				body,
+				"pick cells and market buttons keep the 44px floor",
+			)
+		}
 	}
-	assert.Contains(t, inputCSS, "min-height: 2.75rem;", "pick cells and market buttons keep the 44px floor")
 
 	assert.Contains(t, compiledCSS, "[data-theme=redzone] .ui-ticket-card")
 	assert.Contains(t, compiledCSS, "[data-theme=almanac] .ui-ticket-card")
@@ -405,6 +420,47 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 
 func compactCSS(css string) string {
 	return regexp.MustCompile(`\s+`).ReplaceAllString(css, "")
+}
+
+// cssRuleBodies maps each selector to the declaration bodies of the rules it
+// appears in, normalizing whitespace and ignoring extra selectors in a group.
+func cssRuleBodies(css string) map[string][]string {
+	css = regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(css, "")
+	rulePattern := regexp.MustCompile(`(?s)([^{}]+)\{([^{}]*)\}`)
+	bodies := make(map[string][]string)
+	for _, match := range rulePattern.FindAllStringSubmatch(css, -1) {
+		body := match[2]
+		for selector := range strings.SplitSeq(match[1], ",") {
+			selector = strings.Join(strings.Fields(selector), " ")
+			if selector == "" {
+				continue
+			}
+			bodies[selector] = append(bodies[selector], body)
+		}
+	}
+	return bodies
+}
+
+// sharedCSSTRule returns the body of a rule that lists every selector, in any
+// order or formatting and alongside other selectors.
+func sharedCSSTRule(t *testing.T, bodies map[string][]string, selectors ...string) string {
+	t.Helper()
+
+	for _, candidate := range bodies[selectors[0]] {
+		shared := true
+		for _, selector := range selectors[1:] {
+			found := slices.Contains(bodies[selector], candidate)
+			if !found {
+				shared = false
+				break
+			}
+		}
+		if shared {
+			return candidate
+		}
+	}
+	require.Failf(t, "shared CSS rule missing", "no rule shares a body across %v", selectors)
+	return ""
 }
 
 // reducedMotionCSS concatenates every prefers-reduced-motion block in css.

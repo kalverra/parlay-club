@@ -172,9 +172,7 @@ func TestHideChanceIsListed(t *testing.T) {
 
 	allowed := map[string]string{
 		"internal/web/price_chance.go:withoutChance": "shared helper for rows that already render a chance pill beside the price",
-		"internal/web/build_fits.go:mapBestFitCard":  "BestFit cards render the band-tinted chance pill beside the hidden-chance price pair",
 		"internal/web/pick.go:pickRowView":           "pick board cells already render leg-review-inline beside the price",
-		"internal/web/pick.go:splitLineItem":         "secondary-book prop rows render the band-tinted chance pill beside the hidden-chance price pair",
 		"internal/web/pick.go:buildTrayLegs":         "tray rows already render leg-review-pills beside the price",
 		"templates/partials.html:slip-panel":         "slip leg rows render leg-review-pills beside the hidden-chance price pair",
 		"templates/partials.html:highlight-leg-row":  "highlight rows render leg-review-pills beside the hidden-chance price pair",

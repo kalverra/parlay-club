@@ -930,6 +930,16 @@
     background-color: var(--surface-2);
   }
 
+  /* Narrow Market Table columns keep "52% implied" readable by wrapping the
+     chance pill instead of clipping it. */
+  .ui-ticket-cell .ui-badge,
+  .ui-market-btn .ui-badge {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+  }
+
   .ui-ticket-cell--good,
   .ui-market-btn--good {
     background-color: var(--grade-clean-soft);
