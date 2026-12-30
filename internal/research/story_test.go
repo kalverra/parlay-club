@@ -81,8 +81,8 @@ func TestBuildLineStoryPlayerProp(t *testing.T) {
 	assert.Contains(t, story.Drivers[1].Value, "92% snaps")
 	assert.Contains(t, story.Drivers[1].Value, "31.0% target share")
 	assert.Contains(t, story.Drivers[1].Detail, "Tee Higgins (WR) out.")
-	assert.Equal(t, "Injury report", story.Drivers[2].Label)
-	assert.Equal(t, "No designation", story.Drivers[2].Value)
+	assert.Equal(t, "Injury", story.Drivers[2].Label)
+	assert.Equal(t, "None", story.Drivers[2].Value)
 	assert.Equal(t, "Matchup rank", story.Drivers[3].Label)
 	assert.Equal(t, "vs WR #29", story.Drivers[3].Value)
 	assert.Equal(t, "Weather", story.Drivers[4].Label)
@@ -140,7 +140,7 @@ func TestBuildLineStoryDropsNoDesignationPastFiveDrivers(t *testing.T) {
 	story := BuildLineStory(game, bet, player, nil, analyzer.Game{}, signals)
 	require.Len(t, story.Drivers, 5)
 	for _, d := range story.Drivers {
-		assert.NotEqual(t, "Injury report", d.Label)
+		assert.NotEqual(t, "Injury", d.Label)
 	}
 }
 
@@ -196,7 +196,7 @@ func TestBuildLineStoryGameLine(t *testing.T) {
 	assert.Equal(t, "Team offense", story.Drivers[0].Label)
 	assert.Equal(t, "Pass #3 · Rush #7", story.Drivers[0].Value)
 	assert.Equal(t, DriverTonePositive, story.Drivers[0].Tone)
-	assert.Equal(t, "Injury report", story.Drivers[1].Label)
+	assert.Equal(t, "Injury", story.Drivers[1].Label)
 	assert.Contains(t, story.Drivers[1].Value, "Josh Allen (BUF Questionable)")
 	assert.Equal(t, DriverToneWarning, story.Drivers[1].Tone)
 	assert.Equal(t, "Matchup rank", story.Drivers[2].Label)

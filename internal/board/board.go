@@ -179,9 +179,10 @@ func (s Sort) Label() string {
 
 // BookQuote is one sportsbook's line and American price for a selection.
 type BookQuote struct {
-	Book string
-	Line *float64
-	Odds int
+	Book    string
+	Line    *float64
+	Odds    int
+	OppOdds int // opposing side's American odds from the same book and line, when two-way
 }
 
 // BuildOptions controls how Build filters and prices sportsbook quotes.
@@ -573,10 +574,100 @@ func BuildWithOptions(
 		rows = append(rows, buildAltRows(byGame, altGroups, altOrder, primaryByBaseKey, homeBook)...)
 	}
 
+	populateBookQuoteOppOdds(rows)
 	OverlayMine(rows, mine)
 
 	sortRows(rows)
 	return rows
+}
+
+// populateBookQuoteOppOdds pairs opposite sides of each two-way market (OVER vs
+// UNDER, or opposing teams on SPREAD/MONEYLINE) so each book's quote carries
+// its own opposing odds for per-book no-vig hit chance calculation.
+func populateBookQuoteOppOdds(rows []Row) {
+	type pairKey struct {
+		gameID  string
+		market  string
+		entity  string
+		isAlt   bool
+		lineKey string
+	}
+	byKey := make(map[pairKey][]int, len(rows))
+	for i := range rows {
+		r := &rows[i]
+		if r.DK == nil && r.FD == nil {
+			continue
+		}
+		var entity string
+		switch r.Market {
+		case "SPREAD", "MONEYLINE":
+			entity = ""
+		case "TOTAL":
+			entity = ""
+		case "TEAM_TOTAL":
+			entity = r.Team
+		default:
+			if r.Side != "OVER" && r.Side != "UNDER" {
+				continue
+			}
+			entity = canonicalPlayerKey(r.PlayerID, r.PlayerName, r.Team)
+		}
+		lk := ""
+		if r.IsAlt {
+			lk = db.FormatLineKey(r.Line)
+		}
+		k := pairKey{
+			gameID:  r.GameID,
+			market:  r.Market,
+			entity:  entity,
+			isAlt:   r.IsAlt,
+			lineKey: lk,
+		}
+		byKey[k] = append(byKey[k], i)
+	}
+	for _, idxs := range byKey {
+		if len(idxs) < 2 {
+			continue
+		}
+		for a := range idxs {
+			for b := a + 1; b < len(idxs); b++ {
+				ra := &rows[idxs[a]]
+				rb := &rows[idxs[b]]
+				if !oppositeSides(ra, rb) {
+					continue
+				}
+				pairBookQuotes(ra.Market, ra.DK, rb.DK)
+				pairBookQuotes(ra.Market, ra.FD, rb.FD)
+			}
+		}
+	}
+}
+
+func oppositeSides(a, b *Row) bool {
+	if a.Market == "SPREAD" || a.Market == "MONEYLINE" {
+		return a.Team != "" && b.Team != "" && a.Team != b.Team
+	}
+	return (a.Side == "OVER" && b.Side == "UNDER") || (a.Side == "UNDER" && b.Side == "OVER")
+}
+
+func pairBookQuotes(market string, a, b *BookQuote) {
+	if a == nil || b == nil {
+		return
+	}
+	switch market {
+	case "SPREAD":
+		if a.Line == nil || b.Line == nil || math.Abs(*a.Line+*b.Line) >= 1e-9 {
+			return
+		}
+	case "MONEYLINE":
+		// No line to match.
+	default:
+		if !db.SameLine(a.Line, b.Line) {
+			return
+		}
+	}
+	a.OppOdds = b.Odds
+	b.OppOdds = a.Odds
 }
 
 type oddsGroup struct {
