@@ -5719,11 +5719,6 @@
   hx-include="#pick-state"
   hx-swap="outerHTML"
 >
-  <div class="ui-ticket-header flex items-center justify-between gap-3 px-4 py-3">
-    <h2 class="text-sm font-semibold text-ink">Your picks</h2>
-    <span class="text-xs text-ink-muted">{{if .IsDraft}}{{.Picked}} {{if eq .Picked 1}}pick{{else}}picks{{end}}{{else}}{{.Picked}} of {{.Limit}}{{end}}</span>
-  </div>
-
   {{if and .Ticket.Legs .Ticket.Profit}}
     <div
       class="border-b border-line bg-surface-2/40 px-4 py-2.5"
@@ -5852,9 +5847,16 @@
   {{end}}
 
   {{if .Breakdown.Show}}
-    <div class="border-b border-line">
+    <details class="group border-b border-line" data-tray-ladder>
+      <summary
+        class="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-xs font-semibold text-ink [&::-webkit-details-marker]:hidden"
+      >
+        <span class="shrink-0">How chance adds up</span>
+        <span class="min-w-0 truncate font-mono text-2xs font-medium text-ink-muted tabular-nums" data-tray-ladder-summary>{{range $i, $bar := .Breakdown.Bars}}{{if $i}} &rarr; {{end}}{{$bar.Percent}}{{end}}</span>
+        <span class="ui-disclosure-chevron ml-auto shrink-0 text-2xs leading-none text-ink-muted" aria-hidden="true">&#9662;</span>
+      </summary>
       {{template "slip-compounding-card" .Breakdown}}
-    </div>
+    </details>
   {{end}}
 
   <ul class="ui-ticket-rows">
@@ -5933,6 +5935,7 @@
   </ul>
 
   <div class="space-y-3 border-t border-line p-4">
+    <p class="text-xs text-ink-muted tabular-nums" data-tray-progress>{{if .IsDraft}}{{.Picked}} {{if eq .Picked 1}}pick{{else}}picks{{end}}{{else}}{{.Picked}} of {{.Limit}}{{end}}</p>
     {{if .IsDraft}}
       {{if .Legs}}
         {{template "slip-review" .Review}}

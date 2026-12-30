@@ -334,7 +334,7 @@ covered by static tests rather than a browser)
 - [x] Teach `applyPreviewStake` and `restoreTrayPayoutStake` to update the bar's stub and the sheet's hero together,
       through the shared `data-payout` hooks and one dollar formatter, and assert the script contract in
       `static_test.go`.
-- [ ] Fold the staircase into a `How chance adds up` disclosure that keeps the existing card inside it, drop the sheet's
+- [x] Fold the staircase into a `How chance adds up` disclosure that keeps the existing card inside it, drop the sheet's
   reply header, multiplier, and total return, and update the tray's payout and review tests in `pick_test.go` and
   `docs/reference/routes.md`.
 
