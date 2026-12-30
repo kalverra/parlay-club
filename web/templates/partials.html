@@ -4304,7 +4304,7 @@
       <span class="text-2xs opacity-70 transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span>
     </summary>
 
-    <div class="mt-2 space-y-3 rounded-xl border border-line bg-surface p-3 shadow-sm">
+    <div class="ui-card mt-2 space-y-3 p-3 shadow-sm">
       <div class="flex flex-wrap items-center gap-1.5">
         {{range .Presets}}
           <button
@@ -5535,7 +5535,7 @@
 {{define "pick-detail-empty"}}
 <section
   id="pick-detail"
-  class="min-w-0 rounded-xl border border-dashed border-chrome-border bg-chrome/40 p-4 text-sm text-page-muted"
+  class="ui-card min-w-0 border-dashed p-4 text-sm text-ink-muted"
   aria-label="Game picks"
 >
   Pick a game to see its lines and props.
@@ -8090,12 +8090,12 @@
   <header class="flex flex-wrap items-center justify-between gap-2"{{if .HasStream}} data-live-header{{end}}>
     <div class="min-w-0">
       <div class="flex flex-wrap items-center gap-2">
-        <h1 class="font-display text-xl font-bold text-ink sm:text-2xl">Live</h1>
+        <h1 class="font-display text-xl font-bold text-page-ink sm:text-2xl">Live</h1>
         {{if .AnyLive}}
-          <span class="text-xs font-medium text-ink-muted">{{.LiveCountLabel}}</span>
+          <span class="text-xs font-medium text-page-muted">{{.LiveCountLabel}}</span>
         {{end}}
       </div>
-      <p class="mt-0.5 text-xs text-ink-muted">Every active slip across your groups in one place.</p>
+      <p class="mt-0.5 text-xs text-page-muted">Every active slip across your groups in one place.</p>
     </div>
     {{if .HasStream}}
       <span
@@ -8352,7 +8352,7 @@
 
   {{if .Upcoming}}
     <section class="space-y-2.5" data-live-upcoming>
-      <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Upcoming</h2>
+      <h2 class="text-xs font-semibold uppercase tracking-wide text-page-muted">Upcoming</h2>
       <ul class="space-y-2">
         {{range .Upcoming}}
           <li>
