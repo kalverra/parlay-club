@@ -783,3 +783,151 @@
 </div>
 {{end}}
 {{end}}
+
+{{define "record-conviction"}}
+{{if .HasContent}}
+<section class="space-y-3" data-record-conviction>
+  <div class="space-y-1">
+    <h2 class="text-base font-semibold">Pick conviction</h2>
+    <p class="text-xs text-page-muted">How your saved chances held up beside Vegas&rsquo;s on the same picks.</p>
+  </div>
+
+  {{if .Calibration.Show}}
+    <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="conviction-calibration">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <div class="space-y-0.5">
+          <h3 class="text-sm font-semibold text-ink">Calibration vs. Vegas</h3>
+          <p class="text-xs text-ink-muted">{{.Calibration.SummaryLine}} {{.Calibration.Comparison}}</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 text-2xs text-ink-muted">
+          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-accent"></span>You</span>
+          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full border border-ink-muted bg-surface"></span>Vegas</span>
+        </div>
+      </div>
+      <svg
+        viewBox="0 0 320 200"
+        class="w-full h-auto"
+        role="img"
+        aria-label="{{.Calibration.AriaLabel}}"
+      >
+        {{template "calibration-axes"}}
+        {{if .Calibration.ShowVegasLine}}
+          <polyline
+            points="{{.Calibration.VegasLine}}"
+            fill="none"
+            class="stroke-ink-muted"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-dasharray="4 3"
+          />
+        {{end}}
+        {{if .Calibration.ShowPlayerLine}}
+          <polyline
+            points="{{.Calibration.PlayerLine}}"
+            fill="none"
+            class="stroke-accent"
+            stroke-width="2.5"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          />
+        {{end}}
+        {{range .Calibration.VegasPoints}}
+          <g
+            tabindex="0"
+            role="button"
+            aria-label="{{.Title}}: {{.Subtitle}}"
+            data-chart-point
+            data-title="{{.Title}}"
+            data-subtitle="{{.Subtitle}}"
+            class="cursor-pointer focus:outline-none {{if .Faded}}opacity-40{{end}}"
+          >
+            <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
+            <circle cx="{{.X}}" cy="{{.Y}}" r="4" class="fill-surface stroke-ink-muted" stroke-width="1.5" />
+          </g>
+        {{end}}
+        {{range .Calibration.PlayerPoints}}
+          <g
+            tabindex="0"
+            role="button"
+            aria-label="{{.Title}}: {{.Subtitle}}"
+            data-chart-point
+            data-title="{{.Title}}"
+            data-subtitle="{{.Subtitle}}"
+            class="cursor-pointer focus:outline-none {{if .Faded}}opacity-40{{end}}"
+          >
+            <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
+            <circle cx="{{.X}}" cy="{{.Y}}" r="4" class="fill-accent stroke-surface" stroke-width="1.5" />
+          </g>
+        {{end}}
+      </svg>
+      <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
+    </div>
+  {{else}}
+    <div class="ui-card border-dashed p-4 text-sm text-ink-muted" data-conviction-threshold>
+      {{.Threshold}}
+    </div>
+  {{end}}
+
+  {{if .TierRows}}
+    <div class="space-y-2" data-conviction-tiers>
+      <h3 class="text-sm font-semibold">By confidence</h3>
+      <div class="ui-card overflow-x-auto">
+        <table class="w-full text-left text-xs sm:text-sm">
+          <thead class="border-b border-line text-xs font-medium text-ink-muted">
+            <tr>
+              <th class="px-3 py-2.5">Confidence</th>
+              <th class="px-2 py-2.5 text-right">W-L</th>
+              <th class="px-2 py-2.5 text-right">Your avg %</th>
+              <th class="px-2 py-2.5 text-right">Vegas avg %</th>
+              <th class="px-3 py-2.5 text-right">Actual %</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line">
+            {{range .TierRows}}
+              <tr>
+                <td class="px-3 py-2 font-medium text-ink">{{.Label}}</td>
+                <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
+                <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.YourAvg}}</td>
+                <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.VegasAvg}}</td>
+                <td class="px-3 py-2 text-right font-mono tabular-nums font-medium text-ink">{{.Actual}}</td>
+              </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {{end}}
+
+  {{if .ReasonRows}}
+    <div class="space-y-2" data-conviction-reasons>
+      <h3 class="text-sm font-semibold">By reason</h3>
+      <div class="ui-card overflow-x-auto">
+        <table class="w-full text-left text-xs sm:text-sm">
+          <thead class="border-b border-line text-xs font-medium text-ink-muted">
+            <tr>
+              <th class="px-3 py-2.5">Reason</th>
+              <th class="px-2 py-2.5 text-right">W-L</th>
+              <th class="px-2 py-2.5 text-right">Your avg %</th>
+              <th class="px-2 py-2.5 text-right">Vegas avg %</th>
+              <th class="px-3 py-2.5 text-right">Actual %</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-line">
+            {{range .ReasonRows}}
+              <tr>
+                <td class="px-3 py-2 font-medium text-ink">{{.Label}}</td>
+                <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
+                <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.YourAvg}}</td>
+                <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.VegasAvg}}</td>
+                <td class="px-3 py-2 text-right font-mono tabular-nums font-medium text-ink">{{.Actual}}</td>
+              </tr>
+            {{end}}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  {{end}}
+</section>
+{{end}}
+{{end}}

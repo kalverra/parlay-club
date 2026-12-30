@@ -2,11 +2,11 @@
 id: record-book
 title: Record Book
 type: concept
-summary: How a group's Record Book builds all-time or single-season Co-Op, Versus, and Pick-Em standings, profiles, highlights, patterns, charts, and lazy history from SQLite without replaying on the main page.
-tags: [record-book, record, leaderboard, streaks, units, wagers, parlay-terrorist, tags, member-history, grading, replay, seasons, periods, htmx]
+summary: How a group's Record Book builds all-time or single-season Co-Op, Versus, and Pick-Em standings, profiles, highlights, patterns, pick conviction, charts, and lazy history from SQLite without replaying on the main page.
+tags: [record-book, record, leaderboard, streaks, units, wagers, parlay-terrorist, tags, member-history, grading, replay, seasons, periods, htmx, conviction, calibration]
 budget:
-  max_lines: 310
-  reason: Covers period loading, cached-only grades, the follow-up fragment parts, the 14 tag rules, transparency, member history, and all three modes in one concept doc.
+  max_lines: 380
+  reason: Covers period loading, cached-only grades, the follow-up fragment parts, the 14 tag rules, pick conviction, transparency, member history, and all three modes in one concept doc.
 ---
 
 # Record Book
@@ -19,6 +19,7 @@ flowchart LR
   Replay["replay.Cache: GetCached on main pages, GetOrCompute in parts"] -. "fail-soft" .-> Svc
   Svc --> Build["Build, BuildProfile, BuildVersus, pickem.BuildRecord (pure core)"]
   Svc --> Charts["internal/record/charts.go (inline SVGs)"]
+  Svc --> Conviction["internal/record/conviction.go (calibration, rows)"]
   Svc --> Outcome["analyzer.ClassifyProcessResult (Parlay letter)"]
   Svc --> Web["internal/web/record.go"]
   Charts --> Web
@@ -170,7 +171,8 @@ shared `#tag-explain-dialog` sheet (`web/templates/partials.html`, `web/static/a
 4. Co-Op/Versus **Teams and players** (ride-or-die, can't-stand, good luck, bad luck) and **Patterns** by bet type,
    favorite/underdog, over/under, kickoff window, and last 10 decided legs.
 5. The member's units chart (Co-Op leg Units P/L, Versus match Units P/L, or Pick-Em weekly accuracy).
-6. Closed **Every leg** / **Every match** / **Every week** section that lazy-loads the member history part on open.
+6. Co-Op and Versus **Pick conviction** calibration (see below); Pick-Em omits it.
+7. Closed **Every leg** / **Every match** / **Every week** section that lazy-loads the member history part on open.
 
 Highlights, tallies, patterns, and standouts count only decided legs, and Versus counts only valid entries. Every list
 ties newest first, then leg ID.
@@ -201,6 +203,29 @@ team only.
 **What stands out** picks up to two rows with 8+ decided legs that beat or trail their odds by 12 points or more, widest
 first, each with a fixed sentence (for example "Thursday nights are not your friend: 2-9."). With none, the card says
 "Nothing weird yet. Suspicious." Last-10 form never makes a standout.
+
+## Pick conviction
+
+A member's saved pick reasoning shows on `/record/members/{id}` for Co-Op and Versus. Co-Op reads the member's Co-Op
+legs and Versus reads their Versus legs; the active period filter applies to both. Only legs whose owner saved both an
+estimate (`est_hit_pct`) and Vegas's saved chance (`vegas_hit_pct`) enter the charts, and only decided (WON or LOST)
+legs count. Pushes, voids, pending legs, unrated legs, and `Pure vibes` picks stay out, so the player and Vegas are
+always judged on the same picks. Pure vibes still appears in the tier rows below the chart.
+
+- **Calibration vs. Vegas:** the plot appears at 10 rated picks; before that the card says `4 of 10 rated picks so far`.
+  The player's legs are grouped into the four Hit chance bands (`65%+`, `45–65%`, `25–45%`, `<25%`) by `est_hit_pct`,
+  and Vegas's by `vegas_hit_pct`, so each band plots average chance (X) against actual hit rate (Y). The player is a
+  solid accent line with filled dots; Vegas is a dashed muted line with hollow dots. A band with fewer than 5 picks
+  draws faded and stays out of the connecting line. Dot popovers give the chance, hit rate, and pick count. The shared
+  `calibration-axes` partial draws the same grid, diagonal, and axis labels as `/docs/market-eval`.
+- **Summary line:** `You said 61%, Vegas said 52%, they hit 50%.` followed by `Vegas is closer so far.`,
+  `You're closer so far.`, or `Too close to call.` when the two Brier scores are within `0.005`. Copying Vegas on every
+  pick draws two identical lines.
+- **By confidence and by reason:** rows show W-L, `Your avg`, `Vegas avg`, and `Actual` by confidence tier (`Strong`,
+  `Slight`, `Same as Vegas`, `Less likely`, `Custom`, `Pure vibes`) and by reason tag with 2 or more decided legs.
+  `Pure vibes` shows W-L and actual only because it has no estimate. Every chance is a percent.
+- **Privacy:** the Record Book reads only settled legs, so unrevealed Versus picks never appear here, and public share
+  links omit reasoning.
 
 ## How the grades held up
 
@@ -293,6 +318,7 @@ high, low, and latest points are marked and can be tapped or focused.
 | Member Co-Op Leg Units P/L | 2+ decided legs | Cumulative flat-unit P/L across decided legs (+dec−1 on Won, −1 on Lost). |
 | Member Versus Units P/L | 2+ entered Versus matches | Cumulative flat-unit P/L (1u per match) vs. dashed 0u line. |
 | Member Pick-Em Weekly accuracy | 2+ graded weeks | Member's weekly Win % vs. dashed 50% line. |
+| Member Pick conviction calibration | 10+ rated decided legs | Player estimate vs. Vegas saved chance by Hit chance band, with faded thin bands (<5 picks) and a Brier comparison line. |
 
 Charts hide when fewer than 2 qualifying points exist; with missing replay grades, Season Units P/L keeps neutral dots
 while Process vs. outcome hides. One delegated handler in `web/static/app.js` serves every chart across loads and HTMX

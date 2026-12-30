@@ -8156,6 +8156,31 @@
 {{- end -}}
 {{end}}
 
+{{define "calibration-axes"}}
+  <line x1="40" y1="16" x2="304" y2="16" class="stroke-line" stroke-width="1" />
+  <line x1="40" y1="55" x2="304" y2="55" class="stroke-line" stroke-width="1" />
+  <line x1="40" y1="94" x2="304" y2="94" class="stroke-line" stroke-width="1" />
+  <line x1="40" y1="133" x2="304" y2="133" class="stroke-line" stroke-width="1" />
+  <line x1="40" y1="172" x2="304" y2="172" class="stroke-line-strong" stroke-width="1" />
+
+  <line x1="40" y1="16" x2="40" y2="172" class="stroke-line-strong" stroke-width="1" />
+  <line x1="106" y1="16" x2="106" y2="172" class="stroke-line" stroke-width="1" />
+  <line x1="172" y1="16" x2="172" y2="172" class="stroke-line" stroke-width="1" />
+  <line x1="238" y1="16" x2="238" y2="172" class="stroke-line" stroke-width="1" />
+  <line x1="304" y1="16" x2="304" y2="172" class="stroke-line" stroke-width="1" />
+
+  <line x1="40" y1="172" x2="304" y2="16" class="stroke-line-strong" stroke-width="1.5" stroke-dasharray="4 4" />
+
+  <text x="34" y="19" text-anchor="end" class="fill-ink-muted text-xs font-mono">100%</text>
+  <text x="34" y="97" text-anchor="end" class="fill-ink-muted text-xs font-mono">50%</text>
+  <text x="34" y="175" text-anchor="end" class="fill-ink-muted text-xs font-mono">0%</text>
+
+  <text x="40" y="187" text-anchor="middle" class="fill-ink-muted text-xs font-mono">0%</text>
+  <text x="172" y="187" text-anchor="middle" class="fill-ink-muted text-xs font-mono">50%</text>
+  <text x="304" y="187" text-anchor="middle" class="fill-ink-muted text-xs font-mono">100%</text>
+  <text x="172" y="200" text-anchor="middle" class="fill-ink-subtle text-xs">Expected hit %</text>
+{{end}}
+
 {{define "record-curve-svg"}}
 <svg
   viewBox="{{.ViewBox}}"

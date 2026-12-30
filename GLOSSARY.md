@@ -57,6 +57,15 @@ the score. The tag's facts list the rows that moved it, and a leg with no price 
 
 _Avoid:_ edge score, value grade
 
+## Pick conviction
+
+The optional pre-kickoff reasoning a leg owner saves: a confidence estimate anchored to Vegas's Hit chance, up to three
+reason tags, one biggest-risk tag, and a short take. Saving an estimate keeps Vegas's chance from that moment for the
+Record Book calibration charts, gently nudges personal bankroll sizing, and stays hidden from opponents until Versus
+picks reveal.
+
+_Avoid:_ confidence score, pick rating
+
 ## Construction linter
 
 The Red, Yellow, and Green checks that look at how a slip's legs fit together. Red flags a real conflict, such as a

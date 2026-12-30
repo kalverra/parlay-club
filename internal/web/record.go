@@ -449,6 +449,7 @@ type RecordMemberPage struct {
 	PickEmMember    PickEmMemberView
 	PickEmWeeks     []PickEmMemberWeekView
 	PickEmTeams     RecordPickEmTeamView
+	Conviction      RecordConvictionView
 	TrendChart      RecordCurveChartView
 	GradedURL       string
 	HistoryURL      string
@@ -1593,6 +1594,11 @@ func buildRecordMemberPage(
 		Member:     member,
 		Profile:    profileView,
 		Bets:       buildMemberBets(memberBets, period),
+		Conviction: buildRecordConvictionView(record.ConvictionInput{
+			Mode:     recordModeParlays,
+			Period:   period,
+			CoOpBets: memberBets,
+		}),
 		TrendChart: buildCurveChartView(
 			record.BuildMemberTrend(record.MemberTrendInput{
 				Mode:     recordModeParlays,
@@ -2499,6 +2505,11 @@ func buildVersusRecordMemberPage(
 		Profile:       profileView,
 		VersusMember:  memberView,
 		VersusMatches: buildVersusMemberMatches(matches, period),
+		Conviction: buildRecordConvictionView(record.ConvictionInput{
+			Mode:          recordModeVersus,
+			Period:        period,
+			VersusMatches: matches,
+		}),
 		TrendChart: buildCurveChartView(
 			record.BuildMemberTrend(record.MemberTrendInput{
 				Mode:          recordModeVersus,

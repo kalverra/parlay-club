@@ -127,6 +127,8 @@
       </div>
     {{end}}
 
+    {{template "record-conviction" .Conviction}}
+
     {{template "record-member-closed" .}}
   {{else if .IsPickEm}}
     <div class="ui-card p-4 space-y-3" data-record-member-card>
@@ -282,6 +284,8 @@
         <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
       </div>
     {{end}}
+
+    {{template "record-conviction" .Conviction}}
 
     {{template "record-member-closed" .}}
   {{end}}

@@ -369,7 +369,7 @@ existing pure chart builders)
 
 Risk: low (read-only views built from saved numbers, covered by table-driven chart tests and handler tests)
 
-- [ ] Add `ratedLegs` and `BuildConvictionCalibration` in `internal/record/conviction.go`, share the plot frame through
+- [x] Add `ratedLegs` and `BuildConvictionCalibration` in `internal/record/conviction.go`, share the plot frame through
       a `calibration-axes` partial used by `web/templates/market_eval.html`, and render the plot, its summary line, and
       the tier and reason rows on `/record/members/{id}` for Co-Op and Versus, with builder and handler tests. Update
       `docs/concepts/record-book.md` and add **Pick conviction** to `GLOSSARY.md`.
