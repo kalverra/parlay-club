@@ -157,6 +157,35 @@ func TestBuildTeamDefenseProfiles(t *testing.T) {
 	assert.Equal(t, 2, profiles["MIA"].DefOverallEPARank)
 }
 
+func TestBuildTeamDefenseProfilesAveragesSacksAcrossAllWeeks(t *testing.T) {
+	t.Parallel()
+
+	rows := []db.NFLverseTeamWeek{
+		{Team: "BUF", WeekNum: 1, SacksSuffered: 2, DefSacks: 1, DefQBHits: 1},
+		{Team: "BUF", WeekNum: 2},
+		{Team: "BUF", WeekNum: 3, SacksSuffered: 4, DefSacks: 2, DefQBHits: 2},
+		{Team: "MIA", WeekNum: 1, SacksSuffered: 7, DefSacks: 4, DefQBHits: 1},
+		{Team: "NYJ", WeekNum: 1},
+	}
+	profiles := analyzer.BuildTeamDefenseProfiles(rows)
+	require.Len(t, profiles, 3)
+
+	buf := profiles["BUF"]
+	assert.InDelta(t, 2.0, buf.SacksAllowedPerGame, 1e-9, "clean games stay in the average")
+	assert.InDelta(t, 2.0, buf.PassRushPerGame, 1e-9, "clean games stay in the pass-rush average")
+	assert.Equal(t, 1, buf.SacksAllowedRank)
+	assert.Equal(t, 2, buf.PassRushRank)
+
+	assert.InDelta(t, 7.0, profiles["MIA"].SacksAllowedPerGame, 1e-9)
+	assert.InDelta(t, 5.0, profiles["MIA"].PassRushPerGame, 1e-9)
+	assert.Equal(t, 2, profiles["MIA"].SacksAllowedRank)
+	assert.Equal(t, 1, profiles["MIA"].PassRushRank)
+
+	assert.Zero(t, profiles["NYJ"].SacksAllowedPerGame)
+	assert.Zero(t, profiles["NYJ"].SacksAllowedRank)
+	assert.Zero(t, profiles["NYJ"].PassRushRank)
+}
+
 func TestBuildPlayerUsageAndSummarizeRecentUsage(t *testing.T) {
 	t.Parallel()
 

@@ -8434,14 +8434,14 @@
   <div class="flex items-center gap-1.5">
     <div class="flex min-w-0 flex-1 items-center gap-1.5">
       <span class="w-8 shrink-0 text-right font-mono text-2xs font-semibold tabular-nums {{if .Left.HasValue}}text-ink{{else}}text-ink-subtle{{end}}">{{.Left.RankText}}</span>
-      <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" title="{{.Left.Team}} {{.Left.Label}} {{.Left.Value}} · {{.Left.RankText}}{{if .Left.Tier}} · {{.Left.Tier}}{{end}}">
-        <div class="ml-auto h-full rounded-full border {{if .Left.HasValue}}{{.Left.BadgeClass}}{{else}}badge-void{{end}}" style="width: {{.Left.BarPct}}%;" data-style-tier="{{.Left.Tier}}"></div>
+      <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" title="{{.Left.Team}} {{.Left.Label}} {{.Left.Value}} · {{.Left.RankText}}">
+        <div class="ml-auto h-full rounded-full border {{if .Left.HasValue}}border-line-strong bg-ink-muted{{else}}badge-void{{end}}" style="width: {{.Left.BarPct}}%;"></div>
       </div>
     </div>
     <span class="h-4 w-px shrink-0 bg-line-strong" aria-hidden="true"></span>
     <div class="flex min-w-0 flex-1 items-center gap-1.5">
-      <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" title="{{.Right.Team}} {{.Right.Label}} {{.Right.Value}} · {{.Right.RankText}}{{if .Right.Tier}} · {{.Right.Tier}}{{end}}">
-        <div class="h-full rounded-full border {{if .Right.HasValue}}{{.Right.BadgeClass}}{{else}}badge-void{{end}}" style="width: {{.Right.BarPct}}%;" data-style-tier="{{.Right.Tier}}"></div>
+      <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" title="{{.Right.Team}} {{.Right.Label}} {{.Right.Value}} · {{.Right.RankText}}">
+        <div class="h-full rounded-full border {{if .Right.HasValue}}border-line-strong bg-ink-muted{{else}}badge-void{{end}}" style="width: {{.Right.BarPct}}%;"></div>
       </div>
       <span class="w-8 shrink-0 font-mono text-2xs font-semibold tabular-nums {{if .Right.HasValue}}text-ink{{else}}text-ink-subtle{{end}}">{{.Right.RankText}}</span>
     </div>

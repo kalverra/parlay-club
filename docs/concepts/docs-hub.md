@@ -85,8 +85,10 @@ sentence layman's summary, an example, and a "Full glossary →" link with a ret
 shelves use five inline explainers: Positive expected value (+EV), Vig (hold) for low-vig tags, Good Price, Stats edge,
 and SGP tax. Research pages also open Fair odds inline on the bet page's Fair reference, EPA on the team head-to-head
 matchup heading, and xYds on the Actual vs. expected card in the player panel, which appears on both embedded and
-standalone player research. The remaining glossary entries—implied probability, key numbers, WOPR, CPOE, and the
-rest—live on `/docs/glossary` only under their `#term-<slug>` anchors.
+standalone player research. Player usage tiles and the team Pace & pass rush rows add `term-tip` pop-ups for defensive
+snap share, air yards, aDOT, YAC, YAC over expected, explosive plays, separation, time to throw, tight-window %, stacked
+box %, RYOE, expected interceptions, pace, pass rate, and pass rush. The remaining glossary entries—implied probability,
+key numbers, WOPR, CPOE, and the rest—live on `/docs/glossary` under their `#term-<slug>` anchors.
 
 ## Related
 

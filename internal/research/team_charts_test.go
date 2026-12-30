@@ -271,7 +271,7 @@ func TestTeamContextEPAMatchupsAndFormChart(t *testing.T) {
 
 	teamTotalLine := 23.5
 	teamTotalContext, err := svc.LoadTeamContext(
-		ctx, current.ID, "TEAM_TOTAL", "CIN", "OVER", &teamTotalLine, -110, true, false,
+		ctx, current.ID, "TEAM_TOTAL", "CIN", "OVER", &teamTotalLine, -110, research.TeamContextOptions{IncludeFormChart: true},
 	)
 	require.NoError(t, err)
 	require.NotNil(t, teamTotalContext)
@@ -351,7 +351,7 @@ func TestTeamFormChartWeekOneFallback(t *testing.T) {
 
 	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
 	line := -3.5
-	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, true, true)
+	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, research.TeamContextOptions{IncludeFormChart: true, IncludeStyleMatchup: true})
 	require.NoError(t, err)
 	require.NotNil(t, tc)
 	assert.Nil(t, tc.FormChart, "no settled history means no form chart")
@@ -390,6 +390,11 @@ func TestTeamStyleMatchupPaceAndPassRush(t *testing.T) {
 			PlaysPerGame: 60, PassRate: 0.65, SacksSuffered: 1, DefSacks: 1, DefQBHits: 1,
 			UpdatedAt: now,
 		},
+		{
+			Season: 2026, SeasonType: 2, WeekNum: 2, Team: "CIN",
+			PlaysPerGame: 60, PassRate: 0.65,
+			UpdatedAt: now,
+		},
 	}
 	for i := 1; i <= 30; i++ {
 		rows = append(rows, db.NFLverseTeamWeek{
@@ -400,16 +405,17 @@ func TestTeamStyleMatchupPaceAndPassRush(t *testing.T) {
 	}
 	_, err = store.UpsertNFLverseTeamWeeks(ctx, rows)
 	require.NoError(t, err)
+	require.NoError(t, store.RecordSync(ctx, "nflverse:season:2026", now, nil))
 
 	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
 	line := -3.5
-	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, false, true)
+	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, research.TeamContextOptions{IncludeStyleMatchup: true})
 	require.NoError(t, err)
 	require.NotNil(t, tc)
 	style := tc.StyleMatchup
 	require.NotNil(t, style)
 
-	noStyle, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, false, false)
+	noStyle, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, research.TeamContextOptions{})
 	require.NoError(t, err)
 	require.NotNil(t, noStyle)
 	assert.Nil(t, noStyle.StyleMatchup, "callers that do not render the style block skip its query")
@@ -423,7 +429,6 @@ func TestTeamStyleMatchupPaceAndPassRush(t *testing.T) {
 	assert.Equal(t, 1, plays.Left.Rank)
 	assert.Equal(t, "#1", plays.Left.RankLabel)
 	assert.Equal(t, 100, plays.Left.BarPct)
-	assert.Equal(t, research.RankTierTough, plays.Left.Tier)
 	assert.Equal(t, "CIN", plays.Right.Team)
 	assert.Equal(t, "60.0", plays.Right.ValueLabel)
 	assert.Equal(t, 2, plays.Right.Rank)
@@ -433,11 +438,9 @@ func TestTeamStyleMatchupPaceAndPassRush(t *testing.T) {
 	assert.Equal(t, "pass-rate", passRate.TermSlug)
 	assert.Equal(t, "40%", passRate.Left.ValueLabel)
 	assert.Equal(t, 32, passRate.Left.Rank)
-	assert.Equal(t, research.RankTierSoft, passRate.Left.Tier)
 	assert.Equal(t, 0, passRate.Left.BarPct)
 	assert.Equal(t, "65%", passRate.Right.ValueLabel)
 	assert.Equal(t, 1, passRate.Right.Rank)
-	assert.Equal(t, research.RankTierTough, passRate.Right.Tier)
 
 	require.Len(t, style.PassRushRows, 2)
 	awayOL := style.PassRushRows[0]
@@ -446,22 +449,19 @@ func TestTeamStyleMatchupPaceAndPassRush(t *testing.T) {
 	assert.Equal(t, "BAL", awayOL.Left.Team)
 	assert.Equal(t, "3.0", awayOL.Left.ValueLabel)
 	assert.Equal(t, 32, awayOL.Left.Rank)
-	assert.Equal(t, research.RankTierSoft, awayOL.Left.Tier)
 	assert.Equal(t, "CIN", awayOL.Right.Team)
-	assert.Equal(t, "2.0", awayOL.Right.ValueLabel)
+	assert.Equal(t, "1.0", awayOL.Right.ValueLabel)
 	assert.Equal(t, 32, awayOL.Right.Rank)
 
 	homeOL := style.PassRushRows[1]
 	assert.Equal(t, "home_ol_vs_away_pass_rush", homeOL.Key)
 	assert.Equal(t, "CIN", homeOL.Left.Team)
-	assert.Equal(t, "1.0", homeOL.Left.ValueLabel)
+	assert.Equal(t, "0.5", homeOL.Left.ValueLabel)
 	assert.Equal(t, 1, homeOL.Left.Rank)
-	assert.Equal(t, research.RankTierTough, homeOL.Left.Tier)
 	assert.Equal(t, "BAL", homeOL.Right.Team)
 	assert.Equal(t, "8.0", homeOL.Right.ValueLabel)
 	assert.Equal(t, 1, homeOL.Right.Rank)
 	assert.Equal(t, 100, homeOL.Right.BarPct)
-	assert.Equal(t, research.RankTierTough, homeOL.Right.Tier)
 }
 
 func TestTeamStyleMatchupPartialDataBlanksMissingSides(t *testing.T) {
@@ -514,10 +514,11 @@ func TestTeamStyleMatchupPartialDataBlanksMissingSides(t *testing.T) {
 	}
 	_, err = store.UpsertNFLverseTeamWeeks(ctx, rows)
 	require.NoError(t, err)
+	require.NoError(t, store.RecordSync(ctx, "nflverse:season:2026", now, nil))
 
 	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
 	line := -3.5
-	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, false, true)
+	tc, err := svc.LoadTeamContext(ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110, research.TeamContextOptions{IncludeStyleMatchup: true})
 	require.NoError(t, err)
 	require.NotNil(t, tc)
 	style := tc.StyleMatchup
@@ -549,7 +550,7 @@ func TestTeamStyleMatchupPartialDataBlanksMissingSides(t *testing.T) {
 	assert.False(t, homeOL.Right.HasValue)
 	assert.Zero(t, homeOL.Right.Rank)
 
-	missing, err := svc.LoadTeamContext(ctx, missingGame.ID, "SPREAD", "T04", "TEAM", &line, -110, false, true)
+	missing, err := svc.LoadTeamContext(ctx, missingGame.ID, "SPREAD", "T04", "TEAM", &line, -110, research.TeamContextOptions{IncludeStyleMatchup: true})
 	require.NoError(t, err)
 	require.NotNil(t, missing)
 	assert.Nil(t, missing.StyleMatchup, "no style block when neither game team has the metrics")
@@ -621,10 +622,54 @@ func TestTeamFormOpponentATSRequiresAllLinedGames(t *testing.T) {
 
 	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
 	line := -3.5
-	tc, err := svc.LoadTeamContext(ctx, current.ID, "SPREAD", "CIN", "TEAM", &line, -110, true, false)
+	tc, err := svc.LoadTeamContext(ctx, current.ID, "SPREAD", "CIN", "TEAM", &line, -110, research.TeamContextOptions{IncludeFormChart: true})
 	require.NoError(t, err)
 	require.NotNil(t, tc)
 	require.NotNil(t, tc.FormChart)
 	assert.Empty(t, tc.FormChart.OpponentATSSummary,
 		"a partial ATS archive cannot be labeled as the last five games")
+}
+
+func TestTeamStyleMatchupOmitsStaleSync(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	store, _ := dbtest.OpenStore(t)
+	now := time.Date(2026, time.November, 15, 12, 0, 0, 0, time.UTC)
+	week, err := store.UpsertWeek(ctx, 2026, 2, 6)
+	require.NoError(t, err)
+	game, err := store.UpsertGame(ctx, db.Game{
+		ID:       "style-stale-game",
+		WeekID:   week.ID,
+		HomeTeam: "CIN",
+		AwayTeam: "BAL",
+		Kickoff:  now.Add(2 * time.Hour),
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+	_, err = store.UpsertNFLverseTeamWeeks(ctx, []db.NFLverseTeamWeek{
+		{
+			Season: 2026, SeasonType: 2, WeekNum: 1, Team: "BAL",
+			PlaysPerGame: 70, PassRate: 0.40, SacksSuffered: 3, DefSacks: 3, DefQBHits: 5,
+			UpdatedAt: now,
+		},
+		{
+			Season: 2026, SeasonType: 2, WeekNum: 1, Team: "CIN",
+			PlaysPerGame: 60, PassRate: 0.65, SacksSuffered: 1, DefSacks: 1, DefQBHits: 1,
+			UpdatedAt: now,
+		},
+	})
+	require.NoError(t, err)
+	stale := now.Add(-8 * 24 * time.Hour)
+	require.NoError(t, store.RecordSync(ctx, "nflverse:season:2026", stale, nil))
+
+	svc := research.New(store, func() time.Time { return now }, zerolog.Nop())
+	line := -3.5
+	tc, err := svc.LoadTeamContext(
+		ctx, game.ID, "SPREAD", "CIN", "TEAM", &line, -110,
+		research.TeamContextOptions{IncludeStyleMatchup: true},
+	)
+	require.NoError(t, err)
+	require.NotNil(t, tc)
+	assert.Nil(t, tc.StyleMatchup, "a stale nflverse sync omits the style block")
 }

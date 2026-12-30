@@ -417,6 +417,13 @@ var glossaryEntries = []GlossaryEntry{
 		Example:  "A receiver with 95 actual yards on 60 xYds got a boost from big plays after the catch.",
 	},
 	{
+		Slug:     "expected-interceptions",
+		Term:     "Expected interceptions (Exp INTs)",
+		Category: "Usage & efficiency",
+		Summary:  "How many interceptions an average quarterback would throw on the same throws, based on where the pass went and who was covering.",
+		Example:  "A QB with 1 pick on 2.4 expected interceptions has been a little lucky.",
+	},
+	{
 		Slug:     "cpoe",
 		Term:     "CPOE",
 		Category: "Usage & efficiency",
@@ -466,11 +473,25 @@ var glossaryEntries = []GlossaryEntry{
 		Example:  "A 30-yard pass caught at the 30 has 30 air yards; a screen caught behind the line has negative air yards.",
 	},
 	{
+		Slug:     "adot",
+		Term:     "Average depth of target (aDOT)",
+		Category: "Usage & efficiency",
+		Summary:  "The average distance downfield a quarterback's throws travel, from the line of scrimmage to the catch point.",
+		Example:  "A 9.0-yard aDOT means throws average about nine yards past the line.",
+	},
+	{
 		Slug:     "yac",
 		Term:     "Yards after catch (YAC)",
 		Category: "Usage & efficiency",
 		Summary:  "How far a receiver runs with the ball after securing the catch.",
 		Example:  "A short pass caught at the line and taken 20 yards has 20 YAC.",
+	},
+	{
+		Slug:     "yac-over-expected",
+		Term:     "YAC over expected (YAC+)",
+		Category: "Usage & efficiency",
+		Summary:  "How many extra yards after catch a receiver gains beyond what an average player would get on the same catches and coverage.",
+		Example:  "+1.2 YAC+ means the receiver adds a little over a yard after the catch beyond expectation.",
 	},
 	{
 		Slug:     "explosive-plays",

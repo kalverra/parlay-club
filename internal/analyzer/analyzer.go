@@ -81,6 +81,8 @@ type TeamDefenseProfile struct {
 	DefOverallEPAAllowed float64
 	PlaysPerGame         float64
 	PassRate             float64
+	SacksAllowedPerGame  float64
+	PassRushPerGame      float64
 
 	L4OffPassEPA        float64
 	L4OffRushEPA        float64
@@ -96,6 +98,8 @@ type TeamDefenseProfile struct {
 	DefOverallEPARank     int
 	PlaysPerGameRank      int
 	PassRateRank          int
+	SacksAllowedRank      int
+	PassRushRank          int
 }
 
 // Weather is the forecast for an outdoor game.

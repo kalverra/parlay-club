@@ -821,6 +821,7 @@ func buildMarketUsageTiles(
 		label    string
 		termSlug string
 		extract  func(db.NFLversePlayerWeek) (float64, bool)
+		present  func(db.NFLversePlayerWeek) bool
 		format   func(float64) string
 	}
 	ngs := func(get func(db.NFLversePlayerWeek) *float64) func(db.NFLversePlayerWeek) (float64, bool) {
@@ -832,88 +833,102 @@ func buildMarketUsageTiles(
 			return *v, true
 		}
 	}
-	nonzero := func(get func(db.NFLversePlayerWeek) int) func(db.NFLversePlayerWeek) (float64, bool) {
+	ngsPresent := func(get func(db.NFLversePlayerWeek) *float64) func(db.NFLversePlayerWeek) bool {
+		return func(w db.NFLversePlayerWeek) bool { return get(w) != nil }
+	}
+	intExtract := func(get func(db.NFLversePlayerWeek) int) func(db.NFLversePlayerWeek) (float64, bool) {
 		return func(w db.NFLversePlayerWeek) (float64, bool) {
-			v := get(w)
-			if v == 0 {
-				return 0, false
-			}
-			return float64(v), true
+			return float64(get(w)), true
 		}
 	}
-	positiveFloat := func(get func(db.NFLversePlayerWeek) float64) func(db.NFLversePlayerWeek) (float64, bool) {
+	nonzeroPresent := func(get func(db.NFLversePlayerWeek) int) func(db.NFLversePlayerWeek) bool {
+		return func(w db.NFLversePlayerWeek) bool { return get(w) != 0 }
+	}
+	floatExtract := func(get func(db.NFLversePlayerWeek) float64) func(db.NFLversePlayerWeek) (float64, bool) {
 		return func(w db.NFLversePlayerWeek) (float64, bool) {
-			v := get(w)
-			if v <= 0 {
-				return 0, false
-			}
-			return v, true
+			return get(w), true
 		}
+	}
+	positivePresent := func(get func(db.NFLversePlayerWeek) float64) func(db.NFLversePlayerWeek) bool {
+		return func(w db.NFLversePlayerWeek) bool { return get(w) > 0 }
 	}
 
 	timeToThrow := metric{
 		key: UsageTileKeyTimeToThrow, label: "Time to Throw", termSlug: "time-to-throw",
 		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSTimeToThrow }),
+		present: ngsPresent(func(w db.NFLversePlayerWeek) *float64 { return w.NGSTimeToThrow }),
 		format:  func(v float64) string { return fmt.Sprintf("%.2fs", v) },
 	}
 	tightWindow := metric{
 		key: UsageTileKeyTightWindow, label: "Tight-Window %", termSlug: "tight-window-pct",
 		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSAggressiveness }),
+		present: ngsPresent(func(w db.NFLversePlayerWeek) *float64 { return w.NGSAggressiveness }),
 		format:  func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
 	}
 	adot := metric{
-		key: UsageTileKeyADOT, label: "aDOT", termSlug: "air-yards",
+		key: UsageTileKeyADOT, label: "aDOT", termSlug: "adot",
 		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSIntendedAirYards }),
+		present: ngsPresent(func(w db.NFLversePlayerWeek) *float64 { return w.NGSIntendedAirYards }),
 		format:  func(v float64) string { return fmt.Sprintf("%.1f yd", v) },
 	}
 	expInts := metric{
-		key: UsageTileKeyExpPassInts, label: "Exp INTs",
-		extract: positiveFloat(func(w db.NFLversePlayerWeek) float64 { return w.ExpPassInts }),
+		key: UsageTileKeyExpPassInts, label: "Exp INTs", termSlug: "expected-interceptions",
+		extract: floatExtract(func(w db.NFLversePlayerWeek) float64 { return w.ExpPassInts }),
+		present: positivePresent(func(w db.NFLversePlayerWeek) float64 { return w.ExpPassInts }),
 		format:  func(v float64) string { return fmt.Sprintf("%.2f", v) },
 	}
 	separation := metric{
 		key: UsageTileKeySeparation, label: "Separation", termSlug: "separation",
 		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSAvgSeparation }),
+		present: ngsPresent(func(w db.NFLversePlayerWeek) *float64 { return w.NGSAvgSeparation }),
 		format:  func(v float64) string { return fmt.Sprintf("%.1f yd", v) },
 	}
 	airYards := metric{
 		key: UsageTileKeyAirYards, label: "Air Yards", termSlug: "air-yards",
-		extract: nonzero(func(w db.NFLversePlayerWeek) int { return w.RecAirYards }),
+		extract: intExtract(func(w db.NFLversePlayerWeek) int { return w.RecAirYards }),
+		present: nonzeroPresent(func(w db.NFLversePlayerWeek) int { return w.RecAirYards }),
 		format:  func(v float64) string { return fmt.Sprintf("%.1f", v) },
 	}
 	yac := metric{
 		key: UsageTileKeyYAC, label: "YAC", termSlug: "yac",
-		extract: nonzero(func(w db.NFLversePlayerWeek) int { return w.RecYAC }),
+		extract: intExtract(func(w db.NFLversePlayerWeek) int { return w.RecYAC }),
+		present: nonzeroPresent(func(w db.NFLversePlayerWeek) int { return w.RecYAC }),
 		format:  func(v float64) string { return fmt.Sprintf("%.1f", v) },
 	}
 	yacPlus := metric{
-		key: UsageTileKeyYACPlus, label: "YAC+", termSlug: "yac",
+		key: UsageTileKeyYACPlus, label: "YAC+", termSlug: "yac-over-expected",
 		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSYACAboveExp }),
+		present: ngsPresent(func(w db.NFLversePlayerWeek) *float64 { return w.NGSYACAboveExp }),
 		format:  func(v float64) string { return fmt.Sprintf("%+.1f", v) },
 	}
 	explosivePlays := metric{
 		key: UsageTileKeyExplosivePlays, label: "20+ Yd Plays", termSlug: "explosive-plays",
-		extract: nonzero(func(w db.NFLversePlayerWeek) int { return w.Rec20 }),
+		extract: intExtract(func(w db.NFLversePlayerWeek) int { return w.Rec20 }),
+		present: nonzeroPresent(func(w db.NFLversePlayerWeek) int { return w.Rec20 }),
 		format:  func(v float64) string { return fmt.Sprintf("%.1f", v) },
 	}
 	stackedBox := metric{
 		key: UsageTileKeyStackedBox, label: "Stacked Box %", termSlug: "stacked-box",
 		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSStackedBoxPct }),
+		present: ngsPresent(func(w db.NFLversePlayerWeek) *float64 { return w.NGSStackedBoxPct }),
 		format:  func(v float64) string { return fmt.Sprintf("%.0f%%", v) },
 	}
 	ryoe := metric{
 		key: UsageTileKeyRYOE, label: "RYOE/Att", termSlug: "ryoe",
 		extract: ngs(func(w db.NFLversePlayerWeek) *float64 { return w.NGSRYOEPerAtt }),
+		present: ngsPresent(func(w db.NFLversePlayerWeek) *float64 { return w.NGSRYOEPerAtt }),
 		format:  func(v float64) string { return fmt.Sprintf("%+.2f", v) },
 	}
 	explosiveRuns := metric{
 		key: UsageTileKeyExplosiveRuns, label: "20+ Yd Runs", termSlug: "explosive-plays",
-		extract: nonzero(func(w db.NFLversePlayerWeek) int { return w.Rush20 }),
+		extract: intExtract(func(w db.NFLversePlayerWeek) int { return w.Rush20 }),
+		present: nonzeroPresent(func(w db.NFLversePlayerWeek) int { return w.Rush20 }),
 		format:  func(v float64) string { return fmt.Sprintf("%.1f", v) },
 	}
 	defSnapPct := metric{
 		key: UsageTileKeyDefSnapPct, label: "Def Snap %", termSlug: "def-snap-share",
-		extract: positiveFloat(func(w db.NFLversePlayerWeek) float64 { return w.DefensePct }),
+		extract: floatExtract(func(w db.NFLversePlayerWeek) float64 { return w.DefensePct }),
+		present: positivePresent(func(w db.NFLversePlayerWeek) float64 { return w.DefensePct }),
 		format:  func(v float64) string { return fmt.Sprintf("%.0f%%", v*100) },
 	}
 
@@ -945,6 +960,15 @@ func buildMarketUsageTiles(
 
 	tiles := make([]UsageTile, 0, len(metrics))
 	for _, m := range metrics {
+		present := 0
+		for _, w := range windowWeeks {
+			if m.present(w) {
+				present++
+			}
+		}
+		if present < 2 {
+			continue
+		}
 		var (
 			sum   float64
 			count int
@@ -957,7 +981,7 @@ func buildMarketUsageTiles(
 			sum += v
 			count++
 		}
-		if count < 2 {
+		if count == 0 {
 			continue
 		}
 		tiles = append(tiles, UsageTile{

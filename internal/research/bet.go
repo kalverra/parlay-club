@@ -46,6 +46,13 @@ type BetReport struct {
 	TeamContext    *TeamBetContext
 }
 
+// TeamContextOptions selects the optional team research blocks a caller wants
+// to load for one game.
+type TeamContextOptions struct {
+	IncludeFormChart    bool
+	IncludeStyleMatchup bool
+}
+
 // TeamBetContext is the cached game context for a game-market bet.
 type TeamBetContext struct {
 	GameID       string
@@ -195,7 +202,7 @@ func (s *Service) LoadBet(ctx context.Context, req BetRequest) BetReport {
 		if gameReport, err := s.LoadGame(ctx, game.ID); err == nil {
 			out.TeamContext = buildTeamBetContext(game, gameReport, *bet, analyzedGame)
 			if req.IncludeStyleMatchup {
-				out.TeamContext.StyleMatchup = s.loadTeamStyleMatchup(ctx, game)
+				out.TeamContext.StyleMatchup = loadTeamStyleMatchup(game, analyzedGame)
 			}
 			if req.IncludeFormChart {
 				out.TeamContext.FormChart = s.loadTeamFormChart(ctx, game, *bet)
@@ -215,8 +222,7 @@ func (s *Service) LoadTeamContext(
 	gameID, marketType, team, side string,
 	line *float64,
 	odds int,
-	includeFormChart bool,
-	includeStyleMatchup bool,
+	opts TeamContextOptions,
 ) (*TeamBetContext, error) {
 	if s == nil || s.store == nil || gameID == "" {
 		return nil, db.ErrGameNotFound
@@ -237,10 +243,10 @@ func (s *Service) LoadTeamContext(
 		Odds:   odds,
 	}
 	view := buildTeamBetContext(game, gameReport, row, analyzedGame)
-	if includeStyleMatchup {
-		view.StyleMatchup = s.loadTeamStyleMatchup(ctx, game)
+	if opts.IncludeStyleMatchup {
+		view.StyleMatchup = loadTeamStyleMatchup(game, analyzedGame)
 	}
-	if includeFormChart {
+	if opts.IncludeFormChart {
 		view.FormChart = s.loadTeamFormChart(ctx, game, row)
 	}
 	return view, nil

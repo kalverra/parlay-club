@@ -1,11 +1,9 @@
 package research
 
 import (
-	"cmp"
 	"context"
 	"fmt"
 	"math"
-	"slices"
 	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
@@ -175,7 +173,7 @@ func rankTierForRank(rank int) RankTier {
 }
 
 // TeamStyleSide is one team's value on a pace, pass-rate, protection, or
-// pass-rush metric with its league rank and tier.
+// pass-rush metric with its league rank.
 type TeamStyleSide struct {
 	Team       string
 	Label      string
@@ -183,7 +181,6 @@ type TeamStyleSide struct {
 	Rank       int
 	RankLabel  string
 	BarPct     int
-	Tier       RankTier
 	HasValue   bool
 }
 
@@ -203,150 +200,79 @@ type TeamStyleMatchup struct {
 	PassRushRows []TeamStyleRow
 }
 
-type teamStyleAggregate struct {
-	team         string
-	games        int
-	playsPerGame float64
-	passRate     float64
-	sacksAllowed float64
-	passRush     float64
-	hasPlays     bool
-	hasPassRate  bool
-	hasSacks     bool
-	hasPassRush  bool
+func loadTeamStyleMatchup(game db.Game, analyzed analyzer.Game) *TeamStyleMatchup {
+	return buildTeamStyleMatchup(game, analyzed.HomeEPA, analyzed.AwayEPA)
 }
 
-func (s *Service) loadTeamStyleMatchup(ctx context.Context, game db.Game) *TeamStyleMatchup {
-	if s == nil || s.store == nil || game.WeekID == 0 {
+func buildTeamStyleMatchup(
+	game db.Game,
+	home, away *analyzer.TeamDefenseProfile,
+) *TeamStyleMatchup {
+	if game.AwayTeam == "" || game.HomeTeam == "" || home == nil || away == nil {
 		return nil
 	}
-	week, err := s.store.WeekByID(ctx, game.WeekID)
-	if err != nil {
-		return nil
-	}
-	weeks, err := s.store.NFLverseTeamWeeksForSeasonTypes(
-		ctx, week.Season, analyzer.NFLverseSeasonTypes(week.SeasonType)...,
-	)
-	if err != nil || len(weeks) == 0 {
-		return nil
-	}
-	return buildTeamStyleMatchup(game, weeks)
-}
 
-func buildTeamStyleMatchup(game db.Game, weeks []db.NFLverseTeamWeek) *TeamStyleMatchup {
-	if len(weeks) == 0 || game.AwayTeam == "" || game.HomeTeam == "" {
-		return nil
-	}
-	byTeam := make(map[string]*teamStyleAggregate)
-	for _, w := range weeks {
-		team := strings.TrimSpace(w.Team)
-		if team == "" {
-			continue
+	playsRank := func(profile *analyzer.TeamDefenseProfile) int {
+		if profile == nil || profile.PlaysPerGame <= 0 {
+			return 0
 		}
-		agg := byTeam[team]
-		if agg == nil {
-			agg = &teamStyleAggregate{team: team}
-			byTeam[team] = agg
+		return profile.PlaysPerGameRank
+	}
+	passRateRank := func(profile *analyzer.TeamDefenseProfile) int {
+		if profile == nil || profile.PassRate <= 0 {
+			return 0
 		}
-		agg.games++
-		agg.playsPerGame += w.PlaysPerGame
-		agg.passRate += w.PassRate
-		agg.sacksAllowed += float64(w.SacksSuffered)
-		agg.passRush += w.DefSacks + float64(w.DefQBHits)
-		agg.hasPlays = agg.hasPlays || w.PlaysPerGame > 0
-		agg.hasPassRate = agg.hasPassRate || w.PassRate > 0
-		agg.hasSacks = agg.hasSacks || w.SacksSuffered > 0
-		agg.hasPassRush = agg.hasPassRush || w.DefSacks+float64(w.DefQBHits) > 0
+		return profile.PassRateRank
 	}
-	away, home := byTeam[game.AwayTeam], byTeam[game.HomeTeam]
-	if away == nil || home == nil {
-		return nil
+	sacksRank := func(profile *analyzer.TeamDefenseProfile) int {
+		if profile == nil || profile.SacksAllowedPerGame <= 0 {
+			return 0
+		}
+		return profile.SacksAllowedRank
 	}
-
-	aggs := make([]*teamStyleAggregate, 0, len(byTeam))
-	for _, agg := range byTeam {
-		n := float64(agg.games)
-		agg.playsPerGame /= n
-		agg.passRate /= n
-		agg.sacksAllowed /= n
-		agg.passRush /= n
-		aggs = append(aggs, agg)
+	passRushRank := func(profile *analyzer.TeamDefenseProfile) int {
+		if profile == nil || profile.PassRushPerGame <= 0 {
+			return 0
+		}
+		return profile.PassRushRank
 	}
-	slices.SortFunc(aggs, func(a, b *teamStyleAggregate) int {
-		return strings.Compare(a.team, b.team)
-	})
-
-	playsRank := rankStyleTeams(
-		aggs,
-		func(a *teamStyleAggregate) float64 { return a.playsPerGame },
-		func(a *teamStyleAggregate) bool { return a.hasPlays },
-		true,
-	)
-	passRateRank := rankStyleTeams(
-		aggs,
-		func(a *teamStyleAggregate) float64 { return a.passRate },
-		func(a *teamStyleAggregate) bool { return a.hasPassRate },
-		true,
-	)
-	sacksRank := rankStyleTeams(
-		aggs,
-		func(a *teamStyleAggregate) float64 { return a.sacksAllowed },
-		func(a *teamStyleAggregate) bool { return a.hasSacks },
-		false,
-	)
-	passRushRank := rankStyleTeams(
-		aggs,
-		func(a *teamStyleAggregate) float64 { return a.passRush },
-		func(a *teamStyleAggregate) bool { return a.hasPassRush },
-		true,
-	)
 
 	var out TeamStyleMatchup
-	if away.hasPlays || home.hasPlays {
+	awayPlays, homePlays := playsRank(away), playsRank(home)
+	if awayPlays > 0 || homePlays > 0 {
 		out.PaceRows = append(out.PaceRows, newTeamStyleRow(
 			"pace_plays", "Plays/gm", "pace",
-			game.AwayTeam, "Plays/gm", formatStyleValue(away.playsPerGame, ""), playsRank[game.AwayTeam],
-			game.HomeTeam, "Plays/gm", formatStyleValue(home.playsPerGame, ""), playsRank[game.HomeTeam],
+			game.AwayTeam, "Plays/gm", formatStyleValue(away.PlaysPerGame, ""), awayPlays,
+			game.HomeTeam, "Plays/gm", formatStyleValue(home.PlaysPerGame, ""), homePlays,
 		))
 	}
-	if away.hasPassRate || home.hasPassRate {
+	awayPassRate, homePassRate := passRateRank(away), passRateRank(home)
+	if awayPassRate > 0 || homePassRate > 0 {
 		out.PaceRows = append(out.PaceRows, newTeamStyleRow(
 			"pace_pass_rate", "Pass %", "pass-rate",
-			game.AwayTeam, "Pass %", formatStyleValue(away.passRate*100, "%"), passRateRank[game.AwayTeam],
-			game.HomeTeam, "Pass %", formatStyleValue(home.passRate*100, "%"), passRateRank[game.HomeTeam],
+			game.AwayTeam, "Pass %", formatStyleValue(away.PassRate*100, "%"), awayPassRate,
+			game.HomeTeam, "Pass %", formatStyleValue(home.PassRate*100, "%"), homePassRate,
 		))
 	}
 
-	if away.hasSacks || home.hasPassRush {
-		awayOLRank, homeRushRank := 0, 0
-		if away.hasSacks {
-			awayOLRank = sacksRank[game.AwayTeam]
-		}
-		if home.hasPassRush {
-			homeRushRank = passRushRank[game.HomeTeam]
-		}
+	awaySacks, homeSacks := sacksRank(away), sacksRank(home)
+	awayRush, homeRush := passRushRank(away), passRushRank(home)
+	if awaySacks > 0 || homeRush > 0 {
 		out.PassRushRows = append(out.PassRushRows, newTeamStyleRow(
 			"away_ol_vs_home_pass_rush",
 			"Away O-Line vs Home Pass Rush",
 			"pass-rush",
-			game.AwayTeam, "Sacks allowed/gm", formatStyleValue(away.sacksAllowed, ""), awayOLRank,
-			game.HomeTeam, "Sacks + QB hits/gm", formatStyleValue(home.passRush, ""), homeRushRank,
+			game.AwayTeam, "Sacks allowed/gm", formatStyleValue(away.SacksAllowedPerGame, ""), awaySacks,
+			game.HomeTeam, "Sacks + QB hits/gm", formatStyleValue(home.PassRushPerGame, ""), homeRush,
 		))
 	}
-	if home.hasSacks || away.hasPassRush {
-		homeOLRank, awayRushRank := 0, 0
-		if home.hasSacks {
-			homeOLRank = sacksRank[game.HomeTeam]
-		}
-		if away.hasPassRush {
-			awayRushRank = passRushRank[game.AwayTeam]
-		}
+	if homeSacks > 0 || awayRush > 0 {
 		out.PassRushRows = append(out.PassRushRows, newTeamStyleRow(
 			"home_ol_vs_away_pass_rush",
 			"Home O-Line vs Away Pass Rush",
 			"pass-rush",
-			game.HomeTeam, "Sacks allowed/gm", formatStyleValue(home.sacksAllowed, ""), homeOLRank,
-			game.AwayTeam, "Sacks + QB hits/gm", formatStyleValue(away.passRush, ""), awayRushRank,
+			game.HomeTeam, "Sacks allowed/gm", formatStyleValue(home.SacksAllowedPerGame, ""), homeSacks,
+			game.AwayTeam, "Sacks + QB hits/gm", formatStyleValue(away.PassRushPerGame, ""), awayRush,
 		))
 	}
 	if len(out.PaceRows) == 0 && len(out.PassRushRows) == 0 {
@@ -384,38 +310,8 @@ func newTeamStyleSide(team, label, value string, rank int) TeamStyleSide {
 	side.Rank = clamped
 	side.RankLabel = fmt.Sprintf("#%d", clamped)
 	side.BarPct = epaRankBarPct(clamped)
-	side.Tier = rankTierForRank(clamped)
 	side.HasValue = true
 	return side
-}
-
-func rankStyleTeams(
-	teams []*teamStyleAggregate,
-	metric func(*teamStyleAggregate) float64,
-	present func(*teamStyleAggregate) bool,
-	desc bool,
-) map[string]int {
-	ordered := make([]*teamStyleAggregate, 0, len(teams))
-	for _, team := range teams {
-		if present(team) {
-			ordered = append(ordered, team)
-		}
-	}
-	slices.SortFunc(ordered, func(a, b *teamStyleAggregate) int {
-		va, vb := metric(a), metric(b)
-		if va != vb {
-			if desc {
-				return cmp.Compare(vb, va)
-			}
-			return cmp.Compare(va, vb)
-		}
-		return strings.Compare(a.team, b.team)
-	})
-	out := make(map[string]int, len(ordered))
-	for i, team := range ordered {
-		out[team.team] = i + 1
-	}
-	return out
 }
 
 func formatStyleValue(value float64, suffix string) string {

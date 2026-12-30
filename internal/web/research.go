@@ -333,15 +333,13 @@ type TeamStyleRowView struct {
 
 // TeamStyleSideView is one side of a team style row.
 type TeamStyleSideView struct {
-	Team       string
-	Label      string
-	Value      string
-	Rank       int
-	RankText   string
-	BarPct     int
-	Tier       string
-	BadgeClass string
-	HasValue   bool
+	Team     string
+	Label    string
+	Value    string
+	Rank     int
+	RankText string
+	BarPct   int
+	HasValue bool
 }
 
 // TeamFormChartView holds the recent-form margin and total bars for a team bet.
@@ -751,8 +749,7 @@ func (h *researchHandlers) buildLegResearchPreview(
 			db.StringValue(leg.Side),
 			leg.Line,
 			leg.Odds,
-			false,
-			false,
+			research.TeamContextOptions{},
 		)
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err == nil && tc != nil {
@@ -1257,15 +1254,13 @@ func mapTeamStyleSideView(side research.TeamStyleSide) TeamStyleSideView {
 		rankText = "—"
 	}
 	return TeamStyleSideView{
-		Team:       side.Team,
-		Label:      side.Label,
-		Value:      side.ValueLabel,
-		Rank:       side.Rank,
-		RankText:   rankText,
-		BarPct:     side.BarPct,
-		Tier:       string(side.Tier),
-		BadgeClass: epaTierBadgeClass(side.Tier),
-		HasValue:   side.HasValue,
+		Team:     side.Team,
+		Label:    side.Label,
+		Value:    side.ValueLabel,
+		Rank:     side.Rank,
+		RankText: rankText,
+		BarPct:   side.BarPct,
+		HasValue: side.HasValue,
 	}
 }
 

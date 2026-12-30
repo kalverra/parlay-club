@@ -717,9 +717,9 @@ how to read it.
   (`last_season` before `season - 1`) and pruning stale rows from `nflverse_player_ids` and `nflverse_player_aliases` in
   the same transaction. `nflverse_player_weeks` also stores derived `carry_share`, optional `cpoe`, air yards, YAC,
   explosive plays, sacks, interceptions, defensive snaps, and fail-soft `ff_opportunity` expected volume/TD/interception
-  metrics (all `0` when absent), plus fail-soft Next Gen Stats columns that stay `NULL` when a player has no NGS row or
-  the feed is unavailable. `nflverse_team_weeks` stores sack, defensive-sack, and QB-hit totals alongside EPA, pace, and
-  pass rate.
+  metrics (all `0` when absent), plus fail-soft Next Gen Stats columns that stay `NULL` only when a week has no NGS row
+  or no prior stored value; a later feed outage carries stored values forward. `nflverse_team_weeks` stores sack,
+  defensive-sack, and QB-hit totals alongside EPA, pace, and pass rate.
 - A slip's reference odds are not stored; any view that shows them computes them.
 - `leg_votes` holds only cast votes. Clearing one deletes its row, and deleting a leg cascades. A vote changes no slip
   or leg field and writes no activity entry.

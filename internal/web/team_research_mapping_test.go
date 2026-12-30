@@ -56,11 +56,11 @@ func TestMapTeamBetContextViewMapsMatchupsAndFormChart(t *testing.T) {
 					TermSlug: "pace",
 					Left: research.TeamStyleSide{
 						Team: "BAL", Label: "Plays/gm", ValueLabel: "70.0",
-						Rank: 1, RankLabel: "#1", BarPct: 100, Tier: research.RankTierTough, HasValue: true,
+						Rank: 1, RankLabel: "#1", BarPct: 100, HasValue: true,
 					},
 					Right: research.TeamStyleSide{
 						Team: "CIN", Label: "Plays/gm", ValueLabel: "60.0",
-						Rank: 2, RankLabel: "#2", BarPct: 97, Tier: research.RankTierTough, HasValue: true,
+						Rank: 2, RankLabel: "#2", BarPct: 97, HasValue: true,
 					},
 				},
 			},
@@ -71,11 +71,11 @@ func TestMapTeamBetContextViewMapsMatchupsAndFormChart(t *testing.T) {
 					TermSlug: "pass-rush",
 					Left: research.TeamStyleSide{
 						Team: "BAL", Label: "Sacks allowed/gm", ValueLabel: "3.0",
-						Rank: 32, RankLabel: "#32", BarPct: 0, Tier: research.RankTierSoft, HasValue: true,
+						Rank: 32, RankLabel: "#32", BarPct: 0, HasValue: true,
 					},
 					Right: research.TeamStyleSide{
 						Team: "CIN", Label: "Sacks + QB hits/gm", ValueLabel: "2.0",
-						Rank: 32, RankLabel: "#32", BarPct: 0, Tier: research.RankTierSoft, HasValue: true,
+						Rank: 32, RankLabel: "#32", BarPct: 0, HasValue: true,
 					},
 				},
 			},
@@ -132,17 +132,12 @@ func TestMapTeamBetContextViewMapsMatchupsAndFormChart(t *testing.T) {
 	assert.Equal(t, "70.0", pace.Left.Value)
 	assert.Equal(t, "#1", pace.Left.RankText)
 	assert.Equal(t, 100, pace.Left.BarPct)
-	assert.Equal(t, "tough", pace.Left.Tier)
-	assert.Equal(t, "badge-lost", pace.Left.BadgeClass)
 	assert.True(t, pace.Left.HasValue)
 	require.Len(t, style.PassRushRows, 1)
 	passRush := style.PassRushRows[0]
 	assert.Equal(t, "pass-rush", passRush.TermSlug)
 	assert.Equal(t, "3.0", passRush.Left.Value)
 	assert.Equal(t, "#32", passRush.Left.RankText)
-	assert.Equal(t, "soft", passRush.Left.Tier)
-	assert.Equal(t, "badge-won", passRush.Left.BadgeClass)
-	assert.Equal(t, "badge-won", passRush.Right.BadgeClass)
 
 	chart := view.FormChart
 	require.NotNil(t, chart)

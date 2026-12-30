@@ -208,7 +208,7 @@ Each source records its last successful sync in `sync_state.fetched_at`. A sourc
 | `espn:roster:{teamID}`| NFL team roster                      | 2 h on game days; 6 h otherwise                                                                                         | Never (skipped for `FINAL` games in `Kick()`/`RunPrefill()`/`RunOnce()`) |
 | `espn:summary:{gameID}`| Game summary, key injuries, and live box score | 20 s during viewer-driven live sync (live slip games); 2 min while `LIVE` with active slip legs; 15 min on the game's Eastern date or within 4 h before kickoff; 1 h otherwise | Game status is `FINAL` |
 | `espn:gamelog:{athleteID}`| Athlete season game log and stats | 1 h on game days; 4 h otherwise                                                                                         | Never                                                              |
-| `nflverse:season:{year}` | Season player crosswalk, aliases, team EPA, player usage, and snap counts | 6 h on Tuesday, Wednesday, and game days; 24 h otherwise | Not a regular or postseason week, or all games are final and last sync ran > 12 h after latest kickoff |
+| `nflverse:season:{year}` | Season player crosswalk, aliases, team EPA and pass rush, player usage and advanced stats, snap counts, and Next Gen Stats | 6 h on Tuesday, Wednesday, and game days; 24 h otherwise | Not a regular or postseason week, or all games are final and last sync ran > 12 h after latest kickoff |
 | `grade`            | Auto-grade `PENDING` legs and Pick-Em picks on `FINAL` games | Every pass when `PENDING` legs or Pick-Em picks exist on `FINAL` games                                                  | No `PENDING` legs or Pick-Em picks on `FINAL` games                |
 | `prefill:gameday`  | One-shot per-game-day morning pre-fill marker (`RunPrefill`) | Once per `America/New_York` calendar day (`gameDayPrefillStale`)                                     | Outside 06:00+ ET on a date with upcoming non-`FINAL` games (`gameDayPrefillWindow`), or already recorded for today's Eastern date |
 
@@ -226,15 +226,18 @@ within 6 hours of kickoff) until kickoff; an indoor game or one with no coordina
 forecast. See [Data sources](../reference/data-sources.md) for the endpoint and the venue map.
 
 `nflverse:season:{year}` is per season, covering both regular-season and postseason weeks. One pass fetches `Players`,
-`TeamStats`, `PlayerStats`, and `SnapCounts` for `week.Season`, plus fail-soft `FFOpportunity` expected-opportunity
-rows, filters `Players` to active or recent players (`LastSeason == 0 || LastSeason >= week.Season-1`), joins player
-usage (by GSIS ID), snap counts (by PFR ID), team carry share (`carries / team_carries`), CPOE (`passing_cpoe`), and
-expected opportunity onto ESPN `athlete_id`, upserts `nflverse_player_ids`, `nflverse_player_aliases`,
-`nflverse_team_weeks`, and `nflverse_player_weeks`, and prunes retired players from `nflverse_player_ids` and
-`nflverse_player_aliases` in one transaction. When new or updated aliases land (`aliasChanged`), refresh runs
-`Store.BackfillCanonicalPlayers` after commit to reconcile previously unlinked cached odds and open slip legs. Unmatched
-players are omitted, an `FFOpportunity` error logs a warning without aborting the sync, and any core fetch failure
-leaves stored rows and `sync_state` untouched so the source enters the 5-minute backoff.
+`TeamStats`, `PlayerStats`, and `SnapCounts` for `week.Season`, plus fail-soft `FFOpportunity` expected-opportunity rows
+and three fail-soft Next Gen Stats feeds (`NextGenPassing`, `NextGenRushing`, and `NextGenReceiving`). It filters
+`Players` to active or recent players (`LastSeason == 0 || LastSeason >= week.Season-1`), joins player usage (by GSIS
+ID), snap counts (by PFR ID), team carry share (`carries / team_carries`), CPOE (`passing_cpoe`), expected opportunity,
+air yards, YAC, explosive plays, sacks, interceptions, defensive snaps, and nullable Next Gen Stats onto ESPN
+`athlete_id`, upserts `nflverse_player_ids`, `nflverse_player_aliases`, `nflverse_team_weeks`, and
+`nflverse_player_weeks`, and prunes retired players from `nflverse_player_ids` and `nflverse_player_aliases` in one
+transaction. When new or updated aliases land (`aliasChanged`), refresh runs `Store.BackfillCanonicalPlayers` after
+commit to reconcile previously unlinked cached odds and open slip legs. Unmatched players are omitted, a failed optional
+feed (`FFOpportunity` or any Next Gen Stats feed) logs a warning without aborting the sync, and stored values for
+unavailable optional feeds are preserved rather than overwritten. Any core fetch failure leaves stored rows and
+`sync_state` untouched so the source enters the 5-minute backoff.
 
 ## Auto-grading
 

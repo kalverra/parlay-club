@@ -106,6 +106,8 @@ func BuildTeamDefenseProfiles(rows []db.NFLverseTeamWeek) map[string]*TeamDefens
 			prof.DefRushEPAAllowed += w.DefRushEPAAllowed
 			prof.PlaysPerGame += w.PlaysPerGame
 			prof.PassRate += w.PassRate
+			prof.SacksAllowedPerGame += float64(w.SacksSuffered)
+			prof.PassRushPerGame += w.DefSacks + float64(w.DefQBHits)
 		}
 		prof.OffPassEPA /= n
 		prof.OffRushEPA /= n
@@ -114,6 +116,8 @@ func BuildTeamDefenseProfiles(rows []db.NFLverseTeamWeek) map[string]*TeamDefens
 		prof.DefOverallEPAAllowed = prof.DefPassEPAAllowed + prof.DefRushEPAAllowed
 		prof.PlaysPerGame /= n
 		prof.PassRate /= n
+		prof.SacksAllowedPerGame /= n
+		prof.PassRushPerGame /= n
 
 		l4Start := max(0, len(weeks)-4)
 		l4 := weeks[l4Start:]
@@ -156,6 +160,22 @@ func BuildTeamDefenseProfiles(rows []db.NFLverseTeamWeek) map[string]*TeamDefens
 	})
 	rankTeams(teams, func(t string) float64 { return profiles[t].PassRate }, true, func(t string, r int) {
 		profiles[t].PassRateRank = r
+	})
+	sacksTeams := make([]string, 0, len(teams))
+	passRushTeams := make([]string, 0, len(teams))
+	for _, t := range teams {
+		if profiles[t].SacksAllowedPerGame > 0 {
+			sacksTeams = append(sacksTeams, t)
+		}
+		if profiles[t].PassRushPerGame > 0 {
+			passRushTeams = append(passRushTeams, t)
+		}
+	}
+	rankTeams(sacksTeams, func(t string) float64 { return profiles[t].SacksAllowedPerGame }, false, func(t string, r int) {
+		profiles[t].SacksAllowedRank = r
+	})
+	rankTeams(passRushTeams, func(t string) float64 { return profiles[t].PassRushPerGame }, true, func(t string, r int) {
+		profiles[t].PassRushRank = r
 	})
 
 	return profiles

@@ -540,11 +540,13 @@ func TestBuildUsageTilesMarketScopedByPositionGroup(t *testing.T) {
 	assert.Equal(t, "9.2 yd", qb[2].Value)
 	assert.Equal(t, "time-to-throw", qb[0].TermSlug)
 	assert.Equal(t, "tight-window-pct", qb[1].TermSlug)
+	assert.Equal(t, "adot", qb[2].TermSlug)
 
 	qbInt := buildUsageTiles("QB", sig, "Opp Pass Def", "#4 vs BAL", "PASS_INT", "l5", weeks)
 	require.Len(t, qbInt, 4)
 	assert.Equal(t, UsageTileKeyExpPassInts, qbInt[3].Key)
 	assert.Equal(t, "0.80", qbInt[3].Value)
+	assert.Equal(t, "expected-interceptions", qbInt[3].TermSlug)
 
 	wr := buildUsageTiles("WR", sig, "Opp Pass Def", "#10 vs BAL", "REC_YDS", "l5", weeks)
 	require.Len(t, wr, 4)
@@ -558,6 +560,7 @@ func TestBuildUsageTilesMarketScopedByPositionGroup(t *testing.T) {
 	assert.Equal(t, "separation", wr[0].TermSlug)
 	assert.Equal(t, "air-yards", wr[1].TermSlug)
 	assert.Equal(t, "yac", wr[2].TermSlug)
+	assert.Equal(t, "yac-over-expected", wr[3].TermSlug)
 
 	wrLong := buildUsageTiles("WR", sig, "Opp Pass Def", "#10 vs BAL", "LONGEST_REC", "l5", weeks)
 	require.Len(t, wrLong, 4)
@@ -628,4 +631,56 @@ func TestBuildUsageTilesOmitsMissingNGSAndFallsBackToBase(t *testing.T) {
 	require.NotEmpty(t, sep)
 	assert.Equal(t, UsageTileKeySeparation, sep[0].Key)
 	assert.Equal(t, "3.5 yd", sep[0].Value)
+}
+
+func TestBuildUsageTilesAveragesZeroWeeks(t *testing.T) {
+	t.Parallel()
+
+	weeks := []db.NFLversePlayerWeek{
+		{WeekNum: 8, RecAirYards: 60, RecYAC: 25},
+		{WeekNum: 9, RecAirYards: 0, RecYAC: 0},
+		{WeekNum: 10, RecAirYards: 80, RecYAC: 35},
+	}
+	tiles := buildUsageTiles("WR", analyzer.PlayerResearchSignals{}, "", "", "REC_YDS", "l5", weeks)
+	require.Len(t, tiles, 2)
+	assert.Equal(t, UsageTileKeyAirYards, tiles[0].Key)
+	assert.Equal(t, "46.7", tiles[0].Value, "a zero week stays in the average")
+	assert.Equal(t, UsageTileKeyYAC, tiles[1].Key)
+	assert.Equal(t, "20.0", tiles[1].Value)
+}
+
+func TestBuildUsageTilesRespectsL10AndSeasonWindows(t *testing.T) {
+	t.Parallel()
+
+	ptr := func(v float64) *float64 { return &v }
+	weeks := make([]db.NFLversePlayerWeek, 0, 12)
+	for wk := 1; wk <= 12; wk++ {
+		weeks = append(weeks, db.NFLversePlayerWeek{
+			WeekNum:          wk,
+			NGSAvgSeparation: ptr(float64(wk)),
+			RecAirYards:      wk * 10,
+		})
+	}
+	sepFor := func(window string) UsageTile {
+		tiles := buildUsageTiles("WR", analyzer.PlayerResearchSignals{}, "", "", "REC_YDS", window, weeks)
+		for _, tile := range tiles {
+			if tile.Key == UsageTileKeySeparation {
+				return tile
+			}
+		}
+		t.Fatalf("no separation tile for %s", window)
+		return UsageTile{}
+	}
+	assert.Equal(t, "10.0 yd", sepFor("l5").Value)
+	assert.Equal(t, "7.5 yd", sepFor("l10").Value)
+	assert.Equal(t, "6.5 yd", sepFor("season").Value)
+
+	l10 := buildUsageTiles("WR", analyzer.PlayerResearchSignals{}, "", "", "REC_YDS", "l10", weeks)
+	var airYards UsageTile
+	for _, tile := range l10 {
+		if tile.Key == UsageTileKeyAirYards {
+			airYards = tile
+		}
+	}
+	assert.Equal(t, "75.0", airYards.Value, "l10 averages weeks 3 through 12")
 }

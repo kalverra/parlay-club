@@ -432,12 +432,13 @@ on `players.csv`, `passing_cpoe` and the advanced player stat columns listed bel
   per `espn_id`), `nflverse_team_weeks`, and `nflverse_player_weeks` under `nflverse:season:{year}`, and prunes retired
   players from `nflverse_player_ids` and `nflverse_player_aliases` in the same transaction. It derives `carry_share`
   (`carries / team_carries`), copies `passing_cpoe` to `cpoe`, and merges `FFOpportunity` expected yards, receptions,
-  and touchdowns onto `espn_id` (or logs a warning and continues without expected opportunity on error). When
-  `nflverse_player_aliases` changes (`aliasChanged`), refresh runs `db.BackfillCanonicalPlayers` after commit to
-  reconcile previously unlinked cached odds and open slip legs; see [Data refresh](../concepts/data-refresh.md). Bulk
-  `nflverse` responses are not archived in `api_responses` or `api_bodies`. Real 2026 fixtures saved on 2026-11-15 (and
-  `ep_weekly_2026.csv` saved on 2026-11-25, and `ngs_{passing,rushing,receiving}_2026.csv` saved on 2026-12-29) live in
-  `internal/ingest/nflverse/testdata/`.
+  touchdowns, and optional `pass_interception_exp`, plus the fail-soft Next Gen Stats feeds, onto existing player-week
+  rows by GSIS → ESPN ID. A failed optional feed logs a warning and preserves previously stored columns instead of
+  overwriting them. When `nflverse_player_aliases` changes (`aliasChanged`), refresh runs `db.BackfillCanonicalPlayers`
+  after commit to reconcile previously unlinked cached odds and open slip legs; see
+  [Data refresh](../concepts/data-refresh.md). Bulk `nflverse` responses are not archived in `api_responses` or
+  `api_bodies`. Real 2026 fixtures saved on 2026-11-15 (and `ep_weekly_2026.csv` saved on 2026-11-25, and
+  `ngs_{passing,rushing,receiving}_2026.csv` saved on 2026-12-29) live in `internal/ingest/nflverse/testdata/`.
 
 ## Player matching
 
