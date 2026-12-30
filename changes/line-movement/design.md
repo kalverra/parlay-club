@@ -340,7 +340,7 @@ privacy boundaries)
 
 Risk: medium (sign-inversion bugs or missed placement clear hooks would misreport favorable vs. unfavorable moves)
 
-- [ ] Add `internal/analyzer/movement.go` (`EvaluateMovement`, `CompareQuote`, noise thresholds, and `HitChance`
+- [x] Add `internal/analyzer/movement.go` (`EvaluateMovement`, `CompareQuote`, noise thresholds, and `HitChance`
       integration) with exhaustive table-driven unit tests across spreads, totals, moneylines, props, alt lines, and all
       three perspectives (`market`, `unplaced`, `placed`).
 - [ ] Hook `slips.Service.SetPlaced`, `SetWager`, and `clearPlacedForEdit` to capture and clear
