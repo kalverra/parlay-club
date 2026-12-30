@@ -11,14 +11,11 @@ import (
 )
 
 const (
-	dashboardPath         = "dashboard.json"
-	applyPath             = "apply.sh"
-	clientMetricName      = "parlay_client_interaction_ms"
-	clientMetricPath      = "metrics/client-interaction.json"
-	evalFailureMetricName = "parlay_eval_snapshot_failures"
-	evalFailureMetricPath = "metrics/eval-snapshot-failures.json"
-	http429PolicyPath     = "policies/http-429.json"
-	evalFailurePolicyPath = "policies/eval-snapshot-failures.json"
+	dashboardPath     = "dashboard.json"
+	applyPath         = "apply.sh"
+	clientMetricName  = "parlay_client_interaction_ms"
+	clientMetricPath  = "metrics/client-interaction.json"
+	http429PolicyPath = "policies/http-429.json"
 )
 
 // logMetric is the part of a Cloud Logging metric definition these tests check.
@@ -263,7 +260,6 @@ func TestDashboardIsMosaicWithFiveSections(t *testing.T) {
 	}, panelsBySection["Is it fast?"])
 	assert.ElementsMatch(t, []string{
 		"Refresh & Prefill Failures",
-		"Eval Snapshot Failures",
 		"3rd-Party Request Latency p95 & Errors",
 		"Paid API Credits Remaining",
 	}, panelsBySection["Is the data fresh?"])
@@ -529,7 +525,7 @@ func TestDashboardHasUniqueUsersPanel(t *testing.T) {
 	assert.Equal(t, "users", widget.XYChart.YAxis.Label)
 }
 
-func TestOldVisitorMetricsAreRetired(t *testing.T) {
+func TestRetiredMetricsAndAlertsAreTracked(t *testing.T) {
 	t.Parallel()
 
 	var retired map[string][]string
@@ -537,7 +533,11 @@ func TestOldVisitorMetricsAreRetired(t *testing.T) {
 	assert.ElementsMatch(t, []string{
 		"parlay_daily_active_users",
 		"parlay_full_page_visits",
+		"parlay_eval_snapshot_failures",
 	}, retired["metrics"])
+	assert.ElementsMatch(t, []string{
+		"Parlay Club — Eval Snapshot Failures",
+	}, retired["policies"])
 
 	for _, path := range []string{"metrics/dau.json", "metrics/full-page-visits.json"} {
 		_, err := os.Stat(path)
@@ -546,6 +546,7 @@ func TestOldVisitorMetricsAreRetired(t *testing.T) {
 	dashboard := string(readFile(t, dashboardPath))
 	assert.NotContains(t, dashboard, "parlay_daily_active_users")
 	assert.NotContains(t, dashboard, "parlay_full_page_visits")
+	assert.NotContains(t, dashboard, "parlay_eval_snapshot_failures")
 }
 
 func TestDashboardPercentileAndCountQueries(t *testing.T) {
@@ -637,18 +638,6 @@ func TestApplyScriptDefinesCreditAlerts(t *testing.T) {
 	assert.Equal(t, "Parlay Club — Paid API Credits Low", creditsLow.DisplayName)
 	creditFloor := readDefinition[alertPolicy](t, "policies/credit-floor.json")
 	assert.Equal(t, "Parlay Club — Credit Floor Hit", creditFloor.DisplayName)
-}
-
-func TestEvalSnapshotFailureMetricAndAlerts(t *testing.T) {
-	t.Parallel()
-
-	metric := readDefinition[logMetric](t, evalFailureMetricPath)
-	assert.Equal(t, evalFailureMetricName, metric.Name)
-	assert.Equal(t, "DELTA", metric.MetricDescriptor.MetricKind)
-	assert.Equal(t, "INT64", metric.MetricDescriptor.ValueType)
-	assert.Contains(t, metric.Filter, `resource.type="cloud_run_revision"`)
-	assert.Contains(t, metric.Filter, `resource.labels.service_name="${SERVICE}"`)
-	assert.Contains(t, metric.Filter, `jsonPayload.message="eval snapshot refresh failed"`)
 }
 
 // readClientMetric reads the definition file apply.sh deploys, so the test

@@ -220,11 +220,11 @@ yourself under **Billing → Account management** if those mails never arrive.
 
 Run `deploy/monitoring/apply.sh PROJECT_ID ALERT_EMAIL` to idempotently create or update the five-section Cloud Run, App
 & GCS dashboard ([`deploy/monitoring/dashboard.json`](../../deploy/monitoring/dashboard.json)), log-based metrics, an
-email notification channel, eleven free-tier alerts, and the email link on the $5 monthly billing budget. On the first
+email notification channel, ten free-tier alerts, and the email link on the $5 monthly billing budget. On the first
 apply, new log-based metrics can take up to 10 minutes before alert policies accept them; if `apply.sh` stops with
 `Cannot find metric(s)`, wait 10 minutes, rerun `apply.sh`, then run `--check`. The dashboard asks **Is it up?**
 (alerts, 429/5xx, failed starts, backups), **Is it fast?** (slow requests, p50/p95, slowest routes, tap p95, startup,
-SQLite p95 by route and slow queries), **Is the data fresh?** (refresh, prefill, eval, providers, credits),
+SQLite p95 by route and slow queries), **Is the data fresh?** (refresh, prefill, providers, credits),
 **What does it cost?** (billable time, instances, memory, CPU, GCS), and **Who uses what?** (unique users, active
 minutes, screen views, and buttons). Every alert says what it means, where to look, and links here:
 
@@ -237,7 +237,6 @@ minutes, screen views, and buttons). Every alert says what it means, where to lo
 | **Parlay Club — Backup trouble** | Litestream `level=ERROR` or writer lease lost in 15m | Litestream stderr lines, writer lease logs, and backup errors on **Is it up?** |
 | **Parlay Club — Refresh failures** | 5+ `refresh failed` lines in 15m | refresh failed logs and provider errors on **Is the data fresh?** |
 | **Parlay Club — Prefill failed** | 1+ game-day prefill failed or `prefill: run` failure in 15m | Prefill logs, provider errors, and credits on **Is the data fresh?** |
-| **Parlay Club — Eval Snapshot Failures** | 5+ `eval snapshot refresh failed` lines in 15m | Eval failure logs and chart on **Is the data fresh?** |
 | **Parlay Club — Memory > 70%** | Container memory p95 > 70% for 5m | Memory and CPU utilization and instance count on **What does it cost?** |
 | **Parlay Club — Paid API Credits Low** | Parlay API < 200 (floor 150) or The Odds API < 60 (floor 40) | The credits chart on **Is the data fresh?** and the latest third party request logs |
 | **Parlay Club — Credit Floor Hit** | 1+ paid API call paused below its floor in 15m | Logs for paused credit floor calls and the credits chart on **Is the data fresh?** |

@@ -1,8 +1,11 @@
 {
   "metrics": [
     "parlay_daily_active_users",
-    "parlay_full_page_visits"
+    "parlay_full_page_visits",
+    "parlay_eval_snapshot_failures"
   ],
-  "policies": [],
+  "policies": [
+    "Parlay Club — Eval Snapshot Failures"
+  ],
   "dashboards": []
 }

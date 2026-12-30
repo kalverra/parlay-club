@@ -100,7 +100,7 @@ func TestMonitoringDefinitionsAreWellFormed(t *testing.T) {
 			}
 		}
 	}
-	assert.Equal(t, 11, policyCount)
+	assert.Equal(t, 10, policyCount)
 }
 
 var (
@@ -178,14 +178,6 @@ func TestAlertPolicyCountsMatchReplayTable(t *testing.T) {
 			metricType:  "logging.googleapis.com/user/parlay_prefill_failures",
 			alignment:   "900s",
 			threshold:   0,
-		},
-		{
-			name:        "eval snapshot failures",
-			path:        evalFailurePolicyPath,
-			displayName: "Parlay Club — Eval Snapshot Failures",
-			metricType:  "logging.googleapis.com/user/parlay_eval_snapshot_failures",
-			alignment:   "900s",
-			threshold:   4,
 		},
 	}
 

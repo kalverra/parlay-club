@@ -332,3 +332,7 @@ Risk: medium (touches production `backup.yml` and `deploy.yml` workflows; static
       `gs://$BUCKET/eval/market-eval-<version>/` already has an object, and compute/upload the initial report only when
       missing (before `drain.sh`); add a `mise run eval-report` task in `mise.toml` for local generation from the newest
       verified backup.
+
+## Reviews
+
+- [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

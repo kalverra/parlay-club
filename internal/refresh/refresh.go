@@ -489,9 +489,7 @@ func (s *Service) kick(ctx context.Context) {
 // runKickPass runs the slate first, then the free sources that depend on it.
 // The slate sync may add or change the week's games, so the free-source pass
 // reads them again. Page-load kicks omit odds:lines to avoid spending credits
-// outside RunPrefill, RunOnce, and pick-time refreshes. Market-wide eval
-// snapshots are computed off the box by the nightly backup workflow, so this
-// pass no longer emits the retired "eval snapshot refresh failed" log line.
+// outside RunPrefill, RunOnce, and pick-time refreshes.
 func (s *Service) runKickPass(ctx context.Context) error {
 	start := time.Now()
 	sourcesCount := 0

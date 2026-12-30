@@ -534,6 +534,12 @@ func TestSandboxRestartRestoresStageAndClock(t *testing.T) {
 	assert.Equal(t, restored, second.scenario.State(), "the stage and clock survive a restart")
 	assert.Equal(t, restored.Stage, second.transport.Stage())
 
+	restoredSnap, ok, err := second.evalCache.Get(t.Context())
+	require.NoError(t, err)
+	require.True(t, ok, "restart must rebuild the in-memory eval report from saved state")
+	assert.Positive(t, restoredSnap.Report.Coverage.FinalGames)
+	assert.Positive(t, restoredSnap.Report.Coverage.SettledLegs)
+
 	after, err := store.SyncState(t.Context(), refresh.ScoreboardSource)
 	require.NoError(t, err)
 	assert.Equal(t, weather.FetchedAt, after.FetchedAt,
