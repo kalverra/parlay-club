@@ -539,9 +539,10 @@ research embeds `research-player` with `Embedded` set (no duplicate header or ma
 injury/GP/spread/weather line on the chart card), game log chart first with `L5`/`L10`/`Season` toggle, per-bar own-line
 ticks, aligned correlated trend rows, and a Shape & Usage card holding hit dots, L5 range bullet, the expected-vs-actual
 callout when the L5 actual/expected gap clears 10%, and sparkline usage tiles, followed by the opponent-defense chart.
-Team research leads with head-to-head EPA matchup bars and recent L5 scoring-margin / game-total bars (defaulting to
-margin for spread/ML and total for totals, with cached ATS/O-U pills), a collapsed Overall EPA ranks `<details>`, and a
-compact conditions and key injuries card. Up to 5 related bets with `Research ->` and `+ Add` follow. Redundant
+Team research leads with head-to-head EPA matchup bars and recent L5 scoring-margin / game-total bars (both panels
+render today, with cached ATS/O-U pills; `data-default-mode` carries the intended margin-for-spread/ML or
+total-for-totals default for the upcoming chart switch), a collapsed Overall EPA ranks `<details>`, and a compact
+conditions and key injuries card. Up to 5 related bets with `Research ->` and `+ Add` follow. Redundant
 *Full player sheet* and *Full game sheet* exit links are omitted, while standalone `GET /build/games/{id}` and
 `GET /build/players/{espnID}` remain mounted.
 

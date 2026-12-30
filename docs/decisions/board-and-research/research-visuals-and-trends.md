@@ -199,8 +199,6 @@ flowchart LR
 
 ## Follow-ups
 
-- Render the expected-vs-actual callout on the standalone player research sheet (`research-player` partial), not only on
-  `/research/bet`, with view mapping, handler/template coverage, and a route doc update.
 - Make the L5/L10/Season toggle preserve the `/research/bet` URL and reload context when used on the bet page (or add
   bet-specific window links), instead of swapping to `/research/players/{id}`.
 - Carry the active `window` parameter through Research Explorer chip and search URLs so moving between explorer entries
