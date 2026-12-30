@@ -4,10 +4,9 @@
 
 ## Live
 
-- [Cache evaluated games incrementally for market eval snapshots](../evals/eval-per-game-cache.md) (2026-12-20): Persist evaluated per-game results so market eval rebuilds only re-replay games whose boxscore, aliases, or snapshot version changed.
+- [Compute the market-wide eval off the box](../evals/precomputed-market-eval.md) (2026-12-30): Compute the market-wide eval off the box
 - [Stop eval snapshot retry loops from saturating Cloud Run](../evals/eval-snapshot-backoff.md) (2026-12-20): Back off failed eval snapshot rebuilds, give persistence its own timeout, raise the replay deadline, and alert on HTTP 429s and snapshot failures.
 - [External picks CSV backtester](../evals/external-picks-backtest.md) (2026-12-19): External picks CSV backtester
-- [Bound eval snapshot refresh so background replay does not stall page loads](../evals/eval-snapshot-contention.md) (2026-12-14): Bound eval snapshot refresh so background replay does not stall page loads
 - [Higher-leg parlay construction scenarios in market evals](../evals/higher-leg-eval-scenarios.md) (2026-12-10): Expand the offline market eval policy backtests to cover 4-to-6-leg parlay constructions so groups that prefer bigger tickets can see which high-leg shapes hold up best.
 - [Market-wide eval page and calibration charts](../evals/market-eval-page.md) (2026-12-09): Add an authenticated Market-wide eval page backed by a server-cached calibration, price-tag, synthetic parlay-grade, and linter report, linked subtly from the Record Book, Profile, and Grading guide.
 - [Grading calibration evals and Record Book transparency](../evals/grading-calibration-evals.md) (2026-12-08): Add an offline market-wide calibration and linter eval runner over archived odds and outcomes alongside a Record Book transparency view showing how grades, hit chances, and payouts held up.
@@ -18,5 +17,7 @@
 
 ## Replaced
 
+- [Cache evaluated games incrementally for market eval snapshots](../evals/replaced/eval-per-game-cache.md) (2026-12-20): Persist evaluated per-game results so market eval rebuilds only re-replay games whose boxscore, aliases, or snapshot version changed. Replaced by [Compute the market-wide eval off the box](../evals/precomputed-market-eval.md).
+- [Bound eval snapshot refresh so background replay does not stall page loads](../evals/replaced/eval-snapshot-contention.md) (2026-12-14): Bound eval snapshot refresh so background replay does not stall page loads. Replaced by [Compute the market-wide eval off the box](../evals/precomputed-market-eval.md).
 - [Market-wide grading evaluation](../evals/replaced/market-wide-grading-eval.md) (2026-11-25): Extend the eval loader to score every archived pre-kickoff game line and player prop against final box scores so rubric calibration uses full-market sample sizes. Replaced by [Clean-slate grading: risk, value, and a construction linter](../analyzer/clean-slate-grading.md).
 - [Automated grading evals and in-app results page](../evals/replaced/grading-results.md) (2026-11-23): Serve live group-scoped calibration results in the app from an in-memory eval cache while running deterministic benchmark fixture evals in CI and local tasks. Replaced by [Clean-slate grading: risk, value, and a construction linter](../analyzer/clean-slate-grading.md).
