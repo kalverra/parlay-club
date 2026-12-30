@@ -734,6 +734,9 @@
     scroll-snap-type: x proximity;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+  }
+
+  .ui-strip[data-strip-scrollable] {
     mask-image: linear-gradient(
       to right,
       transparent 0,
@@ -1536,8 +1539,19 @@
     animation: none;
   }
 
-  .ui-disclosure-chevron {
+  .ui-disclosure-chevron,
+  .ui-btn,
+  .ui-chip,
+  .ui-segmented > button,
+  .ui-segmented > a,
+  .ui-segmented > .ui-segmented-item {
     transition: none;
+  }
+
+  .ui-btn:active:not(:disabled),
+  .ui-chip:active:not(:disabled),
+  .ui-segmented > :active:not(:disabled) {
+    transform: none;
   }
 }
 

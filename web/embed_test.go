@@ -292,12 +292,20 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 		assert.Contains(t, inputCSS, want)
 	}
 
+	// Exact property values live in the input.css assertions above. The compiled
+	// checks only pin selectors and token names so minifier serialization or
+	// declaration order can change without breaking the contract.
+	compiledCompact := compactCSS(compiledCSS)
 	for _, want := range []string{
 		".ui-btn:focus-visible",
 		".ui-chip:focus-visible",
 		".ui-segmented>:focus-visible",
+		"details[open]>summary .ui-disclosure-chevron",
+		".ui-strip[data-strip-scrollable]",
+		".ui-disclosure-body",
+		"@keyframes ui-disclosure-open",
 	} {
-		assert.Contains(t, compiledCSS, want)
+		assert.Contains(t, compiledCompact, compactCSS(want))
 	}
 
 	for _, want := range []string{
@@ -315,22 +323,6 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 		assert.Contains(t, inputCSS, want)
 	}
 
-	for _, want := range []string{
-		"outline:2px solid var(--accent)",
-		"outline-offset:2px",
-		"min-height:2.75rem",
-		"border-radius:9999px",
-		"details[open]>summary .ui-disclosure-chevron",
-		"transform:rotate(180deg)",
-		"overscroll-behavior-x:contain",
-		"scroll-snap-type:x proximity",
-		"scroll-snap-align:start",
-		"mask-image:linear-gradient",
-		"animation:.16s ease-out ui-disclosure-open",
-	} {
-		assert.Contains(t, compiledCSS, want)
-	}
-
 	// The primitives inherit tokens instead of hardcoding theme colors.
 	for _, check := range []struct {
 		selector string
@@ -342,40 +334,86 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 		{selector: ".ui-badge", tokens: []string{"--surface-2", "--line-strong", "--ink-muted"}},
 		{selector: ".ui-chip", tokens: []string{"--surface", "--line-strong", "--ink"}},
 		{selector: ".ui-segmented", tokens: []string{"--surface-2", "--line"}},
-		{selector: ".ui-strip", tokens: []string{"overscroll-behavior-x:contain"}},
 	} {
 		rule := compiledRuleBody(t, compiledCSS, check.selector)
 		for _, token := range check.tokens {
 			assert.Contains(t, rule, token, "%s should use %s", check.selector, token)
 		}
 	}
-	assert.Contains(
-		t,
-		compiledCSS,
-		".ui-chip[aria-pressed=true],.ui-chip.is-active,.ui-chip[aria-current=true]",
-	)
-	assert.Contains(t, compiledCSS, "background-color:var(--accent);color:var(--accent-ink)")
+
+	for _, selector := range []string{
+		".ui-chip[aria-pressed=true]",
+		".ui-chip.is-active",
+		".ui-chip[aria-current=true]",
+	} {
+		assert.Contains(t, compiledCompact, selector)
+	}
+	assert.Contains(t, compiledCompact, "--accent-ink")
 
 	// Theme overrides preserve Almanac's ink borders and RedZone's tight radius.
-	assert.Contains(t, compiledCSS, "[data-theme=almanac] .ui-btn:not(.ui-btn--ghost)")
-	assert.Contains(t, compiledCSS, "[data-theme=almanac] .ui-badge")
-	assert.Contains(t, compiledCSS, "[data-theme=redzone] .ui-btn")
-	assert.Contains(t, compiledCSS, "@media (prefers-reduced-motion:reduce)")
-	assert.Contains(t, compiledCSS, ".ui-disclosure-chevron{transition:none}")
+	for _, want := range []string{
+		"[data-theme=almanac].ui-btn:not(.ui-btn--ghost)",
+		"[data-theme=almanac].ui-badge",
+		"[data-theme=redzone].ui-btn",
+	} {
+		assert.Contains(t, compiledCompact, want)
+	}
+
+	reducedMotion := compactCSS(reducedMotionCSS(t, compiledCSS))
+	for _, want := range []string{
+		".ui-disclosure-body",
+		".ui-disclosure-chevron",
+		".ui-btn",
+		".ui-chip",
+		".ui-segmented>button",
+		".ui-btn:active:not(:disabled)",
+		".ui-chip:active:not(:disabled)",
+	} {
+		assert.Contains(t, reducedMotion, want)
+	}
 
 	// Every theme supplies the tokens the shared primitives consume.
-	for _, theme := range testThemeIDs {
-		themeRule := regexp.MustCompile(
-			`\[data-theme=` + regexp.QuoteMeta(theme) + `\][^{]*\{[^}]*--surface:[^}]*--accent:[^}]*--danger:`,
-		)
-		assert.Regexp(
-			t,
-			themeRule,
-			compiledCSS,
-			"compiled app.css missing tokens used by shared primitives for %s",
-			theme,
-		)
+	requiredTokens := []string{
+		"--surface", "--surface-2", "--line", "--line-strong",
+		"--accent", "--accent-ink", "--danger", "--danger-soft", "--danger-ink",
+		"--ink", "--ink-muted",
 	}
+	for _, theme := range testThemeIDs {
+		tokens := themeTokens(t, inputCSS, theme)
+		for _, token := range requiredTokens {
+			assert.Contains(t, tokens, token, "theme %s missing token %s used by shared primitives", theme, token)
+		}
+	}
+}
+
+func compactCSS(css string) string {
+	return regexp.MustCompile(`\s+`).ReplaceAllString(css, "")
+}
+
+// reducedMotionCSS concatenates every prefers-reduced-motion block in css.
+func reducedMotionCSS(t *testing.T, css string) string {
+	t.Helper()
+
+	var out strings.Builder
+	marker := regexp.MustCompile(`@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{`)
+	for _, loc := range marker.FindAllStringIndex(css, -1) {
+		start := loc[1]
+		depth := 1
+		for i := start; i < len(css) && depth > 0; i++ {
+			switch css[i] {
+			case '{':
+				depth++
+			case '}':
+				depth--
+			}
+			if depth == 0 {
+				out.WriteString(css[start:i])
+				break
+			}
+		}
+	}
+	require.NotEmpty(t, out.String(), "compiled app.css missing prefers-reduced-motion block")
+	return out.String()
 }
 
 func compiledRuleBody(t *testing.T, css, selector string) string {

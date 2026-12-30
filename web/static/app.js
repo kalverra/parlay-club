@@ -392,6 +392,7 @@ document.addEventListener("htmx:afterSwap", (event) => {
   restoreSlipChartOverlays(document);
   restoreTrayPayoutStake(swapRoot);
   initResearchCharts(swapRoot);
+  syncStripOverflow(swapRoot);
 
   if (target && target.id === "leg-sheet-body") {
     openLegSheet();
@@ -416,18 +417,41 @@ document.addEventListener("htmx:oobAfterSwap", (event) => {
   renderLiveStatus();
 });
 
+// Edge-fade cues belong only on strips that actually overflow. Mark each strip
+// when its content is wider than its box so non-scrolling strips stay crisp.
+function syncStripOverflow(root) {
+  const strips = [];
+  if (root instanceof Element && root.matches(".ui-strip")) {
+    strips.push(root);
+  }
+  if (root && typeof root.querySelectorAll === "function") {
+    strips.push(...root.querySelectorAll(".ui-strip"));
+  }
+  for (const strip of strips) {
+    if (strip.scrollWidth > strip.clientWidth + 1) {
+      strip.setAttribute("data-strip-scrollable", "");
+    } else {
+      strip.removeAttribute("data-strip-scrollable");
+    }
+  }
+}
+
+window.addEventListener("resize", () => syncStripOverflow(document));
+
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => {
     formatTimes(document);
     restoreTrayPayoutStake(document);
     initResearchCharts(document);
     applyLiveFilterAlive(document.getElementById("live-panel"));
+    syncStripOverflow(document);
   });
 } else {
   formatTimes(document);
   restoreTrayPayoutStake(document);
   initResearchCharts(document);
   applyLiveFilterAlive(document.getElementById("live-panel"));
+  syncStripOverflow(document);
 }
 
 // The service worker carries install support and push notifications. It has no

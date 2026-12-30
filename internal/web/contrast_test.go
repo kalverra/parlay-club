@@ -138,5 +138,7 @@ func TestPickSurfacesAdHocCardsUseUICard(t *testing.T) {
 		Summary: "Boost Goal",
 	})
 	require.NoError(t, err)
-	assert.Contains(t, string(boost), `class="ui-card mt-2 space-y-3 p-3 shadow-sm"`)
+	boostBody := string(boost)
+	assert.Contains(t, boostBody, `class="ui-card mt-2 space-y-3 p-3"`)
+	assert.NotContains(t, boostBody, `class="ui-card mt-2 space-y-3 p-3 shadow-sm"`)
 }

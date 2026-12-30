@@ -314,3 +314,7 @@ Risk: high (Changes primary navigation height `--tab-bar-h`, touch-target geomet
       controls into a single `<details>` progressive-disclosure bar with an active-filter summary (preserving all HTMX
       links, `hx-push-url`, and query state), and group `slip.html` creation fields into three clear card sections
       without breaking `TestTemplatesMarkEveryButtonAndSavingControl` or pick-detail tests.
+
+## Reviews
+
+- [ ] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
