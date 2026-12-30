@@ -95,7 +95,7 @@
           <details class="group mt-2 rounded-lg border border-line" data-all-books>
             <summary
               data-track="research-books-toggle"
-              class="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-2xs font-semibold text-ink-muted [&::-webkit-details-marker]:hidden"
+              class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-2xs font-semibold text-ink-muted [&::-webkit-details-marker]:hidden"
             >
               <span>Book prices ({{.View.Pricing.BookCount}})</span>
               <span class="font-medium normal-case tracking-normal text-ink-subtle group-open:hidden">Compare all {{.View.Pricing.BookCount}} books &darr;</span>
@@ -143,7 +143,7 @@
                 formaction="{{.PostURL}}"
                 hx-post="{{.PostURL}}"
                 hx-include="closest form"
-                class="inline-flex min-h-10 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+                class="inline-flex min-h-11 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
               >
                 + {{.SlipName}}
                 <span class="ml-1 font-normal opacity-80">({{.Summary}})</span>
@@ -174,20 +174,18 @@
                 {{template "term-tip" (termTip "epa" "?" "/build")}}
               </h2>
               {{if .Teams}}
-                <div class="inline-flex rounded-full border border-line bg-surface p-0.5" role="group" aria-label="EPA view">
+                <div class="ui-segmented" role="group" aria-label="EPA view">
                   <button
                     type="button"
                     data-track="research-epa-view-toggle"
                     data-epa-view-toggle="matchup"
                     aria-pressed="true"
-                    class="rounded-full px-2.5 py-0.5 text-2xs font-semibold text-ink-muted hover:text-ink"
                   >Matchup</button>
                   <button
                     type="button"
                     data-track="research-epa-view-toggle"
                     data-epa-view-toggle="overall"
                     aria-pressed="false"
-                    class="rounded-full px-2.5 py-0.5 text-2xs font-semibold text-ink-muted hover:text-ink"
                   >Overall</button>
                 </div>
               {{end}}
@@ -303,20 +301,18 @@
               </div>
 
               <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
-                <div class="inline-flex rounded-full border border-line bg-surface p-0.5" role="group" aria-label="Recent form chart">
+                <div class="ui-segmented" role="group" aria-label="Recent form chart">
                   <button
                     type="button"
                     data-track="research-team-chart-toggle"
                     data-team-form-toggle="margin"
                     aria-pressed="{{if eq .DefaultMode "margin"}}true{{else}}false{{end}}"
-                    class="rounded-full px-2.5 py-0.5 text-2xs font-semibold text-ink-muted hover:text-ink"
                   >Margin</button>
                   <button
                     type="button"
                     data-track="research-team-chart-toggle"
                     data-team-form-toggle="total"
                     aria-pressed="{{if eq .DefaultMode "total"}}true{{else}}false{{end}}"
-                    class="rounded-full px-2.5 py-0.5 text-2xs font-semibold text-ink-muted hover:text-ink"
                   >Total</button>
                 </div>
                 <span class="text-2xs text-ink-subtle">Tap a bar for the game detail</span>
@@ -476,7 +472,7 @@
           <details class="group" data-line-context-drivers>
             <summary
               data-track="research-why-toggle"
-              class="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-2xs font-semibold text-ink-muted [&::-webkit-details-marker]:hidden"
+              class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-2xs font-semibold text-ink-muted [&::-webkit-details-marker]:hidden"
             >
               <span>Drivers behind this line ({{len .View.Story.Drivers}})</span>
               <span class="ui-disclosure-chevron shrink-0 text-ink-subtle" aria-hidden="true">&#9662;</span>

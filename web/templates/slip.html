@@ -135,7 +135,7 @@
                   data-chance-min="{{.MinPct}}"
                   data-chance-max="{{.MaxPct}}"
                   aria-pressed="{{if .Active}}true{{else}}false{{end}}"
-                  class="rounded-full border px-2.5 py-1 text-xs font-medium {{if .Active}}border-accent bg-accent-soft text-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-accent hover:text-ink{{end}}"
+                  class="inline-flex min-h-11 items-center rounded-full border px-2.5 py-1 text-xs font-medium {{if .Active}}border-accent bg-accent-soft text-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-accent hover:text-ink{{end}}"
                 >
                   {{.Name}} &middot; {{.Description}}
                 </button>

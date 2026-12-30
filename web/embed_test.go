@@ -421,6 +421,49 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 	}
 }
 
+func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
+	require.NoError(t, err)
+	compiledCSS := string(compiledRaw)
+
+	for _, want := range []string{
+		"--tab-bar-h: 2.75rem;",
+		".ui-tab-bar {",
+		"min-height: var(--tab-bar-h);",
+		"body:has(.ui-tab-bar) .ui-pick-dock {",
+		"bottom: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));",
+		".ui-help-bubble::after",
+		"inset: -0.875rem;",
+		".ui-switch::after",
+		"inset: -0.625rem -0.375rem;",
+	} {
+		assert.Contains(t, inputCSS, want)
+	}
+
+	compiledCompact := compactCSS(compiledCSS)
+	for _, want := range []string{
+		":root{--tab-bar-h:2.75rem}",
+		".ui-tab-bar{min-height:var(--tab-bar-h)}",
+		"body:has(.ui-tab-bar) .ui-pick-dock{bottom:calc(var(--tab-bar-h) + env(safe-area-inset-bottom))}",
+		".ui-help-bubble,.ui-switch{position:relative}",
+		`.ui-help-bubble:after{content:"";position:absolute;inset:-.875rem}`,
+		`.ui-switch:after{content:"";position:absolute;inset:-.625rem -.375rem}`,
+	} {
+		assert.Contains(t, compiledCompact, compactCSS(want))
+	}
+
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-ticket-cell,.ui-market-btn"), "min-height:2.75rem")
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-chip"), "min-height:2.75rem")
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-btn"), "min-height:2.75rem")
+	assert.Contains(t, compiledCSS, "[data-theme=almanac] .ui-segmented")
+}
+
 func TestLegSheetMotionAndDisclosureTransitionsCompiled(t *testing.T) {
 	t.Parallel()
 

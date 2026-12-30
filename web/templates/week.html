@@ -37,26 +37,32 @@
 
   {{if .Draft}}
     <article class="ui-card border-dashed p-4 space-y-3" data-draft-card>
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0 space-y-0.5">
-          <div class="flex items-center gap-2">
-            <h2 class="text-sm font-semibold text-ink">Draft in progress</h2>
-            <span class="ui-badge uppercase tracking-wide">
-              Draft
-            </span>
-          </div>
-          <p class="flex flex-wrap items-center gap-x-1.5 text-xs font-medium tabular-nums text-ink-muted">
-            <span>{{.Draft.Summary}}</span>
-            {{if .Draft.PriceChance.Price}}
-              <span aria-hidden="true">&middot;</span>
-              {{template "price-chance" .Draft.PriceChance}}
-            {{end}}
-            {{if .Draft.ProfitPreview}}
-              <span aria-hidden="true">&middot;</span>
-              <span>{{.Draft.ProfitPreview}}</span>
-            {{end}}
-          </p>
+      <div class="min-w-0 space-y-0.5">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-semibold text-ink">Draft in progress</h2>
+          <span class="ui-badge uppercase tracking-wide">
+            Draft
+          </span>
         </div>
+        <p class="flex flex-wrap items-center gap-x-1.5 text-xs font-medium tabular-nums text-ink-muted">
+          <span>{{.Draft.Summary}}</span>
+          {{if .Draft.PriceChance.Price}}
+            <span aria-hidden="true">&middot;</span>
+            {{template "price-chance" .Draft.PriceChance}}
+          {{end}}
+          {{if .Draft.ProfitPreview}}
+            <span aria-hidden="true">&middot;</span>
+            <span>{{.Draft.ProfitPreview}}</span>
+          {{end}}
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+        <a
+          href="{{.Draft.ContinueHref}}"
+          class="ui-btn ui-btn--primary ui-btn--sm"
+        >
+          Resume draft
+        </a>
         <button
           data-track="discard-draft"
           type="button"
@@ -66,14 +72,6 @@
         >
           Discard
         </button>
-      </div>
-      <div>
-        <a
-          href="{{.Draft.ContinueHref}}"
-          class="ui-btn ui-btn--primary ui-btn--sm"
-        >
-          Resume draft
-        </a>
       </div>
     </article>
   {{end}}

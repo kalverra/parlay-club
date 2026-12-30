@@ -54,6 +54,59 @@ func TestLayoutRendersBottomTabs(t *testing.T) {
 	assert.Contains(t, out, `href="/groups/7/week"`, "This week names the active group")
 }
 
+func TestLayoutStacksThePickDockAboveTheTabBar(t *testing.T) {
+	t.Parallel()
+
+	out := renderPage(t, "record", webui.Page{
+		Title: "Record Book",
+		Tab:   webui.TabRecord,
+	})
+
+	nav := regexp.MustCompile(`(?s)<nav\s+[^>]*aria-label="Main"[^>]*>`).FindString(out)
+	require.NotEmpty(t, nav, "the page renders the bottom tab bar")
+	assert.Contains(t, nav, "ui-tab-bar", "the bottom bar shares the tab-bar height contract")
+	assert.Contains(t, nav, "pb-[env(safe-area-inset-bottom)]", "the bottom bar still clears the home indicator")
+
+	for _, tab := range regexp.MustCompile(`(?s)<a\s+href="[^"]+"\s+class="([^"]+)"`).FindAllStringSubmatch(out, -1) {
+		if strings.Contains(tab[1], "text-center") {
+			assert.Contains(t, tab[1], "min-h-11", "tab links meet the 44px tap floor")
+			assert.Contains(t, tab[1], "justify-center", "tab links stay vertically centered")
+		}
+	}
+
+	raw, err := fs.ReadFile(assets.Templates, "templates/partials.html")
+	require.NoError(t, err)
+	assert.Contains(
+		t,
+		string(raw),
+		`class="ui-pick-dock fixed inset-x-0 bottom-0`,
+		"the pick dock carries the stacking hook",
+	)
+}
+
+func TestLayoutHeaderLinksMeetTouchTargetFloor(t *testing.T) {
+	t.Parallel()
+
+	home := renderPage(t, "slip", webui.Page{
+		Title: "Slip",
+		Tab:   webui.TabWeek,
+		User:  &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+	})
+	homeTag := regexp.MustCompile(`(?s)<a\s+href="/"[^>]*aria-label="Home"[^>]*>`).FindString(home)
+	require.NotEmpty(t, homeTag)
+	assert.Contains(t, homeTag, "h-11 w-11", "the Home link gets a 44px square hit area")
+
+	back := renderPage(t, "slip", webui.Page{
+		Title: "Manage slip",
+		Tab:   webui.TabWeek,
+		User:  &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+		Back:  &webui.BackLink{Href: "/slips/7"},
+	})
+	backTag := regexp.MustCompile(`(?s)<a\s+href="/slips/7"[^>]*aria-label="Back"[^>]*>`).FindString(back)
+	require.NotEmpty(t, backTag)
+	assert.Contains(t, backTag, "h-11 w-11", "the Back link gets a 44px square hit area")
+}
+
 func TestLayoutMarksTheResearchTab(t *testing.T) {
 	t.Parallel()
 

@@ -10,6 +10,57 @@ import (
 	assets "github.com/kalverra/parlay-club/web"
 )
 
+func TestTemplatesMeetTouchFloorAndSeparateDestructiveActions(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		file     string
+		contains []string
+	}{
+		{
+			file: "partials.html",
+			contains: []string{
+				"ui-help-bubble",
+				"ui-switch",
+				"ui-pick-dock",
+				`class="inline-flex min-h-11`,
+			},
+		},
+		{
+			file:     "profile.html",
+			contains: []string{"ui-switch"},
+		},
+		{
+			file:     "layout.html",
+			contains: []string{"ui-tab-bar", "h-11 w-11", "min-h-11"},
+		},
+		{
+			file:     "groups.html",
+			contains: []string{`class="flex flex-wrap items-center justify-between gap-3"`},
+		},
+		{
+			file: "week.html",
+			contains: []string{
+				`class="flex flex-wrap items-center justify-between gap-3 pt-1"`,
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.file, func(t *testing.T) {
+			t.Parallel()
+
+			raw, err := fs.ReadFile(assets.Templates, "templates/"+test.file)
+			require.NoError(t, err)
+			source := string(raw)
+
+			for _, want := range test.contains {
+				assert.Contains(t, source, want)
+			}
+		})
+	}
+}
+
 // TestTemplatesUseSharedStatusBadgesAndButtons keeps Draft/status badges and
 // primary, secondary, and destructive controls on the shared component classes.
 func TestTemplatesUseSharedStatusBadgesAndButtons(t *testing.T) {

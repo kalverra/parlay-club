@@ -306,7 +306,7 @@ while preserving query-state persistence and `data-track` allowlist invariants.)
 Risk: high (Changes primary navigation height `--tab-bar-h`, touch-target geometry, and pick-board filter layout on
 360px phones where overlap or wrapping requires visual verification alongside layout tests.)
 
-- [ ] Enforce the 44px phone touch-target floor: raise `.ui-tab-bar` and `--tab-bar-h` to `2.75rem`, expand header
+- [x] Enforce the 44px phone touch-target floor: raise `.ui-tab-bar` and `--tab-bar-h` to `2.75rem`, expand header
       Back/Home links, pick cells, filter chips, toggle switches, and inline `help-bubble` hit areas, separate
       destructive actions cleanly in `groups.html` and `week.html`, and update
       `TestLayoutStacksThePickDockAboveTheTabBar` and layout tests.

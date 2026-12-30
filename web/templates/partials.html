@@ -11,7 +11,7 @@
 {{define "help-bubble"}}
 <a
   href="{{.Href}}"
-  class="inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-2xs font-semibold leading-none text-ink-muted hover:border-ink-muted hover:text-ink"
+  class="ui-help-bubble inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-2xs font-semibold leading-none text-ink-muted hover:border-ink-muted hover:text-ink"
   aria-label="{{.Label}}"
   title="{{.Label}}"
   data-help-bubble
@@ -38,7 +38,7 @@
     role="switch"
     aria-checked="{{.Enabled}}"
     aria-label="{{.Label}}"
-    class="relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors {{if .Enabled}}bg-accent{{else}}bg-line-strong{{end}}"
+    class="ui-switch relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors {{if .Enabled}}bg-accent{{else}}bg-line-strong{{end}}"
   >
     <span
       class="inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform {{if .Enabled}}translate-x-6{{else}}translate-x-1{{end}}"
@@ -3883,7 +3883,7 @@
     {{end}}
 
     {{if .WindowOptions}}
-      <div class="mt-2 inline-flex rounded-full border border-line bg-surface-2 p-0.5" role="group" aria-label="Chart window">
+      <div class="ui-segmented mt-2" role="group" aria-label="Chart window">
         {{range .WindowOptions}}
           <a
             href="{{.Href}}"
@@ -3892,7 +3892,6 @@
             hx-swap="outerHTML"
             data-track="research-window-toggle"
             {{if .Active}}aria-current="true"{{end}}
-            class="rounded-full px-2.5 py-1 text-2xs font-semibold {{if .Active}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"
           >
             {{.Label}}
           </a>
@@ -4048,7 +4047,7 @@
                     data-trend="{{.Trend}}"
                     aria-pressed="false"
                     {{if not .Overlay}}disabled{{end}}
-                    class="flex w-full items-center gap-1.5 rounded-md border border-transparent px-1 py-1 text-left transition-colors hover:border-line hover:bg-surface disabled:cursor-default disabled:opacity-60 sm:gap-4"
+                    class="flex min-h-11 w-full items-center gap-1.5 rounded-md border border-transparent px-1 py-1 text-left transition-colors hover:border-line hover:bg-surface disabled:cursor-default disabled:opacity-60 sm:gap-4"
                   >
                     <span class="flex w-14 shrink-0 flex-col leading-tight sm:w-20">
                       <span class="text-2xs font-semibold text-ink">{{.Label}}</span>
@@ -4299,7 +4298,7 @@
   <details class="group"{{if .Open}} open{{end}}>
     <summary
       data-track="boost-goal-toggle"
-      class="inline-flex min-h-9 cursor-pointer list-none items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition {{if .Active}}border-accent bg-accent-soft text-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
+      class="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition {{if .Active}}border-accent bg-accent-soft text-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
     >
       <span>{{.Summary}}</span>
       {{if .Active}}
@@ -4319,7 +4318,7 @@
             hx-indicator="#pick-body"
             hx-swap="outerHTML"
             hx-push-url="{{.PushURL}}"
-            class="inline-flex min-h-8 items-center rounded-full border px-2.5 py-1 text-xs font-semibold transition {{if .Active}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface-2 text-ink hover:bg-surface{{end}}"
+            class="inline-flex min-h-11 items-center rounded-full border px-2.5 py-1 text-xs font-semibold transition {{if .Active}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface-2 text-ink hover:bg-surface{{end}}"
           >
             {{.Label}}
           </button>
@@ -4332,7 +4331,7 @@
           hx-indicator="#pick-body"
           hx-swap="outerHTML"
           hx-push-url="{{.ClearPushURL}}"
-          class="inline-flex min-h-8 items-center rounded-full border border-line px-2.5 py-1 text-xs font-medium text-ink-muted hover:bg-surface-2 hover:text-ink"
+          class="inline-flex min-h-11 items-center rounded-full border border-line px-2.5 py-1 text-xs font-medium text-ink-muted hover:bg-surface-2 hover:text-ink"
         >
           Clear
         </button>
@@ -4631,7 +4630,7 @@
       {{template "pick-state" (dict "Fields" .StateFields "OOB" false)}}
     </form>
 
-    <div class="space-y-1.5">{{if .Signals}}<div class="ui-strip no-scrollbar -mx-1 overflow-x-auto" role="group" aria-label="Signal filters" data-signal-filters><div class="flex w-max shrink-0 items-center gap-1 px-1"><span class="mr-0.5 text-2xs font-semibold uppercase tracking-wide text-page-muted">Signals</span>{{range .Signals}}<a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" data-signal-chip="{{.Value}}" {{if .Active}}aria-current="true"{{end}} class="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}">{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a>{{end}}</div></div>{{end}}<div class="flex items-center justify-between gap-2"><div class="ui-strip no-scrollbar -mx-1 min-w-0 flex-1 overflow-x-auto"><div class="flex w-max shrink-0 items-center gap-1 px-1">{{range .Windows}}<a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" class="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}">{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a>{{end}}</div></div>{{if .CanRefresh}}<button data-track="refresh-odds" type="button" hx-post="/slips/{{.SlipID}}/pick/refresh" hx-include="#pick-state, #pick-q" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-disabled-elt="this" class="inline-flex min-h-8 shrink-0 items-center rounded-md border border-line-strong bg-surface px-2.5 py-0.5 text-xs font-medium text-ink hover:bg-surface-2 disabled:opacity-50">Refresh odds</button>{{end}}</div></div>
+    <div class="space-y-1.5">{{if .Signals}}<div class="ui-strip no-scrollbar -mx-1 overflow-x-auto" role="group" aria-label="Signal filters" data-signal-filters><div class="flex w-max shrink-0 items-center gap-1 px-1"><span class="mr-0.5 text-2xs font-semibold uppercase tracking-wide text-page-muted">Signals</span>{{range .Signals}}<a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" data-signal-chip="{{.Value}}" {{if .Active}}aria-current="true"{{end}} class="inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}">{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a>{{end}}</div></div>{{end}}<div class="flex items-center justify-between gap-2"><div class="ui-strip no-scrollbar -mx-1 min-w-0 flex-1 overflow-x-auto"><div class="flex w-max shrink-0 items-center gap-1 px-1">{{range .Windows}}<a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" class="inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}">{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a>{{end}}</div></div>{{if .CanRefresh}}<button data-track="refresh-odds" type="button" hx-post="/slips/{{.SlipID}}/pick/refresh" hx-include="#pick-state, #pick-q" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-disabled-elt="this" class="inline-flex min-h-11 shrink-0 items-center rounded-md border border-line-strong bg-surface px-2.5 py-0.5 text-xs font-medium text-ink hover:bg-surface-2 disabled:opacity-50">Refresh odds</button>{{end}}</div></div>
 
     {{range .Cards}}
       <div class="ui-card transition {{if .Active}}ring-2 ring-accent bg-surface-2{{else}}hover:border-line-strong hover:bg-surface-2{{end}}"><a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" {{if .Active}}aria-current="true"{{end}} class="block p-3"><div class="flex items-center justify-between gap-2"><div class="flex min-w-0 items-center gap-2">{{template "team-logo" (dict "URL" .AwayLogo "Size" "h-6 w-6")}}<p class="truncate font-semibold text-ink">{{.Matchup}}</p>{{template "team-logo" (dict "URL" .HomeLogo "Size" "h-6 w-6")}}</div>{{if .HasProps}}<span class="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink">{{.Props}} prop{{if ne .Props 1}}s{{end}} &rsaquo;</span>{{end}}</div><p class="mt-1 text-xs text-ink-muted">{{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}{{if .Venue}} &middot; {{.Venue}}{{end}}{{if .Weather}} &middot; <span data-game-weather>{{.Weather}}</span>{{end}}</p>{{if or .Spread .Total .Moneyline}}<dl class="mt-2.5 space-y-1 border-t border-line/70 pt-2 text-xs">{{if .Spread}}<div class="flex items-baseline justify-between gap-2"><dt class="shrink-0 text-ink-subtle">Spread</dt><dd class="flex min-w-0 flex-wrap items-center justify-end gap-1.5 font-mono text-ink"><span>{{.Spread}}</span>{{if .SpreadSplit}}{{template "split-line-badge" .SpreadSplit}}{{end}}</dd></div>{{end}}{{if .Total}}<div class="flex items-baseline justify-between gap-2"><dt class="shrink-0 text-ink-subtle">Total</dt><dd class="flex min-w-0 flex-wrap items-center justify-end gap-1.5 font-mono text-ink"><span>{{.Total}}</span>{{if .TotalSplit}}{{template "split-line-badge" .TotalSplit}}{{end}}</dd></div>{{end}}{{if .Moneyline}}<div class="flex items-baseline justify-between gap-2"><dt class="shrink-0 text-ink-subtle">Moneyline</dt><dd class="font-mono text-ink">{{.Moneyline}}</dd></div>{{end}}</dl>{{end}}{{if or .GradeBadges .TopPlayersSummary}}<div class="mt-2 space-y-1.5 border-t border-line/70 pt-2">{{if .GradeBadges}}<div class="flex flex-wrap gap-1" data-game-grade-distribution>{{range .GradeBadges}}<span class="whitespace-nowrap rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.Class}}" title="{{.AriaLabel}}" aria-label="{{.AriaLabel}}" {{if eq .Slug "good"}}data-game-good-price-count{{end}}>{{.Count}} {{.ShortTag}}</span>{{end}}</div>{{end}}{{if .TopPlayersSummary}}<p class="truncate text-xs text-ink-muted" data-game-top-players>Top props: <span class="text-ink">{{.TopPlayersSummary}}</span></p>{{end}}</div>{{end}}</a>{{if .Unloaded}}<div class="flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-3 py-1.5"><p class="min-w-0 text-xs text-ink-muted">Props not loaded yet</p><button data-track="load-props" type="button" class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90" hx-get="/games/{{.ID}}/props?slip={{.SlipID}}" hx-swap="outerHTML" hx-disabled-elt="this">Load them</button></div>{{end}}</div>
@@ -4695,7 +4694,7 @@
           hx-indicator="#pick-body"
           hx-swap="outerHTML"
           hx-push-url="{{.BackPushURL}}"
-          class="inline-flex min-h-9 shrink-0 items-center rounded-md border border-chrome-border bg-chrome px-2 py-1 text-xs font-medium text-chrome-ink hover:bg-chrome-border/40"
+          class="inline-flex min-h-11 shrink-0 items-center rounded-md border border-chrome-border bg-chrome px-2 py-1 text-xs font-medium text-chrome-ink hover:bg-chrome-border/40"
           >&larr; Games</a
         >
         <div class="flex min-w-0 items-center gap-1.5">
@@ -4715,14 +4714,14 @@
             hx-indicator="#pick-body"
             hx-swap="outerHTML"
             hx-disabled-elt="this"
-            class="inline-flex min-h-9 shrink-0 items-center rounded-md border border-chrome-border bg-chrome px-2 py-1 text-xs font-medium text-chrome-ink hover:bg-chrome-border/40 disabled:opacity-50"
+            class="inline-flex min-h-11 shrink-0 items-center rounded-md border border-chrome-border bg-chrome px-2 py-1 text-xs font-medium text-chrome-ink hover:bg-chrome-border/40 disabled:opacity-50"
           >
             Refresh odds
           </button>
         {{end}}
         <a
           href="/build/games/{{.GameID}}"
-          class="inline-flex min-h-9 items-center text-xs font-medium text-page-ink underline decoration-accent decoration-2 underline-offset-2 hover:opacity-80"
+          class="inline-flex min-h-11 items-center text-xs font-medium text-page-ink underline decoration-accent decoration-2 underline-offset-2 hover:opacity-80"
           >Research &rarr;</a
         >
       </div>
@@ -4740,7 +4739,7 @@
           hx-swap="outerHTML"
           hx-push-url="{{.SignalClearPushURL}}"
           data-clear-signal
-          class="inline-flex min-h-8 items-center gap-1 rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-2xs font-semibold text-ink hover:opacity-90"
+          class="inline-flex min-h-11 items-center gap-1 rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-2xs font-semibold text-ink hover:opacity-90"
         >
           <span>{{.SignalLabel}}</span>
           <span class="font-medium">Show all lines &times;</span>
@@ -4757,7 +4756,7 @@
           hx-push-url="{{.HideIneligiblePushURL}}"
           data-hide-ineligible-toggle
           aria-pressed="{{if .HideIneligible}}true{{else}}false{{end}}"
-          class="inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5 text-2xs font-medium transition {{if .HideIneligible}}border-accent bg-accent text-accent-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
+          class="inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 py-0.5 text-2xs font-medium transition {{if .HideIneligible}}border-accent bg-accent text-accent-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
         >
           {{if .HideIneligible}}Showing eligible only &times;{{else}}Hide ineligible{{end}}
         </a>
@@ -4799,7 +4798,7 @@
             hx-swap="outerHTML"
             hx-push-url="{{.PushURL}}"
             {{if .Active}}aria-current="true"{{end}}
-            class="inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium {{if .Active}}border border-line bg-accent text-accent-ink{{else}}border border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
+            class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium {{if .Active}}border border-line bg-accent text-accent-ink{{else}}border border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
             >{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
           >
         {{end}}
@@ -4821,7 +4820,7 @@
               hx-swap="outerHTML"
               hx-push-url="{{.PushURL}}"
               {{if .Active}}aria-current="true"{{end}}
-              class="inline-flex min-h-8 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
+              class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
               >{{.Label}}</a
             >
           {{end}}
@@ -4839,7 +4838,7 @@
             hx-swap="outerHTML"
             hx-push-url="{{.PushURL}}"
             {{if .Active}}aria-current="true"{{end}}
-            class="inline-flex min-h-8 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
+            class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
             >{{.Label}}</a
           >
         {{end}}
@@ -4858,7 +4857,7 @@
             hx-swap="outerHTML"
             hx-push-url="{{.PushURL}}"
             {{if .Active}}aria-current="true"{{end}}
-            class="inline-flex min-h-8 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
+            class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
             >{{.Label}}</a
           >
         {{end}}
@@ -4896,7 +4895,7 @@
         data-keep-open="{{.Key}}"
         {{if .OpenByDefault}}open{{end}}
       >
-        <summary class="ui-ticket-header flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 hover:bg-surface-2/60 [&::-webkit-details-marker]:hidden">
+        <summary class="ui-ticket-header flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 hover:bg-surface-2/60 [&::-webkit-details-marker]:hidden">
           <h3 class="font-display text-sm font-semibold text-ink">{{.Label}}</h3>
           <div class="flex items-center gap-2">
             {{if .Count}}
@@ -4984,7 +4983,7 @@
         data-keep-open="{{.Key}}"
         {{if .OpenByDefault}}open{{end}}
       >
-        <summary class="ui-ticket-header flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 hover:bg-surface-2/60 [&::-webkit-details-marker]:hidden">
+        <summary class="ui-ticket-header flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 hover:bg-surface-2/60 [&::-webkit-details-marker]:hidden">
           <div class="flex items-center gap-2">
             {{if .Badge}}
               <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold {{.BadgeClass}}">{{.Badge}}</span>
@@ -5033,7 +5032,7 @@
         data-keep-open="{{.Key}}"
         {{if .OpenByDefault}}open{{end}}
       >
-        <summary class="flex min-h-9 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-1 py-0.5 hover:bg-chrome/50 [&::-webkit-details-marker]:hidden">
+        <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-1 py-0.5 hover:bg-chrome/50 [&::-webkit-details-marker]:hidden">
           <div class="flex items-center gap-2">
             {{if .Badge}}
               <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold {{.BadgeClass}}">{{.Badge}}</span>
@@ -5274,7 +5273,7 @@
           <button
             data-track="remove-pick"
             type="submit"
-            class="inline-flex min-h-7 items-center rounded-md border border-line-strong bg-surface px-2 py-0.5 text-2xs font-semibold text-ink hover:bg-surface-2"
+            class="inline-flex min-h-11 items-center rounded-md border border-line-strong bg-surface px-2 py-0.5 text-2xs font-semibold text-ink hover:bg-surface-2"
             title="Remove {{.Text}}"
           >
             Remove
@@ -5288,7 +5287,7 @@
   {{end}}
   {{if .Alts}}
     <details class="border-t border-line/70 bg-surface-2/50" data-alt-drawer>
-      <summary class="flex cursor-pointer list-none items-center justify-between px-2.5 py-1.5 text-2xs font-semibold text-ink-muted hover:text-ink">
+      <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between px-2.5 py-1.5 text-2xs font-semibold text-ink-muted hover:text-ink">
         <span>{{.AltToggleLabel}}</span>
         <span class="ui-disclosure-chevron text-2xs text-ink-subtle" aria-hidden="true">&#9662;</span>
       </summary>
@@ -5873,7 +5872,7 @@
 {{define "pick-dock"}}
 <div
   id="pick-dock"{{if .OOB}} hx-swap-oob="true"{{end}}
-  class="fixed inset-x-0 bottom-0 z-20 border-t border-chrome-border bg-chrome/95 text-chrome-ink pb-[env(safe-area-inset-bottom)] backdrop-blur"
+  class="ui-pick-dock fixed inset-x-0 bottom-0 z-20 border-t border-chrome-border bg-chrome/95 text-chrome-ink pb-[env(safe-area-inset-bottom)] backdrop-blur"
   data-slip-id="{{.SlipID}}"
   data-dock-picked="{{.Picked}}"
   {{if .BoostStatus.Active}}data-boost-book="{{.BoostGoal.NormalizedBook}}" data-boost-pct="{{.BoostPctInput}}"{{end}}
@@ -6028,7 +6027,7 @@
       </p>
       <a
         href="/slips/new{{if .WeekID}}?week={{.WeekID}}{{end}}"
-        class="inline-flex min-h-10 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+        class="inline-flex min-h-11 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
       >
         + New slip
       </a>
@@ -6114,7 +6113,7 @@
   hx-get="/bankroll/badge"
   hx-trigger="wager-saved from:body, bankroll-updated from:body"
   hx-swap="outerHTML"
-  class="flex shrink-0 items-center justify-center rounded-md border border-chrome-border bg-chrome px-2 py-1.5 text-xs font-medium tabular-nums text-chrome-muted hover:bg-chrome-border/40 hover:text-chrome-ink"
+  class="flex min-h-11 shrink-0 items-center justify-center rounded-md border border-chrome-border bg-chrome px-2 py-1.5 text-xs font-medium tabular-nums text-chrome-muted hover:bg-chrome-border/40 hover:text-chrome-ink"
   title="Bankroll"
   aria-label="{{if .Configured}}Bankroll: {{.BalanceLabel}}{{else}}Bankroll{{end}}"
 >{{.BalanceLabel}}</a>
@@ -7812,7 +7811,7 @@
               hx-get="{{.AddHref}}"
               hx-target="#bet-add-dialog-body"
               hx-swap="innerHTML"
-              class="inline-flex min-h-9 w-full items-center justify-center rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+              class="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
             >
               + Add
             </button>
@@ -7861,7 +7860,7 @@
                 hx-get="{{.AddHref}}"
                 hx-target="#bet-add-dialog-body"
                 hx-swap="innerHTML"
-                class="inline-flex min-h-9 items-center justify-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+                class="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
               >
                 + Add
               </button>
@@ -7873,7 +7872,7 @@
   {{end}}
   {{if .Alts}}
     <details class="mt-2 rounded-lg border border-line/70 bg-surface-2/40" data-alt-drawer>
-      <summary class="flex cursor-pointer list-none items-center justify-between px-2.5 py-1.5 text-2xs font-semibold text-ink-muted hover:text-ink">
+      <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between px-2.5 py-1.5 text-2xs font-semibold text-ink-muted hover:text-ink">
         <span>{{.AltToggleLabel}}</span>
         <span class="ui-disclosure-chevron text-2xs text-ink-subtle" aria-hidden="true">&#9662;</span>
       </summary>
@@ -7901,7 +7900,7 @@
                     hx-get="{{.AddHref}}"
                     hx-target="#bet-add-dialog-body"
                     hx-swap="innerHTML"
-                    class="inline-flex min-h-8 w-full items-center justify-center rounded-lg bg-accent px-2 py-1 text-xs font-semibold text-accent-ink hover:opacity-90"
+                    class="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-accent px-2 py-1 text-xs font-semibold text-accent-ink hover:opacity-90"
                   >
                     + Add
                   </button>

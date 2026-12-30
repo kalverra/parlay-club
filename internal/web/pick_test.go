@@ -2012,14 +2012,14 @@ func TestPickControlsMeetTheTouchTarget(t *testing.T) {
 
 	body := html.UnescapeString(pickBoard(t, fixture, "game="+game.ID+"&cat=passing").Body.String())
 
-	assert.Contains(t, body, "inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5",
-		"the window chips keep a compact tap target")
-	assert.Contains(t, body, "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5",
-		"the compact tab chips keep a clean tap target")
-	assert.Contains(t, body, "inline-flex min-h-8 items-center rounded-full px-1.5 py-0.5",
-		"the compact sort chips keep a clean tap target")
-	assert.Contains(t, body, "inline-flex min-h-9 shrink-0 items-center rounded-md border",
-		"the back link keeps a clean tap target")
+	assert.Contains(t, body, "inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 py-0.5",
+		"the window chips meet the 44px tap floor")
+	assert.Contains(t, body, "inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5",
+		"the compact tab chips meet the 44px tap floor")
+	assert.Contains(t, body, "inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5",
+		"the compact sort chips meet the 44px tap floor")
+	assert.Contains(t, body, "inline-flex min-h-11 shrink-0 items-center rounded-md border",
+		"the back link meets the 44px tap floor")
 	assert.Contains(t, body, "inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-4 py-2",
 		"the dock button reaches 48px")
 }

@@ -30,7 +30,7 @@
           <a
             href="{{.Back.Href}}"
             data-back
-            class="flex shrink-0 items-center justify-center rounded-md border border-chrome-border bg-chrome p-1.5 text-chrome-muted hover:bg-chrome-border/40 hover:text-chrome-ink"
+            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-chrome-border bg-chrome p-1.5 text-chrome-muted hover:bg-chrome-border/40 hover:text-chrome-ink"
             title="Back"
             aria-label="Back"
           >
@@ -41,7 +41,7 @@
         {{else}}
           <a
             href="/"
-            class="flex shrink-0 items-center justify-center rounded-md border border-chrome-border bg-chrome p-1.5 text-chrome-muted hover:bg-chrome-border/40 hover:text-chrome-ink"
+            class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-chrome-border bg-chrome p-1.5 text-chrome-muted hover:bg-chrome-border/40 hover:text-chrome-ink"
             title="Home"
             aria-label="Home"
           >
@@ -53,14 +53,14 @@
         {{if eq (len .Groups) 1}}
           {{range .Groups}}<a
               href="/groups/{{.ID}}/week"
-              class="min-w-0 max-w-36 truncate rounded-md border border-chrome-border bg-chrome px-2 py-1 text-sm text-chrome-ink"
+              class="inline-flex min-h-11 min-w-0 max-w-36 items-center truncate rounded-md border border-chrome-border bg-chrome px-2 py-1 text-sm text-chrome-ink"
               title="{{.Name}}"
               >{{.Name}}</a
             >{{end}}
         {{else if gt (len .Groups) 1}}
           <details class="relative min-w-0" data-group-switcher>
             <summary
-              class="flex max-w-36 cursor-pointer list-none items-center gap-1 rounded-md border border-chrome-border bg-chrome px-2 py-1 text-sm text-chrome-ink"
+              class="flex min-h-11 max-w-36 cursor-pointer list-none items-center gap-1 rounded-md border border-chrome-border bg-chrome px-2 py-1 text-sm text-chrome-ink"
             >
               <span class="min-w-0 truncate">{{.CurrentGroup}}</span>
               <span aria-hidden="true" class="ui-disclosure-chevron shrink-0 text-chrome-muted">▾</span>
@@ -122,7 +122,7 @@
         {{end}}
         {{if .User}}
           {{if .Bankroll}}{{template "header-bankroll-link" .Bankroll}}{{end}}
-          <a href="/me" class="flex shrink-0 items-center" aria-label="Your profile" title="{{.User.Name}}">
+          <a href="/me" class="flex min-h-11 min-w-11 shrink-0 items-center justify-center" aria-label="Your profile" title="{{.User.Name}}">
             {{template "avatar" .User}}
           </a>
         {{end}}
@@ -178,13 +178,13 @@
 
     {{if .Tab}}
     <nav
-      class="fixed inset-x-0 bottom-0 z-20 border-t border-chrome-border bg-chrome/95 text-chrome-ink pb-[env(safe-area-inset-bottom)] backdrop-blur"
+      class="ui-tab-bar fixed inset-x-0 bottom-0 z-20 border-t border-chrome-border bg-chrome/95 text-chrome-ink pb-[env(safe-area-inset-bottom)] backdrop-blur"
       aria-label="Main"
     >
       <div class="mx-auto grid w-full max-w-3xl grid-flow-col auto-cols-fr">
         {{range .Tabs}}<a
             href="{{.Href}}"
-            class="flex flex-col items-center gap-1 px-0.5 py-3 text-center text-2xs leading-tight font-medium whitespace-nowrap text-chrome-muted aria-[current=page]:font-semibold aria-[current=page]:text-chrome-ink"
+            class="flex min-h-11 flex-col items-center justify-center gap-1 px-0.5 py-1.5 text-center text-2xs leading-tight font-medium whitespace-nowrap text-chrome-muted aria-[current=page]:font-semibold aria-[current=page]:text-chrome-ink"
             {{if .Current}}aria-current="page"{{end}}>{{.Label}}</a
           >{{end}}
       </div>
