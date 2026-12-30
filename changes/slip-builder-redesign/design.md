@@ -370,7 +370,7 @@ Versus fixture and a new Co-Op fixture cover the boundary)
 - [x] Mark a teammate's tile with their name and a distinct border, and make the ladder disclosure say it covers the
   viewer's own legs on a shared slip; add a Co-Op handler fixture for the bar and the sheet, and keep
   `pick_versus_test.go` green.
-- [ ] Update the Co-Op paragraphs in `docs/concepts/slips.md`.
+- [x] Update the Co-Op paragraphs in `docs/concepts/slips.md`.
 
 ### Phase 5: One save
 
