@@ -13,6 +13,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/market"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/signals"
 	"github.com/kalverra/parlay-club/internal/tz"
 )
 
@@ -260,10 +261,6 @@ type Slate struct {
 	ResolvedGameID string
 	WindowCounts   map[Window]int
 	SignalCounts   map[SignalFilter]int
-	Signal         SignalFilter
-	EVCount        int
-	GoodPriceCount int
-	StatsCount     int
 	Started        int
 	NoGames        bool
 	AllStarted     bool
@@ -403,7 +400,7 @@ func (f SignalFilter) Label() string {
 func (r Row) MatchesSignal(filter SignalFilter) bool {
 	switch filter {
 	case SignalEV:
-		return r.HasEV || r.Report.EV.Positive
+		return r.HasEV
 	case SignalGoodPrice:
 		return r.Report.Value.Tag == analyzer.PriceTagGood
 	case SignalStats:
@@ -1076,7 +1073,7 @@ func Slates(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) []Ga
 
 // cardFor shapes one game and its built rows into a slate card.
 func cardFor(game db.Game, rows []Row) GameCard {
-	ev, goodPrice, stats := countSignals(rows)
+	signalCounts := countSignals(rows)
 	card := GameCard{
 		ID:             game.ID,
 		Matchup:        game.AwayTeam + " @ " + game.HomeTeam,
@@ -1093,9 +1090,9 @@ func cardFor(game db.Game, rows []Row) GameCard {
 		Kickoff:        game.Kickoff,
 		Lines:          gameLines(game, rows),
 		Props:          propCount(rows),
-		EVCount:        ev,
-		GoodPriceCount: goodPrice,
-		StatsCount:     stats,
+		EVCount:        signalCounts[SignalEV],
+		GoodPriceCount: signalCounts[SignalGoodPrice],
+		StatsCount:     signalCounts[SignalStats],
 	}
 	card.HasProps = card.Props > 0
 	card.Unloaded = !card.HasProps && len(rows) > 0
@@ -1128,15 +1125,11 @@ func BuildSlate(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) 
 	// Signal counts cover the visible search/window list before q.Signal
 	// removes any games, so the chips can show what is available.
 	slateCounts := make(map[SignalFilter]int, len(SignalFilters))
-	var evCount, goodPriceCount, statsCount int
 	for _, card := range cards {
-		evCount += card.EVCount
-		goodPriceCount += card.GoodPriceCount
-		statsCount += card.StatsCount
+		slateCounts[SignalEV] += card.EVCount
+		slateCounts[SignalGoodPrice] += card.GoodPriceCount
+		slateCounts[SignalStats] += card.StatsCount
 	}
-	slateCounts[SignalEV] = evCount
-	slateCounts[SignalGoodPrice] = goodPriceCount
-	slateCounts[SignalStats] = statsCount
 
 	if q.Signal != SignalNone {
 		openCards = filterCardsBySignal(openCards, q.Signal, rowsByGame)
@@ -1172,10 +1165,6 @@ func BuildSlate(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) 
 		ResolvedGameID: resolvedGameID,
 		WindowCounts:   windowCounts,
 		SignalCounts:   slateCounts,
-		Signal:         q.Signal,
-		EVCount:        evCount,
-		GoodPriceCount: goodPriceCount,
-		StatsCount:     statsCount,
 		Started:        started,
 		NoGames:        noGames,
 		AllStarted:     allStarted,
@@ -1213,7 +1202,11 @@ func ScoreRowsWithStats(
 		}
 		out[i].Report = analyzer.GradeLeg(RowToAnalyzerLeg(out[i]), game, true)
 		out[i].HasEV = out[i].Report.EV.Positive
-		out[i].HasStatsEdge = RowHasStatsEdge(out[i], game, lookupRowStats(out[i], stats))
+		out[i].HasStatsEdge = RowHasStatsEdge(
+			out[i],
+			game,
+			signals.LookupPlayerStats(out[i].PlayerID, out[i].PlayerName, stats),
+		)
 	}
 	return out
 }

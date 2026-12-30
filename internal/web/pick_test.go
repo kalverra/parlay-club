@@ -505,6 +505,24 @@ func TestPickSignalFiltersMakeNoExtraSyncCalls(t *testing.T) {
 	assert.Equal(t, []pickSyncCall{{weekID: fixture.slip.WeekID, gameID: game.ID}}, refresher.gameCalls)
 }
 
+func TestPickSignalChipsHiddenOnLockedSlip(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game, _ := seedSignalBoard(t, fixture)
+	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+
+	rec := pickBoard(t, fixture, "sig=ev&game="+game.ID)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+
+	assert.NotContains(t, body, "data-signal-chip", "a locked board has no scored signal rows")
+	assert.NotContains(t, body, "data-signal-filters")
+	assert.NotContains(t, body, "data-active-signal", "a stale sig query does not filter a locked game")
+	assert.NotContains(t, body, "No games match +EV")
+	assert.Contains(t, body, "BUF ML", "a locked game still shows every line")
+}
+
 func TestPickBoardWiresHTMXIndicators(t *testing.T) {
 	t.Parallel()
 

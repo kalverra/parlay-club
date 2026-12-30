@@ -13,6 +13,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/market"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/signals"
 )
 
 const (
@@ -407,7 +408,7 @@ func findVacatedPlayers(
 			continue
 		}
 		for _, inj := range game.Injuries[team] {
-			if !isOutInjuryStatus(inj.Status) {
+			if !signals.IsOutInjuryStatus(inj.Status) {
 				continue
 			}
 			pos := db.NormalizePosition(inj.Position)
@@ -528,7 +529,7 @@ func rankGameScriptCandidates(
 		leg.ID = -1
 		report := analyzer.GradeLeg(leg, game, true)
 		quote, hasQuote := analyzer.MarketQuoteForLeg(game, leg)
-		stats := lookupPlayerStats(row, input.Stats)
+		stats := signals.LookupPlayerStats(row.PlayerID, row.PlayerName, input.Stats)
 
 		price := buildPriceSpectrum(row.Odds, report, quote, hasQuote)
 		l5 := buildL5Proof(row, stats)

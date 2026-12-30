@@ -3,7 +3,6 @@ package research
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/market"
+	sigpkg "github.com/kalverra/parlay-club/internal/signals"
 )
 
 // DriverTone classifies a story driver's semantic emphasis.
@@ -254,7 +254,7 @@ func lineContextRoleAndUsage(
 	}
 
 	usageParts := usageSummaryParts(pos, player, signals)
-	outTeammates := outSamePosTeammates(analyzed, teamCode, pos, bet.PlayerID, bet.PlayerName)
+	outTeammates := sigpkg.OutSamePosTeammates(analyzed, teamCode, pos, bet.PlayerID, bet.PlayerName)
 
 	if len(usageParts) == 0 && len(outTeammates) == 0 {
 		return Driver{}, false
@@ -324,46 +324,6 @@ func usageSummaryParts(pos string, player *PlayerReport, signals analyzer.Player
 		}
 	}
 	return parts
-}
-
-func outSamePosTeammates(
-	analyzed analyzer.Game,
-	teamCode, pos, playerID, playerName string,
-) []string {
-	if teamCode == "" || pos == "" {
-		return nil
-	}
-	var names []string
-	for _, inj := range analyzed.Injuries[teamCode] {
-		if !isOutInjuryStatus(inj.Status) {
-			continue
-		}
-		if db.NormalizePosition(inj.Position) != pos {
-			continue
-		}
-		if playerID != "" && inj.AthleteID == playerID {
-			continue
-		}
-		if playerName != "" && strings.EqualFold(inj.FullName, playerName) {
-			continue
-		}
-		if inj.FullName != "" && !slices.Contains(names, inj.FullName) {
-			names = append(names, inj.FullName)
-			if len(names) == 2 {
-				break
-			}
-		}
-	}
-	return names
-}
-
-func isOutInjuryStatus(status string) bool {
-	switch strings.ToLower(strings.TrimSpace(status)) {
-	case "out", "ir", "injured reserve":
-		return true
-	default:
-		return false
-	}
 }
 
 func lineContextGameOffense(bet board.Row, team *TeamBetContext) (Driver, bool) {
@@ -477,7 +437,7 @@ func buildPlayerBetThesis(
 	if teamCode == "" && player != nil {
 		teamCode = player.Team
 	}
-	outTeammates := outSamePosTeammates(analyzed, teamCode, pos, bet.PlayerID, bet.PlayerName)
+	outTeammates := sigpkg.OutSamePosTeammates(analyzed, teamCode, pos, bet.PlayerID, bet.PlayerName)
 
 	var formClause string
 	if player != nil && player.L5Median != nil {

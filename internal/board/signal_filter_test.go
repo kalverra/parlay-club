@@ -52,14 +52,11 @@ func TestBuildSlateComputesSignalCountsAndFiltersGames(t *testing.T) {
 	assert.Equal(t, 1, byID["g1"].EVCount)
 	assert.Equal(t, 1, byID["g1"].GoodPriceCount)
 	assert.Equal(t, 1, byID["g1"].StatsCount)
-	assert.Equal(t, 1, byID["g2"].EVCount)
-	assert.Equal(t, 2, byID["g2"].GoodPriceCount)
+	assert.Equal(t, 0, byID["g2"].EVCount, "picked rows never count toward a signal chip")
+	assert.Equal(t, 1, byID["g2"].GoodPriceCount, "only the unpicked good-price row counts")
 	assert.Equal(t, 0, byID["g2"].StatsCount)
-	assert.Equal(t, 2, slate.EVCount)
-	assert.Equal(t, 3, slate.GoodPriceCount)
-	assert.Equal(t, 1, slate.StatsCount)
-	assert.Equal(t, 2, slate.SignalCounts[board.SignalEV])
-	assert.Equal(t, 3, slate.SignalCounts[board.SignalGoodPrice])
+	assert.Equal(t, 1, slate.SignalCounts[board.SignalEV])
+	assert.Equal(t, 2, slate.SignalCounts[board.SignalGoodPrice])
 	assert.Equal(t, 1, slate.SignalCounts[board.SignalStats])
 
 	evOnly := board.BuildSlate(games, rows, nil, board.Query{
@@ -71,8 +68,7 @@ func TestBuildSlateComputesSignalCountsAndFiltersGames(t *testing.T) {
 	assert.Equal(t, "g1", evOnly.Cards[0].ID)
 	assert.Nil(t, evOnly.OpenGame, "filtered-out open game does not resolve")
 	assert.Empty(t, evOnly.ResolvedGameID)
-	assert.Equal(t, 2, evOnly.EVCount, "chip counts stay pre-filter")
-	assert.Equal(t, board.SignalEV, evOnly.Signal)
+	assert.Equal(t, 1, evOnly.SignalCounts[board.SignalEV], "chip counts stay pre-filter")
 
 	goodOnly := board.BuildSlate(games, rows, nil, board.Query{
 		Now:    now,
@@ -182,4 +178,116 @@ func TestScoreRowsWithStatsTagsSignalFlags(t *testing.T) {
 			assert.True(t, row.HasStatsEdge, "median 55 clears a 50.5 line")
 		}
 	}
+}
+
+func TestRowHasStatsEdgeBranches(t *testing.T) {
+	t.Parallel()
+
+	game := analyzer.Game{
+		ID:   "g1",
+		Home: "BUF",
+		Away: "MIA",
+	}
+	emptyStats := analyzer.PlayerStats{}
+
+	t.Run("opportunity", func(t *testing.T) {
+		t.Parallel()
+		overStats := analyzer.PlayerStats{EWMA: &analyzer.PlayerEWMAUsage{
+			GamesPlayed: 3,
+			RecYds:      40,
+			ExpRecYds:   60,
+		}}
+		underFavorable := analyzer.PlayerStats{EWMA: &analyzer.PlayerEWMAUsage{
+			GamesPlayed: 3,
+			RecYds:      60,
+			ExpRecYds:   40,
+		}}
+		underUnfavorable := analyzer.PlayerStats{EWMA: &analyzer.PlayerEWMAUsage{
+			GamesPlayed: 3,
+			RecYds:      40,
+			ExpRecYds:   60,
+		}}
+		cases := []struct {
+			name  string
+			side  string
+			stats analyzer.PlayerStats
+			want  bool
+		}{
+			{name: "over beats expectation", side: "OVER", stats: overStats, want: true},
+			{name: "under trails expectation", side: "UNDER", stats: underFavorable, want: true},
+			{name: "under beats expectation", side: "UNDER", stats: underUnfavorable, want: false},
+			{name: "sparse sample ignored", side: "OVER", stats: analyzer.PlayerStats{EWMA: &analyzer.PlayerEWMAUsage{
+				GamesPlayed: 2,
+				RecYds:      40,
+				ExpRecYds:   60,
+			}}, want: false},
+		}
+		for _, tc := range cases {
+			row := board.Row{Market: "REC_YDS", Team: "BUF", Side: tc.side}
+			assert.Equal(t, tc.want, board.RowHasStatsEdge(row, game, tc.stats), tc.name)
+		}
+	})
+
+	t.Run("defense", func(t *testing.T) {
+		t.Parallel()
+		cases := []struct {
+			name string
+			side string
+			rank int
+			want bool
+		}{
+			{name: "under vs top-12 defense", side: "UNDER", rank: 12, want: true},
+			{name: "under vs middle defense", side: "UNDER", rank: 13, want: false},
+			{name: "under vs rank 20 defense", side: "UNDER", rank: 20, want: false},
+			{name: "under vs bottom defense", side: "UNDER", rank: 21, want: false},
+			{name: "over vs rank 12 defense", side: "OVER", rank: 12, want: false},
+			{name: "over vs rank 20 defense", side: "OVER", rank: 20, want: false},
+			{name: "over vs bottom defense", side: "OVER", rank: 21, want: true},
+		}
+		for _, tc := range cases {
+			gameWithDefense := game
+			gameWithDefense.AwayEPA = &analyzer.TeamDefenseProfile{
+				DefPassEPAAllowedRank: tc.rank,
+			}
+			row := board.Row{Market: "PASS_YDS", Team: "BUF", Side: tc.side}
+			assert.Equal(t, tc.want, board.RowHasStatsEdge(row, gameWithDefense, emptyStats), tc.name)
+		}
+	})
+
+	t.Run("vacated usage", func(t *testing.T) {
+		t.Parallel()
+		injuredGame := game
+		injuredGame.Injuries = map[string][]analyzer.Injury{
+			"BUF": {
+				{AthleteID: "wr-out", FullName: "Other Receiver", Position: "WR", Status: "Out"},
+				{AthleteID: "wr-q", FullName: "Questionable Receiver", Position: "WR", Status: "Questionable"},
+			},
+		}
+		base := board.Row{
+			Market:     "REC_YDS",
+			Team:       "BUF",
+			Side:       "OVER",
+			Position:   "WR",
+			PlayerName: "Khalil Shakir",
+		}
+		assert.True(t, board.RowHasStatsEdge(base, injuredGame, emptyStats))
+
+		under := base
+		under.Side = "UNDER"
+		assert.False(t, board.RowHasStatsEdge(under, injuredGame, emptyStats), "under bets never count vacated usage")
+
+		gameLine := base
+		gameLine.Market = "ML"
+		assert.False(
+			t,
+			board.RowHasStatsEdge(gameLine, injuredGame, emptyStats),
+			"team markets never count vacated usage",
+		)
+
+		questionableGame := game
+		questionableGame.Injuries = map[string][]analyzer.Injury{
+			"BUF": {{AthleteID: "wr-q", FullName: "Questionable Receiver", Position: "WR", Status: "Questionable"}},
+		}
+		assert.False(t, board.RowHasStatsEdge(base, questionableGame, emptyStats))
+	})
 }

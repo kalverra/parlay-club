@@ -286,3 +286,7 @@ tests verify contracts, while end-to-end navigation needs sandbox verification)
       research routes (`/build/bet`, `/build/bet/preview`, `/build/legs/{id}/preview`, `/build/games/{id}`,
       `/build/players/{espnID}`, `/bets/add-sheet`) working; prune obsolete `data-track` entries and update
       `docs/concepts/slips.md`, `docs/concepts/analyzer.md`, and `docs/reference/routes.md`.
+
+## Reviews
+
+- [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

@@ -11,8 +11,8 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/market"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/signals"
 )
 
 const (
@@ -23,7 +23,6 @@ const (
 	// large slates stay well under the 100 ms target.
 	maxBestFitReviewPool = 28
 	bestFitLowVigHoldPct = 0.05
-	bestFitL5MaxBars     = 5
 )
 
 // BestFitsFilter selects which slice of Best Fits cards to display.
@@ -252,7 +251,7 @@ func collectBestFitCandidates(input BestFitsInput, baseGameIDs map[string]bool) 
 		leg := board.RowToAnalyzerLeg(row)
 		report := analyzer.GradeLeg(leg, game, true)
 		quote, hasQuote := analyzer.MarketQuoteForLeg(game, leg)
-		stats := lookupPlayerStats(row, input.Stats)
+		stats := signals.LookupPlayerStats(row.PlayerID, row.PlayerName, input.Stats)
 
 		price := buildPriceSpectrum(row.Odds, report, quote, hasQuote)
 		l5 := buildL5Proof(row, stats)
@@ -473,23 +472,6 @@ func matchesAnySlipLeg(row board.Row, slipLegs []analyzer.Leg) bool {
 	return false
 }
 
-func lookupPlayerStats(row board.Row, all map[string]analyzer.PlayerStats) analyzer.PlayerStats {
-	if len(all) == 0 {
-		return analyzer.PlayerStats{}
-	}
-	if row.PlayerID != "" {
-		if s, ok := all[row.PlayerID]; ok {
-			return s
-		}
-	}
-	if row.PlayerName != "" {
-		if s, ok := all[db.NormalizePlayerName(row.PlayerName)]; ok {
-			return s
-		}
-	}
-	return analyzer.PlayerStats{}
-}
-
 func computeBestFitScore(
 	report analyzer.LegReport,
 	price PriceSpectrum,
@@ -617,34 +599,18 @@ func buildPriceSpectrum(
 }
 
 func buildL5Proof(row board.Row, stats analyzer.PlayerStats) *L5Proof {
-	if row.Line == nil || len(stats.Games) == 0 {
+	core, ok := signals.L5(row.Market, row.Side, row.Line, stats)
+	if !ok {
 		return nil
 	}
-	series := stats.Games[row.Market]
-	if len(series) < 2 {
-		return nil
-	}
-	n := min(len(series), bestFitL5MaxBars)
-	// stats.Games is most-recent-first; reverse so bars render oldest -> newest.
-	vals := make([]float64, n)
-	for i := range n {
-		vals[n-1-i] = series[i]
-	}
-
+	vals := core.Series
+	n := core.Total
 	line := *row.Line
 	isUnder := strings.EqualFold(row.Side, "UNDER")
 	maxVal := max(line, 0)
-	hits := 0
 	for _, v := range vals {
 		if v > maxVal {
 			maxVal = v
-		}
-		if isUnder {
-			if v < line {
-				hits++
-			}
-		} else if v > line {
-			hits++
 		}
 	}
 	if maxVal <= 0 {
@@ -677,99 +643,56 @@ func buildL5Proof(row board.Row, stats analyzer.PlayerStats) *L5Proof {
 		}
 	}
 
-	med := medianFloat64(vals)
 	linePct := int(math.Round((max(line, 0) / maxVal) * 100))
 	linePct = max(8, min(92, linePct))
-	favorable := med > line
-	if isUnder {
-		favorable = med < line
-	}
-	if !favorable && n >= 3 && hits >= (n+1)/2 {
-		favorable = true
-	}
 
 	return &L5Proof{
 		Bars:      bars,
-		Median:    med,
+		Median:    core.Median,
 		Line:      line,
 		LinePct:   linePct,
-		Hits:      hits,
+		Hits:      core.Hits,
 		Total:     n,
-		HitRate:   fmt.Sprintf("%d/%d", hits, n),
-		Favorable: favorable,
+		HitRate:   fmt.Sprintf("%d/%d", core.Hits, n),
+		Favorable: core.Favorable,
 	}
 }
 
 func buildOpportunityProof(row board.Row, stats analyzer.PlayerStats) *OpportunityProof {
-	ewma := stats.EWMA
-	if ewma == nil || ewma.GamesPlayed < 3 {
+	core, ok := signals.Opportunity(row.Market, row.Side, stats)
+	if !ok {
 		return nil
 	}
-
-	var actual, exp float64
-	var label, unit string
-	var isTD, includeCPOE, includeWOPR bool
-
-	switch strings.ToUpper(strings.TrimSpace(row.Market)) {
-	case market.PassYds:
-		actual, exp, label, unit, includeCPOE = ewma.PassYds, ewma.ExpPassYds, "xYds", "yds/g", true
-	case market.RushYds:
-		actual, exp, label, unit = ewma.RushYds, ewma.ExpRushYds, "xYds", "yds/g"
-	case market.RecYds:
-		actual, exp, label, unit, includeWOPR = ewma.RecYds, ewma.ExpRecYds, "xYds", "yds/g", true
-	case market.RushRecYds:
-		actual, exp, label, unit = ewma.RushYds+ewma.RecYds, ewma.ExpRushYds+ewma.ExpRecYds, "xYds", "yds/g"
-	case market.Receptions:
-		actual, exp, label, unit, includeWOPR = ewma.Receptions, ewma.ExpReceptions, "xRec", "rec/g", true
-	case market.PassTDs:
-		actual, exp, label, unit, isTD, includeCPOE = ewma.PassTDs, ewma.ExpPassTDs, "xTD", "TD/g", true, true
-	case market.RushTDs:
-		actual, exp, label, unit, isTD = ewma.RushTDs, ewma.ExpRushTDs, "xTD", "TD/g", true
-	case market.RecTDs:
-		actual, exp, label, unit, isTD, includeWOPR = ewma.RecTDs, ewma.ExpRecTDs, "xTD", "TD/g", true, true
-	case market.AnytimeTD:
-		actual, exp, label, unit, isTD = ewma.RushTDs+ewma.RecTDs, ewma.ExpRushTDs+ewma.ExpRecTDs, "xTD", "TD/g", true
-	default:
-		return nil
-	}
-	if exp <= 0 {
-		return nil
-	}
-
+	actual, exp := core.Actual, core.Expected
 	maxVal := max(actual, exp)
 	if maxVal <= 0 {
 		maxVal = 1
 	}
 	delta := actual - exp
-	isUnder := strings.EqualFold(row.Side, "UNDER")
-	favorable := exp > actual
-	if isUnder {
-		favorable = actual > exp
-	}
 
 	var summary string
-	if isTD || label == "xRec" {
-		summary = fmt.Sprintf("%.1f vs %.1f %s", actual, exp, label)
+	if core.IsTD || core.Label == "xRec" {
+		summary = fmt.Sprintf("%.1f vs %.1f %s", actual, exp, core.Label)
 	} else {
-		summary = fmt.Sprintf("%.0f vs %.0f %s", actual, exp, label)
+		summary = fmt.Sprintf("%.0f vs %.0f %s", actual, exp, core.Label)
 	}
 
 	proof := &OpportunityProof{
-		Label:       label,
-		Unit:        unit,
+		Label:       core.Label,
+		Unit:        core.Unit,
 		Actual:      actual,
 		Expected:    exp,
 		Delta:       delta,
 		ActualPct:   max(8, min(100, int(math.Round((max(actual, 0)/maxVal)*100)))),
 		ExpectedPct: max(8, min(100, int(math.Round((max(exp, 0)/maxVal)*100)))),
-		Favorable:   favorable,
+		Favorable:   core.Favorable,
 		Summary:     summary,
 	}
-	if includeCPOE && ewma.CPOE != 0 {
-		cpoe := ewma.CPOE
+	if core.IncludeCPOE && stats.EWMA.CPOE != 0 {
+		cpoe := stats.EWMA.CPOE
 		proof.CPOE = &cpoe
 	}
-	if includeWOPR && stats.Usage != nil {
+	if core.IncludeWOPR && stats.Usage != nil {
 		if wopr := stats.Usage.RecentWOPR(); wopr > 0 {
 			proof.WOPR = &wopr
 		}
@@ -778,47 +701,21 @@ func buildOpportunityProof(row board.Row, stats analyzer.PlayerStats) *Opportuni
 }
 
 func buildDefenseProof(row board.Row, game analyzer.Game) *DefenseProof {
-	if row.Team == "" {
+	core, ok := signals.DefenseMatchup(row.Market, row.Team, row.Side, game)
+	if !ok {
 		return nil
 	}
-	split, rank, ok := analyzer.MatchupDefenseRank(row.Market, game.OpponentEPA(row.Team))
-	if !ok || rank <= 0 {
-		return nil
-	}
-	opp := ""
-	switch row.Team {
-	case game.Home:
-		opp = game.Away
-	case game.Away:
-		opp = game.Home
-	}
-	barPct := max(6, min(100, int(math.Round((float64(rank)/32.0)*100))))
-	tone := ""
-	if strings.EqualFold(row.Side, "UNDER") {
-		switch {
-		case rank <= 12:
-			tone = "positive"
-		case rank >= 21:
-			tone = "warning"
-		}
-	} else {
-		switch {
-		case rank >= 21:
-			tone = "positive"
-		case rank <= 12:
-			tone = "warning"
-		}
-	}
-	label := fmt.Sprintf("#%d %s D", rank, split)
-	if opp != "" {
-		label = fmt.Sprintf("vs %s #%d %s D", opp, rank, split)
+	barPct := max(6, min(100, int(math.Round((float64(core.Rank)/32.0)*100))))
+	label := fmt.Sprintf("#%d %s D", core.Rank, core.Split)
+	if core.Opponent != "" {
+		label = fmt.Sprintf("vs %s #%d %s D", core.Opponent, core.Rank, core.Split)
 	}
 	return &DefenseProof{
-		Team:   opp,
-		Split:  split,
-		Rank:   rank,
+		Team:   core.Opponent,
+		Split:  core.Split,
+		Rank:   core.Rank,
 		BarPct: barPct,
-		Tone:   tone,
+		Tone:   core.Tone,
 		Label:  label,
 	}
 }
@@ -828,14 +725,16 @@ func buildVacatedUsageProof(
 	game analyzer.Game,
 	stats analyzer.PlayerStats,
 ) *VacatedUsageProof {
-	if !db.IsPlayerMarket(row.Market) || row.Team == "" || strings.EqualFold(row.Side, "UNDER") {
-		return nil
-	}
-	pos := db.NormalizePosition(row.Position)
-	if pos == "" {
-		pos = db.NormalizePosition(stats.Position)
-	}
-	names := outSamePosTeammates(game, row.Team, pos, row.PlayerID, row.PlayerName)
+	pos, names := signals.VacatedUsage(
+		row.Market,
+		row.Team,
+		row.Side,
+		row.Position,
+		row.PlayerID,
+		row.PlayerName,
+		game,
+		stats,
+	)
 	if len(names) == 0 {
 		return nil
 	}

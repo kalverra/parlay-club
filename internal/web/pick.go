@@ -728,11 +728,21 @@ func (h *slipHandlers) swapCandidateHitChance(
 }
 
 // pickPageData loads and shapes one board request.
+// pickEditableState drops the signal filter on locked or graded slips, where
+// rows are not scored with signal flags and no signal can match.
+func pickEditableState(slip db.Slip, state pickState) pickState {
+	if !slip.Status.IsEditable() {
+		state.Signal = board.SignalNone
+	}
+	return state
+}
+
 func (h *slipHandlers) pickPageData(
 	ctx context.Context,
 	slip db.Slip,
 	state pickState,
 ) (PickPage, error) {
+	state = pickEditableState(slip, state)
 	user, homeBook, q := h.pickViewer(ctx, state.Query)
 	state.Query = q
 	now := q.Now
@@ -854,6 +864,7 @@ func (h *slipHandlers) pickSlateData(
 	slip db.Slip,
 	state pickState,
 ) (PickSlateView, error) {
+	state = pickEditableState(slip, state)
 	user, homeBook, q := h.pickViewer(ctx, state.Query)
 	state.Query = q
 	now := q.Now
@@ -927,6 +938,7 @@ func (h *slipHandlers) pickDetailData(
 	if state.GameID == "" {
 		return PickDetailView{}, false, nil
 	}
+	state = pickEditableState(slip, state)
 	user, homeBook, q := h.pickViewer(ctx, state.Query)
 	state.Query = q
 	now := q.Now
@@ -1047,8 +1059,6 @@ func buildPickSlate(
 		Search:      state.Q,
 		StateFields: state.HiddenFields(),
 		RefreshURL:  slateHref(slip.ID),
-		Signals:     signalChips(slip.ID, model.SignalCounts, state),
-		SignalLabel: state.Signal.Label(),
 		Windows:     windowChips(slip.ID, model.WindowCounts, state),
 		Started:     model.Started,
 		NoGames:     model.NoGames,
@@ -1057,6 +1067,12 @@ func buildPickSlate(
 		Empty:       model.Empty,
 		CanRefresh:  slip.Status.IsEditable() && !model.NoGames && !model.AllStarted,
 		Detail:      model.ResolvedGameID != "",
+	}
+	if slip.Status.IsEditable() && len(rows) > 0 && !model.NoGames && !model.NoLines && !model.AllStarted {
+		slate.Signals = signalChips(slip.ID, model.SignalCounts, state)
+		if state.Signal != board.SignalNone {
+			slate.SignalLabel = state.Signal.Label()
+		}
 	}
 	splitsByGame := gameCardSplitLines(model.Cards, rows, homeBook)
 	for _, card := range model.Cards {
@@ -1172,40 +1188,45 @@ func (h *slipHandlers) buildPickDetail(
 	if state.Eligible && pickEligibleAllowed(slip) && slip.Status.IsEditable() {
 		detailRows = filterIneligibleRows(rows, slip)
 	}
+	detailState := state
+	if !slip.Status.IsEditable() {
+		detailState.Signal = board.SignalNone
+	}
 	model := board.Detail(game, detailRows, board.Query{
-		Q:        state.Q,
-		GroupBy:  state.GroupBy,
-		Category: state.Category,
-		Team:     state.Team,
-		Signal:   state.Signal,
-		Sort:     state.Sort,
+		Q:        detailState.Q,
+		GroupBy:  detailState.GroupBy,
+		Category: detailState.Category,
+		Team:     detailState.Team,
+		Signal:   detailState.Signal,
+		Sort:     detailState.Sort,
 		Now:      now,
 		Signals:  signals,
 	})
 	detail := pickDetailView(
 		slip.ID,
 		model,
-		state,
+		detailState,
 		atLimit,
 		card.Unloaded,
 		slip.Status.IsEditable(),
 		homeBook,
 	)
 	detail.CanRefresh = slip.Status.IsEditable()
-	applyVersusDetailMeta(&detail, slip, rows, state)
-	if state.Category == "" && state.Signal == board.SignalNone {
+	applyVersusDetailMeta(&detail, slip, rows, detailState)
+	if detailState.Category == "" {
+		highlightRows := filterRowsBySignal(rows, detailState.Signal)
 		starterView := HighlightsView{}
-		if len(mine) == 0 && remainingSlots >= 2 && !boostNeedsFullSlate(state.Boost) {
+		if len(mine) == 0 && remainingSlots >= 2 && !boostNeedsFullSlate(detailState.Boost) {
 			starterView = h.pickGameStarterHighlights(
 				slip,
 				game,
-				rows,
+				highlightRows,
 				boardGames,
 				legs,
 				homeBook,
 				now,
 				remainingSlots,
-				state.Boost,
+				detailState.Boost,
 			)
 		}
 		if starterView.Starter != nil {
@@ -1215,14 +1236,14 @@ func (h *slipHandlers) buildPickDetail(
 			detail.Highlights = gameHighlightsView(
 				slip,
 				game.ID,
-				rows,
+				highlightRows,
 				remainingSlots,
 				boardGames,
 				boardStats,
 				homeBook,
 				analyzerLegsForSlip(legs, nil),
 				riskMode,
-				state.Boost,
+				detailState.Boost,
 			)
 		}
 	}
@@ -3029,6 +3050,21 @@ func filterIneligibleRows(rows []board.Row, slip db.Slip) []board.Row {
 			continue
 		}
 		out = append(out, row)
+	}
+	return out
+}
+
+// filterRowsBySignal narrows a candidate row pool to rows matching signal, so
+// derived highlights never bring back legs the active signal filter hides.
+func filterRowsBySignal(rows []board.Row, signal board.SignalFilter) []board.Row {
+	if signal == board.SignalNone {
+		return rows
+	}
+	out := make([]board.Row, 0, len(rows))
+	for _, row := range rows {
+		if row.MatchesSignal(signal) {
+			out = append(out, row)
+		}
 	}
 	return out
 }

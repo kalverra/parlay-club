@@ -4925,23 +4925,25 @@
       {{template "pick-state" (dict "Fields" .StateFields "OOB" false)}}
     </form>
 
-    <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Signal filters" data-signal-filters>
-      <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Signals</span>
-      {{range .Signals}}
-        <a
-          href="{{.PushURL}}"
-          hx-get="{{.Href}}"
-          hx-target="#pick-body"
-          hx-indicator="#pick-body"
-          hx-swap="outerHTML"
-          hx-push-url="{{.PushURL}}"
-          data-signal-chip="{{.Value}}"
-          {{if .Active}}aria-current="true"{{end}}
-          class="inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium {{if .Active}}bg-accent text-accent-ink{{else}}border border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
-          >{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a
-        >
-      {{end}}
-    </div>
+    {{if .Signals}}
+      <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Signal filters" data-signal-filters>
+        <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Signals</span>
+        {{range .Signals}}
+          <a
+            href="{{.PushURL}}"
+            hx-get="{{.Href}}"
+            hx-target="#pick-body"
+            hx-indicator="#pick-body"
+            hx-swap="outerHTML"
+            hx-push-url="{{.PushURL}}"
+            data-signal-chip="{{.Value}}"
+            {{if .Active}}aria-current="true"{{end}}
+            class="inline-flex min-h-12 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium {{if .Active}}bg-accent text-accent-ink{{else}}border border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
+            >{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a
+          >
+        {{end}}
+      </div>
+    {{end}}
 
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-1.5">
