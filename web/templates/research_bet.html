@@ -189,30 +189,6 @@
     {{if .View.Player}}
       <div class="space-y-2">
         <h2 class="px-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">Player research</h2>
-        {{with .View.Player.ExpectedVsActual}}
-          <div class="ui-card p-3.5" data-expected-vs-actual>
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Actual vs expected</span>
-              <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{if .Over}}border-positive bg-positive-soft text-positive-ink{{else}}border-warning bg-warning-soft text-warning-ink{{end}}">
-                {{.Summary}}
-              </span>
-            </div>
-            <div class="mt-2 space-y-1.5">
-              <div class="flex items-center gap-2 text-2xs">
-                <span class="w-14 shrink-0 text-ink-muted">Actual</span>
-                <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2">
-                  <div class="h-full rounded-full {{if .Over}}bg-positive{{else}}bg-danger{{end}}" style="width: {{.ActualPct}}%;"></div>
-                </div>
-              </div>
-              <div class="flex items-center gap-2 text-2xs">
-                <span class="w-14 shrink-0 text-ink-muted">Expected</span>
-                <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2">
-                  <div class="h-full rounded-full bg-ink-muted opacity-60" style="width: {{.ExpectedPct}}%;"></div>
-                </div>
-              </div>
-            </div>
-          </div>
-        {{end}}
         <div id="research-panel">{{template "research-player" .View.Player}}</div>
       </div>
     {{end}}

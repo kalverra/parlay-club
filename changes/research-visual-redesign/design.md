@@ -229,7 +229,7 @@ Risk: medium (restructures primary research page markup and existing template as
       FanDuel vs. DraftKings comparison, Fair reference with `term-tip`, `+ Add`, and an inline all-books disclosure
       toggle (removing the redundant Consensus/Best/Your Book cards inside `data-all-books`), and update
       `internal/web/research_test.go`.
-- [ ] Update `research-player` in `web/templates/partials.html` and `internal/web/research.go` with `Embedded` support
+- [x] Update `research-player` in `web/templates/partials.html` and `internal/web/research.go` with `Embedded` support
       (preserving `embedded=1` on market and window HTMX links), promote the Game Log bar chart directly under the
       header, group `L5 Range`, `Actual vs Expected`, and sparkline `UsageTiles` into one `Shape & Usage` card, collapse
       `Why this line is here` drivers, and update tests for both embedded and standalone routes.

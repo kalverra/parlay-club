@@ -447,6 +447,7 @@ type PlayerResearchView struct {
 	TeamLogo         string
 	InjuryStatus     string
 	GamesPlayed      int
+	Embedded         bool
 	Window           string
 	WindowOptions    []WindowOptionView
 	ActiveMarket     string
@@ -702,7 +703,7 @@ func (h *researchHandlers) buildLegResearchPreview(
 		})
 		AddDBTiming(ctx, time.Since(dbStart))
 		if err == nil && report != nil {
-			view.Player = mapPlayerResearchView(report)
+			view.Player = mapPlayerResearchView(report, false)
 			u := url.Values{}
 			u.Set("leg_id", strconv.FormatInt(leg.ID, 10))
 			u.Set("market", leg.MarketType)
@@ -907,7 +908,7 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	}
 	view.Pricing = mapBetPricingView(report.Pricing)
 	if report.Player != nil {
-		view.Player = mapPlayerResearchView(report.Player)
+		view.Player = mapPlayerResearchView(report.Player, true)
 	}
 	view.TeamContext = mapTeamBetContextView(report.TeamContext)
 	view.Story = mapBetLineStory(report.Story)
@@ -1633,8 +1634,9 @@ func (h *researchHandlers) researchPlayer(w http.ResponseWriter, r *http.Request
 	market := strings.TrimSpace(r.URL.Query().Get("market"))
 	lineStr := strings.TrimSpace(r.URL.Query().Get("line"))
 	window := strings.TrimSpace(r.URL.Query().Get("window"))
+	embedded := parseBoolFormValue(r.URL.Query().Get("embedded"))
 
-	view, err := h.loadPlayerResearch(r.Context(), espnID, legIDStr, market, lineStr, window)
+	view, err := h.loadPlayerResearch(r.Context(), espnID, legIDStr, market, lineStr, window, embedded)
 	if errors.Is(err, db.ErrPlayerNotFound) {
 		http.NotFound(w, r)
 		return
@@ -2011,6 +2013,7 @@ func (h *researchHandlers) researchLegOverride(
 func (h *researchHandlers) loadPlayerResearch(
 	ctx context.Context,
 	athleteID, legIDStr, marketParam, lineParam, windowParam string,
+	embedded bool,
 ) (*PlayerResearchView, error) {
 	req := research.PlayerRequest{
 		AthleteID: athleteID,
@@ -2042,10 +2045,10 @@ func (h *researchHandlers) loadPlayerResearch(
 	if err != nil {
 		return nil, err
 	}
-	return mapPlayerResearchView(report), nil
+	return mapPlayerResearchView(report, embedded), nil
 }
 
-func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
+func mapPlayerResearchView(r *research.PlayerReport, embedded bool) *PlayerResearchView {
 	view := &PlayerResearchView{
 		AthleteID:        r.AthleteID,
 		Name:             r.Name,
@@ -2057,8 +2060,9 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 		TeamLogo:         r.TeamLogo,
 		InjuryStatus:     r.InjuryStatus,
 		GamesPlayed:      r.GamesPlayed,
+		Embedded:         embedded,
 		Window:           research.NormalizeWindow(r.Window),
-		WindowOptions:    buildPlayerWindowOptions(r),
+		WindowOptions:    buildPlayerWindowOptions(r, embedded),
 		ActiveMarket:     r.ActiveMarket,
 		ActiveMarketName: r.ActiveMarketName,
 		ComparisonLine:   r.ComparisonLine,
@@ -2145,19 +2149,20 @@ func mapPlayerResearchView(r *research.PlayerReport) *PlayerResearchView {
 	if len(r.AvailableMarkets) > 0 {
 		opts := make([]MarketOptionView, len(r.AvailableMarkets))
 		for i, m := range r.AvailableMarkets {
-			href := fmt.Sprintf(
-				"/build/players/%s?market=%s",
-				url.PathEscape(r.AthleteID),
-				url.QueryEscape(m.Market),
-			)
+			values := url.Values{}
+			values.Set("market", m.Market)
+			if embedded {
+				values.Set("embedded", "1")
+			}
 			if r.Window != "" && r.Window != research.WindowL5 {
-				href += "&window=" + url.QueryEscape(r.Window)
+				values.Set("window", r.Window)
 			}
 			opts[i] = MarketOptionView{
 				Market: m.Market,
 				Label:  m.Label,
 				Active: m.Active,
-				Href:   href,
+				Href: "/build/players/" + url.PathEscape(r.AthleteID) +
+					"?" + values.Encode(),
 			}
 		}
 		view.AvailableMarkets = opts
@@ -2218,8 +2223,8 @@ func mapBarChartView(c research.BarChart) BarChartView {
 }
 
 // buildPlayerWindowOptions builds the L5/L10/Season toggle links while
-// preserving the active market and comparison line.
-func buildPlayerWindowOptions(r *research.PlayerReport) []WindowOptionView {
+// preserving the active market, comparison line, and embedded state.
+func buildPlayerWindowOptions(r *research.PlayerReport, embedded bool) []WindowOptionView {
 	if r == nil || r.AthleteID == "" {
 		return nil
 	}
@@ -2240,6 +2245,9 @@ func buildPlayerWindowOptions(r *research.PlayerReport) []WindowOptionView {
 		}
 		if w.key != research.WindowL5 {
 			values.Set("window", w.key)
+		}
+		if embedded {
+			values.Set("embedded", "1")
 		}
 		if r.ComparisonLine != nil {
 			values.Set("line", strconv.FormatFloat(*r.ComparisonLine, 'f', -1, 64))

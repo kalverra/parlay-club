@@ -2070,6 +2070,9 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	assert.NotContains(t, body, "+EV")
 	assert.Contains(t, body, "Last 5 Games · Pass Yds")
 	assert.Contains(t, body, "L5 Hit")
+	assert.Contains(t, body, `data-player-embedded="true"`)
+	assert.NotContains(t, body, "data-player-header", "embedded player omits the duplicate header")
+	assert.NotContains(t, body, "data-player-matchup", "embedded player omits the duplicate matchup strip")
 	assert.NotContains(t, body, "Full player sheet")
 	assert.NotContains(t, body, "Full game sheet")
 	assert.NotContains(t, body, "Team context")
@@ -2345,7 +2348,139 @@ func TestResearchBetExpectedVsActualCallout(t *testing.T) {
 	assert.Contains(t, body, "Expected")
 	assert.Contains(t, body, "width: 100%")
 	assert.Contains(t, body, "width: 67%")
-	assert.Less(t, strings.Index(body, "data-expected-vs-actual"), strings.Index(body, `id="research-panel"`))
+	panelIdx := strings.Index(body, `id="research-panel"`)
+	chartIdx := strings.Index(body, `data-player-chart-card`)
+	shapeIdx := strings.Index(body, `data-shape-usage`)
+	evaIdx := strings.Index(body, "data-expected-vs-actual")
+	require.Greater(t, panelIdx, -1)
+	require.Greater(t, chartIdx, -1)
+	require.Greater(t, shapeIdx, -1)
+	require.Greater(t, evaIdx, -1)
+	assert.Less(t, panelIdx, chartIdx, "the game log chart leads the embedded player section")
+	assert.Less(t, chartIdx, shapeIdx, "the shape card follows the game log chart")
+	assert.Less(t, shapeIdx, evaIdx, "actual vs expected lives inside the shape card")
+}
+
+func TestResearchPlayerEmbeddedAndStandaloneRoutes(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	seedBetResearchPlayer(t, fixture, game)
+	now := time.Now().UTC()
+	require.NoError(t, fixture.store.RecordSync(t.Context(), "nflverse:season:2026", now, nil))
+	_, err := fixture.store.UpsertNFLversePlayerWeeks(t.Context(), []db.NFLversePlayerWeek{
+		{
+			Season:     2026,
+			SeasonType: 2,
+			WeekNum:    1,
+			ESPNID:     "3918298",
+			PlayerName: "Josh Allen",
+			Team:       "BUF",
+			Position:   "QB",
+			PassAtt:    30,
+			OffensePct: 0.75,
+			UpdatedAt:  now,
+		},
+		{
+			Season:     2026,
+			SeasonType: 2,
+			WeekNum:    2,
+			ESPNID:     "3918298",
+			PlayerName: "Josh Allen",
+			Team:       "BUF",
+			Position:   "QB",
+			PassAtt:    40,
+			OffensePct: 0.85,
+			UpdatedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+	betURL := "/build/bet?" + url.Values{
+		"game_id":   {game.ID},
+		"market":    {"PASS_YDS"},
+		"side":      {"OVER"},
+		"team":      {"BUF"},
+		"player_id": {"3918298"},
+	}.Encode()
+
+	betRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		betRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, betURL, nil),
+	)
+	require.Equal(t, http.StatusOK, betRec.Code)
+	betBody := betRec.Body.String()
+	assert.Contains(t, betBody, `data-player-embedded="true"`)
+	assert.NotContains(t, betBody, "data-player-header")
+	assert.NotContains(t, betBody, "data-player-matchup")
+	assert.Contains(t, betBody, `data-shape-usage`)
+	assert.Contains(t, betBody, `data-usage-sparkline`)
+	assert.Contains(t, betBody, `viewBox="0 0 48 16"`)
+
+	panelIdx := strings.Index(betBody, `id="research-panel"`)
+	chartIdx := strings.Index(betBody, `data-player-chart-card`)
+	shapeIdx := strings.Index(betBody, `data-shape-usage`)
+	require.Greater(t, panelIdx, -1)
+	require.Greater(t, chartIdx, -1)
+	require.Greater(t, shapeIdx, -1)
+	assert.Less(t, panelIdx, chartIdx)
+	assert.Less(t, chartIdx, shapeIdx)
+
+	unescapedBet := html.UnescapeString(betBody)
+	assert.Regexp(
+		t,
+		`href="/build/players/3918298\?embedded=1&market=PASS_YDS"`,
+		unescapedBet,
+		"market tab keeps the embedded flag",
+	)
+	assert.Regexp(
+		t,
+		`href="/build/players/3918298\?[^"]*embedded=1[^"]*window=l10"`,
+		unescapedBet,
+		"window toggle keeps the embedded flag",
+	)
+
+	// HTMX market/window swaps on the embedded route keep the embedded layout
+	// and the embedded=1 query parameter.
+	swapReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		"/build/players/3918298?market=PASS_YDS&window=l10&embedded=1",
+		nil,
+	)
+	swapReq.Header.Set("Hx-Request", "true")
+	swapRec := httptest.NewRecorder()
+	handler.ServeHTTP(swapRec, swapReq)
+	require.Equal(t, http.StatusOK, swapRec.Code)
+	swapBody := swapRec.Body.String()
+	assert.NotContains(t, swapBody, "<!doctype html>")
+	assert.Contains(t, swapBody, `data-player-embedded="true"`)
+	assert.NotContains(t, swapBody, "data-player-header")
+	assert.NotContains(t, swapBody, "data-player-matchup")
+	assert.Contains(t, swapBody, "Last 10 Games · Pass Yds")
+	assert.Regexp(t, `href="/build/players/3918298\?[^"]*embedded=1[^"]*window=l10"`, html.UnescapeString(swapBody))
+
+	// Standalone route remains self-contained with its header and matchup strip.
+	standaloneRec := httptest.NewRecorder()
+	handler.ServeHTTP(
+		standaloneRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build/players/3918298", nil),
+	)
+	require.Equal(t, http.StatusOK, standaloneRec.Code)
+	standaloneBody := standaloneRec.Body.String()
+	assert.Contains(t, standaloneBody, `data-player-embedded="false"`)
+	assert.Contains(t, standaloneBody, "data-player-header")
+	assert.Contains(t, standaloneBody, "data-player-matchup")
+	assert.Contains(t, standaloneBody, "Josh Allen")
+	assert.Contains(t, standaloneBody, "5 GP")
+	assert.NotContains(t, standaloneBody, "embedded=1")
+	assert.Less(t, strings.Index(standaloneBody, "data-player-header"),
+		strings.Index(standaloneBody, "data-player-chart-card"))
+	assert.Less(t, strings.Index(standaloneBody, "data-player-chart-card"),
+		strings.Index(standaloneBody, "data-shape-usage"))
 }
 
 func TestResearchBetMissingSelectionReturnsNotFound(t *testing.T) {

@@ -108,7 +108,7 @@ func TestMapPlayerResearchViewSparklinesAndOverlays(t *testing.T) {
 				},
 			},
 		},
-	})
+	}, false)
 	require.Len(t, view.UsageTiles, 2)
 	assert.Equal(t, "0,16 48,0", view.UsageTiles[0].SparklinePoints)
 	assert.Empty(t, view.UsageTiles[1].SparklinePoints, "tiles without a series have no points")
