@@ -74,10 +74,9 @@ func (s *Service) SetWager(ctx context.Context, actorID, slipID int64, input Wag
 				if err := tx.SetSlipMemberPlaced(ctx, slipID, actorID, &now); err != nil {
 					return err
 				}
-				placedAt = &now
-			}
-			if err := capturePlacementSnapshots(ctx, tx, slip, actorID, *placedAt); err != nil {
-				return err
+				if err := capturePlacementSnapshots(ctx, tx, slip, actorID, now); err != nil {
+					return err
+				}
 			}
 		}
 		return nil

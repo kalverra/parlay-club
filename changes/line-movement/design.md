@@ -366,3 +366,4 @@ plus phone-width layout verification)
 ## Reviews
 
 - [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

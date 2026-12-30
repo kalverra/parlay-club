@@ -185,7 +185,7 @@ func TestSetWagerCapturesPlacementSnapshotsOnNonOpenSlips(t *testing.T) {
 		assert.Equal(t, -115, snap.Price)
 		assert.Equal(t, testNow, snap.PlacedAt)
 
-		// Saving an updated wager refreshes the quote while keeping placed_at.
+		// Saving an updated wager after placement leaves the placed quote final.
 		seedPlacementOdds(t, f.store, f.upcoming, testNow.Add(-time.Hour),
 			db.Odds{Book: "draftkings", MarketType: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-2.5), Price: -125},
 		)
@@ -193,7 +193,7 @@ func TestSetWagerCapturesPlacementSnapshotsOnNonOpenSlips(t *testing.T) {
 		require.NoError(t, err)
 		snaps, err = f.store.LegPlacementSnapshotsForSlipUser(ctx, f.slip.ID, f.ada.ID)
 		require.NoError(t, err)
-		assert.Equal(t, -125, snaps[leg.ID].Price)
+		assert.Equal(t, -115, snaps[leg.ID].Price)
 		assert.Equal(t, testNow, snaps[leg.ID].PlacedAt)
 	})
 
@@ -265,14 +265,46 @@ func TestSetPlacedVersusIsolatesMemberSnapshots(t *testing.T) {
 	assert.Contains(t, benSnaps, benLeg.ID)
 	assert.NotContains(t, benSnaps, adaLeg.ID)
 
-	// Editing Ada's leg clears only Ada's placement snapshot.
-	require.NoError(t, f.svc.DeleteLeg(ctx, f.ada.ID, adaLeg.ID))
+	// Changing Ada's pick clears only Ada's placement snapshot while the leg row
+	// stays put, so the clear cannot pass through the leg foreign-key cascade.
+	changed := adaLeg
+	changed.Selection = "SF -3.5"
+	changed.Team = new("SF")
+	changed.Line = new(-3.5)
+	_, err = f.svc.UpdateLeg(ctx, f.ada.ID, changed)
+	require.NoError(t, err)
 	adaSnaps, err = f.store.LegPlacementSnapshotsForSlipUser(ctx, slip.ID, f.ada.ID)
 	require.NoError(t, err)
 	assert.Empty(t, adaSnaps)
 	benSnaps, err = f.store.LegPlacementSnapshotsForSlipUser(ctx, slip.ID, f.ben.ID)
 	require.NoError(t, err)
 	assert.Len(t, benSnaps, 1, "Ada's edit leaves Ben's snapshot intact")
+}
+
+func TestRemoveMemberClearsTheirPlacementSnapshots(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	ctx := t.Context()
+	adaLeg := livePlacementLeg(t, f.store, f.slip, f.ada, f.upcoming, "BUF", "BUF -2.5", -2.5)
+
+	hit := 52
+	for _, user := range []db.User{f.ada, f.sam} {
+		require.NoError(t, f.store.SetSlipMemberPlaced(ctx, f.slip.ID, user.ID, &testNow))
+		require.NoError(t, f.store.UpsertLegPlacementSnapshots(ctx, f.slip.ID, user.ID, []db.LegPlacementSnapshot{{
+			LegID: adaLeg.ID, Book: "draftkings", Line: new(-2.5), Price: -115, HitPct: &hit, PlacedAt: testNow,
+		}}))
+	}
+
+	// Sam owns no legs, so only the explicit cleanup removes his rows for Ada's leg.
+	require.NoError(t, f.service.RemoveMember(ctx, f.ada.ID, f.slip.ID, f.sam.ID))
+
+	samSnaps, err := f.store.LegPlacementSnapshotsForSlipUser(ctx, f.slip.ID, f.sam.ID)
+	require.NoError(t, err)
+	assert.Empty(t, samSnaps)
+	adaSnaps, err := f.store.LegPlacementSnapshotsForSlipUser(ctx, f.slip.ID, f.ada.ID)
+	require.NoError(t, err)
+	assert.Len(t, adaSnaps, 1, "the departing member's cleanup leaves other members' snapshots intact")
 }
 
 func TestCoOpLegEditClearsPlacementSnapshotsForEveryone(t *testing.T) {

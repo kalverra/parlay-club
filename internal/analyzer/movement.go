@@ -220,7 +220,7 @@ func movementLineBuyDelta(market, side string, delta float64) int {
 	switch side {
 	case sideOver, sideYes:
 		return -lineDir
-	case sideUnder, "NO":
+	case sideUnder, sideNo:
 		return lineDir
 	default:
 		return 0
