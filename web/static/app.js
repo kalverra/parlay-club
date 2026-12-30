@@ -497,6 +497,61 @@ function closeModalSheet(dialog) {
   }
 }
 
+const sheetCloseCleanups = new WeakMap();
+const sheetCloseFallbackMs = 220;
+
+// Sheets animate out while the dialog is still displayed, so keep the body
+// content until the close transition ends and clear it afterward. Reduced
+// motion and browsers that skip transitionend for discrete display changes
+// fall back to a timer just past the exit animation.
+function clearSheetBodyAfterClose(dialog, clearBody) {
+  if (!dialog || typeof clearBody !== "function") {
+    return;
+  }
+  dialog.addEventListener("close", () => {
+    const cancelPrior = sheetCloseCleanups.get(dialog);
+    if (cancelPrior) {
+      cancelPrior();
+    }
+    let settled = false;
+    let timer = null;
+
+    function stopWaiting() {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      dialog.removeEventListener("transitionend", onTransitionEnd);
+      if (timer) {
+        clearTimeout(timer);
+      }
+    }
+
+    function finish() {
+      if (settled) {
+        return;
+      }
+      stopWaiting();
+      if (sheetCloseCleanups.get(dialog) === stopWaiting) {
+        sheetCloseCleanups.delete(dialog);
+      }
+      if (!dialog.open) {
+        clearBody();
+      }
+    }
+
+    function onTransitionEnd(event) {
+      if (event.target === dialog) {
+        finish();
+      }
+    }
+
+    dialog.addEventListener("transitionend", onTransitionEnd);
+    timer = setTimeout(finish, sheetCloseFallbackMs);
+    sheetCloseCleanups.set(dialog, stopWaiting);
+  });
+}
+
 function modalRequestTrigger(event) {
   const detail = (event && event.detail) || {};
   const xhr = detail.xhr;
@@ -679,6 +734,16 @@ window.addEventListener("resize", () => {
   syncStripOverflow(document);
   clampOpenTermTips();
 });
+
+// Interaction feedback state lives above the ready-state bootstrap so the
+// initial syncPickDockPulse(document) call can read it without hitting the
+// temporal dead zone.
+const confirmPulseClass = "ui-confirm-pulse";
+const confirmPulseClearMs = 600;
+const confirmPulseTimers = new WeakMap();
+let lastDockPickedCount = null;
+const tapPendingClass = "ui-tap-pending";
+const pendingTapRequests = new WeakMap();
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => {
@@ -1546,7 +1611,7 @@ function clearLegSheet() {
 }
 
 if (legSheet) {
-  legSheet.addEventListener("close", clearLegSheet);
+  clearSheetBodyAfterClose(legSheet, clearLegSheet);
   document.body.addEventListener("leg-saved", closeLegSheet);
 }
 
@@ -1744,7 +1809,7 @@ function closeSwapSheet() {
 }
 
 if (swapSheet) {
-  swapSheet.addEventListener("close", () => {
+  clearSheetBodyAfterClose(swapSheet, () => {
     if (swapSheetBody) {
       swapSheetBody.replaceChildren();
     }
@@ -1767,7 +1832,7 @@ function closeDockSheet() {
 }
 
 if (dockSheet) {
-  dockSheet.addEventListener("close", () => {
+  clearSheetBodyAfterClose(dockSheet, () => {
     if (dockSheetBody) {
       dockSheetBody.replaceChildren();
     }
@@ -1786,7 +1851,7 @@ function closeBetAddDialog() {
 }
 
 if (betAddDialog) {
-  betAddDialog.addEventListener("close", () => {
+  clearSheetBodyAfterClose(betAddDialog, () => {
     if (betAddDialogBody) {
       betAddDialogBody.replaceChildren();
     }
@@ -1806,7 +1871,7 @@ function closeWagerDialog() {
 }
 
 if (wagerDialog) {
-  wagerDialog.addEventListener("close", () => {
+  clearSheetBodyAfterClose(wagerDialog, () => {
     if (wagerDialogBody) {
       wagerDialogBody.replaceChildren();
     }
@@ -2700,7 +2765,7 @@ if (sandboxDrawerTrigger && sandboxDrawerDialog) {
       closeSandboxDrawer();
     }
   });
-  sandboxDrawerDialog.addEventListener("close", () => {
+  clearSheetBodyAfterClose(sandboxDrawerDialog, () => {
     if (sandboxDrawerBody) {
       sandboxDrawerBody.replaceChildren();
     }
@@ -3707,10 +3772,6 @@ document.addEventListener("htmx:afterSwap", () => {
 // Interaction feedback: confirm mutations with a short pulse and give every
 // user-initiated HTMX tap an immediate pending state so feedback lands well
 // inside the Doherty threshold instead of waiting on the response.
-const confirmPulseClass = "ui-confirm-pulse";
-const confirmPulseClearMs = 600;
-const confirmPulseTimers = new WeakMap();
-
 function triggerConfirmPulse(element) {
   if (!(element instanceof Element) || !element.isConnected) {
     return;
@@ -3755,8 +3816,6 @@ function confirmPulseElements(root) {
   return elements;
 }
 
-let lastDockPickedCount = null;
-
 function syncPickDockPulse(root) {
   const dock =
     root instanceof Element && root.id === "pick-dock" ? root : document.getElementById("pick-dock");
@@ -3775,9 +3834,6 @@ function syncPickDockPulse(root) {
   }
   lastDockPickedCount = picked;
 }
-
-const tapPendingClass = "ui-tap-pending";
-const pendingTapRequests = new WeakMap();
 
 function tapPendingTargets(detail) {
   const elt = detail && detail.elt instanceof Element ? detail.elt : null;
@@ -3840,6 +3896,19 @@ document.body.addEventListener("htmx:beforeRequest", (event) => {
   }
   const detail = (event && event.detail) || {};
   if (!isUserTapOrWrite(detail)) {
+    return;
+  }
+  // Type-ahead forms send requests while the user types. Marking the form
+  // pending would dim it and block taps on its own search and filter inputs,
+  // so only activation triggers get the pending state.
+  const triggeringEvent = detail.requestConfig && detail.requestConfig.triggeringEvent;
+  const triggerType = String((triggeringEvent && triggeringEvent.type) || "").toLowerCase();
+  if (
+    triggerType === "input" ||
+    triggerType === "keyup" ||
+    triggerType === "keydown" ||
+    triggerType === "search"
+  ) {
     return;
   }
   const targets = tapPendingTargets(detail);

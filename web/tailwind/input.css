@@ -732,7 +732,6 @@
   .ui-strip {
     display: flex;
     overflow-x: auto;
-    overscroll-behavior: contain;
     overscroll-behavior-x: contain;
     scroll-snap-type: x proximity;
     scrollbar-width: none;

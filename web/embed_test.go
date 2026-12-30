@@ -463,7 +463,7 @@ func TestLegSheetMotionAndDisclosureTransitionsCompiled(t *testing.T) {
 		"@starting-style{dialog.leg-sheet[open]{opacity:0;transform:translateY(.75rem)}}",
 		"@starting-style{dialog.leg-sheet[open]::backdrop{opacity:0}}",
 		"details[open]>summary .ui-disclosure-chevron,[aria-expanded=true] .ui-disclosure-chevron",
-		".ui-strip{overscroll-behavior:contain;overscroll-behavior-x:contain;scroll-snap-type:x proximity",
+		".ui-strip{overscroll-behavior-x:contain;scroll-snap-type:x proximity",
 	} {
 		assert.Contains(t, compiledCompact, compactCSS(want))
 	}

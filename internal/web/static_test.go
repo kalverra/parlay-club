@@ -551,6 +551,8 @@ func TestAppJSSharesModalSheetFocusLifecycle(t *testing.T) {
 		`field.closest(".hidden, [hidden]")`,
 		`focus({ preventScroll: true })`,
 		`dialog.addEventListener("close", () => restoreModalFocus(dialog))`,
+		"function clearSheetBodyAfterClose(dialog, clearBody)",
+		"clearSheetBodyAfterClose(legSheet, clearLegSheet)",
 		"modalFallbackSelectors",
 		"document.querySelector(fallbackSelector)",
 		"modalRequestTriggers",
@@ -753,6 +755,9 @@ func TestAppJSPulsesConfirmationsAndMarksPendingTaps(t *testing.T) {
 		"function tapPendingTargets(detail)",
 		"function clearTapPending(entry)",
 		`if (!isUserTapOrWrite(detail))`,
+		"const triggerType = String((triggeringEvent && triggeringEvent.type) || \"\").toLowerCase()",
+		`triggerType === "input"`,
+		`triggerType === "search"`,
 		"event.preventDefault();",
 		"pendingTapRequests",
 	} {
@@ -790,39 +795,34 @@ func TestTemplatesMarkConfirmPulseTargets(t *testing.T) {
 	t.Parallel()
 
 	tests := []struct {
-		file  string
-		wants []string
+		file     string
+		anchors  []string
+		contains []string
 	}{
 		{
-			file: "partials.html",
-			wants: []string{
-				"data-notification-switch=\"{{.Kind}}\"\n  data-confirm-pulse",
-				"data-dock-picked=\"{{.Picked}}\"",
+			file:    "partials.html",
+			anchors: []string{`data-notification-switch="{{.Kind}}"`},
+			contains: []string{
+				`data-dock-picked="{{.Picked}}"`,
 			},
 		},
 		{
-			file: "profile.html",
-			wants: []string{
-				`<section class="space-y-3" data-confirm-pulse>`,
-			},
+			file:    "profile.html",
+			anchors: []string{`class="space-y-3"`},
 		},
 		{
-			file: "bankroll.html",
-			wants: []string{
-				`id="bankroll-content" data-confirm-pulse`,
-			},
+			file:    "bankroll.html",
+			anchors: []string{`id="bankroll-content"`},
 		},
 		{
-			file: "pickem.html",
-			wants: []string{
-				"data-pickem-game=\"{{.GameID}}\"\n  data-confirm-pulse",
-			},
+			file:    "pickem.html",
+			anchors: []string{`data-pickem-game="{{.GameID}}"`},
 		},
 		{
 			file: "groups.html",
-			wants: []string{
-				`class="ui-card space-y-4 p-4" data-confirm-pulse`,
-				"hx-post=\"/groups\"\n    hx-swap=\"none\"\n    data-confirm-pulse",
+			anchors: []string{
+				`class="ui-card space-y-4 p-4"`,
+				`hx-post="/groups"`,
 			},
 		},
 	}
@@ -835,8 +835,15 @@ func TestTemplatesMarkConfirmPulseTargets(t *testing.T) {
 			require.NoError(t, err)
 			source := string(raw)
 
-			for _, want := range test.wants {
+			for _, want := range test.contains {
 				assert.Contains(t, source, want)
+			}
+			for _, anchor := range test.anchors {
+				pattern := regexp.MustCompile(`(?s)<[a-zA-Z][^>]*` + regexp.QuoteMeta(anchor) + `[^>]*>`)
+				tag := pattern.FindString(source)
+				require.NotEmpty(t, tag, "expected an opening tag carrying %s", anchor)
+				assert.Regexp(t, `\bdata-confirm-pulse\b`, tag,
+					"the element carrying %s should confirm its mutation with a pulse", anchor)
 			}
 		})
 	}
