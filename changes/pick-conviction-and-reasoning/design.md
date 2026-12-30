@@ -375,7 +375,7 @@ Risk: low (read-only views built from saved numbers, covered by table-driven cha
       `docs/concepts/record-book.md` and add **Pick conviction** to `GLOSSARY.md`.
 - [x] Add `BuildConfidenceByWeek` and `BuildAccuracyTrend`, and render both under the plot with their thresholds, faded
       weeks, popovers, and captions, with builder and handler tests. Update `docs/concepts/record-book.md`.
-- [ ] Add `BuildGroupConvictionScatter` and render it beside **Skill vs. Chalk** on `/record`, with builder and handler
+- [x] Add `BuildGroupConvictionScatter` and render it beside **Skill vs. Chalk** on `/record`, with builder and handler
       tests. Update `docs/concepts/record-book.md` and `docs/concepts/slips.md`.
 
 ## Reviews

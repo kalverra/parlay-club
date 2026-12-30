@@ -222,6 +222,40 @@ func TestRecordMemberShowsConvictionWeeklyGapAndAccuracyTrend(t *testing.T) {
 	assert.Contains(t, versus, "Ahead of Vegas over these 20 picks.")
 }
 
+func TestRecordGroupShowsConvictionScatterBesideSkillChalk(t *testing.T) {
+	t.Parallel()
+
+	f := newRecordPeriodFixture(t)
+	ctx := t.Context()
+	week, err := f.store.UpsertWeek(ctx, 2025, 2, 1)
+	require.NoError(t, err)
+	week26, err := f.store.UpsertWeek(ctx, 2026, 2, 1)
+	require.NoError(t, err)
+
+	seedConvictionRatedLegs(t, f, week, f.user.ID, db.SlipModeCoOp, "Ada Rated")
+	seedConvictionRatedLegs(t, f, week, f.bob.ID, db.SlipModeCoOp, "Bob Rated")
+	// One qualified member in 2026 is not enough for the group comparison.
+	seedConvictionRatedLegs(t, f, week26, f.user.ID, db.SlipModeCoOp, "2026 Rated")
+
+	body := f.get(t, "/record?season=2025")
+	assert.Contains(t, body, `data-record-chart="conviction-scatter"`)
+	assert.Contains(t, body, "Conviction vs. Vegas")
+	assert.Contains(t, body, `data-record-chart="skill-chalk"`)
+	assert.Contains(t, body, fmt.Sprintf(`data-href="/record/members/%d?season=2025"`, f.user.ID))
+	assert.Contains(t, body, fmt.Sprintf(`data-href="/record/members/%d?season=2025"`, f.bob.ID))
+	assert.Contains(t, body, "Said 60%, Vegas said 60%, hit 50% (5 of 10 picks).")
+	assert.Contains(t, body, "Group conviction vs. Vegas across 2 members")
+	assert.Contains(t, body, `class="fill-accent stroke-surface"`)
+	assert.Contains(t, body, `class="fill-surface stroke-ink-muted"`)
+	assert.Contains(t, body, `sm:grid-cols-2`)
+
+	other := f.get(t, "/record?season=2026")
+	assert.NotContains(t, other, `data-record-chart="conviction-scatter"`)
+
+	versus := f.get(t, "/record?mode=versus&season=2025")
+	assert.NotContains(t, versus, `data-record-chart="conviction-scatter"`)
+}
+
 func TestRecordMemberConvictionFadesThinWeeksAndShowsAccuracyThreshold(t *testing.T) {
 	t.Parallel()
 

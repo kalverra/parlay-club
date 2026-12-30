@@ -67,6 +67,7 @@ type RecordPage struct {
 	UnitsCurveChart    RecordCurveChartView
 	ProcessMatrixChart RecordMatrixChartView
 	SkillChalkChart    RecordScatterChartView
+	ConvictionScatter  RecordGroupConvictionView
 	VersusTrendChart   RecordCurveChartView
 	PickEmTrendChart   RecordCurveChartView
 	GradedURL          string
@@ -1256,6 +1257,14 @@ func buildRecordPage(
 	if report.HasGradedLegs() || report.Transparency.HasData() {
 		reportURL = recordPartHref(0, recordPartReport, recordModeParlays, period, 0)
 	}
+	convictionMembers := make([]record.GroupConvictionMember, 0, len(report.Book.Leaderboard))
+	for _, row := range report.Book.Leaderboard {
+		convictionMembers = append(convictionMembers, record.GroupConvictionMember{
+			UserID: row.UserID,
+			Name:   row.Name,
+			Bets:   report.MemberBets(row.UserID),
+		})
+	}
 	return RecordPage{
 		Page:       page,
 		GroupName:  group.Name,
@@ -1306,6 +1315,12 @@ func buildRecordPage(
 		SkillChalkChart: buildScatterChartView(
 			record.BuildSkillChalkScatter(report.Book.Leaderboard, period),
 		),
+		ConvictionScatter: buildRecordGroupConvictionView(record.BuildGroupConvictionScatter(
+			record.GroupConvictionInput{
+				Period:  period,
+				Members: convictionMembers,
+			},
+		)),
 	}
 }
 

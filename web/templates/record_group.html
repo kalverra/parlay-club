@@ -388,61 +388,140 @@
     </div>
   {{end}}
 
-  {{if .SkillChalkChart.Show}}
-    <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="skill-chalk">
-      <div class="flex flex-wrap items-baseline justify-between gap-2">
-        <div class="space-y-0.5">
-          <h3 class="text-sm font-semibold text-ink">Skill vs. Chalk</h3>
-          <p class="text-xs text-ink-muted">Qualified members: actual hit % vs. implied probability (longshots &larr; &rarr; chalk)</p>
-        </div>
-        <div class="flex items-center gap-2 text-2xs text-ink-muted">
-          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-positive"></span>+lift</span>
-          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>-lift</span>
-        </div>
-      </div>
-      <svg
-        viewBox="{{.SkillChalkChart.ViewBox}}"
-        class="w-full h-auto overflow-visible"
-        role="img"
-        aria-label="Skill versus chalk scatter chart"
-      >
-        <rect x="36" y="16" width="266" height="126" rx="4" fill="none" class="stroke-line" stroke-width="1" />
-        <line
-          x1="{{.SkillChalkChart.BreakEvenX1}}"
-          y1="{{.SkillChalkChart.BreakEvenY1}}"
-          x2="{{.SkillChalkChart.BreakEvenX2}}"
-          y2="{{.SkillChalkChart.BreakEvenY2}}"
-          class="stroke-line-strong"
-          stroke-width="1"
-          stroke-dasharray="4 3"
-        />
-        <text x="42" y="29" text-anchor="start" class="fill-positive text-xs font-medium">Beating Vegas</text>
-        <text x="296" y="135" text-anchor="end" class="fill-danger text-xs font-medium">Donating</text>
-        <text x="32" y="22" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.SkillChalkChart.YMaxLabel}}</text>
-        <text x="32" y="142" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.SkillChalkChart.YMinLabel}}</text>
-        <text x="36" y="156" text-anchor="start" class="fill-ink-muted text-xs font-mono">{{.SkillChalkChart.XMinLabel}}</text>
-        <text x="302" y="156" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.SkillChalkChart.XMaxLabel}}</text>
-        <text x="169" y="166" text-anchor="middle" class="fill-ink-subtle text-xs">Implied % (Longshots &harr; Chalk)</text>
-        {{range .SkillChalkChart.Points}}
-          <g
-            tabindex="0"
-            role="button"
-            aria-label="{{.Title}}: {{.Subtitle}}"
-            data-chart-point
-            data-title="{{.Title}}"
-            data-subtitle="{{.Subtitle}}"
-            data-href="{{.Href}}"
-            class="cursor-pointer focus:outline-none"
+  {{if or .SkillChalkChart.Show .ConvictionScatter.Show}}
+    <div class="grid gap-4 {{if and .SkillChalkChart.Show .ConvictionScatter.Show}}sm:grid-cols-2{{end}}">
+      {{if .SkillChalkChart.Show}}
+        <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="skill-chalk">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <div class="space-y-0.5">
+              <h3 class="text-sm font-semibold text-ink">Skill vs. Chalk</h3>
+              <p class="text-xs text-ink-muted">Qualified members: actual hit % vs. implied probability (longshots &larr; &rarr; chalk)</p>
+            </div>
+            <div class="flex items-center gap-2 text-2xs text-ink-muted">
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-positive"></span>+lift</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-danger"></span>-lift</span>
+            </div>
+          </div>
+          <svg
+            viewBox="{{.SkillChalkChart.ViewBox}}"
+            class="w-full h-auto overflow-visible"
+            role="img"
+            aria-label="Skill versus chalk scatter chart"
           >
-            <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
-            <circle cx="{{.X}}" cy="{{.Y}}" r="5" class="{{.DotClass}}" stroke-width="1.5" />
-            {{if .Label}}
-              <text x="{{.LabelX}}" y="{{.LabelY}}" text-anchor="middle" class="fill-ink text-xs font-mono font-semibold">{{.Label}}</text>
+            <rect x="36" y="16" width="266" height="126" rx="4" fill="none" class="stroke-line" stroke-width="1" />
+            <line
+              x1="{{.SkillChalkChart.BreakEvenX1}}"
+              y1="{{.SkillChalkChart.BreakEvenY1}}"
+              x2="{{.SkillChalkChart.BreakEvenX2}}"
+              y2="{{.SkillChalkChart.BreakEvenY2}}"
+              class="stroke-line-strong"
+              stroke-width="1"
+              stroke-dasharray="4 3"
+            />
+            <text x="42" y="29" text-anchor="start" class="fill-positive text-xs font-medium">Beating Vegas</text>
+            <text x="296" y="135" text-anchor="end" class="fill-danger text-xs font-medium">Donating</text>
+            <text x="32" y="22" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.SkillChalkChart.YMaxLabel}}</text>
+            <text x="32" y="142" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.SkillChalkChart.YMinLabel}}</text>
+            <text x="36" y="156" text-anchor="start" class="fill-ink-muted text-xs font-mono">{{.SkillChalkChart.XMinLabel}}</text>
+            <text x="302" y="156" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.SkillChalkChart.XMaxLabel}}</text>
+            <text x="169" y="166" text-anchor="middle" class="fill-ink-subtle text-xs">Implied % (Longshots &harr; Chalk)</text>
+            {{range .SkillChalkChart.Points}}
+              <g
+                tabindex="0"
+                role="button"
+                aria-label="{{.Title}}: {{.Subtitle}}"
+                data-chart-point
+                data-title="{{.Title}}"
+                data-subtitle="{{.Subtitle}}"
+                data-href="{{.Href}}"
+                class="cursor-pointer focus:outline-none"
+              >
+                <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
+                <circle cx="{{.X}}" cy="{{.Y}}" r="5" class="{{.DotClass}}" stroke-width="1.5" />
+                {{if .Label}}
+                  <text x="{{.LabelX}}" y="{{.LabelY}}" text-anchor="middle" class="fill-ink text-xs font-mono font-semibold">{{.Label}}</text>
+                {{end}}
+              </g>
             {{end}}
-          </g>
-        {{end}}
-      </svg>
-      <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
+          </svg>
+          <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
+        </div>
+      {{end}}
+
+      {{if .ConvictionScatter.Show}}
+        <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="conviction-scatter">
+          <div class="flex flex-wrap items-baseline justify-between gap-2">
+            <div class="space-y-0.5">
+              <h3 class="text-sm font-semibold text-ink">Conviction vs. Vegas</h3>
+              <p class="text-xs text-ink-muted">Qualified members: average estimate vs. actual hit % (hollow dots are Vegas on the same picks)</p>
+            </div>
+            <div class="flex items-center gap-2 text-2xs text-ink-muted">
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-accent"></span>You</span>
+              <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full border border-ink-muted bg-surface"></span>Vegas</span>
+            </div>
+          </div>
+          <svg
+            viewBox="{{.ConvictionScatter.ViewBox}}"
+            class="w-full h-auto overflow-visible"
+            role="img"
+            aria-label="{{.ConvictionScatter.AriaLabel}}"
+          >
+            <rect x="36" y="16" width="266" height="126" rx="4" fill="none" class="stroke-line" stroke-width="1" />
+            <text x="32" y="22" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.ConvictionScatter.YMaxLabel}}</text>
+            <text x="32" y="142" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.ConvictionScatter.YMinLabel}}</text>
+            <text x="36" y="156" text-anchor="start" class="fill-ink-muted text-xs font-mono">{{.ConvictionScatter.XMinLabel}}</text>
+            <text x="302" y="156" text-anchor="end" class="fill-ink-muted text-xs font-mono">{{.ConvictionScatter.XMaxLabel}}</text>
+            <text x="169" y="166" text-anchor="middle" class="fill-ink-subtle text-xs">Avg estimate % (Vegas hollow)</text>
+            {{range .ConvictionScatter.Members}}
+              {{if .HasLine}}
+                <line
+                  x1="{{.X}}"
+                  y1="{{.Y}}"
+                  x2="{{.VegasX}}"
+                  y2="{{.VegasY}}"
+                  class="stroke-line-strong"
+                  stroke-width="1"
+                  opacity="0.6"
+                />
+              {{end}}
+            {{end}}
+            {{range .ConvictionScatter.Members}}
+              <g
+                tabindex="0"
+                role="button"
+                aria-label="{{.VegasTitle}}: {{.VegasSubtitle}}"
+                data-chart-point
+                data-title="{{.VegasTitle}}"
+                data-subtitle="{{.VegasSubtitle}}"
+                data-href="{{.Href}}"
+                class="cursor-pointer focus:outline-none"
+              >
+                <circle cx="{{.VegasX}}" cy="{{.VegasY}}" r="10" fill="transparent" />
+                <circle cx="{{.VegasX}}" cy="{{.VegasY}}" r="4" class="fill-surface stroke-ink-muted" stroke-width="1.5" />
+              </g>
+            {{end}}
+            {{range .ConvictionScatter.Members}}
+              <g
+                tabindex="0"
+                role="button"
+                aria-label="{{.PlayerTitle}}: {{.PlayerSubtitle}}"
+                data-chart-point
+                data-title="{{.PlayerTitle}}"
+                data-subtitle="{{.PlayerSubtitle}}"
+                data-href="{{.Href}}"
+                class="cursor-pointer focus:outline-none"
+              >
+                <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
+                <circle cx="{{.X}}" cy="{{.Y}}" r="5" class="fill-accent stroke-surface" stroke-width="1.5" />
+                {{if .Label}}
+                  <text x="{{.LabelX}}" y="{{.LabelY}}" text-anchor="middle" class="fill-ink text-xs font-mono font-semibold">{{.Label}}</text>
+                {{end}}
+              </g>
+            {{end}}
+          </svg>
+          <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
+        </div>
+      {{end}}
     </div>
   {{end}}
 {{end}}

@@ -19,7 +19,7 @@ flowchart LR
   Replay["replay.Cache: GetCached on main pages, GetOrCompute in parts"] -. "fail-soft" .-> Svc
   Svc --> Build["Build, BuildProfile, BuildVersus, pickem.BuildRecord (pure core)"]
   Svc --> Charts["internal/record/charts.go (inline SVGs)"]
-  Svc --> Conviction["internal/record/conviction.go (calibration, weekly gap, accuracy, rows)"]
+  Svc --> Conviction["internal/record/conviction.go (calibration, weekly gap, accuracy, rows, group comparison)"]
   Svc --> Outcome["analyzer.ClassifyProcessResult (Parlay letter)"]
   Svc --> Web["internal/web/record.go"]
   Charts --> Web
@@ -93,7 +93,8 @@ neutral chart dots replace Process vs. Outcome colors.
 3. Standings: one compact row per member on phones, and the full table from `sm:` up.
 4. Highlight cards: one best bet, one worst beat, and one closest call across all members, naming each member and
    linking to its slip. Pick-Em shows its team highlights here instead.
-5. Charts: Co-Op Season Units P/L and Skill vs. Chalk scatter, Versus Club vs. House, or Pick-Em weekly accuracy.
+5. Charts: Co-Op Season Units P/L, Skill vs. Chalk scatter, and Conviction vs. Vegas scatter, Versus Club vs. House, or
+   Pick-Em weekly accuracy.
 6. Closed **How the grades held up** (Co-Op only) and **Every slip** / **Every match** / **Every week** sections. Each
    `<details>` loads its part lazily on first open, starts with a loading line, and shows a short retry line if the
    request fails; the main page holds no transparency or history rows.
@@ -235,6 +236,11 @@ always judged on the same picks. Pure vibes still appears in the tier rows below
 - **By confidence and by reason:** rows show W-L, `Your avg`, `Vegas avg`, and `Actual` by confidence tier (`Strong`,
   `Slight`, `Same as Vegas`, `Less likely`, `Custom`, `Pure vibes`) and by reason tag with 2 or more decided legs.
   `Pure vibes` shows W-L and actual only because it has no estimate. Every chance is a percent.
+- **Group comparison:** on the Co-Op `/record` page, when 2 or more members each have 5 or more rated decided legs, the
+  **Conviction vs. Vegas** scatter sits beside **Skill vs. Chalk** (stacked on phones). Each member's solid dot sits at
+  their average estimate and actual hit rate, joined by a faint line to a hollow dot at Vegas's average for the same
+  picks. Popovers give both averages, the hit rate, and pick count, and dots link to the member's page. The period
+  filter applies, and Versus and Pick-Em omit the chart.
 - **Privacy:** the Record Book reads only settled legs, so unrevealed Versus picks never appear here, and public share
   links omit reasoning.
 
@@ -332,6 +338,7 @@ high, low, and latest points are marked and can be tapped or focused.
 | Member Pick conviction calibration | 10+ rated decided legs | Player estimate vs. Vegas saved chance by Hit chance band, with faded thin bands (<5 picks) and a Brier comparison line. |
 | Member Confidence by week | 2+ weeks with rated legs | Player estimate minus actual hit rate in points on a fixed ±60 axis, with a Vegas tick and faded weeks under 5 picks. |
 | Member Accuracy vs. Vegas | 20+ rated decided legs | Rolling 20-pick average Brier score gap (Vegas minus player), with a latest-window caption. |
+| Group Conviction vs. Vegas | 2+ members with 5+ rated decided legs each | Member average estimate vs. actual hit %, joined by a faint line to a hollow Vegas dot on the same picks, with initials and drill-down links. |
 
 Charts hide when fewer than 2 qualifying points exist; with missing replay grades, Season Units P/L keeps neutral dots
 while Process vs. outcome hides. One delegated handler in `web/static/app.js` serves every chart across loads and HTMX

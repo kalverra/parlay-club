@@ -115,6 +115,71 @@ type RecordConvictionRowView struct {
 	Actual   string
 }
 
+// RecordGroupConvictionView is the template-ready group conviction scatter
+// shown beside Skill vs. Chalk on the group Record Book.
+type RecordGroupConvictionView struct {
+	Show      bool
+	ViewBox   string
+	XMinLabel string
+	XMaxLabel string
+	YMinLabel string
+	YMaxLabel string
+	Members   []RecordGroupConvictionMemberView
+	AriaLabel string
+}
+
+// RecordGroupConvictionMemberView is one member's solid estimate dot, hollow
+// Vegas dot, connecting line, initials label, and popovers.
+type RecordGroupConvictionMemberView struct {
+	X              float64
+	Y              float64
+	VegasX         float64
+	VegasY         float64
+	HasLine        bool
+	Label          string
+	LabelX         float64
+	LabelY         float64
+	Href           string
+	PlayerTitle    string
+	PlayerSubtitle string
+	VegasTitle     string
+	VegasSubtitle  string
+}
+
+func buildRecordGroupConvictionView(chart record.GroupConvictionChart) RecordGroupConvictionView {
+	if !chart.Show {
+		return RecordGroupConvictionView{}
+	}
+	view := RecordGroupConvictionView{
+		Show:      true,
+		ViewBox:   chart.ViewBox,
+		XMinLabel: chart.XMinLabel,
+		XMaxLabel: chart.XMaxLabel,
+		YMinLabel: chart.YMinLabel,
+		YMaxLabel: chart.YMaxLabel,
+		AriaLabel: chart.AriaLabel,
+	}
+	view.Members = make([]RecordGroupConvictionMemberView, 0, len(chart.Members))
+	for _, member := range chart.Members {
+		view.Members = append(view.Members, RecordGroupConvictionMemberView{
+			X:              member.X,
+			Y:              member.Y,
+			VegasX:         member.VegasX,
+			VegasY:         member.VegasY,
+			HasLine:        member.HasLine,
+			Label:          member.Initials,
+			LabelX:         member.LabelX,
+			LabelY:         member.LabelY,
+			Href:           member.Href,
+			PlayerTitle:    member.PlayerTitle,
+			PlayerSubtitle: member.PlayerSubtitle,
+			VegasTitle:     member.VegasTitle,
+			VegasSubtitle:  member.VegasSubtitle,
+		})
+	}
+	return view
+}
+
 func buildRecordConvictionView(in record.ConvictionInput) RecordConvictionView {
 	cal := record.BuildConvictionCalibration(in)
 	rows := record.BuildConvictionRows(in)

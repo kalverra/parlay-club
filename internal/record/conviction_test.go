@@ -547,6 +547,165 @@ func TestBuildAccuracyTrendThresholdRollingAndCaptions(t *testing.T) {
 	}
 }
 
+func TestBuildGroupConvictionScatterThresholdAndFiltering(t *testing.T) {
+	t.Parallel()
+
+	makeBets := func(est, vegas, wins, total int) []record.MemberBet {
+		bets := make([]record.MemberBet, 0, total)
+		for i := range total {
+			result := parlay.Lost
+			if i < wins {
+				result = parlay.Won
+			}
+			bets = append(bets, convictionBet(
+				int64(i+1), 1, result,
+				new(est), new(vegas),
+				slips.ConvictionCustom, "",
+			))
+		}
+		return bets
+	}
+
+	// One qualified member and one member short of the 5-pick threshold stay hidden.
+	below := record.BuildGroupConvictionScatter(record.GroupConvictionInput{
+		Period: record.Period{Season: 2025},
+		Members: []record.GroupConvictionMember{
+			{UserID: 1, Name: "Ada Lovelace", Bets: makeBets(70, 60, 3, 5)},
+			{UserID: 2, Name: "Bob Short", Bets: makeBets(70, 60, 3, 4)},
+		},
+	})
+	assert.False(t, below.Show)
+	assert.Equal(t, 0, below.MemberCount)
+	assert.Empty(t, below.Members)
+	assert.Empty(t, below.AriaLabel)
+
+	// Pushes, voids, Pure vibes, and unrated legs neither qualify a member nor enter dots.
+	unratedBets := append(makeBets(70, 60, 3, 4),
+		convictionBet(50, 1, parlay.Push, new(70), new(60), slips.ConvictionCustom, ""),
+		convictionBet(51, 1, parlay.Void, new(70), new(60), slips.ConvictionCustom, ""),
+		convictionBet(52, 1, parlay.Won, nil, nil, slips.ConvictionVibes, ""),
+		convictionBet(53, 1, parlay.Won, nil, nil, slips.ConvictionUnset, ""),
+	)
+	filtered := record.BuildGroupConvictionScatter(record.GroupConvictionInput{
+		Members: []record.GroupConvictionMember{
+			{UserID: 1, Name: "Ada", Bets: makeBets(70, 60, 3, 5)},
+			{UserID: 2, Name: "Bob", Bets: unratedBets},
+		},
+	})
+	assert.False(t, filtered.Show)
+}
+
+func TestBuildGroupConvictionScatterDotsAndGeometry(t *testing.T) {
+	t.Parallel()
+
+	makeBets := func(est, vegas, wins, total int) []record.MemberBet {
+		bets := make([]record.MemberBet, 0, total)
+		for i := range total {
+			result := parlay.Lost
+			if i < wins {
+				result = parlay.Won
+			}
+			bets = append(bets, convictionBet(
+				int64(i+1), 1, result,
+				new(est), new(vegas),
+				slips.ConvictionCustom, "",
+			))
+		}
+		return bets
+	}
+
+	chart := record.BuildGroupConvictionScatter(record.GroupConvictionInput{
+		Period: record.Period{Season: 2025},
+		Members: []record.GroupConvictionMember{
+			{UserID: 1, Name: "Ada Lovelace", Bets: makeBets(70, 60, 3, 5)},
+			{UserID: 2, Name: "Bob Builder", Bets: makeBets(50, 55, 4, 5)},
+		},
+	})
+	require.True(t, chart.Show)
+	assert.Equal(t, 2, chart.MemberCount)
+	assert.Equal(t, "0 0 320 168", chart.ViewBox)
+	assert.Contains(t, chart.AriaLabel, "2 members")
+	assert.Contains(t, chart.AriaLabel, "solid dots")
+	assert.Contains(t, chart.AriaLabel, "hollow dots")
+	require.Len(t, chart.Members, 2)
+
+	ada := chart.Members[0]
+	assert.Equal(t, int64(1), ada.UserID)
+	assert.Equal(t, "Ada Lovelace", ada.Name)
+	assert.Equal(t, "AL", ada.Initials)
+	assert.Equal(t, "/record/members/1?season=2025", ada.Href)
+	assert.InDelta(t, 70, ada.PlayerAvgPct, 0.001)
+	assert.InDelta(t, 60, ada.VegasAvgPct, 0.001)
+	assert.InDelta(t, 60, ada.ActualPct, 0.001)
+	assert.Equal(t, 5, ada.Count)
+	assert.Equal(t, 3, ada.Won)
+	assert.Equal(t, 2, ada.Lost)
+	assert.True(t, ada.HasLine)
+	assert.Less(t, ada.VegasX, ada.X, "lower Vegas average sits left of the player dot")
+	assert.InDelta(t, ada.Y, ada.VegasY, 0.001, "both dots share the same actual hit rate")
+	assert.Equal(t, "Ada Lovelace", ada.PlayerTitle)
+	assert.Equal(t, "Ada Lovelace · Vegas", ada.VegasTitle)
+	assert.Contains(t, ada.PlayerSubtitle, "Said 70%, Vegas said 60%, hit 60% (3 of 5 picks).")
+	assert.Contains(t, ada.VegasSubtitle, "Said 60%, hit 60% (3 of 5 picks).")
+
+	bob := chart.Members[1]
+	assert.Equal(t, "BB", bob.Initials)
+	assert.InDelta(t, 80, bob.ActualPct, 0.001)
+	assert.Less(t, bob.X, bob.VegasX, "lower player average sits left of Vegas")
+	assert.True(t, bob.HasLine)
+	assert.Less(t, bob.Y, ada.Y, "80% actual hit sits above 60%")
+
+	for _, m := range chart.Members {
+		for _, x := range []float64{m.X, m.VegasX, m.LabelX} {
+			assert.GreaterOrEqual(t, x, 36.0)
+			assert.LessOrEqual(t, x, 302.0)
+		}
+		for _, y := range []float64{m.Y, m.VegasY, m.LabelY} {
+			assert.GreaterOrEqual(t, y, 16.0)
+			assert.LessOrEqual(t, y, 156.0)
+		}
+	}
+}
+
+func TestBuildGroupConvictionScatterCopyVegasAndAllTimeLink(t *testing.T) {
+	t.Parallel()
+
+	makeBets := func(est, vegas int) []record.MemberBet {
+		bets := make([]record.MemberBet, 0, 5)
+		for i := range 5 {
+			result := parlay.Lost
+			if i < 3 {
+				result = parlay.Won
+			}
+			bets = append(bets, convictionBet(
+				int64(i+1), 1, result,
+				new(est), new(vegas),
+				slips.ConvictionSame, "",
+			))
+		}
+		return bets
+	}
+
+	chart := record.BuildGroupConvictionScatter(record.GroupConvictionInput{
+		Members: []record.GroupConvictionMember{
+			{UserID: 1, Name: "Ada Lovelace", Bets: makeBets(60, 60)},
+			{UserID: 2, Name: "Bob Builder", Bets: makeBets(70, 55)},
+		},
+	})
+	require.True(t, chart.Show)
+	require.Len(t, chart.Members, 2)
+
+	copyVegas := chart.Members[0]
+	assert.InDelta(t, copyVegas.X, copyVegas.VegasX, 0.001)
+	assert.InDelta(t, copyVegas.Y, copyVegas.VegasY, 0.001)
+	assert.False(t, copyVegas.HasLine, "copying Vegas draws the two dots in the same place with no line")
+	assert.Equal(t, "/record/members/1", copyVegas.Href, "all-time member link omits the season query")
+	assert.Equal(t, "/record/members/2", chart.Members[1].Href)
+	assert.Greater(t, chart.Members[1].X, chart.Members[1].VegasX)
+	assert.InDelta(t, chart.Members[1].Y, chart.Members[1].VegasY, 0.001)
+	assert.True(t, chart.Members[1].HasLine)
+}
+
 func TestBuildConvictionRows(t *testing.T) {
 	t.Parallel()
 

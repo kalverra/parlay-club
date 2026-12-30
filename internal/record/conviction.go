@@ -39,6 +39,12 @@ const (
 	// ConvictionAccuracyWindow is the rolling window of rated picks behind each
 	// accuracy-trend point.
 	ConvictionAccuracyWindow = 20
+	// MinGroupConvictionPicks is the rated decided-leg count a member needs
+	// before joining the group conviction comparison scatter.
+	MinGroupConvictionPicks = 5
+	// MinGroupConvictionMembers is the qualified-member count needed to draw
+	// the group conviction comparison scatter.
+	MinGroupConvictionMembers = 2
 )
 
 const (
@@ -857,4 +863,199 @@ func markAccuracyPoints(points []AccuracyTrendPoint) {
 	points[high].Marked = true
 	points[low].Marked = true
 	points[len(points)-1].Marked = true
+}
+
+// GroupConvictionInput selects every member's decided Co-Op legs for the group
+// conviction comparison scatter.
+type GroupConvictionInput struct {
+	Period  Period
+	Members []GroupConvictionMember
+}
+
+// GroupConvictionMember is one member's decided legs for the group conviction
+// comparison chart.
+type GroupConvictionMember struct {
+	UserID int64
+	Name   string
+	Bets   []MemberBet
+}
+
+// GroupConvictionChart is the group comparison scatter shown beside Skill vs.
+// Chalk on the group Record Book. Each qualified member's solid dot sits at
+// their average estimate and actual hit rate, joined by a faint line to a
+// hollow dot at Vegas's average for the same picks.
+type GroupConvictionChart struct {
+	Show        bool
+	MemberCount int
+	ViewBox     string
+	XMinLabel   string
+	XMaxLabel   string
+	YMinLabel   string
+	YMaxLabel   string
+	Members     []GroupConvictionPoint
+	AriaLabel   string
+}
+
+// GroupConvictionPoint is one member's solid estimate dot, hollow Vegas dot,
+// connecting line, initials label, and popover metadata.
+type GroupConvictionPoint struct {
+	UserID         int64
+	Name           string
+	Initials       string
+	Href           string
+	X              float64
+	Y              float64
+	VegasX         float64
+	VegasY         float64
+	HasLine        bool
+	LabelX         float64
+	LabelY         float64
+	Count          int
+	Won            int
+	Lost           int
+	PlayerAvgPct   float64
+	VegasAvgPct    float64
+	ActualPct      float64
+	PlayerTitle    string
+	PlayerSubtitle string
+	VegasTitle     string
+	VegasSubtitle  string
+}
+
+// BuildGroupConvictionScatter builds the group conviction comparison scatter
+// from members with at least MinGroupConvictionPicks rated decided legs each.
+// It hides the chart until MinGroupConvictionMembers members qualify.
+func BuildGroupConvictionScatter(in GroupConvictionInput) GroupConvictionChart {
+	type memberItem struct {
+		member    GroupConvictionMember
+		count     int
+		wins      int
+		playerAvg float64
+		vegasAvg  float64
+		actual    float64
+	}
+
+	items := make([]memberItem, 0, len(in.Members))
+	minVal := math.Inf(1)
+	maxVal := math.Inf(-1)
+	for _, member := range in.Members {
+		rated := ratedLegs(convictionLegsFromInput(ConvictionInput{
+			Mode:     "parlays",
+			Period:   in.Period,
+			CoOpBets: member.Bets,
+		}))
+		if len(rated) < MinGroupConvictionPicks {
+			continue
+		}
+		var estSum, vegasSum float64
+		wins := 0
+		for _, leg := range rated {
+			estSum += float64(leg.EstHitPct)
+			vegasSum += float64(leg.VegasHitPct)
+			if leg.Won {
+				wins++
+			}
+		}
+		count := float64(len(rated))
+		it := memberItem{
+			member:    member,
+			count:     len(rated),
+			wins:      wins,
+			playerAvg: estSum / count,
+			vegasAvg:  vegasSum / count,
+			actual:    float64(wins) / count * 100,
+		}
+		items = append(items, it)
+		for _, v := range []float64{it.playerAvg, it.vegasAvg, it.actual} {
+			minVal = math.Min(minVal, v)
+			maxVal = math.Max(maxVal, v)
+		}
+	}
+	if len(items) < MinGroupConvictionMembers {
+		return GroupConvictionChart{}
+	}
+
+	span := maxVal - minVal
+	pad := math.Max(6.0, span*0.18)
+	domMin := clampFloat(minVal-pad, 0, 100-scatterMinSpan)
+	domMax := clampFloat(maxVal+pad, domMin+scatterMinSpan, 100)
+	if domMax-domMin < scatterMinSpan {
+		domMin = 0
+		domMax = 100
+	}
+
+	minX := scatterPadLeft
+	maxX := scatterWidth - scatterPadRight
+	topY := scatterPadTop
+	botY := scatterHeight - scatterPadBot
+	mapX := func(v float64) float64 {
+		frac := (v - domMin) / (domMax - domMin)
+		return clampFloat(minX+frac*(maxX-minX), minX, maxX)
+	}
+	mapY := func(v float64) float64 {
+		frac := (v - domMin) / (domMax - domMin)
+		return clampFloat(botY-frac*(botY-topY), topY, botY)
+	}
+
+	points := make([]GroupConvictionPoint, len(items))
+	labelPositions := make([]chartCoord, 0, len(items))
+	for i, it := range items {
+		x := mapX(it.playerAvg)
+		vegasX := mapX(it.vegasAvg)
+		y := mapY(it.actual)
+		dx, dy := resolveScatterLabelOffset(x, y, minX, maxX, topY, botY, labelPositions)
+		labelPositions = append(labelPositions, chartCoord{x: x + dx, y: y + dy})
+
+		href := fmt.Sprintf("/record/members/%d", it.member.UserID)
+		if in.Period.Season > 0 {
+			href = fmt.Sprintf("%s?season=%d", href, in.Period.Season)
+		}
+		playerRounded := math.Round(it.playerAvg)
+		vegasRounded := math.Round(it.vegasAvg)
+		actualRounded := math.Round(it.actual)
+		points[i] = GroupConvictionPoint{
+			UserID:       it.member.UserID,
+			Name:         it.member.Name,
+			Initials:     memberInitials(it.member.Name),
+			Href:         href,
+			X:            roundCoord(x),
+			Y:            roundCoord(y),
+			VegasX:       roundCoord(vegasX),
+			VegasY:       roundCoord(y),
+			HasLine:      roundCoord(x) != roundCoord(vegasX),
+			LabelX:       roundCoord(x + dx),
+			LabelY:       roundCoord(y + dy),
+			Count:        it.count,
+			Won:          it.wins,
+			Lost:         it.count - it.wins,
+			PlayerAvgPct: it.playerAvg,
+			VegasAvgPct:  it.vegasAvg,
+			ActualPct:    it.actual,
+			PlayerTitle:  it.member.Name,
+			VegasTitle:   it.member.Name + " · Vegas",
+			PlayerSubtitle: fmt.Sprintf(
+				"Said %.0f%%, Vegas said %.0f%%, hit %.0f%% (%d of %d picks).",
+				playerRounded, vegasRounded, actualRounded, it.wins, it.count,
+			),
+			VegasSubtitle: fmt.Sprintf(
+				"Said %.0f%%, hit %.0f%% (%d of %d picks).",
+				vegasRounded, actualRounded, it.wins, it.count,
+			),
+		}
+	}
+
+	return GroupConvictionChart{
+		Show:        true,
+		MemberCount: len(items),
+		ViewBox:     scatterViewBox,
+		XMinLabel:   fmt.Sprintf("%.0f%%", math.Round(domMin)),
+		XMaxLabel:   fmt.Sprintf("%.0f%%", math.Round(domMax)),
+		YMinLabel:   fmt.Sprintf("%.0f%%", math.Round(domMin)),
+		YMaxLabel:   fmt.Sprintf("%.0f%%", math.Round(domMax)),
+		Members:     points,
+		AriaLabel: fmt.Sprintf(
+			"Group conviction vs. Vegas across %d members: solid dots are each member's average estimate and actual hit rate, hollow dots are Vegas's average on the same picks.",
+			len(items),
+		),
+	}
 }

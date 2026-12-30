@@ -2,12 +2,12 @@
 id: slips
 title: Slips
 type: concept
-summary: How a group builds and tracks shared parlays from the slate, covering slate scopes, deadlines, the hub, per-leg pills, construction review, live progress, Starter Bases, highlights, the pick board, votes, wagers, and editing rules.
-tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, starter-bases, highlights, live-progress, docs, help-bubbles]
+summary: Shared parlay slips from the slate through grading — slate scopes, deadlines, the hub, per-leg pills, pick reasoning, construction review, live progress, Starter Bases, highlights, the pick board, votes, wagers, and editing rules.
+tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, starter-bases, highlights, live-progress, docs, help-bubbles, pick-reasoning, conviction]
 budget:
-  max_lines: 860
+  max_lines: 940
   max_spans_per_100_lines: 105
-  reason: Covers the full slip lifecycle, slip modes and Versus parlays, the player market table, pick board with its alternate-line drawers, the exact-line binding rules for alternate and multi-TD legs, Starter Bases, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, the post-commit live and push seams, and the profit-boost goal bar and wager prefill in one concept doc.
+  reason: Covers the full slip lifecycle, slip modes and Versus parlays, the player market table, pick board with its alternate-line drawers, the exact-line binding rules for alternate and multi-TD legs, pick reasoning, Starter Bases, cleanest-build and best-fit highlights, voting, research, the slip review, wagers, multi-slip rules, manage/delete tiers, the post-commit live and push seams, and the profit-boost goal bar and wager prefill in one concept doc.
 ---
 
 # Slips
@@ -133,10 +133,10 @@ with two actions:
 `share.html` outside session auth, group scoping, and `kickOnPage`, sending `Cache-Control: no-store` and mirroring the
 slip's current state—**Live** (cached game progress and hit chances, no Refresh button or SSE), **Settled** (result
 badge, **Process vs. Outcome**, and leg outcomes), or **Pre-live** (legs, pills, **Parlay grade**, and payout
-preview)—while omitting navigation chrome, export, wagers, activity, siblings, nudges, and all edit or vote controls.
-Before kickoff on a **Versus slip**, `GET /s/{token}` renders a redacted lobby card showing only the rules summary,
-kickoff reveal time, and player readiness counts—zero picks are exposed until reveal, when the full House-anchored
-leaderboard appears.
+preview)—while omitting navigation chrome, export, wagers, activity, siblings, nudges, pick reasoning, and all edit or
+vote controls. Before kickoff on a **Versus slip**, `GET /s/{token}` renders a redacted lobby card showing only the
+rules summary, kickoff reveal time, and player readiness counts—zero picks are exposed until reveal, when the full
+House-anchored leaderboard appears.
 
 ## Creating a slip
 
@@ -329,6 +329,38 @@ odds, American conversion, and payout preview) and displays the combined price b
 viewer's latest wager stake on authenticated slips) in open and pre-kickoff locked slip headers—never behind a hover
 tooltip. Public share pages always use `$10`, and live or settled headers omit the dollar preview. The formulas are in
 [Odds math](../reference/odds-math.md).
+
+### Pick reasoning
+
+Owners can optionally add reasoning to their own leg before kickoff without slowing one-tap picking. A compact
+**Add take** / **Edit take** button on the slip leg row or pick tray opens the `leg-reasoning` sheet
+(`GET /legs/{id}/reasoning`, saved with `PUT /legs/{id}/reasoning`). The sheet always shows Vegas's Hit chance (labeled
+`implied` when it comes only from the raw price) beside anchored confidence chips—`Pure vibes / Homer`, `Less likely`
+(−5%), `Same as Vegas`, `Slight lean` (+5%), `Strong lean` (+10%), or `Custom %` with a 1–99 slider—plus up to three
+reason chips, one **Biggest risk?** chip, and an optional single-line 140-character take.
+
+- **Saved Vegas number:** saving an estimate stores the server-resolved Vegas chance (`vegas_hit_pct`) in the same
+  transaction, never trusting one posted in the form. Tier chips are recomputed from that fresh number (`Less likely` on
+  a 3% Vegas leg saves 1%), while `Custom %` keeps the typed number. `Pure vibes` and `Clear` leave both percentages
+  empty, re-saving refreshes both, and line drift changes neither. When Vegas's chance cannot be resolved, only
+  `Pure vibes`, tags, and the take are offered.
+- **Against-your-own-pick heads-up:** whenever the estimate is below Vegas's Hit chance, the sheet shows
+  `Heads up: you give this 47%. Vegas says 52%. You're betting against yourself.` beside a normal **Save** and, only
+  when the slip still allows removal, **Drop this leg**. Saving always works and the warning never suggests another bet.
+- **Locking and preservation:** reasoning can be added or edited on `DRAFT`, `OPEN`, or pre-kickoff `LOCKED` slips and
+  freezes permanently at the leg's kickoff; `GRADED` slips are rejected. Updates touch only the six reasoning columns,
+  so votes and `placed_at` survive. A canonical pick change in `UpdateLeg` clears all reasoning; odds-only or drift
+  syncs keep it.
+- **Display:** legs with reasoning show a compact row under the leg with an estimate badge (`You: 62%`, or `Adam: 62%`
+  for a teammate, plus `+10 pts vs Vegas` when the gap is at least 3 points) or a `Pure vibes` badge, the reason and
+  risk tags, and the quoted take; settled slips keep this receipt. The existing **Hit chance by legs** card adds one
+  line, `Your estimates: 19% vs. Vegas 12%`, multiplying saved estimates for rated counting legs and market Hit chance
+  for unrated ones—no second calculator. Personal bankroll sizing also reads conviction (see
+  [Bankroll](bankroll.md#sizing)).
+- **Privacy:** `GET`/`PUT /legs/{id}/reasoning` verify group membership, `slips.LegVisible`, and ownership, answering
+  404 to team members who do not own the leg and to opponents on unrevealed Versus slips. Reasoning loads through
+  `slips.LoadPicks`/`LoadView` like any other leg field, so opponents never see it before reveal, and `/s/{token}` share
+  pages omit it entirely.
 
 ### Selection identity
 
