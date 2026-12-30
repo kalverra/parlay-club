@@ -581,7 +581,7 @@ type LegView struct {
 	MatchupHomeLogo    string
 	Votes              VoteView
 	Live               *LegLiveView
-	Drift              *LegDriftView
+	Movement           *LineMovementView
 	Reasoning          LegReasoningView
 }
 
@@ -2613,7 +2613,6 @@ func (h *slipHandlers) renderSlip(
 	}
 	data.Page = page
 	data.Export = export
-	attachExportDrifts(data.Slip, export.LegDrifts)
 	h.renderPageCtx(r.Context(), w, "slip", data)
 }
 
@@ -2723,7 +2722,6 @@ func (h *slipHandlers) renderPanel(w http.ResponseWriter, r *http.Request, slip 
 			return
 		}
 		page.Export = export
-		attachExportDrifts(page.Slip, export.LegDrifts)
 	}
 	h.renderPartialCtx(r.Context(), w, "slip-panel", page)
 }
@@ -3078,6 +3076,7 @@ func (h *slipHandlers) slipView(
 
 type slipPageOptions struct {
 	includeExtras bool
+	hidePlacement bool
 }
 
 // slipPageData loads the slip's members, legs, and activity.
@@ -3088,7 +3087,10 @@ func (h *slipHandlers) slipPageData(ctx context.Context, slip db.Slip) (SlipPage
 // shareCardData loads only the slip data rendered by the slip-share-card partial,
 // skipping activity, votes, sibling slips, and share-token creation.
 func (h *slipHandlers) shareCardData(ctx context.Context, slip db.Slip) (SlipPage, error) {
-	page, err := h.buildSlipPage(ctx, slip, slipPageOptions{includeExtras: false})
+	page, err := h.buildSlipPage(ctx, slip, slipPageOptions{
+		includeExtras: false,
+		hidePlacement: true,
+	})
 	if err != nil {
 		return SlipPage{}, err
 	}
@@ -3219,6 +3221,37 @@ func (h *slipHandlers) slipWeekOdds(ctx context.Context, weekID int64, legs []db
 	return weekOdds, nil
 }
 
+// slipLegMovements builds the shared line-movement view for each visible leg.
+// Open slips also load first-seen opening quotes so the detail disclosure can
+// name where the line opened.
+func (h *slipHandlers) slipLegMovements(
+	ctx context.Context,
+	slip db.Slip,
+	legs []db.Leg,
+	weekOdds []db.Odds,
+	snapshots map[int64]db.LegPlacementSnapshot,
+	homeBook string,
+) (map[int64]*LineMovementView, error) {
+	if len(legs) == 0 {
+		return nil, nil
+	}
+	if slip.Status != db.SlipOpen && slip.Status != db.SlipLocked {
+		return nil, nil
+	}
+	var opening []db.Odds
+	includeOpening := slip.Status == db.SlipOpen
+	if includeOpening && h.deps.Store != nil && slip.WeekID > 0 {
+		loaded, err := h.deps.Store.FirstSeenOddsForWeek(ctx, slip.WeekID)
+		if err != nil {
+			return nil, err
+		}
+		opening = loaded
+	}
+	return buildLegMovementViews(
+		legs, weekOdds, opening, snapshots, homeBook, includeOpening,
+	), nil
+}
+
 func (h *slipHandlers) slipLegHits(
 	ctx context.Context,
 	slip db.Slip,
@@ -3331,6 +3364,16 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	if err != nil {
 		return SlipPage{}, err
 	}
+	snapshots := loaded.PlacementSnapshots
+	if opts.hidePlacement {
+		snapshots = nil
+	}
+	movements, err := h.slipLegMovements(
+		ctx, slip, visibleLegs, weekOdds, snapshots, homeBook,
+	)
+	if err != nil {
+		return SlipPage{}, err
+	}
 	slipEval := progress.NewWeek(allWeekGames, weekOdds).Evaluate(visibleLegs)
 	legProgs, slipProg := slipEval.Legs, slipEval.Slip
 	snapArtifacts, err := h.loadSlipChartsAndAutopsy(
@@ -3372,6 +3415,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		legProgs,
 		legSparklines,
 		splitLines,
+		movements,
 		now,
 		slip.Status,
 	)
@@ -4314,6 +4358,7 @@ func legViews(
 	legProgs map[int64]progress.LegProgress,
 	legSparklines map[int64]progress.LegSparkline,
 	splitLines map[int64]*SplitLineParts,
+	movements map[int64]*LineMovementView,
 	now time.Time,
 	slipStatus db.SlipStatus,
 ) map[int64][]LegView {
@@ -4377,7 +4422,7 @@ func legViews(
 			AddURL:             addURL,
 			Votes:              legVoteView(votes, leg, canVote),
 			Live:               lv,
-			Drift:              buildLegDrift(leg),
+			Movement:           movements[leg.ID],
 			Reasoning: buildLegReasoningView(
 				leg,
 				viewerID,
@@ -6171,63 +6216,6 @@ func buildLockedGames(
 		return cmp.Compare(a.GameID, b.GameID)
 	})
 	return groups
-}
-
-func buildLegDrift(leg db.Leg) *LegDriftView {
-	if leg.OriginalLine == nil || leg.Line == nil || db.SameLine(leg.Line, leg.OriginalLine) {
-		return nil
-	}
-	dir := "down"
-	arrow := "↓"
-	if *leg.Line > *leg.OriginalLine {
-		dir = "up"
-		arrow = "↑"
-	}
-	orig := formatExportLine(leg.MarketType, leg.OriginalLine)
-	if orig == "" {
-		return nil
-	}
-	return &LegDriftView{
-		Direction: dir,
-		Arrow:     arrow,
-		Label:     arrow + " " + orig,
-		Title:     fmt.Sprintf("Moved %s from %s", dir, orig),
-	}
-}
-
-func attachExportDrifts(slip *SlipView, drifts map[int64]LegDriftView) {
-	if slip == nil || len(drifts) == 0 {
-		return
-	}
-	attach := func(leg *LegView) {
-		liveDrift, ok := drifts[leg.ID]
-		if !ok {
-			return
-		}
-		if leg.Drift == nil {
-			driftCopy := liveDrift
-			leg.Drift = &driftCopy
-			return
-		}
-		merged := *leg.Drift
-		merged.Label = merged.Label + " · " + liveDrift.Label
-		if merged.Title != "" && liveDrift.Title != "" {
-			merged.Title = merged.Title + "; " + liveDrift.Title
-		} else if liveDrift.Title != "" {
-			merged.Title = liveDrift.Title
-		}
-		leg.Drift = &merged
-	}
-	for i := range slip.LockedGames {
-		for j := range slip.LockedGames[i].Legs {
-			attach(&slip.LockedGames[i].Legs[j])
-		}
-	}
-	for i := range slip.Members {
-		for j := range slip.Members[i].Legs {
-			attach(&slip.Members[i].Legs[j])
-		}
-	}
 }
 
 func buildLiveGames(

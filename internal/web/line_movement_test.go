@@ -1,0 +1,211 @@
+package web_test
+
+import (
+	"fmt"
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"testing"
+	"time"
+
+	"github.com/rs/zerolog"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/db"
+	webui "github.com/kalverra/parlay-club/internal/web"
+)
+
+func addMovementGame(t *testing.T, fixture *slipFixture, id string, kickoff time.Time) db.Game {
+	t.Helper()
+
+	game, err := fixture.store.UpsertGame(t.Context(), db.Game{
+		ID:        id,
+		WeekID:    fixture.week.ID,
+		HomeTeam:  "BUF",
+		AwayTeam:  "MIA",
+		Kickoff:   kickoff,
+		Status:    db.GameScheduled,
+		UpdatedAt: time.Now().UTC(),
+	})
+	require.NoError(t, err)
+	return game
+}
+
+func seedMovementSpread(t *testing.T, store *db.Store, gameID string, at time.Time, line float64) {
+	t.Helper()
+
+	_, err := store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID: gameID, Book: "fanduel", MarketType: "SPREAD", Team: "BUF",
+			Side: "TEAM", Line: new(line), Price: -110, FetchedAt: at,
+		},
+		{
+			GameID: gameID, Book: "draftkings", MarketType: "SPREAD", Team: "BUF",
+			Side: "TEAM", Line: new(line), Price: -110, FetchedAt: at,
+		},
+	})
+	require.NoError(t, err)
+}
+
+func TestOpenSlipShowsUnplacedMovementAndFirstSeenOpen(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 30, 15, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 1, func() time.Time { return now })
+	game := addMovementGame(t, fixture, "g-open-move", now.Add(24*time.Hour))
+	seedMovementSpread(t, fixture.store, game.ID, now.Add(-3*time.Hour), -1.5)
+	seedMovementSpread(t, fixture.store, game.ID, now.Add(-2*time.Hour), -2.5)
+
+	_, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "SPREAD",
+		Team:       new("BUF"),
+		Selection:  "BUF -2.5",
+		Side:       new("TEAM"),
+		Line:       new(-2.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	seedMovementSpread(t, fixture.store, game.ID, now.Add(-time.Hour), -3.5)
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), nil,
+	)
+	fixture.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+
+	assert.Contains(t, body, `data-line-movement="unfavorable"`)
+	assert.Contains(t, body, `data-movement-perspective="unplaced"`)
+	assert.Contains(t, body, "Worse now · -3.5")
+	assert.Contains(t, body, "First seen:")
+	assert.Contains(t, body, "BUF -1.5")
+	assert.Contains(t, body, "Saved:")
+	assert.Contains(t, body, "BUF -2.5")
+	assert.Contains(t, body, "Now:")
+	assert.Contains(t, body, "BUF -3.5")
+	assert.Contains(t, body, "FD & DK ↓ -3.5")
+	assert.Contains(t, body, "52% implied")
+	assert.NotContains(t, body, `data-leg-drift`)
+}
+
+func TestLockedAndPlacedSlipMovementPerspectives(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 30, 15, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 1, func() time.Time { return now })
+	game := addMovementGame(t, fixture, "g-placed-move", now.Add(24*time.Hour))
+	seedMovementSpread(t, fixture.store, game.ID, now.Add(-2*time.Hour), -2.5)
+
+	_, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "SPREAD",
+		Team:       new("BUF"),
+		Selection:  "BUF -2.5",
+		Side:       new("TEAM"),
+		Line:       new(-2.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	lockSlip(t, fixture)
+	seedMovementSpread(t, fixture.store, game.ID, now.Add(-time.Hour), -3.5)
+
+	getPanel := func(t *testing.T) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), nil,
+		)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return html.UnescapeString(rec.Body.String())
+	}
+
+	unplacedBody := getPanel(t)
+	assert.Contains(t, unplacedBody, `data-line-movement="unfavorable"`)
+	assert.Contains(t, unplacedBody, `data-movement-perspective="unplaced"`)
+	assert.Contains(t, unplacedBody, "Worse now · -3.5")
+
+	placedRec := postForm(
+		t, fixture.handler, fmt.Sprintf("/slips/%d/placed", fixture.slip.ID),
+		url.Values{"placed": {"1"}},
+	)
+	require.Equal(t, http.StatusOK, placedRec.Code, placedRec.Body.String())
+	seedMovementSpread(t, fixture.store, game.ID, now.Add(-30*time.Minute), -4.5)
+
+	placedBody := getPanel(t)
+	assert.Contains(t, placedBody, `data-line-movement="favorable"`)
+	assert.Contains(t, placedBody, `data-movement-perspective="placed"`)
+	assert.Contains(t, placedBody, "In your favor")
+	assert.Contains(t, placedBody, "Placed:")
+	assert.Contains(t, placedBody, "BUF -3.5")
+	assert.Contains(t, placedBody, "Now:")
+	assert.Contains(t, placedBody, "BUF -4.5")
+	assert.NotContains(t, placedBody, `data-movement-perspective="unplaced"`)
+	assert.NotContains(t, placedBody, "Better now")
+	assert.NotContains(t, placedBody, "Worse now")
+}
+
+func TestSharePageRedactsPlacementMovement(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 12, 30, 15, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 1, func() time.Time { return now })
+	game := addMovementGame(t, fixture, "g-share-move", now.Add(24*time.Hour))
+	seedMovementSpread(t, fixture.store, game.ID, now.Add(-2*time.Hour), -2.5)
+
+	_, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "SPREAD",
+		Team:       new("BUF"),
+		Selection:  "BUF -2.5",
+		Side:       new("TEAM"),
+		Line:       new(-2.5),
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	lockSlip(t, fixture)
+	seedMovementSpread(t, fixture.store, game.ID, now.Add(-time.Hour), -3.5)
+	placedRec := postForm(
+		t, fixture.handler, fmt.Sprintf("/slips/%d/placed", fixture.slip.ID),
+		url.Values{"placed": {"1"}},
+	)
+	require.Equal(t, http.StatusOK, placedRec.Code, placedRec.Body.String())
+	seedMovementSpread(t, fixture.store, game.ID, now.Add(-30*time.Minute), -4.5)
+
+	token, err := fixture.store.EnsureSlipShareToken(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+	mux := http.NewServeMux()
+	mux.Handle("GET /s/{token}", webui.NewShareHandler(webui.Dependencies{
+		Logger:   zerolog.Nop(),
+		Renderer: renderer,
+		Store:    fixture.store,
+		Now:      func() time.Time { return now },
+	}))
+
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/s/"+token, nil)
+	mux.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+
+	assert.Contains(t, body, `data-line-movement="unfavorable"`)
+	assert.Contains(t, body, `data-movement-perspective="unplaced"`)
+	assert.Contains(t, body, "Worse now · -4.5")
+	assert.Contains(t, body, "Saved:")
+	assert.NotContains(t, body, `data-movement-perspective="placed"`)
+	assert.NotContains(t, body, "In your favor")
+	assert.NotContains(t, body, "Against you")
+	assert.NotContains(t, body, "Placed:")
+}

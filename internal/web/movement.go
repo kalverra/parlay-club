@@ -1,31 +1,281 @@
 package web
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
+	"github.com/kalverra/parlay-club/internal/db"
 )
 
 // LineMovementView is the one shared movement display model. Every before and
 // after price is paired with its Hit chance through PriceChanceView so the
 // template never prints a raw price.
 type LineMovementView struct {
-	Perspective     string
-	Direction       string
-	NumericDir      string
-	Moved           bool
-	LineChanged     bool
-	PriceOnly       bool
-	Pill            string
-	PillClass       string
-	FromLabel       string
-	ToLabel         string
-	FromText        string
-	ToText          string
-	Caption         string
-	FromPriceChance PriceChanceView
-	ToPriceChance   PriceChanceView
+	Perspective        string
+	Direction          string
+	NumericDir         string
+	Moved              bool
+	LineChanged        bool
+	PriceOnly          bool
+	Pill               string
+	PillClass          string
+	FromLabel          string
+	ToLabel            string
+	FromText           string
+	ToText             string
+	Caption            string
+	BookNote           string
+	FromPriceChance    PriceChanceView
+	ToPriceChance      PriceChanceView
+	HasOpening         bool
+	OpeningLabel       string
+	OpeningText        string
+	OpeningPriceChance PriceChanceView
+}
+
+// buildLegMovementViews builds one movement view per leg from the saved leg or
+// the viewer's placement snapshot to the current stored market. snapshots is
+// nil for signed-out viewers, so public share pages always judge movement from
+// the saved leg instead of revealing per-member placement data.
+func buildLegMovementViews(
+	legs []db.Leg,
+	weekOdds []db.Odds,
+	openingOdds []db.Odds,
+	snapshots map[int64]db.LegPlacementSnapshot,
+	homeBook string,
+	includeOpening bool,
+) map[int64]*LineMovementView {
+	if len(legs) == 0 {
+		return nil
+	}
+	oddsByGame := make(map[string][]db.Odds)
+	for _, row := range weekOdds {
+		oddsByGame[row.GameID] = append(oddsByGame[row.GameID], row)
+	}
+	openingByGame := make(map[string][]db.Odds)
+	for _, row := range openingOdds {
+		openingByGame[row.GameID] = append(openingByGame[row.GameID], row)
+	}
+	resolver := analyzer.NewFairProbResolver(weekOdds)
+	out := make(map[int64]*LineMovementView)
+	for _, leg := range legs {
+		gameID := db.StringValue(leg.GameID)
+		if gameID == "" || leg.Odds == 0 {
+			continue
+		}
+		rows := oddsByGame[gameID]
+
+		snapshot, hasSnapshot := snapshots[leg.ID]
+		if hasSnapshot && snapshot.Price == 0 {
+			hasSnapshot = false
+		}
+		perspective := analyzer.MovePerspectiveUnplaced
+		from := savedLegQuotePoint(leg, resolver)
+		if hasSnapshot {
+			perspective = analyzer.MovePerspectivePlaced
+			from = placementQuotePoint(snapshot)
+		}
+		books := legMovementBooks(homeBook, snapshot.Book)
+		to, ok := currentLegQuotePoint(leg, rows, books, resolver)
+		if !ok {
+			to = legStoredQuotePoint(leg, resolver)
+		}
+		if from.Hit.Percent == "" {
+			from.Hit = analyzer.HitChanceFromPrice(from.Price)
+		}
+		if to.Hit.Percent == "" {
+			to.Hit = analyzer.HitChanceFromPrice(to.Price)
+		}
+		team := db.StringValue(leg.Team)
+		player := db.StringValue(leg.PlayerName)
+		side := db.StringValue(leg.Side)
+		movement := analyzer.EvaluateMovement(
+			leg.MarketType, side, leg.IsAlt, perspective, from, to,
+		)
+		if !movement.Moved {
+			continue
+		}
+		view := newLineMovementView(movement, leg.MarketType, team, player, side)
+		view.BookNote = movementBookNote(leg, rows, from)
+		if includeOpening {
+			if opening, found := currentLegQuotePoint(
+				leg, openingByGame[gameID], books, resolver,
+			); found {
+				openingChance := newPriceChanceView(opening.Price, opening.Hit)
+				openingChance.PriceClass = "ui-odds"
+				view.HasOpening = true
+				view.OpeningLabel = "First seen"
+				view.OpeningText = movementQuoteText(
+					leg.MarketType, team, player, side, opening.Line,
+				)
+				view.OpeningPriceChance = openingChance
+			}
+		}
+		out[leg.ID] = view
+	}
+	return out
+}
+
+func cloneMovementLine(line *float64) *float64 {
+	if line == nil {
+		return nil
+	}
+	cloned := *line
+	return &cloned
+}
+
+func savedLegQuotePoint(leg db.Leg, resolver *analyzer.FairProbResolver) analyzer.QuotePoint {
+	line := leg.Line
+	if leg.OriginalLine != nil {
+		line = leg.OriginalLine
+	}
+	quoteLeg := leg
+	quoteLeg.Line = line
+	hit := resolver.HitChance(quoteLeg)
+	if hit.Percent == "" {
+		hit = analyzer.HitChanceFromPrice(leg.Odds)
+	}
+	return analyzer.QuotePoint{Line: cloneMovementLine(line), Price: leg.Odds, Hit: hit}
+}
+
+func legStoredQuotePoint(leg db.Leg, resolver *analyzer.FairProbResolver) analyzer.QuotePoint {
+	hit := resolver.HitChance(leg)
+	if hit.Percent == "" {
+		hit = analyzer.HitChanceFromPrice(leg.Odds)
+	}
+	return analyzer.QuotePoint{Line: cloneMovementLine(leg.Line), Price: leg.Odds, Hit: hit}
+}
+
+func placementQuotePoint(snapshot db.LegPlacementSnapshot) analyzer.QuotePoint {
+	hit := analyzer.HitChance{}
+	if snapshot.HitPct != nil {
+		pct := *snapshot.HitPct
+		hit = analyzer.HitChance{
+			Prob:    float64(pct) / 100,
+			Percent: fmt.Sprintf("%d%%", pct),
+			NoVig:   true,
+		}
+	}
+	return analyzer.QuotePoint{Line: cloneMovementLine(snapshot.Line), Price: snapshot.Price, Hit: hit}
+}
+
+func legMovementBooks(homeBook, snapshotBook string) []string {
+	books := make([]string, 0, 4)
+	seen := make(map[string]bool, 4)
+	add := func(book string) {
+		book = db.NormalizeBook(book)
+		if book == "" || seen[book] {
+			return
+		}
+		seen[book] = true
+		books = append(books, book)
+	}
+	add(snapshotBook)
+	add(homeBook)
+	add("fanduel")
+	add("draftkings")
+	return books
+}
+
+func currentLegQuotePoint(
+	leg db.Leg,
+	odds []db.Odds,
+	books []string,
+	resolver *analyzer.FairProbResolver,
+) (analyzer.QuotePoint, bool) {
+	if len(odds) == 0 {
+		return analyzer.QuotePoint{}, false
+	}
+	for _, book := range books {
+		row, ok := db.MatchBookOdds(leg, odds, book)
+		if !ok || row.Price == 0 {
+			continue
+		}
+		quoteLeg := leg
+		quoteLeg.Line = row.Line
+		quoteLeg.Odds = row.Price
+		hit := resolver.HitChance(quoteLeg)
+		if hit.Percent == "" {
+			hit = analyzer.HitChanceFromPrice(row.Price)
+		}
+		return analyzer.QuotePoint{
+			Line:  cloneMovementLine(row.Line),
+			Price: row.Price,
+			Hit:   hit,
+		}, true
+	}
+	return analyzer.QuotePoint{}, false
+}
+
+// movementBookNote attributes a line move to the books that quoted it, keeping
+// the split-book labels the slip used to show beside the old numeric drift.
+func movementBookNote(leg db.Leg, odds []db.Odds, from analyzer.QuotePoint) string {
+	if from.Line == nil {
+		return ""
+	}
+	type bookMove struct {
+		code     string
+		arrow    string
+		lineText string
+		line     float64
+	}
+	movements := make([]bookMove, 0, 2)
+	for _, spec := range []struct{ book, code string }{
+		{"fanduel", "FD"},
+		{"draftkings", "DK"},
+	} {
+		row, ok := db.MatchBookOdds(leg, odds, spec.book)
+		if !ok || row.Price == 0 || row.Line == nil {
+			continue
+		}
+		if db.SameLine(row.Line, from.Line) {
+			continue
+		}
+		comparison := analyzer.CompareQuote(
+			leg.MarketType, db.StringValue(leg.Side), leg.IsAlt,
+			from,
+			analyzer.QuotePoint{Line: row.Line, Price: row.Price, Hit: from.Hit},
+		)
+		if !comparison.LineChanged {
+			continue
+		}
+		lineText := formatExportLine(leg.MarketType, row.Line)
+		if lineText == "" {
+			continue
+		}
+		arrow := "↓"
+		if *row.Line > *from.Line {
+			arrow = "↑"
+		}
+		movements = append(movements, bookMove{
+			code:     spec.code,
+			arrow:    arrow,
+			lineText: lineText,
+			line:     *row.Line,
+		})
+	}
+	switch len(movements) {
+	case 0:
+		return ""
+	case 1:
+		m := movements[0]
+		return fmt.Sprintf("%s %s %s", m.code, m.arrow, m.lineText)
+	default:
+		first, second := movements[0], movements[1]
+		if db.SameLine(&first.line, &second.line) {
+			return fmt.Sprintf(
+				"%s & %s %s %s",
+				first.code, second.code, first.arrow, first.lineText,
+			)
+		}
+		return fmt.Sprintf(
+			"%s %s %s · %s %s %s",
+			first.code, first.arrow, first.lineText,
+			second.code, second.arrow, second.lineText,
+		)
+	}
 }
 
 // marketMovementView builds a neutral Opened -> Now movement for an unpicked

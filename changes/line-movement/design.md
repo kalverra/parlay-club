@@ -359,7 +359,7 @@ plus phone-width layout verification)
       `internal/web/movement.go` + shared `{{template "line-movement" ...}}` partial in `web/templates/partials.html`
       (pairing every before/after price via `price-chance`), wiring it into pick-board rows and tray drift strips while
       keeping **Sync line** intact, with board and pick handler tests.
-- [ ] Wire `{{template "line-movement" ...}}` into open slip legs and locked/placed slip legs (replacing numeric-only
+- [x] Wire `{{template "line-movement" ...}}` into open slip legs and locked/placed slip legs (replacing numeric-only
       `LegDriftView` while preserving split-book attribution, the quiet export drift count, and share-page redaction of
       per-member placement snapshots), update `docs/concepts/slips.md`, and add slip/export/share rendering tests.
 

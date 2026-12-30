@@ -68,8 +68,9 @@ type ExportView struct {
 	CopyText           string
 }
 
-// LegDriftView is a compact directional line-drift pill shown next to a leg's
-// selection on a pre-kickoff locked slip.
+// LegDriftView is an export plan's directional line-drift summary. Leg rows
+// render the shared LineMovementView instead; ExportView keeps this map for
+// MovedLegCount's quiet "N lines moved since lock" note.
 type LegDriftView struct {
 	Direction string // "up" or "down"
 	Arrow     string // "↑" or "↓"

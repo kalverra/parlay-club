@@ -228,9 +228,19 @@
     {{if .Caption}}title="{{.Caption}}"{{end}}
   >
     <span class="truncate tabular-nums">{{.Pill}}</span>
+    {{if .BookNote}}<span class="truncate text-2xs font-medium text-ink-muted" data-movement-books>{{.BookNote}}</span>{{end}}
     <span class="ui-disclosure-chevron text-current opacity-70" aria-hidden="true">&#9662;</span>
   </summary>
   <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink">
+    {{if .HasOpening}}
+      <div class="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1" data-movement-opening>
+        <span class="font-semibold text-ink-muted">{{.OpeningLabel}}:</span>
+        <span class="flex min-w-0 flex-wrap items-baseline justify-end gap-1.5">
+          <span class="font-medium text-ink">{{.OpeningText}}</span>
+          {{template "price-chance" .OpeningPriceChance}}
+        </span>
+      </div>
+    {{end}}
     <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1" data-movement-from>
       <span class="font-semibold text-ink-muted">{{.FromLabel}}:</span>
       <span class="flex min-w-0 flex-wrap items-baseline justify-end gap-1.5">
@@ -1464,13 +1474,6 @@
                       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                         {{template "side-badge" .}}
                         <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
-                        {{if .Drift}}
-                          <span
-                            class="inline-flex shrink-0 items-center rounded-full border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-medium text-warning-ink tabular-nums"
-                            data-leg-drift="{{.Drift.Direction}}"
-                            {{if .Drift.Title}}title="{{.Drift.Title}}"{{end}}
-                          >{{.Drift.Label}}</span>
-                        {{end}}
                         {{template "price-chance" (withoutChance .PriceChance)}}
                       </div>
                       <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-ink-muted" data-owner-badge>
@@ -1536,6 +1539,9 @@
                       {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
                       {{if and .Reasoning.Show (not .Reasoning.HasContent)}}{{template "leg-reasoning-action" .Reasoning}}{{end}}
                     </div>
+                    {{if .Movement}}
+                      <div class="mt-1.5">{{template "line-movement" .Movement}}</div>
+                    {{end}}
                     {{if .Reasoning.HasContent}}{{template "leg-reasoning-summary" .Reasoning}}{{end}}
                   </div>
                 </div>
@@ -1988,6 +1994,9 @@
                           {{template "leg-review-pills" .Review}}
                           {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
                         </div>
+                        {{if .Movement}}
+                          <div class="mt-1.5">{{template "line-movement" .Movement}}</div>
+                        {{end}}
                         {{template "leg-reasoning-summary" .Reasoning}}
                       </div>
                     </div>
@@ -2403,6 +2412,9 @@
                       {{end}}
                       {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
                     </div>
+                    {{if .Movement}}
+                      <div class="mt-1.5">{{template "line-movement" .Movement}}</div>
+                    {{end}}
                     {{template "leg-reasoning-summary" .Reasoning}}
                     {{with .Live}}
                       {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $.Slip.ID "IsShare" false)}}
@@ -7266,6 +7278,9 @@
                               {{resultLabel .Result .GradedBy}}
                             </span>
                           </div>
+                          {{if .Movement}}
+                            <div class="mt-1">{{template "line-movement" .Movement}}</div>
+                          {{end}}
                           {{if not $isShare}}{{template "leg-reasoning-summary" .Reasoning}}{{end}}
                         </li>
                       {{end}}
@@ -7689,6 +7704,9 @@
                       {{resultLabel .Result .GradedBy}}
                     </span>
                   </div>
+                  {{if .Movement}}
+                    <div class="mt-1.5">{{template "line-movement" .Movement}}</div>
+                  {{end}}
                   {{with .Live}}
                     {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $.Slip.ID "IsShare" true)}}
                   {{end}}

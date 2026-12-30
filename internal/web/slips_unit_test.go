@@ -1162,7 +1162,7 @@ func TestBuildLockedGamesSortingAndOtherLegs(t *testing.T) {
 	assert.Equal(t, "Adam", groups[3].Legs[0].OwnerFirstName)
 }
 
-func TestMergeExportDriftsAndAttach(t *testing.T) {
+func TestMergeExportDrifts(t *testing.T) {
 	t.Parallel()
 
 	plans := []export.BookPlan{
@@ -1240,33 +1240,6 @@ func TestMergeExportDriftsAndAttach(t *testing.T) {
 		Label:     "DK ↑ -3",
 		Title:     "DraftKings moved up to -3",
 	}, drifts[4])
-
-	persisted := buildLegDrift(db.Leg{
-		ID:           10,
-		MarketType:   "TOTAL",
-		Line:         new(41.5),
-		OriginalLine: new(42.5),
-	})
-	require.NotNil(t, persisted)
-	assert.Equal(t, "down", persisted.Direction)
-	assert.Equal(t, "↓ 42.5", persisted.Label)
-
-	slip := &SlipView{
-		LockedGames: []LockedGameGroup{
-			{
-				GameID: "g1",
-				Legs: []LegView{
-					{ID: 1},
-					{ID: 10, Drift: persisted},
-				},
-			},
-		},
-	}
-	attachExportDrifts(slip, drifts)
-	require.NotNil(t, slip.LockedGames[0].Legs[0].Drift)
-	assert.Equal(t, "DK ↑ 73.5", slip.LockedGames[0].Legs[0].Drift.Label)
-	require.NotNil(t, slip.LockedGames[0].Legs[1].Drift)
-	assert.Equal(t, "↓ 42.5", slip.LockedGames[0].Legs[1].Drift.Label)
 }
 
 func TestSlipAndExportWarmOddsCache(t *testing.T) {

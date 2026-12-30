@@ -2,8 +2,8 @@
 id: slips
 title: Slips
 type: concept
-summary: Shared parlay slips from the slate through grading — slate scopes, deadlines, the hub, per-leg pills, pick reasoning, construction review, live progress, Quick Picks, highlights, the pick board, votes, wagers, and editing rules.
-tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, quick-picks, highlights, live-progress, docs, help-bubbles, pick-reasoning, conviction]
+summary: Shared parlay slips from slate to grading — scopes, deadlines, hub, per-leg pills, line movement, pick reasoning, construction review, live progress, Quick Picks, highlights, pick board, votes, wagers, and editing rules.
+tags: [slips, weeks, legs, members, locking, grading, review, hit-chance, value, parlay, construction, pacing, results, activity, groups, games, quick-add, props, autocomplete, research, next-step, hub, pick-board, slate, drilldown, tabs, search, dock, tray, votes, voting, wagers, slate-scopes, deadlines, multi-slip, quick-picks, highlights, live-progress, docs, help-bubbles, pick-reasoning, conviction, line-movement]
 budget:
   max_lines: 940
   max_spans_per_100_lines: 105
@@ -46,17 +46,18 @@ legs exist (horizontal proportional bars, current-leg marker, vig note, and take
 the same compact tag strip below the legs. Pre-kickoff locked slips (`export` step) omit the banner and use one
 hairline-divided ticket card inside `#slip-panel`—header (title, status, scope badge, `N legs · M members`, Share,
 overflow menu for Reopen, single-slip `+ New slip`, and Manage), summary strip (combined odds plus the same shared
-compact tag strip), the **Hit chance by legs** staircase card when priced legs exist, game-grouped legs with inline
-drift pills (↑/↓) and underlined `Research` controls (omitting pre-kickoff PENDING and cross-slip + Add pills), and the
-`#slip-export` footer. Live and settled slips omit the staircase card. `<dialog id="wager-dialog">` holds **My wager**
-(`slip-wager`) outside `#slip-shell` so refreshes keep inputs intact. Each leg has a chance pill and Price pill with
-in-place receipts; `analyzer.ReviewSlip` produces the Parlay grade, pacing, and **Construction review** flags (see
-[Analyzer](analyzer.md#what-the-slip-panel-shows)). Multiple slips in the active week show one horizontal sibling pill
-switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In `live`, `#slip-panel`
-switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in place when
-`data-live-mode` flips to keep SSE open. The bottom bar keeps Groups, This week, Live, Pick-Em, Build, and Record (while
-the page keeps its "Record Book" title). The hub stays one column at every width; `?` bubbles open matching `/docs`
-sections with `?from=` (see
+compact tag strip), the **Hit chance by legs** staircase card when priced legs exist, game-grouped legs with shared
+line-movement badges (neutral, `Better now`/`Worse now`, or `In your favor`/`Against you` with a tap-to-open
+price-and-Hit-chance detail) and underlined `Research` controls (omitting pre-kickoff PENDING and cross-slip + Add
+pills), and the `#slip-export` footer. Live and settled slips omit the staircase card. `<dialog id="wager-dialog">`
+holds **My wager** (`slip-wager`) outside `#slip-shell` so refreshes keep inputs intact. Each leg has a chance pill and
+Price pill with in-place receipts; `analyzer.ReviewSlip` produces the Parlay grade, pacing, and **Construction review**
+flags (see [Analyzer](analyzer.md#what-the-slip-panel-shows)). Multiple slips in the active week show one horizontal
+sibling pill switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In `live`,
+`#slip-panel` switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in place
+when `data-live-mode` flips to keep SSE open. The bottom bar keeps Groups, This week, Live, Pick-Em, Build, and Record
+(while the page keeps its "Record Book" title). The hub stays one column at every width; `?` bubbles open matching
+`/docs` sections with `?from=` (see
 [Docs hub](docs-hub.md#help-bubbles)).
 
 When the slip is editable in `pick`, `#slip-highlights` lazy-loads below the ticket card from
@@ -383,6 +384,24 @@ non-graded slips with no placed members when DraftKings and FanDuel agree or onl
 `original_line` if the line reverts); once any member marks placed, kickoff begins, or books disagree, the row freezes
 for live tracking and grading.
 
+### Line movement
+
+Every pre-kickoff primary (`is_alt = 0`) odds row that changes inside `Store.UpsertOdds` appends a deduplicated snapshot
+to `odds_history`, and marking a slip placed (or saving a wager on a non-open slip) captures each member's placed quote
+and Hit chance in `leg_placement_snapshots`; both tables prune with settled weeks. `analyzer.CompareQuote` and
+`EvaluateMovement` are the single market- and perspective-aware seam: spreads prefer a higher line, Overs prefer a lower
+line, Unders prefer a higher line, and price-only moves compare decimal payout with a 1.5-point implied-probability
+noise floor (line moves need 0.5). Alternate legs compare exact-line price only and ignore mismatched lines, and `OTHER`
+stays quiet.
+
+Every badge renders through the shared `line-movement` partial, pairing each before and after price with its Hit chance
+`%`. Unpicked board rows show a neutral `Opened → Now` shift, picked board rows and the tray show
+`Better now`/`Worse now` for buying at the current quote, open and unplaced locked legs show `Saved → Now` with the
+first-seen opening quote when available, and placed legs compare the member's placement snapshot to the current market
+(`In your favor`/`Against you`). Split-book line moves keep their `FD`/`DK` attribution on the badge, the locked export
+card keeps its quiet count of lines moved since lock, and public `/s/{token}` pages omit per-member placement snapshots
+so viewer `0` only ever sees the unplaced comparison.
+
 ## The pick board
 
 The hub's pick step opens `GET /slips/{id}/pick`, a focused screen whose header back arrow points to the slip hub, with
@@ -511,10 +530,11 @@ mode (where opposite sides can sit in different grade buckets), options use `fro
 unlocked legs.
 
 When a saved non-`OTHER` leg's `Line` or `Odds` differ from the current board row (`board.Row.Drifted`),
-`board.BuildDualBook` populates `BoardDriftNote` (`Slip ... · now ...`) and `TrayDriftNote` (`Now ...`) so both the
-board option and the pick tray show a drift notice. While the slip is `OPEN` and the leg is not kickoff-locked, a
-one-tap **Sync line** form (`PUT /legs/{id}` with `from=board` or `from=tray`) updates the leg's `line`, `odds`, and
-regenerated `selection` text to match the board.
+`board.BuildDualBook` populates `BoardDriftNote` (`Slip ... · now ...`) and `TrayDriftNote` (`Now ...`); both the board
+option and the pick tray render the shared `line-movement` badge with `Better now`/`Worse now` only when the quote
+clears `analyzer.EvaluateMovement`'s noise thresholds, paired with a tap-to-open price-and-Hit-chance detail. While the
+slip is `OPEN` and the leg is not kickoff-locked, a one-tap **Sync line** form (`PUT /legs/{id}` with `from=board` or
+`from=tray`) updates the leg's `line`, `odds`, and regenerated `selection` text to match the board.
 
 A game that has stored lines but no prop rows offers "Load them" on its slate card and again in its open detail: "Props
 for BUF @ MIA aren't loaded yet." The button calls `GET /games/{id}/props?slip=` (`hx-swap="outerHTML"`,
