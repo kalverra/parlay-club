@@ -9,7 +9,7 @@ import (
 type sums [6]float64
 
 // clusteredError is the leave-one-game-out (jackknife) standard error of stat.
-// total is the sum of every game's sums, and byGame holds the games that
+// total holds every observation once, and byGame holds the games that
 // contribute observations to stat. Cross-game observations add their sums to
 // every game they touch, so dropping a game drops all observations touching it.
 func clusteredError(

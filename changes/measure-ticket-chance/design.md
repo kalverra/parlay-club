@@ -266,7 +266,7 @@ Complexity: medium (two samplers must match in lean and size, and the excess nee
 
 Risk: low (deterministic, offline, and tested against skewed and tied fixtures)
 
-- [ ] Add the same-game and cross-game samplers, `TicketCalibration`, and its place on `Report`, with the skew, tied,
+- [x] Add the same-game and cross-game samplers, `TicketCalibration`, and its place on `Report`, with the skew, tied,
       and determinism tests and a check that Parlay grades do not move.
 - [ ] Add the CLI's `TICKET CALIBRATION` section with its test and a bullet in `docs/concepts/analyzer.md`. Run the
       report on the production clone and record the Done when numbers in the handoff.

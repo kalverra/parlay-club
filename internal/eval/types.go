@@ -275,6 +275,52 @@ type ParlayGradeSummary struct {
 	Rows           []ParlayGradeRow `json:"rows"`
 }
 
+// TicketGap summarizes predicted versus actual hit rate for one ticket scope.
+type TicketGap struct {
+	Tickets     int     `json:"tickets"`
+	Games       int     `json:"games"`
+	Won         int     `json:"won"`
+	ExpectedPct float64 `json:"expected_pct"`
+	ActualPct   float64 `json:"actual_pct"`
+	GapPct      float64 `json:"gap_pct"`
+	LowPct      float64 `json:"low_pct"`
+	HighPct     float64 `json:"high_pct"`
+	Enough      bool    `json:"enough"`
+}
+
+// TicketCalibrationRow compares same-game and cross-game ticket gaps for one
+// lean and leg-count group. ExcessPct is the same-game gap minus the
+// cross-game gap, with an interval computed on that difference itself.
+type TicketCalibrationRow struct {
+	Lean       string    `json:"lean"`
+	Size       string    `json:"size"`
+	Same       TicketGap `json:"same"`
+	Cross      TicketGap `json:"cross"`
+	ExcessPct  float64   `json:"excess_pct"`
+	ExcessLow  float64   `json:"excess_low_pct"`
+	ExcessHigh float64   `json:"excess_high_pct"`
+	Enough     bool      `json:"enough"`
+}
+
+// TicketChanceBucket summarizes ticket calibration for one predicted-chance
+// bucket within a lean and scope.
+type TicketChanceBucket struct {
+	Lean   string    `json:"lean"`
+	Scope  string    `json:"scope"`
+	Label  string    `json:"label"`
+	MinPct float64   `json:"min_pct"`
+	MaxPct float64   `json:"max_pct"`
+	Gap    TicketGap `json:"gap"`
+}
+
+// TicketCalibration summarizes same-game and cross-game synthetic ticket
+// outcomes by lean, leg-count group, and predicted-chance bucket.
+type TicketCalibration struct {
+	WeeksEvaluated int                    `json:"weeks_evaluated"`
+	Rows           []TicketCalibrationRow `json:"rows"`
+	Buckets        []TicketChanceBucket   `json:"buckets"`
+}
+
 // Report is the complete offline evaluation output for a MarketSlate.
 type Report struct {
 	Coverage           DataCoverage            `json:"coverage"`
@@ -285,4 +331,5 @@ type Report struct {
 	PairDiscovery      PairDiscoverySummary    `json:"pair_discovery"`
 	PolicyBacktests    []PolicyBacktestRow     `json:"policy_backtests"`
 	ParlayGrades       ParlayGradeSummary      `json:"parlay_grades"`
+	TicketCalibration  TicketCalibration       `json:"ticket_calibration"`
 }

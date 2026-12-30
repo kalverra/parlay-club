@@ -68,6 +68,10 @@ func EvaluateSlateWithContext(ctx context.Context, slate MarketSlate, opts Optio
 	if err != nil {
 		return Report{}, err
 	}
+	ticketCalibration, err := buildTicketCalibrationCtx(ctx, slate)
+	if err != nil {
+		return Report{}, err
+	}
 
 	return Report{
 		Coverage:           slate.Coverage,
@@ -78,6 +82,7 @@ func EvaluateSlateWithContext(ctx context.Context, slate MarketSlate, opts Optio
 		PairDiscovery:      pairSummary,
 		PolicyBacktests:    policyRows,
 		ParlayGrades:       parlayGrades,
+		TicketCalibration:  ticketCalibration,
 	}, nil
 }
 
