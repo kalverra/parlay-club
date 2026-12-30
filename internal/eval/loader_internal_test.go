@@ -424,7 +424,8 @@ func TestBuildCanonicalLegsPairClassificationSameTeamAndOpp(t *testing.T) {
 		})
 	}
 
-	summary := buildPairDiscovery(MarketSlate{Games: games}, 10)
+	summary, err := buildPairDiscoveryCtx(context.Background(), MarketSlate{Games: games}, Options{MinPairSamples: 10})
+	require.NoError(t, err)
 	green := summary.GreenCandidates()
 	byArch := make(map[string]PairEstimate, len(green))
 	for _, row := range green {

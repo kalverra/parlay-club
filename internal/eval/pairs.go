@@ -94,11 +94,6 @@ func pairLiftStat(s sums) (float64, bool) {
 	return s[1]/n - hitA*hitB, true
 }
 
-func buildPairDiscovery(slate MarketSlate, minSamples int) PairDiscoverySummary {
-	summary, _ := buildPairDiscoveryCtx(context.Background(), slate, Options{MinPairSamples: minSamples})
-	return summary
-}
-
 func buildPairDiscoveryCtx(ctx context.Context, slate MarketSlate, opts Options) (PairDiscoverySummary, error) {
 	if opts.MinPairSamples <= 0 {
 		opts.MinPairSamples = DefaultMinPairSamples

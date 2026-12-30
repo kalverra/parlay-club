@@ -209,22 +209,6 @@ func ticketChanceBucketIndex(p float64) int {
 	}
 }
 
-func ticketCalibrationLegs(legs []EvaluatedLeg) []EvaluatedLeg {
-	primary := primaryMarketLegs(legs, nil)
-	out := make([]EvaluatedLeg, 0, len(primary))
-	for _, leg := range primary {
-		if leg.Result != parlay.Won && leg.Result != parlay.Lost {
-			continue
-		}
-		p := leg.Report.Hit.Prob
-		if !(p > 0 && p < 1) {
-			continue
-		}
-		out = append(out, leg)
-	}
-	return out
-}
-
 func ticketPairKey(a, b int) [2]int {
 	if a > b {
 		a, b = b, a
@@ -480,24 +464,6 @@ func (s *ticketCalibrationState) record(
 	s.weeksCovered[week] = true
 }
 
-func ticketWeekIndexedLegs(week weekSlate) map[string][]indexedLeg {
-	indexedByGame := make(map[string][]indexedLeg, len(week.games))
-	nextIdx := 0
-	for _, g := range week.games {
-		legs := ticketCalibrationLegs(g.Legs)
-		if len(legs) == 0 {
-			continue
-		}
-		indexed := make([]indexedLeg, len(legs))
-		for i, leg := range legs {
-			indexed[i] = indexedLeg{idx: nextIdx, leg: leg}
-			nextIdx++
-		}
-		indexedByGame[g.Game.ID] = indexed
-	}
-	return indexedByGame
-}
-
 func sampleSameGameTicketsForGame(
 	ctx context.Context,
 	rng *rand.Rand,
@@ -562,7 +528,7 @@ func sampleTicketCalibrationWeek(
 		uint64(max(week.key.season, 0))^0x9e3779b97f4a7c15,
 		uint64(max(week.key.weekNum, 0))^0xbf58476d1ce4e5b9,
 	))
-	indexedByGame := ticketWeekIndexedLegs(week)
+	indexedByGame := indexWeekPrimaryLegs(week)
 	for _, g := range week.games {
 		if err := ctx.Err(); err != nil {
 			return err
