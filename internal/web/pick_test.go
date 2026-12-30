@@ -1895,6 +1895,50 @@ func TestPickDetailPopularSortUsesCachedUsageAndShowsPopularThenGradeFirst(t *te
 	assert.Less(t, starIdx, alphaIdx, "high-usage multi-market star sorts ahead of reserve")
 }
 
+func TestPickDetailFiltersCollapseIntoASummaryBar(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+	addPropOdds(t, fixture.store, game.ID, "PASS_YDS", "Josh Allen", 245.5, -110)
+
+	detailFilters := func(t *testing.T, body string) string {
+		t.Helper()
+		marker := strings.Index(body, `data-detail-filters`)
+		require.NotEqual(t, -1, marker, "the detail renders the filter disclosure")
+		start := strings.LastIndex(body[:marker], "<details")
+		require.NotEqual(t, -1, start, "the filter disclosure opens")
+		end := strings.Index(body[marker:], "</details>")
+		require.NotEqual(t, -1, end, "the filter disclosure closes")
+		return body[start : marker+end]
+	}
+
+	defaultBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID).Body.String())
+	defaultFilters := detailFilters(t, defaultBody)
+	defaultOpen := defaultFilters[:strings.Index(defaultFilters, ">")+1]
+	assert.Contains(t, defaultFilters, `data-keep-open="detail-filters"`)
+	assert.NotContains(t, defaultOpen, `data-filters-active`, "default filters are not highlighted")
+	assert.Contains(t, defaultFilters, `aria-label="Team"`)
+	assert.Contains(t, defaultFilters, `aria-label="Group by"`)
+	assert.Contains(t, defaultFilters, `aria-label="Sort"`)
+	assert.Contains(t, defaultFilters, `aria-label="Price color key"`)
+	assert.Contains(t, defaultFilters, `data-detail-filters-summary`)
+	assert.Contains(t, defaultFilters, "Market · Popular", "the summary names the default grouping and sort")
+
+	activeBody := html.UnescapeString(
+		pickDetail(t, fixture, "game="+game.ID+"&tf=BUF&group=player&sort=hit").Body.String(),
+	)
+	activeFilters := detailFilters(t, activeBody)
+	activeOpen := activeFilters[:strings.Index(activeFilters, ">")+1]
+	assert.Contains(t, activeOpen, `data-filters-active`, "a non-default filter highlights the bar")
+	assert.Contains(t, activeFilters, "BUF · Player · Hit", "the summary names every active secondary filter")
+	assert.Contains(t, activeFilters, fmt.Sprintf(`hx-get="/slips/%d/pick/detail?`, fixture.slip.ID))
+	assert.Contains(t, activeFilters, "group=player")
+	assert.Contains(t, activeFilters, "sort=hit")
+	assert.Contains(t, activeFilters, "hx-push-url=")
+}
+
 func TestPickDetailKeepsTheOpenTabAndSortInEveryLink(t *testing.T) {
 	t.Parallel()
 

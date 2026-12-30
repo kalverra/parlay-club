@@ -704,6 +704,62 @@ func TestCreateFormStates(t *testing.T) {
 	assert.Contains(t, bodyEmpty, "No slip for Week 10 yet.")
 }
 
+func TestCreateSlipFormGroupsFieldsIntoSections(t *testing.T) {
+	t.Parallel()
+
+	f := newModeWebFixture(t, true)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/new", nil)
+	rec := httptest.NewRecorder()
+	f.handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := html.UnescapeString(rec.Body.String())
+
+	basicsAt := strings.Index(body, `data-slip-section="basics"`)
+	modeAt := strings.Index(body, `data-slip-section="mode"`)
+	slateAt := strings.Index(body, `data-slip-section="slate"`)
+	require.Greater(t, basicsAt, -1)
+	require.Greater(t, modeAt, basicsAt)
+	require.Greater(t, slateAt, modeAt)
+	formEnd := strings.Index(body[slateAt:], "</form>")
+	require.NotEqual(t, -1, formEnd)
+
+	basics := body[basicsAt:modeAt]
+	mode := body[modeAt:slateAt]
+	slate := body[slateAt : slateAt+formEnd]
+
+	assert.Contains(t, basics, ">Basics</legend>")
+	assert.Contains(t, basics, `name="name"`)
+	assert.Contains(t, basics, `data-slip-mode-btn="one_off"`)
+	assert.Contains(t, basics, `data-slip-mode-btn="recurring"`)
+
+	assert.Contains(t, mode, ">Mode & rules</legend>")
+	assert.Contains(t, mode, `data-slip-play-mode-btn="coop"`)
+	assert.Contains(t, mode, `data-slip-versus-panel`)
+	assert.Contains(t, mode, `name="legs_per_member"`)
+
+	assert.Contains(t, slate, ">Slate & members</legend>")
+	assert.Contains(t, slate, `name="week_id"`)
+	assert.Contains(t, slate, `name="slate_scope"`)
+	assert.Contains(t, slate, `id="slip-create-games"`)
+
+	// Solo groups hide the mode tiles but keep the legs-per-member rule in the
+	// same section and the slate fields below.
+	solo := newModeWebFixture(t, false)
+	soloReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/new", nil)
+	soloRec := httptest.NewRecorder()
+	solo.handler.ServeHTTP(soloRec, soloReq)
+	require.Equal(t, http.StatusOK, soloRec.Code)
+	soloBody := html.UnescapeString(soloRec.Body.String())
+	soloModeAt := strings.Index(soloBody, `data-slip-section="mode"`)
+	soloSlateAt := strings.Index(soloBody, `data-slip-section="slate"`)
+	require.Greater(t, soloModeAt, -1)
+	require.Greater(t, soloSlateAt, soloModeAt)
+	soloMode := soloBody[soloModeAt:soloSlateAt]
+	assert.Contains(t, soloMode, `name="legs_per_member"`)
+	assert.NotContains(t, soloMode, `data-slip-play-mode-btn`)
+	assert.Contains(t, soloBody[soloSlateAt:], `name="week_id"`)
+}
+
 // postForm sends one already-encoded form as the browser's HTMX layer would.
 func postForm(t *testing.T, handler http.Handler, path string, form url.Values) *httptest.ResponseRecorder {
 	t.Helper()

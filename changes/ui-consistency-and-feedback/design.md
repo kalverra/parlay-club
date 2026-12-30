@@ -310,7 +310,7 @@ Risk: high (Changes primary navigation height `--tab-bar-h`, touch-target geomet
       Back/Home links, pick cells, filter chips, toggle switches, and inline `help-bubble` hit areas, separate
       destructive actions cleanly in `groups.html` and `week.html`, and update
       `TestLayoutStacksThePickDockAboveTheTabBar` and layout tests.
-- [ ] Apply Hick's Law on dense screens: collapse `pick-detail`'s secondary `Team`, `Group`, `Sort`, and price-key
+- [x] Apply Hick's Law on dense screens: collapse `pick-detail`'s secondary `Team`, `Group`, `Sort`, and price-key
       controls into a single `<details>` progressive-disclosure bar with an active-filter summary (preserving all HTMX
       links, `hx-push-url`, and query state), and group `slip.html` creation fields into three clear card sections
       without breaking `TestTemplatesMarkEveryButtonAndSavingControl` or pick-detail tests.

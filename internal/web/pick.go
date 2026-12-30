@@ -146,6 +146,8 @@ type PickDetailView struct {
 	Teams                 []PickChip
 	Tabs                  []PickChip
 	Sorts                 []PickChip
+	FiltersSummary        string
+	FiltersActive         bool
 	FlatSection           bool
 	Unloaded              bool
 	IsVersus              bool
@@ -1374,6 +1376,7 @@ func pickDetailView(
 		view.Sorts = append(view.Sorts, detailChip(
 			slipID, linkState, fieldSort, string(option), option.Label(), 0, option == model.Sort))
 	}
+	view.FiltersSummary, view.FiltersActive = detailFilterSummary(view, model)
 
 	var pickedByLine map[string]int64
 	var pickedCountByLine map[string]int
@@ -1435,6 +1438,36 @@ func pickDetailView(
 
 	view.Empty = len(view.Sections) == 0
 	return view
+}
+
+// detailFilterSummary names the active secondary filters in one compact line
+// and reports whether any differ from the defaults (all teams, Market grouping,
+// Popular sort). The detail template uses it to summarize the collapsed filter
+// disclosure and highlight it when a filter is active.
+func detailFilterSummary(view PickDetailView, model board.GameDetail) (string, bool) {
+	parts := make([]string, 0, 3)
+	for _, chip := range view.Teams {
+		if chip.Active && chip.Value != "" {
+			parts = append(parts, chip.Label)
+			break
+		}
+	}
+	for _, chip := range view.Groups {
+		if chip.Active {
+			parts = append(parts, chip.Label)
+			break
+		}
+	}
+	for _, chip := range view.Sorts {
+		if chip.Active {
+			parts = append(parts, chip.Label)
+			break
+		}
+	}
+	active := model.Team != "" ||
+		model.GroupBy != board.GroupByCategory ||
+		model.Sort != board.SortPopular
+	return strings.Join(parts, " · "), active
 }
 
 // applyDetailSignal fills the active signal chip and its clear links on an

@@ -4806,12 +4806,43 @@
     </nav>
   </div>
 
-  <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-      {{if .Teams}}
-        <div class="flex items-center gap-1" role="group" aria-label="Team">
-          <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Team</span>
-          {{range .Teams}}
+  <details
+    class="group/detail-filters rounded-lg border {{if .FiltersActive}}border-accent bg-accent-soft/40{{else}}border-line bg-surface/60{{end}}"
+    data-keep-open="detail-filters"
+    data-detail-filters
+    {{if .FiltersActive}}data-filters-active{{end}}
+  >
+    <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-0.5 text-2xs font-semibold {{if .FiltersActive}}text-page-ink{{else}}text-page-muted{{end}} hover:text-page-ink [&::-webkit-details-marker]:hidden">
+      <span class="inline-flex min-w-0 items-center gap-1.5">
+        <span class="uppercase tracking-wide">Filters</span>
+        {{if .FiltersSummary}}<span class="truncate" data-detail-filters-summary>&middot; {{.FiltersSummary}}</span>{{end}}
+      </span>
+      <span class="ui-disclosure-chevron shrink-0 text-page-muted" aria-hidden="true">&#9662;</span>
+    </summary>
+    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line/70 px-2.5 py-1.5">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        {{if .Teams}}
+          <div class="flex items-center gap-1" role="group" aria-label="Team">
+            <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Team</span>
+            {{range .Teams}}
+              <a
+                href="{{.PushURL}}"
+                hx-get="{{.Href}}"
+                hx-target="#pick-detail"
+                hx-indicator="#pick-detail"
+                hx-swap="outerHTML"
+                hx-push-url="{{.PushURL}}"
+                {{if .Active}}aria-current="true"{{end}}
+                class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
+                >{{.Label}}</a
+              >
+            {{end}}
+          </div>
+        {{end}}
+
+        <div class="flex items-center gap-1" role="group" aria-label="Group by">
+          <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Group</span>
+          {{range .Groups}}
             <a
               href="{{.PushURL}}"
               hx-get="{{.Href}}"
@@ -4825,49 +4856,32 @@
             >
           {{end}}
         </div>
-      {{end}}
+      </div>
 
-      <div class="flex items-center gap-1" role="group" aria-label="Group by">
-        <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Group</span>
-        {{range .Groups}}
-          <a
-            href="{{.PushURL}}"
-            hx-get="{{.Href}}"
-            hx-target="#pick-detail"
-            hx-indicator="#pick-detail"
-            hx-swap="outerHTML"
-            hx-push-url="{{.PushURL}}"
-            {{if .Active}}aria-current="true"{{end}}
-            class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
-            >{{.Label}}</a
-          >
-        {{end}}
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Sort">
+          <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Sort</span>
+          {{range .Sorts}}
+            <a
+              href="{{.PushURL}}"
+              hx-get="{{.Href}}"
+              hx-target="#pick-detail"
+              hx-indicator="#pick-detail"
+              hx-swap="outerHTML"
+              hx-push-url="{{.PushURL}}"
+              {{if .Active}}aria-current="true"{{end}}
+              class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
+              >{{.Label}}</a
+            >
+          {{end}}
+        </div>
+        <div class="flex items-center gap-2 text-2xs font-medium text-page-muted" aria-label="Price color key">
+          <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-grade-clean bg-grade-clean-soft" aria-hidden="true"></span>Good</span>
+          <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-danger bg-danger-soft" aria-hidden="true"></span>Rip Off</span>
+        </div>
       </div>
     </div>
-
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-      <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Sort">
-        <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Sort</span>
-        {{range .Sorts}}
-          <a
-            href="{{.PushURL}}"
-            hx-get="{{.Href}}"
-            hx-target="#pick-detail"
-            hx-indicator="#pick-detail"
-            hx-swap="outerHTML"
-            hx-push-url="{{.PushURL}}"
-            {{if .Active}}aria-current="true"{{end}}
-            class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
-            >{{.Label}}</a
-          >
-        {{end}}
-      </div>
-      <div class="flex items-center gap-2 text-2xs font-medium text-page-muted" aria-label="Price color key">
-        <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-grade-clean bg-grade-clean-soft" aria-hidden="true"></span>Good</span>
-        <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-danger bg-danger-soft" aria-hidden="true"></span>Rip Off</span>
-      </div>
-    </div>
-  </div>
+  </details>
 
   {{if .Unloaded}}
     <div class="ui-card flex items-center justify-between gap-3 p-3">

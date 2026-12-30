@@ -37,35 +37,40 @@
           {{.Create.Error}}
         </p>
         <input type="hidden" name="mode" value="{{if eq .Create.Mode "recurring"}}recurring{{else}}one_off{{end}}" data-slip-mode-input>
-        <div class="grid grid-cols-2 gap-1 rounded-lg border border-line bg-surface-2 p-1" role="group" aria-label="Slip type">
-          <button
-            data-track="slip-mode-once"
-            type="button"
-            data-slip-mode-btn="one_off"
-            aria-pressed="{{if ne .Create.Mode "recurring"}}true{{else}}false{{end}}"
-            class="rounded-md px-3 py-1.5 text-sm font-medium {{if ne .Create.Mode "recurring"}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"
-          >
-            One-off
-          </button>
-          <button
-            data-track="slip-mode-recurring"
-            type="button"
-            data-slip-mode-btn="recurring"
-            aria-pressed="{{if eq .Create.Mode "recurring"}}true{{else}}false{{end}}"
-            class="rounded-md px-3 py-1.5 text-sm font-medium {{if eq .Create.Mode "recurring"}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"
-          >
-            Recurring
-          </button>
-        </div>
-        <label class="block text-sm text-ink">
-          Name
-          <input
-            type="text"
-            name="name"
-            value="{{.Create.Name}}"
-            class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
-          >
-        </label>
+        <fieldset class="space-y-3" data-slip-section="basics">
+          <legend class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Basics</legend>
+          <div class="grid grid-cols-2 gap-1 rounded-lg border border-line bg-surface-2 p-1" role="group" aria-label="Slip type">
+            <button
+              data-track="slip-mode-once"
+              type="button"
+              data-slip-mode-btn="one_off"
+              aria-pressed="{{if ne .Create.Mode "recurring"}}true{{else}}false{{end}}"
+              class="rounded-md px-3 py-1.5 text-sm font-medium {{if ne .Create.Mode "recurring"}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"
+            >
+              One-off
+            </button>
+            <button
+              data-track="slip-mode-recurring"
+              type="button"
+              data-slip-mode-btn="recurring"
+              aria-pressed="{{if eq .Create.Mode "recurring"}}true{{else}}false{{end}}"
+              class="rounded-md px-3 py-1.5 text-sm font-medium {{if eq .Create.Mode "recurring"}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"
+            >
+              Recurring
+            </button>
+          </div>
+          <label class="block text-sm text-ink">
+            Name
+            <input
+              type="text"
+              name="name"
+              value="{{.Create.Name}}"
+              class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+            >
+          </label>
+        </fieldset>
+        <fieldset class="space-y-3 border-t border-line pt-4" data-slip-section="mode">
+          <legend class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Mode &amp; rules</legend>
         {{if not .Create.Solo}}
           <div class="space-y-2">
             <span class="block text-sm text-ink">Slip mode</span>
@@ -194,54 +199,58 @@
             class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
           >
         </label>
-        <fieldset class="space-y-4"{{if eq .Create.Mode "recurring"}} hidden{{end}} data-slip-mode-panel="one_off">
-          <legend class="sr-only">One-off slip games and members</legend>
-          <label class="block text-sm text-ink">
-            Week
-            <select
-              name="week_id"
-              hx-get="/slips/new/games"
-              hx-target="#slip-create-games"
-              hx-swap="innerHTML"
-              hx-include="this"
-              class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
-            >
-              {{range .Create.Weeks}}
-                <option value="{{.ID}}"{{if eq .ID $.Create.WeekID}} selected{{end}}>{{.Label}}</option>
-              {{end}}
-            </select>
-          </label>
-          <div id="slip-create-games" class="space-y-2">
-            {{template "slip-create-games" .Create}}
-          </div>
-          <fieldset class="space-y-2">
-            <legend class="text-sm text-ink">Members</legend>
-            {{range .Create.Members}}
-              <label class="flex items-center gap-2 text-sm text-ink">
-                <input type="checkbox" name="member_id" value="{{.ID}}"{{if .Selected}} checked{{end}}>
-                {{.Name}}
-              </label>
-            {{end}}
-          </fieldset>
         </fieldset>
-        <fieldset class="space-y-3"{{if ne .Create.Mode "recurring"}} hidden{{end}} data-slip-mode-panel="recurring">
-          <legend class="sr-only">Recurring schedule</legend>
-          <label class="block text-sm text-ink">
-            Repeating slate rule
-            <select name="slate_scope" class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink">
-              {{range .Create.SlateScopes}}
-                <option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>
+        <fieldset class="space-y-3 border-t border-line pt-4" data-slip-section="slate">
+          <legend class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Slate &amp; members</legend>
+          <fieldset class="space-y-4"{{if eq .Create.Mode "recurring"}} hidden{{end}} data-slip-mode-panel="one_off">
+            <legend class="sr-only">One-off slip games and members</legend>
+            <label class="block text-sm text-ink">
+              Week
+              <select
+                name="week_id"
+                hx-get="/slips/new/games"
+                hx-target="#slip-create-games"
+                hx-swap="innerHTML"
+                hx-include="this"
+                class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+              >
+                {{range .Create.Weeks}}
+                  <option value="{{.ID}}"{{if eq .ID $.Create.WeekID}} selected{{end}}>{{.Label}}</option>
+                {{end}}
+              </select>
+            </label>
+            <div id="slip-create-games" class="space-y-2">
+              {{template "slip-create-games" .Create}}
+            </div>
+            <fieldset class="space-y-2">
+              <legend class="text-sm text-ink">Members</legend>
+              {{range .Create.Members}}
+                <label class="flex items-center gap-2 text-sm text-ink">
+                  <input type="checkbox" name="member_id" value="{{.ID}}"{{if .Selected}} checked{{end}}>
+                  {{.Name}}
+                </label>
               {{end}}
-            </select>
-          </label>
-          <p class="text-xs text-ink-muted">
-            Automatically creates a slip each week for active group members.
-          </p>
+            </fieldset>
+          </fieldset>
+          <fieldset class="space-y-3"{{if ne .Create.Mode "recurring"}} hidden{{end}} data-slip-mode-panel="recurring">
+            <legend class="sr-only">Recurring schedule</legend>
+            <label class="block text-sm text-ink">
+              Repeating slate rule
+              <select name="slate_scope" class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink">
+                {{range .Create.SlateScopes}}
+                  <option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>
+                {{end}}
+              </select>
+            </label>
+            <p class="text-xs text-ink-muted">
+              Automatically creates a slip each week for active group members.
+            </p>
+          </fieldset>
         </fieldset>
         <button
           data-track="create-slip"
           type="submit"
-          class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+          class="ui-btn ui-btn--primary w-full"
         >
           Create slip
         </button>
