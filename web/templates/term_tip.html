@@ -1,0 +1,7 @@
+{{define "term-tip"}}
+{{- if .Href -}}
+<details data-term-tip="{{.Slug}}"><summary>{{.Label}}</summary><span data-term-tip-body><span data-term-tip-header><button type="button" data-term-tip-back data-track="term-back" aria-label="Back" hidden>&larr;</button><span data-term-tip-title>{{.Term}}</span><button type="button" data-term-tip-close data-track="term-close" aria-label="Close">&times;</button></span>{{if .ContextNote}}<span data-term-tip-context>{{.ContextNote}}</span>{{end}}<span data-term-tip-summary>{{if .SummaryHTML}}{{.SummaryHTML}}{{else}}{{.Summary}}{{end}}</span>{{if .ExampleHTML}}<span data-term-tip-example>{{.ExampleHTML}}</span>{{else if .Example}}<span data-term-tip-example>{{.Example}}</span>{{end}}<a href="{{.Href}}">Full glossary &rarr;</a></span></details>
+{{- else -}}
+<span>{{.Label}}</span>
+{{- end -}}
+{{end}}

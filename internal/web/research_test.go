@@ -3749,6 +3749,173 @@ func TestResearchBetPreviewPropFallbackWithoutChart(t *testing.T) {
 	assert.NotContains(t, body, "data-preview-player-chart")
 }
 
+// TestResearchPreviewTermExplainersUseContextAndAnnotateProse checks the Fair
+// badge leads with its preview-specific note and the preview thesis links
+// curated jargon once without touching everyday words or nesting details.
+func TestResearchPreviewTermExplainersUseContextAndAnnotateProse(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	pricingRaw, err := renderer.RenderPartial(
+		"research-preview-pricing",
+		webui.BetPricingView{DevigEdge: "Fair -2.0%"},
+	)
+	require.NoError(t, err)
+	pricing := string(pricingRaw)
+	assert.Contains(t, pricing, `data-term-tip="fair-odds"`)
+	assert.Contains(t, pricing, "data-term-tip-context")
+	assert.Contains(t, pricing, "In this preview, Fair is the no-")
+	assert.Contains(t, pricing, "fair chance compared with the best book")
+	assert.Contains(t, pricing, `data-term-drill="vig"`)
+	contextAt := strings.Index(pricing, "data-term-tip-context")
+	summaryAt := strings.Index(pricing, "data-term-tip-summary")
+	require.NotEqual(t, -1, contextAt)
+	require.NotEqual(t, -1, summaryAt)
+	assert.Less(t, contextAt, summaryAt, "Fair's context note leads the general definition")
+
+	previewRaw, err := renderer.RenderPartial("research-bet-preview", webui.BetPreviewView{
+		From: "/slips/7",
+		Thesis: "The fair odds and reference price set the SGP tax. " +
+			"Pace, hold, fair, line, and push stay plain.",
+	})
+	require.NoError(t, err)
+	preview := string(previewRaw)
+	for _, slug := range []string{"fair-odds", "reference-odds", "sgp-tax"} {
+		assert.Containsf(t, preview, `data-term-drill="`+slug+`"`, "thesis should link %s", slug)
+	}
+	assert.Contains(t, preview, `href="/docs/glossary?from=%2Fslips%2F7#term-fair-odds"`)
+	assert.Contains(t, preview, "Pace, hold, fair, line, and push stay plain.")
+	assert.NotContains(t, preview, `data-term-drill="pace"`)
+	assert.NotContains(t, preview, `data-term-drill="chalk"`)
+	assert.NotContains(t, preview, "<details", "preview prose uses drill links, not nested cards")
+}
+
+// TestAnalyzerTermDrillLinksInsideDisclosures covers the analyzer receipts that
+// render inside existing details disclosures: curated jargon drill-links with
+// the current screen path while everyday words stay plain and no term card
+// nests inside another disclosure.
+func TestAnalyzerTermDrillLinksInsideDisclosures(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	valueRaw, err := renderer.RenderPartial("leg-value-pill", webui.LegReviewView{
+		From: "/slips/7",
+		Value: webui.ValuePillView{
+			Has:     true,
+			Tag:     "Good Price",
+			Slug:    "good",
+			Score:   91,
+			Verdict: "The fair odds beat the reference price.",
+			Rows: []webui.ExplanationView{{
+				Code:   "hold",
+				Label:  "Low vig",
+				Detail: "Pace and hold stay plain.",
+			}},
+		},
+	})
+	require.NoError(t, err)
+	valueBody := string(valueRaw)
+	for _, slug := range []string{"fair-odds", "reference-odds", "vig"} {
+		assert.Containsf(t, valueBody, `data-term-drill="`+slug+`"`, "value receipt should link %s", slug)
+	}
+	assert.Contains(t, valueBody, `href="/docs/glossary?from=%2Fslips%2F7#term-fair-odds"`)
+	assert.Contains(t, valueBody, "Pace and hold stay plain.")
+	assert.NotContains(t, valueBody, `data-term-drill="pace"`)
+	assert.NotContains(t, valueBody, `data-term-drill="hold"`)
+	assert.NotContains(t, valueBody, "data-term-tip=", "receipts inside disclosures use drill links")
+	assertNoTermTipsUnderDetails(t, valueBody)
+
+	hitRaw, err := renderer.RenderPartial("leg-review-pills", webui.LegReviewView{
+		From: "/slips/7",
+		Hit: webui.HitChanceView{
+			Has:     true,
+			Percent: "55%",
+			Band:    2,
+			Summary: "The fair odds and vig set the chance.",
+		},
+	})
+	require.NoError(t, err)
+	hitBody := string(hitRaw)
+	assert.Contains(t, hitBody, `data-term-drill="fair-odds"`)
+	assert.Contains(t, hitBody, `data-term-drill="vig"`)
+	assert.NotContains(t, hitBody, "data-term-tip=")
+	assertNoTermTipsUnderDetails(t, hitBody)
+
+	reviewRaw, err := renderer.RenderPartial("slip-review-tags", webui.SlipReviewView{
+		From: "/slips/7",
+		Parlay: webui.ParlayGradeView{
+			From:    "/slips/7",
+			Has:     true,
+			Letter:  "B",
+			Class:   "grade-b",
+			Score:   80,
+			Verdict: "The SGP tax trims the fair odds.",
+			Rows: []webui.ExplanationView{{
+				Code:   "vig",
+				Label:  "Vig load",
+				Detail: "Pace stays plain.",
+			}},
+		},
+		Pacing: webui.PacingView{
+			Line: "2 games",
+			Note: "De-vigged fair odds move the pace.",
+		},
+		Lints: []webui.LintView{{
+			Code:          "stack",
+			SeverityLabel: "Yellow",
+			SeverityKey:   "yellow",
+			Class:         "lint-yellow",
+			Title:         "Fair odds stack",
+			Detail:        "A +EV leg and a line drift.",
+		}},
+	})
+	require.NoError(t, err)
+	reviewBody := string(reviewRaw)
+	for _, slug := range []string{"sgp-tax", "fair-odds", "de-vig", "ev", "line-drift"} {
+		assert.Containsf(t, reviewBody, `data-term-drill="`+slug+`"`, "slip review should link %s", slug)
+	}
+	assert.Contains(t, reviewBody, `href="/docs/glossary?from=%2Fslips%2F7#term-sgp-tax"`)
+	assert.Contains(t, reviewBody, "Pace stays plain.")
+	assert.NotContains(t, reviewBody, `data-term-drill="pace"`)
+	assert.NotContains(t, reviewBody, "data-term-tip=", "receipts inside disclosures use drill links")
+	assertNoTermTipsUnderDetails(t, reviewBody)
+	assert.Equal(t, strings.Count(reviewBody, "<details"), strings.Count(reviewBody, "</details>"))
+}
+
+// TestResearchSGPTaxBadgesUseContextNotes checks the featured shelf SGP tax
+// notes and stack badge open with their in-context explanation first.
+func TestResearchSGPTaxBadgesUseContextNotes(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	raw, err := renderer.RenderPartial("featured-shelf", webui.FeaturedShelfView{
+		Kind:  "game_best_fits",
+		Title: "Best fits in this game",
+		QuickPicks: []webui.FeaturedQuickPickView{{
+			Style:   "quick",
+			Name:    "Quick pick",
+			SGPNote: "Books trim correlated same-game payouts",
+		}},
+		Stack: &webui.FeaturedStackCardView{
+			Name:    "Same-game stack",
+			SGPNote: "Books trim correlated same-game payouts",
+		},
+	})
+	require.NoError(t, err)
+	body := string(raw)
+	assert.Equal(t, 3, strings.Count(body, `data-term-tip="sgp-tax"`),
+		"quick pick note, stack badge, and stack note each carry an SGP tax explainer")
+	assert.Contains(t, body, "data-term-tip-context")
+	assert.Contains(t, body, "This note shows up when legs share a game.")
+	assert.Contains(t, body, "A same-game stack bundles legs from one game")
+}
+
 func TestResearchBetPreviewMissingAndKickedOffReturnInlineEmpty(t *testing.T) {
 	t.Parallel()
 

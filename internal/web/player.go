@@ -500,7 +500,7 @@ func playerResearchOptionView(row board.Row, returnURL, homeBook string) PlayerR
 		AddHref:            betAddSheetHref(sel, lineText, row.Odds, returnURL, row.IsAlt),
 		ResearchURL:        betResearchHrefWithLine(sel, returnURL, 0, row.Line, row.IsAlt),
 		ResearchPreviewURL: betPreviewHrefWithLine(sel, returnURL, 0, row.Line, row.IsAlt),
-		Review:             legReviewView(row.Report),
+		Review:             legReviewView(row.Report, returnURL),
 		ComboWarning:       row.ComboWarning,
 	}
 }

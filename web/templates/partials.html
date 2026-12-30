@@ -175,14 +175,14 @@
           {{.Value.Tag}} · {{.Value.Score}}/100
           {{template "help-bubble" (dict "Href" "/docs/grading#value-grade" "Label" "How price tags work")}}
         </p>
-        {{if .Value.Verdict}}<p class="mt-0.5 text-ink-muted">{{.Value.Verdict}}</p>{{end}}
+        {{if .Value.Verdict}}<p class="mt-0.5 text-ink-muted">{{annotateTermsDrill .Value.Verdict .From}}</p>{{end}}
         {{if .Value.Rows}}
           <ul class="mt-1.5 space-y-1">
             {{range .Value.Rows}}
               <li class="flex items-start justify-between gap-2" data-explanation="{{.Code}}">
                 <span class="min-w-0">
-                  <span class="font-medium text-ink">{{.Label}}</span>
-                  {{if .Detail}}<span class="text-ink-muted">{{.Detail}}</span>{{end}}
+                  <span class="font-medium text-ink">{{annotateTermsDrill .Label .From}}</span>
+                  {{if .Detail}}<span class="text-ink-muted">{{annotateTermsDrill .Detail .From}}</span>{{end}}
                 </span>
                 <span class="shrink-0 font-mono font-semibold tabular-nums {{if .Positive}}text-grade-clean-ink{{else if .Negative}}text-warning-ink{{else}}text-ink-muted{{end}}">{{.ImpactText}}</span>
               </li>
@@ -247,7 +247,7 @@
           {{template "help-bubble" (dict "Href" "/docs/grading#hit-chance" "Label" "How hit chance works")}}
         </p>
         {{if .Hit.SourceLabel}}<p class="mt-0.5 text-ink-muted">{{.Hit.SourceLabel}}</p>{{end}}
-        {{if .Hit.Summary}}<p class="mt-1 text-ink-muted">{{.Hit.Summary}}</p>{{end}}
+        {{if .Hit.Summary}}<p class="mt-1 text-ink-muted">{{annotateTermsDrill .Hit.Summary .From}}</p>{{end}}
         {{if .Hit.PayoutShareText}}<p class="mt-1 text-ink-muted" data-payout-share>{{.Hit.PayoutShareText}}</p>{{end}}
         {{if .Hit.PayoutMultText}}<p class="mt-0.5 text-ink-muted" data-payout-mult>{{.Hit.PayoutMultText}}</p>{{end}}
       </div>
@@ -768,8 +768,8 @@
 
 {{define "slip-review-row"}}
 <span class="min-w-0">
-  <span class="font-medium text-ink">{{.Label}}</span>
-  {{if .Detail}}<span class="text-ink-muted">{{.Detail}}</span>{{end}}
+  <span class="font-medium text-ink">{{annotateTermsDrill .Label .From}}</span>
+  {{if .Detail}}<span class="text-ink-muted">{{annotateTermsDrill .Detail .From}}</span>{{end}}
   {{if .AnchorHref}}<a href="{{.AnchorHref}}" class="block font-medium text-ink underline decoration-line-strong underline-offset-2">See construction review</a>{{end}}
 </span>
 <span class="shrink-0 font-mono font-semibold tabular-nums {{if .Positive}}text-grade-clean-ink{{else if .Negative}}text-warning-ink{{else}}text-ink-muted{{end}}">{{.ImpactText}}</span>
@@ -787,7 +787,7 @@
   </summary>
   <div class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-parlay-receipt>
     <div class="flex items-start justify-between gap-2">
-      {{if .Verdict}}<p class="font-medium text-ink">{{.Verdict}}</p>{{else}}<span></span>{{end}}
+      {{if .Verdict}}<p class="font-medium text-ink">{{annotateTermsDrill .Verdict .From}}</p>{{else}}<span></span>{{end}}
       {{template "help-bubble" (dict "Href" "/docs/grading#parlay-grade" "Label" "How the Parlay grade works")}}
     </div>
     <ul class="mt-2 space-y-1">
@@ -823,7 +823,7 @@
         </summary>
         <div class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs">
           <div class="flex items-start justify-between gap-2">
-            <p class="text-ink-muted" data-pacing-note>{{.Pacing.Note}}</p>
+            <p class="text-ink-muted" data-pacing-note>{{annotateTermsDrill .Pacing.Note .From}}</p>
             {{template "help-bubble" (dict "Href" "/docs/grading#sweat-pacing" "Label" "How sweat pacing works")}}
           </div>
         </div>
@@ -859,8 +859,8 @@
           <p class="text-2xs font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>
           {{template "help-bubble" (dict "Href" (printf "/docs/grading#lint-%s" .Code) "Label" "What this construction finding means")}}
         </div>
-        <p class="mt-1 text-sm font-medium">{{.Title}}</p>
-        <p class="mt-0.5">{{.Detail}}</p>
+        <p class="mt-1 text-sm font-medium">{{annotateTermsDrill .Title $.From}}</p>
+        <p class="mt-0.5">{{annotateTermsDrill .Detail $.From}}</p>
         {{if .Legs}}
           <ul class="mt-2 flex flex-wrap items-center gap-1.5">
             {{range .Legs}}
@@ -3489,7 +3489,7 @@
   class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 rounded-lg border border-line bg-surface px-2 py-1"
   data-preview-fair
 >
-  <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{template "term-tip" (termTip "fair-odds" "Fair" "/build")}}</span>
+  <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{template "term-tip" (termTipContext "fair-odds" "research-preview-pricing" "Fair" .From)}}</span>
   <span class="font-mono text-2xs font-semibold leading-snug tabular-nums text-ink">{{.DevigEdge}}</span>
 </div>
 {{end}}
@@ -3500,7 +3500,7 @@
   {{if .Missing}}
     <p class="text-xs text-ink-muted" data-bet-preview-empty>{{.MissingMessage}}</p>
   {{else}}
-    <p class="text-xs font-medium leading-snug text-ink" data-bet-preview-thesis>{{.Thesis}}</p>
+    <p class="text-xs font-medium leading-snug text-ink" data-bet-preview-thesis>{{annotateTermsDrill .Thesis .From}}</p>
 
     {{if .PlayerChart}}
       {{template "research-preview-player-chart" .PlayerChart}}
@@ -6317,7 +6317,7 @@
             {{end}}
           </ul>
           {{if .SGPNote}}
-            <div class="border-t border-line px-3 py-1.5 text-2xs text-ink-muted" data-sgp-tax-note>{{template "term-tip" (termTip "sgp-tax" .SGPNote "/build")}}</div>
+            <div class="border-t border-line px-3 py-1.5 text-2xs text-ink-muted" data-sgp-tax-note>{{template "term-tip" (termTipContext "sgp-tax" "sgp-tax-note" .SGPNote $shelf.From)}}</div>
           {{end}}
           <div class="mt-auto border-t border-line bg-surface-2/40 px-3 py-2">
             {{if .CanAdd}}
@@ -6421,7 +6421,7 @@
           <div class="ui-ticket-header space-y-1.5 bg-surface-2 p-3">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <span class="inline-flex items-center rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-xs font-semibold text-ink" data-stack-tag>{{template "term-tip" (termTip "sgp-tax" "Same-game stack" "/build")}}</span>
+                <span class="inline-flex items-center rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-xs font-semibold text-ink" data-stack-tag>{{template "term-tip" (termTipContext "sgp-tax" "same-game-stack" "Same-game stack" $shelf.From)}}</span>
                 {{if .Name}}<p class="mt-1 text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{.Name}}</p>{{end}}
                 {{if .Tagline}}<p class="mt-0.5 line-clamp-1 text-xs text-ink-muted">{{.Tagline}}</p>{{end}}
               </div>
@@ -6443,7 +6443,7 @@
               </li>
             {{end}}
           </ul>
-          <div class="border-t border-line px-3 py-1.5 text-2xs text-ink-muted" data-sgp-tax-note>{{template "term-tip" (termTip "sgp-tax" .SGPNote "/build")}}</div>
+          <div class="border-t border-line px-3 py-1.5 text-2xs text-ink-muted" data-sgp-tax-note>{{template "term-tip" (termTipContext "sgp-tax" "sgp-tax-note" .SGPNote $shelf.From)}}</div>
           <div class="mt-auto border-t border-line bg-surface-2/40 px-3 py-2">
             {{if .CanAdd}}
               <form
@@ -6484,7 +6484,7 @@
                 <div class="min-w-0 flex-1">
                   <p class="truncate text-sm font-semibold leading-tight text-ink">{{.Selection}}</p>
                   <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-ink-muted">
-                    {{if .Tag}}<span class="ui-badge ui-badge--pill {{.TagClass}}" data-fit-tag>{{template "term-tip" (termTip .TagSlug .Tag "/build")}}</span>{{end}}
+                    {{if .Tag}}<span class="ui-badge ui-badge--pill {{.TagClass}}" data-fit-tag>{{template "term-tip" (termTip .TagSlug .Tag $shelf.From)}}</span>{{end}}
                     <span class="truncate">{{.Matchup}}{{if .KickoffFallback}} &middot; <time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}</span>
                     {{if .PreviewHref}}
                       <button
@@ -8528,13 +8528,5 @@
     <span class="min-w-0 text-right">{{if .Right.HasValue}}<span class="text-ink-subtle">{{.Right.Label}}</span> {{end}}<span class="font-mono tabular-nums">{{.Right.Value}}</span> <span class="font-semibold text-ink">{{.Right.Team}}</span></span>
   </div>
 </div>
-{{end}}
-
-{{define "term-tip"}}
-{{- if .Href -}}
-<details data-term-tip="{{.Slug}}"><summary>{{.Label}}</summary><span data-term-tip-body><span>{{.Term}}</span><span>{{.Summary}}</span>{{if .Example}}<span data-term-tip-example>{{.Example}}</span>{{end}}<a href="{{.Href}}">Full glossary &rarr;</a></span></details>
-{{- else -}}
-<span>{{.Label}}</span>
-{{- end -}}
 {{end}}
 

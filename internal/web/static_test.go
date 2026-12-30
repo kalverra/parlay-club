@@ -597,7 +597,8 @@ func TestAppJSClampsTermTipsInsideTheViewport(t *testing.T) {
 		"function clampOpenTermTips()",
 		`document.querySelectorAll("details[data-term-tip][open]")`,
 		`event.target.matches("details[data-term-tip]")`,
-		"summary.getBoundingClientRect()",
+		"anchor.getBoundingClientRect()",
+		"termTipAnchors.get(details)",
 		"window.innerWidth",
 		"body.style.left = `${Math.round(left)}px`",
 		"body.style.top = `${Math.round(top)}px`",
@@ -620,6 +621,108 @@ func TestAppJSClampsTermTipsInsideTheViewport(t *testing.T) {
 	overflow := strings.Index(script, "syncStripOverflow(event.target);")
 	require.NotEqual(t, -1, overflow)
 	assert.Less(t, overflow, reduced, "strip measurement runs before term-tip clamping")
+}
+
+func TestAppJSDrillsInAndDismissesTermTips(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`termRegistryURL = "/docs/terms.json"`,
+		"let termRegistryPromise = null",
+		"function loadTermRegistry()",
+		"if (!termRegistryPromise)",
+		"fetch(termRegistryURL, { credentials: \"same-origin\" })",
+		"return response.json();",
+		"const termTipStacks = new WeakMap()",
+		"function snapshotTermTip(details)",
+		"function termTipStateFromEntry(slug, entry)",
+		"function ensureTermTipCard(details)",
+		"function renderTermTipState(details, state, stack)",
+		"function applyTermTipVisitedGuard(details, stack)",
+		"function resetTermTipCard(details)",
+		"function closeTermTip(details)",
+		"function backTermTip(details)",
+		"async function drillTermTip(details, link)",
+		"async function openStandaloneTermTip(link)",
+		"function createStandaloneTermTip(slug, entry, anchor)",
+		"function termHrefWithFrom(href)",
+		"function rewriteTermHrefs(root)",
+		"openStandaloneTermTip(drill)",
+		`target.closest("[data-term-drill]")`,
+		`target.closest("[data-term-tip-close]")`,
+		`target.closest("[data-term-tip-back]")`,
+		"event.preventDefault();",
+		"drillTermTip(details, drill)",
+		"backTermTip(details)",
+		"positionTermTipBody(details);",
+		"termTipStacks.delete(details);",
+		"function closeOffscreenTermTips()",
+		"closeOffscreenTermTips();",
+		"rect.bottom < 0 || rect.top > window.innerHeight",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	assert.Contains(t, script, "const visited = new Set(stack.map((item) => item.slug))")
+	assert.Contains(t, script, `if (!visited.has(slug))`)
+	assert.Contains(t, script, "link.replaceWith(span)")
+	assert.Contains(t, script, "back.hidden = !parent")
+	assert.Contains(t, script, "Back to ${parent.title}")
+	assert.Contains(t, script, "applyTermTipVisitedGuard(details, currentStack)")
+	assert.Contains(t, script, "renderTermTipState(details, state, currentStack)")
+	assert.Contains(t, script, "clampOpenTermTips();")
+
+	assert.Contains(t, script, `document.addEventListener("click", (event) => {`)
+	assert.Contains(t, script, "closeTermTip(tip)")
+	assert.Contains(t, script, "resetTermTipCard(event.target)")
+	assert.Contains(t, script, "resetTermTipCard(details)")
+	assert.Contains(t, script, "if (!tip.contains(target))",
+		"tap-outside closes run in an independent document click listener")
+	assert.Contains(t, script, "const hadFocus = details.contains(document.activeElement)")
+	assert.Contains(t, script, "summary.focus({ preventScroll: true })")
+
+	back := strings.Index(script, "function backTermTip(details)")
+	require.NotEqual(t, -1, back)
+	drill := strings.Index(script, "async function drillTermTip(details, link)")
+	require.NotEqual(t, -1, drill)
+	assert.Contains(t, script[back:drill], "focusWasInCard",
+		"Back restores focus when hiding the back button")
+	assert.Contains(t, script[back:drill], `title.setAttribute("tabindex", "-1")`,
+		"Back moves lost focus to the title")
+	assert.Contains(t, script[drill:], "loadTermRegistry()",
+		"drilling in lazily fetches the registry")
+	assert.Contains(t, script[drill:], "window.location.assign(href)",
+		"a failed fetch falls back to the glossary link")
+	assert.Contains(t, script[drill:], "applyTermTipVisitedGuard(details, currentStack)",
+		"the swap blocks cycles through visited terms")
+	assert.Contains(t, script[drill:], "positionTermTipBody(details);",
+		"the swapped card is re-clamped")
+	assert.Contains(t, script[drill:], "backButton.focus()",
+		"a drill swap moved the focused trigger to the back control")
+	assert.Contains(t, script[drill:], "termHrefWithFrom(",
+		"drill fallbacks keep the current screen as the return path")
+	assert.Contains(t, script[drill:], "registry[slug]",
+		"standalone drill cards read entries from the shared term registry")
+	assert.Contains(t, script[drill:], `details.setAttribute("data-term-tip-floating", "")`,
+		"standalone drill links open a floating explainer card anchored to the link")
+	assert.Contains(t, script[drill:], "`<summary hidden></summary>",
+		"floating cards suppress the browser's implied disclosure marker")
+	assert.Contains(t, script[drill:], "termTipAnchors.set(details, anchor);",
+		"floating cards position against their source link")
+	toggle := strings.Index(script, `"toggle",`)
+	require.NotEqual(t, -1, toggle)
+	toggleHandler := script[toggle:]
+	toggleEnd := strings.Index(toggleHandler, `document.addEventListener("click"`)
+	require.NotEqual(t, -1, toggleEnd)
+	toggleHandler = toggleHandler[:toggleEnd]
+	assert.Contains(t, toggleHandler, `event.target.matches("[data-term-tip-floating]")`,
+		"closing a floating card through toggle removes it from the DOM")
+	assert.Contains(t, toggleHandler, "event.target.remove();",
+		"a closed floating card cannot linger as an orphan")
 }
 
 func TestStaticCSSStagesSheetMotionAndStrips(t *testing.T) {
@@ -652,7 +755,7 @@ func TestTemplatesUseSharedStripsAndDisclosureChevrons(t *testing.T) {
 	require.NoError(t, err)
 	partials := string(partialsRaw)
 	for _, want := range []string{
-		`class="ui-strip ui-disclosure-body mt-2 flex snap-x items-start gap-2.5 overflow-x-auto pb-1" data-featured-shelf-strip`,
+		`class="ui-strip flex snap-x items-start gap-2.5 overflow-x-auto pb-1" data-featured-shelf-strip`,
 		`class="ui-strip no-scrollbar -mx-1 mt-1.5 overflow-x-auto" aria-label="Markets"`,
 		`aria-label="Signal filters" data-signal-filters`,
 		`aria-label="Compare leg hit chance"`,

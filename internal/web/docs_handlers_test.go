@@ -1,11 +1,13 @@
 package web_test
 
 import (
+	"encoding/json"
 	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -15,10 +17,71 @@ import (
 )
 
 var (
-	renderedID     = regexp.MustCompile(`\sid="([^"]+)"`)
-	renderedAnchor = regexp.MustCompile(`href="#([^"]+)"`)
-	renderedHref   = regexp.MustCompile(`href="([^"]+)"`)
+	renderedID      = regexp.MustCompile(`\sid="([^"]+)"`)
+	renderedAnchor  = regexp.MustCompile(`href="#([^"]+)"`)
+	renderedHref    = regexp.MustCompile(`href="([^"]+)"`)
+	renderedTermTip = regexp.MustCompile(`(?s)<details data-term-tip="[^"]+">.*?</details>`)
+	renderedDetails = regexp.MustCompile(`(?i)<(/?)details\b[^>]*>`)
 )
+
+// assertTermTipsNotNested fails when a term card contains another details
+// disclosure or sits inside an outer details disclosure.
+func assertTermTipsNotNested(t *testing.T, body string) {
+	t.Helper()
+
+	matches := renderedTermTip.FindAllString(body, -1)
+	require.NotEmpty(t, matches, "expected at least one term explainer card")
+	assertNoTermTipsUnderDetails(t, body)
+}
+
+// assertNoTermTipsUnderDetails walks the details tags and fails when a term
+// tip card has any details ancestor or wraps another details element.
+func assertNoTermTipsUnderDetails(t *testing.T, body string) {
+	t.Helper()
+
+	var stack []bool
+	for _, match := range renderedDetails.FindAllString(body, -1) {
+		if strings.HasPrefix(match, "</") {
+			if len(stack) > 0 {
+				stack = stack[:len(stack)-1]
+			}
+			continue
+		}
+		isTip := strings.Contains(match, "data-term-tip=")
+		if isTip {
+			assert.Emptyf(t, stack, "term tip detail must not have a details ancestor: %s", match)
+		}
+		for _, ancestorTip := range stack {
+			if ancestorTip {
+				assert.Failf(t, "nested details", "details must not nest inside a term tip: %s", match)
+				break
+			}
+		}
+		stack = append(stack, isTip)
+	}
+}
+
+// assertNoTermTipsInsideParagraph fails when an inline term card starts inside
+// a <p>, where the HTML parser would close the paragraph before the card.
+func assertNoTermTipsInsideParagraph(t *testing.T, body string) {
+	t.Helper()
+
+	re := regexp.MustCompile(`(?i)<details\b[^>]*\bdata-term-tip=|</?p\b[^>]*>`)
+	depth := 0
+	for _, tag := range re.FindAllString(body, -1) {
+		lower := strings.ToLower(tag)
+		switch {
+		case strings.HasPrefix(lower, "<details"):
+			assert.Zerof(t, depth, "term tip card starts inside a paragraph: %s", tag)
+		case strings.HasPrefix(lower, "</p"):
+			if depth > 0 {
+				depth--
+			}
+		default:
+			depth++
+		}
+	}
+}
 
 // renderedIDs returns every element id on a rendered page.
 func renderedIDs(body string) map[string]struct{} {
@@ -227,6 +290,49 @@ func TestDocsHubRendersSystemsFAQAndCurrentTab(t *testing.T) {
 	assertAnchorsResolve(t, body)
 }
 
+// TestDocsPagesAnnotateCuratedJargon keeps the docs overview, FAQ, and
+// glossary definitions linking curated terms while everyday words stay plain.
+func TestDocsPagesAnnotateCuratedJargon(t *testing.T) {
+	t.Parallel()
+
+	handler := newShell(t)
+
+	hub := httptest.NewRecorder()
+	handler.ServeHTTP(hub, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs", nil))
+	require.Equal(t, http.StatusOK, hub.Code)
+	hubBody := hub.Body.String()
+
+	for _, slug := range []string{"implied-prob", "vig", "price-edge", "de-vig", "reference-odds"} {
+		assert.Containsf(t, hubBody, `data-term-tip="`+slug+`"`, "/docs should link curated term %s", slug)
+	}
+	assert.NotContains(t, hubBody, `data-term-tip="pace"`)
+	assert.NotContains(t, hubBody, `data-term-tip="fair-odds"`)
+	assertTermTipsNotNested(t, hubBody)
+	assertNoTermTipsInsideParagraph(t, hubBody)
+
+	glossary := httptest.NewRecorder()
+	handler.ServeHTTP(
+		glossary,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/glossary", nil),
+	)
+	require.Equal(t, http.StatusOK, glossary.Code)
+	glossaryBody := glossary.Body.String()
+
+	fairStart := strings.Index(glossaryBody, `id="term-fair-odds"`)
+	require.NotEqual(t, -1, fairStart)
+	fairEnd := strings.Index(glossaryBody[fairStart:], "</article>")
+	require.NotEqual(t, -1, fairEnd)
+	fairArticle := glossaryBody[fairStart : fairStart+fairEnd]
+	assert.Contains(t, fairArticle, `data-term-tip="vig"`)
+	assert.Contains(t, fairArticle, `data-term-tip="de-vig"`)
+	assert.NotContains(t, fairArticle, `data-term-tip="fair-odds"`, "a definition must not link to itself")
+
+	assert.NotContains(t, glossaryBody, `data-term-tip="pace"`, "everyday wording stays plain")
+
+	assertTermTipsNotNested(t, glossaryBody)
+	assertNoTermTipsInsideParagraph(t, glossaryBody)
+}
+
 func TestDocsGlossaryRendersEveryAnchorAndFilters(t *testing.T) {
 	t.Parallel()
 
@@ -307,6 +413,58 @@ func TestDocsGlossaryRendersEveryAnchorAndFilters(t *testing.T) {
 	assert.Contains(t, emptyBody, "0 of 39 terms match")
 	assert.Contains(t, emptyBody, `data-glossary-empty`)
 	assert.NotContains(t, emptyBody, `data-glossary-list`)
+}
+
+// TestDocsTermsJSONServesStaticRegistry checks the drill-in card's static term
+// payload: cacheable JSON with pre-annotated bodies and no self-links.
+func TestDocsTermsJSONServesStaticRegistry(t *testing.T) {
+	t.Parallel()
+
+	handler := newShell(t)
+
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/docs/terms.json", nil)
+	handler.ServeHTTP(recorder, request)
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	assert.Equal(t, "application/json; charset=utf-8", recorder.Header().Get("Content-Type"))
+	assert.Equal(t, "public, max-age=3600", recorder.Header().Get("Cache-Control"))
+
+	type termPayload struct {
+		Term        string            `json:"term"`
+		SummaryHTML string            `json:"summaryHtml"`
+		ExampleHTML string            `json:"exampleHtml"`
+		Contexts    map[string]string `json:"contexts"`
+		Href        string            `json:"href"`
+	}
+	var terms map[string]termPayload
+	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &terms))
+	assert.Len(t, terms, 39)
+
+	for slug, term := range terms {
+		assert.NotEmptyf(t, term.Term, "%s has no term", slug)
+		assert.NotEmptyf(t, term.SummaryHTML, "%s has no summaryHtml", slug)
+		assert.NotEmptyf(t, term.ExampleHTML, "%s has no exampleHtml", slug)
+		assert.Equalf(t, "/docs/glossary#term-"+slug, term.Href, "%s href", slug)
+		assert.NotContainsf(t, term.SummaryHTML, `data-term-drill="`+slug+`"`, "%s summary self-links", slug)
+		assert.NotContainsf(t, term.ExampleHTML, `data-term-drill="`+slug+`"`, "%s example self-links", slug)
+		for key, note := range term.Contexts {
+			assert.NotEmptyf(t, note, "%s context %s is empty", slug, key)
+			assert.NotContainsf(t, note, `data-term-drill="`+slug+`"`, "%s context %s self-links", slug, key)
+		}
+	}
+
+	fairOdds, ok := terms["fair-odds"]
+	require.True(t, ok, "the payload includes fair-odds")
+	assert.Contains(t, fairOdds.Term, "Fair odds")
+	assert.Contains(t, fairOdds.SummaryHTML, `data-term-drill="vig"`)
+	assert.Contains(t, fairOdds.SummaryHTML, `href="/docs/glossary#term-vig"`)
+	assert.NotEmpty(t, fairOdds.Contexts["research-preview-pricing"])
+
+	sgpTax, ok := terms["sgp-tax"]
+	require.True(t, ok, "the payload includes sgp-tax")
+	assert.NotEmpty(t, sgpTax.Contexts["sgp-tax-note"])
+	assert.NotEmpty(t, sgpTax.Contexts["same-game-stack"])
 }
 
 func TestDocsPagesForwardSafeBackLink(t *testing.T) {

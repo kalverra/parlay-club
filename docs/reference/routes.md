@@ -667,10 +667,11 @@ See [Docs hub](../concepts/docs-hub.md) and [Analyzer](../concepts/analyzer.md).
 | -------------------- | ------------------------------------------------------------------------------- | -------- |
 | `GET /docs`             | Docs hub: quick jumps, six "How systems work" explainers, and common questions | Full page; optional `?from=` back-arrow override. |
 | `GET /docs/glossary`    | Searchable glossary of betting and app terms                                    | Full page; optional `?q=` search and `?from=` back-arrow override. |
+| `GET /docs/terms.json`  | Pre-annotated static term registry for the drill-in explainer card              | `application/json`; `public, max-age=3600`; zero database reads. |
 | `GET /docs/market-eval` | Full-slate archived NFL market calibration, Price tag, Parlay grade, and linter charts | Full page from `eval.ReportCache.Get` (zero archive scans); optional `?from=` back-arrow override. |
 
-All three routes render behind `RequireUser` and `Scope`, set `page.Tab = TabDocs`, and share the `docs-nav` switcher
-(`Overview`, `Glossary`, `Grading & Rules`), forwarding `?from=` when `safeReturnPath` accepts it.
+The three page routes render behind `RequireUser` and `Scope`, set `page.Tab = TabDocs`, and share the `docs-nav`
+switcher (`Overview`, `Glossary`, `Grading & Rules`), forwarding `?from=` when `safeReturnPath` accepts it.
 `GET /docs/market-eval` renders `web/templates/market_eval.html` (inline SVG charts and tables, or an unavailable state
 until a nightly report is published) and is linked via `?from=` from Record Book, Profile, and Grading & Rules.
 
@@ -678,9 +679,9 @@ until a nightly report is published) and is linked via `?from=` from Record Book
 stable anchors `#sys-grading`, `#sys-odds`, `#sys-live`, `#sys-autograde`, `#sys-sources`, and `#sys-export`; other
 screens deep-link to them, so the IDs stay fixed.
 
-`GET /docs/glossary` filters a static `[]GlossaryEntry` slice in memory by name, category, summary, or example. Each
-entry renders at `#term-<slug>`, such as `#term-implied-prob` or `#term-epa`. Filtering runs no database query and
-fetches nothing. See [Docs hub](../concepts/docs-hub.md).
+`GET /docs/glossary` filters the static `[]GlossaryEntry` slice in memory by name, category, summary, or example and
+renders each at `#term-<slug>`. `GET /docs/terms.json` serves the same entries pre-encoded with drill-in links,
+`public, max-age=3600`, and no database reads. See [Docs hub](../concepts/docs-hub.md).
 
 ### Bankroll
 

@@ -147,6 +147,7 @@ func TestScreenNameForPath(t *testing.T) {
 // streams, and static assets.
 var nonScreenRoutes = map[string]string{
 	"/docs/evals":                              "redirect to /docs/grading",
+	"/docs/terms.json":                         "static term registry JSON",
 	"/analyzer/results":                        "redirect to /docs/grading",
 	"/games":                                   "redirect to the active group's week",
 	"/groups/{id}/schedules":                   "JSON schedule list",

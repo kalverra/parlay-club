@@ -240,6 +240,7 @@ var nonPageGETRoutes = map[string]bool{
 	"/bets/add-sheet":                          true,
 	"/dev/sandbox/drawer":                      true,
 	"/docs/evals":                              true,
+	"/docs/terms.json":                         true,
 	"/games":                                   true,
 	"/games/{id}/props":                        true,
 	"/groups/{id}/schedules":                   true,

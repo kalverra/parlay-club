@@ -44,6 +44,10 @@ var pageFiles = map[string]string{
 // named template in the file.
 const partialsFile = "templates/partials.html"
 
+// termTipFile holds the shared term-tip card template so both the page
+// templates and the server-side annotator render one markup source.
+const termTipFile = "templates/term_tip.html"
+
 // recordPartsFile holds the Record Book fragments and their shared sections.
 const recordPartsFile = "templates/record_parts.html"
 
@@ -76,6 +80,10 @@ var partialFiles = map[string]string{
 	"slip-activity":                 partialsFile,
 	"slip-wager":                    partialsFile,
 	"leg-form":                      partialsFile,
+	"leg-value-pill":                partialsFile,
+	"leg-review-pills":              partialsFile,
+	"parlay-grade":                  partialsFile,
+	"slip-review-tags":              partialsFile,
 	"leg-reasoning":                 partialsFile,
 	"leg-added":                     partialsFile,
 	"game-props":                    partialsFile,
@@ -100,7 +108,7 @@ var partialFiles = map[string]string{
 	"research-preview-player-chart": partialsFile,
 	"research-preview-epa-matchup":  partialsFile,
 	"research-preview-pricing":      partialsFile,
-	"term-tip":                      partialsFile,
+	"term-tip":                      termTipFile,
 	"bet-add-sheet":                 partialsFile,
 	"header-bankroll-link":          partialsFile,
 	"bankroll-content":              "templates/bankroll.html",
@@ -172,10 +180,12 @@ func (r *Renderer) RenderPartial(name string, data any) ([]byte, error) {
 	switch file {
 	case recordPartsFile, recordProfileFile:
 		files = append(files, partialsFile, recordPartsFile, recordProfileFile, recordGroupFile)
+	case termTipFile:
+		files = append(files, termTipFile)
 	case partialsFile:
-		files = append(files, file)
+		files = append(files, partialsFile, termTipFile)
 	default:
-		files = append(files, partialsFile, file)
+		files = append(files, partialsFile, termTipFile, file)
 	}
 	tmpl, err := parseFiles(r.fsys, files...)
 	if err != nil {
@@ -205,15 +215,18 @@ func (r *Renderer) template(name string) (*template.Template, error) {
 // templateFuncs are the helpers every template set shares.
 func templateFuncs() template.FuncMap {
 	return template.FuncMap{
-		"asset":         AssetURL,
-		"dict":          templateDict,
-		"list":          func(values ...string) []string { return values },
-		"inc":           func(value int) int { return value + 1 },
-		"resultClass":   resultClass,
-		"resultLabel":   resultLabel,
-		"pickRowKey":    pickRowKey,
-		"withoutChance": func(v PriceChanceView) PriceChanceView { return v.withoutChance() },
-		"termTip":       termTip,
+		"asset":              AssetURL,
+		"dict":               templateDict,
+		"list":               func(values ...string) []string { return values },
+		"inc":                func(value int) int { return value + 1 },
+		"resultClass":        resultClass,
+		"resultLabel":        resultLabel,
+		"pickRowKey":         pickRowKey,
+		"withoutChance":      func(v PriceChanceView) PriceChanceView { return v.withoutChance() },
+		"termTip":            termTip,
+		"termTipContext":     termTipContext,
+		"annotateTerms":      annotateTerms,
+		"annotateTermsDrill": annotateTermsDrill,
 	}
 }
 
@@ -279,6 +292,7 @@ func (r *Renderer) parse(file string) (*template.Template, error) {
 		"templates/avatar.html",
 		"templates/media.html",
 		partialsFile,
+		termTipFile,
 	}
 	if file == "templates/record.html" || file == "templates/record_member.html" {
 		files = append(files, recordPartsFile, recordProfileFile, recordGroupFile)
