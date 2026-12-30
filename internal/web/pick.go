@@ -252,7 +252,6 @@ type PickRowView struct {
 	ComboWarning       string
 	SplitLine          *SplitLineParts
 	Movement           *LineMovementView
-	DriftNote          string
 	CanRefresh         bool
 	FromDetail         bool
 	FromMarket         bool
@@ -341,7 +340,6 @@ type TrayLegView struct {
 	Locked      bool
 	SplitLine   *SplitLineParts
 	Movement    *LineMovementView
-	DriftNote   string
 	Refresh     *LegRefreshView
 	Reasoning   LegReasoningView
 }
@@ -2162,7 +2160,6 @@ func buildTrayLegs(
 			if row.Picked != 0 {
 				if movement := unplacedMovementView(row); movement != nil {
 					trayLeg.Movement = movement
-					trayLeg.DriftNote = row.TrayDriftNote
 					if !locked && slip.Status.IsEditable() {
 						trayLeg.Refresh = refreshViewFromRow(row)
 					}
@@ -2420,7 +2417,6 @@ func pickRowView(
 	if row.Picked != 0 {
 		if movement := unplacedMovementView(row); movement != nil {
 			view.Movement = movement
-			view.DriftNote = row.BoardDriftNote
 			view.CanRefresh = canRefresh
 		}
 	} else if movement := marketMovementView(row); movement != nil {

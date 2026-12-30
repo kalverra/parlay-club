@@ -396,11 +396,11 @@ stays quiet.
 
 Every badge renders through the shared `line-movement` partial, pairing each before and after price with its Hit chance
 `%`. Unpicked board rows show a neutral `Opened → Now` shift, picked board rows and the tray show
-`Better now`/`Worse now` for buying at the current quote, open and unplaced locked legs show `Saved → Now` with the
-first-seen opening quote when available, and placed legs compare the member's placement snapshot to the current market
-(`In your favor`/`Against you`). Split-book line moves keep their `FD`/`DK` attribution on the badge, the locked export
-card keeps its quiet count of lines moved since lock, and public `/s/{token}` pages omit per-member placement snapshots
-so viewer `0` only ever sees the unplaced comparison.
+`Better now`/`Worse now` for buying at the current quote, open and unplaced locked legs show `Saved → Now` (open slips
+also include the first-seen opening quote), and placed legs compare the member's placement snapshot to the current
+market (`In your favor`/`Against you`). Split-book line moves keep their `FD`/`DK` attribution on the badge, the locked
+export card keeps its quiet count of lines moved since lock, and public `/s/{token}` pages omit per-member placement
+snapshots so viewer `0` only ever sees the unplaced comparison.
 
 ## The pick board
 

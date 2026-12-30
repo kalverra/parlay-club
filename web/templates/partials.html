@@ -4592,12 +4592,7 @@
 {{define "pick-drift-strip"}}
   <div class="flex items-center justify-between gap-2 border-t border-line bg-surface-2/60 px-2.5 py-1.5 text-2xs text-ink" data-drift-strip>
     <span class="flex min-w-0 items-center gap-1.5">
-      {{if .Movement}}
-        {{template "line-movement" .Movement}}
-      {{else}}
-        <span class="rounded-full border border-warning/40 bg-surface px-1.5 py-0.5 text-2xs font-semibold text-warning-ink">Moved</span>
-        <span class="truncate font-medium tabular-nums">{{.DriftNote}}</span>
-      {{end}}
+      {{template "line-movement" .Movement}}
     </span>
     {{if .CanRefresh}}
       <form

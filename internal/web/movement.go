@@ -77,26 +77,17 @@ func buildLegMovementViews(
 			perspective = analyzer.MovePerspectivePlaced
 			from = placementQuotePoint(snapshot)
 		}
-		books := legMovementBooks(homeBook, snapshot.Book)
-		to, ok := currentLegQuotePoint(leg, rows, books, resolver)
-		if !ok {
-			to = legStoredQuotePoint(leg, resolver)
-		}
 		if from.Hit.Percent == "" {
 			from.Hit = analyzer.HitChanceFromPrice(from.Price)
 		}
-		if to.Hit.Percent == "" {
-			to.Hit = analyzer.HitChanceFromPrice(to.Price)
+		books := legMovementBooks(homeBook, snapshot.Book)
+		movement, ok := movedLegMovement(leg, rows, books, resolver, perspective, from)
+		if !ok {
+			continue
 		}
 		team := db.StringValue(leg.Team)
 		player := db.StringValue(leg.PlayerName)
 		side := db.StringValue(leg.Side)
-		movement := analyzer.EvaluateMovement(
-			leg.MarketType, side, leg.IsAlt, perspective, from, to,
-		)
-		if !movement.Moved {
-			continue
-		}
 		view := newLineMovementView(movement, leg.MarketType, team, player, side)
 		view.BookNote = movementBookNote(leg, rows, from)
 		if includeOpening {
@@ -127,17 +118,15 @@ func cloneMovementLine(line *float64) *float64 {
 }
 
 func savedLegQuotePoint(leg db.Leg, resolver *analyzer.FairProbResolver) analyzer.QuotePoint {
-	line := leg.Line
-	if leg.OriginalLine != nil {
-		line = leg.OriginalLine
-	}
-	quoteLeg := leg
-	quoteLeg.Line = line
-	hit := resolver.HitChance(quoteLeg)
+	// The saved baseline must be a quote that was quoted together. After an
+	// auto-sync original_line holds the old number while odds was rewritten to
+	// the market price for the new line, so pairing it with odds would invent a
+	// quote nobody ever offered.
+	hit := resolver.HitChance(leg)
 	if hit.Percent == "" {
 		hit = analyzer.HitChanceFromPrice(leg.Odds)
 	}
-	return analyzer.QuotePoint{Line: cloneMovementLine(line), Price: leg.Odds, Hit: hit}
+	return analyzer.QuotePoint{Line: cloneMovementLine(leg.Line), Price: leg.Odds, Hit: hit}
 }
 
 func legStoredQuotePoint(leg db.Leg, resolver *analyzer.FairProbResolver) analyzer.QuotePoint {
@@ -152,10 +141,12 @@ func placementQuotePoint(snapshot db.LegPlacementSnapshot) analyzer.QuotePoint {
 	hit := analyzer.HitChance{}
 	if snapshot.HitPct != nil {
 		pct := *snapshot.HitPct
+		// Snapshots store only the rounded percentage, without its source, and
+		// capture falls back to the raw implied chance when the leg had no fair
+		// quote. Default to implied so the UI never claims a de-vigged chance.
 		hit = analyzer.HitChance{
 			Prob:    float64(pct) / 100,
 			Percent: fmt.Sprintf("%d%%", pct),
-			NoVig:   true,
 		}
 	}
 	return analyzer.QuotePoint{Line: cloneMovementLine(snapshot.Line), Price: snapshot.Price, Hit: hit}
@@ -179,6 +170,67 @@ func legMovementBooks(homeBook, snapshotBook string) []string {
 	return books
 }
 
+func legBookQuotePoint(
+	leg db.Leg,
+	odds []db.Odds,
+	book string,
+	resolver *analyzer.FairProbResolver,
+) (analyzer.QuotePoint, bool) {
+	row, ok := db.MatchBookOdds(leg, odds, book)
+	if !ok || row.Price == 0 {
+		return analyzer.QuotePoint{}, false
+	}
+	quoteLeg := leg
+	quoteLeg.Line = row.Line
+	quoteLeg.Odds = row.Price
+	hit := resolver.HitChance(quoteLeg)
+	if hit.Percent == "" {
+		hit = analyzer.HitChanceFromPrice(row.Price)
+	}
+	return analyzer.QuotePoint{
+		Line:  cloneMovementLine(row.Line),
+		Price: row.Price,
+		Hit:   hit,
+	}, true
+}
+
+// movedLegMovement evaluates the baseline against each candidate book quote
+// and returns the first movement that clears the threshold, so a book that
+// still quotes the baseline never hides a move on the other book. When no book
+// quote exists it falls back to the stored leg quote.
+func movedLegMovement(
+	leg db.Leg,
+	odds []db.Odds,
+	books []string,
+	resolver *analyzer.FairProbResolver,
+	perspective analyzer.MovePerspective,
+	from analyzer.QuotePoint,
+) (analyzer.LineMovement, bool) {
+	side := db.StringValue(leg.Side)
+	quotes := make([]analyzer.QuotePoint, 0, len(books)+1)
+	for _, book := range books {
+		quote, ok := legBookQuotePoint(leg, odds, book, resolver)
+		if ok {
+			quotes = append(quotes, quote)
+		}
+	}
+	if len(quotes) == 0 {
+		quotes = append(quotes, legStoredQuotePoint(leg, resolver))
+	}
+	for _, to := range quotes {
+		if to.Hit.Percent == "" {
+			to.Hit = analyzer.HitChanceFromPrice(to.Price)
+		}
+		movement := analyzer.EvaluateMovement(
+			leg.MarketType, side, leg.IsAlt, perspective, from, to,
+		)
+		if movement.Moved {
+			return movement, true
+		}
+	}
+	return analyzer.LineMovement{}, false
+}
+
 func currentLegQuotePoint(
 	leg db.Leg,
 	odds []db.Odds,
@@ -189,22 +241,9 @@ func currentLegQuotePoint(
 		return analyzer.QuotePoint{}, false
 	}
 	for _, book := range books {
-		row, ok := db.MatchBookOdds(leg, odds, book)
-		if !ok || row.Price == 0 {
-			continue
+		if quote, ok := legBookQuotePoint(leg, odds, book, resolver); ok {
+			return quote, true
 		}
-		quoteLeg := leg
-		quoteLeg.Line = row.Line
-		quoteLeg.Odds = row.Price
-		hit := resolver.HitChance(quoteLeg)
-		if hit.Percent == "" {
-			hit = analyzer.HitChanceFromPrice(row.Price)
-		}
-		return analyzer.QuotePoint{
-			Line:  cloneMovementLine(row.Line),
-			Price: row.Price,
-			Hit:   hit,
-		}, true
 	}
 	return analyzer.QuotePoint{}, false
 }
