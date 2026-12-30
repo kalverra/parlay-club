@@ -286,7 +286,7 @@ var hitSummaries = map[int]string{
 func formatHitPercent(prob float64) string {
 	pct := prob * 100
 	switch {
-	case pct < 1:
+	case pct < 0.5:
 		return "<1%"
 	case pct > 99:
 		return ">99%"

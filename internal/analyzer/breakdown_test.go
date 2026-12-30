@@ -305,12 +305,12 @@ func TestBuildChanceBreakdownCompoundingWindow(t *testing.T) {
 			currentCount := 0
 			for i, step := range got.Compounding {
 				assert.Equal(t, tc.wantCounts[i], step.Count)
-				assert.Equal(t, formatBreakdownPct(step.Prob), step.Percent)
+				assert.Equal(t, FormatBreakdownPct(step.Prob), step.Percent)
 				assert.Equal(t, hitBand(step.Prob), step.Band)
 				if step.Count == tc.legs {
 					assert.True(t, step.Current)
 					assert.InDelta(t, got.FairCombinedProb, step.Prob, 1e-9)
-					assert.Equal(t, formatBreakdownPct(got.FairCombinedProb), step.Percent)
+					assert.Equal(t, FormatBreakdownPct(got.FairCombinedProb), step.Percent)
 					currentCount++
 				} else {
 					assert.False(t, step.Current)
@@ -473,4 +473,29 @@ func TestPreviewChanceStep(t *testing.T) {
 	assert.Zero(t, PreviewChanceStep(0.5, 0))
 	assert.Zero(t, PreviewChanceStep(0.5, 1.0))
 	assert.Zero(t, PreviewChanceStep(math.NaN(), 0.5))
+}
+
+func TestFormatBreakdownPctBoundaries(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		prob float64
+		want string
+	}{
+		{name: "below half a percent", prob: 0.004, want: "<1%"},
+		{name: "at half a percent", prob: 0.005, want: "1%"},
+		{name: "even money", prob: 0.5, want: "50%"},
+		{name: "slightly over half", prob: 0.52, want: "52%"},
+		{name: "above ninety-nine", prob: 0.999, want: ">99%"},
+		{name: "certain", prob: 1, want: "100%"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			assert.Equal(t, tc.want, FormatBreakdownPct(tc.prob))
+		})
+	}
 }

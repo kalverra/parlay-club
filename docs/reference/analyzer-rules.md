@@ -58,7 +58,7 @@ in `db.CurrentOdds` and the plain Go rules below.
 | Field | Rule |
 | ----- | ---- |
 | `Prob` | The fair reference's no-vig probability when one exists (`NoVig` is true), else `parlay.ImpliedProb(leg.Odds)` |
-| `Percent` | Whole percent. Below 1% reads `<1%`; above 99% reads `>99%` |
+| `Percent` | Whole percent. Below 0.5% reads `<1%`; above 99% reads `>99%` |
 | `Band` | `1` at 65% or more, `2` from 45% to 65%, `3` from 25% to 45%, `4` below 25% |
 | `PayoutMult` | The leg's decimal price |
 | `PayoutShare` | `ln(leg decimal) / ln(ticket decimal)` on a slip; 0 off a slip |

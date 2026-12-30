@@ -51,7 +51,7 @@ replayed chances come from the analyzer's shared helpers (see [Odds math](../ref
 keeps raw implied-probability and de-vig helpers out of other packages except a reasoned allowlist.
 
 - `Prob` is the fair reference's no-vig probability when one exists (`NoVig` is true), else the price's implied chance.
-- `Percent` rounds to a whole percent. Below 1% reads `<1%`; above 99% reads `>99%`.
+- `Percent` rounds to a whole percent. Below 0.5% reads `<1%`; above 99% reads `>99%`.
 - `Band` picks one of four tints: `1` at 65% or more, `2` from 45% to 65%, `3` from 25% to 45%, and `4` below 25%. Band
   never appears as a word. It picks a tint and one summary line, such as "Usually hits. Pays like it." or "A real swing.
   This is where the fun is." No summary judges the pick.
@@ -190,11 +190,11 @@ panel refreshes on `slip-updated` and `board-updated`.
 
 ## What the pick tray shows
 
-The tray computes the same review over all legs. Above the viewer's legs it renders the **Hit chance by legs**
-staircase, vig note, and takeaway; each priced leg row shows its pills and receipts. Below the legs sits the same
-compact `slip-review-tags` strip as the slip panel: Construction review flags filter to findings naming a viewer leg
-(friend chips do not scroll here), while Parlay grade and pacing describe the whole ticket. Refreshes on `tray-updated`
-and `slip-updated`.
+The tray computes the same review over all legs. Above the viewer's legs a **How chance adds up** disclosure wraps the
+**Hit chance by legs** staircase, vig note, and takeaway; each priced leg row shows its pills and receipts. Below the
+legs sits the same compact `slip-review-tags` strip as the slip panel: Construction review flags filter to findings
+naming a viewer leg (friend chips do not scroll here), while Parlay grade and pacing describe the whole ticket.
+Refreshes on `tray-updated` and `slip-updated`.
 
 ## Surfaces
 

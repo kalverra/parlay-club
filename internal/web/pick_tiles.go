@@ -23,10 +23,17 @@ func (d PickDockView) TileLegs() []TrayLegView {
 // TileOverflow returns how many legs the overflow tile stands in for, or zero
 // when every leg fits.
 func (d PickDockView) TileOverflow() int {
-	if len(d.Legs) <= dockTileCap {
+	return dockOverflowCount(len(d.Legs))
+}
+
+// dockOverflowCount returns how many legs the bar's +N overflow tile stands in
+// for. Past the cap the last cell is the overflow tile, so it counts the legs
+// that do not get their own cell.
+func dockOverflowCount(legCount int) int {
+	if legCount <= dockTileCap {
 		return 0
 	}
-	return len(d.Legs) - (dockTileCap - 1)
+	return legCount - (dockTileCap - 1)
 }
 
 // tileLabels derives the short top and line strings a leg tile shows from the

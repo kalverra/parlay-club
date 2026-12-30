@@ -1,10 +1,5 @@
 package web
 
-import (
-	"fmt"
-	"math"
-)
-
 // TicketView is the combined ticket both the dock's stub and the sheet's hero
 // read, so the two surfaces cannot show different chances or payouts.
 type TicketView struct {
@@ -56,24 +51,4 @@ func (t TicketView) HeroPriceChance() PriceChanceView {
 	view.ChanceClass = "text-2xl font-bold text-ink"
 	view.PriceClass = "text-xs font-normal text-ink-muted"
 	return view
-}
-
-// formatTicketChance prints a ticket hit probability as a whole percent. A
-// real chance never rounds down to "0%": below half a percent it reads "<1%".
-func formatTicketChance(prob float64) string {
-	if math.IsNaN(prob) || math.IsInf(prob, 0) || prob <= 0 {
-		return ""
-	}
-	if prob >= 1 {
-		return "100%"
-	}
-	rounded := int(math.Round(prob * 100))
-	switch {
-	case rounded <= 0:
-		return "<1%"
-	case rounded >= 100:
-		return ">99%"
-	default:
-		return fmt.Sprintf("%d%%", rounded)
-	}
 }

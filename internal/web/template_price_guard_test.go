@@ -72,7 +72,7 @@ func TestFormatOddsCallSitesAreListed(t *testing.T) {
 		"internal/web/games.go:gameLineView":                 "legacy Price string kept beside the rendered PriceChance pair",
 		"internal/web/market_eval.go:buildPriceTagViews":     "legacy AvgOdds string kept beside the rendered AvgOddsPriceChance pair",
 		"internal/web/modes.go:buildVersusBoardView":         "legacy CombinedOdds and HitOdds strings gate the rendered PriceChance pairs",
-		"internal/web/pick.go:dockFrom":                      "legacy CombinedAmerican string kept beside the rendered CombinedPriceChance pair",
+		"internal/web/pick.go:dockFrom":                      "combined price string feeds the rendered Ticket PriceChance pair",
 		"internal/web/pick.go:buildTrayLegs":                 "legacy TrayLegView Odds string kept beside the rendered PriceChance pair",
 		"internal/web/pick.go:pickRowView":                   "legacy PickRowView Price string kept beside the rendered PriceChance pair",
 		"internal/web/pick.go:pickRowFromLeg":                "legacy PickRowView Price string kept beside the rendered PriceChance pair",

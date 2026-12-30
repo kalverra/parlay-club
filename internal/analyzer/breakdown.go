@@ -27,7 +27,7 @@ type ChanceStep struct {
 type CompoundingStep struct {
 	Count   int
 	Prob    float64
-	Percent string // whole percent via formatBreakdownPct
+	Percent string // whole percent via FormatBreakdownPct
 	Band    int
 	Current bool
 }
@@ -148,8 +148,8 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 	if hasImplied && (math.Abs(out.ImpliedCombinedProb-out.FairCombinedProb) >= vigDragMinDiff || vigStackFired) {
 		out.VigNote = fmt.Sprintf(
 			"Fair %s · Book implied %s",
-			formatBreakdownPct(out.FairCombinedProb),
-			formatBreakdownPct(out.ImpliedCombinedProb),
+			FormatBreakdownPct(out.FairCombinedProb),
+			FormatBreakdownPct(out.ImpliedCombinedProb),
 		)
 	}
 
@@ -181,7 +181,7 @@ func buildCompoundingSteps(n int, fairCombined, avgLegProb float64) []Compoundin
 		steps = append(steps, CompoundingStep{
 			Count:   count,
 			Prob:    prob,
-			Percent: formatBreakdownPct(prob),
+			Percent: FormatBreakdownPct(prob),
 			Band:    hitBand(prob),
 			Current: count == n,
 		})
@@ -202,8 +202,8 @@ func buildBreakdownTakeaway(steps []ChanceStep, fairCombined, avgLegProb float64
 			return fmt.Sprintf(
 				"%s adds %s of the payout while still carrying %s bust risk.",
 				s.Label,
-				formatBreakdownPct(s.PayoutShare),
-				formatBreakdownPct(1.0-s.LegProb),
+				FormatBreakdownPct(s.PayoutShare),
+				FormatBreakdownPct(1.0-s.LegProb),
 			)
 		}
 	}
@@ -225,9 +225,9 @@ func buildBreakdownTakeaway(steps []ChanceStep, fairCombined, avgLegProb float64
 		return fmt.Sprintf(
 			"%s carries %s of the payout — without it the ticket jumps from %s to %s.",
 			lowest.Label,
-			formatBreakdownPct(lowest.PayoutShare),
-			formatBreakdownPct(fairCombined),
-			formatBreakdownPct(withoutProb),
+			FormatBreakdownPct(lowest.PayoutShare),
+			FormatBreakdownPct(fairCombined),
+			FormatBreakdownPct(withoutProb),
 		)
 	}
 
@@ -235,8 +235,8 @@ func buildBreakdownTakeaway(steps []ChanceStep, fairCombined, avgLegProb float64
 		return fmt.Sprintf(
 			"%d legs averaging %s each lands at %s — every extra leg compounds the risk.",
 			n,
-			formatBreakdownPct(avgLegProb),
-			formatBreakdownPct(fairCombined),
+			FormatBreakdownPct(avgLegProb),
+			FormatBreakdownPct(fairCombined),
 		)
 	}
 
@@ -244,8 +244,8 @@ func buildBreakdownTakeaway(steps []ChanceStep, fairCombined, avgLegProb float64
 	return fmt.Sprintf(
 		"Balanced %d-leg slip (~%s each) — cutting 1 leg lifts hit chance to %s.",
 		n,
-		formatBreakdownPct(avgLegProb),
-		formatBreakdownPct(withoutOne),
+		FormatBreakdownPct(avgLegProb),
+		FormatBreakdownPct(withoutOne),
 	)
 }
 
@@ -266,8 +266,8 @@ func PreviewChanceStep(currentProb, candidateProb float64) ChancePreview {
 	return ChancePreview{
 		BeforeProb:    currentProb,
 		AfterProb:     afterProb,
-		BeforePercent: formatBreakdownPct(currentProb),
-		AfterPercent:  formatBreakdownPct(afterProb),
+		BeforePercent: FormatBreakdownPct(currentProb),
+		AfterPercent:  FormatBreakdownPct(afterProb),
 		BeforeBand:    beforeBand,
 		AfterBand:     hitBand(afterProb),
 		DeltaPP:       int(math.Round((afterProb - currentProb) * 100)),
@@ -299,7 +299,10 @@ func hasExplanationCode(rows []Explanation, code string) bool {
 	return false
 }
 
-func formatBreakdownPct(prob float64) string {
+// FormatBreakdownPct formats a probability as a whole percent, with a
+// non-zero chance below half a percent reading "<1%" and above 99% reading
+// ">99%".
+func FormatBreakdownPct(prob float64) string {
 	if prob >= 1 {
 		return "100%"
 	}

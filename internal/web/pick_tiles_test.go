@@ -195,6 +195,7 @@ func TestDockTileCapAndOverflow(t *testing.T) {
 			dock := PickDockView{Legs: legs(tc.legs)}
 			assert.Len(t, dock.TileLegs(), tc.wantTiles)
 			assert.Equal(t, tc.wantOverflow, dock.TileOverflow())
+			assert.Equal(t, tc.wantOverflow, dockOverflowCount(tc.legs))
 		})
 	}
 }

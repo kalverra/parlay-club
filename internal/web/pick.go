@@ -276,36 +276,30 @@ type VersusTicketChanceView struct {
 // PickDockView is the viewer's own picks: the fixed dock's count and combined
 // price, and the tray sheet's legs, warnings, and one next step.
 type PickDockView struct {
-	SlipID              int64
-	OOB                 bool
-	IsDraft             bool
-	DefaultSlipName     string
-	DraftName           string
-	DraftError          string
-	Picked              int
-	Limit               int
-	Combined            string
-	CombinedDecimal     float64
-	CombinedAmerican    string
-	CombinedPriceChance PriceChanceView
-	PreviewStake        float64
-	PreviewStakeLabel   string
-	ProfitPreview       string
-	ReturnPreview       string
-	HasSameGameLegs     bool
-	BoostGoal           board.BoostGoal
-	BoostPctInput       string
-	BoostSummary        string
-	BoostPreview        string
-	BoostStatus         board.BoostStatus
-	VersusTicket        VersusTicketChanceView
-	Bankroll            TrayBankrollView
-	Breakdown           SlipCompoundingView
-	Ticket              TicketView
-	Legs                []TrayLegView
-	Review              SlipReviewView
-	ActionLabel         string
-	ActionHref          string
+	SlipID            int64
+	OOB               bool
+	IsDraft           bool
+	DefaultSlipName   string
+	DraftName         string
+	DraftError        string
+	Picked            int
+	Limit             int
+	PreviewStake      float64
+	PreviewStakeLabel string
+	HasSameGameLegs   bool
+	BoostGoal         board.BoostGoal
+	BoostPctInput     string
+	BoostSummary      string
+	BoostPreview      string
+	BoostStatus       board.BoostStatus
+	VersusTicket      VersusTicketChanceView
+	Bankroll          TrayBankrollView
+	Breakdown         SlipCompoundingView
+	Ticket            TicketView
+	Legs              []TrayLegView
+	Review            SlipReviewView
+	ActionLabel       string
+	ActionHref        string
 }
 
 // TrayBankrollView carries the private bankroll suggestion chip and soft limit
@@ -1986,15 +1980,9 @@ func (h *slipHandlers) dockFrom(
 	}
 	combined := parlay.CombinedOdds(combinedLegs)
 	combinedAmerican := parlay.DecimalToAmerican(combined)
-	dock.Combined = fmt.Sprintf("%.2fx", combined)
-	dock.CombinedDecimal = combined
-	dock.CombinedAmerican = formatOdds(combinedAmerican)
+	combinedPrice := formatOdds(combinedAmerican)
 	dock.PreviewStake = previewStake
 	dock.PreviewStakeLabel = parlay.FormatDollars(previewStake)
-	if profit, totalReturn, ok := parlay.PayoutPreview(previewStake, combined); ok {
-		dock.ProfitPreview = fmt.Sprintf("%s profits %s", dock.PreviewStakeLabel, parlay.FormatDollars(profit))
-		dock.ReturnPreview = parlay.FormatDollars(totalReturn) + " back"
-	}
 
 	// On Co-Op slips, review every member's legs because the ticket is shared.
 	// On unrevealed Versus slips, the view holds only the viewer's legs so
@@ -2029,21 +2017,23 @@ func (h *slipHandlers) dockFrom(
 	for i := range dock.Legs {
 		dock.Legs[i].FairProb = fairProbByID[dock.Legs[i].ID]
 	}
-	dock.CombinedPriceChance = newPriceChanceView(combinedAmerican, combineLegHitsForOdds(view.Mine, legHits))
-	dock.CombinedPriceChance.Class = "font-semibold"
+	ticketChance := ""
+	if breakdown.FairCombinedProb > 0 {
+		ticketChance = analyzer.FormatBreakdownPct(breakdown.FairCombinedProb)
+	}
 	ticket := TicketView{
-		Chance:     formatTicketChance(breakdown.FairCombinedProb),
+		Chance:     ticketChance,
 		Decimal:    combined,
 		StakeLabel: dock.PreviewStakeLabel,
 	}
 	if combined > 1 {
-		ticket.Price = dock.CombinedAmerican
+		ticket.Price = combinedPrice
 	}
 	if profit, _, ok := parlay.PayoutPreview(previewStake, combined); ok {
 		ticket.Profit = parlay.FormatDollars(profit)
 	}
-	if combinedHit := combineLegHitsForOdds(view.Mine, legHits); ticket.Chance != "" &&
-		combinedHit.Percent != "" && !combinedHit.NoVig {
+	combinedHit := combineLegHitsForOdds(view.Mine, legHits)
+	if ticket.Chance != "" && combinedHit.Percent != "" && !combinedHit.NoVig {
 		ticket.ImpliedChance = ticket.Chance
 	}
 	for _, leg := range view.Mine {
@@ -2059,7 +2049,7 @@ func (h *slipHandlers) dockFrom(
 			Mine:      leg.UserID == viewerID,
 		})
 	}
-	ticket.Hidden = max(len(ticket.Legs)-dockTileCap, 0)
+	ticket.Hidden = dockOverflowCount(len(ticket.Legs))
 	dock.Ticket = ticket
 	conviction := convictionInputFromLegs(view.Mine, breakdown.Steps, viewerID)
 	if err := h.attachTrayBankroll(
