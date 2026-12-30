@@ -6061,7 +6061,7 @@
     hx-include="#pick-state"
     hx-target="#pick-tray-body"
     hx-swap="innerHTML"
-    aria-label="{{if .Ticket.Legs}}{{len .Ticket.Legs}} {{if eq (len .Ticket.Legs) 1}}leg{{else}}legs{{end}} picked{{if .Ticket.Chance}}, {{.Ticket.Chance}}{{if .Ticket.ImpliedChance}} implied{{end}} chance{{end}}{{if .Ticket.Profit}}, {{.Ticket.StakeLabel}} profits {{.Ticket.Profit}}{{end}}{{else}}No picks yet{{end}}. Open picks"
+    aria-label="{{if .Ticket.Legs}}{{len .Ticket.Legs}} {{if eq (len .Ticket.Legs) 1}}leg{{else}}legs{{end}} {{if .Ticket.Shared}}on the ticket{{else}}picked{{end}}{{if .Ticket.Chance}}, {{.Ticket.Chance}}{{if .Ticket.ImpliedChance}} implied{{end}} chance{{end}}{{if .Ticket.Profit}}, {{.Ticket.StakeLabel}} profits {{.Ticket.Profit}}{{end}}{{if .Ticket.ShowEffect}}, {{.Ticket.EffectLine}}{{end}}{{else}}No picks yet{{end}}. Open picks"
   >
     <span class="ui-dock-grabber" aria-hidden="true"></span>
     {{if .Ticket.ShowEffect}}

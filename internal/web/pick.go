@@ -2026,7 +2026,7 @@ func (h *slipHandlers) dockFrom(
 		dock.Legs[i].FairProb = fairProbByID[dock.Legs[i].ID]
 	}
 	dock.Ticket = buildTicketView(
-		slip, view, reviewed, names, legHits, previewStake, dock.PreviewStakeLabel, viewerID,
+		slip, view, reviewed, names, legHits, previewStake, viewerID,
 	)
 	conviction := convictionInputFromLegs(view.Mine, breakdown.Steps, viewerID)
 	if err := h.attachTrayBankroll(
@@ -2122,7 +2122,6 @@ func buildTicketView(
 	names map[int64]string,
 	legHits map[int64]analyzer.HitChance,
 	previewStake float64,
-	stakeLabel string,
 	viewerID int64,
 ) TicketView {
 	legSet := ticketLegs(slip, view)
@@ -2139,7 +2138,7 @@ func buildTicketView(
 	ticket := TicketView{
 		Chance:     chance,
 		Decimal:    combined,
-		StakeLabel: stakeLabel,
+		StakeLabel: parlay.FormatDollars(previewStake),
 	}
 	if combined > 1 {
 		ticket.Price = formatOdds(parlay.DecimalToAmerican(combined))

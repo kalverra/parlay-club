@@ -287,8 +287,12 @@ func TestPickDockShowsTheWholeTicketPriceOnCoOp(t *testing.T) {
 	assert.Contains(t, body, `class="ui-dock-tile-top">BUF`, "tiles carry the short top label")
 	assert.Contains(t, body, `class="ui-dock-tile-line">ML`, "tiles carry the short line label")
 	assert.Contains(t, body, `class="ui-dock-stub"`, "the combined price and profit sit in the stub")
-	assert.Contains(t, body, `aria-label="3 legs picked, 12% implied chance, $10 profits $73.83. Open picks"`,
-		"the dock's accessible name carries the leg count, chance, and profit")
+	assert.Contains(
+		t,
+		body,
+		`aria-label="3 legs on the ticket, 12% implied chance, $10 profits $73.83, Theirs 52% · -110 → with yours 12% · +738. Open picks"`,
+		"the dock's accessible name carries the leg count, chance, profit, and without-yours line",
+	)
 	assert.Contains(t, body, "+738", "the combined American price multiplies the whole ticket")
 	assert.Contains(t, body, "12% implied", "the dock shows inline implied chance")
 	assert.Contains(t, body, "$10 profits $73.83", "the dock shows the default $10 payout preview")
@@ -375,6 +379,43 @@ func TestPickCoOpDockMarksTeammateTilesAndSheetScopesLadder(t *testing.T) {
 		"the ladder sums the viewer's own legs, not the whole ticket")
 	assert.Equal(t, 2, strings.Count(trayBody, "data-leg-row"),
 		"the sheet lists only the viewer's own legs as rows")
+}
+
+func TestPickCoOpWithoutOwnLegsHidesEffectLine(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 3)
+	game := addGame(t, fixture, gameKickoff())
+
+	partner, err := fixture.store.CreateUserWithIdentity(
+		t.Context(), "Grace", "grace@example.com", "google-grace", "")
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.AddSlipMember(t.Context(), fixture.slip.ID, partner.ID))
+
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     partner.ID,
+		GameID:     new(game.ID),
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Odds:       -110,
+	})
+
+	recorder := pickDock(t, fixture)
+	require.Equal(t, http.StatusOK, recorder.Code, recorder.Body.String())
+	dock := html.UnescapeString(recorder.Body.String())
+	assert.Contains(t, dock, `class="ui-dock-tile ui-dock-tile--theirs"`,
+		"the teammate's leg still tiles the bar")
+	assert.NotContains(t, dock, `data-dock-effect`,
+		"the without-yours line stays hidden when the viewer has no legs")
+
+	tray := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(tray, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
+	trayBody := html.UnescapeString(tray.Body.String())
+	assert.NotContains(t, trayBody, `data-tray-effect`,
+		"the sheet hides the without-yours line when the viewer has no legs")
 }
 
 func TestPickBoardShowsChipsSortsAndDock(t *testing.T) {

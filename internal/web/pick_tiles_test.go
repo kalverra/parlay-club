@@ -259,9 +259,9 @@ func TestDockTileCapAndOverflow(t *testing.T) {
 			t.Parallel()
 
 			ticket := TicketView{Legs: legs(tc.legs)}
+			ticket.Hidden = dockOverflowCount(len(ticket.Legs))
 			assert.Len(t, ticket.TileLegs(), tc.wantTiles)
-			assert.Equal(t, tc.wantOverflow, dockOverflowCount(tc.legs))
-			assert.Equal(t, tc.wantOverflow, dockOverflowCount(len(ticket.Legs)))
+			assert.Equal(t, tc.wantOverflow, ticket.Hidden)
 		})
 	}
 }
