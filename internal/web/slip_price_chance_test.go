@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -396,6 +397,31 @@ func TestPickMarketButtonLabelsRawPriceImplied(t *testing.T) {
 	assert.Contains(t, body, "ui-market-btn")
 	assert.Contains(t, body, `title="Chance to hit 52% implied"`)
 	assert.Contains(t, body, "52% implied")
+	assert.Contains(t, body, "ui-badge ui-badge--pill chance-2")
+	assert.Contains(t, body, "ui-odds")
+}
+
+func TestPickSurfacesShareChancePillAndOddsBadgeGrammar(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+	addPropOdds(t, fixture.store, game.ID, "PASS_YDS", "Josh Allen", 245.5, -110)
+
+	pickButtonRE := regexp.MustCompile(`(?s)<button[^>]*class="ui-(?:ticket-cell|market-btn)[^"]*"[^>]*>.*?</button>`)
+	for _, query := range []string{"cat=lines", "cat=passing"} {
+		rec := pickDetail(t, fixture, "game="+game.ID+"&"+query)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := html.UnescapeString(rec.Body.String())
+		buttons := pickButtonRE.FindAllString(body, -1)
+		require.NotEmptyf(t, buttons, "%s should render pick buttons", query)
+		for _, button := range buttons {
+			assert.Containsf(t, button, "ui-odds", "%s button keeps the shared odds badge", query)
+			assert.Containsf(t, button, `data-chance-pill="`, "%s button keeps its chance pill", query)
+			assert.Containsf(t, button, "ui-badge ui-badge--pill chance-", "%s button uses the band-tinted pill", query)
+		}
+	}
 }
 
 func TestShareSlipRowsUseSharedPriceChancePartial(t *testing.T) {

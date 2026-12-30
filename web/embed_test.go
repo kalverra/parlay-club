@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -238,6 +239,11 @@ func TestTicketCardClassesCompiled(t *testing.T) {
 		"ui-ticket-cell--fair",
 		"ui-ticket-cell--ripoff",
 		"ui-ticket-cell--picked",
+		"ui-market-btn",
+		"ui-market-btn--good",
+		"ui-market-btn--fair",
+		"ui-market-btn--ripoff",
+		"ui-market-btn--picked",
 	}
 
 	for _, class := range classes {
@@ -245,11 +251,363 @@ func TestTicketCardClassesCompiled(t *testing.T) {
 		assert.Contains(t, compiledCSS, "."+class, "app.css missing .%s", class)
 	}
 
+	bodies := cssRuleBodies(inputCSS)
+	for _, shared := range []struct {
+		name      string
+		selectors []string
+	}{
+		{name: "surface", selectors: []string{".ui-ticket-cell", ".ui-market-btn"}},
+		{name: "good", selectors: []string{".ui-ticket-cell--good", ".ui-market-btn--good"}},
+		{name: "fair", selectors: []string{".ui-ticket-cell--fair", ".ui-market-btn--fair"}},
+		{name: "ripoff", selectors: []string{".ui-ticket-cell--ripoff", ".ui-market-btn--ripoff"}},
+		{name: "picked", selectors: []string{".ui-ticket-cell--picked", ".ui-market-btn--picked"}},
+		{
+			name:      "picked hover",
+			selectors: []string{".ui-ticket-cell--picked:hover:not(:disabled)", ".ui-market-btn--picked:hover:not(:disabled)"},
+		},
+	} {
+		body := sharedCSSRule(t, bodies, shared.selectors...)
+		if shared.name == "surface" {
+			assert.Regexp(
+				t,
+				`min-height\s*:\s*2\.75rem\s*;`,
+				body,
+				"pick cells and market buttons keep the 44px floor",
+			)
+		}
+	}
+
 	assert.Contains(t, compiledCSS, "[data-theme=redzone] .ui-ticket-card")
 	assert.Contains(t, compiledCSS, "[data-theme=almanac] .ui-ticket-card")
 	assert.Contains(t, compiledCSS, "--grade-clean-soft")
 	assert.Contains(t, compiledCSS, "--danger-soft")
 	assert.Contains(t, compiledCSS, "--positive-soft")
+}
+
+func TestSharedComponentClassesCompiled(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
+	require.NoError(t, err)
+	compiledCSS := string(compiledRaw)
+
+	classes := []string{
+		"ui-btn",
+		"ui-btn--primary",
+		"ui-btn--secondary",
+		"ui-btn--ghost",
+		"ui-btn--danger",
+		"ui-btn--sm",
+		"ui-badge",
+		"ui-badge--pill",
+		"ui-chip",
+		"ui-segmented",
+		"ui-disclosure-chevron",
+		"ui-disclosure-body",
+		"ui-strip",
+		"ui-confirm-pulse",
+	}
+
+	for _, class := range classes {
+		assert.Contains(t, inputCSS, "."+class, "input.css missing .%s", class)
+		assert.Contains(t, compiledCSS, "."+class, "app.css missing .%s", class)
+	}
+
+	for _, want := range []string{
+		".ui-btn:focus-visible",
+		".ui-chip:focus-visible",
+		".ui-segmented > :focus-visible",
+	} {
+		assert.Contains(t, inputCSS, want)
+	}
+
+	// Exact property values live in the input.css assertions above. The compiled
+	// checks only pin selectors and token names so minifier serialization or
+	// declaration order can change without breaking the contract.
+	compiledCompact := compactCSS(compiledCSS)
+	for _, want := range []string{
+		".ui-btn:focus-visible",
+		".ui-chip:focus-visible",
+		".ui-segmented>:focus-visible",
+		"details[open]>summary .ui-disclosure-chevron",
+		".ui-strip[data-strip-scrollable]",
+		".ui-disclosure-body",
+		"@keyframes ui-disclosure-open",
+		"@keyframes ui-confirm-pulse",
+	} {
+		assert.Contains(t, compiledCompact, compactCSS(want))
+	}
+
+	for _, want := range []string{
+		"outline: 2px solid var(--accent);",
+		"outline-offset: 2px;",
+		"min-height: 2.75rem;",
+		"border-radius: 9999px;",
+		"details[open] > summary .ui-disclosure-chevron",
+		"transform: rotate(180deg);",
+		"overscroll-behavior-x: contain;",
+		"scroll-snap-type: x proximity;",
+		"scroll-snap-align: start;",
+		"mask-image: linear-gradient(",
+	} {
+		assert.Contains(t, inputCSS, want)
+	}
+
+	// The primitives inherit tokens instead of hardcoding theme colors.
+	for _, check := range []struct {
+		selector string
+		tokens   []string
+	}{
+		{selector: ".ui-btn--primary", tokens: []string{"--accent", "--accent-ink"}},
+		{selector: ".ui-btn--secondary", tokens: []string{"--surface", "--line-strong", "--ink"}},
+		{selector: ".ui-btn--danger", tokens: []string{"--danger", "--danger-soft", "--danger-ink"}},
+		{selector: ".ui-badge", tokens: []string{"--surface-2", "--line-strong", "--ink-muted"}},
+		{selector: ".ui-chip", tokens: []string{"--surface", "--line-strong", "--ink"}},
+		{selector: ".ui-segmented", tokens: []string{"--surface-2", "--line"}},
+	} {
+		rule := compiledRuleBody(t, compiledCSS, check.selector)
+		for _, token := range check.tokens {
+			assert.Contains(t, rule, token, "%s should use %s", check.selector, token)
+		}
+	}
+
+	for _, selector := range []string{
+		".ui-chip[aria-pressed=true]",
+		".ui-chip.is-active",
+		".ui-chip[aria-current=true]",
+	} {
+		assert.Contains(t, compiledCompact, selector)
+	}
+	assert.Contains(t, compiledCompact, "--accent-ink")
+
+	// Theme overrides preserve Almanac's ink borders and RedZone's tight radius.
+	for _, want := range []string{
+		"[data-theme=almanac].ui-btn:not(.ui-btn--ghost)",
+		"[data-theme=almanac].ui-badge",
+		"[data-theme=redzone].ui-btn",
+	} {
+		assert.Contains(t, compiledCompact, want)
+	}
+
+	reducedMotion := compactCSS(reducedMotionCSS(t, compiledCSS))
+	for _, want := range []string{
+		".ui-confirm-pulse",
+		".ui-disclosure-body",
+		".ui-disclosure-chevron",
+		".ui-btn",
+		".ui-chip",
+		".ui-segmented>button",
+		".ui-btn:active:not(:disabled)",
+		".ui-chip:active:not(:disabled)",
+	} {
+		assert.Contains(t, reducedMotion, want)
+	}
+
+	// Every theme supplies the tokens the shared primitives consume.
+	requiredTokens := []string{
+		"--surface", "--surface-2", "--line", "--line-strong",
+		"--accent", "--accent-ink", "--danger", "--danger-soft", "--danger-ink",
+		"--ink", "--ink-muted",
+	}
+	for _, theme := range testThemeIDs {
+		tokens := themeTokens(t, inputCSS, theme)
+		for _, token := range requiredTokens {
+			assert.Contains(t, tokens, token, "theme %s missing token %s used by shared primitives", theme, token)
+		}
+	}
+}
+
+func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
+	require.NoError(t, err)
+	compiledCSS := string(compiledRaw)
+
+	for _, want := range []string{
+		"--tab-bar-h: 2.75rem;",
+		".ui-tab-bar {",
+		"min-height: var(--tab-bar-h);",
+		"body:has(.ui-tab-bar) .ui-pick-dock {",
+		"bottom: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));",
+		"padding-bottom: 0;",
+		".ui-pick-dock {",
+		"bottom: 0;",
+		".ui-help-bubble::after",
+		"inset: -0.875rem;",
+		".ui-switch::after",
+		"inset: -0.625rem -0.375rem;",
+	} {
+		assert.Contains(t, inputCSS, want)
+	}
+
+	compiledCompact := compactCSS(compiledCSS)
+	for _, want := range []string{
+		":root{--tab-bar-h:2.75rem}",
+		".ui-tab-bar{min-height:var(--tab-bar-h)}",
+		"body:has(.ui-tab-bar) .ui-pick-dock{bottom:calc(var(--tab-bar-h) + env(safe-area-inset-bottom));padding-bottom:0}",
+		".ui-help-bubble,.ui-switch{position:relative}",
+		`.ui-help-bubble:after{content:"";position:absolute;inset:-.875rem}`,
+		`.ui-switch:after{content:"";position:absolute;inset:-.625rem -.375rem}`,
+	} {
+		assert.Contains(t, compiledCompact, compactCSS(want))
+	}
+
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-ticket-cell,.ui-market-btn"), "min-height:2.75rem")
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-chip"), "min-height:2.75rem")
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-btn"), "min-height:2.75rem")
+	assert.Contains(t, compiledRuleBody(t, compiledCSS, ".ui-pick-dock"), "bottom:0")
+	assert.Contains(
+		t,
+		compiledRuleBody(t, compiledCSS, "body:has(.ui-tab-bar) .ui-pick-dock"),
+		"padding-bottom:0",
+	)
+	assert.Contains(t, compiledCSS, "[data-theme=almanac] .ui-segmented")
+}
+
+func TestLegSheetMotionAndDisclosureTransitionsCompiled(t *testing.T) {
+	t.Parallel()
+
+	inputRaw, err := os.ReadFile("tailwind/input.css")
+	require.NoError(t, err)
+	inputCSS := string(inputRaw)
+
+	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
+	require.NoError(t, err)
+	compiledCSS := string(compiledRaw)
+
+	for _, want := range []string{
+		"overscroll-behavior: contain;",
+		"transform: translateY(0.75rem);",
+		"overlay 180ms allow-discrete",
+		"@starting-style {",
+		"dialog.leg-sheet[open]",
+		"dialog.leg-sheet[open]::backdrop",
+		"[aria-expanded=\"true\"] .ui-disclosure-chevron",
+		"transition: transform 160ms ease;",
+	} {
+		assert.Contains(t, inputCSS, want)
+	}
+
+	sheetRule := compiledRuleBody(t, compiledCSS, "dialog.leg-sheet")
+	assert.Contains(t, sheetRule, "overscroll-behavior:contain")
+	assert.Contains(t, sheetRule, "opacity:0")
+	assert.Contains(t, sheetRule, "translateY(.75rem)")
+	assert.Contains(t, sheetRule, "allow-discrete")
+
+	backdropRule := compiledRuleBody(t, compiledCSS, "dialog.leg-sheet::backdrop")
+	assert.Contains(t, backdropRule, "opacity:0")
+	assert.Contains(t, backdropRule, "allow-discrete")
+	assert.Contains(t, backdropRule, "backdrop-filter:blur(2px)")
+
+	compiledCompact := compactCSS(compiledCSS)
+	for _, want := range []string{
+		"dialog.leg-sheet[open]{opacity:1;transform:translateY(0)}",
+		"dialog.leg-sheet[open]::backdrop{opacity:1}",
+		"@starting-style{dialog.leg-sheet[open]{opacity:0;transform:translateY(.75rem)}}",
+		"@starting-style{dialog.leg-sheet[open]::backdrop{opacity:0}}",
+		"details[open]>summary .ui-disclosure-chevron,[aria-expanded=true] .ui-disclosure-chevron",
+		".ui-strip{overscroll-behavior-x:contain;scroll-snap-type:x proximity",
+	} {
+		assert.Contains(t, compiledCompact, compactCSS(want))
+	}
+
+	reducedMotion := compactCSS(reducedMotionCSS(t, compiledCSS))
+	for _, want := range []string{
+		"dialog.leg-sheet",
+		"dialog.leg-sheet::backdrop",
+		"transition:none",
+	} {
+		assert.Contains(t, reducedMotion, want)
+	}
+}
+
+func compactCSS(css string) string {
+	return regexp.MustCompile(`\s+`).ReplaceAllString(css, "")
+}
+
+// cssRuleBodies maps each selector to the declaration bodies of the rules it
+// appears in, normalizing whitespace and ignoring extra selectors in a group.
+func cssRuleBodies(css string) map[string][]string {
+	css = regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(css, "")
+	rulePattern := regexp.MustCompile(`(?s)([^{}]+)\{([^{}]*)\}`)
+	bodies := make(map[string][]string)
+	for _, match := range rulePattern.FindAllStringSubmatch(css, -1) {
+		body := match[2]
+		for selector := range strings.SplitSeq(match[1], ",") {
+			selector = strings.Join(strings.Fields(selector), " ")
+			if selector == "" {
+				continue
+			}
+			bodies[selector] = append(bodies[selector], body)
+		}
+	}
+	return bodies
+}
+
+// sharedCSSRule returns the body of a rule that lists every selector, in any
+// order or formatting and alongside other selectors.
+func sharedCSSRule(t *testing.T, bodies map[string][]string, selectors ...string) string {
+	t.Helper()
+
+	for _, candidate := range bodies[selectors[0]] {
+		shared := true
+		for _, selector := range selectors[1:] {
+			found := slices.Contains(bodies[selector], candidate)
+			if !found {
+				shared = false
+				break
+			}
+		}
+		if shared {
+			return candidate
+		}
+	}
+	require.Failf(t, "shared CSS rule missing", "no rule shares a body across %v", selectors)
+	return ""
+}
+
+// reducedMotionCSS concatenates every prefers-reduced-motion block in css.
+func reducedMotionCSS(t *testing.T, css string) string {
+	t.Helper()
+
+	var out strings.Builder
+	marker := regexp.MustCompile(`@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{`)
+	for _, loc := range marker.FindAllStringIndex(css, -1) {
+		start := loc[1]
+		depth := 1
+		for i := start; i < len(css) && depth > 0; i++ {
+			switch css[i] {
+			case '{':
+				depth++
+			case '}':
+				depth--
+			}
+			if depth == 0 {
+				out.WriteString(css[start:i])
+				break
+			}
+		}
+	}
+	require.NotEmpty(t, out.String(), "compiled app.css missing prefers-reduced-motion block")
+	return out.String()
+}
+
+func compiledRuleBody(t *testing.T, css, selector string) string {
+	t.Helper()
+
+	pattern := regexp.MustCompile(regexp.QuoteMeta(selector) + `\s*\{([^}]*)\}`)
+	match := pattern.FindStringSubmatch(css)
+	require.Len(t, match, 2, "missing compiled rule for %s", selector)
+	return match[1]
 }
 
 func TestThemesDefineTheSameTokens(t *testing.T) {

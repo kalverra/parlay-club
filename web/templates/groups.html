@@ -8,11 +8,11 @@
   </div>
 
   <ul class="space-y-4">
-    {{range .Cards}}<li class="ui-card space-y-4 p-4">
+    {{range .Cards}}<li class="ui-card space-y-4 p-4" data-confirm-pulse>
       <div class="flex items-center justify-between gap-3">
         <h2 class="min-w-0 truncate text-base font-semibold">{{.Name}}</h2>
         {{if .Current}}<span
-            class="shrink-0 rounded-full bg-accent px-2 py-0.5 text-2xs font-semibold text-accent-ink"
+            class="ui-badge ui-badge--pill shrink-0 border-accent bg-accent text-accent-ink"
             >Active</span
           >{{end}}
       </div>
@@ -31,20 +31,20 @@
             data-track="copy-invite"
             type="button"
             data-copy-target="#invite-{{.ID}}"
-            class="shrink-0 rounded-md border border-line-strong bg-surface-2 px-3 py-1 text-sm font-medium text-ink hover:opacity-90"
+            class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
           >
             Copy
           </button>
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <form hx-post="/groups/{{.ID}}/reset-invite" hx-swap="none">
           <button
             data-track="reset-invite"
             type="submit"
             hx-confirm="Get a new link? The old one stops working."
-            class="rounded-md border border-line-strong bg-surface-2 px-3 py-1 text-sm font-medium text-ink hover:opacity-90"
+            class="ui-btn ui-btn--secondary ui-btn--sm"
           >
             Reset link
           </button>
@@ -55,7 +55,7 @@
               data-track="leave-group"
               type="submit"
               hx-confirm="Leave {{.Name}}? Your picks stay on the group's slips."
-              class="rounded-md border border-danger bg-danger-soft px-3 py-1 text-sm font-medium text-danger-ink hover:opacity-90"
+              class="ui-btn ui-btn--danger ui-btn--sm"
             >
               Leave
             </button>
@@ -70,6 +70,7 @@
   <form
     hx-post="/groups"
     hx-swap="none"
+    data-confirm-pulse
     class="ui-card space-y-2 border-dashed p-4"
   >
     <label for="group-name" class="block text-sm font-medium text-ink-muted">Start a group</label>
@@ -87,7 +88,7 @@
       <button
         data-track="create-group"
         type="submit"
-        class="shrink-0 rounded-lg bg-accent px-4 py-1 font-semibold text-accent-ink hover:opacity-90"
+        class="ui-btn ui-btn--primary shrink-0"
       >
         Create
       </button>

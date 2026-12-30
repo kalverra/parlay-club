@@ -115,6 +115,7 @@ type FeaturedFitCardView struct {
 	KickoffFallback string
 	FitReason       string
 	PriceChance     PriceChanceView
+	Review          LegReviewView
 	PreviewHref     string
 	BetHref         string
 	CanAdd          bool
@@ -556,6 +557,7 @@ func featuredFitCardViews(cards []research.BestFitCard, input featuredShelfInput
 			KickoffFallback: mapped.KickoffFallback,
 			FitReason:       reason,
 			PriceChance:     mapped.PriceChance,
+			Review:          mapped.Review,
 			PreviewHref:     previewHref,
 			BetHref:         mapped.BetHref,
 			CanAdd:          mapped.CanAdd,

@@ -485,6 +485,194 @@ func TestAppJSFormatsTimesOnSwappedRoot(t *testing.T) {
 	assert.Contains(t, script, "formatTimes(swappedRoot(event))")
 }
 
+func TestAppJSSyncsOverflowingStrips(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		"function syncStripOverflow(root)",
+		`strip.setAttribute("data-strip-scrollable", "")`,
+		`strip.removeAttribute("data-strip-scrollable")`,
+		"syncStripOverflow(document);",
+		"syncStripOverflow(swapRoot);",
+		`document.addEventListener("htmx:afterSettle", () => {`,
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	assert.Regexp(
+		t,
+		`(?s)document\.addEventListener\("DOMContentLoaded", \(\) => \{.*?syncStripOverflow\(document\);`,
+		script,
+		"strip overflow syncing should run on load",
+	)
+	assert.Regexp(
+		t,
+		`(?s)document\.addEventListener\("htmx:afterSwap", \(event\) => \{.*?syncStripOverflow\(swapRoot\);`,
+		script,
+		"strip overflow syncing should run after swaps",
+	)
+	assert.Regexp(
+		t,
+		`(?s)document\.addEventListener\("htmx:oobAfterSwap", \(event\) => \{.*?syncStripOverflow\(document\);`,
+		script,
+		"strip overflow syncing should run after out-of-band swaps",
+	)
+	assert.Regexp(
+		t,
+		`(?s)document\.addEventListener\(\s*"toggle",\s*\(event\) => \{\s*if \(event\.target instanceof HTMLDetailsElement\) \{\s*syncStripOverflow\(event\.target\);`,
+		script,
+		"disclosure toggles should re-measure strips in capture phase",
+	)
+}
+
+func TestAppJSSharesModalSheetFocusLifecycle(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		"function openModalSheet(dialog, trigger)",
+		"function closeModalSheet(dialog)",
+		"function modalFocusTarget(dialog)",
+		"function restoreModalFocus(dialog)",
+		"function wireModalSheetClose(dialog)",
+		"function modalTriggerFallbackSelector(trigger)",
+		`trigger.getAttribute("data-modal-return")`,
+		`dialog.querySelector("[autofocus]")`,
+		`'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])'`,
+		`heading.setAttribute("tabindex", "-1")`,
+		`field.classList.contains("sr-only")`,
+		`field.closest(".hidden, [hidden]")`,
+		`focus({ preventScroll: true })`,
+		`dialog.addEventListener("close", () => restoreModalFocus(dialog))`,
+		"function clearSheetBodyAfterClose(dialog, clearBody)",
+		"clearSheetBodyAfterClose(legSheet, clearLegSheet)",
+		"modalFallbackSelectors",
+		"document.querySelector(fallbackSelector)",
+		"modalRequestTriggers",
+		"modalRequestTrigger(event)",
+		"openLegSheet(sheetTrigger)",
+		"openSwapSheet(sheetTrigger)",
+		"openDockSheet(sheetTrigger)",
+		"openBetAddDialog(sheetTrigger)",
+		"openWagerDialog(sheetTrigger)",
+		"openModalSheet(legSheet, trigger)",
+		"closeModalSheet(legSheet)",
+		"openModalSheet(swapSheet, trigger)",
+		"closeModalSheet(swapSheet)",
+		"openModalSheet(dockSheet, trigger)",
+		"closeModalSheet(dockSheet)",
+		"openModalSheet(betAddDialog, trigger)",
+		"closeModalSheet(betAddDialog)",
+		"openModalSheet(wagerDialog, trigger)",
+		"closeModalSheet(wagerDialog)",
+		"openModalSheet(sandboxDrawerDialog, trigger || sandboxDrawerTrigger)",
+		"closeModalSheet(sandboxDrawerDialog)",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	assert.Equal(t, 1, strings.Count(script, ".showModal()"),
+		"openModalSheet is the one place that opens modal sheets")
+}
+
+func TestAppJSClampsTermTipsInsideTheViewport(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		"termTipViewportMargin = 8",
+		"function clampTermTipBody(details)",
+		`details.querySelector("[data-term-tip-body]")`,
+		"function resetTermTipBody(details)",
+		"function clampOpenTermTips()",
+		`document.querySelectorAll("details[data-term-tip][open]")`,
+		`event.target.matches("details[data-term-tip]")`,
+		"body.getBoundingClientRect()",
+		"window.innerWidth",
+		"body.style.left = `${Math.round(shift)}px`",
+		"clampTermTipBody(event.target);",
+		"resetTermTipBody(event.target);",
+		"clampOpenTermTips();",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	clampStart := strings.Index(script, "function clampTermTipBody(details)")
+	require.NotEqual(t, -1, clampStart)
+	clampEnd := strings.Index(script[clampStart:], "function resetTermTipBody(details)")
+	require.NotEqual(t, -1, clampEnd)
+	assert.Contains(t, script[clampStart:clampStart+clampEnd], "body.style.left = \"\"",
+		"each open re-measures from the CSS anchor before clamping")
+
+	reduced := strings.Index(script, `event.target.matches("details[data-term-tip]")`)
+	require.NotEqual(t, -1, reduced)
+	overflow := strings.Index(script, "syncStripOverflow(event.target);")
+	require.NotEqual(t, -1, overflow)
+	assert.Less(t, overflow, reduced, "strip measurement runs before term-tip clamping")
+}
+
+func TestStaticCSSStagesSheetMotionAndStrips(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(source)
+
+	for _, want := range []string{
+		"dialog.leg-sheet",
+		"overscroll-behavior:contain",
+		"@starting-style",
+		"dialog.leg-sheet::backdrop",
+		"dialog.leg-sheet[open]",
+		"dialog.leg-sheet[open]::backdrop",
+		"ui-disclosure-chevron",
+		"ui-strip",
+		"scroll-snap-type:x proximity",
+		"prefers-reduced-motion",
+	} {
+		assert.Contains(t, style, want)
+	}
+}
+
+func TestTemplatesUseSharedStripsAndDisclosureChevrons(t *testing.T) {
+	t.Parallel()
+
+	partialsRaw, err := fs.ReadFile(assets.Templates, "templates/partials.html")
+	require.NoError(t, err)
+	partials := string(partialsRaw)
+	for _, want := range []string{
+		`class="ui-strip ui-disclosure-body mt-2 flex snap-x items-start gap-2.5 overflow-x-auto pb-1" data-featured-shelf-strip`,
+		`class="ui-strip no-scrollbar -mx-1 mt-1.5 overflow-x-auto" aria-label="Markets"`,
+		`aria-label="Signal filters" data-signal-filters`,
+		`aria-label="Compare leg hit chance"`,
+		`class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-parlay-receipt`,
+		"ui-disclosure-chevron",
+	} {
+		assert.Contains(t, partials, want)
+	}
+	assert.NotContains(t, partials, "group-open:rotate-180",
+		"disclosure chevrons use the reduced-motion-safe shared transition")
+
+	pickemRaw, err := fs.ReadFile(assets.Templates, "templates/pickem.html")
+	require.NoError(t, err)
+	assert.Contains(t, string(pickemRaw),
+		`class="ui-strip -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Choose week"`)
+
+	layoutRaw, err := fs.ReadFile(assets.Templates, "templates/layout.html")
+	require.NoError(t, err)
+	assert.Contains(t, string(layoutRaw), "ui-disclosure-chevron")
+}
+
 func TestStaticHandlerStaysInsideStaticDir(t *testing.T) {
 	t.Parallel()
 
@@ -515,8 +703,149 @@ func TestAppJSOptimisticLegSelection(t *testing.T) {
 		`"htmx:afterRequest"`,
 		`"htmx:beforeSwap"`,
 		`"htmx:afterSwap"`,
+		"button.ui-ticket-cell, button.ui-market-btn",
+		"button.ui-ticket-cell--picked, button.ui-market-btn--picked",
+		"ui-market-btn--picked",
+		"ui-market-btn--good",
+		"ui-market-btn--fair",
+		"ui-market-btn--ripoff",
 	} {
 		assert.Contains(t, script, want)
+	}
+}
+
+func TestAppJSToastsSupportSuccessAndErrorTones(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`function showToast(message, tone = "error")`,
+		`const success = tone === "success";`,
+		`toast.setAttribute("role", success ? "status" : "alert")`,
+		`"border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink"`,
+		`"border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink"`,
+		`showToast("Notifications are on for this device.", "success")`,
+		`showToast("Notifications are off for this device.", "success")`,
+		`showToast("Sent. Check this device.", "success")`,
+	} {
+		assert.Contains(t, script, want)
+	}
+}
+
+func TestAppJSPulsesConfirmationsAndMarksPendingTaps(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	for _, want := range []string{
+		`confirmPulseClass = "ui-confirm-pulse"`,
+		"function triggerConfirmPulse(element)",
+		`[data-confirm-pulse]`,
+		`getAttribute("data-dock-picked")`,
+		"function syncPickDockPulse(root)",
+		"function handleConfirmPulseSwap(event)",
+		`tapPendingClass = "ui-tap-pending"`,
+		`element.setAttribute("aria-busy", "true")`,
+		`element.removeAttribute("aria-busy")`,
+		"function tapPendingTargets(detail)",
+		"function clearTapPending(entry)",
+		`if (!isUserTapOrWrite(detail))`,
+		"const triggerType = String((triggeringEvent && triggeringEvent.type) || \"\").toLowerCase()",
+		`triggerType === "input"`,
+		`triggerType === "search"`,
+		"event.preventDefault();",
+		"pendingTapRequests",
+	} {
+		assert.Contains(t, script, want)
+	}
+
+	guard := strings.Index(script, "function tapPendingTargets(detail)")
+	require.NotEqual(t, -1, guard)
+	before := strings.Index(script[guard:], `if (!isUserTapOrWrite(detail))`)
+	require.NotEqual(t, -1, before, "pending feedback is gated to user-initiated requests")
+	apply := strings.Index(script[guard:], `element.classList.add(tapPendingClass)`)
+	require.NotEqual(t, -1, apply)
+	assert.Less(t, before, apply, "background requests skip the pending state")
+
+	afterSwap := strings.Index(script, `document.addEventListener("htmx:afterSwap", (event) => {`)
+	require.NotEqual(t, -1, afterSwap)
+	assert.Contains(t, script[afterSwap:], "handleConfirmPulseSwap(event)")
+	assert.Contains(t, script[afterSwap:], "syncPickDockPulse(swapRoot)")
+}
+
+func TestStaticCSSPulsesMutationConfirmations(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(source)
+
+	assert.Contains(t, style, "@keyframes ui-confirm-pulse")
+	assert.Contains(t, style, ".ui-confirm-pulse")
+	assert.Contains(t, style, "prefers-reduced-motion")
+	assert.Contains(t, style, ".ui-tap-pending")
+}
+
+func TestTemplatesMarkConfirmPulseTargets(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		file     string
+		anchors  []string
+		contains []string
+	}{
+		{
+			file:    "partials.html",
+			anchors: []string{`data-notification-switch="{{.Kind}}"`},
+			contains: []string{
+				`data-dock-picked="{{.Picked}}"`,
+			},
+		},
+		{
+			file:    "profile.html",
+			anchors: []string{`class="space-y-3"`},
+		},
+		{
+			file:    "bankroll.html",
+			anchors: []string{`id="bankroll-content"`},
+		},
+		{
+			file:    "pickem.html",
+			anchors: []string{`data-pickem-game="{{.GameID}}"`},
+		},
+		{
+			file: "groups.html",
+			anchors: []string{
+				`class="ui-card space-y-4 p-4"`,
+				`hx-post="/groups"`,
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.file, func(t *testing.T) {
+			t.Parallel()
+
+			raw, err := fs.ReadFile(assets.Templates, "templates/"+test.file)
+			require.NoError(t, err)
+			source := string(raw)
+
+			for _, want := range test.contains {
+				assert.Contains(t, source, want)
+			}
+			for _, anchor := range test.anchors {
+				pattern := regexp.MustCompile(`(?s)<[a-zA-Z][^>]*` + regexp.QuoteMeta(anchor) + `[^>]*>`)
+				tag := pattern.FindString(source)
+				require.NotEmpty(t, tag, "expected an opening tag carrying %s", anchor)
+				assert.Regexp(t, `\bdata-confirm-pulse\b`, tag,
+					"the element carrying %s should confirm its mutation with a pulse", anchor)
+			}
+		})
 	}
 }
 
@@ -650,7 +979,7 @@ func TestAppJSHandlesFailedTapsAndToastsInSheets(t *testing.T) {
 		`"No connection. Check your signal and try again."`,
 		`"That took too long. Check your picks before trying again."`,
 		`document.querySelectorAll("dialog[open]")`,
-		`toast.setAttribute("role", "alert")`,
+		`toast.setAttribute("role", success ? "status" : "alert")`,
 		"border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink",
 	} {
 		assert.Contains(t, script, want)

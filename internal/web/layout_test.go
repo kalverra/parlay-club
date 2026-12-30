@@ -54,6 +54,73 @@ func TestLayoutRendersBottomTabs(t *testing.T) {
 	assert.Contains(t, out, `href="/groups/7/week"`, "This week names the active group")
 }
 
+func TestLayoutStacksThePickDockAboveTheTabBar(t *testing.T) {
+	t.Parallel()
+
+	page := webui.Page{
+		Title: "Record Book",
+		Tab:   webui.TabRecord,
+	}
+	out := renderPage(t, "record", page)
+
+	nav := regexp.MustCompile(`(?s)<nav\s+[^>]*aria-label="Main".*?</nav>`).FindString(out)
+	require.NotEmpty(t, nav, "the page renders the bottom tab bar")
+	assert.Contains(t, nav, "ui-tab-bar", "the bottom bar shares the tab-bar height contract")
+	assert.Contains(t, nav, "pb-[env(safe-area-inset-bottom)]", "the bottom bar still clears the home indicator")
+
+	tabClasses := make([]string, 0, len(page.Tabs()))
+	for _, tab := range regexp.MustCompile(`(?s)<a\s+href="[^"]+"\s+class="([^"]+)"`).FindAllStringSubmatch(nav, -1) {
+		if strings.Contains(tab[1], "text-center") {
+			tabClasses = append(tabClasses, tab[1])
+		}
+	}
+	require.Len(t, tabClasses, len(page.Tabs()), "every rendered tab link is checked")
+	for _, class := range tabClasses {
+		assert.Contains(t, class, "min-h-11", "tab links meet the 44px tap floor")
+		assert.Contains(t, class, "justify-center", "tab links stay vertically centered")
+	}
+
+	raw, err := fs.ReadFile(assets.Templates, "templates/partials.html")
+	require.NoError(t, err)
+	dockTag := regexp.MustCompile(`(?s)<div\s+id="pick-dock"[^>]*>`).FindString(string(raw))
+	require.NotEmpty(t, dockTag, "the pick dock partial renders")
+	assert.Contains(
+		t,
+		dockTag,
+		`class="ui-pick-dock fixed inset-x-0 z-20`,
+		"the pick dock carries the stacking hook",
+	)
+	assert.NotContains(
+		t,
+		dockTag,
+		"bottom-0",
+		"the component rule owns the dock's bottom offset so the tab bar pushes it up",
+	)
+}
+
+func TestLayoutHeaderLinksMeetTouchTargetFloor(t *testing.T) {
+	t.Parallel()
+
+	home := renderPage(t, "slip", webui.Page{
+		Title: "Slip",
+		Tab:   webui.TabWeek,
+		User:  &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+	})
+	homeTag := regexp.MustCompile(`(?s)<a\s+href="/"[^>]*aria-label="Home"[^>]*>`).FindString(home)
+	require.NotEmpty(t, homeTag)
+	assert.Contains(t, homeTag, "h-11 w-11", "the Home link gets a 44px square hit area")
+
+	back := renderPage(t, "slip", webui.Page{
+		Title: "Manage slip",
+		Tab:   webui.TabWeek,
+		User:  &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+		Back:  &webui.BackLink{Href: "/slips/7"},
+	})
+	backTag := regexp.MustCompile(`(?s)<a\s+href="/slips/7"[^>]*aria-label="Back"[^>]*>`).FindString(back)
+	require.NotEmpty(t, backTag)
+	assert.Contains(t, backTag, "h-11 w-11", "the Back link gets a 44px square hit area")
+}
+
 func TestLayoutMarksTheResearchTab(t *testing.T) {
 	t.Parallel()
 
@@ -127,7 +194,7 @@ func TestLayoutShipsTheInstallShell(t *testing.T) {
 
 // The dock and the tab bar are both fixed to the bottom, so one shared token
 // must own the height between them.
-func TestLayoutStacksThePickDockAboveTheTabBar(t *testing.T) {
+func TestLayoutTabBarAndDockShareOneHeightToken(t *testing.T) {
 	t.Parallel()
 
 	sheet, err := fs.ReadFile(assets.Static, "static/app.css")
@@ -145,17 +212,6 @@ func TestLayoutStacksThePickDockAboveTheTabBar(t *testing.T) {
 
 	out := renderPage(t, "slip", webui.Page{Title: "Slip", Tab: webui.TabWeek})
 	assert.Contains(t, out, "ui-tab-bar", "the tab bar takes its height from the shared token")
-
-	partials, err := assets.Templates.ReadFile("templates/partials.html")
-	require.NoError(t, err)
-	start := strings.Index(string(partials), `{{define "pick-dock"}}`)
-	require.Greater(t, start, -1)
-	rest := string(partials)[start+1:]
-	end := strings.Index(rest, `{{define `)
-	require.Greater(t, end, -1)
-	dock := rest[:end]
-	assert.Contains(t, dock, "ui-pick-dock")
-	assert.Contains(t, dock, "bottom-0", "without a tab bar the dock keeps the bottom edge")
 }
 
 func TestLayoutTopBar(t *testing.T) {

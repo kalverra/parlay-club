@@ -107,6 +107,12 @@
   --text-2xs--line-height: 0.9375rem;
 }
 
+/* Phone navigation geometry. Keep the bottom tab bar's inner height above the
+   44px touch floor and offset the pick dock by the same value. */
+:root {
+  --tab-bar-h: 2.75rem;
+}
+
 /* Paper & Turf (default): deep stadium felt chrome + warm ticket paper cards. */
 :root,
 [data-theme="paper-turf"] {
@@ -520,6 +526,291 @@
     background-repeat: repeat-x;
   }
 
+  /* Shared interactive grammar. Buttons, chips, badges, segmented controls,
+     disclosures, and horizontal strips inherit the active theme's tokens so
+     every screen uses the same controls. */
+  .ui-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    min-height: 2.75rem;
+    padding: 0.5rem 0.875rem;
+    border: 1px solid transparent;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+    text-decoration: none;
+    cursor: pointer;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      filter 150ms ease,
+      transform 80ms ease;
+  }
+
+  .ui-btn:focus-visible,
+  .ui-chip:focus-visible,
+  .ui-segmented > :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .ui-btn:active:not(:disabled),
+  .ui-chip:active:not(:disabled),
+  .ui-segmented > :active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .ui-btn:disabled,
+  .ui-btn[aria-disabled="true"],
+  .ui-chip:disabled,
+  .ui-chip[aria-disabled="true"] {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .ui-btn--primary {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .ui-btn--primary:hover:not(:disabled) {
+    filter: brightness(1.06);
+  }
+
+  .ui-btn--secondary {
+    border-color: var(--line-strong);
+    background-color: var(--surface);
+    color: var(--ink);
+  }
+
+  .ui-btn--secondary:hover:not(:disabled) {
+    border-color: var(--accent);
+    background-color: var(--surface-2);
+  }
+
+  .ui-btn--ghost {
+    background-color: transparent;
+    color: var(--ink);
+  }
+
+  .ui-btn--ghost:hover:not(:disabled) {
+    background-color: var(--surface-2);
+  }
+
+  .ui-btn--danger {
+    border-color: var(--danger);
+    background-color: var(--danger-soft);
+    color: var(--danger-ink);
+  }
+
+  .ui-btn--danger:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--danger) 14%, var(--danger-soft));
+  }
+
+  .ui-btn--sm {
+    min-height: 2.75rem;
+    padding: 0.25rem 0.625rem;
+    font-size: 0.75rem;
+    line-height: 1.125rem;
+  }
+
+  .ui-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.125rem 0.375rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 0.375rem;
+    background-color: var(--surface-2);
+    color: var(--ink-muted);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 0.9375rem;
+    white-space: nowrap;
+  }
+
+  .ui-badge--pill {
+    border-radius: 9999px;
+  }
+
+  /* Phone chrome: the tab bar keeps a 44px inner height, and the pick dock
+     stacks directly above it whenever a page renders both. */
+  .ui-tab-bar {
+    min-height: var(--tab-bar-h);
+  }
+
+  .ui-pick-dock {
+    bottom: 0;
+  }
+
+  /* Invisible hit areas expand small inline controls to the 44px phone floor
+     without changing their visual size or inline line height. */
+  .ui-help-bubble,
+  .ui-switch {
+    position: relative;
+  }
+
+  .ui-help-bubble::after {
+    content: "";
+    position: absolute;
+    inset: -0.875rem;
+  }
+
+  .ui-switch::after {
+    content: "";
+    position: absolute;
+    inset: -0.625rem -0.375rem;
+  }
+
+  .ui-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 2.75rem;
+    padding: 0.375rem 0.75rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 9999px;
+    background-color: var(--surface);
+    color: var(--ink);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.125rem;
+    text-decoration: none;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      transform 80ms ease;
+  }
+
+  .ui-chip:hover:not(:disabled) {
+    border-color: var(--accent);
+    background-color: var(--surface-2);
+  }
+
+  .ui-chip[aria-pressed="true"],
+  .ui-chip.is-active,
+  .ui-chip[aria-current="true"] {
+    border-color: var(--accent);
+    background-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .ui-segmented {
+    display: inline-flex;
+    align-items: stretch;
+    gap: 0.125rem;
+    padding: 0.125rem;
+    border: 1px solid var(--line);
+    border-radius: 0.5rem;
+    background-color: var(--surface-2);
+  }
+
+  .ui-segmented > button,
+  .ui-segmented > a,
+  .ui-segmented > .ui-segmented-item {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    min-height: 2.75rem;
+    padding: 0.3125rem 0.625rem;
+    border: 0;
+    border-radius: 0.375rem;
+    background-color: transparent;
+    color: var(--ink-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+    line-height: 1.125rem;
+    text-decoration: none;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .ui-segmented > button:hover:not(:disabled),
+  .ui-segmented > a:hover,
+  .ui-segmented > .ui-segmented-item:hover {
+    color: var(--ink);
+  }
+
+  .ui-segmented > [aria-pressed="true"],
+  .ui-segmented > [aria-current="true"],
+  .ui-segmented > .is-active,
+  .ui-segmented > .ui-segmented-item--active {
+    background-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .ui-disclosure-chevron {
+    display: inline-block;
+    flex: none;
+    transform-origin: center;
+    transition: transform 160ms ease;
+  }
+
+  details[open] > summary .ui-disclosure-chevron,
+  [aria-expanded="true"] .ui-disclosure-chevron {
+    transform: rotate(180deg);
+  }
+
+  .ui-disclosure-body {
+    animation: ui-disclosure-open 160ms ease-out;
+  }
+
+  .ui-strip {
+    display: flex;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x proximity;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .ui-strip[data-strip-scrollable] {
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 0.5rem,
+      #000 calc(100% - 0.5rem),
+      transparent 100%
+    );
+  }
+
+  .ui-strip::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ui-strip > * {
+    scroll-snap-align: start;
+  }
+
+  [data-theme="almanac"] .ui-btn:not(.ui-btn--ghost) {
+    border-width: 2px;
+    border-color: var(--line);
+    box-shadow: 2px 2px 0 #111111;
+  }
+
+  [data-theme="almanac"] .ui-badge,
+  [data-theme="almanac"] .ui-chip,
+  [data-theme="almanac"] .ui-segmented {
+    border-width: 2px;
+    border-color: var(--line);
+  }
+
+  [data-theme="redzone"] .ui-btn,
+  [data-theme="redzone"] .ui-chip,
+  [data-theme="redzone"] .ui-segmented {
+    border-radius: 0.25rem;
+  }
+
   [data-theme="paper-turf"] .ui-slip-card {
     border-radius: 0.625rem;
     box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
@@ -625,7 +916,10 @@
     }
   }
 
-  .ui-ticket-cell {
+  /* Pick cells and Market Table buttons share one surface grammar: the same
+     44px floor, fill/rail states, and bottom chance meter (rendered by markup). */
+  .ui-ticket-cell,
+  .ui-market-btn {
     position: relative;
     overflow: hidden;
     display: flex;
@@ -634,11 +928,23 @@
     gap: 0.125rem;
     width: 100%;
     height: 100%;
-    min-height: 2.5rem;
+    min-height: 2.75rem;
     padding: 0.375rem 0.5rem;
+    background-color: var(--surface);
+    color: var(--ink);
+    cursor: pointer;
+    transition:
+      background-color 150ms ease,
+      border-color 150ms ease,
+      color 150ms ease,
+      box-shadow 150ms ease;
+  }
+
+  .ui-ticket-cell {
     text-align: left;
+    border: 0;
     border-left: 1px solid var(--line);
-    transition: background-color 150ms ease, color 150ms ease;
+    border-radius: 0;
   }
 
   .ui-ticket-cell--flush {
@@ -649,27 +955,67 @@
     box-shadow: inset 0 0 0 1px var(--line-strong);
   }
 
-  .ui-ticket-cell--good {
+  .ui-market-btn {
+    align-items: center;
+    text-align: center;
+    border: 1px solid var(--line-strong);
+    border-radius: 0.375rem;
+  }
+
+  .ui-market-btn:hover:not(:disabled) {
+    border-color: var(--accent);
+    background-color: var(--surface-2);
+  }
+
+  /* Narrow Market Table columns keep "52% implied" readable by wrapping the
+     chance pill instead of clipping it. */
+  .ui-ticket-cell .ui-badge,
+  .ui-market-btn .ui-badge {
+    max-width: 100%;
+    min-width: 0;
+    white-space: normal;
+    text-align: center;
+  }
+
+  .ui-ticket-cell--good,
+  .ui-market-btn--good {
     background-color: var(--grade-clean-soft);
     box-shadow: inset 3px 0 0 var(--grade-clean);
   }
 
-  .ui-ticket-cell--fair {
+  .ui-market-btn--good {
+    border-color: var(--grade-clean);
+  }
+
+  .ui-ticket-cell--fair,
+  .ui-market-btn--fair {
     background-color: var(--surface);
   }
 
-  .ui-ticket-cell--ripoff {
+  .ui-ticket-cell--ripoff,
+  .ui-market-btn--ripoff {
     background-color: var(--danger-soft);
     box-shadow: inset 3px 0 0 var(--danger);
   }
 
-  .ui-ticket-cell--picked {
+  .ui-market-btn--ripoff {
+    border-color: var(--danger);
+  }
+
+  .ui-ticket-cell--picked,
+  .ui-market-btn--picked {
     background-color: var(--positive-soft);
     color: var(--positive-ink);
     box-shadow: inset 3px 0 0 var(--positive);
   }
 
-  .ui-ticket-cell--picked:hover:not(:disabled) {
+  .ui-market-btn--picked {
+    border-color: var(--positive);
+  }
+
+  .ui-ticket-cell--picked:hover:not(:disabled),
+  .ui-market-btn--picked:hover:not(:disabled) {
+    border-color: var(--positive);
     box-shadow: inset 3px 0 0 var(--positive), inset 0 0 0 1px var(--positive);
   }
 
@@ -695,46 +1041,6 @@
       grid-template-columns: minmax(0, 1fr) 6.5rem;
       gap: 0.5rem;
     }
-  }
-
-  .ui-market-btn {
-    position: relative;
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 0.0625rem;
-    width: 100%;
-    min-height: 2.625rem;
-    padding: 0.25rem 0.375rem;
-    border-radius: 0.375rem;
-    border: 1.5px solid var(--line-strong);
-    background-color: var(--surface);
-    color: var(--ink);
-    cursor: pointer;
-    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
-  }
-
-  .ui-market-btn:hover:not(:disabled) {
-    border-color: var(--accent);
-    background-color: var(--surface-2);
-  }
-
-  .ui-market-btn--good {
-    border-color: var(--grade-clean);
-    background-color: var(--grade-clean-soft);
-  }
-
-  .ui-market-btn--ripoff {
-    border-color: var(--danger);
-    background-color: var(--danger-soft);
-  }
-
-  .ui-market-btn--picked {
-    border-color: var(--positive);
-    background-color: var(--positive-soft);
-    color: var(--positive-ink);
   }
 
   .ui-next-card {
@@ -1148,6 +1454,15 @@
     color: var(--chance-4-ink);
   }
 
+  .chance-1,
+  .chance-2,
+  .chance-3,
+  .chance-4 {
+    font-family: var(--font-code);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+
   /* Construction findings keep their own severity colors. */
   .lint-red {
     border-color: var(--danger);
@@ -1224,6 +1539,18 @@
   }
 }
 
+/* Freshly opened disclosure bodies fade in without snapping layout. */
+@keyframes ui-disclosure-open {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 /* A changed live value gets one short fade-out highlight. The class is added
    by app.js after an HTMX swap and removed when the animation ends. */
 @keyframes live-flash {
@@ -1240,6 +1567,28 @@
 .live-flash {
   border-radius: 0.25rem;
   animation: live-flash 850ms ease-out;
+}
+
+/* A short pulse confirms a mutation landed without needing a toast. app.js
+   adds .ui-confirm-pulse around swaps and pick-dock leg-count changes. */
+@keyframes ui-confirm-pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+  40% {
+    transform: scale(0.985);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.ui-confirm-pulse {
+  animation: ui-confirm-pulse 420ms ease-out;
+  transform-origin: center;
 }
 
 @keyframes slip-chart-pulse {
@@ -1263,17 +1612,6 @@
   animation: slip-chart-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .live-flash,
-  .slip-chart-pulse,
-  #pick-body.htmx-request::after,
-  #pick-detail.htmx-request::after,
-  #pick-slate.htmx-request::after,
-  .ui-tap-pending::after {
-    animation: none;
-  }
-}
-
 /* Immediate tap press feedback on HTMX controls. */
 a[hx-get],
 button[hx-get],
@@ -1292,6 +1630,44 @@ button[hx-delete]:active:not(:disabled) {
   opacity: 0.85;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  .live-flash,
+  .ui-confirm-pulse,
+  .slip-chart-pulse,
+  .ui-disclosure-body,
+  #pick-body.htmx-request::after,
+  #pick-detail.htmx-request::after,
+  #pick-slate.htmx-request::after,
+  .ui-tap-pending::after {
+    animation: none;
+  }
+
+  .ui-disclosure-chevron,
+  .ui-btn,
+  .ui-chip,
+  .ui-segmented > button,
+  .ui-segmented > a,
+  .ui-segmented > .ui-segmented-item,
+  a[hx-get],
+  button[hx-get],
+  button[hx-post],
+  button[hx-put],
+  button[hx-delete] {
+    transition: none;
+  }
+
+  .ui-btn:active:not(:disabled),
+  .ui-chip:active:not(:disabled),
+  .ui-segmented > :active:not(:disabled),
+  a[hx-get]:active:not(:disabled),
+  button[hx-get]:active:not(:disabled),
+  button[hx-post]:active:not(:disabled),
+  button[hx-put]:active:not(:disabled),
+  button[hx-delete]:active:not(:disabled) {
+    transform: none;
+  }
+}
+
 /* Stable-height loading state while pick board HTMX requests are in flight. */
 @keyframes ui-loading-shimmer {
   0% {
@@ -1300,6 +1676,14 @@ button[hx-delete]:active:not(:disabled) {
   100% {
     background-position: 200% 0;
   }
+}
+
+/* Unlayered so the offset beats the dock's utility classes regardless of
+   layer order, and reset the dock's own safe-area padding because the tab bar
+   already carries the home-indicator inset. */
+body:has(.ui-tab-bar) .ui-pick-dock {
+  bottom: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));
+  padding-bottom: 0;
 }
 
 #pick-body,
@@ -1338,12 +1722,12 @@ button[hx-delete]:active:not(:disabled) {
 }
 
 /* Bottom chrome stack: the fixed tab bar keeps its own fixed height, and the
-   pick dock floats directly above it so the two never cover each other. */
-:root {
-  --tab-bar-h: 2.4375rem;
-}
+   pick dock floats directly above it so the two never cover each other. The
+   token and the stacking offset live with the phone navigation geometry
+   above; these rules only pin the pieces to it. */
 
-/* The nav's own top border is part of --tab-bar-h. */
+/* The nav's own top border is part of --tab-bar-h. The 44px floor from the
+   component layer still wins over this height. */
 .ui-tab-bar {
   height: calc(var(--tab-bar-h) - 1px);
 }
@@ -1351,13 +1735,6 @@ button[hx-delete]:active:not(:disabled) {
 /* A parent's space-y-* margin must not lift the dock off its edge. */
 .ui-pick-dock {
   margin-bottom: 0;
-}
-
-/* On a page with no tab bar the dock owns the bottom edge and its safe-area
-   padding. Above a tab bar it loses both: the bar owns the inset. */
-body:has(.ui-tab-bar) .ui-pick-dock {
-  bottom: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));
-  padding-bottom: 0;
 }
 
 /* The detail tab bar scrolls sideways on a phone without a visible bar. */
@@ -1393,7 +1770,9 @@ li.htmx-request .leg-delete-busy {
   display: inline;
 }
 
-/* The leg form is a bottom sheet on phones and a centered card from sm up. */
+/* The leg form is a bottom sheet on phones and a centered card from sm up.
+   Inner scrolls stay inside the sheet, and the sheet and backdrop fade/slide
+   in with a starting-style reveal that degrades to a plain show. */
 dialog.leg-sheet {
   margin: auto 0 0;
   width: 100%;
@@ -1402,11 +1781,60 @@ dialog.leg-sheet {
   border: 0;
   background: transparent;
   color: inherit;
+  overscroll-behavior: contain;
+  opacity: 0;
+  transform: translateY(0.75rem);
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease,
+    overlay 180ms allow-discrete,
+    display 180ms allow-discrete;
+}
+
+dialog.leg-sheet * {
+  overscroll-behavior: contain;
+}
+
+dialog.leg-sheet[open] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@starting-style {
+  dialog.leg-sheet[open] {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
 }
 
 dialog.leg-sheet::backdrop {
   background: rgb(2 6 23 / 0.72);
   backdrop-filter: blur(2px);
+  opacity: 0;
+  transition:
+    opacity 180ms ease,
+    overlay 180ms allow-discrete,
+    display 180ms allow-discrete;
+}
+
+dialog.leg-sheet[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.leg-sheet[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.leg-sheet,
+  dialog.leg-sheet[open],
+  dialog.leg-sheet::backdrop,
+  dialog.leg-sheet[open]::backdrop {
+    transition: none;
+    transform: none;
+  }
 }
 
 @media (min-width: 640px) {

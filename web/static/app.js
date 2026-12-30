@@ -347,6 +347,229 @@ function flashLiveChanges(root, before) {
   }
 }
 
+// Shared modal sheet lifecycle: remember what opened a sheet, move focus inside
+// when it lands, and hand focus back to the opener (or a stable fallback
+// selector when an HTMX swap replaced it) on close.
+const modalReturnFocus = new WeakMap();
+const modalFallbackSelectors = new WeakMap();
+const modalRequestTriggers = new WeakMap();
+
+function cssSelectorAttributeValue(value) {
+  return String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"');
+}
+
+function modalTriggerFallbackSelector(trigger) {
+  if (!(trigger instanceof Element)) {
+    return "";
+  }
+  const explicit = trigger.getAttribute("data-modal-return") || "";
+  if (explicit) {
+    return explicit;
+  }
+  if (trigger.id) {
+    return `#${escapeAttrValue(trigger.id)}`;
+  }
+  for (const attr of ["hx-get", "hx-post", "hx-put", "hx-delete"]) {
+    const value = trigger.getAttribute(attr);
+    if (value) {
+      return `${trigger.tagName.toLowerCase()}[${attr}="${cssSelectorAttributeValue(value)}"]`;
+    }
+  }
+  const track = trigger.getAttribute("data-track") || "";
+  if (track) {
+    return `[data-track="${cssSelectorAttributeValue(track)}"]`;
+  }
+  return "";
+}
+
+function modalFocusTarget(dialog) {
+  if (!dialog) {
+    return null;
+  }
+  const autofocus = dialog.querySelector("[autofocus]");
+  if (autofocus && !autofocus.disabled) {
+    return autofocus;
+  }
+  const fields = dialog.querySelectorAll(
+    'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])',
+  );
+  for (const field of fields) {
+    if (field.classList.contains("sr-only") || field.closest(".hidden, [hidden]")) {
+      continue;
+    }
+    return field;
+  }
+  const heading = dialog.querySelector('h1, h2, [role="heading"]');
+  if (heading) {
+    if (!heading.hasAttribute("tabindex")) {
+      heading.setAttribute("tabindex", "-1");
+    }
+    return heading;
+  }
+  return null;
+}
+
+function restoreModalFocus(dialog) {
+  if (!dialog) {
+    return;
+  }
+  const direct = modalReturnFocus.get(dialog);
+  const fallbackSelector =
+    modalFallbackSelectors.get(dialog) || dialog.dataset.modalFallbackSelector || "";
+  modalReturnFocus.delete(dialog);
+  modalFallbackSelectors.delete(dialog);
+  delete dialog.dataset.modalFallbackSelector;
+
+  const candidates = [];
+  if (direct && direct.isConnected && !direct.disabled) {
+    candidates.push(direct);
+  }
+  if (fallbackSelector) {
+    try {
+      const fallback = document.querySelector(fallbackSelector);
+      if (fallback && fallback !== direct && fallback.isConnected && !fallback.disabled) {
+        candidates.push(fallback);
+      }
+    } catch {
+      // Ignore selectors that no longer parse after a template change.
+    }
+  }
+  for (const target of candidates) {
+    if (typeof target.focus !== "function") {
+      continue;
+    }
+    target.focus({ preventScroll: true });
+    if (document.activeElement === target) {
+      return;
+    }
+  }
+}
+
+function wireModalSheetClose(dialog) {
+  if (dialog.dataset.modalSheetWired === "true") {
+    return;
+  }
+  dialog.dataset.modalSheetWired = "true";
+  dialog.addEventListener("close", () => restoreModalFocus(dialog));
+}
+
+function openModalSheet(dialog, trigger) {
+  if (!dialog || typeof dialog.showModal !== "function") {
+    return;
+  }
+  wireModalSheetClose(dialog);
+  if (!dialog.open) {
+    let opener = trigger instanceof Element ? trigger : null;
+    if (!opener && document.activeElement instanceof Element) {
+      const active = document.activeElement;
+      if (active !== document.body && !dialog.contains(active)) {
+        opener = active;
+      }
+    }
+    if (opener) {
+      modalReturnFocus.set(dialog, opener);
+      const selector = modalTriggerFallbackSelector(opener);
+      if (selector) {
+        modalFallbackSelectors.set(dialog, selector);
+        dialog.dataset.modalFallbackSelector = selector;
+      }
+    }
+    dialog.showModal();
+  }
+  const focusTarget = modalFocusTarget(dialog);
+  if (focusTarget && typeof focusTarget.focus === "function") {
+    focusTarget.focus({ preventScroll: true });
+    if (document.activeElement !== focusTarget) {
+      const heading = dialog.querySelector('h1, h2, [role="heading"]');
+      if (heading && heading !== focusTarget && typeof heading.focus === "function") {
+        if (!heading.hasAttribute("tabindex")) {
+          heading.setAttribute("tabindex", "-1");
+        }
+        heading.focus({ preventScroll: true });
+      }
+    }
+  }
+}
+
+function closeModalSheet(dialog) {
+  if (dialog && dialog.open) {
+    dialog.close();
+  }
+}
+
+const sheetCloseCleanups = new WeakMap();
+const sheetCloseFallbackMs = 220;
+
+// Sheets animate out while the dialog is still displayed, so keep the body
+// content until the close transition ends and clear it afterward. Reduced
+// motion and browsers that skip transitionend for discrete display changes
+// fall back to a timer just past the exit animation.
+function clearSheetBodyAfterClose(dialog, clearBody) {
+  if (!dialog || typeof clearBody !== "function") {
+    return;
+  }
+  dialog.addEventListener("close", () => {
+    const cancelPrior = sheetCloseCleanups.get(dialog);
+    if (cancelPrior) {
+      cancelPrior();
+    }
+    let settled = false;
+    let timer = null;
+
+    function stopWaiting() {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      dialog.removeEventListener("transitionend", onTransitionEnd);
+      if (timer) {
+        clearTimeout(timer);
+      }
+    }
+
+    function finish() {
+      if (settled) {
+        return;
+      }
+      stopWaiting();
+      if (sheetCloseCleanups.get(dialog) === stopWaiting) {
+        sheetCloseCleanups.delete(dialog);
+      }
+      if (!dialog.open) {
+        clearBody();
+      }
+    }
+
+    function onTransitionEnd(event) {
+      if (event.target === dialog) {
+        finish();
+      }
+    }
+
+    dialog.addEventListener("transitionend", onTransitionEnd);
+    timer = setTimeout(finish, sheetCloseFallbackMs);
+    sheetCloseCleanups.set(dialog, stopWaiting);
+  });
+}
+
+function modalRequestTrigger(event) {
+  const detail = (event && event.detail) || {};
+  const xhr = detail.xhr;
+  if (xhr && typeof xhr === "object" && modalRequestTriggers.has(xhr)) {
+    return modalRequestTriggers.get(xhr);
+  }
+  return detail.elt instanceof Element ? detail.elt : null;
+}
+
+document.body.addEventListener("htmx:beforeRequest", (event) => {
+  const detail = (event && event.detail) || {};
+  const xhr = detail.xhr;
+  const elt = detail.elt instanceof Element ? detail.elt : null;
+  if (xhr && typeof xhr === "object" && elt) {
+    modalRequestTriggers.set(xhr, elt);
+  }
+});
+
 document.addEventListener("htmx:beforeSwap", (event) => {
   const target = event.detail && event.detail.target;
   snapshotScrollState(target);
@@ -372,6 +595,8 @@ document.addEventListener("htmx:afterSwap", (event) => {
   const liveValues = takeLiveValues(flashRoot);
   formatTimes(swapRoot);
   renderLiveStatus();
+  handleConfirmPulseSwap(event);
+  syncPickDockPulse(swapRoot);
 
   const livePageRoot = document.querySelector("section[data-live-mode]");
   const livePanel = document.getElementById("slip-panel");
@@ -392,29 +617,133 @@ document.addEventListener("htmx:afterSwap", (event) => {
   restoreSlipChartOverlays(document);
   restoreTrayPayoutStake(swapRoot);
   initResearchCharts(swapRoot);
+  syncStripOverflow(swapRoot);
 
+  const sheetTrigger = modalRequestTrigger(event);
   if (target && target.id === "leg-sheet-body") {
-    openLegSheet();
+    openLegSheet(sheetTrigger);
     initReasoningForms(target);
   }
   if (target && target.id === "pick-swap-body") {
-    openSwapSheet();
+    openSwapSheet(sheetTrigger);
   }
   if (target && target.id === "pick-tray-body") {
-    openDockSheet();
+    openDockSheet(sheetTrigger);
   }
   if (target && target.id === "bet-add-dialog-body") {
-    openBetAddDialog();
+    openBetAddDialog(sheetTrigger);
   }
   if (target && target.id === "wager-dialog-body") {
-    openWagerDialog();
+    openWagerDialog(sheetTrigger);
   }
 });
 
 document.addEventListener("htmx:oobAfterSwap", (event) => {
   formatTimes(swappedRoot(event));
   renderLiveStatus();
+  handleConfirmPulseSwap(event);
+  syncPickDockPulse(swappedRoot(event));
+  syncStripOverflow(document);
 });
+
+document.addEventListener("htmx:afterSettle", () => {
+  syncStripOverflow(document);
+});
+
+// Inline term explainers sit inside narrow inline labels near the right edge
+// of a 360px phone. Nudge the popover back inside the viewport after it opens.
+const termTipViewportMargin = 8;
+
+function clampTermTipBody(details) {
+  const body = details ? details.querySelector("[data-term-tip-body]") : null;
+  if (!body) {
+    return;
+  }
+  body.style.left = "";
+  const rect = body.getBoundingClientRect();
+  if (!rect.width) {
+    return;
+  }
+  const minLeft = termTipViewportMargin;
+  const maxRight = window.innerWidth - termTipViewportMargin;
+  let shift = 0;
+  if (rect.width > maxRight - minLeft) {
+    shift = minLeft - rect.left;
+  } else if (rect.left < minLeft) {
+    shift = minLeft - rect.left;
+  } else if (rect.right > maxRight) {
+    shift = maxRight - rect.right;
+  }
+  if (shift !== 0) {
+    body.style.left = `${Math.round(shift)}px`;
+  }
+}
+
+function resetTermTipBody(details) {
+  const body = details ? details.querySelector("[data-term-tip-body]") : null;
+  if (body) {
+    body.style.left = "";
+  }
+}
+
+function clampOpenTermTips() {
+  for (const details of document.querySelectorAll("details[data-term-tip][open]")) {
+    clampTermTipBody(details);
+  }
+}
+
+// <details> toggle events do not bubble, so listen in capture phase and
+// re-measure any strip that just gained layout inside a disclosure.
+document.addEventListener(
+  "toggle",
+  (event) => {
+    if (event.target instanceof HTMLDetailsElement) {
+      syncStripOverflow(event.target);
+      if (event.target.matches("details[data-term-tip]")) {
+        if (event.target.open) {
+          clampTermTipBody(event.target);
+        } else {
+          resetTermTipBody(event.target);
+        }
+      }
+    }
+  },
+  true,
+);
+
+// Edge-fade cues belong only on strips that actually overflow. Mark each strip
+// when its content is wider than its box so non-scrolling strips stay crisp.
+function syncStripOverflow(root) {
+  const strips = [];
+  if (root instanceof Element && root.matches(".ui-strip")) {
+    strips.push(root);
+  }
+  if (root && typeof root.querySelectorAll === "function") {
+    strips.push(...root.querySelectorAll(".ui-strip"));
+  }
+  for (const strip of strips) {
+    if (strip.clientWidth > 0 && strip.scrollWidth > strip.clientWidth + 1) {
+      strip.setAttribute("data-strip-scrollable", "");
+    } else {
+      strip.removeAttribute("data-strip-scrollable");
+    }
+  }
+}
+
+window.addEventListener("resize", () => {
+  syncStripOverflow(document);
+  clampOpenTermTips();
+});
+
+// Interaction feedback state lives above the ready-state bootstrap so the
+// initial syncPickDockPulse(document) call can read it without hitting the
+// temporal dead zone.
+const confirmPulseClass = "ui-confirm-pulse";
+const confirmPulseClearMs = 600;
+const confirmPulseTimers = new WeakMap();
+let lastDockPickedCount = null;
+const tapPendingClass = "ui-tap-pending";
+const pendingTapRequests = new WeakMap();
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", () => {
@@ -422,12 +751,16 @@ if (document.readyState === "loading") {
     restoreTrayPayoutStake(document);
     initResearchCharts(document);
     applyLiveFilterAlive(document.getElementById("live-panel"));
+    syncStripOverflow(document);
+    syncPickDockPulse(document);
   });
 } else {
   formatTimes(document);
   restoreTrayPayoutStake(document);
   initResearchCharts(document);
   applyLiveFilterAlive(document.getElementById("live-panel"));
+  syncStripOverflow(document);
+  syncPickDockPulse(document);
 }
 
 // The service worker carries install support and push notifications. It has no
@@ -615,7 +948,7 @@ function bindPushCard(card) {
         }
 
         await refresh();
-        showToast("Notifications are on for this device.");
+        showToast("Notifications are on for this device.", "success");
       } catch (error) {
         if (!pushRedirected(error)) {
           showToast(error.message);
@@ -639,7 +972,7 @@ function bindPushCard(card) {
           await pushFetch("DELETE", "/push/subscription", { endpoint });
         }
         await refresh();
-        showToast("Notifications are off for this device.");
+        showToast("Notifications are off for this device.", "success");
       } catch (error) {
         if (!pushRedirected(error)) {
           showToast(error.message);
@@ -656,7 +989,7 @@ function bindPushCard(card) {
       setBusy(true);
       try {
         await pushFetch("POST", "/push/test");
-        showToast("Sent. Check this device.");
+        showToast("Sent. Check this device.", "success");
       } catch (error) {
         if (!pushRedirected(error)) {
           showToast(error.message);
@@ -812,7 +1145,7 @@ function bindPushPrompt(prompt) {
           // Ignore storage errors.
         }
         prompt.hidden = true;
-        showToast("Notifications are on for this device.");
+        showToast("Notifications are on for this device.", "success");
       } catch (error) {
         if (!pushRedirected(error)) {
           showToast(error.message);
@@ -1203,17 +1536,14 @@ document.addEventListener("click", (event) => {
     return;
   }
   if (event.target.closest("[data-open-pickem-slip]")) {
-    const dialog = document.getElementById("pickem-to-slip-dialog");
-    if (dialog && typeof dialog.showModal === "function" && !dialog.open) {
-      dialog.showModal();
-    }
+    openModalSheet(
+      document.getElementById("pickem-to-slip-dialog"),
+      event.target.closest("[data-open-pickem-slip]"),
+    );
     return;
   }
   if (event.target.closest("[data-close-pickem-slip]")) {
-    const dialog = document.getElementById("pickem-to-slip-dialog");
-    if (dialog && dialog.open) {
-      dialog.close();
-    }
+    closeModalSheet(document.getElementById("pickem-to-slip-dialog"));
     return;
   }
   const gradeDrawerTrigger = event.target.closest("[data-grade-drawer-trigger]");
@@ -1266,16 +1596,12 @@ document.addEventListener("click", (event) => {
 const legSheet = document.getElementById("leg-sheet");
 const legSheetBody = document.getElementById("leg-sheet-body");
 
-function openLegSheet() {
-  if (legSheet && !legSheet.open) {
-    legSheet.showModal();
-  }
+function openLegSheet(trigger) {
+  openModalSheet(legSheet, trigger);
 }
 
 function closeLegSheet() {
-  if (legSheet && legSheet.open) {
-    legSheet.close();
-  }
+  closeModalSheet(legSheet);
 }
 
 function clearLegSheet() {
@@ -1285,7 +1611,7 @@ function clearLegSheet() {
 }
 
 if (legSheet) {
-  legSheet.addEventListener("close", clearLegSheet);
+  clearSheetBodyAfterClose(legSheet, clearLegSheet);
   document.body.addEventListener("leg-saved", closeLegSheet);
 }
 
@@ -1474,20 +1800,16 @@ document.body.addEventListener("htmx:afterRequest", (event) => {
 const swapSheet = document.getElementById("pick-swap");
 const swapSheetBody = document.getElementById("pick-swap-body");
 
-function openSwapSheet() {
-  if (swapSheet && !swapSheet.open) {
-    swapSheet.showModal();
-  }
+function openSwapSheet(trigger) {
+  openModalSheet(swapSheet, trigger);
 }
 
 function closeSwapSheet() {
-  if (swapSheet && swapSheet.open) {
-    swapSheet.close();
-  }
+  closeModalSheet(swapSheet);
 }
 
 if (swapSheet) {
-  swapSheet.addEventListener("close", () => {
+  clearSheetBodyAfterClose(swapSheet, () => {
     if (swapSheetBody) {
       swapSheetBody.replaceChildren();
     }
@@ -1501,20 +1823,16 @@ if (swapSheet) {
 const dockSheet = document.getElementById("pick-tray-sheet");
 const dockSheetBody = document.getElementById("pick-tray-body");
 
-function openDockSheet() {
-  if (dockSheet && !dockSheet.open) {
-    dockSheet.showModal();
-  }
+function openDockSheet(trigger) {
+  openModalSheet(dockSheet, trigger);
 }
 
 function closeDockSheet() {
-  if (dockSheet && dockSheet.open) {
-    dockSheet.close();
-  }
+  closeModalSheet(dockSheet);
 }
 
 if (dockSheet) {
-  dockSheet.addEventListener("close", () => {
+  clearSheetBodyAfterClose(dockSheet, () => {
     if (dockSheetBody) {
       dockSheetBody.replaceChildren();
     }
@@ -1524,20 +1842,16 @@ if (dockSheet) {
 const betAddDialog = document.getElementById("bet-add-dialog");
 const betAddDialogBody = document.getElementById("bet-add-dialog-body");
 
-function openBetAddDialog() {
-  if (betAddDialog && !betAddDialog.open) {
-    betAddDialog.showModal();
-  }
+function openBetAddDialog(trigger) {
+  openModalSheet(betAddDialog, trigger);
 }
 
 function closeBetAddDialog() {
-  if (betAddDialog && betAddDialog.open) {
-    betAddDialog.close();
-  }
+  closeModalSheet(betAddDialog);
 }
 
 if (betAddDialog) {
-  betAddDialog.addEventListener("close", () => {
+  clearSheetBodyAfterClose(betAddDialog, () => {
     if (betAddDialogBody) {
       betAddDialogBody.replaceChildren();
     }
@@ -1548,20 +1862,16 @@ if (betAddDialog) {
 const wagerDialog = document.getElementById("wager-dialog");
 const wagerDialogBody = document.getElementById("wager-dialog-body");
 
-function openWagerDialog() {
-  if (wagerDialog && !wagerDialog.open) {
-    wagerDialog.showModal();
-  }
+function openWagerDialog(trigger) {
+  openModalSheet(wagerDialog, trigger);
 }
 
 function closeWagerDialog() {
-  if (wagerDialog && wagerDialog.open) {
-    wagerDialog.close();
-  }
+  closeModalSheet(wagerDialog);
 }
 
 if (wagerDialog) {
-  wagerDialog.addEventListener("close", () => {
+  clearSheetBodyAfterClose(wagerDialog, () => {
     if (wagerDialogBody) {
       wagerDialogBody.replaceChildren();
     }
@@ -1612,16 +1922,11 @@ function openTagExplainDialog(button) {
   if (ruleSlot) {
     ruleSlot.textContent = rule;
   }
-  if (!dialog.open) {
-    dialog.showModal();
-  }
+  openModalSheet(dialog, button);
 }
 
 function closeTagExplainDialog() {
-  const dialog = document.getElementById("tag-explain-dialog");
-  if (dialog && dialog.open) {
-    dialog.close();
-  }
+  closeModalSheet(document.getElementById("tag-explain-dialog"));
 }
 
 function openGradeDrawer(trigger) {
@@ -1630,9 +1935,7 @@ function openGradeDrawer(trigger) {
   if (!drawer) {
     return;
   }
-  if (!drawer.open) {
-    drawer.showModal();
-  }
+  openModalSheet(drawer, trigger);
   const target = trigger.getAttribute("data-focus-diag");
   for (const row of drawer.querySelectorAll("[data-diag-row]")) {
     row.classList.remove("ring-2", "ring-accent");
@@ -1647,9 +1950,7 @@ function openGradeDrawer(trigger) {
 }
 
 function closeGradeDrawer(drawer) {
-  if (drawer && drawer.open) {
-    drawer.close();
-  }
+  closeModalSheet(drawer);
 }
 
 function resolveShareFeedback(button) {
@@ -1687,17 +1988,12 @@ function openShareSheet(trigger) {
     dialog.dataset.shareTitle = title;
   }
   setShareFeedback("");
-  if (!dialog.open) {
-    dialog.showModal();
-  }
+  openModalSheet(dialog, trigger);
   loadHtml2Canvas();
 }
 
 function closeShareSheet() {
-  const dialog = document.getElementById("slip-share-dialog");
-  if (dialog && dialog.open) {
-    dialog.close();
-  }
+  closeModalSheet(document.getElementById("slip-share-dialog"));
 }
 
 function resolveShareURL(button) {
@@ -1832,7 +2128,7 @@ document.addEventListener("click", (event) => {
     closeTagExplainDialog();
   }
   if (event.target instanceof HTMLDialogElement && event.target.id === "pickem-to-slip-dialog") {
-    event.target.close();
+    closeModalSheet(event.target);
   }
 });
 
@@ -2050,7 +2346,7 @@ document.body.addEventListener("htmx:timeout", resetFailedDisclosure);
 // error slot, like lock in or unlock.
 let toastTimer = null;
 
-function showToast(message) {
+function showToast(message, tone = "error") {
   const existing = document.getElementById("app-toast");
   if (existing) {
     existing.remove();
@@ -2058,12 +2354,15 @@ function showToast(message) {
 
   const openDialogs = document.querySelectorAll("dialog[open]");
   const container = openDialogs.length > 0 ? openDialogs[openDialogs.length - 1] : document.body;
+  const success = tone === "success";
 
   const toast = document.createElement("p");
   toast.id = "app-toast";
-  toast.setAttribute("role", "alert");
-  toast.className =
-    "fixed inset-x-3 bottom-20 z-40 mx-auto max-w-sm rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink shadow-xl";
+  toast.setAttribute("role", success ? "status" : "alert");
+  const toneClasses = success
+    ? "border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink"
+    : "border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink";
+  toast.className = `fixed inset-x-3 bottom-20 z-40 mx-auto max-w-sm rounded-lg border ${toneClasses} shadow-xl`;
   toast.textContent = message;
   container.append(toast);
 
@@ -2451,26 +2750,22 @@ const sandboxDrawerTrigger = document.getElementById("sandbox-drawer-trigger");
 const sandboxDrawerDialog = document.getElementById("sandbox-drawer-dialog");
 const sandboxDrawerBody = document.getElementById("sandbox-drawer-body");
 
-function openSandboxDrawer() {
-  if (sandboxDrawerDialog && !sandboxDrawerDialog.open) {
-    sandboxDrawerDialog.showModal();
-  }
+function openSandboxDrawer(trigger) {
+  openModalSheet(sandboxDrawerDialog, trigger || sandboxDrawerTrigger);
 }
 
 function closeSandboxDrawer() {
-  if (sandboxDrawerDialog && sandboxDrawerDialog.open) {
-    sandboxDrawerDialog.close();
-  }
+  closeModalSheet(sandboxDrawerDialog);
 }
 
 if (sandboxDrawerTrigger && sandboxDrawerDialog) {
-  sandboxDrawerTrigger.addEventListener("click", openSandboxDrawer);
+  sandboxDrawerTrigger.addEventListener("click", () => openSandboxDrawer(sandboxDrawerTrigger));
   sandboxDrawerDialog.addEventListener("click", (event) => {
     if (event.target === sandboxDrawerDialog) {
       closeSandboxDrawer();
     }
   });
-  sandboxDrawerDialog.addEventListener("close", () => {
+  clearSheetBodyAfterClose(sandboxDrawerDialog, () => {
     if (sandboxDrawerBody) {
       sandboxDrawerBody.replaceChildren();
     }
@@ -3189,6 +3484,25 @@ window.addEventListener("resize", () => {
 // and reverts cleanly if the server rejects the mutation.
 const pendingOptimisticPicks = new Map();
 const optimisticLegFieldNames = ["game_id", "market_type", "team", "side", "player_name", "line"];
+const pickCellSelector = "button.ui-ticket-cell, button.ui-market-btn";
+const pickCellPickedSelector = "button.ui-ticket-cell--picked, button.ui-market-btn--picked";
+
+// Pick cells come in two surface shapes: game-line ticket cells and market
+// table buttons. Both use the same state suffixes, so keep the class prefix
+// tied to whichever surface the tapped button renders.
+function pickCellVariantClass(cell, variant) {
+  const market = cell.classList.contains("ui-market-btn");
+  if (variant === "picked") {
+    return market ? "ui-market-btn--picked" : "ui-ticket-cell--picked";
+  }
+  if (variant === "good") {
+    return market ? "ui-market-btn--good" : "ui-ticket-cell--good";
+  }
+  if (variant === "ripoff") {
+    return market ? "ui-market-btn--ripoff" : "ui-ticket-cell--ripoff";
+  }
+  return market ? "ui-market-btn--fair" : "ui-ticket-cell--fair";
+}
 
 function pickFormAction(form) {
   if (!form || !form.matches("form")) {
@@ -3240,8 +3554,12 @@ function setOptimisticCellState(cell, picked) {
 
   const headerRow = cell.firstElementChild;
   if (picked) {
-    cell.classList.remove("ui-ticket-cell--good", "ui-ticket-cell--fair", "ui-ticket-cell--ripoff");
-    cell.classList.add("ui-ticket-cell--picked");
+    cell.classList.remove(
+      pickCellVariantClass(cell, "good"),
+      pickCellVariantClass(cell, "fair"),
+      pickCellVariantClass(cell, "ripoff"),
+    );
+    cell.classList.add(pickCellVariantClass(cell, "picked"));
     cell.setAttribute("aria-pressed", "true");
     if (headerRow) {
       const hiddenCheck = headerRow.querySelector("[data-optimistic-hidden-check]");
@@ -3258,8 +3576,8 @@ function setOptimisticCellState(cell, picked) {
       }
     }
   } else {
-    cell.classList.remove("ui-ticket-cell--picked");
-    cell.classList.add("ui-ticket-cell--fair");
+    cell.classList.remove(pickCellVariantClass(cell, "picked"));
+    cell.classList.add(pickCellVariantClass(cell, "fair"));
     cell.setAttribute("aria-pressed", "false");
     if (headerRow && headerRow.children.length > 1) {
       const check = headerRow.lastElementChild;
@@ -3305,7 +3623,7 @@ function revertOptimisticCellState(cell) {
 function findSwitchSiblingCell(form, cell, putURL) {
   const group = form.closest(".pick-line-group");
   if (group) {
-    for (const candidate of group.querySelectorAll("button.ui-ticket-cell--picked")) {
+    for (const candidate of group.querySelectorAll(pickCellPickedSelector)) {
       if (candidate !== cell) {
         return candidate;
       }
@@ -3314,7 +3632,7 @@ function findSwitchSiblingCell(form, cell, putURL) {
   const match = putURL.match(/^\/legs\/(\d+)/);
   if (match) {
     const deleteForm = document.querySelector(`form[hx-delete^="/legs/${match[1]}"]`);
-    const candidate = deleteForm ? deleteForm.querySelector("button.ui-ticket-cell--picked") : null;
+    const candidate = deleteForm ? deleteForm.querySelector(pickCellPickedSelector) : null;
     if (candidate && candidate !== cell) {
       return candidate;
     }
@@ -3362,7 +3680,7 @@ document.body.addEventListener("htmx:beforeRequest", (event) => {
     return;
   }
 
-  const cell = form.querySelector("button.ui-ticket-cell");
+  const cell = form.querySelector(pickCellSelector);
   if (cell) {
     const picked = action.kind !== "unpick";
     setOptimisticCellState(cell, picked);
@@ -3436,7 +3754,7 @@ document.addEventListener("htmx:afterSwap", () => {
     if (!form) {
       continue;
     }
-    const cell = form.querySelector("button.ui-ticket-cell");
+    const cell = form.querySelector(pickCellSelector);
     if (!cell) {
       continue;
     }
@@ -3447,6 +3765,190 @@ document.addEventListener("htmx:afterSwap", () => {
       if (entry.siblingCell) {
         setOptimisticCellState(entry.siblingCell, false);
       }
+    }
+  }
+});
+
+// Interaction feedback: confirm mutations with a short pulse and give every
+// user-initiated HTMX tap an immediate pending state so feedback lands well
+// inside the Doherty threshold instead of waiting on the response.
+function triggerConfirmPulse(element) {
+  if (!(element instanceof Element) || !element.isConnected) {
+    return;
+  }
+  const previousTimer = confirmPulseTimers.get(element);
+  if (previousTimer) {
+    clearTimeout(previousTimer);
+  }
+  element.classList.remove(confirmPulseClass);
+  // Reflow between removal and re-adding restarts the animation for repeat
+  // confirmations on the same element.
+  void element.offsetWidth;
+  element.classList.add(confirmPulseClass);
+
+  let timer = null;
+  const clear = () => {
+    element.classList.remove(confirmPulseClass);
+    clearTimeout(timer);
+    confirmPulseTimers.delete(element);
+  };
+  timer = setTimeout(clear, confirmPulseClearMs);
+  confirmPulseTimers.set(element, timer);
+  element.addEventListener("animationend", clear, { once: true });
+  element.addEventListener("animationcancel", clear, { once: true });
+}
+
+function confirmPulseElements(root) {
+  const elements = [];
+  if (!(root instanceof Element) || root === document.body || root === document.documentElement) {
+    return elements;
+  }
+  if (root.matches("[data-confirm-pulse]")) {
+    elements.push(root);
+  }
+  if (root.querySelectorAll) {
+    for (const element of root.querySelectorAll("[data-confirm-pulse]")) {
+      if (!elements.includes(element)) {
+        elements.push(element);
+      }
+    }
+  }
+  return elements;
+}
+
+function syncPickDockPulse(root) {
+  const dock =
+    root instanceof Element && root.id === "pick-dock" ? root : document.getElementById("pick-dock");
+  if (!dock) {
+    lastDockPickedCount = null;
+    return;
+  }
+  const raw = dock.getAttribute("data-dock-picked");
+  const picked = raw === null ? NaN : Number.parseInt(raw, 10);
+  if (!Number.isFinite(picked)) {
+    lastDockPickedCount = null;
+    return;
+  }
+  if (lastDockPickedCount !== null && picked !== lastDockPickedCount) {
+    triggerConfirmPulse(dock);
+  }
+  lastDockPickedCount = picked;
+}
+
+function tapPendingTargets(detail) {
+  const elt = detail && detail.elt instanceof Element ? detail.elt : null;
+  const targets = [];
+  if (!elt) {
+    return targets;
+  }
+  const add = (element) => {
+    if (element instanceof Element && !targets.includes(element)) {
+      targets.push(element);
+    }
+  };
+  if (elt.matches("form")) {
+    add(elt);
+    for (const submit of elt.querySelectorAll('button[type="submit"], button:not([type]), input[type="submit"]')) {
+      add(submit);
+    }
+    return targets;
+  }
+  if (elt.matches('button, a[href], [role="button"]')) {
+    add(elt);
+    const form = elt.closest("form");
+    if (form) {
+      add(form);
+    }
+  }
+  return targets;
+}
+
+function clearTapPending(entry) {
+  for (const element of entry.targets) {
+    element.classList.remove(tapPendingClass);
+    element.removeAttribute("aria-busy");
+  }
+}
+
+function handleConfirmPulseSwap(event) {
+  const detail = (event && event.detail) || {};
+  const xhr = detail.xhr;
+  const entry = xhr && typeof xhr === "object" ? pendingTapRequests.get(xhr) : null;
+  if (!entry || entry.pulsed) {
+    return;
+  }
+  if (xhr && typeof xhr.status === "number" && xhr.status >= 400) {
+    return;
+  }
+  const elements = confirmPulseElements(swappedRoot(event));
+  if (elements.length === 0) {
+    return;
+  }
+  entry.pulsed = true;
+  for (const element of elements) {
+    triggerConfirmPulse(element);
+  }
+}
+
+document.body.addEventListener("htmx:beforeRequest", (event) => {
+  if (event.defaultPrevented) {
+    return;
+  }
+  const detail = (event && event.detail) || {};
+  if (!isUserTapOrWrite(detail)) {
+    return;
+  }
+  // Type-ahead forms send requests while the user types. Marking the form
+  // pending would dim it and block taps on its own search and filter inputs,
+  // so only activation triggers get the pending state.
+  const triggeringEvent = detail.requestConfig && detail.requestConfig.triggeringEvent;
+  const triggerType = String((triggeringEvent && triggeringEvent.type) || "").toLowerCase();
+  if (
+    triggerType === "input" ||
+    triggerType === "keyup" ||
+    triggerType === "keydown" ||
+    triggerType === "search"
+  ) {
+    return;
+  }
+  const targets = tapPendingTargets(detail);
+  if (targets.length === 0) {
+    return;
+  }
+  if (targets.some((element) => element.classList.contains(tapPendingClass))) {
+    event.preventDefault();
+    return;
+  }
+  for (const element of targets) {
+    element.classList.add(tapPendingClass);
+    element.setAttribute("aria-busy", "true");
+  }
+  const xhr = detail.xhr;
+  if (xhr && typeof xhr === "object") {
+    pendingTapRequests.set(xhr, { targets, pulsed: false });
+  }
+});
+
+document.body.addEventListener("htmx:afterRequest", (event) => {
+  const detail = (event && event.detail) || {};
+  const xhr = detail.xhr;
+  const entry = xhr && typeof xhr === "object" ? pendingTapRequests.get(xhr) : null;
+  if (!entry) {
+    return;
+  }
+  pendingTapRequests.delete(xhr);
+  clearTapPending(entry);
+  if (!detail.successful || entry.pulsed) {
+    return;
+  }
+  // hx-swap="none" mutations have no swapped target, so pulse the control's
+  // nearest marked ancestor once the response lands.
+  const sources = [detail.elt, detail.target].filter((candidate) => candidate instanceof Element);
+  for (const source of sources) {
+    const marked = source.closest("[data-confirm-pulse]");
+    if (marked) {
+      triggerConfirmPulse(marked);
+      break;
     }
   }
 });

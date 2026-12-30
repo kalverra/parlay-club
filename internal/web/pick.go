@@ -146,6 +146,8 @@ type PickDetailView struct {
 	Teams                 []PickChip
 	Tabs                  []PickChip
 	Sorts                 []PickChip
+	FiltersSummary        string
+	FiltersActive         bool
 	FlatSection           bool
 	Unloaded              bool
 	IsVersus              bool
@@ -1374,6 +1376,7 @@ func pickDetailView(
 		view.Sorts = append(view.Sorts, detailChip(
 			slipID, linkState, fieldSort, string(option), option.Label(), 0, option == model.Sort))
 	}
+	view.FiltersSummary, view.FiltersActive = detailFilterSummary(view, model)
 
 	var pickedByLine map[string]int64
 	var pickedCountByLine map[string]int
@@ -1435,6 +1438,37 @@ func pickDetailView(
 
 	view.Empty = len(view.Sections) == 0
 	return view
+}
+
+// detailFilterSummary names the active secondary filters in one compact line
+// and reports whether any differ from the defaults (all teams, Market grouping,
+// Popular sort). Both the parts and the highlight flag come from the applied
+// query state so they cannot disagree when a chip list omits an option.
+func detailFilterSummary(view PickDetailView, model board.GameDetail) (string, bool) {
+	parts := make([]string, 0, 3)
+	if model.Team != "" {
+		parts = append(parts, chipLabelFor(view.Teams, model.Team, model.Team))
+	}
+	parts = append(
+		parts,
+		chipLabelFor(view.Groups, string(model.GroupBy), model.GroupBy.Label()),
+		chipLabelFor(view.Sorts, string(model.Sort), model.Sort.Label()),
+	)
+	active := model.Team != "" ||
+		model.GroupBy != board.GroupByCategory ||
+		model.Sort != board.SortPopular
+	return strings.Join(parts, " · "), active
+}
+
+// chipLabelFor finds a chip's label by value, falling back when the chip list
+// omits that option.
+func chipLabelFor(chips []PickChip, value, fallback string) string {
+	for _, chip := range chips {
+		if chip.Value == value {
+			return chip.Label
+		}
+	}
+	return fallback
 }
 
 // applyDetailSignal fills the active signal chip and its clear links on an
@@ -2422,11 +2456,19 @@ func splitLineItem(book, code, market string, quote *board.BookQuote) SplitLineI
 			lineText = "+" + lineText
 		}
 	}
+	hit := analyzer.HitChanceFromPrice(quote.Odds)
+	// A split-line comparison is dense, so the pair drops the words beside the
+	// chance. The aria label still reads the whole thing.
+	priceChance := newPriceChanceView(quote.Odds, hit).compact()
+	rowPriceChance := priceChance.withoutChance()
+	rowPriceChance.PriceClass = "ui-odds shrink-0"
 	return SplitLineItem{
-		Book:        book,
-		Code:        code,
-		Line:        lineText,
-		PriceChance: newPriceChanceView(quote.Odds, analyzer.HitChanceFromPrice(quote.Odds)).compact(),
+		Book:           book,
+		Code:           code,
+		Line:           lineText,
+		PriceChance:    priceChance,
+		RowPriceChance: rowPriceChance,
+		Review:         LegReviewView{Hit: hitChanceView(hit)},
 	}
 }
 

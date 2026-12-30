@@ -1895,6 +1895,62 @@ func TestPickDetailPopularSortUsesCachedUsageAndShowsPopularThenGradeFirst(t *te
 	assert.Less(t, starIdx, alphaIdx, "high-usage multi-market star sorts ahead of reserve")
 }
 
+func TestPickDetailFiltersCollapseIntoASummaryBar(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+	addPropOdds(t, fixture.store, game.ID, "PASS_YDS", "Josh Allen", 245.5, -110)
+
+	detailFilters := func(t *testing.T, body string) string {
+		t.Helper()
+		marker := strings.Index(body, `data-detail-filters`)
+		require.NotEqual(t, -1, marker, "the detail renders the filter disclosure")
+		start := strings.LastIndex(body[:marker], "<details")
+		require.NotEqual(t, -1, start, "the filter disclosure opens")
+		end := strings.Index(body[marker:], "</details>")
+		require.NotEqual(t, -1, end, "the filter disclosure closes")
+		return body[start : marker+end]
+	}
+
+	defaultBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID).Body.String())
+	defaultFilters := detailFilters(t, defaultBody)
+	defaultOpen := defaultFilters[:strings.Index(defaultFilters, ">")+1]
+	assert.Contains(t, defaultFilters, `data-keep-open="detail-filters"`)
+	assert.NotContains(t, defaultOpen, `data-filters-active`, "default filters are not highlighted")
+	assert.Contains(t, defaultFilters, `aria-label="Team"`)
+	assert.Contains(t, defaultFilters, `aria-label="Group by"`)
+	assert.Contains(t, defaultFilters, `aria-label="Sort"`)
+	assert.Contains(t, defaultFilters, `aria-label="Price color key"`)
+	assert.Contains(t, defaultFilters, `data-detail-filters-summary`)
+	assert.Contains(t, defaultFilters, "Market · Popular", "the summary names the default grouping and sort")
+
+	activeBody := html.UnescapeString(
+		pickDetail(t, fixture, "game="+game.ID+"&tf=BUF&group=player&sort=hit").Body.String(),
+	)
+	activeFilters := detailFilters(t, activeBody)
+	activeOpen := activeFilters[:strings.Index(activeFilters, ">")+1]
+	assert.Contains(t, activeOpen, `data-filters-active`, "a non-default filter highlights the bar")
+	assert.Contains(t, activeFilters, "BUF · Player · Hit", "the summary names every active secondary filter")
+	assert.Contains(t, activeFilters, fmt.Sprintf(`hx-get="/slips/%d/pick/detail?`, fixture.slip.ID))
+	assert.Contains(t, activeFilters, "group=player")
+	assert.Contains(t, activeFilters, "sort=hit")
+	assert.Contains(t, activeFilters, "hx-push-url=")
+
+	lockSlip(t, fixture)
+	lockedBody := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&sort=hit").Body.String())
+	lockedFilters := detailFilters(t, lockedBody)
+	lockedOpen := lockedFilters[:strings.Index(lockedFilters, ">")+1]
+	assert.Contains(t, lockedOpen, `data-filters-active`, "an applied sort still highlights the bar")
+	assert.Contains(
+		t,
+		lockedFilters,
+		"Market · Hit %",
+		"the summary names an applied sort even when its chip is hidden",
+	)
+}
+
 func TestPickDetailKeepsTheOpenTabAndSortInEveryLink(t *testing.T) {
 	t.Parallel()
 
@@ -2012,14 +2068,14 @@ func TestPickControlsMeetTheTouchTarget(t *testing.T) {
 
 	body := html.UnescapeString(pickBoard(t, fixture, "game="+game.ID+"&cat=passing").Body.String())
 
-	assert.Contains(t, body, "inline-flex min-h-8 items-center gap-1 rounded-full border px-2.5 py-0.5",
-		"the window chips keep a compact tap target")
-	assert.Contains(t, body, "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5",
-		"the compact tab chips keep a clean tap target")
-	assert.Contains(t, body, "inline-flex min-h-8 items-center rounded-full px-1.5 py-0.5",
-		"the compact sort chips keep a clean tap target")
-	assert.Contains(t, body, "inline-flex min-h-9 shrink-0 items-center rounded-md border",
-		"the back link keeps a clean tap target")
+	assert.Contains(t, body, "inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 py-0.5",
+		"the window chips meet the 44px tap floor")
+	assert.Contains(t, body, "inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5",
+		"the compact tab chips meet the 44px tap floor")
+	assert.Contains(t, body, "inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5",
+		"the compact sort chips meet the 44px tap floor")
+	assert.Contains(t, body, "inline-flex min-h-11 shrink-0 items-center rounded-md border",
+		"the back link meets the 44px tap floor")
 	assert.Contains(t, body, "inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-4 py-2",
 		"the dock button reaches 48px")
 }
@@ -5298,6 +5354,8 @@ func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
 	assert.Contains(t, unpicked, `hx-target="#pick-detail"`)
 	assert.NotContains(t, unpicked, "tap to add")
 	assert.Contains(t, unpicked, "52% implied")
+	assert.Contains(t, unpicked, "ui-badge ui-badge--pill chance-2")
+	assert.Contains(t, unpicked, "ui-odds")
 	// Inline review spans live inside the button without interactive <details> receipts.
 	ouIdx := strings.Index(unpicked, `class="pick-line-group"`)
 	require.Greater(t, ouIdx, -1)
@@ -5596,9 +5654,13 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 
 	assert.Contains(t, out, `data-highlight-leg`)
 	assert.Contains(t, out, `data-highlight-parlay`)
+	assert.Contains(t, out, `class="ui-ticket-card p-4"`)
 	assert.Contains(t, out, `class="ui-ticket-card mt-3"`)
 	assert.Contains(t, out, `class="ui-ticket-rows"`)
 	assert.Contains(t, out, `ui-ticket-row`)
+	assert.Contains(t, out, `class="ui-segmented"`)
+	assert.Contains(t, out, `class="ui-btn ui-btn--primary ui-btn--sm whitespace-nowrap"`)
+	assert.Contains(t, out, `class="ui-btn ui-btn--secondary ui-btn--sm whitespace-nowrap"`)
 	assert.Contains(t, out, `28% implied`)
 	assert.Contains(t, out, `data-highlight-profit-preview`)
 	assert.Contains(t, out, `$10 profits $26`)
@@ -5611,6 +5673,59 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 	parlayULIdx := strings.Index(out[parlayLegsIdx:], `<ul class="ui-ticket-rows">`)
 	require.Greater(t, parlayULIdx, -1)
 	assert.NotContains(t, out[parlayLegsIdx+parlayULIdx:], "implied")
+}
+
+func TestSplitLineRowsEchoTheAlternateBook(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	parts := &webui.SplitLineParts{
+		Raw: "DK 68.5 52% implied at -110 · FD 66.5 53% implied at -115",
+		Items: []webui.SplitLineItem{
+			{
+				Book:        "draftkings",
+				Code:        "DK",
+				Line:        "68.5",
+				PriceChance: webui.PriceChanceView{Price: "-110"},
+			},
+			{
+				Book:        "fanduel",
+				Code:        "FD",
+				Line:        "66.5",
+				PriceChance: webui.PriceChanceView{Price: "-115"},
+			},
+		},
+		Alternate: &webui.SplitLineItem{
+			Book: "fanduel",
+			Code: "FD",
+			Line: "66.5",
+			PriceChance: webui.PriceChanceView{
+				Chance:    "53%",
+				Implied:   true,
+				Compact:   true,
+				Price:     "-115",
+				AriaLabel: "53% implied at -115",
+			},
+		},
+	}
+	rendered, err := renderer.RenderPartial("pick-line-group", webui.PickLineGroupView{
+		ID:         "split-group",
+		IsOU:       true,
+		SharedLine: "68.5",
+		Label:      "Receiving Yards",
+		Options: []webui.PickRowView{
+			{Side: "OVER", Line: "68.5", Text: "Over 68.5", SplitLine: parts},
+			{Side: "UNDER", Line: "68.5", Text: "Under 68.5"},
+		},
+	})
+	require.NoError(t, err)
+	out := string(rendered)
+	assert.Contains(t, out, `data-split-line-book="fanduel"`, "the row names the book its buttons do not")
+	assert.Contains(t, out, `aria-label="53% implied at -115"`, "compact pairs keep the implied qualifier")
+	assert.Contains(t, visibleText(out), "FD 66.5 53% -115")
+	assert.NotContains(t, visibleText(out), "DK 68.5 52% -110", "the row must not repeat the primary book")
 }
 
 func TestPickGameHighlightsRiskModeEndpoint(t *testing.T) {
