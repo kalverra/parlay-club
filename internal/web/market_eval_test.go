@@ -279,7 +279,7 @@ func TestMarketEvalTicketCalibrationSparseAndNoteCopy(t *testing.T) {
 	assert.NotContains(t, body, "data-ticket-buckets")
 	assert.Contains(t, body, `data-ticket-row="Over 2–3 legs"`)
 	assert.Contains(t, body, `data-ticket-row="Mixed 4–6 legs"`)
-	// Two sparse rows still draw the six-bar chart with no filled excess bars.
+	// Two sparse rows still draw the chart with two bars and no filled excess bars.
 	ticketChart := regexp.MustCompile(`(?s)<svg\b[^>]*data-ticket-calibration-chart[^>]*>.*?</svg>`).FindString(body)
 	require.NotEmpty(t, ticketChart)
 	assert.Contains(t, ticketChart, "Over 2–3")

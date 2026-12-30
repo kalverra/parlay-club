@@ -189,7 +189,6 @@ type MarketEvalTicketBucketView struct {
 	Scope   string
 	Bucket  string
 	Tickets int
-	Games   int
 	WeSaid  string
 	Actual  string
 	Gap     string
@@ -453,13 +452,14 @@ func buildTicketCalibrationView(cal eval.TicketCalibration) MarketEvalTicketCali
 
 	for _, r := range cal.Rows {
 		label := ticketLeanTitle(r.Lean) + " " + ticketSizeTitle(r.Size)
+		weSaid, weSaidHint := ticketExpected(r)
 		row := MarketEvalTicketRowView{
 			Ticket:         label,
-			WeSaid:         ticketExpectedText(r),
-			WeSaidHint:     ticketExpectedHint(r),
+			WeSaid:         weSaid,
+			WeSaidHint:     weSaidHint,
 			SameGame:       ticketGapActual(r.Same),
 			DifferentGames: ticketGapActual(r.Cross),
-			SameGameExtra:  "Too few to say",
+			SameGameExtra:  tooFewToSay,
 		}
 		if r.Enough {
 			row.SameGameExtra = fmt.Sprintf("%+.1f%%", r.ExcessPct)
@@ -488,10 +488,9 @@ func buildTicketCalibrationView(cal eval.TicketCalibration) MarketEvalTicketCali
 			Scope:   ticketScopeTitle(b.Scope),
 			Bucket:  b.Label,
 			Tickets: b.Gap.Tickets,
-			Games:   b.Gap.Games,
 			WeSaid:  fmt.Sprintf("%.1f%%", b.Gap.ExpectedPct),
 			Actual:  ticketGapActual(b.Gap),
-			Gap:     "Too few to say",
+			Gap:     tooFewToSay,
 		}
 		if b.Gap.Enough {
 			bucket.Gap = fmt.Sprintf("%+.1f%%", b.Gap.GapPct)
@@ -553,39 +552,29 @@ func ticketScopeTitle(scope string) string {
 	}
 }
 
-func ticketExpectedText(r eval.TicketCalibrationRow) string {
-	switch {
-	case r.Same.Tickets == 0 && r.Cross.Tickets == 0:
-		return "–"
-	case r.Same.Tickets == 0:
-		return fmt.Sprintf("%.1f%%", r.Cross.ExpectedPct)
-	case r.Cross.Tickets == 0:
-		return fmt.Sprintf("%.1f%%", r.Same.ExpectedPct)
-	case math.Abs(r.Same.ExpectedPct-r.Cross.ExpectedPct) < 0.05:
-		return fmt.Sprintf("%.1f%%", r.Same.ExpectedPct)
-	default:
-		return fmt.Sprintf("%.1f%% / %.1f%%", r.Same.ExpectedPct, r.Cross.ExpectedPct)
-	}
-}
+const (
+	tooFewToSay                 = "Too few to say"
+	ticketExpectedSameThreshold = 0.05
+)
 
-func ticketExpectedHint(r eval.TicketCalibrationRow) string {
+func ticketExpected(r eval.TicketCalibrationRow) (text, hint string) {
 	switch {
 	case r.Same.Tickets == 0 && r.Cross.Tickets == 0:
-		return ""
+		return "–", ""
 	case r.Same.Tickets == 0:
-		return "different games"
+		return fmt.Sprintf("%.1f%%", r.Cross.ExpectedPct), "different games"
 	case r.Cross.Tickets == 0:
-		return ""
-	case math.Abs(r.Same.ExpectedPct-r.Cross.ExpectedPct) < 0.05:
-		return ""
+		return fmt.Sprintf("%.1f%%", r.Same.ExpectedPct), ""
+	case math.Abs(r.Same.ExpectedPct-r.Cross.ExpectedPct) < ticketExpectedSameThreshold:
+		return fmt.Sprintf("%.1f%%", r.Same.ExpectedPct), ""
 	default:
-		return "same / different games"
+		return fmt.Sprintf("%.1f%% / %.1f%%", r.Same.ExpectedPct, r.Cross.ExpectedPct), "same / different games"
 	}
 }
 
 func ticketGapActual(g eval.TicketGap) string {
 	if !g.Enough {
-		return "Too few to say"
+		return tooFewToSay
 	}
 	return fmt.Sprintf("%.1f%%", g.ActualPct)
 }

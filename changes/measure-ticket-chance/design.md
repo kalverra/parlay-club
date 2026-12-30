@@ -283,3 +283,4 @@ Risk: medium (chart layout and phone width are only partly covered by handler te
 ## Reviews
 
 - [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 4 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
