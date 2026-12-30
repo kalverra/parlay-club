@@ -181,6 +181,13 @@ func TestPickShelfHandlerRendersFinishAndBestFitsWithRiskSwap(t *testing.T) {
 	fitEnd := strings.Index(body[fitIdx:], "</article>")
 	require.Greater(t, fitEnd, -1)
 	fitCard := body[fitIdx : fitIdx+fitEnd]
+	assert.Contains(
+		t,
+		body,
+		`class="ui-ticket-card flex w-64 shrink-0 snap-start flex-col sm:w-72" data-featured-card="best-fit"`,
+	)
+	assert.Contains(t, fitCard, `ui-ticket-header`)
+	assert.Contains(t, fitCard, `ui-btn ui-btn--primary ui-btn--sm`)
 	assert.Contains(t, fitCard, `data-chance-pill="`)
 	assert.Contains(t, fitCard, "ui-badge ui-badge--pill chance-")
 	assert.Contains(t, fitCard, "ui-odds")

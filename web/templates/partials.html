@@ -6195,7 +6195,7 @@
       <button
         data-track="add-to-slip"
         type="submit"
-        class="{{if $primaryAdd}}rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90{{else}}rounded border border-line-strong bg-surface px-2 py-1 text-2xs font-medium text-ink hover:border-accent{{end}}"
+        class="ui-btn {{if $primaryAdd}}ui-btn--primary{{else}}ui-btn--secondary{{end}} ui-btn--sm whitespace-nowrap"
       >
         + Add
       </button>
@@ -6212,7 +6212,6 @@
     hx-get="{{.Href}}"
     hx-target="closest [data-highlights-wrap]"
     hx-swap="outerHTML"
-    class="rounded-md px-2.5 py-1 text-xs font-medium transition-colors {{if .Active}}bg-accent text-accent-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
   >{{.Label}}</button>
 {{end}}
 
@@ -6225,7 +6224,6 @@
     hx-get="{{.Href}}"
     hx-target="closest [data-highlights-wrap]"
     hx-swap="outerHTML"
-    class="rounded-md px-2 py-1 text-xs font-medium transition-colors {{if .Active}}bg-accent text-accent-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
   >{{.Label}}</button>
 {{end}}
 
@@ -6296,7 +6294,7 @@
                 <button
                   data-track="quick-pick-add"
                   type="submit"
-                  class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+                  class="ui-btn ui-btn--primary ui-btn--sm"
                 >+ Add</button>
               </form>
             {{else}}
@@ -6304,7 +6302,7 @@
                 data-track="quick-pick-add"
                 type="button"
                 disabled
-                class="w-full cursor-not-allowed rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-muted opacity-60"
+                class="ui-btn ui-btn--secondary ui-btn--sm w-full cursor-not-allowed opacity-60"
               >Needs {{.LegCount}} open slots</button>
             {{end}}
           </div>
@@ -6321,7 +6319,7 @@
               </div>
               <span class="shrink-0 rounded-full border border-line bg-surface px-1.5 py-0.5 font-mono text-2xs font-semibold tabular-nums text-ink-muted">{{.TotalLegs}} legs</span>
             </div>
-            <div class="inline-flex items-center gap-0.5 rounded-lg border border-line bg-surface p-0.5" role="group" aria-label="Finish style" data-finish-risk>
+            <div class="ui-segmented" role="group" aria-label="Finish style" data-finish-risk>
               {{range $shelf.RiskChips}}
                 <button
                   data-track="highlight-risk"
@@ -6331,7 +6329,6 @@
                   hx-get="{{.Href}}"
                   hx-target="closest [data-featured-shelf]"
                   hx-swap="outerHTML"
-                  class="inline-flex min-h-7 items-center rounded-md px-2 py-0.5 text-2xs font-semibold {{if .Active}}bg-accent text-accent-ink shadow-sm{{else}}text-ink-muted hover:text-ink{{end}}"
                 >{{.Label}}</button>
               {{end}}
             </div>
@@ -6365,7 +6362,7 @@
                 <button
                   data-track="add-all-legs"
                   type="submit"
-                  class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+                  class="ui-btn ui-btn--primary ui-btn--sm"
                 >+ Add</button>
               </form>
             {{else if .NeedsSlots}}
@@ -6373,7 +6370,7 @@
                 data-track="add-all-legs"
                 type="button"
                 disabled
-                class="w-full cursor-not-allowed rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-muted opacity-60"
+                class="ui-btn ui-btn--secondary ui-btn--sm w-full cursor-not-allowed opacity-60"
               >Needs {{.LegCount}} open slots</button>
             {{end}}
           </div>
@@ -6381,22 +6378,24 @@
       {{end}}
 
       {{range .BestFits}}
-        <article class="ui-card flex w-64 shrink-0 snap-start flex-col gap-2 p-3 sm:w-72" data-featured-card="best-fit" data-best-fit-card>
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              {{if .Tag}}<span class="inline-flex items-center rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.TagClass}}" data-fit-tag>{{template "term-tip" (termTip .TagSlug .Tag "/build")}}</span>{{end}}
-              <p class="mt-1 text-sm font-semibold leading-tight text-ink">{{.Selection}}</p>
-              <p class="mt-0.5 truncate text-2xs text-ink-muted">{{.Matchup}}{{if .KickoffFallback}} &middot; <time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}</p>
+        <article class="ui-ticket-card flex w-64 shrink-0 snap-start flex-col sm:w-72" data-featured-card="best-fit" data-best-fit-card>
+          <div class="ui-ticket-header space-y-1.5 bg-surface-2 p-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                {{if .Tag}}<span class="ui-badge ui-badge--pill {{.TagClass}}" data-fit-tag>{{template "term-tip" (termTip .TagSlug .Tag "/build")}}</span>{{end}}
+                <p class="mt-1 text-sm font-semibold leading-tight text-ink">{{.Selection}}</p>
+                <p class="mt-0.5 truncate text-2xs text-ink-muted">{{.Matchup}}{{if .KickoffFallback}} &middot; <time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}</p>
+              </div>
+              <span class="flex shrink-0 flex-wrap items-center justify-end gap-1">
+                {{template "leg-review-inline" .Review}}
+                {{template "price-chance" .PriceChance}}
+              </span>
             </div>
-            <span class="flex shrink-0 flex-wrap items-center justify-end gap-1">
-              {{template "leg-review-inline" .Review}}
-              {{template "price-chance" .PriceChance}}
-            </span>
           </div>
-          {{if .FitReason}}<p class="text-2xs font-medium leading-snug text-ink-muted" data-fit-reason>{{.FitReason}}</p>{{end}}
-          <div class="mt-auto flex items-end justify-between gap-2 border-t border-line pt-2">
+          {{if .FitReason}}<p class="ui-ticket-row px-3 py-2 text-2xs font-medium leading-snug text-ink-muted" data-fit-reason>{{.FitReason}}</p>{{end}}
+          <div class="mt-auto flex items-end justify-between gap-2 border-t border-line bg-surface-2/40 px-3 py-2">
             <details class="group min-w-0 flex-1">{{if .PreviewHref}}<summary hx-get="{{.PreviewHref}}" hx-trigger="click" data-load-once hx-target="next [data-bet-preview-body]" hx-swap="innerHTML" class="inline-flex min-h-7 cursor-pointer list-none items-center gap-1 text-2xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75 [&::-webkit-details-marker]:hidden"><span>Why?</span><span class="text-ink-muted transition-transform group-open:rotate-180" aria-hidden="true">&#9662;</span></summary><div class="mt-1 w-full" data-bet-preview-body><p class="pt-2 text-xs text-ink-muted">Loading line drivers&hellip;</p></div>{{else if .BetHref}}<a href="{{.BetHref}}" class="inline-flex min-h-7 items-center text-2xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Why?</a>{{end}}</details>
-            {{if .CanAdd}}<form class="shrink-0" hx-post="{{$shelf.AddLegURL}}" hx-include="{{$shelf.Include}}" hx-target="{{$shelf.HxTarget}}" hx-swap="{{$shelf.HxSwap}}"><input type="hidden" name="from" value="pick"><input type="hidden" name="game_id" value="{{.GameID}}"><input type="hidden" name="market_type" value="{{.MarketType}}"><input type="hidden" name="team" value="{{.Team}}"><input type="hidden" name="side" value="{{.Side}}"><input type="hidden" name="player_name" value="{{.PlayerName}}">{{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}{{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}{{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}<input type="hidden" name="odds" value="{{.OddsValue}}"><button data-track="add-leg" type="submit" class="inline-flex min-h-8 items-center rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink hover:opacity-90">+ Add</button></form>{{else}}<button data-track="add-leg" type="button" disabled class="inline-flex min-h-8 shrink-0 cursor-not-allowed items-center rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink-muted opacity-60">+ Add</button>{{end}}
+            {{if .CanAdd}}<form class="shrink-0" hx-post="{{$shelf.AddLegURL}}" hx-include="{{$shelf.Include}}" hx-target="{{$shelf.HxTarget}}" hx-swap="{{$shelf.HxSwap}}"><input type="hidden" name="from" value="pick"><input type="hidden" name="game_id" value="{{.GameID}}"><input type="hidden" name="market_type" value="{{.MarketType}}"><input type="hidden" name="team" value="{{.Team}}"><input type="hidden" name="side" value="{{.Side}}"><input type="hidden" name="player_name" value="{{.PlayerName}}">{{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}{{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}{{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}<input type="hidden" name="odds" value="{{.OddsValue}}"><button data-track="add-leg" type="submit" class="ui-btn ui-btn--primary ui-btn--sm">+ Add</button></form>{{else}}<button data-track="add-leg" type="button" disabled class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed opacity-60">+ Add</button>{{end}}
           </div>
         </article>
       {{end}}
@@ -6443,7 +6442,7 @@
                 <button
                   data-track="add-all-legs"
                   type="submit"
-                  class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+                  class="ui-btn ui-btn--primary ui-btn--sm"
                 >+ Add</button>
               </form>
             {{else}}
@@ -6451,7 +6450,7 @@
                 data-track="add-all-legs"
                 type="button"
                 disabled
-                class="w-full cursor-not-allowed rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-muted opacity-60"
+                class="ui-btn ui-btn--secondary ui-btn--sm w-full cursor-not-allowed opacity-60"
               >Needs {{.LegCount}} open slots</button>
             {{end}}
           </div>
@@ -6540,7 +6539,7 @@
               <button
                 data-track="quick-pick-add"
                 type="submit"
-                class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+                class="ui-btn ui-btn--primary ui-btn--sm"
               >+ {{$action}}</button>
             </form>
           {{else}}
@@ -6548,7 +6547,7 @@
               data-track="quick-pick-add"
               type="button"
               disabled
-              class="w-full cursor-not-allowed rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-muted opacity-60"
+              class="ui-btn ui-btn--secondary ui-btn--sm w-full cursor-not-allowed opacity-60"
             >Needs {{$base.LegCount}} open slots</button>
           {{end}}
         </div>
@@ -6600,7 +6599,7 @@
       hx-sync="this:drop"
     {{end}}
   >
-  <section class="ui-card p-4" data-highlights data-risk-active="{{$riskMode}}" data-target-legs="{{$targetLegs}}">
+  <section class="ui-ticket-card p-4" data-highlights data-risk-active="{{$riskMode}}" data-target-legs="{{$targetLegs}}">
     <div class="flex items-start justify-between gap-2">
       <div>
         <h2 class="text-sm font-semibold text-ink">
@@ -6626,13 +6625,13 @@
       {{end}}
     </div>
     <div class="mt-2.5 flex flex-wrap items-center gap-2">
-      <div class="inline-flex rounded-lg border border-line-strong bg-surface-2 p-0.5" role="group" aria-label="Risk mode">
+      <div class="ui-segmented" role="group" aria-label="Risk mode">
         {{template "highlight-risk-btn" (dict "Value" "safe" "Label" "Safe" "Active" (eq $riskMode "safe") "Href" (printf "%s?risk=safe%s%s%s" $baseURL $gameQuery $legsQuery $boostQuery))}}
         {{template "highlight-risk-btn" (dict "Value" "balanced" "Label" "Balanced" "Active" (eq $riskMode "balanced") "Href" (printf "%s?risk=balanced%s%s%s" $baseURL $gameQuery $legsQuery $boostQuery))}}
         {{template "highlight-risk-btn" (dict "Value" "longshot" "Label" "Longshot" "Active" (eq $riskMode "longshot") "Href" (printf "%s?risk=longshot%s%s%s" $baseURL $gameQuery $legsQuery $boostQuery))}}
       </div>
       {{if not $fromBoard}}
-        <div class="inline-flex rounded-lg border border-line-strong bg-surface-2 p-0.5" role="group" aria-label="Target legs" data-legs-toggle>
+        <div class="ui-segmented" role="group" aria-label="Target legs" data-legs-toggle>
           {{template "highlight-legs-btn" (dict "Value" 0 "Label" "Auto" "Active" (eq $targetLegs 0) "Href" (printf "%s?risk=%s%s" $baseURL $riskMode $boostQuery))}}
           {{template "highlight-legs-btn" (dict "Value" 2 "Label" "2" "Active" (eq $targetLegs 2) "Href" (printf "%s?risk=%s&legs=2%s" $baseURL $riskMode $boostQuery))}}
           {{template "highlight-legs-btn" (dict "Value" 3 "Label" "3" "Active" (eq $targetLegs 3) "Href" (printf "%s?risk=%s&legs=3%s" $baseURL $riskMode $boostQuery))}}
@@ -6693,7 +6692,7 @@
                   <button
                     data-track="add-all-legs"
                     type="submit"
-                    class="rounded-lg border border-grade-clean bg-grade-clean-soft px-2.5 py-1.5 text-xs font-semibold text-grade-clean-ink hover:opacity-90"
+                    class="ui-btn ui-btn--primary ui-btn--sm whitespace-nowrap"
                   >
                     Add all {{.LegCount}}
                   </button>
@@ -6703,7 +6702,7 @@
                   data-track="add-all-legs"
                   type="button"
                   disabled
-                  class="shrink-0 cursor-not-allowed rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink-muted opacity-60"
+                  class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed whitespace-nowrap opacity-60"
                 >
                   Needs {{.LegCount}} open slots
                 </button>

@@ -12,7 +12,7 @@
         {{if .HasWeek}}<span class="text-xs font-medium text-page-muted">{{.GroupName}}</span>{{end}}
         <a
           href="/record?mode=pickem"
-          class="rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface"
+          class="ui-btn ui-btn--secondary ui-btn--sm"
         >Standings</a>
       </div>
     {{end}}
@@ -32,7 +32,7 @@
         {{range .Weeks}}
           <a
             href="/pickem?week={{.ID}}"
-            class="shrink-0 rounded-full border px-3 py-1 text-xs font-medium {{if .Current}}border-accent bg-accent text-accent-ink{{else}}border-line bg-surface text-ink-muted hover:bg-surface-2 hover:text-ink{{end}}"
+            class="ui-chip shrink-0{{if .Current}} is-active{{end}}"
             {{if .Current}}aria-current="page"{{end}}
           >{{.Label}}</a>
         {{end}}
@@ -94,7 +94,7 @@
       <button
         data-track="open-pickem-slip"
         type="button"
-        class="shrink-0 rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink hover:bg-surface"
+        class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
         data-open-pickem-slip
       >Build parlay slip</button>
     </div>
@@ -109,7 +109,7 @@
           <button
             data-track="close-pickem-slip"
             type="button"
-            class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+            class="ui-btn ui-btn--secondary ui-btn--sm"
             data-close-pickem-slip
           >Close</button>
         </div>
@@ -141,13 +141,13 @@
             <button
               data-track="cancel-pickem-slip"
               type="button"
-              class="rounded-lg border border-line-strong px-3 py-2 text-xs font-medium text-ink-muted hover:bg-surface-2 hover:text-ink"
+              class="ui-btn ui-btn--secondary ui-btn--sm"
               data-close-pickem-slip
             >Cancel</button>
             <button
               data-track="create-pickem-slip"
               type="submit"
-              class="rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink hover:opacity-95"
+              class="ui-btn ui-btn--primary ui-btn--sm"
             >Create slip</button>
           </div>
         </form>
@@ -168,10 +168,10 @@
     <div class="flex flex-wrap items-center gap-1.5">
       <time datetime="{{.KickoffISO}}" data-local-time class="font-medium text-ink-muted">{{.KickoffLabel}}</time>
       {{if .StatusLabel}}
-        <span class="rounded border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{.StatusLabel}}</span>
+        <span class="ui-badge uppercase tracking-wide">{{.StatusLabel}}</span>
       {{end}}
       {{if .Result}}
-        <span class="rounded border px-1.5 py-0.5 text-2xs font-semibold uppercase tracking-wide {{.ResultClass}}">{{.Result}}</span>
+        <span class="ui-badge uppercase tracking-wide {{.ResultClass}}">{{.Result}}</span>
       {{end}}
     </div>
     {{if .Weather}}

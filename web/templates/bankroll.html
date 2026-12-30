@@ -19,7 +19,7 @@
         <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Available</p>
         <p class="text-xl font-semibold tabular-nums text-ink">{{.Available}}</p>
       </div>
-      <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink-muted">
+      <span class="ui-badge shrink-0">
         Private
       </span>
     </div>
@@ -101,7 +101,7 @@
       <button
         data-track="bankroll-add-entry"
         type="submit"
-        class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+        class="ui-btn ui-btn--primary w-full"
       >
         Add entry
       </button>
@@ -151,7 +151,7 @@
       <button
         data-track="bankroll-set-balance"
         type="submit"
-        class="w-full rounded-lg border border-line-strong px-3 py-2 text-sm font-medium text-ink hover:bg-surface-2"
+        class="ui-btn ui-btn--secondary w-full"
       >
         Set balance
       </button>
@@ -225,7 +225,7 @@
             data-base-unit-preset="2"
             type="button"
             aria-pressed="{{if eq .Settings.BaseUnitPct "2"}}true{{else}}false{{end}}"
-            class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums text-ink-muted hover:border-ink-muted hover:text-ink"
+            class="ui-chip px-2.5 font-mono tabular-nums"
           >
             2%
           </button>
@@ -234,7 +234,7 @@
             data-base-unit-preset="5"
             type="button"
             aria-pressed="{{if eq .Settings.BaseUnitPct "5"}}true{{else}}false{{end}}"
-            class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums text-ink-muted hover:border-ink-muted hover:text-ink"
+            class="ui-chip px-2.5 font-mono tabular-nums"
           >
             5%
           </button>
@@ -243,7 +243,7 @@
             data-base-unit-preset="10"
             type="button"
             aria-pressed="{{if eq .Settings.BaseUnitPct "10"}}true{{else}}false{{end}}"
-            class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 font-mono text-xs font-medium tabular-nums text-ink-muted hover:border-ink-muted hover:text-ink"
+            class="ui-chip px-2.5 font-mono tabular-nums"
           >
             10%
           </button>
@@ -464,7 +464,7 @@
       <button
         data-track="bankroll-save-settings"
         type="submit"
-        class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+        class="ui-btn ui-btn--primary w-full"
       >
         Save sizing &amp; limits
       </button>
@@ -492,7 +492,7 @@
                 <p class="text-2xs text-ink-subtle">{{.CreatedLabel}}</p>
               </div>
               <details class="shrink-0">
-                <summary class="cursor-pointer list-none rounded-md border border-line-strong px-2 py-1 text-xs font-medium text-ink-muted hover:bg-surface-2">
+                <summary class="ui-btn ui-btn--secondary ui-btn--sm cursor-pointer list-none">
                   Edit
                 </summary>
                 <div class="mt-2 space-y-2">
@@ -541,7 +541,7 @@
                     <button
                       data-track="bankroll-update-entry"
                       type="submit"
-                      class="w-full rounded-lg bg-accent px-2 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+                      class="ui-btn ui-btn--primary ui-btn--sm w-full"
                     >
                       Save entry
                     </button>
@@ -555,7 +555,7 @@
                     <button
                       data-track="bankroll-delete-entry"
                       type="submit"
-                      class="w-full rounded-lg border border-danger px-2 py-1.5 text-xs font-medium text-danger-ink hover:bg-danger-soft"
+                      class="ui-btn ui-btn--danger ui-btn--sm w-full"
                     >
                       Delete entry
                     </button>

@@ -5592,9 +5592,13 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 
 	assert.Contains(t, out, `data-highlight-leg`)
 	assert.Contains(t, out, `data-highlight-parlay`)
+	assert.Contains(t, out, `class="ui-ticket-card p-4"`)
 	assert.Contains(t, out, `class="ui-ticket-card mt-3"`)
 	assert.Contains(t, out, `class="ui-ticket-rows"`)
 	assert.Contains(t, out, `ui-ticket-row`)
+	assert.Contains(t, out, `class="ui-segmented"`)
+	assert.Contains(t, out, `class="ui-btn ui-btn--primary ui-btn--sm whitespace-nowrap"`)
+	assert.Contains(t, out, `class="ui-btn ui-btn--secondary ui-btn--sm whitespace-nowrap"`)
 	assert.Contains(t, out, `28% implied`)
 	assert.Contains(t, out, `data-highlight-profit-preview`)
 	assert.Contains(t, out, `$10 profits $26`)

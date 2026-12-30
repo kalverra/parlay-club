@@ -238,12 +238,29 @@ func TestTicketCardClassesCompiled(t *testing.T) {
 		"ui-ticket-cell--fair",
 		"ui-ticket-cell--ripoff",
 		"ui-ticket-cell--picked",
+		"ui-market-btn",
+		"ui-market-btn--good",
+		"ui-market-btn--fair",
+		"ui-market-btn--ripoff",
+		"ui-market-btn--picked",
 	}
 
 	for _, class := range classes {
 		assert.Contains(t, inputCSS, "."+class, "input.css missing .%s", class)
 		assert.Contains(t, compiledCSS, "."+class, "app.css missing .%s", class)
 	}
+
+	for _, shared := range []string{
+		".ui-ticket-cell,\n  .ui-market-btn {",
+		".ui-ticket-cell--good,\n  .ui-market-btn--good {",
+		".ui-ticket-cell--fair,\n  .ui-market-btn--fair {",
+		".ui-ticket-cell--ripoff,\n  .ui-market-btn--ripoff {",
+		".ui-ticket-cell--picked,\n  .ui-market-btn--picked {",
+		".ui-ticket-cell--picked:hover:not(:disabled),\n  .ui-market-btn--picked:hover:not(:disabled) {",
+	} {
+		assert.Contains(t, inputCSS, shared, "pick cells and market buttons should share surface grammar")
+	}
+	assert.Contains(t, inputCSS, "min-height: 2.75rem;", "pick cells and market buttons keep the 44px floor")
 
 	assert.Contains(t, compiledCSS, "[data-theme=redzone] .ui-ticket-card")
 	assert.Contains(t, compiledCSS, "[data-theme=almanac] .ui-ticket-card")

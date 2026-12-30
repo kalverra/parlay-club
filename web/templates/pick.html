@@ -10,13 +10,13 @@
       <h1 class="min-w-0 truncate font-display text-lg font-semibold">{{.SlipName}}</h1>
       {{if .IsDraft}}
         <span
-          class="inline-flex shrink-0 items-center rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide text-ink-muted"
+          class="ui-badge shrink-0 uppercase tracking-wide"
           data-draft-badge
         >Draft</span>
       {{end}}
       {{if .LiveURL}}
         <span
-          class="inline-flex shrink-0 items-center rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-positive-ink"
+          class="ui-badge ui-badge--pill shrink-0 border-positive bg-positive-soft tracking-wide text-positive-ink"
           data-live-status
           data-live-label="Auto-updating"
           aria-live="polite"
@@ -24,7 +24,7 @@
         <button
           data-track="live-resume"
           type="button"
-          class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-ink"
+          class="ui-btn ui-btn--secondary ui-btn--sm hidden shrink-0"
           data-live-resume
           hidden
         >Paused &middot; Resume</button>
@@ -47,7 +47,7 @@
         </select>
         <a
           href="/build?draft=1"
-          class="inline-flex shrink-0 items-center rounded-md border border-line-strong bg-surface px-2 py-1 text-2xs font-medium text-ink hover:bg-surface-2"
+          class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
         >+ New draft</a>
       </div>
     {{end}}
@@ -90,7 +90,7 @@
           <button
             data-track="close-dock"
             type="button"
-            class="rounded-md border border-line-strong px-2 py-1 text-xs text-ink-muted hover:bg-surface-2 hover:text-ink"
+            class="ui-btn ui-btn--secondary ui-btn--sm"
             data-close-dock
           >
             Close

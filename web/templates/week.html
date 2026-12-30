@@ -12,7 +12,7 @@
         {{if .BoostDraftHref}}
           <a
             href="{{.BoostDraftHref}}"
-            class="shrink-0 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-semibold text-ink hover:opacity-90"
+            class="ui-btn ui-btn--secondary shrink-0"
             data-boost-shortcut
           >
             + Use a profit boost
@@ -20,7 +20,7 @@
         {{end}}
         <a
           href="{{.DraftHref}}"
-          class="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink shadow-sm hover:opacity-90"
+          class="ui-btn ui-btn--primary shrink-0"
         >
           + Build a slip
         </a>
@@ -28,7 +28,7 @@
     {{else}}
       <a
         href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
-        class="shrink-0 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink shadow-sm hover:opacity-90"
+        class="ui-btn ui-btn--primary shrink-0"
       >
         + New slip
       </a>
@@ -41,7 +41,7 @@
         <div class="min-w-0 space-y-0.5">
           <div class="flex items-center gap-2">
             <h2 class="text-sm font-semibold text-ink">Draft in progress</h2>
-            <span class="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
+            <span class="ui-badge uppercase tracking-wide">
               Draft
             </span>
           </div>
@@ -62,7 +62,7 @@
           type="button"
           hx-post="{{.Draft.DiscardURL}}"
           hx-swap="none"
-          class="shrink-0 text-xs font-medium text-ink-muted hover:text-danger-ink"
+          class="ui-btn ui-btn--danger ui-btn--sm shrink-0"
         >
           Discard
         </button>
@@ -70,7 +70,7 @@
       <div>
         <a
           href="{{.Draft.ContinueHref}}"
-          class="inline-flex items-center rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-ink shadow-sm hover:opacity-90"
+          class="ui-btn ui-btn--primary ui-btn--sm"
         >
           Resume draft
         </a>
@@ -87,11 +87,11 @@
               <div class="flex flex-wrap items-center gap-2">
                 <a href="/slips/{{.ID}}" class="truncate text-base font-semibold text-ink hover:underline">{{.Name}}</a>
                 {{if .Mode.Key}}{{template "mode-emblem" .Mode}}{{end}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
+                <span class="ui-badge shrink-0">
                   {{.ScopeBadge}}
                 </span>
                 {{if and .IsVersus .RulesSummary}}
-                  <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
+                  <span class="ui-badge shrink-0">
                     {{.RulesSummary}}
                   </span>
                 {{end}}
@@ -103,7 +103,7 @@
               <div class="space-y-1.5" data-spotlight-live-progress data-live-state="{{.Live.State}}">
                 <div class="flex items-center justify-between gap-2 text-xs">
                   <div class="flex min-w-0 items-center gap-1.5">
-                    <span class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold {{.Live.BadgeClass}}">
+                    <span class="ui-badge ui-badge--pill shrink-0 {{.Live.BadgeClass}}">
                       {{.Live.StatusLabel}}
                     </span>
                     <span class="truncate text-ink-muted">{{.Live.Summary}}</span>
@@ -138,7 +138,7 @@
               </div>
               <a
                 href="{{.ActionHref}}"
-                class="rounded-lg bg-accent px-3.5 py-1.5 text-xs font-semibold text-accent-ink shadow-sm hover:opacity-90"
+                class="ui-btn ui-btn--primary ui-btn--sm"
               >
                 {{.ActionLabel}}
               </a>
@@ -169,14 +169,14 @@
         {{if .DraftHref}}
           <a
             href="{{.DraftHref}}"
-            class="inline-flex items-center rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-accent-ink shadow-sm hover:opacity-90"
+            class="ui-btn ui-btn--primary"
           >
             + Build a slip
           </a>
         {{else}}
           <a
             href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
-            class="inline-flex items-center rounded-lg bg-accent px-3.5 py-2 text-sm font-semibold text-accent-ink shadow-sm hover:opacity-90"
+            class="ui-btn ui-btn--primary"
           >
             + Start a slip
           </a>
@@ -191,7 +191,7 @@
         <div class="flex items-center gap-2">
           <h2 class="text-sm font-semibold text-ink">Pick-Em</h2>
           {{if .PickEm.WeekLabel}}
-            <span class="rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink-muted">
+            <span class="ui-badge">
               {{.PickEm.WeekLabel}}
             </span>
           {{end}}
@@ -200,7 +200,7 @@
       </div>
       <a
         href="{{.PickEm.Href}}"
-        class="shrink-0 rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink hover:opacity-90"
+        class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
       >
         {{.PickEm.ActionLabel}}
       </a>
@@ -294,7 +294,7 @@
         {{end}}
         <a
           href="/slips/new?mode=recurring"
-          class="shrink-0 rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-semibold text-ink hover:opacity-90"
+          class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
         >
           + Add recurring slip
         </a>
@@ -309,11 +309,11 @@
               <div class="flex flex-wrap items-center gap-2 min-w-0">
                 <span class="truncate text-sm font-semibold">{{.Name}}</span>
                 {{template "mode-emblem" .Mode}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
+                <span class="ui-badge shrink-0">
                   {{.ScopeBadge}}
                 </span>
                 {{if and .IsVersus .RulesSummary}}
-                  <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink-muted">
+                  <span class="ui-badge shrink-0">
                     {{.RulesSummary}}
                   </span>
                 {{end}}
@@ -323,7 +323,7 @@
                 <button
                   data-track="toggle-schedule"
                   type="submit"
-                  class="rounded-md border px-2.5 py-1 text-xs font-semibold {{if .IsActive}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}"
+                  class="ui-btn ui-btn--secondary ui-btn--sm {{if .IsActive}}border-positive bg-positive-soft text-positive-ink{{else}}text-ink-muted{{end}}"
                 >
                   {{if .IsActive}}Active{{else}}Inactive{{end}}
                 </button>
@@ -358,7 +358,7 @@
                   data-track="delete-schedule"
                   type="submit"
                   hx-confirm="Delete schedule &quot;{{.Name}}&quot;?"
-                  class="text-xs font-medium text-danger-ink hover:opacity-80"
+                  class="ui-btn ui-btn--danger ui-btn--sm"
                 >
                   Delete
                 </button>

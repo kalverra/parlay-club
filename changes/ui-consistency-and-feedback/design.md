@@ -274,7 +274,7 @@ partially covered by automated HTML tests.)
 - [x] Unify price + Hit chance rendering across `pick-ou-cell-body`, `pick-cell-body`, `pick-market-btn-body`,
   `BestFits` cards, and secondary-book rows in `web/templates/partials.html` so Hit chance uses one band-tinted pill
   grammar and odds use one mono badge treatment, updating pick and price-chance tests to cover the unified markup.
-- [ ] Align `.ui-ticket-cell` and `.ui-market-btn` surface grammar and migrate `BestFits` and `highlights-strip` cards
+- [x] Align `.ui-ticket-cell` and `.ui-market-btn` surface grammar and migrate `BestFits` and `highlights-strip` cards
       onto `.ui-ticket-card` + `.ui-btn--primary`, then standardize `Draft`/status badges and
       primary/secondary/destructive buttons across `pick.html`, `week.html`, `groups.html`, `bankroll.html`,
       `profile.html`, `pickem.html`, and `layout.html` with updated template tests.
