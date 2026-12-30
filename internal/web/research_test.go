@@ -2023,6 +2023,7 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	assert.Contains(t, body, ">fanduel<")
 	assert.Contains(t, body, `data-provenance="Fair No-Vig Est."`)
 	assert.Contains(t, body, "data-leg-review")
+	assert.NotContains(t, body, "lg:overflow-hidden", "standalone research page must scroll on desktop")
 	assert.Contains(t, body, `data-chance-pill="`)
 	assert.Contains(t, body, `data-value-pill="`)
 	assert.Contains(t, body, "data-chance-receipt")

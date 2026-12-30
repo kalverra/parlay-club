@@ -78,13 +78,13 @@ func assertSGPTaxNoteWrapped(t *testing.T, body, note string) int {
 		openTag := body[start:idx]
 		assert.Truef(t, strings.HasPrefix(openTag, "<div"), "SGP note wrapper must be a div, got %q", openTag)
 		endRel := strings.Index(body[idx:], "</div>")
-		require.Greater(t, endRel, 0)
+		require.Positive(t, endRel)
 		end := idx + endRel + len("</div>")
 		assert.Contains(t, body[start:end], note)
 		count++
 		pos = end
 	}
-	require.Greater(t, count, 0, "expected at least one data-sgp-tax-note wrapper")
+	require.Positive(t, count, "expected at least one data-sgp-tax-note wrapper")
 	return count
 }
 
@@ -308,7 +308,7 @@ func TestPickSlateRefreshKeepsFinishAddForm(t *testing.T) {
 	idx := strings.Index(body, `data-featured-card="finish"`)
 	require.NotEqual(t, -1, idx)
 	end := strings.Index(body[idx:], "</article>")
-	require.Greater(t, end, 0)
+	require.Positive(t, end)
 	finish := body[idx : idx+end]
 	assert.Contains(t, finish, "+ Add")
 	assert.Contains(t, finish, fmt.Sprintf(`hx-post="/slips/%d/legs/batch"`, fixture.slip.ID))

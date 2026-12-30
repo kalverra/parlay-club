@@ -138,8 +138,8 @@ func TestLayoutTopBar(t *testing.T) {
 	assert.Contains(t, out, `aria-label="Home"`)
 	assert.Contains(t, out, `data-app-header`)
 	assert.NotContains(t, out, "data-back")
-	assert.Contains(t, out, `data-theme-cycle`)
-	assert.Contains(t, out, `data-theme-label`)
+	assert.NotContains(t, out, `data-theme-cycle`)
+	assert.NotContains(t, out, `data-theme-label`)
 	assert.Contains(t, out, ">Week 9</span>")
 	assert.NotContains(t, out, `id="slip-switcher"`)
 	assert.Contains(t, out, `href="/me"`)
@@ -565,22 +565,25 @@ func TestLayoutThemeSSR(t *testing.T) {
 	}
 }
 
-func TestLayoutThemeButtonCarriesHolidayState(t *testing.T) {
+func TestProfileThemePickerCarriesHolidayState(t *testing.T) {
 	t.Parallel()
 
-	plain := renderPage(t, "slip", webui.Page{
-		Title:     "Slip",
-		Tab:       webui.TabWeek,
+	plain := renderPage(t, "profile", webui.Page{
+		Title:     "Profile",
 		WeekLabel: "Week 9",
 		Theme:     webui.ThemeChoice{Active: webui.ThemeRedZone, Saved: webui.ThemeRedZone},
 	})
+	assert.Contains(t, plain, `data-theme-picker`)
 	assert.Contains(t, plain, `data-theme-saved="redzone"`)
+	assert.Contains(t, plain, `data-theme-option="paper-turf"`)
+	assert.Contains(t, plain, `data-theme-option="redzone"`)
+	assert.Contains(t, plain, `data-theme-option="almanac"`)
 	assert.NotContains(t, plain, `data-holiday-key`)
 	assert.NotContains(t, plain, `data-holiday-theme`)
+	assert.NotContains(t, plain, `data-holiday-option`)
 
-	holiday := renderPage(t, "slip", webui.Page{
-		Title:     "Slip",
-		Tab:       webui.TabWeek,
+	holiday := renderPage(t, "profile", webui.Page{
+		Title:     "Profile",
 		WeekLabel: "Week 9",
 		Theme: webui.ThemeChoice{
 			Active:  webui.ThemeChristmas,
@@ -591,6 +594,7 @@ func TestLayoutThemeButtonCarriesHolidayState(t *testing.T) {
 	assert.Contains(t, holiday, `data-theme-saved="redzone"`)
 	assert.Contains(t, holiday, `data-holiday-key="christmas-2026"`)
 	assert.Contains(t, holiday, `data-holiday-theme="christmas"`)
+	assert.Contains(t, holiday, `data-holiday-option="christmas-2026"`)
 }
 
 // renderPage parses the layout and one page file the way the server does, then
@@ -609,6 +613,8 @@ func renderPage(t *testing.T, page string, data webui.Page) string {
 		value = webui.SlipPage{Page: data}
 	case "record":
 		value = webui.RecordPage{Page: data}
+	case "profile":
+		value = webui.ProfilePage{Page: data}
 	}
 
 	html, err := renderer.Render(page, value)

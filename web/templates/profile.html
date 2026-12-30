@@ -96,6 +96,39 @@
     </button>
   </form>
 
+  <section
+    class="ui-card space-y-3 p-4"
+    data-theme-picker
+    data-theme-saved="{{.Theme.Saved}}"
+    {{with .Theme.Holiday}}data-holiday-key="{{.Key}}" data-holiday-theme="{{.Theme}}"{{end}}
+  >
+    <div>
+      <h2 class="text-sm font-semibold text-ink">Theme</h2>
+      <p class="mt-1 text-xs text-ink-subtle">Saved in this browser. Changes right away.</p>
+    </div>
+    <fieldset class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+      <legend class="sr-only">Theme</legend>
+      {{range .Theme.Options}}
+        <label class="cursor-pointer">
+          <input
+            type="radio"
+            name="theme"
+            value="{{.ID}}"
+            data-track="cycle-theme"
+            data-theme-option="{{.ID}}"
+            {{if .HolidayKey}}data-holiday-option="{{.HolidayKey}}"{{end}}
+            {{if .Active}}checked{{end}}
+            class="peer sr-only"
+          >
+          <span class="flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+            <span class="h-3 w-3 shrink-0 rounded-full border border-line-strong" style="background-color: {{.ThemeColor}}" aria-hidden="true"></span>
+            <span class="truncate">{{.Label}}</span>
+          </span>
+        </label>
+      {{end}}
+    </fieldset>
+  </section>
+
   {{if .Push.Enabled}}
   <section
     class="ui-card space-y-3 p-4"

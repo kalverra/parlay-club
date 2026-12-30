@@ -122,6 +122,23 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	for {
+		nextDB, err := runOnce(cfg)
+		if err != nil || nextDB == "" {
+			return err
+		}
+		cfg.DBPath = nextDB
+	}
+}
+
+// runOnce wires config, logging, the database, and the HTTP server, then serves
+// until SIGINT, SIGTERM, or a clone stage switch. When a clone stage switch is
+// requested it returns the next database path for run to boot immediately.
+func runOnce(cfg config.Config) (string, error) {
+	var (
+		switchMu sync.Mutex
+		nextDB   string
+	)
 
 	logger := newLogger(cfg, os.Stdout)
 	logger.Info().
@@ -133,7 +150,7 @@ func run() error {
 
 	if cfg.CloneSandbox {
 		if err := requireCloneDatabase(cfg.DBPath); err != nil {
-			return err
+			return "", err
 		}
 	}
 
@@ -144,7 +161,7 @@ func run() error {
 
 	database, err := db.Open(cfg.DBPath)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() {
 		if err := database.Close(); err != nil {
@@ -153,12 +170,12 @@ func run() error {
 	}()
 
 	if err := db.Migrate(ctx, database); err != nil {
-		return err
+		return "", err
 	}
 
 	renderer, err := newRenderer(cfg)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	store := db.NewStore(database).WithLogger(logger)
@@ -173,7 +190,7 @@ func run() error {
 
 	provider, devLogin, err := authSettings(ctx, cfg)
 	if err != nil {
-		return err
+		return "", err
 	}
 
 	var (
@@ -191,11 +208,11 @@ func run() error {
 	case cfg.Sandbox:
 		root, err := repoRoot()
 		if err != nil {
-			return err
+			return "", err
 		}
 		runtime, err := newSandboxRuntime(ctx, database, store, hub, os.DirFS(root), logger)
 		if err != nil {
-			return err
+			return "", err
 		}
 		runtime.cookies = cookies
 		runtime.renderer = renderer
@@ -215,11 +232,20 @@ func run() error {
 		// kick, and no pass that could rewrite the frozen data.
 		services, err := newCloneServices(ctx, database, store, hub, replayCache, cfg, logger)
 		if err != nil {
-			return err
+			return "", err
+		}
+		services.runtime.renderer = renderer
+		services.runtime.onSwitch = func(path string) {
+			switchMu.Lock()
+			nextDB = path
+			switchMu.Unlock()
+			cancel()
 		}
 		reportCache = services.evalCache
 		slipService = services.slips
 		appNow = services.now
+		sandboxApp = services.runtime.MountRoutes
+		sandboxChrome = services.runtime.Chrome
 	default:
 		loadHistory(ctx, logger, store)
 		reportCache = newEvalReportCache(cfg, logger)
@@ -349,10 +375,14 @@ func run() error {
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 	}
-	return listenAndServe(ctx, logger, server, shutdownHooks{
+	err = listenAndServe(ctx, logger, server, shutdownHooks{
 		beforeHTTP: stream.Shutdown,
 		afterHTTP:  drain,
 	})
+	switchMu.Lock()
+	chosen := nextDB
+	switchMu.Unlock()
+	return chosen, err
 }
 
 // configureReminderScheduler chooses the scheduler for timed reminder and

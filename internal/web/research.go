@@ -2101,9 +2101,7 @@ func formatSignedNumber(val float64) string {
 }
 
 func (h *researchHandlers) page(r *http.Request) Page {
-	page := h.deps.buildPage(r, "Build", TabResearch)
-	page.Wide = true
-	return page
+	return h.deps.buildPage(r, "Build", TabResearch)
 }
 
 func (h *researchHandlers) renderPartial(ctx context.Context, w http.ResponseWriter, name string, data any) {

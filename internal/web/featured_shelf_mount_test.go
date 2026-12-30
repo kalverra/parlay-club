@@ -196,7 +196,11 @@ func TestFeaturedShelfWrapsSGPTaxNotesInDivs(t *testing.T) {
 	body := string(raw)
 
 	assert.Equal(t, 2, assertSGPTaxNoteWrapped(t, body, note))
-	assert.NotContains(t, body, `<p class="border-t border-line px-3 py-1.5 text-2xs text-ink-muted" data-sgp-tax-note>`)
+	assert.NotContains(
+		t,
+		body,
+		`<p class="border-t border-line px-3 py-1.5 text-2xs text-ink-muted" data-sgp-tax-note>`,
+	)
 }
 
 func TestPickBoardFeaturedShelvesStayUnder150KB(t *testing.T) {

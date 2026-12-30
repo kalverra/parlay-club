@@ -492,6 +492,7 @@ type sandboxControlsPage struct {
 	WhenISO      string
 	WhenLabel    string
 	CurrentName  string
+	Clone        bool
 	CurrentEmail string
 	GroupName    string
 	Stages       []sandboxStageView

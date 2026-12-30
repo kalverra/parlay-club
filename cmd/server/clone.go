@@ -5,20 +5,26 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net/http"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/rs/zerolog"
 
+	"github.com/kalverra/parlay-club/internal/auth"
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/eval"
+	"github.com/kalverra/parlay-club/internal/groups"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/prodclone"
 	"github.com/kalverra/parlay-club/internal/push"
 	"github.com/kalverra/parlay-club/internal/refresh"
 	"github.com/kalverra/parlay-club/internal/reminders"
 	"github.com/kalverra/parlay-club/internal/replay"
+	"github.com/kalverra/parlay-club/internal/sandbox"
 	"github.com/kalverra/parlay-club/internal/slips"
 	"github.com/kalverra/parlay-club/internal/web"
 )
@@ -28,8 +34,12 @@ import (
 // the clone tool prepared, so a clone run cannot call a provider, spend an API
 // credit, or send a push.
 type cloneRuntime struct {
-	now   func() time.Time
-	state prodclone.State
+	now      func() time.Time
+	state    prodclone.State
+	dir      string
+	renderer *web.Renderer
+	logger   zerolog.Logger
+	onSwitch func(nextDB string)
 }
 
 // newCloneRuntime reads the stage clock the clone database carries. The clock
@@ -69,9 +79,152 @@ func newCloneRuntime(
 		Msg("clone sandbox: serving a frozen prod clone offline")
 
 	return &cloneRuntime{
-		now:   func() time.Time { return state.Now },
-		state: state,
+		now:    func() time.Time { return state.Now },
+		state:  state,
+		dir:    filepath.Dir(cfg.DBPath),
+		logger: logger,
 	}, nil
+}
+
+// Chrome returns the compact header pill shown while serving a prod clone.
+func (r *cloneRuntime) Chrome(context.Context) *web.SandboxChrome {
+	return &web.SandboxChrome{
+		StageLabel: cloneStageLabel(r.state.Stage),
+	}
+}
+
+// MountRoutes adds the clone drawer and stage switcher inside the signed-in,
+// group-scoped middleware so auth and CSRF behave like the rest of the app.
+func (r *cloneRuntime) MountRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /dev/sandbox/drawer", r.drawer)
+	mux.HandleFunc("POST /dev/sandbox/stage", r.selectStage)
+}
+
+func (r *cloneRuntime) drawer(w http.ResponseWriter, req *http.Request) {
+	if r.renderer == nil {
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	user, ok := auth.UserFrom(req.Context())
+	if !ok {
+		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		return
+	}
+
+	page := r.buildControlsPage(req, user)
+	html, err := r.renderer.RenderPartial("sandbox-drawer", page)
+	if err != nil {
+		r.logger.Error().Err(err).Msg("render clone sandbox drawer")
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	//nolint:gosec // G705: html/template escapes all rendered values.
+	_, _ = w.Write(html)
+}
+
+func (r *cloneRuntime) selectStage(w http.ResponseWriter, req *http.Request) {
+	if err := req.ParseForm(); err != nil {
+		http.Error(w, http.StatusText(http.StatusBadRequest), http.StatusBadRequest)
+		return
+	}
+	fileName, ok := cloneStageFile(strings.TrimSpace(req.PostForm.Get("stage")))
+	if !ok {
+		http.Error(w, "Unknown clone stage.", http.StatusUnprocessableEntity)
+		return
+	}
+	nextDB := filepath.Join(r.dir, fileName)
+	if _, err := os.Stat(nextDB); err != nil {
+		http.Error(w, "Clone stage database not found.", http.StatusNotFound)
+		return
+	}
+	if r.onSwitch == nil {
+		http.Error(w, "Stage switching is unavailable.", http.StatusServiceUnavailable)
+		return
+	}
+
+	w.Header().Set("Hx-Refresh", "true")
+	w.WriteHeader(http.StatusOK)
+	go r.onSwitch(nextDB)
+}
+
+func (r *cloneRuntime) buildControlsPage(req *http.Request, user db.User) sandboxControlsPage {
+	view := web.NewUser(user)
+	//nolint:modernize // naming the embedded layout field keeps the data readable.
+	page := sandboxControlsPage{
+		Page: web.Page{
+			Title:   "Sandbox",
+			User:    &view,
+			Back:    &web.BackLink{Href: "/"},
+			Groups:  groups.Options(req.Context()),
+			Theme:   web.ThemeFromRequest(req),
+			Sandbox: r.Chrome(req.Context()),
+		},
+		Clone:        true,
+		Stage:        r.state.Stage,
+		WhenISO:      r.state.Now.UTC().Format(time.RFC3339),
+		WhenLabel:    r.state.Now.UTC().Format("Mon Jan 2, 3:04 PM MST"),
+		CurrentName:  user.Name,
+		CurrentEmail: user.Email,
+		Stages:       cloneStageViews(r.dir, r.state.Stage),
+	}
+	if group, ok := groups.From(req.Context()); ok {
+		page.GroupName = group.Name
+	}
+	return page
+}
+
+func cloneStageFile(stage string) (string, bool) {
+	switch stage {
+	case prodclone.StageBefore:
+		return prodclone.StageBefore + ".db", true
+	case prodclone.StageDuring:
+		return prodclone.StageDuring + ".db", true
+	case prodclone.StageAfter:
+		return prodclone.StageAfter + ".db", true
+	default:
+		return "", false
+	}
+}
+
+func cloneStageLabel(stage string) string {
+	switch stage {
+	case prodclone.StageBefore:
+		return "Before"
+	case prodclone.StageDuring:
+		return "During"
+	case prodclone.StageAfter:
+		return "After"
+	default:
+		return "Clone"
+	}
+}
+
+func cloneStageViews(dir, current string) []sandboxStageView {
+	specs := []struct {
+		id    string
+		phase string
+		name  string
+	}{
+		{id: prodclone.StageBefore, phase: "Before", name: "Pre-game"},
+		{id: prodclone.StageDuring, phase: "During", name: "Live"},
+		{id: prodclone.StageAfter, phase: "After", name: "Settled"},
+	}
+	views := make([]sandboxStageView, 0, len(specs))
+	for _, spec := range specs {
+		if _, err := os.Stat(filepath.Join(dir, spec.id+".db")); err != nil {
+			continue
+		}
+		views = append(views, sandboxStageView{
+			ID:      sandbox.Stage(spec.id),
+			Phase:   spec.phase,
+			Name:    spec.name,
+			Current: spec.id == current,
+		})
+	}
+	return views
 }
 
 // requireCloneDatabase refuses to start a clone run against a missing file.
@@ -91,6 +244,7 @@ type cloneServices struct {
 	now       func() time.Time
 	slips     *slips.Service
 	evalCache *eval.ReportCache
+	runtime   *cloneRuntime
 }
 
 // newCloneServices wires a prod clone stage.
@@ -113,6 +267,7 @@ func newCloneServices(
 		now:       runtime.now,
 		slips:     slipService,
 		evalCache: newEvalReportCache(cfg, logger),
+		runtime:   runtime,
 	}, nil
 }
 

@@ -618,7 +618,6 @@ func featuredGameStackCard(input featuredShelfInput, loader featuredStarterLoade
 			LegCount:            len(legs),
 			CanAdd:              input.RemainingSlots >= len(legs),
 		}
-
 	}
 	return nil
 }

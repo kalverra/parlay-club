@@ -139,9 +139,47 @@ type ThemeChoice struct {
 	Holiday *Holiday
 }
 
+// ThemeOption is one selectable theme entry on the profile screen.
+type ThemeOption struct {
+	ID         ThemeID
+	Label      string
+	ThemeColor string
+	HolidayKey string
+	Active     bool
+}
+
 // Theme returns the allowlisted Theme to render, defaulting to Paper & Turf.
 func (c ThemeChoice) Theme() Theme {
 	return themeOrDefault(c.Active)
+}
+
+// Options returns the permanent themes plus the active holiday when its window
+// is open, in display order.
+func (c ThemeChoice) Options() []ThemeOption {
+	activeID := c.Theme().ID
+	order := []ThemeID{ThemePaperTurf, ThemeRedZone, ThemeAlmanac}
+	options := make([]ThemeOption, 0, len(order)+1)
+	for _, id := range order {
+		t := allowedThemes[id]
+		options = append(options, ThemeOption{
+			ID:         t.ID,
+			Label:      t.Label,
+			ThemeColor: t.ThemeColor,
+			Active:     activeID == t.ID,
+		})
+	}
+	if c.Holiday != nil {
+		if t, ok := allowedThemes[c.Holiday.Theme]; ok {
+			options = append(options, ThemeOption{
+				ID:         t.ID,
+				Label:      t.Label,
+				ThemeColor: t.ThemeColor,
+				HolidayKey: c.Holiday.Key,
+				Active:     activeID == t.ID,
+			})
+		}
+	}
+	return options
 }
 
 // themeOrDefault returns the allowlisted theme for id, falling back to

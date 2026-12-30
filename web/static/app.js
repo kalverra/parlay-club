@@ -1069,15 +1069,15 @@ function closeHelpPopovers(event) {
   }
 }
 
-// Theme cycling and pc_theme cookie persistence.
+// Theme selection and pc_theme cookie persistence.
 const themeCatalog = [
   { id: "paper-turf", label: "Paper & Turf", shortLabel: "Paper", colorScheme: "dark", themeColor: "#0f1e16" },
   { id: "redzone", label: "RedZone", shortLabel: "RedZone", colorScheme: "dark", themeColor: "#090a0c" },
   { id: "almanac", label: "90s Almanac", shortLabel: "Almanac", colorScheme: "light", themeColor: "#fff8e7" },
 ];
 
-// Holiday themes are shown only while their window is open. The layout puts
-// the active holiday's key and theme ID on the theme button.
+// Holiday themes are shown only while their window is open. The profile page
+// puts the active holiday's key and theme ID on the theme picker.
 const holidayThemeCatalog = [
   { id: "thanksgiving", label: "Thanksgiving", shortLabel: "Thanksgiving", colorScheme: "dark", themeColor: "#2a150c" },
   { id: "christmas", label: "Christmas", shortLabel: "Christmas", colorScheme: "dark", themeColor: "#7f1d1d" },
@@ -1087,7 +1087,6 @@ const themeCookie = "pc_theme";
 const themeCookieMaxAgeSeconds = 31536000;
 const holidayOffCookie = "pc_holiday_off";
 const holidayOffMaxAgeSeconds = 30 * 24 * 60 * 60;
-let holidayCycledOn = false;
 
 function cookieFlags(maxAgeSeconds) {
   let flags = `; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Lax`;
@@ -1105,27 +1104,6 @@ function clearCookie(name) {
   document.cookie = `${name}=${cookieFlags(0)}`;
 }
 
-function themeButtonConfig() {
-  const button = document.querySelector("[data-theme-cycle]");
-  if (!button) {
-    return { saved: "paper-turf", holiday: null };
-  }
-
-  const saved = button.getAttribute("data-theme-saved") || "paper-turf";
-  const key = button.getAttribute("data-holiday-key") || "";
-  const themeID = button.getAttribute("data-holiday-theme") || "";
-  if (!key || !themeID) {
-    return { saved, holiday: null };
-  }
-
-  const holiday = holidayThemeCatalog.find((theme) => theme.id === themeID);
-  return { saved, holiday: holiday ? { ...holiday, key } : null };
-}
-
-function availableThemes(holiday) {
-  return holiday ? [...themeCatalog, holiday] : themeCatalog;
-}
-
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme.id;
 
@@ -1137,59 +1115,45 @@ function applyTheme(theme) {
   if (colorMeta) {
     colorMeta.setAttribute("content", theme.themeColor);
   }
-
-  for (const button of document.querySelectorAll("[data-theme-cycle]")) {
-    button.setAttribute("title", `Theme: ${theme.label}`);
-    button.setAttribute("aria-label", `Switch theme (${theme.label})`);
-    const labelEl = button.querySelector("[data-theme-label]");
-    if (labelEl) {
-      labelEl.textContent = theme.shortLabel;
-    }
-  }
 }
 
-function cycleTheme() {
-  const currentID = document.documentElement.dataset.theme || "paper-turf";
-  const { saved, holiday } = themeButtonConfig();
-  const themes = availableThemes(holiday);
+function selectTheme(input) {
+  const picker = input.closest("[data-theme-picker]");
+  const themeID = input.getAttribute("data-theme-option") || "";
+  const holidayKey = input.getAttribute("data-holiday-option") || "";
+  const activeHolidayKey = picker ? picker.getAttribute("data-holiday-key") || "" : "";
 
-  if (holiday && currentID === holiday.id) {
-    if (holidayCycledOn) {
-      const paper = themes[0];
-      applyTheme(paper);
-      setCookie(themeCookie, paper.id, themeCookieMaxAgeSeconds);
-      setCookie(holidayOffCookie, holiday.key, holidayOffMaxAgeSeconds);
-      holidayCycledOn = false;
+  if (holidayKey) {
+    const holiday = holidayThemeCatalog.find((theme) => theme.id === themeID);
+    if (!holiday) {
       return;
     }
-    const savedTheme = themes.find((theme) => theme.id === saved) || themes[0];
-    applyTheme(savedTheme);
-    setCookie(holidayOffCookie, holiday.key, holidayOffMaxAgeSeconds);
-    return;
-  }
-
-  const idx = themes.findIndex((theme) => theme.id === currentID);
-  const next = themes[(idx + 1) % themes.length];
-  if (holiday && next.id === holiday.id) {
-    applyTheme(next);
+    applyTheme(holiday);
     clearCookie(holidayOffCookie);
-    holidayCycledOn = true;
     return;
   }
 
-  applyTheme(next);
-  setCookie(themeCookie, next.id, themeCookieMaxAgeSeconds);
-  holidayCycledOn = false;
+  const permanent = themeCatalog.find((theme) => theme.id === themeID);
+  if (!permanent) {
+    return;
+  }
+  applyTheme(permanent);
+  setCookie(themeCookie, permanent.id, themeCookieMaxAgeSeconds);
+  if (activeHolidayKey) {
+    setCookie(holidayOffCookie, activeHolidayKey, holidayOffMaxAgeSeconds);
+  }
 }
+
+document.addEventListener("change", (event) => {
+  const themeOption = event.target.closest("[data-theme-option]");
+  if (themeOption) {
+    selectTheme(themeOption);
+  }
+});
 
 document.addEventListener("click", (event) => {
   if (event.target.closest("[data-live-resume]")) {
     resumeLive();
-    return;
-  }
-  const themeButton = event.target.closest("[data-theme-cycle]");
-  if (themeButton) {
-    cycleTheme();
     return;
   }
   const copyButton = event.target.closest("[data-copy-target]");

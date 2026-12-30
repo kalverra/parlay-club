@@ -24,7 +24,19 @@ description = "Run the server with hot reload and open it in Chrome"
 run = "./scripts/dev.sh"
 
 [tasks.sandbox]
-description = "Run the offline Sunday sandbox with hot reload"
+description = "Run the offline prod clone (before/during/after) with hot reload, falling back to the synthetic sandbox"
+run = """
+db="data/prod-clone/week-${WEEK:-2026216}/${STAGE:-before}.db"
+if [ -f "$db" ]; then
+  PROD_CLONE_DB="$db" ./scripts/dev.sh
+else
+  echo "sandbox: no prod clone at $db (run mise run clone); falling back to SUNDAY_SANDBOX=1" >&2
+  SUNDAY_SANDBOX=1 ./scripts/dev.sh
+fi
+"""
+
+[tasks.sandbox-synthetic]
+description = "Run the offline synthetic Sunday sandbox with hot reload"
 run = "SUNDAY_SANDBOX=1 ./scripts/dev.sh"
 
 [tasks.clone]
