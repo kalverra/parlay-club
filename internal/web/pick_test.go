@@ -148,6 +148,80 @@ func addSpreadOdds(t *testing.T, store *db.Store, gameID, team string) {
 	require.NoError(t, err)
 }
 
+// seedSignalBoard builds two games where every signal filter has one match:
+// Fanduel's BUF moneyline is +EV and a Good Price against Pinnacle, Khalil
+// Shakir has a favorable receiving-yards trend, and CIN/CLE has no signals.
+func seedSignalBoard(t *testing.T, fixture *slipFixture) (db.Game, db.Game) {
+	t.Helper()
+
+	now := time.Now().UTC()
+	game := addGame(t, fixture, gameKickoff())
+	other := addSecondGameAt(
+		t, fixture, "401772099", "CIN", "CLE", "Cincinnati Bengals", "Cleveland Browns",
+		gameKickoff().Add(24*time.Hour),
+	)
+	require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
+		{AthleteID: "wr-shakir", FullName: "Khalil Shakir", Team: "BUF", Position: "WR", UpdatedAt: now},
+		{AthleteID: "qb-allen", FullName: "Josh Allen", Team: "BUF", Position: "QB", UpdatedAt: now},
+	}))
+	require.NoError(t, fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
+		AthleteID:   "wr-shakir",
+		GamesPlayed: 4,
+		StatsJSON:   `{"REC_YDS":[70,65,60,55]}`,
+		UpdatedAt:   now,
+	}))
+
+	row := func(gameID, book, market, team, player, side string, line *float64, price int) db.Odds {
+		return db.Odds{
+			GameID:     gameID,
+			Book:       book,
+			MarketType: market,
+			Team:       team,
+			PlayerName: player,
+			Side:       side,
+			Line:       line,
+			Price:      price,
+			FetchedAt:  now,
+		}
+	}
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		row(game.ID, "draftkings", "ML", "BUF", "", "TEAM", nil, -150),
+		row(game.ID, "draftkings", "ML", "MIA", "", "TEAM", nil, 130),
+		row(game.ID, "fanduel", "ML", "BUF", "", "TEAM", nil, 120),
+		row(game.ID, "fanduel", "ML", "MIA", "", "TEAM", nil, -140),
+		row(game.ID, "pinnacle", "ML", "BUF", "", "TEAM", nil, -160),
+		row(game.ID, "pinnacle", "ML", "MIA", "", "TEAM", nil, 140),
+		row(game.ID, "draftkings", "REC_YDS", "BUF", "Khalil Shakir", "OVER", new(50.5), -110),
+		row(game.ID, "fanduel", "REC_YDS", "BUF", "Khalil Shakir", "OVER", new(50.5), -110),
+		row(game.ID, "draftkings", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110),
+		row(game.ID, "fanduel", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110),
+		row(other.ID, "draftkings", "SPREAD", "CIN", "", "TEAM", new(3.0), -110),
+		row(other.ID, "draftkings", "SPREAD", "CLE", "", "TEAM", new(-3.0), -110),
+		row(other.ID, "betmgm", "SPREAD", "CIN", "", "TEAM", new(3.0), -110),
+		row(other.ID, "betmgm", "SPREAD", "CLE", "", "TEAM", new(-3.0), -110),
+		row(other.ID, "fanduel", "SPREAD", "CIN", "", "TEAM", new(3.0), -120),
+		row(other.ID, "fanduel", "SPREAD", "CLE", "", "TEAM", new(-3.0), -130),
+	})
+	require.NoError(t, err)
+	return game, other
+}
+
+// anchorContaining returns the full <a> element that holds marker.
+func anchorContaining(t *testing.T, body, marker string) string {
+	t.Helper()
+
+	idx := strings.Index(body, marker)
+	require.NotEqual(t, -1, idx, "missing %s", marker)
+	start := strings.LastIndex(body[:idx], "<a")
+	require.GreaterOrEqual(t, start, 0, "marker %s is not inside an anchor", marker)
+	endRel := strings.Index(body[idx:], "</a")
+	require.GreaterOrEqual(t, endRel, 0, "anchor for %s is not closed", marker)
+	tail := body[idx+endRel:]
+	closeRel := strings.Index(tail, ">")
+	require.GreaterOrEqual(t, closeRel, 0, "closing tag for %s is malformed", marker)
+	return body[start : idx+endRel+closeRel+1]
+}
+
 func pickBoard(t *testing.T, fixture *slipFixture, query string) *httptest.ResponseRecorder {
 	t.Helper()
 
@@ -283,6 +357,152 @@ func TestPickBoardShowsSearchChipsSortsAndDock(t *testing.T) {
 	assert.NotContains(t, body, "<aside", "the tray no longer sits beside the body")
 	assert.NotContains(t, body, ">Done<", "the one action lives in the tray sheet, not on the page")
 	assert.NotContains(t, body, "1.00x", "an empty slip shows no combined price")
+}
+
+func TestPickSignalChipsFilterSlateAndDetail(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game, other := seedSignalBoard(t, fixture)
+
+	// Full board with an active signal: chips keep pre-filter counts, the active
+	// chip clears the filter, and only matching games stay on the slate.
+	rec := pickBoard(t, fixture, "sig=ev")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := rec.Body.String()
+
+	assert.Contains(t, body, "game="+game.ID)
+	assert.NotContains(t, body, "game="+other.ID, "a game with no +EV row is filtered out of the slate")
+	assert.Contains(t, body, `name="sig" value="ev"`, "the signal round-trips in #pick-state")
+
+	evChip := anchorContaining(t, body, `data-signal-chip="ev"`)
+	assert.Contains(t, evChip, `aria-current="true"`)
+	assert.Equal(t, "+EV 1", visibleText(evChip))
+	assert.NotContains(t, evChip, "sig=ev", "the active chip clears the signal when tapped")
+
+	goodChip := anchorContaining(t, body, `data-signal-chip="good_price"`)
+	assert.NotContains(t, goodChip, `aria-current="true"`)
+	assert.Equal(t, "Good Price 1", visibleText(goodChip))
+	assert.Contains(t, goodChip, `hx-get="/slips/`+strconv.FormatInt(fixture.slip.ID, 10)+`/pick/results?`)
+	assert.Contains(t, goodChip, "sig=good_price")
+	assert.Contains(t, goodChip, `hx-target="#pick-body"`)
+	assert.Contains(t, goodChip, `hx-indicator="#pick-body"`)
+
+	statsChip := anchorContaining(t, body, `data-signal-chip="stats"`)
+	assert.Equal(t, "Stats Edge 1", visibleText(statsChip))
+	assert.Contains(t, statsChip, "sig=stats")
+
+	// Active signal filters the open game's rows and renders a clearable chip
+	// that swaps the whole body back to every line without losing the game.
+	evDetail := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&sig=ev").Body.String())
+	assert.Contains(t, evDetail, `data-signal="ev"`)
+	assert.Contains(t, evDetail, `data-active-signal="ev"`)
+	assert.Contains(t, evDetail, "BUF ML", "the +EV favorite stays visible")
+	assert.NotContains(t, evDetail, "MIA ML", "the non-EV side is filtered out")
+	assert.NotContains(t, evDetail, "Khalil Shakir", "prop rows without +EV are filtered out")
+
+	clearChip := anchorContaining(t, evDetail, "data-clear-signal")
+	assert.Contains(t, clearChip, "Show all lines")
+	assert.Contains(t, clearChip, fmt.Sprintf(`hx-get="/slips/%d/pick/results?`, fixture.slip.ID))
+	assert.Contains(t, clearChip, "game="+game.ID)
+	assert.NotContains(t, clearChip, "sig=", "the clear chip drops the signal while keeping the open game")
+	assert.Contains(t, clearChip, `hx-target="#pick-body"`)
+	assert.Contains(t, clearChip, `hx-indicator="#pick-body"`)
+	assert.Contains(t, clearChip, fmt.Sprintf(`hx-push-url="/slips/%d/pick?`, fixture.slip.ID))
+
+	statsDetail := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&sig=stats").Body.String())
+	assert.Contains(t, statsDetail, `data-active-signal="stats"`)
+	assert.Contains(t, statsDetail, "Khalil Shakir")
+	assert.NotContains(t, statsDetail, "Josh Allen", "a prop without a stats edge is filtered out")
+	assert.NotContains(t, statsDetail, "BUF ML")
+
+	goodDetail := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&sig=good_price").Body.String())
+	assert.Contains(t, goodDetail, `data-active-signal="good_price"`)
+	assert.Contains(t, goodDetail, "BUF ML")
+	assert.NotContains(t, goodDetail, "MIA ML")
+
+	// Slate and detail partials keep the signal across HTMX swaps and links.
+	slateRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(slateRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/slate?sig=stats", fixture.slip.ID), nil,
+	))
+	require.Equal(t, http.StatusOK, slateRec.Code, slateRec.Body.String())
+	slateBody := slateRec.Body.String()
+	assert.Contains(t, slateBody, `name="sig" value="stats"`)
+	assert.Contains(t, slateBody, "game="+game.ID)
+	assert.NotContains(t, slateBody, "game="+other.ID)
+	assert.Contains(t, slateBody, "sig=stats", "window and game links keep the signal")
+
+	resultsRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(resultsRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/results?q=shakir&sig=stats", fixture.slip.ID), nil,
+	))
+	require.Equal(t, http.StatusOK, resultsRec.Code, resultsRec.Body.String())
+	assert.Contains(t, resultsRec.Header().Get("Hx-Push-Url"), "sig=stats")
+
+	tabRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(tabRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=lines&sig=stats", fixture.slip.ID, game.ID), nil,
+	))
+	require.Equal(t, http.StatusOK, tabRec.Code, tabRec.Body.String())
+	assert.Contains(t, tabRec.Body.String(), `data-signal="stats"`)
+	assert.Contains(t, tabRec.Body.String(), `name="sig" value="stats"`)
+	assert.Contains(t, tabRec.Body.String(), "sig=stats")
+
+	// Empty states name the active signal instead of blaming a search.
+	emptySlate := html.UnescapeString(pickBoard(t, fixture, "q=zzz&sig=ev").Body.String())
+	assert.Contains(t, emptySlate, "No games match +EV right now.")
+
+	emptyDetail := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=lines&sig=stats").Body.String())
+	assert.Contains(t, emptyDetail, "No lines in this game match Stats Edge.")
+	assert.Contains(t, emptyDetail, "Show all lines")
+
+	// The other game still has no matching signal for any chip.
+	for _, query := range []string{"sig=ev", "sig=good_price", "sig=stats"} {
+		rec := pickBoard(t, fixture, query)
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "game="+game.ID)
+		assert.NotContains(t, rec.Body.String(), "game="+other.ID, "other game stays filtered for %s", query)
+	}
+}
+
+func TestPickSignalFiltersMakeNoExtraSyncCalls(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	now := gameKickoff().Add(-2 * time.Hour)
+	game, _ := seedSignalBoard(t, fixture)
+	refresher := &pickTestRefresher{}
+	handler := pickHandlerWithRefresher(t, fixture, fixture.user, refresher, func() time.Time { return now })
+
+	get := func(path string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+
+	// Signal slate and results reads stay strictly read-only.
+	get(fmt.Sprintf("/slips/%d/pick/slate?sig=ev", fixture.slip.ID))
+	get(fmt.Sprintf("/slips/%d/pick/results?sig=good_price", fixture.slip.ID))
+	assert.Equal(t, 0, refresher.totalCalls())
+
+	// A full board visit keeps its normal pick-lines freshness kick; switching
+	// signal filters afterwards adds no paid sync calls.
+	get(fmt.Sprintf("/slips/%d/pick?sig=stats", fixture.slip.ID))
+	require.Len(t, refresher.linesCalls, 1)
+	get(fmt.Sprintf("/slips/%d/pick/results?sig=ev", fixture.slip.ID))
+	get(fmt.Sprintf("/slips/%d/pick/slate?sig=stats", fixture.slip.ID))
+	assert.Len(t, refresher.linesCalls, 1)
+	assert.Empty(t, refresher.gameCalls)
+
+	// Opening a game with a signal keeps only the existing per-game kick.
+	get(fmt.Sprintf("/slips/%d/pick/detail?game=%s&sig=ev", fixture.slip.ID, game.ID))
+	assert.Len(t, refresher.linesCalls, 1)
+	assert.Equal(t, []pickSyncCall{{weekID: fixture.slip.WeekID, gameID: game.ID}}, refresher.gameCalls)
 }
 
 func TestPickBoardWiresHTMXIndicators(t *testing.T) {

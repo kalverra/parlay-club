@@ -4925,6 +4925,24 @@
       {{template "pick-state" (dict "Fields" .StateFields "OOB" false)}}
     </form>
 
+    <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Signal filters" data-signal-filters>
+      <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Signals</span>
+      {{range .Signals}}
+        <a
+          href="{{.PushURL}}"
+          hx-get="{{.Href}}"
+          hx-target="#pick-body"
+          hx-indicator="#pick-body"
+          hx-swap="outerHTML"
+          hx-push-url="{{.PushURL}}"
+          data-signal-chip="{{.Value}}"
+          {{if .Active}}aria-current="true"{{end}}
+          class="inline-flex min-h-9 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium {{if .Active}}bg-accent text-accent-ink{{else}}border border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
+          >{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a
+        >
+      {{end}}
+    </div>
+
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-1.5">
         {{range .Windows}}
@@ -5072,7 +5090,7 @@
 
     {{if .Empty}}
       <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
-        Nothing matches that search. Try a team, a player, or a market.
+        {{if .SignalLabel}}No games match {{.SignalLabel}} right now. Tap the active signal again to clear it.{{else}}Nothing matches that search. Try a team, a player, or a market.{{end}}
       </p>
     {{end}}
 
@@ -5094,6 +5112,7 @@
   data-category="{{.Category}}"
   data-team="{{.TeamFilter}}"
   data-sort="{{.Sort}}"
+  data-signal="{{.Signal}}"
   class="min-w-0 space-y-2 pb-1.5 pr-1.5 lg:min-h-0 lg:overflow-y-auto lg:pl-1"
   hx-get="{{.RefreshURL}}"
   hx-trigger="board-updated from:body"
@@ -5147,6 +5166,23 @@
     <p class="mt-0.5 text-2xs text-page-muted">
       {{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}{{if .Venue}} &middot; {{.Venue}}{{end}}
     </p>
+    {{if .SignalLabel}}
+      <div class="mt-1.5 flex flex-wrap items-center gap-2" data-active-signal="{{.Signal}}">
+        <a
+          href="{{.SignalClearPushURL}}"
+          hx-get="{{.SignalClearHref}}"
+          hx-target="#pick-body"
+          hx-indicator="#pick-body"
+          hx-swap="outerHTML"
+          hx-push-url="{{.SignalClearPushURL}}"
+          data-clear-signal
+          class="inline-flex min-h-8 items-center gap-1 rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-2xs font-semibold text-ink hover:opacity-90"
+        >
+          <span>{{.SignalLabel}}</span>
+          <span class="font-medium">Show all lines &times;</span>
+        </a>
+      </div>
+    {{end}}
     {{if and .IsVersus (eq .ChanceRule "per_leg") .HideIneligibleHref}}
       <div class="mt-1.5 flex flex-wrap items-center gap-2" data-versus-detail-filter>
         <a
@@ -5508,7 +5544,7 @@
 
   {{if .Empty}}
     <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
-      {{if .Search}}Nothing matches that search. Try a team, a player, or a market.{{else}}No lines for this game yet. They load on the next sync.{{end}}
+      {{if .SignalLabel}}No lines in this game match {{.SignalLabel}}. Use Show all lines to see every row.{{else if .Search}}Nothing matches that search. Try a team, a player, or a market.{{else}}No lines for this game yet. They load on the next sync.{{end}}
     </p>
   {{end}}
 

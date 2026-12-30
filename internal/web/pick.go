@@ -58,6 +58,8 @@ type PickSlateView struct {
 	CanRefresh  bool
 	Detail      bool
 	Starter     *StarterShelfView
+	Signals     []PickChip
+	SignalLabel string
 	Cards       []PickGameCardView
 	Windows     []PickChip
 	Started     int
@@ -125,6 +127,10 @@ type PickDetailView struct {
 	Category              string
 	TeamFilter            string
 	Sort                  string
+	Signal                string
+	SignalLabel           string
+	SignalClearHref       string
+	SignalClearPushURL    string
 	RefreshURL            string
 	CanRefresh            bool
 	OOB                   bool
@@ -1041,6 +1047,8 @@ func buildPickSlate(
 		Search:      state.Q,
 		StateFields: state.HiddenFields(),
 		RefreshURL:  slateHref(slip.ID),
+		Signals:     signalChips(slip.ID, model.SignalCounts, state),
+		SignalLabel: state.Signal.Label(),
 		Windows:     windowChips(slip.ID, model.WindowCounts, state),
 		Started:     model.Started,
 		NoGames:     model.NoGames,
@@ -1185,7 +1193,7 @@ func (h *slipHandlers) buildPickDetail(
 	)
 	detail.CanRefresh = slip.Status.IsEditable()
 	applyVersusDetailMeta(&detail, slip, rows, state)
-	if state.Category == "" {
+	if state.Category == "" && state.Signal == board.SignalNone {
 		starterView := HighlightsView{}
 		if len(mine) == 0 && remainingSlots >= 2 && !boostNeedsFullSlate(state.Boost) {
 			starterView = h.pickGameStarterHighlights(
@@ -1269,6 +1277,7 @@ func pickDetailView(
 		FlatSection:     model.GroupBy == board.GroupByCategory && activeCategory != "" && len(model.Sections) == 1,
 		Unloaded:        unloaded,
 	}
+	applyDetailSignal(&view, model.Signal, linkState, slipID)
 	for _, option := range board.DetailGroupBys {
 		view.Groups = append(view.Groups, detailChip(
 			slipID, linkState, fieldGroup, string(option), option.Label(), 0, option == model.GroupBy))
@@ -1377,6 +1386,19 @@ func pickDetailView(
 
 	view.Empty = len(view.Sections) == 0
 	return view
+}
+
+// applyDetailSignal fills the active signal chip and its clear links on an
+// open game's detail view.
+func applyDetailSignal(view *PickDetailView, signal board.SignalFilter, state pickState, slipID int64) {
+	if signal == board.SignalNone {
+		return
+	}
+	clearState := state.With(fieldSignal, "")
+	view.Signal = string(signal)
+	view.SignalLabel = signal.Label()
+	view.SignalClearHref = clearState.ResultsURL(slipID)
+	view.SignalClearPushURL = clearState.PageURL(slipID)
 }
 
 func attachMarketRowMeta(view *PickLineGroupView, group board.LineGroup, game board.GameCard) {
@@ -2133,6 +2155,27 @@ func buildSwapChancePreview(
 		DeltaWidthPct: math.Abs(afterPct - beforePct),
 		Improves:      afterPct > beforePct,
 	}
+}
+
+// signalChips builds the slate's signal filter links from the pre-filter counts.
+// Tapping the active signal chip clears the filter.
+func signalChips(slipID int64, counts map[board.SignalFilter]int, state pickState) []PickChip {
+	chips := make([]PickChip, 0, len(board.SignalFilters))
+	for _, signal := range board.SignalFilters {
+		next := state.With(fieldSignal, string(signal))
+		if state.Signal == signal {
+			next = state.With(fieldSignal, "")
+		}
+		chips = append(chips, PickChip{
+			Value:   string(signal),
+			Label:   signal.Label(),
+			Href:    next.ResultsURL(slipID),
+			PushURL: next.PageURL(slipID),
+			Count:   counts[signal],
+			Active:  state.Signal == signal,
+		})
+	}
+	return chips
 }
 
 // windowChips builds the kickoff-window filter links.

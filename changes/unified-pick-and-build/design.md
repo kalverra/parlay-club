@@ -246,7 +246,7 @@ handler tests, with edge cases across combined filters)
 - [x] Add `SignalFilter` (`ev`, `good_price`, `stats`) to `internal/board` (`Query`, `Row` signal flags, `BuildSlate`
       per-game counts and filtering) and `fieldSignal` (`sig` param) to `internal/web/pick_state.go`, with unit tests
       for slate counts, detail filtering, and `pickState` round-trips.
-- [ ] Render compact signal filter chips (`+EV`, `Good Price`, `Stats Edge` with counts) in `pick-slate` and a clearable
+- [x] Render compact signal filter chips (`+EV`, `Good Price`, `Stats Edge` with counts) in `pick-slate` and a clearable
       active-signal chip in `pick-detail`, ensuring zero extra API calls and preserving `sig` across HTMX swaps; add
       handler tests in `internal/web/pick_test.go`.
 
