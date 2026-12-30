@@ -2,9 +2,6 @@ package eval
 
 import (
 	"context"
-	"net/http"
-	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -28,457 +25,224 @@ func openCacheTestStore(t *testing.T) (*db.Store, func()) {
 	}
 }
 
-func TestSnapshotCacheColdStartReloadAndWarmHit(t *testing.T) {
-	t.Parallel()
+func seedEvalFixture(t *testing.T, store *db.Store) time.Time {
+	t.Helper()
 	ctx := t.Context()
-	store, cleanup := openCacheTestStore(t)
-	defer cleanup()
 
-	var loadCalls atomic.Int32
-	cache1 := &SnapshotCache{
-		loadSlate: func(ctx context.Context, s *db.Store, f Filter) (MarketSlate, error) {
-			loadCalls.Add(1)
-			return LoadMarketSlate(ctx, s, f)
-		},
-	}
-
-	// Empty cache and empty DB returns miss without error.
-	snap, ok, err := cache1.Get(ctx, store)
+	week1, err := store.UpsertWeek(ctx, 2025, nflverse.SeasonTypeRegular, 1)
 	require.NoError(t, err)
-	assert.False(t, ok)
-	assert.Nil(t, snap)
-
-	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
-	rebuilt, err := cache1.RefreshIfStale(ctx, store, now)
+	week2, err := store.UpsertWeek(ctx, 2025, nflverse.SeasonTypeRegular, 2)
 	require.NoError(t, err)
-	assert.True(t, rebuilt)
-	assert.Equal(t, int32(1), loadCalls.Load())
 
-	// Warm hit does not rescan.
-	rebuilt, err = cache1.RefreshIfStale(ctx, store, now.Add(time.Minute))
-	require.NoError(t, err)
-	assert.False(t, rebuilt)
-	assert.Equal(t, int32(1), loadCalls.Load())
+	kickoff := time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC)
 
-	// Simulate cold start with a fresh SnapshotCache backed by the same SQLite DB.
-	cache2 := &SnapshotCache{
-		loadSlate: func(context.Context, *db.Store, Filter) (MarketSlate, error) {
-			t.Fatal("cold-start Get or matching RefreshIfStale must not scan archive")
-			return MarketSlate{}, nil
-		},
-	}
-
-	got, ok, err := cache2.Get(ctx, store)
-	require.NoError(t, err)
-	require.True(t, ok)
-	require.NotNil(t, got)
-	assert.Equal(t, SnapshotVersion, got.Version)
-	assert.True(t, now.Equal(got.ComputedAt))
-
-	rebuilt, err = cache2.RefreshIfStale(ctx, store, now.Add(2*time.Minute))
-	require.NoError(t, err)
-	assert.False(t, rebuilt)
-}
-
-func TestSnapshotCacheWatermarkInvalidation(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	store, cleanup := openCacheTestStore(t)
-	defer cleanup()
-
-	var loadCalls atomic.Int32
-	cache := &SnapshotCache{
-		loadSlate: func(ctx context.Context, s *db.Store, f Filter) (MarketSlate, error) {
-			loadCalls.Add(1)
-			return LoadMarketSlate(ctx, s, f)
-		},
-	}
-
-	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
-	rebuilt, err := cache.RefreshIfStale(ctx, store, now)
-	require.NoError(t, err)
-	assert.True(t, rebuilt)
-	assert.Equal(t, int32(1), loadCalls.Load())
-
-	// Transitioning a game to FINAL bumps the watermark and triggers a rebuild.
-	week, err := store.UpsertWeek(ctx, 2025, nflverse.SeasonTypeRegular, 1)
-	require.NoError(t, err)
+	// g1: Final with lines, props, sharp benchmarks, market quotes, Push, Void, and boxscore.
 	_, err = store.UpsertGame(ctx, db.Game{
-		ID:        "g1",
-		WeekID:    week.ID,
-		HomeTeam:  "BUF",
-		AwayTeam:  "MIA",
-		HomeName:  "Buffalo Bills",
-		AwayName:  "Miami Dolphins",
-		Kickoff:   time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC),
-		Status:    db.GameFinal,
-		HomeScore: new(27),
-		AwayScore: new(20),
+		ID:          "g1",
+		WeekID:      week1.ID,
+		OddsEventID: new("evt-buf-mia"),
+		HomeTeam:    "BUF",
+		AwayTeam:    "MIA",
+		HomeName:    "Buffalo Bills",
+		AwayName:    "Miami Dolphins",
+		HomeESPNID:  "2",
+		AwayESPNID:  "15",
+		Kickoff:     kickoff,
+		Status:      db.GameFinal,
+		HomeScore:   new(27),
+		AwayScore:   new(20),
 	})
 	require.NoError(t, err)
 
-	rebuilt, err = cache.RefreshIfStale(ctx, store, now.Add(time.Hour))
-	require.NoError(t, err)
-	assert.True(t, rebuilt)
-	assert.Equal(t, int32(2), loadCalls.Load())
-
-	snap, ok, err := cache.Get(ctx, store)
-	require.NoError(t, err)
-	require.True(t, ok)
-	assert.Equal(t, 1, snap.Report.Coverage.FinalGames)
-}
-
-func TestSnapshotCacheInvalidatesOnSummaryReplacement(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	store, cleanup := openCacheTestStore(t)
-	defer cleanup()
-
-	week, err := store.UpsertWeek(ctx, 2025, 2, 1)
-	require.NoError(t, err)
+	// g2: Final with zero pre-kickoff odds (only post-kickoff poison).
 	_, err = store.UpsertGame(ctx, db.Game{
-		ID:        "g1",
-		WeekID:    week.ID,
-		HomeTeam:  "KC",
-		AwayTeam:  "BAL",
-		HomeName:  "Kansas City Chiefs",
-		AwayName:  "Baltimore Ravens",
-		Kickoff:   time.Date(2025, 9, 7, 20, 20, 0, 0, time.UTC),
-		Status:    db.GameFinal,
-		HomeScore: new(27),
-		AwayScore: new(20),
+		ID:          "g2",
+		WeekID:      week1.ID,
+		OddsEventID: new("evt-kc-bal"),
+		HomeTeam:    "KC",
+		AwayTeam:    "BAL",
+		HomeName:    "Kansas City Chiefs",
+		AwayName:    "Baltimore Ravens",
+		HomeESPNID:  "12",
+		AwayESPNID:  "33",
+		Kickoff:     kickoff,
+		Status:      db.GameFinal,
+		HomeScore:   new(24),
+		AwayScore:   new(21),
 	})
 	require.NoError(t, err)
 
-	var loadCalls atomic.Int32
-	cache := &SnapshotCache{
-		loadSlate: func(ctx context.Context, s *db.Store, f Filter) (MarketSlate, error) {
-			loadCalls.Add(1)
-			return LoadMarketSlate(ctx, s, f)
-		},
-	}
-
-	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
-	rebuilt, err := cache.RefreshIfStale(ctx, store, now)
-	require.NoError(t, err)
-	require.True(t, rebuilt)
-
-	// Every summary write replaces the prior row, so only a row id can tell the
-	// cache that a final box score changed.
-	for range 2 {
-		require.NoError(t, store.SaveAPIResponse(ctx, archive.Record{
-			Source:    "espn",
-			Key:       db.ArchiveSummaryKey("g1"),
-			Method:    http.MethodGet,
-			URL:       "https://site.api.espn.com/summary",
-			Status:    http.StatusOK,
-			FetchedAt: now,
-			Body:      []byte(`{"boxscore":{"teams":[]}}`),
-		}))
-
-		rebuilt, err = cache.RefreshIfStale(ctx, store, now)
-		require.NoError(t, err)
-		assert.True(t, rebuilt, "a replaced summary row invalidates the snapshot")
-	}
-	assert.Equal(t, int32(3), loadCalls.Load())
-}
-
-func TestSnapshotCacheVersionAndCorruptJSONInvalidation(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	store, cleanup := openCacheTestStore(t)
-	defer cleanup()
-
-	wm, err := store.EvalWatermark(ctx)
-	require.NoError(t, err)
-	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
-
-	// Persist an older version with the current watermark.
-	require.NoError(t, store.UpsertEvalSnapshot(ctx, db.EvalSnapshotRow{
-		ScopeKey:    MarketScopeKey,
-		Watermark:   wm,
-		Version:     "v0",
-		PayloadJSON: `{}`,
-		ComputedAt:  now,
-	}))
-
-	cache := &SnapshotCache{}
-	snap, ok, err := cache.Get(ctx, store)
-	require.NoError(t, err)
-	assert.False(t, ok)
-	assert.Nil(t, snap)
-
-	rebuilt, err := cache.RefreshIfStale(ctx, store, now)
-	require.NoError(t, err)
-	assert.True(t, rebuilt)
-
-	// Corrupted JSON with matching version must also degrade to a cache miss and rebuild.
-	cache.Invalidate()
-	require.NoError(t, store.UpsertEvalSnapshot(ctx, db.EvalSnapshotRow{
-		ScopeKey:    MarketScopeKey,
-		Watermark:   wm,
-		Version:     SnapshotVersion,
-		PayloadJSON: `{not-valid-json`,
-		ComputedAt:  now,
-	}))
-
-	snap, ok, err = cache.Get(ctx, store)
-	require.NoError(t, err)
-	assert.False(t, ok)
-	assert.Nil(t, snap)
-
-	rebuilt, err = cache.RefreshIfStale(ctx, store, now.Add(time.Minute))
-	require.NoError(t, err)
-	assert.True(t, rebuilt)
-
-	snap, ok, err = cache.Get(ctx, store)
-	require.NoError(t, err)
-	assert.True(t, ok)
-	require.NotNil(t, snap)
-}
-
-func TestSnapshotCacheV1SnapshotInvalidatedByV2(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	store, cleanup := openCacheTestStore(t)
-	defer cleanup()
-
-	require.Equal(t, "v2", SnapshotVersion)
-
-	wm, err := store.EvalWatermark(ctx)
-	require.NoError(t, err)
-	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
-
-	// The old 9-policy v1 payload must not be served under v2.
-	require.NoError(t, store.UpsertEvalSnapshot(ctx, db.EvalSnapshotRow{
-		ScopeKey:    MarketScopeKey,
-		Watermark:   wm,
-		Version:     "v1",
-		PayloadJSON: `{"policy_backtests":[]}`,
-		ComputedAt:  now,
-	}))
-
-	cache := &SnapshotCache{}
-	snap, ok, err := cache.Get(ctx, store)
-	require.NoError(t, err)
-	assert.False(t, ok)
-	assert.Nil(t, snap)
-
-	rebuilt, err := cache.RefreshIfStale(ctx, store, now)
-	require.NoError(t, err)
-	assert.True(t, rebuilt)
-
-	snap, ok, err = cache.Get(ctx, store)
-	require.NoError(t, err)
-	require.True(t, ok)
-	require.NotNil(t, snap)
-	assert.Equal(t, "v2", snap.Version)
-	assert.Len(t, snap.Report.PolicyBacktests, 17)
-}
-
-func TestSnapshotCacheSingleflightDeduplication(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	store, cleanup := openCacheTestStore(t)
-	defer cleanup()
-
-	var loadCalls atomic.Int32
-	started := make(chan struct{})
-	release := make(chan struct{})
-
-	cache := &SnapshotCache{
-		loadSlate: func(ctx context.Context, s *db.Store, f Filter) (MarketSlate, error) {
-			if loadCalls.Add(1) == 1 {
-				close(started)
-				<-release
-			}
-			return LoadMarketSlate(ctx, s, f)
-		},
-	}
-
-	const workers = 8
-	var wg sync.WaitGroup
-	wg.Add(workers)
-	errs := make([]error, workers)
-	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
-
-	for i := range workers {
-		go func(idx int) {
-			defer wg.Done()
-			_, errs[idx] = cache.RefreshIfStale(ctx, store, now)
-		}(i)
-	}
-
-	<-started
-	close(release)
-	wg.Wait()
-
-	for _, err := range errs {
-		require.NoError(t, err)
-	}
-	assert.Equal(t, int32(1), loadCalls.Load())
-
-	snap, ok, err := cache.Get(ctx, store)
-	require.NoError(t, err)
-	assert.True(t, ok)
-	require.NotNil(t, snap)
-}
-
-func TestNewSnapshotCacheWithGamePace(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	store, cleanup := openCacheTestStore(t)
-	defer cleanup()
-
-	var seenFilter Filter
-	cache := NewSnapshotCache(WithGamePace(15 * time.Millisecond))
-	assert.Equal(t, 15*time.Millisecond, cache.GamePace)
-	cache.loadSlate = func(ctx context.Context, s *db.Store, f Filter) (MarketSlate, error) {
-		seenFilter = f
-		return LoadMarketSlate(ctx, s, f)
-	}
-
-	rebuilt, err := cache.RefreshIfStale(ctx, store, time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC))
-	require.NoError(t, err)
-	assert.True(t, rebuilt)
-	assert.Equal(t, 15*time.Millisecond, seenFilter.GamePace)
-
-	zeroCache := NewSnapshotCache(WithGamePace(0), WithGamePace(-5*time.Millisecond))
-	assert.Zero(t, zeroCache.GamePace)
-}
-
-func TestSnapshotCacheDefaultTimeoutsAndOptions(t *testing.T) {
-	t.Parallel()
-
-	defaults := NewSnapshotCache()
-	assert.Equal(t, 90*time.Second, defaults.replayTimeout())
-	assert.Equal(t, 10*time.Second, defaults.saveTimeout())
-
-	configured := NewSnapshotCache(
-		WithReplayTimeout(250*time.Millisecond),
-		WithSaveTimeout(75*time.Millisecond),
-	)
-	assert.Equal(t, 250*time.Millisecond, configured.replayTimeout())
-	assert.Equal(t, 75*time.Millisecond, configured.saveTimeout())
-
-	ignored := NewSnapshotCache(
-		WithReplayTimeout(0),
-		WithReplayTimeout(-time.Second),
-		WithSaveTimeout(0),
-		WithSaveTimeout(-time.Second),
-	)
-	assert.Equal(t, 90*time.Second, ignored.replayTimeout())
-	assert.Equal(t, 10*time.Second, ignored.saveTimeout())
-}
-
-func TestSnapshotCacheSaveSurvivesReplayNearDeadline(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	store, cleanup := openCacheTestStore(t)
-	defer cleanup()
-
-	var (
-		replayDeadline time.Time
-		saveCalled     bool
-	)
-	cache := NewSnapshotCache(
-		WithReplayTimeout(500*time.Millisecond),
-		WithSaveTimeout(2*time.Second),
-	)
-	cache.loadSlate = func(rctx context.Context, _ *db.Store, _ Filter) (MarketSlate, error) {
-		var ok bool
-		replayDeadline, ok = rctx.Deadline()
-		require.True(t, ok, "replay context must have a deadline")
-		require.NoError(t, rctx.Err())
-		return MarketSlate{}, nil
-	}
-	cache.saveSnapshot = func(sctx context.Context, s *db.Store, row db.EvalSnapshotRow) error {
-		saveCalled = true
-		if wait := time.Until(replayDeadline) + 15*time.Millisecond; wait > 0 {
-			time.Sleep(wait)
-		}
-		saveDeadline, ok := sctx.Deadline()
-		require.True(t, ok, "save context must have a deadline")
-		assert.True(t, saveDeadline.After(replayDeadline), "save deadline must be independent of replay deadline")
-		require.NoError(t, sctx.Err(), "save context must still be live after replay deadline elapses")
-		return s.UpsertEvalSnapshot(sctx, row)
-	}
-
-	now := time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC)
-	rebuilt, err := cache.RefreshIfStale(ctx, store, now)
-	require.NoError(t, err)
-	assert.True(t, rebuilt)
-	assert.True(t, saveCalled)
-
-	snap, ok, err := cache.Get(ctx, store)
-	require.NoError(t, err)
-	require.True(t, ok)
-	require.NotNil(t, snap)
-	assert.True(t, now.Equal(snap.ComputedAt))
-}
-
-func TestSnapshotCacheParentCancelAbortsSave(t *testing.T) {
-	t.Parallel()
-
-	t.Run("during save", func(t *testing.T) {
-		t.Parallel()
-		store, cleanup := openCacheTestStore(t)
-		defer cleanup()
-
-		parentCtx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-
-		cache := NewSnapshotCache(
-			WithReplayTimeout(2*time.Second),
-			WithSaveTimeout(5*time.Second),
-		)
-		cache.loadSlate = func(context.Context, *db.Store, Filter) (MarketSlate, error) {
-			return MarketSlate{}, nil
-		}
-		cache.saveSnapshot = func(sctx context.Context, s *db.Store, row db.EvalSnapshotRow) error {
-			cancel()
-			<-sctx.Done()
-			require.ErrorIs(t, sctx.Err(), context.Canceled)
-			return s.UpsertEvalSnapshot(sctx, row)
-		}
-
-		rebuilt, err := cache.RefreshIfStale(parentCtx, store, time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC))
-		assert.False(t, rebuilt)
-		require.ErrorIs(t, err, context.Canceled)
-
-		snap, ok, getErr := cache.Get(t.Context(), store)
-		require.NoError(t, getErr)
-		assert.False(t, ok)
-		assert.Nil(t, snap)
+	// g3: Scheduled (non-final).
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID:       "g3",
+		WeekID:   week1.ID,
+		HomeTeam: "PHI",
+		AwayTeam: "DAL",
+		HomeName: "Philadelphia Eagles",
+		AwayName: "Dallas Cowboys",
+		Kickoff:  kickoff.Add(3 * time.Hour),
+		Status:   db.GameScheduled,
 	})
+	require.NoError(t, err)
 
-	t.Run("before save", func(t *testing.T) {
-		t.Parallel()
-		store, cleanup := openCacheTestStore(t)
-		defer cleanup()
-
-		parentCtx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-
-		var saveCalled bool
-		cache := NewSnapshotCache(
-			WithReplayTimeout(2*time.Second),
-			WithSaveTimeout(5*time.Second),
-		)
-		cache.loadSlate = func(context.Context, *db.Store, Filter) (MarketSlate, error) {
-			cancel()
-			return MarketSlate{}, nil
-		}
-		cache.saveSnapshot = func(context.Context, *db.Store, db.EvalSnapshotRow) error {
-			saveCalled = true
-			return nil
-		}
-
-		rebuilt, err := cache.RefreshIfStale(parentCtx, store, time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC))
-		assert.False(t, rebuilt)
-		require.ErrorIs(t, err, context.Canceled)
-		assert.False(t, saveCalled)
+	// g4: Week 2 final game with spread + ML so multi-week parlay grading runs.
+	kickoff2 := kickoff.Add(7 * 24 * time.Hour)
+	_, err = store.UpsertGame(ctx, db.Game{
+		ID:          "g4",
+		WeekID:      week2.ID,
+		OddsEventID: new("evt-sf-sea"),
+		HomeTeam:    "SF",
+		AwayTeam:    "SEA",
+		HomeName:    "San Francisco 49ers",
+		AwayName:    "Seattle Seahawks",
+		HomeESPNID:  "25",
+		AwayESPNID:  "26",
+		Kickoff:     kickoff2,
+		Status:      db.GameFinal,
+		HomeScore:   new(31),
+		AwayScore:   new(17),
 	})
+	require.NoError(t, err)
+
+	bufRoster := `{"athletes":[{"items":[
+		{"id":"espn-allen","fullName":"Josh Allen","position":{"abbreviation":"QB"},"injuries":[]},
+		{"id":"espn-shakir","fullName":"Khalil Shakir","position":{"abbreviation":"WR"},"injuries":[]},
+		{"id":"espn-dnp","fullName":"Inactive Player","position":{"abbreviation":"WR"},"injuries":[]}
+	]}]}`
+	archiveGameResp(t, store, "espn", db.ArchiveRosterKey("2"), kickoff.Add(-2*time.Hour), bufRoster)
+
+	preLinesW1 := `[
+		{
+			"id": "evt-buf-mia",
+			"commence_time": "2025-09-07T17:00:00Z",
+			"home_team": "Buffalo Bills",
+			"away_team": "Miami Dolphins",
+			"bookmakers": [
+				{
+					"key": "pinnacle",
+					"markets": [
+						{"key": "spreads", "outcomes": [
+							{"name": "Buffalo Bills", "price": -105, "point": -3.5},
+							{"name": "Miami Dolphins", "price": -115, "point": 3.5}
+						]},
+						{"key": "h2h", "outcomes": [
+							{"name": "Buffalo Bills", "price": -180},
+							{"name": "Miami Dolphins", "price": 155}
+						]},
+						{"key": "totals", "outcomes": [
+							{"name": "Over", "price": -110, "point": 47.0},
+							{"name": "Under", "price": -110, "point": 47.0}
+						]}
+					]
+				},
+				{
+					"key": "draftkings",
+					"markets": [
+						{"key": "spreads", "outcomes": [
+							{"name": "Buffalo Bills", "price": -110, "point": -3.5},
+							{"name": "Miami Dolphins", "price": -110, "point": 3.5}
+						]}
+					]
+				},
+				{
+					"key": "fanduel",
+					"markets": [
+						{"key": "spreads", "outcomes": [
+							{"name": "Buffalo Bills", "price": -115, "point": -3.5},
+							{"name": "Miami Dolphins", "price": -105, "point": 3.5}
+						]}
+					]
+				}
+			]
+		}
+	]`
+	archiveGameResp(t, store, "odds", db.ArchiveOddsLinesKey, kickoff.Add(-30*time.Minute), preLinesW1)
+
+	preLinesW2 := `[
+		{
+			"id": "evt-sf-sea",
+			"commence_time": "2025-09-14T17:00:00Z",
+			"home_team": "San Francisco 49ers",
+			"away_team": "Seattle Seahawks",
+			"bookmakers": [
+				{
+					"key": "pinnacle",
+					"markets": [
+						{"key": "spreads", "outcomes": [
+							{"name": "San Francisco 49ers", "price": -110, "point": -6.5},
+							{"name": "Seattle Seahawks", "price": -110, "point": 6.5}
+						]},
+						{"key": "h2h", "outcomes": [
+							{"name": "San Francisco 49ers", "price": -260},
+							{"name": "Seattle Seahawks", "price": 215}
+						]}
+					]
+				}
+			]
+		}
+	]`
+	archiveGameResp(t, store, "odds", db.ArchiveOddsLinesKey, kickoff2.Add(-30*time.Minute), preLinesW2)
+
+	postLines := `[
+		{
+			"id": "evt-kc-bal",
+			"commence_time": "2025-09-07T17:00:00Z",
+			"home_team": "Kansas City Chiefs",
+			"away_team": "Baltimore Ravens",
+			"bookmakers": [{"key": "pinnacle", "markets": [{"key": "h2h", "outcomes": [
+				{"name": "Kansas City Chiefs", "price": -150},
+				{"name": "Baltimore Ravens", "price": 130}
+			]}]}]
+		}
+	]`
+	archiveGameResp(t, store, "odds", db.ArchiveOddsLinesKey, kickoff, postLines)
+
+	preProps := `{
+		"id": "evt-buf-mia",
+		"bookmakers": [{
+			"key": "pinnacle",
+			"markets": [{
+				"key": "player_reception_yds",
+				"outcomes": [
+					{"name": "Over", "description": "Khalil Shakir", "price": -115, "point": 54.5},
+					{"name": "Under", "description": "Khalil Shakir", "price": -105, "point": 54.5},
+					{"name": "Over", "description": "Inactive Player", "price": -110, "point": 24.5}
+				]
+			}]
+		}]
+	}`
+	archiveGameResp(t, store, "odds", db.ArchiveOddsPropsKey("g1"), kickoff.Add(-20*time.Minute), preProps)
+
+	boxJSON := `{
+		"header": {"competitions": [{"status": {"type": {"completed": true}}}]},
+		"boxscore": {"players": [{
+			"team": {"abbreviation": "BUF"},
+			"statistics": [{
+				"name": "receiving",
+				"keys": ["receptions", "receivingYards", "receivingTouchdowns"],
+				"athletes": [{
+					"athlete": {"id": "espn-shakir", "displayName": "Khalil Shakir"},
+					"stats": ["6", "72", "1"]
+				}]
+			}]
+		}]}
+	}`
+	archiveGameResp(t, store, "espn", db.ArchiveSummaryKey("g1"), kickoff.Add(4*time.Hour), boxJSON)
+
+	return kickoff
+}
+
+func archiveGameResp(t *testing.T, store *db.Store, source, key string, fetchedAt time.Time, body string) {
+	t.Helper()
+	require.NoError(t, store.SaveAPIResponse(t.Context(), archive.Record{
+		Source:    source,
+		Key:       key,
+		Method:    "GET",
+		URL:       "https://example.test/" + key,
+		Status:    200,
+		FetchedAt: fetchedAt,
+		Body:      []byte(body),
+	}))
 }
 
 func TestEvaluateSlateWithContextCancellation(t *testing.T) {
@@ -487,7 +251,7 @@ func TestEvaluateSlateWithContextCancellation(t *testing.T) {
 	store, cleanup := openCacheTestStore(t)
 	defer cleanup()
 
-	seedGameCacheFixture(t, store)
+	seedEvalFixture(t, store)
 
 	slate, err := LoadMarketSlate(ctx, store, Filter{})
 	require.NoError(t, err)
@@ -502,40 +266,4 @@ func TestEvaluateSlateWithContextCancellation(t *testing.T) {
 
 	_, err = EvaluateSlateWithContext(canceledCtx, slate, Options{MinPairSamples: DefaultMinPairSamples})
 	require.ErrorIs(t, err, context.Canceled)
-}
-
-func TestSnapshotCacheCombinedReplayAndEvaluateDeadline(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-	store, cleanup := openCacheTestStore(t)
-	defer cleanup()
-
-	seedGameCacheFixture(t, store)
-	slate, err := LoadMarketSlate(ctx, store, Filter{})
-	require.NoError(t, err)
-
-	var saveCalled bool
-	cache := NewSnapshotCache(
-		WithReplayTimeout(80*time.Millisecond),
-		WithSaveTimeout(2*time.Second),
-	)
-	cache.loadSlate = func(rctx context.Context, _ *db.Store, _ Filter) (MarketSlate, error) {
-		deadline, ok := rctx.Deadline()
-		require.True(t, ok)
-		if wait := time.Until(deadline) + 15*time.Millisecond; wait > 0 {
-			time.Sleep(wait)
-		}
-		// Simulate a loader returning right as the combined deadline elapses;
-		// EvaluateSlateWithContext must still see the expired replayCtx.
-		return slate, nil
-	}
-	cache.saveSnapshot = func(context.Context, *db.Store, db.EvalSnapshotRow) error {
-		saveCalled = true
-		return nil
-	}
-
-	rebuilt, err := cache.RefreshIfStale(ctx, store, time.Date(2025, 9, 10, 12, 0, 0, 0, time.UTC))
-	assert.False(t, rebuilt)
-	require.ErrorIs(t, err, context.DeadlineExceeded)
-	assert.False(t, saveCalled)
 }

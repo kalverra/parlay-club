@@ -90,8 +90,8 @@ the URL meaningful. Bodies are stored as the source sent them; none of the three
 
 Most rows are append-only. An odds or roster call appends a response row. A summary key is the exception: it keeps only
 its newest row. Each `espn:summary:{gameID}` write inserts a row with a larger `id`, deletes older rows for that key,
-and deletes bodies those rows alone referenced. `EvalWatermark` reads `MAX(id)` for summaries, so replacing a row still
-invalidates the cached eval report.
+and deletes bodies those rows alone referenced. Nightly eval reports read the restored archive, so a replacement is
+visible on the next report run.
 
 There is no time-based retention job. The archive stays small because it stores only the three key families above and
 summaries collapse to one row per game. Migration `0033_compact_archive_and_settled_data.sql` pruned the historical

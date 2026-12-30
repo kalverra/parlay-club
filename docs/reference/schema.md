@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, private bankroll ledgers, push subscriptions, notification settings,
 reminder tasks, results checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run
-sequentially from `internal/db/migrations/` (versions `0001` through `0049`; see [Migrations](#migrations)).
+sequentially from `internal/db/migrations/` (versions `0001` through `0050`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -50,7 +50,7 @@ writer handle.
 - `db.Migrate` applies every file whose number is greater than `PRAGMA user_version`, in number order.
 - Each file runs in its own transaction. The migration's statements and its `user_version` bump commit together, so a
   failed migration leaves neither behind.
-- A fresh database ends at version 49 with every table below.
+- A fresh database ends at version 50 with every table below.
 - `0001_init.sql` creates `groups`, `group_members`, and `slips.group_id`. A database created before groups existed has
   the old `slips` shape, so delete it and let the migrations rebuild.
 - `0002_google_identity.sql` rebuilds `users` in its transaction with the SQLite 12-step method and
@@ -144,7 +144,9 @@ writer handle.
   primary closing line per settled game, market, team, and player after raw odds are pruned.
 - `0049_leg_reasoning.sql` adds `conviction_tier`, `est_hit_pct`, `vegas_hit_pct`, `reason_tags`, `risk_tag`, and `take`
   to `legs` for optional pre-kickoff pick reasoning.
-- Never edit an applied file. Add `0050_name.sql` and up.
+- `0050_drop_eval_cache_tables.sql` drops `eval_game_cache` and `eval_snapshots`. Market-wide eval reports now live in
+  versioned GCS objects read by `eval.ReportCache`, so the SQLite caches and their tables are retired.
+- Never edit an applied file. Add `0051_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -185,8 +187,6 @@ writer handle.
 | `sync_state`      | Last fetch time per outside data source, plus remaining odds credits. |
 | `api_bodies`      | Raw external response bodies, gzipped and keyed by the SHA-256 of the uncompressed bytes. |
 | `api_responses`   | One row per archived external call: source, key, redacted URL, status, time, and body hash. |
-| `eval_game_cache` | Gzipped per-game evaluation payloads keyed by `game_id`, with version and invalidation fingerprint. |
-| `eval_snapshots`  | Cached market-wide evaluation report JSON, keyed by scope with settled-data watermark and version. |
 | `pickem_picks`    | Straight-up weekly Pick-Em winner picks scoped to `(group_id, game_id, user_id)`. |
 
 ## Users and identity
@@ -638,22 +638,6 @@ CREATE TABLE api_responses (
 );
 CREATE INDEX api_responses_key ON api_responses(key, fetched_at);
 CREATE INDEX api_responses_source ON api_responses(source, fetched_at);
-
-CREATE TABLE eval_game_cache (
-  game_id      TEXT PRIMARY KEY,
-  version      TEXT NOT NULL,
-  fingerprint  TEXT NOT NULL,
-  payload_gzip BLOB NOT NULL,
-  updated_at   TEXT NOT NULL
-);
-
-CREATE TABLE eval_snapshots (
-  scope_key    TEXT PRIMARY KEY,
-  watermark    TEXT NOT NULL,
-  version      TEXT NOT NULL,
-  payload_json TEXT NOT NULL,
-  computed_at  TEXT NOT NULL
-);
 
 CREATE TABLE live_prob_snapshots (
   id          INTEGER PRIMARY KEY,

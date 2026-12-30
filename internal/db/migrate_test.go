@@ -16,7 +16,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 49
+const latestSchemaVersion = 50
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -32,8 +32,6 @@ func TestMigrateFreshDatabase(t *testing.T) {
 		"bankroll_entries",
 		"bankroll_settings",
 		"bug_reports",
-		"eval_game_cache",
-		"eval_snapshots",
 		"games",
 		"group_members",
 		"group_slip_schedule_skips",
@@ -1706,6 +1704,44 @@ func TestMigration0049LegReasoning(t *testing.T) {
 	_, err = database.ExecContext(t.Context(),
 		`UPDATE legs SET take = ? WHERE id = 30`, strings.Repeat("a", 141))
 	require.Error(t, err)
+}
+
+func TestMigration0050DropEvalCacheTables(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	// Apply migrations 0001 through 0049 manually.
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0050" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 49")
+	require.NoError(t, err)
+
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO eval_game_cache (game_id, version, fingerprint, payload_gzip, updated_at)
+		VALUES ('g1', 'v2', 'fp', X'1f8b', '2026-12-29T00:00:00Z');
+		INSERT INTO eval_snapshots (scope_key, watermark, version, payload_json, computed_at)
+		VALUES ('market:all', 'wm', 'v2', '{}', '2026-12-29T00:00:00Z');
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	for _, table := range []string{"eval_game_cache", "eval_snapshots"} {
+		var count int
+		require.NoError(t, database.QueryRowContext(t.Context(),
+			"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = ?", table).Scan(&count))
+		assert.Zero(t, count, "%s must be dropped", table)
+	}
 }
 
 func userCount(t *testing.T, database *sql.DB) int {

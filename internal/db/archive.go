@@ -91,9 +91,9 @@ func (s *Store) SaveAPIResponse(ctx context.Context, record archive.Record) erro
 }
 
 // replaceOlderSummaryResponses keeps only the newest archived row for a summary
-// key. Every insert takes a larger INTEGER PRIMARY KEY, so EvalWatermark's
-// MAX(id) still moves on each write even though one row survives. Bodies the
-// deleted rows alone referenced are removed with them.
+// key. Every insert takes a larger INTEGER PRIMARY KEY so the newest row is
+// visible to archive readers even though one row survives. Bodies the deleted
+// rows alone referenced are removed with them.
 func replaceOlderSummaryResponses(ctx context.Context, tx *Store, key string) error {
 	const superseded = `
 		SELECT DISTINCT body_sha256 FROM api_responses

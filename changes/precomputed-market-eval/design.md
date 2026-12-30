@@ -310,7 +310,7 @@ Complexity: low (mechanical migration, dead-code deletion, and monitoring cleanu
 Risk: medium (destructive SQLite migration dropping `eval_game_cache` and `eval_snapshots` plus monitoring alert
 removal; verified by migration tests and `deploy/monitoring` tests)
 
-- [ ] Add `internal/db/migrations/0050_drop_eval_cache_tables.sql` dropping `eval_game_cache` and `eval_snapshots`,
+- [x] Add `internal/db/migrations/0050_drop_eval_cache_tables.sql` dropping `eval_game_cache` and `eval_snapshots`,
       delete `internal/db/eval_game_cache*.go`, `internal/db/eval_snapshots*.go`, `internal/eval/game_cache*.go`, and
       unused SQLite persistence in `internal/eval/cache*.go`, remove table references from
       `internal/db/migrate_test.go`, `internal/sandbox/reset.go`, and `internal/prodclone/rewind.go`, and update

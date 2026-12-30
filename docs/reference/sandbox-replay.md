@@ -114,8 +114,7 @@ One reset:
 2. clears every disposable table (`api_responses`, `api_bodies`, activity, wagers, `live_prob_snapshots`, legs, slip
    members, slips, player research, player matches, `nflverse_player_weeks`, `nflverse_team_weeks`,
    `nflverse_player_aliases`, `nflverse_player_ids`, `historical_lines`, odds, games, weeks, group members, groups,
-   users, `sync_state`, `eval_game_cache`, and `eval_snapshots`) in one transaction and invalidates the in-memory
-   `eval.ReportCache`;
+   users, and `sync_state`) in one transaction and invalidates the in-memory `eval.ReportCache`;
 3. clears the refresh service's in-memory failure backoff and runs the real morning ingest synchronously;
 4. signs in three fixed `.test` personas through `auth.SignIn`, creates one shared group, and adds the other two through
    the normal invite join;

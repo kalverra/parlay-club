@@ -735,12 +735,9 @@ func rewindPickem(ctx context.Context, database *sql.DB, phases map[string]gameP
 	return nil
 }
 
-// clearCaches drops derived rows the app rebuilds on its own, and the
-// scheduler rows a clone never runs.
+// clearCaches drops scheduler rows a clone never runs.
 func clearCaches(ctx context.Context, database *sql.DB, now time.Time) error {
 	statements := []string{
-		`DELETE FROM eval_snapshots`,
-		`DELETE FROM eval_game_cache`,
 		`DELETE FROM reminder_tasks`,
 		`DELETE FROM result_checks`,
 	}

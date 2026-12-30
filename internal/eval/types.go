@@ -84,6 +84,39 @@ type MarketSlate struct {
 	Coverage DataCoverage
 }
 
+// gameCoverage holds one final game's contribution to DataCoverage.
+type gameCoverage struct {
+	GamesWithPreKickoffOdds int
+	GamesWithBoxscore       int
+	RawOddsRows             int
+	CanonicalLegs           int
+	SettledLegs             int
+	WonLegs                 int
+	LostLegs                int
+	PushLegs                int
+	VoidLegs                int
+	PendingLegs             int
+	NeedsGradingLegs        int
+	SettledByMarket         map[string]int
+}
+
+func (c *DataCoverage) addGame(gc gameCoverage) {
+	c.GamesWithPreKickoffOdds += gc.GamesWithPreKickoffOdds
+	c.GamesWithBoxscore += gc.GamesWithBoxscore
+	c.RawOddsRows += gc.RawOddsRows
+	c.CanonicalLegs += gc.CanonicalLegs
+	c.SettledLegs += gc.SettledLegs
+	c.WonLegs += gc.WonLegs
+	c.LostLegs += gc.LostLegs
+	c.PushLegs += gc.PushLegs
+	c.VoidLegs += gc.VoidLegs
+	c.PendingLegs += gc.PendingLegs
+	c.NeedsGradingLegs += gc.NeedsGradingLegs
+	for market, count := range gc.SettledByMarket {
+		c.SettledByMarket[market] += count
+	}
+}
+
 // DataCoverage records game, archive, and leg coverage counts so partial
 // archive coverage is never silent.
 type DataCoverage struct {
