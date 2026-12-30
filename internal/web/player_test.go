@@ -324,7 +324,7 @@ func TestStandalonePlayerLinesPage(t *testing.T) {
 	req := httptest.NewRequestWithContext(
 		t.Context(),
 		http.MethodGet,
-		"/players/3139477?return=/build?game_id="+game.ID,
+		"/players/3139477?return=/build/games/"+game.ID,
 		nil,
 	)
 	rec := httptest.NewRecorder()
@@ -338,7 +338,7 @@ func TestStandalonePlayerLinesPage(t *testing.T) {
 	assert.Contains(t, body, `hx-get="/bets/add-sheet?`)
 	assert.Contains(t, body, `hx-target="#bet-add-dialog-body"`)
 	assert.Contains(t, body, `hx-get="/build/bet/preview?`)
-	assert.Contains(t, body, `href="/build?game_id=`+game.ID+`"`)
+	assert.Contains(t, body, `href="/build/games/`+game.ID+`"`)
 	assert.Empty(t, spy.syncCalls, "GET must not call SyncGameProps")
 	assert.Zero(t, spy.totalCalls(), "GET must not call Refresher")
 

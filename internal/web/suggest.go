@@ -16,14 +16,13 @@ type suggestHandlers struct {
 	deps Dependencies
 }
 
-// Routes registers the Pick board and Research autofill suggestion endpoints.
+// Routes registers the Pick board autofill suggestion endpoint.
 func (h *suggestHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /slips/{id}/pick/suggest", h.pickSuggest)
-	mux.HandleFunc("GET /build/suggest", h.researchSuggest)
 }
 
 // SearchSuggestionsView is the search-suggestions partial rendered inside the
-// Pick board or Research autofill listbox.
+// Pick board autofill listbox.
 type SearchSuggestionsView struct {
 	Query   string
 	Players []PlayerSuggestionView
@@ -120,74 +119,6 @@ func (h *suggestHandlers) pickSuggest(w http.ResponseWriter, r *http.Request) {
 		},
 		func(gameID string) string {
 			return slipPrefix + "/pick?game=" + url.QueryEscape(gameID)
-		},
-	)
-	sh.renderPartialCtx(ctx, w, "search-suggestions", view)
-}
-
-func (h *suggestHandlers) researchSuggest(w http.ResponseWriter, r *http.Request) {
-	query := strings.TrimSpace(r.URL.Query().Get("q"))
-	if query == "" || h.deps.Store == nil {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-
-	ctx := r.Context()
-	sh := h.slip()
-	week, err := h.deps.Store.LatestWeek(ctx)
-	if err != nil {
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-
-	games, err := h.deps.Store.GamesForWeek(ctx, week.ID)
-	if err != nil {
-		sh.serverError(w, err)
-		return
-	}
-	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(games))
-	if err != nil {
-		sh.serverError(w, err)
-		return
-	}
-
-	homeBook := ""
-	if user, ok := sh.user(ctx); ok && user.HomeBook != nil {
-		homeBook = *user.HomeBook
-	}
-	now := h.deps.now()
-	loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
-		WeekID:   week.ID,
-		AllGames: games,
-		Games:    games,
-		Roster:   roster,
-		HomeBook: homeBook,
-		Now:      now,
-	})
-	if err != nil {
-		sh.serverError(w, err)
-		return
-	}
-	aliases := h.loadAliasesByESPNID(ctx, roster)
-
-	result := board.Suggest(board.SuggestInput{
-		Query:   query,
-		Games:   games,
-		Rows:    loaded.Rows,
-		Roster:  roster,
-		Aliases: aliases,
-		Now:     now,
-	})
-
-	view := buildSearchSuggestionsView(
-		query,
-		result,
-		"research-suggest",
-		func(playerID string) string {
-			return "/players/" + url.PathEscape(playerID)
-		},
-		func(gameID string) string {
-			return "/build?game_id=" + url.QueryEscape(gameID)
 		},
 	)
 	sh.renderPartialCtx(ctx, w, "search-suggestions", view)

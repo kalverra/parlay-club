@@ -17,9 +17,9 @@ budget:
 ```mermaid
 flowchart LR
   Week["Week & Slate Scope"] --> Hub["Slip Hub (GET /slips/{id})"]
-  Hub -->|"Pick step + Open slots"| Highlights["Quick Picks / For your slip"]
+  Hub -->|"Pick step + Open slots"| Highlights["Hub Quick Picks / Best fits"]
   Hub -->|"Primary action"| Pick["Pick Board (/slips/{id}/pick)"]
-  Pick -->|"Game card + detail"| GameHighlights["Quick Picks / For your slip in This Game"]
+  Pick -->|"Game card + detail"| GameHighlights["Featured shelf (Quick Picks / Best fits)"]
   Highlights -->|"+ Add / Batch"| Hub
   GameHighlights -->|"+ Add / Batch"| Pick
   Pick -->|"All legs picked"| Lock["Finalize -> Export & Placed -> Grade"]
@@ -70,14 +70,13 @@ Versus per-leg and ticket Hit chance rules, and an active **Boost goal** constra
 empty slip falls back to clean single legs). Once the viewer has legs, the strip becomes **"Best fits for this slip"**,
 scoring a 24-candidate pool with `analyzer.Lint` and hiding combos; on multi-game slates, cross-game legs rank ahead of
 same-game legs without promoting Green stacks. A **Safe / Balanced / Longshot** toggle
-(defaulting to Balanced) and an **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar stay on the For your slip view and the legacy
-empty-slip strip via `GET /slips/{id}/highlights?risk=&legs=` (see
-[Quick Picks and highlights](analyzer.md#quick-picks-and-highlights)): an explicit `risk` or `legs` query on an empty
-slip keeps the legacy Cleanest builds strip, and choosing a target leg count (2–6) calls `board.OptimizeParlays` to
-build or complete 2–6 leg combos even when legs are already on the slip, adding only the missing legs via
-`POST /slips/{id}/legs/batch`; combo cards show one combined price with its Hit chance (`implied` only as a fallback)
-and a fixed `$10 profits $X` preview. Auto balanced mode hides when empty, non-default risk modes or target leg counts
-show an empty-mode note, and the strip hides once picking finishes.
+(defaulting to Balanced) and an **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar stay on the hub strip via
+`GET /slips/{id}/highlights?risk=&legs=` (see [Quick Picks and highlights](analyzer.md#quick-picks-and-highlights)): an
+explicit `risk` or `legs` query on an empty slip keeps the legacy Cleanest builds strip, and choosing a target leg count
+(2–6) calls `board.OptimizeParlays` to build or complete 2–6 leg combos even when legs are already on the slip, adding
+only the missing legs via `POST /slips/{id}/legs/batch`; combo cards show one combined price with its Hit chance
+(`implied` only as a fallback) and a fixed `$10 profits $X` preview. Auto balanced mode hides when empty, non-default
+risk modes or target leg counts show an empty-mode note, and the strip hides once picking finishes.
 
 `slips.NextStep` is one pure function over the slip, its members, its legs, the week's games, the viewer, and `now`. It
 returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's
@@ -398,9 +397,9 @@ opens one stream per page. The dock is only on this screen; the hub keeps its pa
 pick board filters the week's games for the active slip using `slips.FilterGamesForSlip`. Games outside the slip's scope
 are omitted from the slate, window chips, and detail drilldowns. `db.CurrentOdds` (applied by `Store.OddsForWeek` and
 `Store.OddsForGame`) drops rows from older odds syncs at the storage seam, then `board.BuildDualBook` folds one primary
-row per selection (keeping Grade view, highlights, optimizer, and Research Explorer primary-only). Category and Player
-views and Player Lines also tuck exact-line DK ∩ FD alternate ladders and 2+/3+ TDs in a drawer under each player's
-primary row, with a picked-alt bar that stays visible when the drawer is closed (see
+row per selection (keeping Grade view, highlights, optimizer, and the Build/pick board primary-only). Category and
+Player views and Player Lines also tuck exact-line DK ∩ FD alternate ladders and 2+/3+ TDs in a drawer under each
+player's primary row, with a picked-alt bar that stays visible when the drawer is closed (see
 [the routes](../reference/routes.md#pick-board)). The board keeps only selections quoted by **both** DraftKings and
 FanDuel so every pickable line is exportable on both books. Rather than averaging differing lines into a median, it
 populates `DK` and `FD` quotes and sets `LinesDiffer` when their lines differ, using the viewer's `homeBook` (DraftKings
@@ -427,25 +426,26 @@ matchup, venue, kickoff, spread, total, moneyline, Price tag count badges (`Good
 unpicked gradable legs, and either "Explore N props" or "No props yet", and the open game is highlighted. Cards are
 links: a plain `href` to the full page and an `hx-get` that swaps `#pick-body` and pushes the full page URL.
 
-On an editable slip where the viewer has no legs, 2+ open slots remain, and no search or kickoff-window filter is
-active, the slate shows a **Quick Picks** shelf (`#pick-slate-bases`) above the search box and game cards. **+ Add**
-posts to `POST /slips/{id}/legs/batch` with `from=board`, swaps `#pick-body`, and triggers `tray-updated` and
-`slip-updated` so the dock and tray show the loaded picks ready to swap or remove.
+The pick board leads the week view with one compact, horizontally scrollable `featured-shelf` carousel with a `Hide` /
+`Show` toggle. On an editable slip where the viewer has no legs and 2+ open slots remain, the shelf shows up to 4
+**Quick Picks** (each named style with its tagline, Parlay grade, combined price-chance pair, per-leg chances, and one
+**+ Add** that batch-posts `POST /slips/{id}/legs/batch` with `from=pick`). Once the viewer has legs, the Week shelf
+shows an inline **Finish my slip** card when 2+ slots are open (Safe / Balanced / Longshot chips swap the shelf through
+`GET /slips/{id}/pick/shelf?risk=...`) followed by top cross-game **Best fits** cards, each with a fit tag and reason,
+price-chance pair, one **+ Add** (`POST /slips/{id}/legs` with `from=pick`), and a `Why?` disclosure loading
+`GET /build/bet/preview`. On phones the Week shelf sits at the top of `#pick-slate`; on desktop it fills the right pane
+when no game is open. Every add swaps `#pick-body` and fires `tray-updated` and `slip-updated` so the dock and tray
+refresh. Signal filters (`+EV`, `Good Price`, `Stats Edge`) narrow both the slate and the open detail and survive HTMX
+swaps through `pickState`.
 
 A card opens the detail: a pinned header with paired matchup logos, the matchup, kickoff, venue, a Research link, an
-"All games" back link, and a horizontal category chip bar (All plus non-empty categories). Below—when the slip is
-editable, the viewer has open slots, and the detail sits on the All view (no category filter)—sits the single-game
-**Quick Picks** shelf on an empty slip (viewer has no legs and 2+ open slots; up to 2 same-game styles, including
-Game-Script Stack when a Green stack exists) when at least one base qualifies, or **"Cleanest builds in this game"** /
-**"Best fits for this slip"** otherwise (including a game detail with no qualifying quick pick): legacy Cleanest builds
-shows up to 3 `Good Price` legs and 1 clean same-game combo with one-tap `+ Add`, while Best fits uses the 24-candidate
-Value prefilter, linting each candidate against every leg on the slip, dropping Red-adding picks and lifting
-Green-adding picks (omitted on narrowed category tabs). Legs already picked never appear, and the open slip's legs come
-from every member, not just the viewer. A full-slate Boost goal keeps the legacy strip. The same
-**Safe / Balanced / Longshot** toggle swaps the legacy game highlights strip via
-`GET /slips/{id}/highlights?risk=&game=` (see [Quick Picks and highlights](analyzer.md#quick-picks-and-highlights)).
-Then comes the **Group by** switcher (Category default, Player, Grade) and sort chips. The header and chips stay below
-the top bar while rows scroll sideways on a phone with no visible scrollbar.
+"All games" back link, and a horizontal category chip bar (All plus non-empty categories). Below the header, when the
+slip is editable with open slots and the detail sits on the All view (no category filter), sits the single-game
+`featured-shelf`: **Best fits in this game** (up to 4 conflict-free legs with `Why?` and `+ Add`) and at most one
+**Same-game stack** card when a Green-lint stack exists, always carrying the SGP-tax note that books trim correlated
+same-game payouts. Legs already picked never appear, and the open slip's legs come from every member, not just the
+viewer. Then comes the **Group by** switcher (Category default, Player, Grade) and sort chips. The header and chips stay
+below the top bar while rows scroll sideways on a phone with no visible scrollbar.
 
 Category chips are All (default when `cat` is omitted or empty), Lines, Passing, Rushing, Receiving, TDs, Kicking, and
 Defense. Team totals fold into Lines; a chip appears only when it has rows or is active, and its badge counts its rows.
@@ -463,13 +463,12 @@ sacks, solo tackles, and tackles+assists. An unknown, kicked-off, or hidden game
   (omitting empty buckets) sorted by score so Over and Under can land in different tiers.
 
 Sections start collapsed when search is empty and open automatically when searching; `app.js` preserves open section
-keys across HTMX swaps and resets them when the game changes. Every gradable option (and each legacy `"Cleanest builds"`
-/ `"Best fits"` highlight row) carries the two [review pills](analyzer.md#what-the-slip-panel-shows) with their receipts
-and a compact `"Research ▾"` `<details>` disclosure outside the pick button and form, powered by `board.ScoreRows` and
-`analyzer.GradeLeg` over cached SQLite signals with zero external API calls. Opening the disclosure lazy-loads
-`GET /build/bet/preview` on first tap (with a full-width preview panel on phone screens and a link to `/build/bet`),
-falling back to a direct `"Research &rarr;"` link when no preview URL is set. Option buttons show the price beside the
-Hit chance pill, with no separate implied line.
+keys across HTMX swaps and resets them when the game changes. Every gradable option carries the two
+[review pills](analyzer.md#what-the-slip-panel-shows) with their receipts and a compact `"Research ▾"` `<details>`
+disclosure outside the pick button and form, powered by `board.ScoreRows` and `analyzer.GradeLeg` over cached SQLite
+signals with zero external API calls. Opening the disclosure lazy-loads `GET /build/bet/preview` on first tap (with a
+full-width preview panel on phone screens and a link to `/build/bet`), falling back to a direct `"Research &rarr;"` link
+when no preview URL is set. Option buttons show the price beside the Hit chance pill, with no separate implied line.
 
 Search filters the open game's rows. Sorts are Popular (default), Grade, Player, Odds, Line, and Matchup. `SortPopular`
 ranks game lines by visibility tier (spread, total, moneyline, team total) and player props by cached player usage,
@@ -581,40 +580,38 @@ for the Record Book.
 
 ## Build and Research
 
-The **Build** tab (`GET /build`, with `GET /build` kept as an alias) is the **Slip Builder** shell (`Page.Wide = true`).
-It keeps zero-credit cached SQLite reads and pairs a persistent workbench with three HTMX views plus Tier 2 sheets:
+The **Build** tab (`GET /build`, `Page.Wide = true`) is the same game-first Pick Board shell as `GET /slips/{id}/pick`,
+with the Build tab active and no back arrow. It reads cached SQLite rows only (zero paid odds calls) and resolves the
+viewer's target editable slip through `slips.LoadView` / `slips.LoadViews` (preserving group and Versus privacy): a
+requested `?slip_id=`, the first editable open club slip, or the viewer's Draft slip created lazily via
+`FindOrCreateDraftSlip` (or forced with `?draft=1`). A compact target-slip switcher (`#build-slip-select`) in the header
+switches slips through `/build?slip_id=...` and links `+ New draft` (`/build?draft=1`). `pickState` carries build mode
+(`build=1`) on HTMX partial requests so every swap, shelf add, boost control, search, and `Hx-Push-Url` stays on
+`/build?slip_id=...` instead of jumping to `/slips/{id}/pick`; full-page URLs drop the internal build flag.
 
-- **Draft-first workbench (`#build-workbench`):** Binds a requested slip through `slips.LoadView` (preserving group and
-  Versus privacy), falls back to the viewer's active open slip, or lazily creates/reuses a solo Draft slip via
-  `FindOrCreateDraftSlip` (passing draft=1 forces a Draft). On phones it renders as a sticky bottom dock with a slide-up
-  sheet; on desktop it sits in a right-hand column. It shows live **Parlay grade**, **Hit chance by legs**, pacing,
-  linter flags, and one-tap add/remove via HTMX out-of-band swaps.
-- **For your slip (default view, `fits`):** `research.BuildBestFits` ranks cached candidates against the active slip
-  (cross-game first, strict Positive expected value (+EV) first when EV is at least 0.5% against a sharp, consensus, or
-  two-way fair reference, and honest low-vig plus stats otherwise). When the target slip is empty (viewer has no legs
-  and 2+ open slots) or a solo viewer has no slip yet, **Quick Picks** sits at the top of `research-explore` above the
-  cards, replacing the empty-slip Finish my slip bar; **+ Add** batch-adds the picks (`POST /slips/{id}/legs/batch` or
-  `POST /slips/draft/legs/batch` with `from=build`) and updates `#build-workbench` for immediate tweaks. The shelf
-  follows the target slip's game scope, Co-Op remaining slots, Versus per-leg/ticket Hit chance bounds, and
-  viewer-visible legs. Once the target slip has legs, **Finish my slip** sits above the cards (using the optimizer for
-  Safe, Balanced, or Longshot modes, 2–6 legs, and one-tap batch add). Cards carry compact CSS/SVG proofs (price
-  spectrum, L5 vs. line, FFOpportunity, opponent EPA rank, vacated usage, and prefiltered review impact delta) behind a
-  **Price and stats** tap, one glossary link instead of an upfront term-tip strip (see
-  [Docs hub](docs-hub.md#inline-term-explainers)), and filter chips (All, +EV Only, Stats Edge, Game Lines, Props).
-- **By game (`scripts`):** `research.ClassifyGameScripts` labels each upcoming game (Shootout, Wind Under, Clock Drain,
-  Vacated Usage, or Matchup Spot), promotes one conflict-free **Top single leg**, and tucks any Green-lint correlated
-  pair behind a collapsed "Same-game stack: the book trims the payout" disclosure with an SGP-tax disclaimer and
-  term-tip pop-up.
-- **Search all (`explore`):** Keeps dual-book exploration with live **Slip Impact** lines, direct one-tap + Add into the
-  active slip (keeping the add-sheet fallback), and "Why this line?" disclosures lazy-loading `GET /build/bet/preview`
-  (keyed by selection identity) for thesis, drivers, FD vs. DK snapshot, and full breakdown link. Filters and sorts are
-  in [the routes](../reference/routes.md#research).
-- **Tier 2 — Detailed bet view & sheets:** `GET /build/bet` (and its preview) accepts an optional line parameter
-  (emitted for alt rows/legs, omitted on primary links so they survive drift) to plot exact-line L5 charts and filter
-  book comparisons to that exact line, showing summary, FD vs. DK snapshot, the one-line thesis with driver rows tucked
-  in a collapsed toggle, player L5/opp-defense charts with an expected-vs-actual callout when the gap clears 10%, and
-  team EPA ranks plotted as 1–32 soft-to-tough spectrum bars, followed by collapsed book comparison and related bets.
-  Standalone game and player research sheets remain mounted. Logos and portraits fall back to initials or text.
+Build mounts the same `#pick-slate`, `#pick-detail`, `#pick-dock`, `#pick-tray-sheet`, boost bar, signal filters, and
+`featured-shelf` carousel described above. Empty slips and slips with legs use the same Week shelf and Game shelf, with
+Quick Pick batch adds and single Best Fit adds returning `#pick-body` and firing `tray-updated` and `slip-updated`. The
+old 3-tab Slip Builder (`For your slip` | `By game` | `Search all`), `#build-workbench`, `GET /build/view`,
+`GET /build/workbench`, `/build/suggest`, and the old full-page research template are retired.
+
+**Tier 2 — Detailed bet view & sheets:** These cached-SQLite routes remain mounted:
+
+- `GET /build/bet` and `GET /build/bet/preview` accept an optional line parameter (emitted for alt rows/legs, omitted on
+  primary links so they survive drift) to plot exact-line L5 charts and filter book comparisons to that exact line,
+  showing summary, FD vs. DK snapshot, the one-line thesis with driver rows tucked in a collapsed toggle, player
+  L5/opp-defense charts with an expected-vs-actual callout when the gap clears 10%, and team EPA ranks plotted as 1–32
+  soft-to-tough spectrum bars, followed by collapsed book comparison and related bets.
+- `GET /build/legs/{id}/preview` renders a live-safe inline leg preview for live and settled slips, checking membership
+  and `slips.LegVisible` before reading cached player or game data.
+- `GET /build/games/{id}` renders filtered injuries and prop player matches, `POST /build/games/{id}/props` syncs one
+  game's props on an explicit tap and returns that refreshed partial, and `POST /build/matches` saves a manual match
+  fix.
+- `GET /build/players/{espnID}` renders the player matchup strip, L5/L10/Season charts, hit dots, correlated trends, and
+  usage tiles.
+- `GET /bets/add-sheet` renders the eligible open-slip chooser, including the solo `+ Start a draft` action.
+
+Logos and portraits fall back to initials or text.
 
 ## Live progress
 

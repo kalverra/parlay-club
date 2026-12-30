@@ -5547,64 +5547,9 @@ document.addEventListener("htmx:beforeOnLoad", (event) => {
   }
 });
 
-// Build tab workbench sheet toggle (phone slide-up tray).
-let buildSheetOpen = false;
-
-function syncBuildSheet() {
-  const panel = document.querySelector("[data-build-panel]");
-  const toggle = document.querySelector("[data-build-sheet-toggle]");
-  if (!panel) {
-    return;
-  }
-  const sheetClasses = [
-    "fixed",
-    "inset-x-0",
-    "bottom-[calc(2.5rem+env(safe-area-inset-bottom))]",
-    "z-30",
-  ];
-  if (buildSheetOpen) {
-    panel.classList.remove("hidden");
-    panel.classList.add(...sheetClasses);
-    if (toggle) {
-      toggle.setAttribute("aria-expanded", "true");
-    }
-  } else {
-    panel.classList.add("hidden");
-    panel.classList.remove(...sheetClasses);
-    if (toggle) {
-      toggle.setAttribute("aria-expanded", "false");
-    }
-  }
-}
-
-document.addEventListener("click", (event) => {
-  if (event.target.closest("[data-build-sheet-toggle]")) {
-    buildSheetOpen = !buildSheetOpen;
-    syncBuildSheet();
-    return;
-  }
-  if (event.target.closest("[data-build-sheet-close]")) {
-    buildSheetOpen = false;
-    syncBuildSheet();
-  }
-});
-
 document.addEventListener("change", (event) => {
   const select = event.target.closest("[data-build-slip-select]");
   if (select && select.value) {
     window.location.assign(select.value);
-  }
-});
-
-document.addEventListener("htmx:afterSwap", (event) => {
-  const target = event.detail && event.detail.target;
-  if (target && target.id === "build-workbench") {
-    syncBuildSheet();
-  }
-});
-document.addEventListener("htmx:oobAfterSwap", (event) => {
-  const target = event.detail && event.detail.target;
-  if (target && target.id === "build-workbench") {
-    syncBuildSheet();
   }
 });

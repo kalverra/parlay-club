@@ -370,3 +370,39 @@ func TestBuildRouteQuickPicksAddThroughPickBody(t *testing.T) {
 	require.Len(t, legs, added)
 	assert.Less(t, len(body), 150*1024, "Build page with Quick Picks must stay under 150 KB")
 }
+
+func TestRetiredSlipBuilderRoutesAndTemplatesAreGone(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 3)
+	game := addGame(t, fixture, gameKickoff())
+	seedStarterHubLineOdds(t, fixture, game)
+
+	for _, path := range []string{"/build/view", "/build/workbench", "/build/suggest"} {
+		rec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(
+			rec,
+			httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil),
+		)
+		assert.Equal(t, http.StatusNotFound, rec.Code, path)
+	}
+
+	// Old explorer-only query params no longer dispatch to a Slip Builder view.
+	legacy := buildPage(t, fixture.handler, fmt.Sprintf("slip_id=%d&view=search&game_id=%s", fixture.slip.ID, game.ID))
+	require.Equal(t, http.StatusOK, legacy.Code, legacy.Body.String())
+	body := legacy.Body.String()
+	assert.Contains(t, body, `id="pick-body"`)
+	assert.Contains(t, body, `data-featured-shelf="quick_picks"`)
+	assert.NotContains(t, body, `id="research-explore"`)
+	assert.NotContains(t, body, `id="build-workbench"`)
+	assert.NotContains(t, body, "For your slip")
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+	for _, name := range []string{"research-explore", "research-best-fits", "research-game-scripts", "build-workbench"} {
+		_, err := renderer.RenderPartial(name, nil)
+		require.Error(t, err, "retired partial %q must not be mounted", name)
+	}
+	_, err = renderer.Render("research", nil)
+	require.Error(t, err, "retired research page must not be mounted")
+}

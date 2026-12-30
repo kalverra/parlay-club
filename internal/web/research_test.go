@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/auth"
-	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/slips"
@@ -78,105 +77,6 @@ func researchHandlerWithRefresher(
 		Stream:  live.NewStream(hub, func(int64) bool { return false }),
 		Refresh: refresher,
 	})
-}
-
-func TestResearchPage(t *testing.T) {
-	t.Parallel()
-
-	fixture := newSlipFixture(t, 2)
-	game := addGame(t, fixture, gameKickoff())
-	refresher := &researchTestRefresher{}
-	handler := researchHandlerWithRefresher(t, fixture, fixture.user, refresher)
-
-	// Add roster players
-	now := time.Now().UTC()
-	require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
-		{
-			AthleteID:  "3918298",
-			Team:       "BUF",
-			ESPNTeamID: "2",
-			FullName:   "Josh Allen",
-			Position:   "QB",
-			UpdatedAt:  now,
-		},
-	}))
-
-	// 1. GET /build?view=search renders Explore selectors and placeholder
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?view=search", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	assert.Equal(t, http.StatusOK, rec.Code)
-	body := rec.Body.String()
-	assert.Contains(t, body, "Slip Builder")
-	assert.Contains(t, body, "max-w-6xl")
-	assert.Contains(t, body, "Pick legs for your slip. We rank every line this week.")
-	assert.Contains(t, body, "Bet type")
-	assert.Contains(t, body, "Best grade")
-	assert.Regexp(
-		t,
-		`<a\s+href="/build"\s+class="flex flex-col[^>]*aria-current="page"`,
-		body,
-		"the Build tab is the current destination",
-	)
-	assert.Contains(t, body, game.HomeTeam)
-	assert.NotContains(t, body, "Josh Allen")
-	assert.Empty(t, refresher.propsSynced)
-
-	// 2. GET /build?game_id={id} pre-loads game research
-	reqGame := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?game_id="+game.ID, nil)
-	recGame := httptest.NewRecorder()
-	handler.ServeHTTP(recGame, reqGame)
-	assert.Equal(t, http.StatusOK, recGame.Code)
-	bodyGame := recGame.Body.String()
-	assert.Contains(t, bodyGame, game.AwayTeam+" @ "+game.HomeTeam)
-	assert.Contains(t, bodyGame, "Key Injuries")
-	assert.Contains(t, bodyGame, "Player Matches")
-
-	// 3. GET /build?player_id={espnID} pre-loads player research
-	require.NoError(t, fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
-		AthleteID:   "3918298",
-		GamesPlayed: 8,
-		StatsJSON:   `{"PASS_YDS":[280.0, 310.0, 195.0, 240.0, 265.0]}`,
-		UpdatedAt:   now,
-	}))
-
-	reqPlayer := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?player_id=3918298", nil)
-	recPlayer := httptest.NewRecorder()
-	handler.ServeHTTP(recPlayer, reqPlayer)
-	assert.Equal(t, http.StatusOK, recPlayer.Code)
-	bodyPlayer := recPlayer.Body.String()
-	assert.Contains(t, bodyPlayer, "Josh Allen")
-	assert.Contains(t, bodyPlayer, "8 GP")
-	assert.Contains(t, bodyPlayer, "L5 Median")
-	assert.Contains(t, bodyPlayer, "Season Mean")
-
-	// 4. GET /build?player=Josh+Allen resolves athlete ID
-	reqSearch := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?player=Josh+Allen", nil)
-	recSearch := httptest.NewRecorder()
-	handler.ServeHTTP(recSearch, reqSearch)
-	assert.Equal(t, http.StatusOK, recSearch.Code)
-	bodySearch := recSearch.Body.String()
-	assert.Contains(t, bodySearch, "Josh Allen")
-	assert.Contains(t, bodySearch, "8 GP")
-
-	// 5. HTMX requests return partials
-	reqHTMXGame := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?game_id="+game.ID, nil)
-	reqHTMXGame.Header.Set("Hx-Request", "true")
-	recHTMXGame := httptest.NewRecorder()
-	handler.ServeHTTP(recHTMXGame, reqHTMXGame)
-	assert.Equal(t, http.StatusOK, recHTMXGame.Code)
-	bodyHTMXGame := recHTMXGame.Body.String()
-	assert.NotContains(t, bodyHTMXGame, "<!doctype html>")
-	assert.Contains(t, bodyHTMXGame, "Key Injuries")
-
-	reqHTMXPlayer := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?player_id=3918298", nil)
-	reqHTMXPlayer.Header.Set("Hx-Request", "true")
-	recHTMXPlayer := httptest.NewRecorder()
-	handler.ServeHTTP(recHTMXPlayer, reqHTMXPlayer)
-	assert.Equal(t, http.StatusOK, recHTMXPlayer.Code)
-	bodyHTMXPlayer := recHTMXPlayer.Body.String()
-	assert.NotContains(t, bodyHTMXPlayer, "<!doctype html>")
-	assert.Contains(t, bodyHTMXPlayer, "Josh Allen")
 }
 
 func TestResearchGameHandler(t *testing.T) {
@@ -810,7 +710,7 @@ func TestResearchMatchesHandler(t *testing.T) {
 	recGood := httptest.NewRecorder()
 	handler.ServeHTTP(recGood, reqGood)
 	assert.Equal(t, http.StatusSeeOther, recGood.Code)
-	assert.Equal(t, "/build?game_id="+game.ID, recGood.Header().Get("Location"))
+	assert.Equal(t, "/build", recGood.Header().Get("Location"))
 
 	// Verify player match resolved
 	aid, team, err := fixture.store.ResolvePlayerMatch(t.Context(), "Gabe Davis", "BUF", "MIA")
@@ -958,14 +858,18 @@ func TestResearchLinksOnSlipLegs(t *testing.T) {
 	assert.Contains(t, previewRec.Body.String(), "Full breakdown &amp; charts &rarr;")
 
 	// OTHER and kicked-off legs fall back to /build player or game sheets.
-	assert.Contains(t, body, "/build?game_id="+upcomingGame.ID+"&amp;leg_id="+strconv.FormatInt(otherLeg.ID, 10))
 	assert.Contains(
 		t,
 		body,
-		"/build?leg_id="+strconv.FormatInt(
+		"/build/games/"+upcomingGame.ID+"?leg_id="+strconv.FormatInt(otherLeg.ID, 10),
+	)
+	assert.Contains(
+		t,
+		body,
+		"/build/players/4361529?leg_id="+strconv.FormatInt(
 			startedLeg.ID,
 			10,
-		)+"&amp;line=60.5&amp;market=RUSH_YDS&amp;player_id=4361529",
+		)+"&amp;line=60.5&amp;market=RUSH_YDS",
 	)
 	assert.Contains(t, body, "<span>Research</span>")
 }
@@ -1198,8 +1102,8 @@ func TestResearchPlayerSurfacesNFLverseMetricsAndHTMX(t *testing.T) {
 		seedResearchNFLverse(t, fixture, time.Now().UTC())
 		handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
 
-		// 1. HTMX partial swap via GET /build?player_id=3918298 (RB defaults to RUSH_YDS).
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?player_id=3918298", nil)
+		// 1. HTMX partial swap via GET /build/players/3918298 (RB defaults to RUSH_YDS).
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build/players/3918298", nil)
 		req.Header.Set("Hx-Request", "true")
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -1923,246 +1827,7 @@ func seedResearchExplorer(t *testing.T, fixture *slipFixture, game db.Game) {
 	require.NoError(t, err)
 }
 
-func TestResearchExplorerBrowsesCachedBetsWithoutRefresh(t *testing.T) {
-	t.Parallel()
-
-	fixture := newSlipFixture(t, 2)
-	game := addGame(t, fixture, gameKickoff())
-	seedResearchExplorer(t, fixture, game)
-	refresher := &researchTestRefresher{}
-	handler := researchHandlerWithRefresher(t, fixture, fixture.user, refresher)
-
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?view=search", nil)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	body := rec.Body.String()
-	assert.Contains(t, body, "Pick legs for your slip. We rank every line this week.")
-	assert.Contains(t, body, "Bet type")
-	assert.Contains(t, body, "Best grade")
-	assert.Contains(t, body, "Good Price")
-	assert.Contains(t, body, "Fair Price")
-	assert.Contains(t, body, "Rip Off")
-	assert.Contains(t, body, "grade=good")
-	assert.Contains(t, body, "grade=fair")
-	assert.Contains(t, body, "grade=rip_off")
-	assert.Contains(t, body, "3 bets match")
-	assert.Contains(t, body, "MIA @ BUF")
-	assert.Contains(t, body, "Josh Allen Over 265.5 Pass Yds")
-	assert.Contains(t, body, "Josh Allen Over 42.5 Rush Yds")
-	assert.NotContains(t, body, "Research bet &rarr;")
-	assert.NotContains(t, body, "Player sheet &rarr;")
-	assert.NotContains(t, body, "Game sheet &rarr;")
-	assert.Contains(t, body, "<details")
-	assert.Contains(t, body, "Why this line?")
-	assert.Contains(t, body, `hx-get="/build/bet/preview?`)
-	assert.Contains(t, body, `hx-trigger="click"`)
-	assert.Contains(t, body, `data-load-once`)
-	assert.NotContains(t, body, `hx-trigger="click once"`)
-	assert.Contains(t, body, `hx-target="next [data-bet-preview-body]"`)
-	assert.Contains(t, body, `data-bet-preview-body`)
-	assert.Contains(t, body, "from=%2Fbuild")
-	assert.Contains(t, body, `hx-post="/slips/`+strconv.FormatInt(fixture.slip.ID, 10)+`/legs"`)
-	assert.Contains(t, body, `name="from" value="build"`)
-	assert.Contains(t, body, "+ Add")
-	assert.Contains(t, body, `data-leg-review`)
-	assert.Contains(t, body, `data-chance-pill="`)
-	assert.Contains(t, body, `data-value-pill="`)
-	assert.NotContains(t, body, `data-leg-grade`)
-	assert.Contains(t, body, `class="ui-ticket-card"`)
-	assert.Contains(t, body, `class="ui-ticket-row"`)
-	assert.Contains(t, body, `data-research-card`)
-	assert.Contains(t, body, `ui-ticket-cell--`)
-	cardIdx := strings.Index(body, `data-research-card`)
-	require.Greater(t, cardIdx, -1)
-	assert.Contains(t, body[cardIdx:], "52% implied", "raw-price research cards label their chance implied")
-
-	// Second tap: lazy-loading the card's preview URL renders the inline
-	// summary and links into /build/bet alongside + Add.
-	previewHref := "/build/bet/preview?" + url.Values{
-		"from":        {"/build"},
-		"game_id":     {game.ID},
-		"market":      {"PASS_YDS"},
-		"player_id":   {"3918298"},
-		"player_name": {"Josh Allen"},
-		"side":        {"OVER"},
-		"team":        {"BUF"},
-	}.Encode()
-	previewReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, previewHref, nil)
-	previewRec := httptest.NewRecorder()
-	handler.ServeHTTP(previewRec, previewReq)
-	require.Equal(t, http.StatusOK, previewRec.Code)
-	previewBody := previewRec.Body.String()
-	assert.Contains(t, previewBody, "data-bet-preview-thesis")
-	assert.Contains(t, previewBody, "/build/bet?")
-	assert.Contains(t, previewBody, "Full breakdown &amp; charts &rarr;")
-	assert.Contains(t, previewBody, "+ Add")
-
-	assert.Empty(t, refresher.propsSynced, "browsing must not fetch props")
-}
-
-func TestResearchExploreFiltersSortsAndPushesURL(t *testing.T) {
-	t.Parallel()
-
-	fixture := newSlipFixture(t, 2)
-	game := addGame(t, fixture, gameKickoff())
-	seedResearchExplorer(t, fixture, game)
-	refresher := &researchTestRefresher{}
-	handler := researchHandlerWithRefresher(t, fixture, fixture.user, refresher)
-
-	// Passing only, sorted by odds. The partial swaps in place and pushes the
-	// matching full-page URL.
-	req := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build/view?view=search&cat=passing&sort=odds", nil,
-	)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusOK, rec.Code)
-	assert.Equal(
-		t,
-		fmt.Sprintf("/build?cat=passing&slip_id=%d&sort=odds&view=search", fixture.slip.ID),
-		rec.Header().Get("Hx-Push-Url"),
-	)
-
-	body := rec.Body.String()
-	assert.NotContains(t, body, "<!doctype html>")
-	assert.Contains(t, body, "Josh Allen Over 265.5 Pass Yds")
-	assert.NotContains(t, body, "Josh Allen Over 42.5 Rush Yds", "the bet-type chip filters rushing out")
-	assert.Contains(t, body, ">Passing<span", "the Passing chip is current")
-
-	// Odds sort puts the shorter price first.
-	reqOdds := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build/view?view=search&q=allen&sort=odds", nil,
-	)
-	recOdds := httptest.NewRecorder()
-	handler.ServeHTTP(recOdds, reqOdds)
-	require.Equal(t, http.StatusOK, recOdds.Code)
-	oddsBody := recOdds.Body.String()
-	passAt := strings.Index(oddsBody, "Josh Allen Over 265.5 Pass Yds")
-	rushAt := strings.Index(oddsBody, "Josh Allen Over 42.5 Rush Yds")
-	require.Positive(t, passAt)
-	require.Positive(t, rushAt)
-	assert.Less(t, passAt, rushAt, "-110 sorts before +120")
-
-	// A search with no match gets a friendly empty state.
-	reqEmpty := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build/view?view=search&q=nobody", nil,
-	)
-	recEmpty := httptest.NewRecorder()
-	handler.ServeHTTP(recEmpty, reqEmpty)
-	require.Equal(t, http.StatusOK, recEmpty.Code)
-	assert.Contains(t, recEmpty.Body.String(), "Nothing matches those filters.")
-
-	// Targeting a game through the explorer stays on cached data.
-	reqGame := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build/view?view=search&game_id="+game.ID, nil,
-	)
-	recGame := httptest.NewRecorder()
-	handler.ServeHTTP(recGame, reqGame)
-	require.Equal(t, http.StatusOK, recGame.Code)
-	assert.Equal(
-		t,
-		fmt.Sprintf("/build?game_id=%s&slip_id=%d&view=search", game.ID, fixture.slip.ID),
-		recGame.Header().Get("Hx-Push-Url"),
-	)
-
-	// Filtering by price-tag slug keeps matching rows and pushes the normalized URL.
-	reqTag := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build/view?view=search&grade=good", nil,
-	)
-	recTag := httptest.NewRecorder()
-	handler.ServeHTTP(recTag, reqTag)
-	require.Equal(t, http.StatusOK, recTag.Code)
-	assert.Equal(
-		t,
-		fmt.Sprintf("/build?grade=good&slip_id=%d&view=search", fixture.slip.ID),
-		recTag.Header().Get("Hx-Push-Url"),
-	)
-	assert.Contains(t, recTag.Body.String(), `aria-current="true"`)
-
-	// Legacy ?signal= query params are ignored without error and without rendering
-	// a Signals chip bar.
-	reqSignal := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build/view?view=search&signal=role_bump", nil,
-	)
-	recSignal := httptest.NewRecorder()
-	handler.ServeHTTP(recSignal, reqSignal)
-	require.Equal(t, http.StatusOK, recSignal.Code)
-	assert.Equal(
-		t,
-		fmt.Sprintf("/build?slip_id=%d&view=search", fixture.slip.ID),
-		recSignal.Header().Get("Hx-Push-Url"),
-	)
-	signalBody := recSignal.Body.String()
-	assert.Contains(t, signalBody, "Josh Allen Over 265.5 Pass Yds")
-	assert.NotContains(t, signalBody, ">Signals<")
-
-	assert.Empty(t, refresher.propsSynced, "exploring must not fetch props")
-}
-
-func TestResearchExploreReplacesOpenSheet(t *testing.T) {
-	t.Parallel()
-
-	fixture := newSlipFixture(t, 2)
-	game := addGame(t, fixture, gameKickoff())
-	seedResearchExplorer(t, fixture, game)
-	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
-
-	// Targeting a game loads its sheet into the out-of-band panel.
-	req := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build/view?game_id="+game.ID, nil,
-	)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusOK, rec.Code)
-	body := rec.Body.String()
-	assert.Contains(t, body, `id="research-panel" hx-swap-oob="true"`)
-	assert.Contains(t, body, "Game sheet")
-	assert.Contains(t, body, "Key Injuries")
-
-	// Switching the targeted game replaces the sheet rather than leaving the
-	// old one above a list that now names another game.
-	other, err := fixture.store.UpsertGame(t.Context(), db.Game{
-		ID:         "401772002",
-		WeekID:     fixture.week.ID,
-		HomeTeam:   "DAL",
-		AwayTeam:   "PHI",
-		HomeName:   "Dallas Cowboys",
-		AwayName:   "Philadelphia Eagles",
-		HomeESPNID: "6",
-		AwayESPNID: "21",
-		Kickoff:    gameKickoff(),
-		Status:     db.GameScheduled,
-		UpdatedAt:  time.Now().UTC(),
-	})
-	require.NoError(t, err)
-
-	reqOther := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build/view?game_id="+other.ID, nil,
-	)
-	recOther := httptest.NewRecorder()
-	handler.ServeHTTP(recOther, reqOther)
-	require.Equal(t, http.StatusOK, recOther.Code)
-	otherBody := recOther.Body.String()
-	assert.Contains(t, otherBody, ">PHI @ DAL</h2>")
-	assert.Contains(t, otherBody, "Game sheet")
-	assert.NotContains(t, otherBody, ">MIA @ BUF</h2>", "the previous game's sheet is gone")
-
-	// Clearing the target empties the panel, so no sheet lingers at all.
-	reqClear := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build/view", nil,
-	)
-	recClear := httptest.NewRecorder()
-	handler.ServeHTTP(recClear, reqClear)
-	require.Equal(t, http.StatusOK, recClear.Code)
-	clearBody := recClear.Body.String()
-	assert.Contains(t, clearBody, `id="research-panel" hx-swap-oob="true"`)
-	assert.NotContains(t, clearBody, ">Game sheet</p>")
-	assert.NotContains(t, clearBody, ">Player sheet</p>")
-}
-
-func TestResearchTargetedGameOffersPropsButton(t *testing.T) {
+func TestResearchGamePropsLoadsPropsAndReturnsGameSheet(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -2189,43 +1854,12 @@ func TestResearchTargetedGameOffersPropsButton(t *testing.T) {
 			Price:      -110,
 			FetchedAt:  now,
 		},
-		{
-			GameID:     game.ID,
-			Book:       "draftkings",
-			MarketType: "TOTAL",
-			Side:       "OVER",
-			Line:       new(47.5),
-			Price:      -110,
-			FetchedAt:  now,
-		},
-		{
-			GameID:     game.ID,
-			Book:       "fanduel",
-			MarketType: "TOTAL",
-			Side:       "OVER",
-			Line:       new(47.5),
-			Price:      -110,
-			FetchedAt:  now,
-		},
 	})
 	require.NoError(t, err)
 
 	refresher := &researchTestRefresher{}
 	handler := researchHandlerWithRefresher(t, fixture, fixture.user, refresher)
 
-	// A targeted game with lines but no props offers the explicit load button.
-	req := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build/view?view=search&game_id="+game.ID, nil,
-	)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusOK, rec.Code)
-	body := rec.Body.String()
-	assert.Contains(t, body, "Props for MIA @ BUF aren&rsquo;t loaded yet.")
-	assert.Contains(t, body, "Load props")
-	assert.Contains(t, body, "Key Injuries", "the targeted game sheet still renders")
-
-	// The button is the one path that fetches props.
 	form := url.Values{"game_id": {game.ID}}
 	reqProps := httptest.NewRequestWithContext(
 		t.Context(),
@@ -2239,48 +1873,12 @@ func TestResearchTargetedGameOffersPropsButton(t *testing.T) {
 	handler.ServeHTTP(recProps, reqProps)
 	require.Equal(t, http.StatusOK, recProps.Code)
 	assert.Equal(t, []string{game.ID}, refresher.propsSynced)
-	assert.NotContains(t, recProps.Body.String(), "<!doctype html>")
-
-	// Once cached props exist, the button drops away.
-	_, err = fixture.store.UpsertOdds(t.Context(), []db.Odds{
-		{
-			GameID:     game.ID,
-			Book:       "draftkings",
-			MarketType: "PASS_YDS",
-			Team:       "BUF",
-			PlayerName: "Josh Allen",
-			Side:       "OVER",
-			Line:       new(265.5),
-			Price:      -110,
-			FetchedAt:  now,
-		},
-		{
-			GameID:     game.ID,
-			Book:       "fanduel",
-			MarketType: "PASS_YDS",
-			Team:       "BUF",
-			PlayerName: "Josh Allen",
-			Side:       "OVER",
-			Line:       new(265.5),
-			Price:      -110,
-			FetchedAt:  now,
-		},
-	})
-	require.NoError(t, err)
-
-	reqWithProps := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build?game_id="+game.ID, nil,
-	)
-	recWithProps := httptest.NewRecorder()
-	handler.ServeHTTP(recWithProps, reqWithProps)
-	require.Equal(t, http.StatusOK, recWithProps.Code)
-	withPropsBody := recWithProps.Body.String()
-	assert.NotContains(t, withPropsBody, "Load props")
-	assert.Contains(t, withPropsBody, "Josh Allen Over 265.5 Pass Yds")
+	body := recProps.Body.String()
+	assert.NotContains(t, body, "<!doctype html>")
+	assert.Contains(t, body, "Key Injuries")
+	assert.Contains(t, body, "Player Matches")
 }
 
-// seedBetResearchPlayer writes a rostered passer with a game log and three
-// books on both sides of one prop line.
 func seedBetResearchPlayer(t *testing.T, fixture *slipFixture, game db.Game) {
 	t.Helper()
 
@@ -2897,7 +2495,7 @@ func TestResearchBetAddToSlipPassesCSRF(t *testing.T) {
 	assert.Equal(t, betURL, recHTMX.Header().Get("Hx-Redirect"))
 }
 
-func TestResearchExploreAndBetRenderSplitLinesWithHomeBookFirst(t *testing.T) {
+func TestResearchBetRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -3036,23 +2634,10 @@ func TestResearchExploreAndBetRenderSplitLinesWithHomeBookFirst(t *testing.T) {
 		"player_name": {"Josh Allen"},
 	}.Encode()
 
-	// DraftKings viewer sees DK first on explorer cards and bet detail.
+	// DraftKings viewer sees DK first on bet detail.
 	dkUser, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("draftkings"))
 	require.NoError(t, err)
 	dkHandler := researchHandlerWithRefresher(t, fixture, dkUser, &researchTestRefresher{})
-
-	exploreDK := httptest.NewRecorder()
-	dkHandler.ServeHTTP(
-		exploreDK,
-		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?view=search", nil),
-	)
-	require.Equal(t, http.StatusOK, exploreDK.Code)
-	exploreDKBody := exploreDK.Body.String()
-	assert.Contains(t, visibleText(exploreDKBody), "DK 265.5 52% implied -110 · FD 263.5 53% implied -115")
-	assert.Contains(t, visibleText(exploreDKBody), "DK -3.5 52% implied -110 · FD -3 53% implied -115")
-	assert.Contains(t, exploreDKBody, `data-price-chance`)
-	assert.Contains(t, exploreDKBody, `>52% implied</span>`)
-	assert.NotContains(t, exploreDKBody, "DK 47.5")
 
 	betDK := httptest.NewRecorder()
 	dkHandler.ServeHTTP(betDK, httptest.NewRequestWithContext(t.Context(), http.MethodGet, betURL, nil))
@@ -3060,20 +2645,10 @@ func TestResearchExploreAndBetRenderSplitLinesWithHomeBookFirst(t *testing.T) {
 	betDKBody := betDK.Body.String()
 	assert.Contains(t, visibleText(betDKBody), "DK 265.5 52% implied -110 · FD 263.5 53% implied -115")
 
-	// FanDuel viewer sees FD first on explorer cards and bet detail.
+	// FanDuel viewer sees FD first on bet detail.
 	fdUser, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("fanduel"))
 	require.NoError(t, err)
 	fdHandler := researchHandlerWithRefresher(t, fixture, fdUser, &researchTestRefresher{})
-
-	exploreFD := httptest.NewRecorder()
-	fdHandler.ServeHTTP(
-		exploreFD,
-		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?view=search", nil),
-	)
-	require.Equal(t, http.StatusOK, exploreFD.Code)
-	exploreFDBody := exploreFD.Body.String()
-	assert.Contains(t, visibleText(exploreFDBody), "FD 263.5 53% implied -115 · DK 265.5 52% implied -110")
-	assert.Contains(t, visibleText(exploreFDBody), "FD -3 53% implied -115 · DK -3.5 52% implied -110")
 
 	betFD := httptest.NewRecorder()
 	fdHandler.ServeHTTP(betFD, httptest.NewRequestWithContext(t.Context(), http.MethodGet, betURL, nil))
@@ -3442,18 +3017,7 @@ func TestAddButtonsOnResearchCardsAndRelatedBets(t *testing.T) {
 	seedResearchExplorer(t, fixture, game)
 	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
 
-	// 1. Research Explorer mounts #bet-add-dialog and wires + Add on cards directly to the active target slip.
-	resRec := httptest.NewRecorder()
-	handler.ServeHTTP(resRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?view=search", nil))
-	require.Equal(t, http.StatusOK, resRec.Code)
-	resBody := resRec.Body.String()
-	assert.Contains(t, resBody, `<dialog id="bet-add-dialog" class="leg-sheet"`)
-	assert.Contains(t, resBody, `id="bet-add-dialog-body"`)
-	assert.Contains(t, resBody, fmt.Sprintf(`hx-post="/slips/%d/legs"`, fixture.slip.ID))
-	assert.Contains(t, resBody, `name="from" value="build"`)
-	assert.Contains(t, resBody, "+ Add")
-
-	// 2. /build/bet without slip_id wires Related bets + Add to /bets/add-sheet.
+	// 1. /build/bet without slip_id wires Related bets + Add to /bets/add-sheet.
 	baseBetURL := "/build/bet?" + url.Values{
 		"game_id":     {game.ID},
 		"market":      {"PASS_YDS"},
@@ -3472,7 +3036,7 @@ func TestAddButtonsOnResearchCardsAndRelatedBets(t *testing.T) {
 	assert.Contains(t, relatedNoSlip, `hx-target="#bet-add-dialog-body"`)
 	assert.Contains(t, relatedNoSlip, "+ Add")
 
-	// 3. /build/bet with eligible slip_id wires Related bets + Add directly to /slips/{id}/legs.
+	// 2. /build/bet with eligible slip_id wires Related bets + Add directly to /slips/{id}/legs.
 	slipIDText := strconv.FormatInt(fixture.slip.ID, 10)
 	withSlipURL := baseBetURL + "&slip_id=" + slipIDText
 	withSlipRec := httptest.NewRecorder()
@@ -3486,7 +3050,7 @@ func TestAddButtonsOnResearchCardsAndRelatedBets(t *testing.T) {
 	assert.NotContains(t, relatedWithSlip, `hx-get="/bets/add-sheet?`)
 	assert.Contains(t, relatedWithSlip, "+ Add")
 
-	// 4. When slip_id is locked (ineligible), Related bets fall back to /bets/add-sheet.
+	// 3. When slip_id is locked (ineligible), Related bets fall back to /bets/add-sheet.
 	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
 	lockedRec := httptest.NewRecorder()
 	handler.ServeHTTP(lockedRec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, withSlipURL, nil))
@@ -3917,15 +3481,6 @@ func TestResearchBetAliasMatchedPropRendersFullPlayerResearch(t *testing.T) {
 
 	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
 
-	// Verify /build?game_id=... surfaces the canonicalized prop.
-	gameReq := httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build?game_id="+game.ID, nil,
-	)
-	gameRec := httptest.NewRecorder()
-	handler.ServeHTTP(gameRec, gameReq)
-	require.Equal(t, http.StatusOK, gameRec.Code)
-	assert.Contains(t, gameRec.Body.String(), "Chig Okonkwo Over 38.5 Rec Yds")
-
 	// Verify /build/bet renders full player research (portrait, TE position,
 	// and Last 5 Games / line context) for the alias-matched prop.
 	values := url.Values{
@@ -3934,7 +3489,7 @@ func TestResearchBetAliasMatchedPropRendersFullPlayerResearch(t *testing.T) {
 		"side":      {"OVER"},
 		"team":      {"WSH"},
 		"player_id": {"4360635"},
-		"from":      {"/build?game_id=" + game.ID},
+		"from":      {"/build"},
 	}
 	betReq := httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet, "/build/bet?"+values.Encode(), nil,
@@ -3950,33 +3505,6 @@ func TestResearchBetAliasMatchedPropRendersFullPlayerResearch(t *testing.T) {
 	assert.Contains(t, body, "Last 5 Games · Rec Yds")
 	assert.Contains(t, body, `data-line-context-row="Last-5 median"`)
 	assert.Contains(t, body, "48 vs. 38.5")
-}
-
-func TestResearchExploreRendersSearchAutofillCombobox(t *testing.T) {
-	t.Parallel()
-
-	fixture := newSlipFixture(t, 5)
-	_ = addGame(t, fixture, gameKickoff())
-	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
-
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/build?view=search", nil)
-	handler.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	body := rec.Body.String()
-	assert.Contains(t, body, `data-search-combobox`)
-	assert.Contains(t, body, `id="research-q"`)
-	assert.Contains(t, body, `hx-get="/build/suggest"`)
-	assert.Contains(t, body, `hx-target="#research-suggestions"`)
-	assert.Contains(t, body, `hx-trigger="input changed delay:150ms"`)
-	assert.Contains(t, body, `role="combobox"`)
-	assert.Contains(t, body, `aria-autocomplete="list"`)
-	assert.Contains(t, body, `aria-controls="research-suggestions"`)
-	assert.Contains(t, body, `aria-haspopup="listbox"`)
-	assert.Contains(t, body, `id="research-suggestions"`)
-	assert.Contains(t, body, `role="listbox"`)
-	assert.Contains(t, body, `hx-preserve`)
 }
 
 func TestResearchBetAndPreviewExactLineAltsAndMultiTDs(t *testing.T) {
@@ -4362,131 +3890,4 @@ func TestResearchBetAndPreviewSignalVsNoise(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, exploreRec.Code)
 	assert.NotContains(t, exploreRec.Body.String(), "Signal vs. noise")
-}
-
-func TestResearchExploreLimitPlayersAndSizeCap(t *testing.T) {
-	t.Parallel()
-	ctx := t.Context()
-
-	fixture := newSlipFixture(t, 2)
-	game := addGame(t, fixture, gameKickoff())
-	now := time.Now().UTC().Truncate(time.Second)
-
-	// 800 rostered players, matching sandbox scale; only the first 60 get lines.
-	const totalRoster = 800
-	const withLines = 60
-	roster := make([]db.RosterPlayer, 0, totalRoster)
-	odds := make([]db.Odds, 0, withLines*2)
-	for i := range totalRoster {
-		team := "BUF"
-		if i%2 == 1 {
-			team = "MIA"
-		}
-		id := fmt.Sprintf("ath-%04d", i)
-		name := fmt.Sprintf("Player %04d", i)
-		roster = append(roster, db.RosterPlayer{
-			AthleteID:  id,
-			Team:       team,
-			ESPNTeamID: "2",
-			FullName:   name,
-			Position:   "WR",
-			UpdatedAt:  now,
-		})
-		if i < withLines {
-			line := 45.5 + float64(i)*0.5
-			for _, book := range []string{"draftkings", "fanduel"} {
-				odds = append(odds, db.Odds{
-					GameID:     game.ID,
-					Book:       book,
-					MarketType: "REC_YDS",
-					Side:       "OVER",
-					Line:       &line,
-					Price:      -110,
-					PlayerName: name,
-					Team:       team,
-					FetchedAt:  now,
-				})
-			}
-		}
-	}
-	require.NoError(t, fixture.store.UpsertRosterPlayers(ctx, roster))
-	_, err := fixture.store.UpsertOdds(ctx, odds)
-	require.NoError(t, err)
-
-	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
-
-	// 1. Default Best Fits page stays under 150 KB and caps initial cards at 15.
-	fitsRec := httptest.NewRecorder()
-	handler.ServeHTTP(fitsRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build?view=slip", nil))
-	require.Equal(t, http.StatusOK, fitsRec.Code)
-	fitsBody := fitsRec.Body.String()
-	assert.Less(t, len(fitsBody), 150*1024, "Best Fits HTML must stay under 150 KB")
-	assert.Equal(t, 15, strings.Count(fitsBody, `data-best-fit-card`))
-
-	// 2. Explore page shows 20 cards, Show more links to limit=40, excludes
-	// roster-only players, and stays under 150 KB.
-	assert.Equal(t, 20, board.DefaultExploreLimit)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build?view=search", nil))
-	require.Equal(t, http.StatusOK, rec.Code)
-	body := rec.Body.String()
-
-	assert.Less(t, len(body), 150*1024, "Research HTML must stay under 150 KB")
-	assert.Contains(t, body, "60 bets match")
-	assert.Equal(t, 20, strings.Count(body, "Why this line?"))
-	assert.Contains(t, body, fmt.Sprintf(`href="/build?limit=40&amp;slip_id=%d&amp;view=search"`, fixture.slip.ID))
-	assert.Contains(
-		t,
-		body,
-		fmt.Sprintf(`hx-get="/build/view?limit=40&amp;slip_id=%d&amp;view=search"`, fixture.slip.ID),
-	)
-	assert.Contains(t, body, `value="ath-0000"`)
-	assert.NotContains(t, body, `value="ath-0799"`)
-
-	// 3. Explicit limit query keeps working and advances by 20.
-	limitRec := httptest.NewRecorder()
-	handler.ServeHTTP(
-		limitRec,
-		httptest.NewRequestWithContext(ctx, http.MethodGet, "/build/view?view=search&limit=25", nil),
-	)
-	require.Equal(t, http.StatusOK, limitRec.Code)
-	limitBody := limitRec.Body.String()
-	assert.Equal(t, 25, strings.Count(limitBody, "Why this line?"))
-	assert.Contains(
-		t,
-		limitBody,
-		fmt.Sprintf(`href="/build?limit=45&amp;slip_id=%d&amp;view=search"`, fixture.slip.ID),
-	)
-	assert.Equal(
-		t,
-		fmt.Sprintf("/build?limit=25&slip_id=%d&view=search", fixture.slip.ID),
-		limitRec.Header().Get("Hx-Push-Url"),
-	)
-
-	// 3. Default limit stays out of HX-Push-Url while active slip_id stays pinned.
-	defaultExploreRec := httptest.NewRecorder()
-	handler.ServeHTTP(defaultExploreRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/build/view", nil))
-	require.Equal(t, http.StatusOK, defaultExploreRec.Code)
-	assert.Equal(t, fmt.Sprintf("/build?slip_id=%d", fixture.slip.ID), defaultExploreRec.Header().Get("Hx-Push-Url"))
-
-	// 4. Selecting a roster-only player keeps them in the player menu.
-	selectedRec := httptest.NewRecorder()
-	handler.ServeHTTP(
-		selectedRec,
-		httptest.NewRequestWithContext(ctx, http.MethodGet, "/build?view=search&player_id=ath-0799", nil),
-	)
-	require.Equal(t, http.StatusOK, selectedRec.Code)
-	selectedBody := selectedRec.Body.String()
-	assert.Contains(t, selectedBody, `<option value="ath-0799" selected>`)
-	assert.NotContains(t, selectedBody, `value="ath-0798"`)
-	assert.Contains(t, selectedBody, "0 bets match")
-
-	// 5. Legacy ?player= name deep link still resolves a roster-only player.
-	legacyRec := httptest.NewRecorder()
-	handler.ServeHTTP(
-		legacyRec,
-		httptest.NewRequestWithContext(ctx, http.MethodGet, "/build?view=search&player=Player+0799", nil),
-	)
-	require.Equal(t, http.StatusOK, legacyRec.Code)
-	assert.Contains(t, legacyRec.Body.String(), `<option value="ath-0799" selected>`)
 }

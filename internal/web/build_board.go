@@ -3,37 +3,15 @@ package web
 import (
 	"context"
 	"net/http"
-	"net/url"
-	"slices"
 
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
-// build serves GET /build. The legacy 3-tab Slip Builder stays reachable
-// through /build/view and its old query parameters until it is retired; the
-// bare Build entry point renders the unified game-first pick shell.
+// build serves GET /build. It resolves the viewer's target slip and renders
+// the same game-first pick shell as GET /slips/{id}/pick, with Build as the
+// active tab and a compact target-slip switcher in the header. It reads cached
+// rows only and never kicks a paid odds sync.
 func (h *researchHandlers) build(w http.ResponseWriter, r *http.Request) {
-	if isLegacyBuildQuery(r.URL.Query()) {
-		h.research(w, r)
-		return
-	}
-	h.buildPickBoard(w, r)
-}
-
-// isLegacyBuildQuery reports whether the request carries a parameter only the
-// retired explorer used. pickState's sort and risk params are intentionally not
-// listed so a reload of the unified Build screen always stays unified.
-func isLegacyBuildQuery(q url.Values) bool {
-	return slices.ContainsFunc([]string{
-		"view", "game_id", "player_id", "player", "cat", "grade", "fit", "legs", "limit",
-	}, q.Has)
-}
-
-// buildPickBoard resolves the viewer's target slip and renders the same
-// game-first pick shell as GET /slips/{id}/pick, with Build as the active tab
-// and a compact target-slip switcher in the header. It reads cached rows only
-// and never kicks a paid odds sync.
-func (h *researchHandlers) buildPickBoard(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	sh := &slipHandlers{deps: h.deps}
 	page := sh.pageWithTab(r, "Build", TabResearch)

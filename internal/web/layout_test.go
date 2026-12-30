@@ -35,7 +35,7 @@ func TestLayoutRendersBottomTabs(t *testing.T) {
 	assert.NotContains(t, out, ">Docs</a")
 
 	assert.Contains(t, out, `href="/pickem"`, "the Pick-Em tab links to /pickem")
-	assert.Contains(t, out, `href="/build"`, "the Build tab links to the slip builder")
+	assert.Contains(t, out, `href="/build"`, "the Build tab links to /build")
 
 	assert.Contains(t, out, "grid-flow-col auto-cols-fr", "the bar shares width across however many tabs exist")
 	assert.NotContains(
@@ -57,7 +57,7 @@ func TestLayoutRendersBottomTabs(t *testing.T) {
 func TestLayoutMarksTheResearchTab(t *testing.T) {
 	t.Parallel()
 
-	out := renderPage(t, "research", webui.Page{Title: "Slip Builder", Tab: webui.TabResearch, Wide: true})
+	out := renderPage(t, "slip", webui.Page{Title: "Build", Tab: webui.TabResearch, Wide: true})
 
 	assert.Contains(t, out, `href="/build"`)
 	assert.Contains(t, out, "max-w-6xl")
@@ -257,7 +257,6 @@ func TestPlaceholderPages(t *testing.T) {
 		message string
 	}{
 		{"slip", "slip", webui.TabWeek, "Slip", "Slip contents show up here once the season starts."},
-		{"research", "research", "", "Slip Builder", "Pick legs for your slip. We rank every line this week."},
 		{"record", "record", webui.TabRecord, "Record Book", "Join or create a group to see its Record Book."},
 	}
 
@@ -608,8 +607,6 @@ func renderPage(t *testing.T, page string, data webui.Page) string {
 		value = webui.HomePage{Page: data}
 	case "slip":
 		value = webui.SlipPage{Page: data}
-	case "research":
-		value = webui.ResearchPage{Page: data}
 	case "record":
 		value = webui.RecordPage{Page: data}
 	}

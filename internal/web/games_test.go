@@ -272,7 +272,7 @@ func TestGamePropsHandler(t *testing.T) {
 	handler.ServeHTTP(recEmpty, reqEmpty)
 	assert.Equal(t, http.StatusOK, recEmpty.Code)
 	bodyEmpty := recEmpty.Body.String()
-	assert.Contains(t, bodyEmpty, "/build?game_id="+game.ID)
+	assert.Contains(t, bodyEmpty, "/build/games/"+game.ID)
 	assert.Contains(t, bodyEmpty, "No prop lines available yet.")
 	assert.Contains(t, bodyEmpty, "Loading props&hellip;")
 	assert.Contains(t, bodyEmpty, `role="status"`)
@@ -440,12 +440,12 @@ func TestGamePropsHandler(t *testing.T) {
 	body := rec.Body.String()
 
 	// Game research link
-	assert.Contains(t, body, "/build?game_id="+game.ID)
+	assert.Contains(t, body, "/build/games/"+game.ID)
 	// Matched player research link
-	assert.Contains(t, body, `/build?player_id=3918298`)
+	assert.Contains(t, body, `/build/players/3918298`)
 	// Unmatched player has pills but no player research link
 	assert.Contains(t, body, "Unknown Player")
-	assert.NotContains(t, body, `/build?player_id="`)
+	assert.NotContains(t, body, `/build/players/"`)
 
 	// Team totals
 	assert.Contains(t, body, "BUF Over 24.5")

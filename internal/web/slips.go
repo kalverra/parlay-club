@@ -1334,17 +1334,6 @@ func (h *slipHandlers) addDraftLegsBatch(w http.ResponseWriter, r *http.Request)
 		h.respondError(w, err)
 		return
 	}
-	if r.PostForm.Get("from") == "build" && strings.EqualFold(r.Header.Get("Hx-Request"), "true") {
-		oob := parseBoolFormValue(r.PostForm.Get("oob")) || r.PostForm.Get("oob") == ""
-		wb, err := buildWorkbenchForSlip(r.Context(), h.deps, draft, user, group, oob)
-		if err != nil {
-			h.serverError(w, err)
-			return
-		}
-		w.Header().Set("Hx-Trigger", "build-updated, slip-updated")
-		h.renderPartial(w, "build-workbench", wb)
-		return
-	}
 	w.Header().Set("Hx-Trigger", "slip-updated")
 	target := fmt.Sprintf("/slips/%d/pick", draft.ID)
 	if r.PostForm.Get("from") == "build" {
@@ -2072,17 +2061,6 @@ func (h *slipHandlers) addLeg(w http.ResponseWriter, r *http.Request) {
 		}
 		h.redirect(w, r, target)
 		return
-	case "build":
-		group, _ := h.deps.GroupFrom(r.Context())
-		oob := parseBoolFormValue(r.PostForm.Get("oob")) || r.PostForm.Get("oob") == ""
-		wb, err := buildWorkbenchForSlip(r.Context(), h.deps, slip, user, group, oob)
-		if err != nil {
-			h.serverError(w, err)
-			return
-		}
-		w.Header().Set("Hx-Trigger", "build-updated, slip-updated")
-		h.renderPartial(w, "build-workbench", wb)
-		return
 	}
 	// Tell the browser the bottom sheet can close now that the leg landed.
 	w.Header().Set("Hx-Trigger", "leg-saved")
@@ -2129,17 +2107,6 @@ func (h *slipHandlers) addLegsBatch(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Hx-Trigger", "tray-updated, board-updated, slip-updated")
 		h.renderPartial(w, "pick-dock", dock)
-		return
-	case "build":
-		group, _ := h.deps.GroupFrom(r.Context())
-		oob := parseBoolFormValue(r.PostForm.Get("oob")) || r.PostForm.Get("oob") == ""
-		wb, err := buildWorkbenchForSlip(r.Context(), h.deps, slip, user, group, oob)
-		if err != nil {
-			h.serverError(w, err)
-			return
-		}
-		w.Header().Set("Hx-Trigger", "build-updated, slip-updated")
-		h.renderPartial(w, "build-workbench", wb)
 		return
 	}
 	w.Header().Set("Hx-Trigger", "slip-updated")
@@ -2284,17 +2251,6 @@ func (h *slipHandlers) deleteLeg(w http.ResponseWriter, r *http.Request) {
 		return
 	case "detail":
 		h.renderPickDetailSwap(w, r, slip, db.StringValue(leg.GameID))
-		return
-	case "build":
-		group, _ := h.deps.GroupFrom(r.Context())
-		oob := parseBoolFormValue(r.URL.Query().Get("oob"))
-		wb, err := buildWorkbenchForSlip(r.Context(), h.deps, slip, user, group, oob)
-		if err != nil {
-			h.serverError(w, err)
-			return
-		}
-		w.Header().Set("Hx-Trigger", "build-updated, slip-updated")
-		h.renderPartial(w, "build-workbench", wb)
 		return
 	}
 	h.renderPanel(w, r, slip)
@@ -4509,7 +4465,6 @@ func legResearchURL(leg db.Leg, media legMediaIndex, slipID int64, now time.Time
 	}
 	if leg.PlayerID != nil && *leg.PlayerID != "" {
 		u := url.Values{}
-		u.Set("player_id", *leg.PlayerID)
 		u.Set("leg_id", strconv.FormatInt(leg.ID, 10))
 		if leg.MarketType != "" {
 			u.Set("market", leg.MarketType)
@@ -4517,13 +4472,12 @@ func legResearchURL(leg db.Leg, media legMediaIndex, slipID int64, now time.Time
 		if leg.Line != nil {
 			u.Set("line", fmt.Sprintf("%g", *leg.Line))
 		}
-		return "/build?" + u.Encode()
+		return "/build/players/" + url.PathEscape(*leg.PlayerID) + "?" + u.Encode()
 	}
 	if leg.GameID != nil && *leg.GameID != "" {
 		u := url.Values{}
-		u.Set("game_id", *leg.GameID)
 		u.Set("leg_id", strconv.FormatInt(leg.ID, 10))
-		return "/build?" + u.Encode()
+		return "/build/games/" + url.PathEscape(*leg.GameID) + "?" + u.Encode()
 	}
 	return ""
 }

@@ -18,8 +18,8 @@ The analyzer is the sharp-friend layer on a slip: hit chance, price value vs. th
 and conflicting legs. Every pick stays allowed.
 
 `internal/analyzer`'s `GradeLeg`, `ReviewSlip`, and `Lint` are pure Go (no I/O, clock, network, or LLM). The slip panel
-and pick tray call `ReviewSlip` once per request over cached SQLite signals; the pick board, explorer, research bet
-page, highlights strip, and Quick Picks shelf call `GradeLeg` and `Lint` over the same rows.
+and pick tray call `ReviewSlip` once per request over cached SQLite signals; the pick board, Build screen, featured
+shelf, research bet page, and hub highlights strip call `GradeLeg` and `Lint` over the same rows.
 
 ```mermaid
 flowchart LR
@@ -198,9 +198,10 @@ and `slip-updated`.
 
 ## Surfaces
 
-Every picking surface reads the same analyzer structs. Board rows carry a `LegReport`; the explorer, research bet page,
-and highlights strip render `leg-review-pills` from one too. Each leg shows the tinted chance percent and the Price tag
-as `<details>` toggles, so both receipts open in place with no JavaScript. No other grading chip sits on a leg.
+Every picking surface reads the same analyzer structs. Board rows carry a `LegReport`; the pick board, Build screen,
+featured shelf, research bet page, and hub highlights strip render `leg-review-pills` from one too. Each leg shows the
+tinted chance percent and the Price tag as `<details>` toggles, so both receipts open in place with no JavaScript. No
+other grading chip sits on a leg.
 
 The board sorts, groups, and falls back to the Price tag and Value score. In
 [Build and Research](slips.md#build-and-research), the inline preview (`GET /build/bet/preview`) and detailed bet page
@@ -218,8 +219,9 @@ vs. Outcome.
 
 When the viewer has no legs on an editable slip with 2+ open slots, `board.BuildStarterBases`
 (`internal/board/starter_bases.go`) builds up to 4 named **Quick Picks** from cached dual-book rows with no external API
-calls. The shelf leads the empty slip hub, pick slate, game detail, and Build target; one remaining slot falls back to
-clean single-leg highlights, and once the viewer has legs **Best fits for this slip** takes over.
+calls. On the pick board and Build screen, the Week `featured-shelf` renders them as a compact horizontal carousel; the
+hub's empty-slip strip renders the same styles through `/slips/{id}/highlights`. A single remaining slot falls back to
+clean single-leg highlights on the hub, and once the viewer has legs **Best fits for this slip** takes over.
 
 ### Quick Picks
 
@@ -241,9 +243,10 @@ Builders run in deterministic style order with a bounded search; a locked single
 first so it survives the two-card cap. Co-Op `MaxLegs` caps added legs (a 1-slot view builds no multi-leg bases); Versus
 `ExactLegs` sets exact length and checks per-leg and ticket Hit chance bounds; an active **Boost goal** raises minimum
 length, filters minimum leg odds, locks SGP to one game or SGP+ across two, and checks `EvaluateBoostGoal`. A style is
-dropped when it shares more than half its legs with an earlier kept base. `MaxBases` caps the shelf at 4 on the hub,
-pick slate, and Build, and 2 on game detail. Each `StarterBase` carries its ticket-wide Parlay grade, combined odds and
-Hit chance over existing plus new legs, tagline, optional pacing line, and SGP-tax note.
+dropped when it shares more than half its legs with an earlier kept base. `MaxBases` caps Quick Picks at 4 on the
+Build/pick Week shelf and hub; the Game shelf loads up to 2 same-game bases and keeps at most one Game-Script Stack
+card. Each `StarterBase` carries its ticket-wide Parlay grade, combined odds and Hit chance over existing plus new legs,
+tagline, optional pacing line, and SGP-tax note.
 
 `Loader.LoadStarterBases` (`internal/board/loader.go`) memoizes unconstrained shelves by week, scoped and locked games,
 home book, same-game flag, `MaxLegs`, and `MaxBases`, missing when `Store.OddsVersion()` advances or the earliest scoped
@@ -251,35 +254,35 @@ kickoff arrives. Requests with slip legs, `ExactLegs`, Versus bounds, an active 
 cache. Exact pool caps, search bounds, and cache limits live in code comments in `internal/board/starter_bases.go` and
 `internal/board/loader.go`.
 
-### Cleanest builds and Best fits
+### Best fits, Finish my slip, and the hub strip
 
-A single-slot fallback, a game detail with no qualifying quick pick, explicit `risk` or `legs` query on an empty slip
-(without an active Boost), or full-slate Boost goal on game detail uses `board.SelectHighlights`
-(`internal/board/highlights.go`) and `LoadBoardSignals` with no API calls: **Cleanest builds on the board** (or in this
-game in `#pick-detail`) keeps up to 3 `Good Price` legs ranked by Value score then payout, plus 2–3 leg combos with no
-Red finding ranked by Parlay grade (cross-game on multi-game slates; same-game allowed on single-game slates and
-`#pick-detail`).
+The pick board and Build screen render one `featured-shelf` carousel at the week level and at the top of the focused
+game. The Week shelf shows 2+ slot Quick Picks on empty slips, or an inline **Finish my slip** card plus up to 6
+cross-game **Best fits** cards once legs exist. **Finish my slip** uses `board.OptimizeParlays` for the active
+**Safe / Balanced / Longshot** mode. The Game shelf shows up to 4 **Best fits in this game** cards plus at most one
+same-game stack loaded from `board.BuildStarterBases` with `SameGameOnly` and `LockedGameID` set to the open game; the
+stack always carries the SGP-tax note. Best Fit cards carry a top tag (`+EV`, `Low vig`, `Good Price`, or `Stats edge`),
+a plain-English fit reason, price-chance pair, `+ Add`, and a `Why?` disclosure loading `GET /build/bet/preview`. Finish
+cards show the missing legs with their chances, combined Parlay grade and price-chance pair, and one `+ Add`. Every
+shelf card renders through `price-chance`.
 
-With legs on the slip, `HighlightOptions.SlipLegs` switches to **Best fits for this slip**: it drops picked legs,
-prefilters 24 candidates by Value score, drops Red findings, and shows single legs only. Multi-game slates rank
-cross-game legs first without promoting Green stacks; single-game slates and `#pick-detail` let Green stacks lead with
-the finding's title as the reason. `TestSelectHighlightsFitLatencyBudget` holds the full-slate strip under 100 ms.
+`research.BuildBestFits` ranks cached candidates against the active slip: cross-game first, strict
+**Positive expected value (+EV)** first when EV is at least 0.5% against a sharp, consensus, or two-way fair reference,
+then honest low-vig and stats. It drops `Rip Off` and Red-conflicting picks.
 
-A **Safe / Balanced / Longshot** toggle stays on the legacy strip and the For your slip view; the legacy empty-slip hub
-strip also
-keeps its **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar via `GET /slips/{id}/highlights?risk=&legs=`. With `legs` set,
-`board.OptimizeParlays` (`internal/board/optimizer.go`) runs a bounded search over open-slip legs without Red findings,
-returning only new legs for one-tap batch add (cross-game by default on multi-game slates, with a 2-leg fallback on a
-short slate). An active **Boost goal** filters minimum leg odds, enforces SGP or SGP+ shape and minimum legs, and keeps
-only Red-conflict-free combos passing `board.EvaluateBoostGoal`.
+The slip hub keeps its lazy `GET /slips/{id}/highlights` strip backed by `board.Suggestions` (`SelectHighlights`, or
+`board.OptimizeParlays` with `legs=2..6`) and the `HighlightsView` cards: `starter-bases-shelf` Quick Picks on a 2+ slot
+empty slip, or **Best fits for this slip** / **Cleanest builds** once legs exist. A **Safe / Balanced /
+Longshot** toggle and the **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar stay on that hub strip via
+`?risk=&legs=`. With `legs` set, `board.OptimizeParlays` returns only new legs for one-tap batch add (cross-game by
+default on multi-game slates, with a 2-leg fallback on a short slate), and an active **Boost goal** filters minimum leg
+odds, SGP shape, and minimum legs, keeping only Red-conflict-free combos passing `board.EvaluateBoostGoal`.
 
-- **Balanced** (default) keeps `Good Price` Value-then-payout ranking and 2- and 3-leg combos (or weights `ParlayGrade`,
-  joint hit probability, ticket hold, and Green stacks on single-game slates when `legs` is set).
+- **Balanced** (default) keeps `Good Price` Value-then-payout ranking and 2- and 3-leg combos.
 - **Safe** prefers `Good Price` legs with 55%+ Hit chance (widening to 45% and `Fair Price` as fallback, never `Rip Off`
-  heavy chalk), ranks higher Hit chance first, and caps Auto combos at 2 legs (unless an active SGP+ or 3+ leg
-  **Boost goal** requires more).
+  heavy chalk), ranks higher Hit chance first, and caps Auto combos at 2 legs (unless a Boost goal requires more).
 - **Longshot** targets `Good Price` legs at 40% Hit chance or lower (widening below 50% when scarce) and keeps 2- and
-  3-leg combos (or weights higher combined odds, plus Green stacks on single-game slates, when `legs` is set).
+  3-leg combos.
 
 ## Post-game Process vs. Outcome
 

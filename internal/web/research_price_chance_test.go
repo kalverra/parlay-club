@@ -133,21 +133,6 @@ func TestResearchBetSnapshotsPairEachBookPriceWithItsOwnChance(t *testing.T) {
 func TestResearchPricesRenderThroughTheSharedPair(t *testing.T) {
 	t.Parallel()
 
-	fixture := newSlipFixture(t, 2)
-	game := addGame(t, fixture, gameKickoff())
-	seedResearchExplorer(t, fixture, game)
-	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
-
-	exploreRec := httptest.NewRecorder()
-	handler.ServeHTTP(exploreRec, httptest.NewRequestWithContext(
-		t.Context(), http.MethodGet, "/build?view=search", nil,
-	))
-	require.Equal(t, http.StatusOK, exploreRec.Code, exploreRec.Body.String())
-	explore := html.UnescapeString(exploreRec.Body.String())
-	assert.Contains(t, explore, "data-research-card")
-	assert.Contains(t, explore, "data-price-chance")
-	assert.GreaterOrEqual(t, strings.Count(explore, "data-price-chance"), 3)
-
 	playerFixture := newSlipFixture(t, 2)
 	playerGame := addSecondGameAt(
 		t,

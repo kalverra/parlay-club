@@ -180,7 +180,6 @@ func writeTemplates(t *testing.T, content string) string {
 		"pick",
 		"pickem",
 		"player",
-		"research",
 		"research_bet",
 		"record",
 		"record_member",

@@ -1714,73 +1714,6 @@ func TestSlipPageDataUsesDeViggedFairProbForLiveCards(t *testing.T) {
 	assert.NotEqual(t, "52%", legLive.PreGameChance)
 }
 
-func TestResearchExploreReusesSharedBoardCache(t *testing.T) {
-	t.Parallel()
-
-	now := time.Date(2026, 10, 18, 15, 0, 0, 0, time.UTC)
-	h, _, store, rawDB, user, _, week, slip := newPartialEquivalenceHandler(t, now)
-	ctx := t.Context()
-
-	dk := "draftkings"
-	_, err := store.SetUserHomeBook(ctx, user.ID, &dk)
-	require.NoError(t, err)
-	user.HomeBook = &dk
-
-	game, err := store.UpsertGame(ctx, db.Game{
-		ID:       "2026-w6-buf-mia-explore",
-		WeekID:   week.ID,
-		HomeTeam: "BUF",
-		AwayTeam: "MIA",
-		Kickoff:  now.Add(2 * time.Hour),
-		Status:   db.GameScheduled,
-	})
-	require.NoError(t, err)
-
-	_, err = store.UpsertOdds(ctx, []db.Odds{
-		{
-			GameID:     game.ID,
-			Book:       "draftkings",
-			MarketType: "SPREAD",
-			Team:       "BUF",
-			Side:       "TEAM",
-			Line:       new(-3.5),
-			Price:      -110,
-			FetchedAt:  now,
-		},
-		{
-			GameID:     game.ID,
-			Book:       "fanduel",
-			MarketType: "SPREAD",
-			Team:       "BUF",
-			Side:       "TEAM",
-			Line:       new(-3.5),
-			Price:      -115,
-			FetchedAt:  now,
-		},
-	})
-	require.NoError(t, err)
-
-	// 1. Pick Board warms the shared week board cache once.
-	_, err = h.pickPageData(ctx, slip, pickState{Now: now})
-	require.NoError(t, err)
-	hits, misses := h.deps.Board.CacheStats()
-	assert.Equal(t, uint64(1), misses)
-	assert.Equal(t, uint64(0), hits)
-
-	// 2. Drop odds to prove buildExplore hits the shared cache without querying OddsForWeek.
-	_, err = rawDB.ExecContext(ctx, "DROP TABLE odds")
-	require.NoError(t, err)
-
-	rh := &researchHandlers{deps: h.deps}
-	explore := rh.buildExplore(ctx, researchQuery{View: BuildViewExplore}, "")
-	assert.NotEmpty(t, explore.Cards)
-	assert.False(t, explore.NoLines)
-
-	hits, misses = h.deps.Board.CacheStats()
-	assert.Equal(t, uint64(1), misses)
-	assert.Equal(t, uint64(1), hits)
-}
-
 func TestPropsUsesScopedLoadGameAndKeepsStartedGames(t *testing.T) {
 	t.Parallel()
 
@@ -1950,7 +1883,7 @@ func TestSuggestReusesSharedBoardCache(t *testing.T) {
 	assert.Equal(t, uint64(1), misses)
 	assert.Equal(t, uint64(0), hits)
 
-	// 2. Drop odds to prove both suggest endpoints hit the shared cache.
+	// 2. Drop odds to prove pick-board suggest hits the shared cache.
 	_, err = rawDB.ExecContext(ctx, "DROP TABLE odds")
 	require.NoError(t, err)
 
@@ -1966,15 +1899,9 @@ func TestSuggestReusesSharedBoardCache(t *testing.T) {
 	require.Equal(t, http.StatusOK, pickRec.Code)
 	assert.Contains(t, pickRec.Body.String(), "Josh Allen")
 
-	researchReq := httptest.NewRequestWithContext(ctx, http.MethodGet, "/build/suggest?q=allen", nil)
-	researchRec := httptest.NewRecorder()
-	handler.ServeHTTP(researchRec, researchReq)
-	require.Equal(t, http.StatusOK, researchRec.Code)
-	assert.Contains(t, researchRec.Body.String(), "Josh Allen")
-
 	hits, misses = h.deps.Board.CacheStats()
 	assert.Equal(t, uint64(1), misses)
-	assert.Equal(t, uint64(2), hits)
+	assert.Equal(t, uint64(1), hits)
 }
 
 func TestPlayerLinesReusesSharedAltsBoardCache(t *testing.T) {

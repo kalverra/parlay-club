@@ -281,7 +281,7 @@ tests verify contracts, while end-to-end navigation needs sandbox verification)
       target slip via `slips.LoadView` / `slips.LoadViews` (requested `?slip_id=`, open club slip, or lazy Draft slip
       with `?draft=1`), adding a compact target-slip switcher in the header, preserving `/build` in `Hx-Push-Url` and
       zero-credit cached reads, and adding end-to-end handler tests (including Versus privacy and Boost goals).
-- [ ] Retire the 3-tab Slip Builder (`For your slip` | `By game` | `Search all`), `GET /build/view`,
+- [x] Retire the 3-tab Slip Builder (`For your slip` | `By game` | `Search all`), `GET /build/view`,
       `GET /build/workbench`, `web/templates/research.html`, and dead template/handler code while keeping all Tier 2
       research routes (`/build/bet`, `/build/bet/preview`, `/build/legs/{id}/preview`, `/build/games/{id}`,
       `/build/players/{espnID}`, `/bets/add-sheet`) working; prune obsolete `data-track` entries and update
