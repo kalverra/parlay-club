@@ -426,16 +426,46 @@ func keyLineMatches(line, want float64) bool {
 	return math.Abs(line-want) <= lineMatchEpsilon
 }
 
-func priceVsMarketRows(leg Leg, game Game) []Explanation {
+// MarketRead is how a leg's price compares with the books that priced it.
+type MarketRead struct {
+	Books        int     // books that priced this exact side and line
+	Compared     bool    // false under valueMinBooks: no market read
+	PointsBetter float64 // implied-chance points under the median; negative is worse
+	HoldPct      float64 // percentage points; 0 when unknown, never the baseline estimate
+}
+
+// ReadMarket returns how a leg's price compares with the books that priced it.
+// It is the single comparison behind the Price vs. market row.
+func ReadMarket(leg Leg, game Game) MarketRead {
 	quote, found := marketQuoteForLeg(game, leg)
-	if !found || quote.BookCount < valueMinBooks {
-		return []Explanation{priceThinRow(quote, found)}
+	if !found {
+		return MarketRead{}
+	}
+	read := MarketRead{Books: quote.BookCount}
+	if quote.HoldPct > 0 {
+		read.HoldPct = quote.HoldPct * 100
+	}
+	if quote.BookCount < valueMinBooks {
+		return read
 	}
 	legProb := parlay.ImpliedProb(leg.Odds)
 	if !(legProb > 0 && legProb < 1) {
+		return read
+	}
+	read.Compared = true
+	read.PointsBetter = (quote.MedianImplied - legProb) * 100
+	return read
+}
+
+func priceVsMarketRows(leg Leg, game Game) []Explanation {
+	read := ReadMarket(leg, game)
+	if !read.Compared {
+		if read.Books < valueMinBooks {
+			return []Explanation{priceThinRow(read.Books)}
+		}
 		return nil
 	}
-	diff := (quote.MedianImplied - legProb) * 100
+	diff := read.PointsBetter
 	switch {
 	case diff >= 2-valuePointSlack:
 		return []Explanation{{
@@ -443,7 +473,7 @@ func priceVsMarketRows(leg Leg, game Game) []Explanation {
 			Label:  "Price vs. market",
 			Impact: 4,
 			Detail: fmt.Sprintf("You are %s points better than the median book. Median of %d books.",
-				formatValuePoints(diff), quote.BookCount),
+				formatValuePoints(diff), read.Books),
 		}}
 	case diff >= 1-valuePointSlack:
 		return []Explanation{{
@@ -451,7 +481,7 @@ func priceVsMarketRows(leg Leg, game Game) []Explanation {
 			Label:  "Price vs. market",
 			Impact: 2,
 			Detail: fmt.Sprintf("You are %s points better than the median book. Median of %d books.",
-				formatValuePoints(diff), quote.BookCount),
+				formatValuePoints(diff), read.Books),
 		}}
 	case diff <= -2+valuePointSlack:
 		return []Explanation{{
@@ -459,7 +489,7 @@ func priceVsMarketRows(leg Leg, game Game) []Explanation {
 			Label:  "Price vs. market",
 			Impact: -5,
 			Detail: fmt.Sprintf("You are %s points over the median book. Median of %d books.",
-				formatValuePoints(-diff), quote.BookCount),
+				formatValuePoints(-diff), read.Books),
 		}}
 	case diff <= -1+valuePointSlack:
 		return []Explanation{{
@@ -467,21 +497,21 @@ func priceVsMarketRows(leg Leg, game Game) []Explanation {
 			Label:  "Price vs. market",
 			Impact: -2,
 			Detail: fmt.Sprintf("You are %s points over the median book. Median of %d books.",
-				formatValuePoints(-diff), quote.BookCount),
+				formatValuePoints(-diff), read.Books),
 		}}
 	default:
 		return nil
 	}
 }
 
-func priceThinRow(quote MarketQuote, found bool) Explanation {
+func priceThinRow(books int) Explanation {
 	detail := "No book has a two-way price on this one yet."
-	if found && quote.BookCount > 0 {
+	if books > 0 {
 		noun := "books"
-		if quote.BookCount == 1 {
+		if books == 1 {
 			noun = "book"
 		}
-		detail = fmt.Sprintf("Only %d %s priced this one, so there is no market read.", quote.BookCount, noun)
+		detail = fmt.Sprintf("Only %d %s priced this one, so there is no market read.", books, noun)
 	}
 	return Explanation{
 		Code:   explanationPriceThin,

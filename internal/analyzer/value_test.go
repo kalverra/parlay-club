@@ -323,6 +323,156 @@ func TestGradeLegValueTable(t *testing.T) {
 	}
 }
 
+func TestReadMarket(t *testing.T) {
+	t.Parallel()
+
+	propLine := 265.5
+	leg := analyzer.Leg{
+		ID: 1, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+		Side: "OVER", Line: &propLine, Odds: -110,
+	}
+	implied := parlay.ImpliedProb(-110)
+	noPrice := leg
+	noPrice.Odds = 0
+
+	tests := []struct {
+		name         string
+		leg          analyzer.Leg
+		game         analyzer.Game
+		wantBooks    int
+		wantCompared bool
+		wantBetter   float64
+		wantHold     float64
+		wantRowCode  string
+		wantDetail   string
+	}{
+		{
+			name:         "better than median by three points",
+			leg:          leg,
+			game:         withQuote(leg, implied+0.03, 0.075, 5),
+			wantBooks:    5,
+			wantCompared: true,
+			wantBetter:   3,
+			wantHold:     7.5,
+			wantRowCode:  "price_best",
+			wantDetail:   "You are 3 points better than the median book. Median of 5 books.",
+		},
+		{
+			name:         "better than median by one point",
+			leg:          leg,
+			game:         withQuote(leg, implied+0.01, 0.045, 4),
+			wantBooks:    4,
+			wantCompared: true,
+			wantBetter:   1,
+			wantHold:     4.5,
+			wantRowCode:  "price_good",
+			wantDetail:   "You are 1 points better than the median book. Median of 4 books.",
+		},
+		{
+			name:         "even with median",
+			leg:          leg,
+			game:         withQuote(leg, implied, 0.045, 5),
+			wantBooks:    5,
+			wantCompared: true,
+			wantBetter:   0,
+			wantHold:     4.5,
+			wantRowCode:  "",
+		},
+		{
+			name:         "worse than median by one and a half points",
+			leg:          leg,
+			game:         withQuote(leg, implied-0.015, 0.045, 5),
+			wantBooks:    5,
+			wantCompared: true,
+			wantBetter:   -1.5,
+			wantHold:     4.5,
+			wantRowCode:  "price_short",
+			wantDetail:   "You are 1.5 points over the median book. Median of 5 books.",
+		},
+		{
+			name:         "worse than median by two points",
+			leg:          leg,
+			game:         withQuote(leg, implied-0.02, 0.045, 4),
+			wantBooks:    4,
+			wantCompared: true,
+			wantBetter:   -2,
+			wantHold:     4.5,
+			wantRowCode:  "price_poor",
+			wantDetail:   "You are 2 points over the median book. Median of 4 books.",
+		},
+		{
+			name:         "too few books",
+			leg:          leg,
+			game:         withQuote(leg, implied+0.03, 0.045, 2),
+			wantBooks:    2,
+			wantCompared: false,
+			wantBetter:   0,
+			wantHold:     4.5,
+			wantRowCode:  "price_thin",
+			wantDetail:   "Only 2 books priced this one, so there is no market read.",
+		},
+		{
+			name:         "unknown hold never uses the baseline estimate",
+			leg:          leg,
+			game:         withQuote(leg, implied+0.03, 0, 4),
+			wantBooks:    4,
+			wantCompared: true,
+			wantBetter:   3,
+			wantHold:     0,
+			wantRowCode:  "price_best",
+			wantDetail:   "You are 3 points better than the median book. Median of 4 books.",
+		},
+		{
+			name:         "no quote",
+			leg:          leg,
+			game:         analyzer.Game{},
+			wantBooks:    0,
+			wantCompared: false,
+			wantBetter:   0,
+			wantHold:     0,
+			wantRowCode:  "price_thin",
+			wantDetail:   "No book has a two-way price on this one yet.",
+		},
+		{
+			name:         "missing price",
+			leg:          noPrice,
+			game:         withQuote(leg, implied+0.03, 0.045, 4),
+			wantBooks:    4,
+			wantCompared: false,
+			wantBetter:   0,
+			wantHold:     4.5,
+			wantRowCode:  "",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			read := analyzer.ReadMarket(tc.leg, tc.game)
+			assert.Equal(t, tc.wantBooks, read.Books)
+			assert.Equal(t, tc.wantCompared, read.Compared)
+			assert.InDelta(t, tc.wantBetter, read.PointsBetter, 1e-9)
+			assert.InDelta(t, tc.wantHold, read.HoldPct, 1e-9)
+
+			report := analyzer.GradeLeg(tc.leg, tc.game, true)
+			var priceRows []analyzer.Explanation
+			for _, row := range report.Value.Rows {
+				if row.Label == "Price vs. market" {
+					priceRows = append(priceRows, row)
+				}
+			}
+			if tc.wantRowCode == "" {
+				assert.Empty(t, priceRows)
+				return
+			}
+			require.Len(t, priceRows, 1)
+			assert.Equal(t, tc.wantRowCode, priceRows[0].Code)
+			assert.Equal(t, tc.wantDetail, priceRows[0].Detail)
+		})
+	}
+}
+
 func TestGradeLegNoValueWithoutMarketPrice(t *testing.T) {
 	t.Parallel()
 
