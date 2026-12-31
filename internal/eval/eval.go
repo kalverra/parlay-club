@@ -321,7 +321,7 @@ func buildLinterCorrelationsCtx(ctx context.Context, slate MarketSlate) ([]Linte
 		if len(primary) < 2 {
 			continue
 		}
-		favTeam, dogTeam := gameFavDogTeams(g)
+		favTeam, dogTeam := gameFavDogTeams(pairLegsFrom(g.Legs), g.Game.Home, g.Game.Away)
 		gameMap := map[string]analyzer.Game{g.Game.ID: g.Game}
 
 		for i := range primary {

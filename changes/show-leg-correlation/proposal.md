@@ -1,6 +1,6 @@
 ---
 slug: show-leg-correlation
-status: designed
+status: implementing
 created: "2026-12-30"
 summary: Name the same-game leg pairs on a slip that past games say move together or pull apart, and show how often pairs like them landed beside what multiplying says, without changing any chance or price.
 accepted_by:

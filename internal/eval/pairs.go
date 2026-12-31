@@ -113,7 +113,7 @@ func buildPairDiscoveryCtx(ctx context.Context, slate MarketSlate, opts Options)
 		if len(primary) < 2 {
 			continue
 		}
-		favTeam, dogTeam := gameFavDogTeams(g)
+		favTeam, dogTeam := gameFavDogTeams(pairLegsFrom(g.Legs), g.Game.Home, g.Game.Away)
 		gameMap := map[string]analyzer.Game{g.Game.ID: g.Game}
 
 		for i := range primary {
@@ -368,8 +368,24 @@ func sortedMapKeys(m map[string]bool) []string {
 	return keys
 }
 
-func gameFavDogTeams(g EvaluatedGame) (favTeam, dogTeam string) {
-	for _, leg := range g.Legs {
+// PairLeg is the minimal leg view pair naming needs: the leg itself and its
+// hit chance, which is 0 when unknown.
+type PairLeg struct {
+	Leg    analyzer.Leg
+	Chance float64
+	Alt    bool
+}
+
+func pairLegsFrom(legs []EvaluatedLeg) []PairLeg {
+	out := make([]PairLeg, len(legs))
+	for i, leg := range legs {
+		out[i] = PairLeg{Leg: leg.Leg, Chance: leg.Report.Hit.Prob}
+	}
+	return out
+}
+
+func gameFavDogTeams(legs []PairLeg, home, away string) (favTeam, dogTeam string) {
+	for _, leg := range legs {
 		if strings.EqualFold(leg.Leg.Market, "SPREAD") && leg.Leg.Line != nil && leg.Leg.Team != "" {
 			team := strings.ToUpper(strings.TrimSpace(leg.Leg.Team))
 			if *leg.Leg.Line < 0 {
@@ -381,20 +397,20 @@ func gameFavDogTeams(g EvaluatedGame) (favTeam, dogTeam string) {
 	}
 	if favTeam != "" || dogTeam != "" {
 		if favTeam == "" {
-			favTeam = otherGameTeam(g.Game, dogTeam)
+			favTeam = otherGameTeam(home, away, dogTeam)
 		}
 		if dogTeam == "" {
-			dogTeam = otherGameTeam(g.Game, favTeam)
+			dogTeam = otherGameTeam(home, away, favTeam)
 		}
 		return favTeam, dogTeam
 	}
 
 	bestProb := 0.5
-	for _, leg := range g.Legs {
+	for _, leg := range legs {
 		if strings.EqualFold(leg.Leg.Market, "ML") && leg.Leg.Team != "" && leg.Leg.Odds != 0 {
 			team := strings.ToUpper(strings.TrimSpace(leg.Leg.Team))
-			if leg.Leg.Odds < 0 && leg.Report.Hit.Prob > bestProb {
-				bestProb = leg.Report.Hit.Prob
+			if leg.Leg.Odds < 0 && leg.Chance > bestProb {
+				bestProb = leg.Chance
 				favTeam = team
 			} else if leg.Leg.Odds > 0 && dogTeam == "" {
 				dogTeam = team
@@ -402,16 +418,16 @@ func gameFavDogTeams(g EvaluatedGame) (favTeam, dogTeam string) {
 		}
 	}
 	if favTeam != "" && dogTeam == "" {
-		dogTeam = otherGameTeam(g.Game, favTeam)
+		dogTeam = otherGameTeam(home, away, favTeam)
 	} else if dogTeam != "" && favTeam == "" {
-		favTeam = otherGameTeam(g.Game, dogTeam)
+		favTeam = otherGameTeam(home, away, dogTeam)
 	}
 	return favTeam, dogTeam
 }
 
-func otherGameTeam(game analyzer.Game, team string) string {
-	home := strings.ToUpper(strings.TrimSpace(game.Home))
-	away := strings.ToUpper(strings.TrimSpace(game.Away))
+func otherGameTeam(home, away, team string) string {
+	home = strings.ToUpper(strings.TrimSpace(home))
+	away = strings.ToUpper(strings.TrimSpace(away))
 	switch strings.ToUpper(strings.TrimSpace(team)) {
 	case home:
 		return away
