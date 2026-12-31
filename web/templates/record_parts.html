@@ -293,7 +293,7 @@
                     </div>
                     <div>
                       <p class="text-ink-subtle">Avg odds</p>
-                      <p class="mt-0.5 font-mono font-medium tabular-nums text-ink">{{template "price-chance" .AvgOddsPriceChance}}</p>
+                      <p class="mt-0.5 font-mono font-medium tabular-nums text-ink">{{template "price-chance" (explainChance .AvgOddsPriceChance "historical" "/record")}}</p>
                     </div>
                   </div>
                 </div>
@@ -328,7 +328,7 @@
                       <td class="px-3 py-2.5 text-right font-mono tabular-nums font-medium {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
                         {{.ROIPct}}
                       </td>
-                      <td class="px-4 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{template "price-chance" .AvgOddsPriceChance}}</td>
+                      <td class="px-4 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{template "price-chance" (explainChance .AvgOddsPriceChance "historical" "/record")}}</td>
                     </tr>
                   {{end}}
                 </tbody>

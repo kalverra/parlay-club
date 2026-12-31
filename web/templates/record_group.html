@@ -288,7 +288,7 @@
               <td class="px-3 py-3 text-right font-mono tabular-nums font-medium {{if .Qualified}}text-ink{{else}}text-ink-muted{{end}}">
                 {{.HitPct}}
               </td>
-              <td class="px-3 py-3 text-right font-mono tabular-nums text-ink-muted">{{template "price-chance" .AvgLegOddsPriceChance}}</td>
+              <td class="px-3 py-3 text-right font-mono tabular-nums text-ink-muted">{{template "price-chance" (explainChance .AvgLegOddsPriceChance "historical" "/record")}}</td>
               <td class="px-3 py-3 text-right font-mono tabular-nums text-ink-muted">{{.TerroristCount}}</td>
               <td class="px-4 py-3 text-right font-mono tabular-nums font-medium {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
                 {{.DollarPL}}

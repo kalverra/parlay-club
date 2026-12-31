@@ -94,6 +94,8 @@ var partialFiles = map[string]string{
 	"pick-detail-empty":             partialsFile,
 	"pick-line-group":               partialsFile,
 	"price-chance":                  partialsFile,
+	"chance-explain":                partialsFile,
+	"hit-chance-pill-explain":       partialsFile,
 	"line-movement":                 partialsFile,
 	"pick-tray":                     partialsFile,
 	"pick-dock":                     partialsFile,
@@ -225,6 +227,8 @@ func templateFuncs() template.FuncMap {
 		"resultLabel":        resultLabel,
 		"pickRowKey":         pickRowKey,
 		"withoutChance":      func(v PriceChanceView) PriceChanceView { return v.withoutChance() },
+		"explainChance":      func(v PriceChanceView, kind, from string) PriceChanceView { return v.withChanceExplain(kind, from) },
+		"explainHitChance":   explainHitChance,
 		"termTip":            termTip,
 		"termTipContext":     termTipContext,
 		"annotateTerms":      annotateTerms,
@@ -255,10 +259,12 @@ func pickRowKeyParts(gameID, market, team, player, side string) string {
 // logos with each book's price and implied chance. Alternate is the one book
 // the surrounding row does not already show, so a pick row can draw just that.
 type SplitLineParts struct {
-	Raw       string
-	Prefix    string
-	Items     []SplitLineItem
-	Alternate *SplitLineItem
+	Raw         string
+	Prefix      string
+	Items       []SplitLineItem
+	Alternate   *SplitLineItem
+	From        string
+	PlainChance bool
 }
 
 // SplitLineItem is one book's portion of a split-line comparison.

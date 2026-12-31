@@ -166,7 +166,7 @@
                     </a>
                     <div class="flex flex-wrap items-center gap-1.5 text-2xs">
                       {{if .CombinedOdds}}
-                        {{template "price-chance" .CombinedPriceChance}}
+                        {{template "price-chance" (explainChance .CombinedPriceChance "combined" "/recap")}}
                       {{end}}
                       {{if .ParlayGrade}}
                         <span class="rounded-full border px-2 py-0.5 font-semibold {{.GradeClass}}">Parlay {{.ParlayGrade}}</span>

@@ -22,6 +22,10 @@ type PriceChanceView struct {
 	Class       string
 	PriceClass  string
 	ChanceClass string
+	// ExplainKind and ExplainFrom are set only by call sites where the badge is
+	// free of any acting control. Empty kind keeps the chance as a plain span.
+	ExplainKind string
+	ExplainFrom string
 }
 
 // newPriceChanceView builds the shared price-and-chance pair from an American
@@ -82,6 +86,15 @@ func (v PriceChanceView) withPriceSuffix(suffix string) PriceChanceView {
 func (v PriceChanceView) withoutChance() PriceChanceView {
 	v.HideChance = true
 	v.AriaLabel = v.ariaLabel()
+	return v
+}
+
+// withChanceExplain marks a free price-chance pair as a trigger for the
+// shared explainer card. The base kinds leg and combined pick their implied
+// variant from the view's own flag.
+func (v PriceChanceView) withChanceExplain(kind, from string) PriceChanceView {
+	v.ExplainKind = kind
+	v.ExplainFrom = from
 	return v
 }
 

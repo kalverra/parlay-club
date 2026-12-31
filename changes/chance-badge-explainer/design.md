@@ -233,7 +233,7 @@ Complexity: medium (one new partial applied across many existing call sites, eac
 Risk: medium (every number on every surface changes shape, and the guard test plus fixtures, not a browser, catch a
 wrong placement)
 
-- [ ] Add the explain-trigger partial and the kind table, wrap the chance span at free `price-chance` and
+- [x] Add the explain-trigger partial and the kind table, wrap the chance span at free `price-chance` and
   `hit-chance-pill` sites with the right kind, and leave every site inside an acting control untouched.
 - [ ] Add the lead drill link and the calibration link inside `data-chance-receipt`, keeping source label, payout share,
       and payout multiple.

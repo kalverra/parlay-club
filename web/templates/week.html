@@ -48,7 +48,7 @@
           <span>{{.Draft.Summary}}</span>
           {{if .Draft.PriceChance.Price}}
             <span aria-hidden="true">&middot;</span>
-            {{template "price-chance" .Draft.PriceChance}}
+            {{template "price-chance" (explainChance .Draft.PriceChance "combined" (printf "/groups/%d/week" .Group.ID))}}
           {{end}}
           {{if .Draft.ProfitPreview}}
             <span aria-hidden="true">&middot;</span>

@@ -218,10 +218,21 @@
   data-price-chance
 >
   {{- if and .Chance (not .HideChance) -}}
-    <span class="tabular-nums{{if .ChanceClass}} {{.ChanceClass}}{{end}}">{{.Chance}}{{if and .Implied (not .Compact)}} implied{{end}}{{if and .Qualifier (not .Compact)}} {{.Qualifier}}{{end}}</span>
+    {{template "chance-explain" .ExplainView}}
   {{- end -}}
   <span class="font-mono tabular-nums{{if .PriceClass}} {{.PriceClass}}{{end}}"{{if .LiveKey}} data-live-key="{{.LiveKey}}"{{end}}>{{if .Prefix}}{{.Prefix}} {{end}}{{if .Price}}{{.Price}}{{else}}&mdash;{{end}}{{if .Suffix}} {{.Suffix}}{{end}}</span>
 </span>
+{{end}}
+
+{{define "chance-explain"}}
+{{- $r := .Resolved -}}
+{{- if $r.Show -}}
+<a{{if and (not .WrapInner) .Class}} class="{{.Class}}"{{end}} data-chance-explain data-term-drill="{{$r.Slug}}"{{if $r.Context}} data-term-drill-context="{{$r.Context}}"{{end}} data-term-drill-link="{{$r.LinkLabel}}" data-term-drill-href="{{$r.LinkHref}}"{{if .Title}} title="{{.Title}}"{{end}}{{if .ChancePill}} data-chance-pill="{{.ChancePill}}"{{end}}{{if .LegReview}} data-leg-review{{end}} href="{{$r.Href}}">{{if .WrapInner}}<span class="{{.InnerClass}}">{{.Text}}</span>{{else}}{{.Text}}{{end}}</a>
+{{- else if .WrapInner -}}
+<span class="{{.InnerClass}}">{{.Text}}</span>
+{{- else -}}
+<span{{if .Class}} class="{{.Class}}"{{end}}{{if .Title}} title="{{.Title}}"{{end}}{{if .ChancePill}} data-chance-pill="{{.ChancePill}}"{{end}}{{if .LegReview}} data-leg-review{{end}}>{{.Text}}</span>
+{{- end -}}
 {{end}}
 
 {{define "line-movement"}}
@@ -246,7 +257,7 @@
         <span class="font-semibold text-ink-muted">{{.OpeningLabel}}:</span>
         <span class="flex min-w-0 flex-wrap items-baseline justify-end gap-1.5">
           <span class="font-medium text-ink">{{.OpeningText}}</span>
-          {{template "price-chance" .OpeningPriceChance}}
+          {{template "price-chance" (explainChance .OpeningPriceChance "leg" .From)}}
         </span>
       </div>
     {{end}}
@@ -254,14 +265,14 @@
       <span class="font-semibold text-ink-muted">{{.FromLabel}}:</span>
       <span class="flex min-w-0 flex-wrap items-baseline justify-end gap-1.5">
         <span class="font-medium text-ink">{{.FromText}}</span>
-        {{template "price-chance" .FromPriceChance}}
+        {{template "price-chance" (explainChance .FromPriceChance "leg" .From)}}
       </span>
     </div>
     <div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1" data-movement-to>
       <span class="font-semibold text-ink-muted">{{.ToLabel}}:</span>
       <span class="flex min-w-0 flex-wrap items-baseline justify-end gap-1.5">
         <span class="font-medium text-ink">{{.ToText}}</span>
-        {{template "price-chance" .ToPriceChance}}
+        {{template "price-chance" (explainChance .ToPriceChance "leg" .From)}}
       </span>
     </div>
     {{if .Caption}}
@@ -285,6 +296,12 @@
 
 {{define "leg-review-inline"}}
 {{template "hit-chance-pill" .Hit}}
+{{end}}
+
+{{define "hit-chance-pill-explain"}}
+{{- if .Hit.Has -}}
+{{template "chance-explain" (explainHitChance .Hit .From)}}
+{{- end -}}
 {{end}}
 
 {{define "leg-review-pills"}}
@@ -1126,7 +1143,7 @@
             {{end}}
             {{if .Slip.HasCombinedOdds}}
               <span aria-hidden="true">&middot;</span>
-              <span class="font-medium text-ink tabular-nums" data-slip-combined-odds>{{template "price-chance" .Slip.CombinedPriceChance}}</span>
+              <span class="font-medium text-ink tabular-nums" data-slip-combined-odds>{{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" (printf "/slips/%d" .Slip.ID))}}</span>
             {{end}}
           </p>
         </div>
@@ -1229,7 +1246,7 @@
                       <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                      {{template "price-chance" .PriceChance}}
+                      {{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $.Slip.ID))}}
                       {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                       {{template "leg-live-review-pills" .Review}}
                       {{if .CanGrade}}
@@ -1424,7 +1441,7 @@
               <span
                 class="inline-flex items-center"
                 data-slip-combined-odds{{if .Slip.CombinedPriceChance.Implied}} data-slip-combined-implied{{end}}
-              >{{template "price-chance" .Slip.CombinedPriceChance}}</span>
+              >{{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" (printf "/slips/%d" .Slip.ID))}}</span>
               {{if .Slip.CombinedProfitPreview}}
                 <span aria-hidden="true" class="text-ink-muted">&middot;</span>
                 <span class="font-medium text-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
@@ -1588,7 +1605,7 @@
               </span>
             {{end}}
             {{if .Slip.HasCombinedOdds}}
-              <span class="text-xs font-medium text-ink tabular-nums" data-slip-combined-odds>{{template "price-chance" .Slip.CombinedPriceChance}}</span>
+              <span class="text-xs font-medium text-ink tabular-nums" data-slip-combined-odds>{{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" (printf "/slips/%d" .Slip.ID))}}</span>
             {{end}}
             {{if le (len .Siblings) 1}}
               <a href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}" class="text-xs font-medium text-ink-muted hover:text-ink hover:underline">+ New slip</a>
@@ -1709,7 +1726,7 @@
                     <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                   </div>
                   <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                    {{template "price-chance" .PriceChance}}
+                    {{template "price-chance" (explainChance .PriceChance "leg" (printf "/slips/%d" $.Slip.ID))}}
                     {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                     {{if .Votes.Has}}
                       <span class="flex items-center gap-1" data-votes>
@@ -1948,7 +1965,7 @@
               <span class="text-xs text-ink-muted tabular-nums">{{.Slip.ViewerLegCount}}/{{.Slip.LegsPerMember}} picks</span>
               {{if .Slip.HasCombinedOdds}}
                 <span class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
-                  <span class="inline-flex items-center font-medium text-ink" data-slip-combined-odds{{if .Slip.CombinedPriceChance.Implied}} data-slip-combined-implied{{end}}>{{template "price-chance" .Slip.CombinedPriceChance}}</span>
+                  <span class="inline-flex items-center font-medium text-ink" data-slip-combined-odds{{if .Slip.CombinedPriceChance.Implied}} data-slip-combined-implied{{end}}>{{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" (printf "/slips/%d" .Slip.ID))}}</span>
                   {{if .Slip.CombinedProfitPreview}}
                     <span aria-hidden="true" class="text-ink-muted">&middot;</span>
                     <span class="font-medium text-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
@@ -2153,7 +2170,7 @@
                 <span
                   class="inline-flex items-center font-medium text-ink"
                   data-slip-combined-odds{{if .Slip.CombinedPriceChance.Implied}} data-slip-combined-implied{{end}}{{if .Slip.Breakdown.Show}} data-slip-hit-chance{{end}}
-                >{{template "price-chance" .Slip.CombinedPriceChance}}</span>
+                >{{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" (printf "/slips/%d" .Slip.ID))}}</span>
                 {{if .Slip.CombinedProfitPreview}}
                   <span aria-hidden="true">&middot;</span>
                   <span class="font-medium text-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
@@ -2323,7 +2340,7 @@
                       <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                      {{if .Live}}{{template "price-chance" .PriceChance}}{{else}}{{template "price-chance" (withoutChance .PriceChance)}}{{end}}
+                      {{if .Live}}{{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $.Slip.ID))}}{{else}}{{template "price-chance" (withoutChance .PriceChance)}}{{end}}
                       {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                       {{if .Votes.Has}}
                         <span class="flex items-center gap-1" data-votes>
@@ -3401,7 +3418,7 @@
             </form>
           {{else}}
             <span class="rounded-full border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink-muted">
-              {{.Text}} {{template "price-chance" .PriceChance}}
+              {{.Text}} {{template "price-chance" (explainChance .PriceChance "leg" (printf "/build/games/%s" $.GameID))}}
             </span>
           {{end}}
         {{end}}
@@ -3453,7 +3470,7 @@
                 </form>
               {{else}}
                 <span class="rounded-full border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink-muted">
-                  {{.Text}} {{template "price-chance" .PriceChance}}
+                  {{.Text}} {{template "price-chance" (explainChance .PriceChance "leg" (printf "/build/games/%s" $.GameID))}}
                 </span>
               {{end}}
             {{end}}
@@ -5383,8 +5400,8 @@
             <span aria-hidden="true">&#10003;</span>
             <span class="truncate">{{.Text}}</span>
           </span>
-          {{template "price-chance" .PriceChance}}
-          {{template "leg-review-inline" .Review}}
+          {{template "price-chance" (explainChance .PriceChance "leg" .Review.From)}}
+          {{template "hit-chance-pill-explain" .Review}}
         </div>
         <form
           class="shrink-0"
@@ -5728,7 +5745,7 @@
       <div class="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
         <div class="min-w-0">
           <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono tabular-nums">
-            {{template "price-chance" .Ticket.HeroPriceChance}}
+            {{template "price-chance" (explainChance .Ticket.HeroPriceChance "combined" (printf "/slips/%d" .SlipID))}}
           </div>
           <p class="mt-0.5 font-mono text-sm font-semibold text-ink tabular-nums"><span data-payout-label>{{.Ticket.StakeLabel}}</span> profits <span data-payout-profit>{{.Ticket.Profit}}</span></p>
         </div>
@@ -6445,7 +6462,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-xs">
               {{template "parlay-grade" .Grade}}
-              {{template "price-chance" .CombinedPriceChance}}
+              {{template "price-chance" (explainChance .CombinedPriceChance "combined" $shelf.From)}}
             </div>
           </div>
           <ul class="ui-ticket-rows">
@@ -6455,7 +6472,7 @@
                   <p class="truncate text-xs font-medium text-ink">{{.Text}}</p>
                   {{if .Matchup}}<p class="truncate text-2xs text-ink-muted">{{.Matchup}}</p>{{end}}
                 </div>
-                {{template "price-chance" .PriceChance}}
+                {{template "price-chance" (explainChance .PriceChance "leg" $shelf.From)}}
               </li>
             {{end}}
           </ul>
@@ -6516,7 +6533,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-xs">
               {{template "parlay-grade" .Grade}}
-              {{template "price-chance" .CombinedPriceChance}}
+              {{template "price-chance" (explainChance .CombinedPriceChance "combined" $shelf.From)}}
             </div>
           </div>
           <ul class="ui-ticket-rows">
@@ -6526,7 +6543,7 @@
                   <p class="truncate text-xs font-medium text-ink">{{.Text}}</p>
                   {{if .Matchup}}<p class="truncate text-2xs text-ink-muted">{{.Matchup}}</p>{{end}}
                 </div>
-                {{template "price-chance" .PriceChance}}
+                {{template "price-chance" (explainChance .PriceChance "leg" $shelf.From)}}
               </li>
             {{end}}
           </ul>
@@ -6572,7 +6589,7 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5 text-xs">
               {{template "parlay-grade" .Grade}}
-              {{template "price-chance" .CombinedPriceChance}}
+              {{template "price-chance" (explainChance .CombinedPriceChance "combined" $shelf.From)}}
             </div>
           </div>
           <ul class="ui-ticket-rows">
@@ -6582,7 +6599,7 @@
                   <p class="truncate text-xs font-medium text-ink">{{.Text}}</p>
                   {{if .Matchup}}<p class="truncate text-2xs text-ink-muted">{{.Matchup}}</p>{{end}}
                 </div>
-                {{template "price-chance" .PriceChance}}
+                {{template "price-chance" (explainChance .PriceChance "leg" $shelf.From)}}
               </li>
             {{end}}
           </ul>
@@ -6655,7 +6672,7 @@
                 </div>
                 <div class="flex shrink-0 items-center gap-2">
                   <span class="flex shrink-0 items-center gap-1">
-                    {{template "leg-review-inline" .Review}}
+                    {{template "hit-chance-pill-explain" .Review}}
                     {{template "price-chance" .PriceChance}}
                   </span>
                   {{if .CanAdd}}<form class="shrink-0" hx-post="{{$shelf.AddLegURL}}" hx-include="{{$shelf.Include}}" hx-target="{{$shelf.HxTarget}}" hx-swap="{{$shelf.HxSwap}}"><input type="hidden" name="from" value="pick"><input type="hidden" name="game_id" value="{{.GameID}}"><input type="hidden" name="market_type" value="{{.MarketType}}"><input type="hidden" name="team" value="{{.Team}}"><input type="hidden" name="side" value="{{.Side}}"><input type="hidden" name="player_name" value="{{.PlayerName}}">{{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}{{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}{{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}<input type="hidden" name="odds" value="{{.OddsValue}}"><button data-track="add-leg" type="submit" class="ui-btn ui-btn--primary ui-btn--sm">+ Add</button></form>{{else}}<button data-track="add-leg" type="button" disabled class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed opacity-60">+ Add</button>{{end}}
@@ -6713,7 +6730,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
             {{template "parlay-grade" $base.Grade}}
-            {{if $base.CombinedPriceChance.Price}}{{template "price-chance" $base.CombinedPriceChance}}{{end}}
+            {{if $base.CombinedPriceChance.Price}}{{template "price-chance" (explainChance $base.CombinedPriceChance "combined" $shelf.From)}}{{end}}
             {{if $base.ProfitPreview}}<span class="font-medium text-ink tabular-nums" data-quick-pick-profit-preview>{{$base.ProfitPreview}}</span>{{end}}
             {{if $base.BoostedPreview}}<span class="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-2xs font-semibold text-ink tabular-nums" data-quick-pick-boost-preview>{{$base.BoostedPreview}}</span>{{end}}
           </div>
@@ -6726,7 +6743,7 @@
                 <p class="truncate text-xs font-medium text-ink">{{.Text}}</p>
                 {{if .Matchup}}<p class="truncate text-2xs text-ink-muted">{{.Matchup}}</p>{{end}}
               </div>
-              {{template "price-chance" .PriceChance}}
+              {{template "price-chance" (explainChance .PriceChance "leg" $shelf.From)}}
             </li>
           {{end}}
         </ul>
@@ -6881,7 +6898,7 @@
                 <div class="flex flex-wrap items-center gap-2 text-xs">
                   {{template "parlay-grade" .Grade}}
                   <span class="font-semibold text-ink">{{.Label}}</span>
-                  {{if .CombinedOdds}}{{template "price-chance" .CombinedPriceChance}}{{end}}
+                  {{if .CombinedOdds}}{{template "price-chance" (explainChance .CombinedPriceChance "combined" (printf "/slips/%d" $slipID))}}{{end}}
                   {{if .ProfitPreview}}<span class="font-medium text-ink tabular-nums" data-highlight-profit-preview>{{.ProfitPreview}}</span>{{end}}
                   {{if .BoostedPreview}}<span class="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-2xs font-semibold text-ink tabular-nums" data-highlight-boost-preview>{{.BoostedPreview}}</span>{{end}}
                 </div>
@@ -7121,7 +7138,7 @@
       <span class="font-semibold text-ink-muted">{{$a.DecidingLabel}}:</span>
       <span class="ml-1 font-medium text-ink">{{$a.DecidingLeg}}</span>
       {{if $a.DecidingPriceChance.Price}}
-        <span class="ml-1 text-ink-muted">{{template "price-chance" $a.DecidingPriceChance}}</span>
+        <span class="ml-1 text-ink-muted">{{template "price-chance" (explainChance $a.DecidingPriceChance "leg" (printf "/slips/%d" .SlipID))}}</span>
       {{end}}
     </div>
     {{if $a.DecidingOwner}}
@@ -7224,10 +7241,10 @@
                   {{.Name}}{{if .IsCurrent}} <span class="text-xs font-normal text-ink-muted">(you)</span>{{end}}
                 </a>
                 <p class="flex flex-wrap items-center gap-x-1.5 text-2xs text-ink-muted tabular-nums">
-                  {{if .CombinedOdds}}<span>{{template "price-chance" .CombinedPriceChance}}</span>{{end}}
+                  {{if .CombinedOdds}}<span>{{template "price-chance" (explainChance .CombinedPriceChance "combined" (printf "/slips/%d" $slipID))}}</span>{{end}}
                   {{if .HitOdds}}
                     <span aria-hidden="true">&middot;</span>
-                    <span>{{template "price-chance" .HitPriceChance}}</span>
+                    <span>{{template "price-chance" (explainChance .HitPriceChance "combined" (printf "/slips/%d" $slipID))}}</span>
                   {{end}}
                 </p>
               </div>
@@ -7300,7 +7317,7 @@
                                 <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                               </div>
                               <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                                {{template "price-chance" .PriceChance}}
+                                {{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $slipID))}}
                                 <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                                   {{resultLabel .Result .GradedBy}}
                                 </span>
@@ -7341,7 +7358,7 @@
                             <span class="min-w-0 truncate text-sm font-medium">{{.Selection}}</span>
                           </div>
                           <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                            {{template "price-chance" .PriceChance}}
+                            {{template "price-chance" (explainChance .PriceChance "leg" (printf "/slips/%d" $slipID))}}
                             <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                               {{resultLabel .Result .GradedBy}}
                             </span>
@@ -7384,7 +7401,7 @@
                           <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                          {{template "price-chance" .PriceChance}}
+                          {{template "price-chance" (explainChance .PriceChance "leg" (printf "/slips/%d" $slipID))}}
                           <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                             {{resultLabel .Result .GradedBy}}
                           </span>
@@ -7523,7 +7540,7 @@
           {{if .Slip.HasCombinedOdds}}
             <span aria-hidden="true">·</span>
             <span class="font-medium text-ink">{{.Slip.CombinedDecimal}}</span>
-            <span class="ui-odds">({{template "price-chance" .Slip.CombinedPriceChance}})</span>
+            <span class="ui-odds">({{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" (printf "/slips/%d" .Slip.ID))}})</span>
           {{end}}
         </p>
       </div>
@@ -7536,7 +7553,7 @@
     {{end}}
 
     {{if .Slip.Autopsy.Show}}
-      {{template "slip-autopsy" (dict "Autopsy" .Slip.Autopsy "InShare" true)}}
+      {{template "slip-autopsy" (dict "Autopsy" .Slip.Autopsy "InShare" true "SlipID" .Slip.ID)}}
     {{end}}
 
     {{range .Slip.LiveGames}}
@@ -7574,7 +7591,7 @@
                       <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                      {{template "price-chance" .PriceChance}}
+                      {{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $.Slip.ID))}}
                       {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                       {{template "leg-live-review-pills" .Review}}
                       <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
@@ -7626,7 +7643,7 @@
               {{if .Slip.HasCombinedOdds}}
                 <span class="text-xs text-ink-muted">
                   <span class="font-medium text-ink">{{.Slip.CombinedDecimal}}</span>
-                  <span class="ui-odds">({{template "price-chance" .Slip.CombinedPriceChance}})</span>
+                  <span class="ui-odds">({{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" (printf "/slips/%d" .Slip.ID))}})</span>
                 </span>
               {{end}}
             </div>
@@ -7657,7 +7674,7 @@
         {{end}}
       </header>
       {{if .Slip.Autopsy.Show}}
-        {{template "slip-autopsy" (dict "Autopsy" .Slip.Autopsy "InShare" true)}}
+        {{template "slip-autopsy" (dict "Autopsy" .Slip.Autopsy "InShare" true "SlipID" .Slip.ID)}}
       {{end}}
     {{else}}
       <header class="ui-slip-card p-4">
@@ -7682,7 +7699,7 @@
               {{if .Slip.HasCombinedOdds}}
                 <span aria-hidden="true">·</span>
                 <span class="font-medium text-ink tabular-nums">{{.Slip.CombinedDecimal}}</span>
-                <span class="inline-flex items-center"{{if .Slip.CombinedPriceChance.Implied}} data-slip-combined-implied{{end}}>({{template "price-chance" .Slip.CombinedPriceChance}})</span>
+                <span class="inline-flex items-center"{{if .Slip.CombinedPriceChance.Implied}} data-slip-combined-implied{{end}}>({{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" (printf "/slips/%d" .Slip.ID))}})</span>
                 {{if .Slip.CombinedProfitPreview}}
                   <span aria-hidden="true">·</span>
                   <span class="font-medium text-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
@@ -7765,7 +7782,7 @@
                   </div>
                   <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                     {{- $isLiveOrSettled := or .Live (eq $.Slip.Status "GRADED") -}}
-                    {{if $isLiveOrSettled}}{{template "price-chance" .PriceChance}}{{else}}{{template "price-chance" (withoutChance .PriceChance)}}{{end}}
+                    {{if $isLiveOrSettled}}{{if .Live}}{{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $.Slip.ID))}}{{else}}{{template "price-chance" (explainChance .PriceChance "leg" (printf "/slips/%d" $.Slip.ID))}}{{end}}{{else}}{{template "price-chance" (withoutChance .PriceChance)}}{{end}}
                     {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                     {{if $isLiveOrSettled}}{{template "leg-live-review-pills" .Review}}{{else}}{{template "leg-review-pills" .Review}}{{end}}
                     <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
@@ -8579,7 +8596,7 @@
                         </div>
                         <div class="flex shrink-0 items-center gap-2">
                           {{if .CombinedOdds}}
-                            {{template "price-chance" .CombinedPriceChance}}
+                            {{template "price-chance" (explainChance .CombinedPriceChance "combined" (printf "/slips/%d" $slipID))}}
                           {{end}}
                           <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{.StatusClass}}">{{.StatusLabel}}</span>
                         </div>
@@ -8628,7 +8645,7 @@
                               <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                             </div>
                             <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                              {{template "price-chance" .PriceChance}}
+                              {{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $slipID))}}
                               <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                                 {{resultLabel .Result .GradedBy}}
                               </span>
@@ -8685,7 +8702,7 @@
                               <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                             </div>
                             <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                              {{template "price-chance" .PriceChance}}
+                              {{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $slipID))}}
                               <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                                 {{resultLabel .Result .GradedBy}}
                               </span>

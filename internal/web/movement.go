@@ -33,6 +33,7 @@ type LineMovementView struct {
 	OpeningLabel       string
 	OpeningText        string
 	OpeningPriceChance PriceChanceView
+	From               string
 }
 
 // buildLegMovementViews builds one movement view per leg from the saved leg or

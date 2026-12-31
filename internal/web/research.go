@@ -924,6 +924,9 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	view.LineInput = researchLineText(bet.Line)
 	view.IsAlt = bet.IsAlt
 	view.SplitLine = splitLineBadge(bet.Market, bet.DK, bet.FD, bet.LinesDiffer, homeBook)
+	if view.SplitLine != nil {
+		view.SplitLine.From = view.ReturnURL
+	}
 	view.Review = legReviewView(report.Report, view.ReturnURL)
 	view.Reason = board.ValueReason(report.Report.Value)
 	switch bet.Team {

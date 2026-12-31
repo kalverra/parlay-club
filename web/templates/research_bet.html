@@ -440,7 +440,7 @@
                         </div>
                       </td>
                       <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{if .Line}}{{.Line}}{{else}}&mdash;{{end}}</td>
-                      <td class="py-2 pl-2 text-right font-semibold text-ink">{{template "price-chance" .PriceChance}}</td>
+                      <td class="py-2 pl-2 text-right font-semibold text-ink">{{template "price-chance" (explainChance .PriceChance "leg" $.View.ReturnURL)}}</td>
                     </tr>
                   {{end}}
                 </tbody>

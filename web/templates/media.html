@@ -72,6 +72,7 @@
 
 {{- define "split-line-badge" -}}
 {{- if . -}}
+{{- $parts := . -}}
 <span
   class="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded border border-line-strong bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium tabular-nums text-ink"
   title="{{.Raw}}"
@@ -83,7 +84,11 @@
       {{- template "book-logo" $item.Book -}}
       <span class="sr-only">{{$item.Code}} </span>
       {{- if $item.Line -}}<span>{{$item.Line}}</span>{{- end -}}
-      {{template "price-chance" $item.PriceChance}}
+      {{- if $parts.PlainChance -}}
+        {{template "price-chance" $item.PriceChance}}
+      {{- else -}}
+        {{template "price-chance" (explainChance $item.PriceChance "leg" $parts.From)}}
+      {{- end -}}
     </span>
   {{- end -}}
 </span>

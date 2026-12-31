@@ -492,13 +492,17 @@ func playerResearchOptionView(row board.Row, returnURL, homeBook string) PlayerR
 	priceChance := newPriceChanceView(row.Odds, row.Report.Hit)
 	priceChance.Class = "shrink-0"
 	priceChance.PriceClass = "ui-odds text-xs font-semibold text-ink"
+	splitLine := splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook)
+	if splitLine != nil {
+		splitLine.From = returnURL
+	}
 	return PlayerResearchOptionView{
 		Side:               row.Side,
 		Label:              propOptionSideLabel(row),
 		Line:               lineText,
 		Price:              formatOdds(row.Odds),
 		PriceChance:        priceChance,
-		SplitLine:          splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
+		SplitLine:          splitLine,
 		AddHref:            betAddSheetHref(sel, lineText, row.Odds, returnURL, row.IsAlt),
 		ResearchURL:        betResearchHrefWithLine(sel, returnURL, 0, row.Line, row.IsAlt),
 		ResearchPreviewURL: betPreviewHrefWithLine(sel, returnURL, 0, row.Line, row.IsAlt),

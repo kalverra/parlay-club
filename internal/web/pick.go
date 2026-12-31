@@ -1137,6 +1137,7 @@ func gameCardSplitLines(cards []board.GameCard, rows []board.Row, homeBook strin
 			}
 			if badge := splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook); badge != nil {
 				badge.Prefix = row.Team
+				badge.PlainChance = true
 				split.spread = badge
 			}
 		case "TOTAL":
@@ -1148,6 +1149,7 @@ func gameCardSplitLines(cards []board.GameCard, rows []board.Row, homeBook strin
 			}
 			if badge := splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook); badge != nil {
 				badge.Prefix = "O/U"
+				badge.PlainChance = true
 				split.total = badge
 			}
 		}
@@ -1665,6 +1667,9 @@ func pickLineGroupView(
 	}
 	if view.IsOU {
 		if movement := marketLineHeaderMovement(group.Options); movement != nil {
+			if len(group.Options) > 0 {
+				movement.From = pickFromURL(slipID, group.Options[0].GameID)
+			}
 			view.Movement = movement
 			for i := range view.Options {
 				opt := &view.Options[i]
@@ -2248,8 +2253,12 @@ func buildTrayLegs(
 		}
 		if row, ok := rowByLegID[leg.ID]; ok {
 			trayLeg.SplitLine = splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook)
+			if trayLeg.SplitLine != nil {
+				trayLeg.SplitLine.From = pickFromURL(slip.ID, row.GameID)
+			}
 			if row.Picked != 0 {
 				if movement := unplacedMovementView(row); movement != nil {
+					movement.From = pickFromURL(slip.ID, row.GameID)
 					trayLeg.Movement = movement
 					if !locked && slip.Status.IsEditable() {
 						trayLeg.Refresh = refreshViewFromRow(row)
@@ -2501,6 +2510,10 @@ func pickRowView(
 	priceChance.AriaLabel = priceChance.ariaLabel()
 	priceChance.LiveKey = pickRowKeyParts(row.GameID, row.Market, row.Team, row.PlayerName, row.Side) + ":price"
 	priceChance.PriceClass = "ui-odds shrink-0"
+	splitLine := splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook)
+	if splitLine != nil {
+		splitLine.From = from
+	}
 	view := PickRowView{
 		SlipID:             slipID,
 		GameID:             row.GameID,
@@ -2518,7 +2531,7 @@ func pickRowView(
 		ResearchURL:        betResearchHrefWithLine(sel, from, slipID, row.Line, row.IsAlt),
 		ResearchPreviewURL: betPreviewHrefWithLine(sel, from, slipID, row.Line, row.IsAlt),
 		ComboWarning:       row.ComboWarning,
-		SplitLine:          splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook),
+		SplitLine:          splitLine,
 		IsAlt:              row.IsAlt,
 		Review:             legReviewView(row.Report, from),
 	}
@@ -2527,10 +2540,12 @@ func pickRowView(
 	}
 	if row.Picked != 0 {
 		if movement := unplacedMovementView(row); movement != nil {
+			movement.From = from
 			view.Movement = movement
 			view.CanRefresh = canRefresh
 		}
 	} else if movement := marketMovementView(row); movement != nil {
+		movement.From = from
 		view.Movement = movement
 	}
 	if atLimit && row.Picked == 0 {

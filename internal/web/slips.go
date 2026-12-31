@@ -3247,9 +3247,13 @@ func (h *slipHandlers) slipLegMovements(
 		}
 		opening = loaded
 	}
-	return buildLegMovementViews(
+	movements := buildLegMovementViews(
 		legs, weekOdds, opening, snapshots, homeBook, includeOpening,
-	), nil
+	)
+	for _, movement := range movements {
+		movement.From = fmt.Sprintf("/slips/%d", slip.ID)
+	}
+	return movements, nil
 }
 
 func (h *slipHandlers) slipLegHits(
@@ -3354,6 +3358,9 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		)
 		if err != nil {
 			return SlipPage{}, err
+		}
+		for _, split := range splitLines {
+			split.From = fmt.Sprintf("/slips/%d", slip.ID)
 		}
 	}
 	var votesByLeg map[int64]VoteView
@@ -4183,6 +4190,10 @@ func legHighlightView(h board.LegHighlight, homeBook string, slipID int64, from 
 		PlayerID:   h.Row.PlayerID,
 		Side:       h.Row.Side,
 	}
+	splitLine := splitLineBadge(h.Row.Market, h.Row.DK, h.Row.FD, h.Row.LinesDiffer, homeBook)
+	if splitLine != nil {
+		splitLine.From = from
+	}
 	view := LegHighlightView{
 		GameID:             h.Row.GameID,
 		Market:             h.Row.Market,
@@ -4195,7 +4206,7 @@ func legHighlightView(h board.LegHighlight, homeBook string, slipID int64, from 
 		Price:              formatOdds(h.Row.Odds),
 		Text:               h.Row.Text,
 		Review:             legReviewView(h.Report, from),
-		SplitLine:          splitLineBadge(h.Row.Market, h.Row.DK, h.Row.FD, h.Row.LinesDiffer, homeBook),
+		SplitLine:          splitLine,
 		Reason:             h.Reason,
 		ResearchURL:        betResearchHrefWithLine(sel, from, slipID, h.Row.Line, h.Row.IsAlt),
 		ResearchPreviewURL: betPreviewHrefWithLine(sel, from, slipID, h.Row.Line, h.Row.IsAlt),
