@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Make the client script typed, testable, and modular](../infra-and-dev/testable-client-javascript.md) (2026-12-31): Convert the client script to typed feature modules compiled into the existing single cached asset, with executable tests and typecheck, lint, format, build, and test gates in mise, the git hooks, and CI.
 - [Make phone visual review work for any screen and state](../infra-and-dev/visual-review-any-state.md) (2026-12-31): Make named sandbox scenarios, group/stage/persona selection, full-page capture, and generic layout and contrast checks shared so phone review and the audit reach any screen state, in linted, tested TypeScript.
 - [Make phone visual review quick and repeatable](../infra-and-dev/visual-review-harness.md) (2026-12-31): One shared phone-browser harness lets a single command return a screenshot and layout numbers for one screen, and a seeded sandbox showcase makes the hardest research layout reachable by name and part of the phone audit.
 - [Production health monitoring](../infra-and-dev/production-health-monitoring.md) (2026-12-24): Rebuild the dashboard and alerts around what users feel, so stalls, refused requests, failed starts, and backup trouble send an email and routine noise does not.
