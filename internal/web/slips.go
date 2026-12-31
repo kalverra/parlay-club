@@ -174,6 +174,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 // and Creating turns the page into the create form.
 type SlipPage struct {
 	Page
+	From     string
 	LiveURL  string
 	LiveMode bool
 	// NextKickoffISO is the earliest kickoff still ahead for a locked slip that
@@ -3077,6 +3078,14 @@ func (h *slipHandlers) slipView(
 type slipPageOptions struct {
 	includeExtras bool
 	hidePlacement bool
+	from          string
+}
+
+func slipPageFrom(slipID int64, from string) string {
+	if from != "" {
+		return from
+	}
+	return fmt.Sprintf("/slips/%d", slipID)
 }
 
 // slipPageData loads the slip's members, legs, and activity.
@@ -3230,7 +3239,7 @@ func (h *slipHandlers) slipLegMovements(
 	legs []db.Leg,
 	weekOdds []db.Odds,
 	snapshots map[int64]db.LegPlacementSnapshot,
-	homeBook string,
+	homeBook, from string,
 ) (map[int64]*LineMovementView, error) {
 	if len(legs) == 0 {
 		return nil, nil
@@ -3251,7 +3260,7 @@ func (h *slipHandlers) slipLegMovements(
 		legs, weekOdds, opening, snapshots, homeBook, includeOpening,
 	)
 	for _, movement := range movements {
-		movement.From = fmt.Sprintf("/slips/%d", slip.ID)
+		movement.From = from
 	}
 	return movements, nil
 }
@@ -3329,11 +3338,12 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	visibleLegs := loaded.Visible
 	next := loaded.Next
 	liveMode := loaded.LiveMode
+	from := slipPageFrom(slip.ID, opts.from)
 
 	sigStart := time.Now()
 	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, games, visibleLegs, names)
 	AddDBTiming(ctx, time.Since(sigStart))
-	review := newSlipReviewView(reviewed.Review, visibleLegs, names, fmt.Sprintf("/slips/%d", slip.ID))
+	review := newSlipReviewView(reviewed.Review, visibleLegs, names, from)
 	mediaStart := time.Now()
 	media, err := h.legMedia(ctx, visibleLegs, allWeekGames)
 	if err != nil {
@@ -3360,7 +3370,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 			return SlipPage{}, err
 		}
 		for _, split := range splitLines {
-			split.From = fmt.Sprintf("/slips/%d", slip.ID)
+			split.From = from
 		}
 	}
 	var votesByLeg map[int64]VoteView
@@ -3376,7 +3386,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		snapshots = nil
 	}
 	movements, err := h.slipLegMovements(
-		ctx, slip, visibleLegs, weekOdds, snapshots, homeBook,
+		ctx, slip, visibleLegs, weekOdds, snapshots, homeBook, from,
 	)
 	if err != nil {
 		return SlipPage{}, err
@@ -3559,6 +3569,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 
 	if !opts.includeExtras {
 		return SlipPage{
+			From:     from,
 			LiveMode: liveMode,
 			Slip:     view,
 		}, nil
@@ -3573,6 +3584,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	AddDBTiming(ctx, time.Since(nudgeStart))
 	return SlipPage{
 		Page:           h.page(nil, slip.Name),
+		From:           from,
 		LiveURL:        slipLiveURL(slip),
 		LiveMode:       liveMode,
 		NextKickoffISO: nextKickoffISO,

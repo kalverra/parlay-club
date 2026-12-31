@@ -455,7 +455,11 @@ func TestChanceExplainBadgesNeverNestInsideActingControls(t *testing.T) {
 					httptest.NewRequestWithContext(ctx, http.MethodGet, "/s/"+token, nil),
 				)
 				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-				return rec.Body.String()
+				body := rec.Body.String()
+				shareFrom := url.QueryEscape("/s/" + token)
+				require.Contains(t, body, "?from="+shareFrom, "share badges must return to the public share page")
+				require.Contains(t, body, "/docs/market-eval?from="+shareFrom)
+				return body
 			},
 			wantTriggers:    true,
 			wantReceipt:     true,
@@ -514,7 +518,9 @@ func TestChanceExplainBadgesNeverNestInsideActingControls(t *testing.T) {
 					httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/live", nil),
 				)
 				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
-				return rec.Body.String()
+				body := rec.Body.String()
+				require.Contains(t, body, "?from=%2Flive", "live badges must return to /live")
+				return body
 			},
 			wantTriggers: true,
 		},

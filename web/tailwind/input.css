@@ -2315,6 +2315,8 @@ details:not([open]) > :not(summary) {
 /* A chance badge that opens the shared explainer keeps its pill colors,
    padding, and spacing, so it reads the same in a flex row as a plain badge. */
 [data-chance-explain] {
+  color: inherit;
+  font-weight: inherit;
   text-decoration: none;
   cursor: pointer;
 }

@@ -481,6 +481,8 @@ func TestGamePropsHandler(t *testing.T) {
 	assert.NotContains(t, bodyLocked, `<form hx-post=`)
 	assert.Contains(t, bodyLocked, "BUF Over 24.5")
 	assert.Contains(t, bodyLocked, "Over 265.5 Pass Yds")
+	pickFrom := url.QueryEscape(fmt.Sprintf("/slips/%d/pick?game=%s", fixture.slip.ID, game.ID))
+	assert.Contains(t, bodyLocked, "?from="+pickFrom, "props badges on the pick board must return to the pick board")
 }
 
 func TestGamePropsRendersPlayerPortraitsAndFallback(t *testing.T) {

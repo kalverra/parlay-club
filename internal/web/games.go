@@ -31,6 +31,7 @@ func (h *gameHandlers) Routes(mux *http.ServeMux) {
 // GamePropsView is the rendered partial for GET /games/{id}/props.
 type GamePropsView struct {
 	GameID     string
+	From       string
 	SlipID     int64
 	HasSlip    bool
 	CanAdd     bool
@@ -120,7 +121,7 @@ func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 		homeBook = *user.HomeBook
 	}
 
-	view := GamePropsView{GameID: game.ID, Loading: kicked}
+	view := GamePropsView{GameID: game.ID, From: "/build/games/" + game.ID, Loading: kicked}
 	if group, ok := h.group(r.Context()); ok {
 		dbStart = time.Now()
 		slips, err := h.deps.Store.SlipsForWeek(r.Context(), group.ID, game.WeekID)
@@ -129,6 +130,7 @@ func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 			view.SlipID = slips[0].ID
 			view.HasSlip = true
 			view.CanAdd = slips[0].Status == db.SlipOpen
+			view.From = pickFromURL(view.SlipID, game.ID)
 		}
 	}
 

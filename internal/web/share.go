@@ -56,7 +56,10 @@ func NewShareHandler(deps Dependencies) http.Handler {
 			return
 		}
 
-		data, err := h.slipPageData(r.Context(), slip)
+		data, err := h.buildSlipPage(r.Context(), slip, slipPageOptions{
+			includeExtras: true,
+			from:          "/s/" + token,
+		})
 		if err != nil {
 			h.deps.Logger.Error().Err(err).Int64("slip_id", slip.ID).Msg("build shared slip view")
 			http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
