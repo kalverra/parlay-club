@@ -934,6 +934,112 @@ func TestSandboxInfoRouteReportsScenarioPersonasBuildAndFixtures(t *testing.T) {
 	assert.Equal(t, sandbox.EarlyLossTime().UTC().Format(time.RFC3339), next.Clock)
 }
 
+func TestSandboxResearchShowcaseSurvivesResetAndEveryStage(t *testing.T) {
+	t.Parallel()
+
+	app := openSandboxApp(t)
+	client := app.client(t)
+	app.signInAsAda(t, client)
+
+	week, err := app.store.LatestWeek(t.Context())
+	require.NoError(t, err)
+	expectedSync := syncKeys(t, app.store, week)
+	sort.Strings(expectedSync)
+	expectedCounts := map[string]int{
+		"api_responses": 55,
+		"api_bodies":    15,
+		"weeks":         5,
+		"games":         31,
+		"groups":        5,
+		"slips":         5,
+		"legs":          30,
+	}
+	assertState := func(label string, includeGrade bool) {
+		t.Helper()
+		assertResearchShowcase(t, app, client, label)
+		for table, want := range expectedCounts {
+			assert.Equal(t, want, countRows(t, app.runtime.database, table), "%s %s", label, table)
+		}
+		expected := append([]string(nil), expectedSync...)
+		if includeGrade {
+			expected = append(expected, refresh.GradeSource)
+			sort.Strings(expected)
+		}
+		assert.Equal(t, expected, syncSourceKeys(t, app.runtime.database), label)
+	}
+
+	assertState("boot", false)
+
+	reset := app.request(t, client, http.MethodPost, "/dev/sandbox/reset", nil, true)
+	require.Equal(t, http.StatusOK, reset.status, reset.body)
+	assert.Equal(t, "true", reset.header.Get("Hx-Refresh"))
+	assertState("after reset", false)
+
+	for _, stage := range sandbox.Stages() {
+		response := app.request(t, client, http.MethodPost, "/dev/sandbox/stage",
+			url.Values{"stage": {string(stage)}}, true)
+		require.Equal(t, http.StatusOK, response.status, "%s: %s", stage, response.body)
+		assert.Equal(t, "true", response.header.Get("Hx-Refresh"), stage)
+		// Full stages auto-grade pending legs on final games, which records the
+		// grade source on top of the morning sync keys.
+		includeGrade := stage == sandbox.AllClear || stage == sandbox.SundayComplete
+		assertState("stage "+string(stage), includeGrade)
+	}
+}
+
+func assertResearchShowcase(t *testing.T, app *sandboxApp, client *http.Client, label string) {
+	t.Helper()
+
+	fixtures := sandbox.ShowcaseFixtures()
+	for _, name := range []string{"research-crowded", "research-wide-markets"} {
+		fixture, ok := fixtures[name]
+		require.True(t, ok, name)
+		response := app.request(t, client, http.MethodGet, fixture.Path, nil, false)
+		require.Equal(t, http.StatusOK, response.status, "%s %s: %s", label, name, response.body)
+		body := response.body
+		context := label + " " + name
+
+		assert.Equal(t, 5, strings.Count(body, `data-bar-inspect="`), "%s bars", context)
+		assert.Equal(t, 5, strings.Count(body, "data-own-line-tick"), "%s own line ticks", context)
+		assert.Equal(t, 5, strings.Count(body, `data-bar-weather="`), "%s bar weather", context)
+		assert.Contains(t, body, `data-bar-weather="Indoor"`, "%s indoor bar weather", context)
+		assert.Equal(t, 5, strings.Count(body, `data-bar-def-overall="`),
+			"%s overall defense badges", context)
+		assert.Equal(t, 5, strings.Count(body, `data-bar-def-pos="`),
+			"%s position defense badges", context)
+		assert.GreaterOrEqual(t, strings.Count(body, `data-correlated-stat="`), 3,
+			"%s correlated rows", context)
+		assert.Contains(t, body, `data-correlated-stat="targets"`, context)
+		assert.Contains(t, body, `data-correlated-stat="target_share"`, context)
+		assert.Contains(t, body, "data-opp-defense-chart", context)
+		assert.Equal(t, 5, strings.Count(body, `class="relative w-full rounded-t-md border-t-2 `),
+			"%s opponent defense bars", context)
+
+		chartIndex := strings.Index(body, "data-opp-defense-chart")
+		require.GreaterOrEqual(t, chartIndex, 0, context)
+		chart := body[chartIndex:]
+		assert.Contains(t, chart, "Def #", "%s opponent overall defense badge", context)
+		assert.Contains(t, chart, "vs WR #", "%s opponent position defense badge", context)
+
+		navIndex := strings.Index(body, `aria-label="Markets"`)
+		require.GreaterOrEqual(t, navIndex, 0, "%s market strip", context)
+		navStart := strings.LastIndex(body[:navIndex], "<nav")
+		require.GreaterOrEqual(t, navStart, 0, "%s market strip tag", context)
+		navEndOffset := strings.Index(body[navIndex:], "</nav>")
+		require.GreaterOrEqual(t, navEndOffset, 0, "%s market strip end", context)
+		strip := body[navStart : navIndex+navEndOffset+len("</nav>")]
+		assert.Contains(t, strip, "ui-strip", context)
+		assert.Contains(t, strip, "overflow-x-auto", context)
+		assert.Contains(t, strip, `aria-current="true"`, "%s active market chip", context)
+		chips := strings.Count(strip, "ui-chip ui-chip--compact")
+		if name == "research-wide-markets" {
+			assert.Equal(t, 23, chips, "%s wide market chips", context)
+		} else {
+			assert.Greater(t, chips, 1, "%s market chips", context)
+		}
+	}
+}
+
 func TestSandboxPersonaSwitchUsesRealSignInAndGroupScope(t *testing.T) {
 	t.Parallel()
 
@@ -1983,6 +2089,22 @@ func countRows(t *testing.T, database *sql.DB, table string) int {
 	require.NoError(t, database.QueryRowContext(
 		t.Context(), "SELECT count(*) FROM "+table).Scan(&count))
 	return count
+}
+
+func syncSourceKeys(t *testing.T, database *sql.DB) []string {
+	t.Helper()
+
+	rows, err := database.QueryContext(t.Context(), "SELECT source FROM sync_state ORDER BY source")
+	require.NoError(t, err)
+	defer func() { assert.NoError(t, rows.Close()) }()
+	var keys []string
+	for rows.Next() {
+		var key string
+		require.NoError(t, rows.Scan(&key))
+		keys = append(keys, key)
+	}
+	require.NoError(t, rows.Err())
+	return keys
 }
 
 func requireSignal(t *testing.T, signals <-chan struct{}, topic string) {

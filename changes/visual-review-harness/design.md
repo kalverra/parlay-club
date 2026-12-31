@@ -384,7 +384,7 @@ page with empty rows)
       carry it; keep the registry, stages, personas, and every asserted count unchanged except `games` (27 to 31,
       updated in `cmd/server/sandbox_test.go`), and describe the seeded showcase and its provenance in
       `docs/reference/sandbox-replay.md`.
-- [ ] Add a boot test in `cmd/server/sandbox_test.go` that requests both fixture paths after boot, after a reset, and
+- [x] Add a boot test in `cmd/server/sandbox_test.go` that requests both fixture paths after boot, after a reset, and
       after each of the four stages, asserting five bars, five own-line ticks, bar weather including one indoor game,
       both defense badges, correlated rows, opponent-defense bars, a scrolling market strip with an active chip for the
       wide fixture, and the counts that must not move.
