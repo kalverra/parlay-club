@@ -544,7 +544,7 @@ Risk: medium (wrong thresholds either flood the gate or pass broken screens, and
 
 - [x] Add the `layout` measurement block to `scripts/phone-harness.ts` that returns text geometry, clipping facts, and
       deduped color pairs with composited backgrounds, marking image and gradient backgrounds unmeasured.
-- [ ] Add `scripts/phone-rules.ts` with the squeeze, clip, and contrast rules, the `sr-only` and intentional-truncation
+- [x] Add `scripts/phone-rules.ts` with the squeeze, clip, and contrast rules, the `sr-only` and intentional-truncation
       exclusions, finding objects, and allowance matching against `scripts/phone-allow.json`.
 - [ ] Add `scripts/phone-rules.test.ts` under `node:test` covering each rule's edges, the exclusions, WCAG math, and the
       recorded broken-screen numbers.
