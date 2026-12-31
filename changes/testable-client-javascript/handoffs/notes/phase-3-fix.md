@@ -1,17 +1,15 @@
-# Phase 3 fix: Unify sheet click dispatch
+# Phase 3 fix: Preserve sheet backdrop dispatch
 
 ## Done
 
-- Moved sheet click handling into an exported `handleSheetClick(target: Element): boolean` in
-  `web/client/features/sheets.ts` and called it at the original sheet position inside `legacy.ts`'s click handler,
-  returning when it reports handled so sheet clicks no longer reach the search, share, group-switcher, or help-popover
-  branches.
-- Escaped the `data-focus-diag` value with `escapeAttrValue` before building the `[data-diag-row]` selector in
-  `openGradeDrawer`.
-- Recorded the passing `mise run client-behavior` run (7 tests, 7 passed) in
-  `changes/testable-client-javascript/handoffs/notes/task-8.md`.
-- Marked all four Phase 3 rows retired in `changes/testable-client-javascript/source-test-map.md` and named each
-  replacement test.
+- Kept sheet click handling in one ordered `handleSheetClick(target: Element): boolean` dispatcher called from
+  `legacy.ts` at the original sheet position; it returns `true` only for branches that short-circuited the old handler
+  and returns `false` for the `#tag-explain-dialog` and `#pickem-to-slip-dialog` backdrop branches after closing them,
+  so the group-switcher and help-popover tail still runs.
+- Added a function comment stating that `false` means "keep dispatching", not "nothing happened".
+- Escaped the `data-focus-diag` value with `escapeAttrValue` before building the grade-drawer selector.
+- Recorded the passing `mise run client-behavior` run (7 tests, 7 passed) in `task-8.md` and marked all four Phase 3
+  rows retired in `source-test-map.md` with their replacement tests named.
 
 ## Deviations
 
@@ -25,12 +23,13 @@ None.
 
 - Keep sheet click branches behind `handleSheetClick` and call it from the single ordered document click dispatcher;
   do not register a second sheet click listener.
+- A `false` return from `handleSheetClick` means the click was handled but the legacy dispatcher tail must still run.
 - Any new selector interpolation in `features/sheets.ts` must use `escapeAttrValue` from `core/dom.ts`.
 
 ## Commit
 
-fix(client): unify sheet click dispatch
+fix(client): keep dispatching after sheet backdrop
 
-Sheet clicks were handled by a separate listener, so they could fall through to the search, share, and popover tail
-and close unrelated UI. Routing them through one ordered dispatcher preserves the original early returns, and escaping
-the grade-drawer selector prevents malformed attributes from throwing.
+The tag-explain and pickem backdrop branches never stopped the old click handler, so returning early made them leave the
+group switcher and help popovers open. Returning false after closing those sheets restores the original tail behavior
+while keeping one ordered sheet dispatcher.

@@ -149,6 +149,10 @@ function closeSandboxDrawer(): void {
   closeModalSheet(sandboxDrawerDialog);
 }
 
+// handleSheetClick handles sheet clicks and reports whether the caller should
+// stop dispatching. Returning false means "keep dispatching", not "nothing
+// happened": the tag-explain and pickem backdrops close their sheets but still
+// let the shared click tail close the group switcher and help popovers.
 export function handleSheetClick(target: Element): boolean {
   if (target.closest("[data-close-leg-sheet]")) {
     closeLegSheet();
@@ -211,11 +215,11 @@ export function handleSheetClick(target: Element): boolean {
   }
   if (target instanceof HTMLDialogElement && target.id === "tag-explain-dialog") {
     closeTagExplainDialog();
-    return true;
+    return false;
   }
   if (target instanceof HTMLDialogElement && target.id === "pickem-to-slip-dialog") {
     closeModalSheet(target);
-    return true;
+    return false;
   }
   return false;
 }
