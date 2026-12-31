@@ -90,6 +90,7 @@ type SignalRowView struct {
 	Matchup           string
 	Reason            string
 	ResearchURL       string
+	AddSheetURL       string
 	PriceChance       PriceChanceView
 	From              string
 	CanAdd            bool
@@ -786,6 +787,7 @@ func signalRowView(
 		Matchup:      matchup,
 		Reason:       signalReasonLine(state.Signal, row, reason),
 		ResearchURL:  betResearchHrefWithLine(selection, pageURL, slip.ID, row.Line, row.IsAlt),
+		AddSheetURL:  betAddSheetHref(selection, line, row.Odds, pageURL, row.IsAlt),
 		PriceChance:  newPriceChanceView(row.Odds, hit),
 		From:         pageURL,
 		CanAdd:       remainingSlots > 0 && !outside,

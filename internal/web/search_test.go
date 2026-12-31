@@ -574,7 +574,7 @@ func TestSearchResultsVersusRulesAndPrivacy(t *testing.T) {
 	benHandler := f.handlerAs(f.ben)
 	slipPrefix := "/slips/" + strconv.FormatInt(slip.ID, 10)
 
-	t.Run("out-of-range row is disabled and muted", func(t *testing.T) {
+	t.Run("out-of-range row keeps its badge and opens the chooser", func(t *testing.T) {
 		t.Parallel()
 
 		rec := httptest.NewRecorder()
@@ -591,14 +591,40 @@ func TestSearchResultsVersusRulesAndPrivacy(t *testing.T) {
 		)
 		benHandler.ServeHTTP(rec, req)
 		require.Equal(t, http.StatusOK, rec.Code)
-		body := rec.Body.String()
+		body := html.UnescapeString(rec.Body.String())
 		assert.Contains(t, body, `data-outside-rules`)
 		assert.Contains(t, body, "Outside rules")
-		assert.Contains(t, body, "disabled")
+		assert.Contains(t, body, `hx-get="/bets/add-sheet?`)
+		assert.Contains(t, body, `hx-target="#bet-add-dialog-body"`)
+		assert.Contains(t, body, `data-close-search-on-add`)
+		assert.Contains(t, body, `data-track="search-add-leg"`)
+		assert.NotContains(t, body, "disabled")
 		assert.NotContains(t, body, `hx-post="`+slipPrefix+`/legs"`)
 		assert.NotContains(t, body, "Ada Secret Pick")
 		assert.NotContains(t, body, "Zelda Secret")
 		assert.NotContains(t, body, "987.5")
+
+		sheetMatch := regexp.MustCompile(`hx-get="(/bets/add-sheet\?[^"]+)"`).FindStringSubmatch(body)
+		require.Len(t, sheetMatch, 2)
+		sheetURL, err := url.Parse(sheetMatch[1])
+		require.NoError(t, err)
+		query := sheetURL.Query()
+		assert.Equal(t, f.game.ID, query.Get("game_id"))
+		assert.Equal(t, "MONEYLINE", query.Get("market"))
+		assert.Equal(t, "BUF", query.Get("team"))
+		assert.Equal(t, "-350", query.Get("odds"))
+		assert.Contains(t, query.Get("return"), slipPrefix+"/pick")
+
+		sheetRec := httptest.NewRecorder()
+		benHandler.ServeHTTP(
+			sheetRec,
+			httptest.NewRequestWithContext(t.Context(), http.MethodGet, sheetURL.RequestURI(), nil),
+		)
+		require.Equal(t, http.StatusOK, sheetRec.Code, sheetRec.Body.String())
+		assert.Contains(t, sheetRec.Body.String(), "+ Start a draft")
+		assert.Contains(t, sheetRec.Body.String(), `data-track="add-to-draft"`)
+		assert.NotContains(t, sheetRec.Body.String(), "Coin-Flip Duel",
+			"the Versus slip whose rules reject the row is not offered")
 	})
 
 	t.Run("in-range row can be added directly without leaking opponent legs", func(t *testing.T) {

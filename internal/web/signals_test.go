@@ -343,10 +343,35 @@ func TestSignalsVersusRowsMarkOutsideRules(t *testing.T) {
 	).Body.String())
 	assert.Contains(t, strictBody, "Outside rules")
 	assert.Contains(t, strictBody, `data-outside-rules`)
+	assert.Contains(t, strictBody, `hx-get="/bets/add-sheet?`)
+	assert.Contains(t, strictBody, `hx-target="#bet-add-dialog-body"`)
+	assert.Contains(t, strictBody, `data-track="add-leg"`)
 	assert.NotContains(t, strictBody, `name="from" value="signals"`,
-		"an out-of-range row lists with the badge instead of + Add")
+		"an out-of-range row opens the chooser instead of posting a direct add")
 	assert.Equal(t, 3, strings.Count(strictBody, "data-signal-row"),
 		"out-of-range legs still list so counts hold")
+
+	sheetMatch := regexp.MustCompile(`hx-get="(/bets/add-sheet\?[^"]+)"`).
+		FindStringSubmatch(strictBody)
+	require.Len(t, sheetMatch, 2)
+	sheetURL, err := url.Parse(sheetMatch[1])
+	require.NoError(t, err)
+	query := sheetURL.Query()
+	assert.NotEmpty(t, query.Get("game_id"))
+	assert.Equal(t, "BUF", query.Get("team"))
+	assert.NotEmpty(t, query.Get("market"))
+	assert.Contains(t, query.Get("return"), fmt.Sprintf("/slips/%d/pick/signals", strict.ID))
+
+	chooserRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		chooserRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, sheetURL.RequestURI(), nil),
+	)
+	require.Equal(t, http.StatusOK, chooserRec.Code, chooserRec.Body.String())
+	assert.Contains(t, chooserRec.Body.String(), "+ Start a draft")
+	assert.Contains(t, chooserRec.Body.String(), `data-track="add-to-draft"`)
+	assert.NotContains(t, chooserRec.Body.String(), strict.Name,
+		"a Versus slip whose rules reject the row is not offered")
 
 	loose, err := fixture.store.CreateSlipWithOptions(
 		t.Context(),
@@ -569,9 +594,28 @@ func TestSignalsAddLegLastSlotRetargetsBody(t *testing.T) {
 	body := html.UnescapeString(rec.Body.String())
 	assert.Contains(t, body, `id="signals-body"`)
 	assert.Contains(t, body, "Your slip is full.")
-	assert.NotContains(t, body, `name="from" value="signals"`, "every + Add is gone on a full slip")
+	assert.NotContains(t, body, `name="from" value="signals"`, "direct adds are gone on a full slip")
+	assert.NotContains(t, body, `disabled`, "no full-slip signal row is left without an add path")
+	assert.Contains(t, body, `hx-get="/bets/add-sheet?`, "full-slip rows open the chooser")
+	assert.Contains(t, body, `hx-target="#bet-add-dialog-body"`)
+	assert.Contains(t, body, `data-track="add-leg"`)
 	assert.NotContains(t, body, "data-signal-added")
 	assert.Equal(t, len(forms)-1, strings.Count(body, "data-signal-row"))
+	assert.Equal(t, len(forms)-1, strings.Count(body, `hx-get="/bets/add-sheet?`),
+		"every remaining row keeps a way to add through the chooser")
+
+	sheetMatch := regexp.MustCompile(`hx-get="(/bets/add-sheet\?[^"]+)"`).FindStringSubmatch(body)
+	require.Len(t, sheetMatch, 2)
+	sheetURL, err := url.Parse(sheetMatch[1])
+	require.NoError(t, err)
+	chooserRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		chooserRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, sheetURL.RequestURI(), nil),
+	)
+	require.Equal(t, http.StatusOK, chooserRec.Code, chooserRec.Body.String())
+	assert.Contains(t, chooserRec.Body.String(), "+ Start a draft")
+	assert.Contains(t, chooserRec.Body.String(), `data-track="add-to-draft"`)
 
 	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
 	require.NoError(t, err)

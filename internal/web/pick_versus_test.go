@@ -3,9 +3,11 @@ package web_test
 import (
 	"context"
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -490,11 +492,42 @@ func TestVersusPickBoardOutsideRulesBeatsUpdateID(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	body := rec.Body.String()
-	// The out-of-range UNDER 44.5 sibling must render disabled with data-outside-rules,
-	// not as an enabled hx-put switch form.
+	// The out-of-range UNDER 44.5 sibling keeps its badge but opens the add
+	// chooser instead of rendering a disabled cell or an hx-put switch form.
 	assert.Contains(t, body, `data-outside-rules`)
 	assert.Contains(t, body, `Outside rules`)
+	assert.Contains(t, body, `data-track="pick-option"`)
+	assert.Contains(t, body, `hx-get="/bets/add-sheet?`)
+	assert.Contains(t, body, `hx-target="#bet-add-dialog-body"`)
+	outsideButton := regexp.MustCompile(`(?s)<button[^>]*data-outside-rules[^>]*>`).FindString(body)
+	require.NotEmpty(t, outsideButton)
+	assert.NotContains(t, outsideButton, `disabled`)
 	assert.NotContains(t, body, fmt.Sprintf(`hx-put="/legs/%d"`, picked.ID))
+
+	sheetMatch := regexp.MustCompile(`hx-get="(/bets/add-sheet\?[^"]+)"`).
+		FindStringSubmatch(html.UnescapeString(body))
+	require.Len(t, sheetMatch, 2, "the outside-rules cell opens the chooser with the leg's fields")
+	sheetURL, err := url.Parse(sheetMatch[1])
+	require.NoError(t, err)
+	query := sheetURL.Query()
+	assert.Equal(t, f.game.ID, query.Get("game_id"))
+	assert.Equal(t, "TOTAL", query.Get("market"))
+	assert.Equal(t, "UNDER", query.Get("side"))
+	assert.Equal(t, "44.5", query.Get("line"))
+	assert.Equal(t, "-350", query.Get("odds"))
+	assert.Contains(t, query.Get("return"), fmt.Sprintf("/slips/%d/pick", slip.ID))
+
+	sheetRec := httptest.NewRecorder()
+	adaHandler.ServeHTTP(
+		sheetRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, sheetURL.RequestURI(), nil),
+	)
+	require.Equal(t, http.StatusOK, sheetRec.Code, sheetRec.Body.String())
+	assert.Contains(t, sheetRec.Body.String(), "+ Start a draft")
+	assert.Contains(t, sheetRec.Body.String(), `data-track="add-to-draft"`)
+	assert.Contains(t, sheetRec.Body.String(), "/slips/draft/legs")
+	assert.NotContains(t, sheetRec.Body.String(), slip.Name,
+		"a Versus slip whose rules reject the leg is not offered")
 }
 
 func TestVersusPickBoardEligibleFilterPersistence(t *testing.T) {

@@ -949,6 +949,8 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	if parsed, err := strconv.ParseInt(strings.TrimSpace(query.Get("slip_id")), 10, 64); err == nil && parsed > 0 {
 		requestedSlipID = parsed
 	}
+	targetsRow := report.Bet
+	targetsRow.Report.Hit = report.Report.Hit
 	if h.deps.Store != nil && h.deps.UserFrom != nil && h.deps.GroupFrom != nil {
 		if user, ok := h.deps.UserFrom(ctx); ok {
 			if group, ok := h.deps.GroupFrom(ctx); ok {
@@ -959,6 +961,7 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 					Game:            game,
 					RequestedSlipID: requestedSlipID,
 					Now:             h.deps.now(),
+					Leg:             addTargetsLegForRow(targetsRow),
 				})
 				AddDBTiming(ctx, time.Since(dbStart))
 				if err != nil {
@@ -1467,12 +1470,30 @@ func (h *researchHandlers) betAddSheet(w http.ResponseWriter, r *http.Request) {
 	if h.deps.UserFrom != nil && h.deps.GroupFrom != nil {
 		if user, ok := h.deps.UserFrom(ctx); ok {
 			if group, ok := h.deps.GroupFrom(ctx); ok {
+				targetsLeg, err := h.addTargetsLegForQuery(
+					ctx,
+					game,
+					market,
+					side,
+					team,
+					playerID,
+					playerName,
+					lineVal,
+					intFromString(oddsStr),
+					isAlt,
+				)
+				if err != nil {
+					h.deps.Logger.Error().Err(err).Str("game_id", gameID).Msg("load odds for bet add sheet targets")
+					http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+					return
+				}
 				dbStart := time.Now()
 				targets, err := slips.LoadAddTargets(ctx, h.deps.Store, slips.AddTargetsRequest{
 					ViewerID: user.ID,
 					GroupID:  group.ID,
 					Game:     game,
 					Now:      now,
+					Leg:      targetsLeg,
 				})
 				AddDBTiming(ctx, time.Since(dbStart))
 				if err != nil {
@@ -1515,6 +1536,44 @@ func betAddTargetViews(targets []slips.AddTarget) []BetAddTargetView {
 		views = append(views, view)
 	}
 	return views
+}
+
+// addTargetsLegForRow carries a board row's Hit chance into the add-target
+// reader so it can skip per-leg Versus slips whose rules reject the leg.
+func addTargetsLegForRow(row board.Row) *slips.AddTargetsLeg {
+	pct, ok := board.RowHitPct(row)
+	return &slips.AddTargetsLeg{HitPct: pct, HasHitPct: ok}
+}
+
+// addTargetsLegForQuery resolves the chooser query's selection into the same
+// Hit chance shape from cached odds.
+func (h *researchHandlers) addTargetsLegForQuery(
+	ctx context.Context,
+	game db.Game,
+	market, side, team, playerID, playerName string,
+	line *float64,
+	odds int,
+	isAlt bool,
+) (*slips.AddTargetsLeg, error) {
+	dbStart := time.Now()
+	oddsRows, err := h.deps.Store.OddsForGame(ctx, game.ID)
+	AddDBTiming(ctx, time.Since(dbStart))
+	if err != nil {
+		return nil, err
+	}
+	leg := db.Leg{
+		GameID:     &game.ID,
+		MarketType: market,
+		Team:       db.OptionalString(team),
+		PlayerName: db.OptionalString(playerName),
+		PlayerID:   db.OptionalString(playerID),
+		Side:       db.OptionalString(side),
+		Line:       line,
+		Odds:       odds,
+		IsAlt:      isAlt,
+	}
+	pct, ok := slips.ResolvePickHitPct(leg, analyzer.NewFairProbResolver(oddsRows))
+	return &slips.AddTargetsLeg{HitPct: pct, HasHitPct: ok}, nil
 }
 
 // betAddReasonText names why the chooser or research page has no target in

@@ -45,6 +45,13 @@ type AddTargets struct {
 	Reason  AddTargetsReason
 }
 
+// AddTargetsLeg carries the candidate leg's Hit chance when available so a
+// per-leg Versus slip that would reject it is not offered as a target.
+type AddTargetsLeg struct {
+	HitPct    int
+	HasHitPct bool
+}
+
 // AddTargetsRequest names the viewer, group, game, and optional slip to
 // consider when answering where a leg can go.
 type AddTargetsRequest struct {
@@ -52,6 +59,7 @@ type AddTargetsRequest struct {
 	Game              db.Game
 	RequestedSlipID   int64
 	Now               time.Time
+	Leg               *AddTargetsLeg
 }
 
 // AddTargetsStore is the slice of storage LoadAddTargets reads. *db.Store
@@ -106,6 +114,9 @@ func LoadAddTargets(
 	candidates := make([]db.Slip, 0, len(weekSlips))
 	for _, slip := range weekSlips {
 		if slip.Status != db.SlipOpen || seen[slip.ID] {
+			continue
+		}
+		if !addTargetAllowsLeg(slip, req.Leg) {
 			continue
 		}
 		if len(FilterGamesForSlip([]db.Game{req.Game}, slip)) == 0 {
@@ -202,6 +213,9 @@ func requestedSlipEligible(
 	default:
 		return false, View{}, nil
 	}
+	if !addTargetAllowsLeg(slip, req.Leg) {
+		return false, View{}, nil
+	}
 	if len(FilterGamesForSlip([]db.Game{req.Game}, slip)) == 0 {
 		return false, View{}, nil
 	}
@@ -223,6 +237,19 @@ func slipAddTarget(view View) AddTarget {
 		Summary: fmt.Sprintf("%d/%d picked", len(view.Mine), view.Slip.LegsPerMember),
 		PostURL: fmt.Sprintf("/slips/%d/legs", view.Slip.ID),
 	}
+}
+
+// addTargetAllowsLeg keeps per-leg Versus slips whose bounds reject the
+// candidate leg out of the offered targets. Slips with no per-leg bounds, and
+// callers that pass no leg, are unaffected.
+func addTargetAllowsLeg(slip db.Slip, leg *AddTargetsLeg) bool {
+	if leg == nil || !slip.Mode.IsVersus() || slip.Rules.ChanceRule != db.ChanceRulePerLeg {
+		return true
+	}
+	if !leg.HasHitPct {
+		return false
+	}
+	return PctInBounds(leg.HitPct, slip.Rules)
 }
 
 func draftPickSummary(n int) string {

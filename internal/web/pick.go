@@ -236,6 +236,7 @@ type PickRowView struct {
 	UpdateID           int64
 	AtLimit            bool
 	SwapURL            string
+	AddSheetURL        string
 	ResearchURL        string
 	ResearchPreviewURL string
 	ComboWarning       string
@@ -2456,6 +2457,17 @@ func pickRowView(
 	if atLimit && row.Picked == 0 {
 		view.SwapURL = state.SwapURL(slipID, view)
 	}
+	returnState := state
+	if returnState.GameID == "" {
+		returnState.GameID = row.GameID
+	}
+	view.AddSheetURL = betAddSheetHref(
+		sel,
+		researchLineText(row.Line),
+		row.Odds,
+		returnState.PageURL(slipID),
+		row.IsAlt,
+	)
 	return view
 }
 
@@ -2598,6 +2610,7 @@ func pickRowFromLeg(slip db.Slip, leg db.Leg) PickRowView {
 		PriceChance:        priceChance,
 		Text:               leg.Selection,
 		PickID:             leg.ID,
+		AddSheetURL:        betAddSheetHref(sel, researchLineText(leg.Line), leg.Odds, from, leg.IsAlt),
 		ResearchURL:        betResearchHrefWithLine(sel, from, slip.ID, leg.Line, leg.IsAlt),
 		ResearchPreviewURL: betPreviewHrefWithLine(sel, from, slip.ID, leg.Line, leg.IsAlt),
 		IsAlt:              leg.IsAlt,

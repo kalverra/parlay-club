@@ -192,9 +192,7 @@
       <p class="mt-0.5 text-2xs leading-snug text-ink-muted min-[412px]:truncate" title="{{.Reason}}" data-signal-reason>{{.Reason}}</p>
     </div>
     <div class="flex shrink-0 items-center gap-1">
-      {{if .OutsideRules}}
-        <span class="ui-badge ui-badge--pill shrink-0" data-outside-rules>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
-      {{else if .Added}}
+      {{if .Added}}
         <span class="ui-badge ui-badge--pill shrink-0 border-positive bg-positive-soft text-positive-ink" data-signal-added>Added</span>
       {{else if .CanAdd}}
         <form
@@ -215,6 +213,20 @@
           <input type="hidden" name="odds" value="{{.Odds}}">
           <button type="submit" data-track="add-leg" class="ui-btn ui-btn--primary ui-btn--sm">+ Add</button>
         </form>
+      {{else}}
+        {{if .OutsideRules}}
+          <span class="ui-badge ui-badge--pill shrink-0" data-outside-rules>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
+        {{end}}
+        {{if .AddSheetURL}}
+          <button
+            data-track="add-leg"
+            type="button"
+            hx-get="{{.AddSheetURL}}"
+            hx-target="#bet-add-dialog-body"
+            hx-swap="innerHTML"
+            class="ui-btn ui-btn--primary ui-btn--sm"
+          >+ Add</button>
+        {{end}}
       {{end}}
     </div>
   </div>

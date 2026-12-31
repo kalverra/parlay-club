@@ -5725,10 +5725,12 @@
     <button
       data-track="pick-option"
       type="button"
-      class="{{$btnClass}} cursor-not-allowed opacity-50"
-      disabled
+      hx-get="{{.AddSheetURL}}"
+      hx-target="#bet-add-dialog-body"
+      hx-swap="innerHTML"
+      class="{{$btnClass}}"
       data-outside-rules
-      title="Outside Versus rules"
+      title="Outside Versus rules. Pick where to add it."
     >
       {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
       <span class="mt-0.5 inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.2 text-2xs font-semibold uppercase tracking-wide text-ink-muted" data-outside-rules-badge>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
@@ -8355,21 +8357,26 @@
                 </span>
                 {{template "price-chance" .PriceChance}}
               </a>
-              <div class="flex shrink-0 items-center">
+              <div class="flex shrink-0 items-center gap-1">
                 {{if .Picked}}
                   <span
                     class="inline-flex items-center rounded-full border border-line bg-surface-2 px-2 py-1 text-2xs font-semibold text-ink-muted"
                     data-search-picked
                   >Picked ✓</span>
                 {{else if .OutsideRules}}
-                  <button
-                    data-track="search-add-leg"
-                    type="button"
-                    disabled
-                    data-outside-rules
-                    title="Outside Versus rules"
-                    class="inline-flex min-h-11 cursor-not-allowed items-center rounded-lg border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-semibold text-ink-muted opacity-50"
-                  >{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</button>
+                  <span class="ui-badge ui-badge--pill shrink-0" data-outside-rules>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
+                  {{if .AddSheetURL}}
+                    <button
+                      data-track="search-add-leg"
+                      data-search-option
+                      type="button"
+                      hx-get="{{.AddSheetURL}}"
+                      hx-target="#bet-add-dialog-body"
+                      hx-swap="innerHTML"
+                      data-close-search-on-add
+                      class="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink hover:opacity-90"
+                    >+ Add</button>
+                  {{end}}
                 {{else if .DirectAdd}}
                   <form
                     class="flex"

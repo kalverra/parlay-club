@@ -289,6 +289,69 @@ func TestLoadAddTargetsReasonsKickedOffAndDraftFull(t *testing.T) {
 	assert.Empty(t, targets.Reason)
 }
 
+func TestLoadAddTargetsSkipsPerLegVersusSlipThatRejectsLeg(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	ctx := t.Context()
+	week := createWeek(t, f.store, 10)
+	game := loadAddTargetGame(t, f.store, createGame(
+		t, f.database, week, "versus-upcoming", "2026-11-15T18:00:00Z",
+	))
+
+	versus, err := f.store.CreateSlipWithOptions(
+		ctx,
+		f.group.ID,
+		week.ID,
+		nil,
+		"Coin-Flip Duel",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{f.ada.ID},
+		db.SlipCreateOptions{
+			Mode: db.SlipModeVersus,
+			Rules: db.VersusRules{
+				ChanceRule: db.ChanceRulePerLeg,
+				MinPct:     new(40),
+				MaxPct:     new(60),
+			},
+		},
+	)
+	require.NoError(t, err)
+
+	for _, leg := range []*slips.AddTargetsLeg{
+		{HitPct: 25, HasHitPct: true},
+		{HasHitPct: false},
+	} {
+		targets, err := slips.LoadAddTargets(ctx, f.store, slips.AddTargetsRequest{
+			ViewerID:        f.ada.ID,
+			GroupID:         f.group.ID,
+			Game:            game,
+			RequestedSlipID: versus.ID,
+			Now:             testNow,
+			Leg:             leg,
+		})
+		require.NoError(t, err)
+		require.Len(t, targets.Targets, 1)
+		assert.Equal(t, slips.AddTargetDraft, targets.Targets[0].Kind,
+			"a rejecting Versus slip is not offered even when requested")
+	}
+
+	targets, err := slips.LoadAddTargets(ctx, f.store, slips.AddTargetsRequest{
+		ViewerID:        f.ada.ID,
+		GroupID:         f.group.ID,
+		Game:            game,
+		RequestedSlipID: versus.ID,
+		Now:             testNow,
+		Leg:             &slips.AddTargetsLeg{HitPct: 52, HasHitPct: true},
+	})
+	require.NoError(t, err)
+	require.Len(t, targets.Targets, 2)
+	assert.Equal(t, slips.AddTargetSlip, targets.Targets[0].Kind)
+	assert.Equal(t, versus.ID, targets.Targets[0].SlipID)
+	assert.Equal(t, slips.AddTargetDraft, targets.Targets[1].Kind)
+}
+
 func TestLoadAddTargetsUsesNowAtKickoff(t *testing.T) {
 	t.Parallel()
 

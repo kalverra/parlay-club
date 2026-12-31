@@ -230,7 +230,8 @@ Book graded lists use the same rows (see [Record Book](record-book.md#graded-sli
   updates (`filterVersusActivity`), and voting is disabled (`ErrVersusNoVotes`). Players with a complete valid entry can
   toggle **Ready** (`POST /slips/{id}/ready`), export their own ticket, and log a personal wager before kickoff; placed
   marks and edit clears act per member. On the pick board, per-leg rules badge out-of-range options (`?eligible=1` hides
-  them), and ticket rules display the live combined chance target in the dock and tray.
+  them) and tapping one opens the add chooser instead of dead-ending, and ticket rules display the live combined chance
+  target in the dock and tray.
 - **Kickoff reveal and auto-lock:** Once `IsVersusRevealed` is true (at or after kickoff reveal, or once the slip leaves
   open status), all edits and roster changes return `ErrVersusLocked`. Manual finalize and reopen are disabled
   (`ErrVersusNoManualLock`). `AutoLockVersusIfDue` runs idempotently on slip load, live refresh, and grading: if at
@@ -538,7 +539,8 @@ owner, open slip, and kickoff). In Category and Player modes, add, update, and d
 pre-pick grade pills plus tray-updated, swapping only that row; a switch across lines also fires board-updated. In Grade
 mode (where opposite sides can sit in different grade buckets), options use `from=detail` and return an out-of-band
 `#pick-detail` swap plus tray-updated and slip-updated. At the limit, an unpicked option opens "Swap which pick?" for
-unlocked legs.
+unlocked legs. Outside-rules cells keep their badge and open the add chooser, and Signals and search rows with no direct
+add (full slip or outside Versus rules) open the same chooser with the leg's fields.
 
 When a saved non-`OTHER` leg's `Line` or `Odds` differ from the current board row (`board.Row.Drifted`),
 `board.BuildDualBook` populates `BoardDriftNote` (`Slip ... · now ...`) and `TrayDriftNote` (`Now ...`); both the board
@@ -664,7 +666,8 @@ adds returning `#pick-body` and firing `tray-updated` and `slip-updated`. The ol
   & Usage summary (L5 range bullet, expected-vs-actual callout, sparkline usage tiles), and the opponent-defense chart
   as a fragment for HTMX or a full page with a back link on plain visits. `?embedded=1` suppresses only the duplicate
   header on HTMX swaps inside `/build/bet`; plain visits always render the self-contained header.
-- `GET /bets/add-sheet` renders the eligible open-slip chooser, including the solo `+ Start a draft` action.
+- `GET /bets/add-sheet` renders the ordered add chooser: eligible open slips, then the viewer's own draft in any group
+  (including `+ Start a draft`).
 
 Logos and portraits fall back to initials or text. Team colors come from the ESPN scoreboard's `color` and
 `alternateColor` fields, stored on `games` as `#rrggbb`; a missing color leaves the row on its theme ring.

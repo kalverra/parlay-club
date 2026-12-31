@@ -263,7 +263,7 @@ Complexity: low (pattern-following work: the chooser trigger already exists on s
 
 Risk: medium (many templates with dense phone rows and HTMX swaps that markup tests only partly exercise)
 
-- [ ] Give every slip-scoped state that renders no add the chooser trigger, keeping its badge or Swap: `Outside rules`
+- [x] Give every slip-scoped state that renders no add the chooser trigger, keeping its badge or Swap: `Outside rules`
       cells stop being disabled, Signals rows with no slots left or outside rules open the sheet, and any other
       no-control state does the same. Cover each state, keep rows within the phone budgets, and use allowlisted
       `data-track` names.

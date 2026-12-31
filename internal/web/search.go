@@ -429,6 +429,13 @@ func (h *searchHandlers) buildResultsView(
 			case rowOutsideVersusRules(row, *activeSlip):
 				lineView.OutsideRules = true
 				lineView.OutsideRulesLabel = "Outside rules"
+				lineView.AddSheetURL = betAddSheetHref(
+					sel,
+					researchLineText(row.Line),
+					row.Odds,
+					returnPath,
+					row.IsAlt,
+				)
 			case atLimit:
 				if onPickBoard {
 					lineView.SwapPickBoard = true
