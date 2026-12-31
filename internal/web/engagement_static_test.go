@@ -1,23 +1,18 @@
 package web_test
 
 import (
-	"io/fs"
 	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 // engagementSection isolates the browser engagement module from app.js.
 func engagementSection(t *testing.T) string {
 	t.Helper()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	start := strings.Index(script, "// Engagement tracking.")
 	require.NotEqual(t, -1, start, "the engagement module is present")
@@ -72,7 +67,7 @@ func TestAppJSCapsEngagementPayloadAndTaps(t *testing.T) {
 		"engagementMaxTapCount = 200",
 		"engagementTaps.size >= engagementMaxDistinctTaps",
 		"current >= engagementMaxTapCount",
-		"recordEngagementTap(name)",
+		"function recordEngagementTap(name: unknown): void {",
 		"recordEngagementTap(control.getAttribute(\"data-track\") || \"\")",
 		`target.closest("[data-track]")`,
 		"engagementMaxBeaconActiveMs",
@@ -106,14 +101,11 @@ func TestAppJSCountsSelectsOnChangeOnly(t *testing.T) {
 	section := engagementSection(t)
 
 	assert.Contains(t, section, `for (const eventName of ["click", "change"])`)
-	assert.Contains(t, section, `(control instanceof HTMLSelectElement) !== (event.type === "change")`)
+	assert.Contains(t, section, `control instanceof HTMLSelectElement !== (event.type === "change")`)
 }
 
 func TestAppJSFlushesEngagementBeforeSignOut(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-
-	assert.Regexp(t, `flushEngagement\(\);\s+form\.submit\(\);`, string(source))
+	assert.Regexp(t, `flushEngagement\(\);\s+form\.submit\(\);`, clientSource(t))
 }

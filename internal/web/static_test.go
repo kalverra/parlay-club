@@ -74,11 +74,9 @@ func TestStaticHandlerMissingFile(t *testing.T) {
 func TestAppJSKeepsThePickSlateScroll(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
-	assert.Contains(t, script, `querySelectorAll("[data-keep-scroll]")`)
+	assert.Contains(t, script, `querySelectorAll<HTMLElement>("[data-keep-scroll]")`)
 	assert.Contains(t, script, "window.scrollY")
 	assert.Contains(t, script, "window.scrollTo")
 	assert.Contains(t, script, `"pick-detail"`)
@@ -89,9 +87,7 @@ func TestAppJSKeepsThePickSlateScroll(t *testing.T) {
 func TestAppJSOpensAndClosesThePickDock(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	assert.Contains(t, script, `"pick-tray-body"`, "the sheet opens once its tray lands")
 	assert.Contains(t, script, `"pick-tray-sheet"`, "the sheet shell is wired up")
@@ -101,22 +97,20 @@ func TestAppJSOpensAndClosesThePickDock(t *testing.T) {
 func TestAppJSPreviewStakeSyncsTheDockAndSheet(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`const payoutStakeBtn = target.closest("[data-payout-stake]");`,
 		`const container = payoutStakeBtn.closest("[data-payout]");`,
 		"savePreviewStake(stake);",
 		"applyPreviewStake(container, stake);",
-		"function applyPreviewStake(container, stake)",
-		`document.querySelectorAll("[data-payout]")`,
+		"function applyPreviewStake(container: Element | null, stake: number): void {",
+		`document.querySelectorAll<HTMLElement>("[data-payout]")`,
 		`container.getAttribute("data-decimal-odds")`,
 		`container.querySelector("[data-payout-label]")`,
 		`container.querySelector("[data-payout-profit]")`,
-		"function restoreTrayPayoutStake(root)",
-		`scope.querySelectorAll("[data-payout]")`,
+		"function restoreTrayPayoutStake(root: Element | Document | null): void {",
+		`scope.querySelectorAll<HTMLElement>("[data-payout]")`,
 		"restoreTrayPayoutStake(swapRoot);",
 		"restoreTrayPayoutStake(document);",
 	} {
@@ -131,16 +125,14 @@ func TestAppJSPreviewStakeSyncsTheDockAndSheet(t *testing.T) {
 		assert.NotContains(t, script, gone)
 	}
 
-	assert.Equal(t, 1, strings.Count(script, "function formatPreviewDollars(amount)"),
+	assert.Equal(t, 1, strings.Count(script, "function formatPreviewDollars(amount: number): string"),
 		"the bar and the sheet share one dollar formatter")
 }
 
 func TestAppJSReservesThePickDockHeight(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`"--dock-reserve"`,
@@ -159,9 +151,7 @@ func TestAppJSReservesThePickDockHeight(t *testing.T) {
 func TestAppJSLoadsShareCaptureFromBodyAndDropsBugModal(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`document.body?.getAttribute("data-html2canvas-src")`,
@@ -196,9 +186,7 @@ func TestAppJSLoadsShareCaptureFromBodyAndDropsBugModal(t *testing.T) {
 func TestAppJSPausesAndResumesLiveEventSource(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		"liveIdleTimeoutMs = 3 * 60 * 1000",
@@ -222,9 +210,7 @@ func TestAppJSPausesAndResumesLiveEventSource(t *testing.T) {
 func TestAppJSRegistersTheServiceWorker(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	assert.Contains(t, script, `navigator.serviceWorker.register("/sw.js")`)
 	assert.Contains(t, script, `"serviceWorker" in navigator`, "browsers without a worker skip registration")
@@ -233,9 +219,7 @@ func TestAppJSRegistersTheServiceWorker(t *testing.T) {
 func TestAppJSHonorsTheLiveStateFrame(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`addEventListener("live-state"`,
@@ -243,8 +227,8 @@ func TestAppJSHonorsTheLiveStateFrame(t *testing.T) {
 		"liveServerLive",
 		"|| liveServerLive)",
 		"data-live-label",
-		`querySelectorAll("[data-live-status]")`,
-		`querySelectorAll("[data-live-resume]")`,
+		`querySelectorAll<HTMLElement>("[data-live-status]")`,
+		`querySelectorAll<HTMLElement>("[data-live-resume]")`,
 		`"Reconnecting…"`,
 		`"paused"`,
 	} {
@@ -257,9 +241,7 @@ func TestAppJSHonorsTheLiveStateFrame(t *testing.T) {
 func TestAppJSReappliesLiveStatusAfterSwaps(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	start := strings.Index(script, `document.addEventListener("htmx:afterSwap"`)
 	require.NotEqual(t, -1, start, "the swap handler exists")
@@ -273,9 +255,7 @@ func TestAppJSReappliesLiveStatusAfterSwaps(t *testing.T) {
 func TestAppJSSwapsSlipShellWhenLiveModeFlips(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	assert.Contains(t, script, `section[data-live-mode]`)
 	assert.Contains(t, script, `getAttribute("data-live-mode")`)
@@ -288,9 +268,7 @@ func TestAppJSSwapsSlipShellWhenLiveModeFlips(t *testing.T) {
 func TestAppJSWakesTheStreamAtKickoff(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	assert.Contains(t, script, `data-next-kickoff`)
 	assert.Contains(t, script, `kickoffWakeWindowMs = 6 * 60 * 60 * 1000`)
@@ -303,9 +281,7 @@ func TestAppJSWakesTheStreamAtKickoff(t *testing.T) {
 func TestAppJSFlashesChangedLiveValues(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`"data-live-key"`,
@@ -332,9 +308,7 @@ func TestAppJSFlashesChangedLiveValues(t *testing.T) {
 func TestAppJSSharesSlipCardAndLink(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`"slip-share-dialog"`,
@@ -371,9 +345,7 @@ func TestAppJSSharesSlipCardAndLink(t *testing.T) {
 func TestAppJSControlsTimelinePlayPopovers(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`"[data-play-marker-wrap]"`,
@@ -434,9 +406,7 @@ func TestStaticCSSPulsesLiveChartDot(t *testing.T) {
 func TestAppJSControlsSlipChartScrubbing(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`[data-slip-chart] svg`,
@@ -461,9 +431,7 @@ func TestAppJSControlsSlipChartScrubbing(t *testing.T) {
 func TestAppJSAndCSSSupportRecordChartInspection(t *testing.T) {
 	t.Parallel()
 
-	jsRaw, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(jsRaw)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`[data-record-chart]`,
@@ -533,12 +501,10 @@ func TestStaticHasTheInstallIcons(t *testing.T) {
 func TestAppJSFormatsTimesOnSwappedRoot(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	assert.Contains(t, script, `root.matches("time[datetime]")`)
-	assert.Contains(t, script, "function swappedRoot(event)")
+	assert.Contains(t, script, "export function swappedRoot(event: SwapEventLike | null | undefined")
 	assert.Contains(t, script, "formatTimes(swapRoot)")
 	assert.Contains(t, script, "formatTimes(swappedRoot(event))")
 }
@@ -546,12 +512,10 @@ func TestAppJSFormatsTimesOnSwappedRoot(t *testing.T) {
 func TestAppJSSyncsOverflowingStrips(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
-		"function syncStripOverflow(root)",
+		"function syncStripOverflow(root: Element | Document | null): void {",
 		`strip.setAttribute("data-strip-scrollable", "")`,
 		`strip.removeAttribute("data-strip-scrollable")`,
 		"syncStripOverflow(document);",
@@ -569,13 +533,13 @@ func TestAppJSSyncsOverflowingStrips(t *testing.T) {
 	)
 	assert.Regexp(
 		t,
-		`(?s)document\.addEventListener\("htmx:afterSwap", \(event\) => \{.*?syncStripOverflow\(swapRoot\);`,
+		`(?s)document\.addEventListener\("htmx:afterSwap", \(event: HtmxEvent\) => \{.*?syncStripOverflow\(swapRoot\);`,
 		script,
 		"strip overflow syncing should run after swaps",
 	)
 	assert.Regexp(
 		t,
-		`(?s)document\.addEventListener\("htmx:oobAfterSwap", \(event\) => \{.*?syncStripOverflow\(document\);`,
+		`(?s)document\.addEventListener\("htmx:oobAfterSwap", \(event: HtmxEvent\) => \{.*?syncStripOverflow\(document\);`,
 		script,
 		"strip overflow syncing should run after out-of-band swaps",
 	)
@@ -590,30 +554,28 @@ func TestAppJSSyncsOverflowingStrips(t *testing.T) {
 func TestAppJSSharesModalSheetFocusLifecycle(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
-		"function openModalSheet(dialog, trigger)",
-		"function closeModalSheet(dialog)",
-		"function modalFocusTarget(dialog)",
-		"function restoreModalFocus(dialog)",
-		"function wireModalSheetClose(dialog)",
-		"function modalTriggerFallbackSelector(trigger)",
+		"function openModalSheet(dialog: HTMLElement | null, trigger: Element | null | undefined): void {",
+		"function closeModalSheet(dialog: HTMLElement | null | undefined): void {",
+		"function modalFocusTarget(dialog: HTMLElement | null): HtmlFocusable | null {",
+		"function restoreModalFocus(dialog: HTMLElement | null): void {",
+		"function wireModalSheetClose(dialog: HTMLElement): void {",
+		"function modalTriggerFallbackSelector(trigger: Element | null): string {",
 		`trigger.getAttribute("data-modal-return")`,
-		`dialog.querySelector("[data-modal-focus]")`,
-		`dialog.querySelector("[autofocus]")`,
+		`dialog.querySelector<HtmlFocusable>("[data-modal-focus]")`,
+		`dialog.querySelector<HtmlFocusable>("[autofocus]")`,
 		`'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])'`,
 		`heading.setAttribute("tabindex", "-1")`,
 		`field.classList.contains("sr-only")`,
 		`field.closest(".hidden, [hidden]")`,
 		`focus({ preventScroll: true })`,
 		`dialog.addEventListener("close", () => restoreModalFocus(dialog))`,
-		"function clearSheetBodyAfterClose(dialog, clearBody)",
+		"function clearSheetBodyAfterClose(dialog: HTMLElement | null, clearBody: (() => void) | null): void {",
 		"clearSheetBodyAfterClose(legSheet, clearLegSheet)",
 		"modalFallbackSelectors",
-		"document.querySelector(fallbackSelector)",
+		"document.querySelector<HtmlFocusable>(fallbackSelector)",
 		"modalRequestTriggers",
 		"modalRequestTrigger(event)",
 		"openLegSheet(sheetTrigger)",
@@ -644,9 +606,7 @@ func TestAppJSSharesModalSheetFocusLifecycle(t *testing.T) {
 func TestAppJSWiresUniversalSearchDialog(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`document.getElementById("universal-search-dialog")`,
@@ -654,14 +614,14 @@ func TestAppJSWiresUniversalSearchDialog(t *testing.T) {
 		`document.getElementById("universal-search-q")`,
 		`document.getElementById("universal-search-results")`,
 		`document.getElementById("pick-state")`,
-		"function universalSearchURLWithLiveBoost(rawURL)",
+		"function universalSearchURLWithLiveBoost(rawURL: string): string {",
 		`universalSearchBoostParams = ["bb", "bp", "bt", "bl", "bo", "blo", "bg"]`,
 		`universalSearchInput.addEventListener("htmx:configRequest"`,
 		`event.detail.path = liveURL`,
 		`universalSearchResults.setAttribute("data-search-results-url", liveURL)`,
 		`fromURL.searchParams.append(param, liveBoost[param])`,
 		`parsed.searchParams.set("from", fromURL.pathname + fromURL.search)`,
-		"function openUniversalSearch(trigger)",
+		"function openUniversalSearch(trigger: Element | null | undefined): void {",
 		"function closeUniversalSearch()",
 		"openModalSheet(universalSearchDialog, trigger || universalSearchTrigger)",
 		"closeModalSheet(universalSearchDialog)",
@@ -670,8 +630,8 @@ func TestAppJSWiresUniversalSearchDialog(t *testing.T) {
 		`[data-close-search-dialog]`,
 		`[data-close-search-on-add]`,
 		`[data-search-option]`,
-		"function anyOtherDialogOpen(dialog)",
-		"function isEditableShortcutTarget(target)",
+		"function anyOtherDialogOpen(dialog: Element): boolean {",
+		"function isEditableShortcutTarget(target: unknown): boolean {",
 		`event.key.toLowerCase() === "k"`,
 		`event.key === "/"`,
 		`input, textarea, select, [contenteditable]`,
@@ -684,10 +644,10 @@ func TestAppJSWiresUniversalSearchDialog(t *testing.T) {
 		`universalSearchDialog.addEventListener("cancel"`,
 		`document.body.addEventListener("search-leg-added"`,
 		`showToast("Added to your slip.", "success")`,
-		"function modalTriggerOutsideSearch(trigger)",
+		"function modalTriggerOutsideSearch(trigger: Element | null): Element | null {",
 		"const sheetTrigger = modalTriggerOutsideSearch(modalRequestTrigger(event))",
-		"closeUniversalSearch();\n    openBetAddDialog",
-		"closeUniversalSearch();\n    openSwapSheet",
+		"closeUniversalSearch();\n      openBetAddDialog",
+		"closeUniversalSearch();\n      openSwapSheet",
 	} {
 		assert.Contains(t, script, want)
 	}
@@ -708,21 +668,19 @@ func TestAppJSWiresUniversalSearchDialog(t *testing.T) {
 func TestAppJSClampsTermTipsInsideTheViewport(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		"termTipViewportMargin = 8",
 		`details.querySelector("[data-term-tip-body]")`,
-		"function showTermTipBody(details)",
-		"function hideTermTipBody(details)",
+		"function showTermTipBody(details: Element | null): void {",
+		"function hideTermTipBody(details: Element | null): void {",
 		"body.showPopover()",
 		"body.hidePopover()",
-		"function positionTermTipBody(details)",
-		"function resetTermTipBody(details)",
+		"function positionTermTipBody(details: Element | null): void {",
+		"function resetTermTipBody(details: Element | null): void {",
 		"function clampOpenTermTips()",
-		`document.querySelectorAll("details[data-term-tip][open]")`,
+		`document.querySelectorAll<HTMLElement>("details[data-term-tip][open]")`,
 		`event.target.matches("details[data-term-tip]")`,
 		"anchor.getBoundingClientRect()",
 		"termTipAnchors.get(details)",
@@ -736,9 +694,9 @@ func TestAppJSClampsTermTipsInsideTheViewport(t *testing.T) {
 		assert.Contains(t, script, want)
 	}
 
-	clampStart := strings.Index(script, "function positionTermTipBody(details)")
+	clampStart := strings.Index(script, "function positionTermTipBody(details: Element | null): void {")
 	require.NotEqual(t, -1, clampStart)
-	clampEnd := strings.Index(script[clampStart:], "function resetTermTipBody(details)")
+	clampEnd := strings.Index(script[clampStart:], "function resetTermTipBody(details: Element | null): void {")
 	require.NotEqual(t, -1, clampEnd)
 	assert.Contains(t, script[clampStart:clampStart+clampEnd], "window.innerHeight",
 		"positioning clamps vertically inside the viewport")
@@ -753,31 +711,29 @@ func TestAppJSClampsTermTipsInsideTheViewport(t *testing.T) {
 func TestAppJSDrillsInAndDismissesTermTips(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`termRegistryURL = "/docs/terms.json"`,
-		"let termRegistryPromise = null",
+		"let termRegistryPromise: Promise<TermRegistry> | null = null",
 		"function loadTermRegistry()",
 		"if (!termRegistryPromise)",
 		"fetch(termRegistryURL, { credentials: \"same-origin\" })",
-		"return response.json();",
-		"const termTipStacks = new WeakMap()",
-		"function snapshotTermTip(details)",
-		`function termTipStateFromEntry(slug, entry, contextKey = "")`,
-		"function ensureTermTipCard(details)",
-		"function renderTermTipState(details, state, stack)",
-		"function applyTermTipVisitedGuard(details, stack)",
-		"function resetTermTipCard(details)",
-		"function closeTermTip(details)",
-		"function backTermTip(details)",
-		"async function drillTermTip(details, link)",
-		"async function openStandaloneTermTip(link)",
-		"function createStandaloneTermTip(slug, entry, anchor)",
-		"function termHrefWithFrom(href)",
-		"function rewriteTermHrefs(root)",
+		"return response.json() as Promise<TermRegistry>;",
+		"const termTipStacks = new WeakMap<Element, TermTipState[]>()",
+		"function snapshotTermTip(details: Element): TermTipState | null {",
+		`function termTipStateFromEntry(slug: string, entry: TermRegistryEntry, contextKey`,
+		"function ensureTermTipCard(details: Element): TermTipState[] | null {",
+		"function renderTermTipState(details: Element, state: TermTipState | null, stack: TermTipState[]): void {",
+		"function applyTermTipVisitedGuard(details: Element, stack: TermTipState[]): void {",
+		"function resetTermTipCard(details: Element | null): void {",
+		"function closeTermTip(details: Element | null): void {",
+		"function backTermTip(details: Element): void {",
+		"async function drillTermTip(details: Element, link: Element): Promise<void> {",
+		"async function openStandaloneTermTip(link: Element): Promise<void> {",
+		"function createStandaloneTermTip(slug: string, entry: TermRegistryEntry, anchor: Element): HTMLDetailsElement {",
+		"function termHrefWithFrom(href: string): string {",
+		"function rewriteTermHrefs(root: Element | null): void {",
 		"openStandaloneTermTip(drill)",
 		`target.closest("[data-term-drill]")`,
 		`target.closest("[data-term-tip-close]")`,
@@ -818,9 +774,9 @@ func TestAppJSDrillsInAndDismissesTermTips(t *testing.T) {
 	assert.Contains(t, script, "const hadFocus = details.contains(document.activeElement)")
 	assert.Contains(t, script, "summary.focus({ preventScroll: true })")
 
-	back := strings.Index(script, "function backTermTip(details)")
+	back := strings.Index(script, "function backTermTip(details: Element): void {")
 	require.NotEqual(t, -1, back)
-	drill := strings.Index(script, "async function drillTermTip(details, link)")
+	drill := strings.Index(script, "async function drillTermTip(details: Element, link: Element): Promise<void> {")
 	require.NotEqual(t, -1, drill)
 	assert.Contains(t, script[back:drill], "focusWasInCard",
 		"Back restores focus when hiding the back button")
@@ -861,9 +817,7 @@ func TestAppJSDrillsInAndDismissesTermTips(t *testing.T) {
 func TestAppJSStandaloneTermTipUsesContextAndExtraLink(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	start := strings.Index(script, "// Inline term explainers")
 	require.NotEqual(t, -1, start, "the inline term explainer block exists")
@@ -888,9 +842,9 @@ func TestAppJSStandaloneTermTipUsesContextAndExtraLink(t *testing.T) {
 		assert.Contains(t, termTips, want)
 	}
 
-	openStart := strings.Index(termTips, "async function openStandaloneTermTip(link)")
+	openStart := strings.Index(termTips, "async function openStandaloneTermTip(link: Element): Promise<void> {")
 	require.NotEqual(t, -1, openStart)
-	closeStart := strings.Index(termTips[openStart:], "function positionTermTipBody(details)")
+	closeStart := strings.Index(termTips[openStart:], "function positionTermTipBody(details: Element | null): void {")
 	require.NotEqual(t, -1, closeStart)
 	openBody := termTips[openStart : openStart+closeStart]
 
@@ -905,9 +859,12 @@ func TestAppJSStandaloneTermTipUsesContextAndExtraLink(t *testing.T) {
 		assert.Contains(t, openBody, want)
 	}
 
-	stateStart := strings.Index(termTips, `function termTipStateFromEntry(slug, entry, contextKey = "")`)
+	stateStart := strings.Index(
+		termTips,
+		`function termTipStateFromEntry(slug: string, entry: TermRegistryEntry, contextKey`,
+	)
 	require.NotEqual(t, -1, stateStart)
-	renderStart := strings.Index(termTips[stateStart:], "function renderTermTipState(details, state, stack)")
+	renderStart := strings.Index(termTips[stateStart:], "function renderTermTipState(details: Element, state:")
 	require.NotEqual(t, -1, renderStart)
 	assert.Contains(t, termTips[stateStart:stateStart+renderStart], "termTipContextHtml(entry, contextKey)")
 }
@@ -915,9 +872,7 @@ func TestAppJSStandaloneTermTipUsesContextAndExtraLink(t *testing.T) {
 func TestAppJSGuardsStandaloneTermTipsInsideActingControls(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	handlerStart := strings.Index(script, `document.addEventListener("click", (event) => {`)
 	require.NotEqual(t, -1, handlerStart, "the term explainer click handler exists")
@@ -1023,9 +978,7 @@ func TestStaticHandlerStaysInsideStaticDir(t *testing.T) {
 func TestAppJSOptimisticLegSelection(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		"pendingOptimisticPicks",
@@ -1051,12 +1004,10 @@ func TestAppJSOptimisticLegSelection(t *testing.T) {
 func TestAppJSToastsSupportSuccessAndErrorTones(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
-		`function showToast(message, tone = "error")`,
+		`function showToast(message: string, tone = "error"): void {`,
 		`const success = tone === "success";`,
 		`toast.setAttribute("role", success ? "status" : "alert")`,
 		`"border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink"`,
@@ -1072,22 +1023,20 @@ func TestAppJSToastsSupportSuccessAndErrorTones(t *testing.T) {
 func TestAppJSPulsesConfirmationsAndMarksPendingTaps(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`confirmPulseClass = "ui-confirm-pulse"`,
-		"function triggerConfirmPulse(element)",
+		"function triggerConfirmPulse(element: Element): void {",
 		`[data-confirm-pulse]`,
 		`getAttribute("data-dock-picked")`,
-		"function syncPickDockPulse(root)",
-		"function handleConfirmPulseSwap(event)",
+		"function syncPickDockPulse(root: Element | Document): void {",
+		"function handleConfirmPulseSwap(event: HtmxEvent): void {",
 		`tapPendingClass = "ui-tap-pending"`,
 		`element.setAttribute("aria-busy", "true")`,
 		`element.removeAttribute("aria-busy")`,
-		"function tapPendingTargets(detail)",
-		"function clearTapPending(entry)",
+		"function tapPendingTargets(detail: HtmxEventDetail): HTMLElement[] {",
+		"function clearTapPending(entry: PendingTapEntry): void {",
 		`if (!isUserTapOrWrite(detail))`,
 		"const triggerType = String((triggeringEvent && triggeringEvent.type) || \"\").toLowerCase()",
 		`triggerType === "input"`,
@@ -1098,7 +1047,7 @@ func TestAppJSPulsesConfirmationsAndMarksPendingTaps(t *testing.T) {
 		assert.Contains(t, script, want)
 	}
 
-	guard := strings.Index(script, "function tapPendingTargets(detail)")
+	guard := strings.Index(script, "function tapPendingTargets(detail: HtmxEventDetail): HTMLElement[] {")
 	require.NotEqual(t, -1, guard)
 	before := strings.Index(script[guard:], `if (!isUserTapOrWrite(detail))`)
 	require.NotEqual(t, -1, before, "pending feedback is gated to user-initiated requests")
@@ -1106,7 +1055,7 @@ func TestAppJSPulsesConfirmationsAndMarksPendingTaps(t *testing.T) {
 	require.NotEqual(t, -1, apply)
 	assert.Less(t, before, apply, "background requests skip the pending state")
 
-	afterSwap := strings.Index(script, `document.addEventListener("htmx:afterSwap", (event) => {`)
+	afterSwap := strings.Index(script, `document.addEventListener("htmx:afterSwap", (event: HtmxEvent) => {`)
 	require.NotEqual(t, -1, afterSwap)
 	assert.Contains(t, script[afterSwap:], "handleConfirmPulseSwap(event)")
 	assert.Contains(t, script[afterSwap:], "syncPickDockPulse(swapRoot)")
@@ -1188,9 +1137,7 @@ func TestTemplatesMarkConfirmPulseTargets(t *testing.T) {
 func clientTimingSection(t *testing.T) string {
 	t.Helper()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	start := strings.Index(script, "// Client timing telemetry.")
 	require.NotEqual(t, -1, start, "the client timing module is present")
@@ -1208,7 +1155,7 @@ func TestAppJSPairsHTMXTapsWithTheirSwap(t *testing.T) {
 		"requestConfig",
 		"takeClientTimingTap(detail.elt)",
 		"clientTimingRequests.set(xhr",
-		"const clientTimingRequests = new WeakMap()",
+		"const clientTimingRequests = new WeakMap<object, ClientTimingRequest>()",
 		"const settled = event.target",
 		"!(settled instanceof Element) || !settled.isConnected",
 		"afterNextPaint(",
@@ -1255,14 +1202,12 @@ func TestAppJSReportsFullPageNavigationPhases(t *testing.T) {
 func TestAppJSOnlySamplesUserInitiatedRequests(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 	section := clientTimingSection(t)
 
 	for _, want := range []string{
-		"const userRequestTriggers = new Set([",
-		"function isUserGetRequest(detail)",
+		"export const userRequestTriggers: ReadonlySet<string> = new Set([",
+		"export function isUserGetRequest(detail: HtmxEventDetail | null | undefined): boolean {",
 		"background refresh",
 		`verb !== "get"`,
 		"return userRequestTriggers.has(type);",
@@ -1294,12 +1239,10 @@ func TestAppJSOnlySamplesUserInitiatedRequests(t *testing.T) {
 func TestAppJSHandlesFailedTapsAndToastsInSheets(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
-		"function isUserTapOrWrite(detail)",
+		"export function isUserTapOrWrite(detail: HtmxEventDetail | null | undefined): boolean {",
 		`verb !== "get" && verb !== "head"`,
 		"let pageClosing = false;",
 		`window.addEventListener("pagehide", () => {`,
@@ -1308,7 +1251,7 @@ func TestAppJSHandlesFailedTapsAndToastsInSheets(t *testing.T) {
 		`document.body.addEventListener("htmx:responseError"`,
 		`document.body.addEventListener("htmx:sendError"`,
 		`document.body.addEventListener("htmx:timeout"`,
-		"function failedTapMessage(kind)",
+		"function failedTapMessage(kind: string): string {",
 		`"That didn't go through. Try again."`,
 		`"No connection. Check your signal and try again."`,
 		`"That took too long. Check your picks before trying again."`,
@@ -1342,17 +1285,15 @@ func TestAppJSHandlesFailedTapsAndToastsInSheets(t *testing.T) {
 func TestAppJSRetriesFailedLoadOnceDisclosures(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
-		"function loadOnceTarget(event)",
+		"function loadOnceTarget(event: HtmxEvent): HTMLElement | null {",
 		`hasAttribute("data-load-once")`,
 		`target.dataset.loaded === "1"`,
 		"event.preventDefault();",
 		`target.dataset.loaded = "1";`,
-		"function resetFailedDisclosure(event)",
+		"function resetFailedDisclosure(event: HtmxEvent): void {",
 		`document.body.addEventListener("htmx:responseError", resetFailedDisclosure);`,
 		`document.body.addEventListener("htmx:sendError", resetFailedDisclosure);`,
 		`document.body.addEventListener("htmx:timeout", resetFailedDisclosure);`,
@@ -1480,9 +1421,7 @@ func TestMinimumTextSizeFloor(t *testing.T) {
 		checkFile("internal/web/"+name, string(raw))
 	}
 
-	jsRaw, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	checkFile("web/static/app.js", string(jsRaw))
+	checkFile("web/client", clientSource(t))
 
 	cssRaw, err := fs.ReadFile(assets.Static, "static/app.css")
 	require.NoError(t, err)
@@ -1564,18 +1503,16 @@ func TestAppJSKeepsClientTimingsFreeOfUserData(t *testing.T) {
 func TestAppJSPreservesLivePanelStateAcrossSwaps(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	for _, want := range []string{
 		`liveFilterAliveStorageKey = "pc_live_filter_alive"`,
-		"liveSlipOpenOverrides = new Map()",
+		"liveSlipOpenOverrides = new Map<string, boolean>()",
 		"sessionStorage.getItem(liveFilterAliveStorageKey)",
 		"sessionStorage.setItem(liveFilterAliveStorageKey",
-		"function snapshotLivePanelState(target)",
-		"function applyLiveFilterAlive(panel)",
-		"function restoreLivePanelState(target, swapRoot)",
+		"function snapshotLivePanelState(target: Element | null): void {",
+		"function applyLiveFilterAlive(panel: HTMLElement | null): void {",
+		"function restoreLivePanelState(target: Element | null, swapRoot: Element | Document | null): void {",
 		`"details[data-live-slip-card] > summary"`,
 		`if (!summary || target.closest("a"))`,
 		`liveSlipOpenOverrides.set(slipID, !card.hasAttribute("open"))`,
@@ -1600,5 +1537,9 @@ func TestAppJSPreservesLivePanelStateAcrossSwaps(t *testing.T) {
 
 	oob := strings.Index(script[after:], `document.addEventListener("htmx:oobAfterSwap"`)
 	require.NotEqual(t, -1, oob)
-	assert.Contains(t, script[after:after+oob], "restoreLivePanelState(target, swapRoot)")
+	assert.Contains(
+		t,
+		script[after:after+oob],
+		"restoreLivePanelState(target instanceof Element ? target : null, swapRoot)",
+	)
 }

@@ -23,7 +23,7 @@ switch between people.
 | --- | --- |
 | `mise run sandbox` | Run offline against a saved Sunday, with hot reload |
 | `mise run dev` | Run the normal app, with hot reload |
-| `go generate ./...` | Rebuild the CSS after changing templates |
+| `go generate ./...` | Rebuild the CSS and client bundle |
 | `go test -short ./...` | Run the fast tests |
 | `golangci-lint run ./...` | Lint the Go code |
 | `mise run phone-audit` | Audit the phone screens across viewports and themes |

@@ -96,7 +96,7 @@ pre-commit:
               - "tsconfig.client.json"
               - "package.json"
               - "package-lock.json"
-            run: test ! -f web/client/main.ts || mise run client-build
+            run: mise run client-build
             stage_fixed: true
 
           - name: rumdl

@@ -273,10 +273,10 @@ jobs:
         run: mise run client-test
 
       - name: Build client
-        run: test ! -f web/client/main.ts || mise run client-build
+        run: mise run client-build
 
       - name: Check client bundle is committed
-        run: test ! -f web/client/main.ts || git diff --exit-code web/static/app.js
+        run: git diff --exit-code web/static/app.js
 
   docker:
     name: Verify Docker build

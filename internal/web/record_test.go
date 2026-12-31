@@ -3,7 +3,6 @@ package web_test
 import (
 	"fmt"
 	"html"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -17,7 +16,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/ingest/archive"
 	"github.com/kalverra/parlay-club/internal/parlay"
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 func TestRecordBookEmptyStateAndInvalidSeason(t *testing.T) {
@@ -228,10 +226,9 @@ func TestRecordBookTransparencyHiddenWhenReplayEmpty(t *testing.T) {
 func TestRecordBookMatchesAppJSTagExplainIDs(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
+	script := clientSource(t)
 
-	matches := regexp.MustCompile(`getElementById\("(tag-explain-[^"]+)"\)`).FindAllStringSubmatch(string(source), -1)
+	matches := regexp.MustCompile(`getElementById\("(tag-explain-[^"]+)"\)`).FindAllStringSubmatch(script, -1)
 	require.NotEmpty(t, matches)
 
 	f := newSlipFixture(t, 2)

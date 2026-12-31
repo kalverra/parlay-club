@@ -696,9 +696,7 @@ func TestLayoutPushPromptBanner(t *testing.T) {
 func TestLayoutMatchesAppJSBodyHTML2CanvasSource(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	assert.Contains(t, script, `document.body?.getAttribute("data-html2canvas-src")`)
 	assert.NotContains(t, script, `getElementById("bug-report-trigger")`)
@@ -750,11 +748,10 @@ func TestLayoutSandboxDrawerTriggerAndDialog(t *testing.T) {
 func TestLayoutMatchesAppJSSandboxDrawerIDs(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
+	script := clientSource(t)
 
 	matches := regexp.MustCompile(`getElementById\("(sandbox-drawer-[^"]+)"\)`).
-		FindAllStringSubmatch(string(source), -1)
+		FindAllStringSubmatch(script, -1)
 	require.NotEmpty(t, matches)
 
 	sandboxed := renderPage(t, "slip", webui.Page{
@@ -777,7 +774,7 @@ func TestLayoutMatchesAppJSSandboxDrawerIDs(t *testing.T) {
 			id,
 		)
 	}
-	assert.Contains(t, string(source), "data-close-sandbox-drawer")
+	assert.Contains(t, script, "data-close-sandbox-drawer")
 }
 
 func TestLayoutThemeSSR(t *testing.T) {

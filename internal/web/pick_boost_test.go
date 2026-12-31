@@ -13,7 +13,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
-	webstatic "github.com/kalverra/parlay-club/web"
 )
 
 func TestSoloWeekBoostShortcutAndDraftRedirect(t *testing.T) {
@@ -289,9 +288,7 @@ func TestWagerPrefillFromBoostQueryRespectsSavedWager(t *testing.T) {
 func TestBoostWagerPrefillWiredInAppJS(t *testing.T) {
 	t.Parallel()
 
-	raw, err := webstatic.Static.ReadFile("static/app.js")
-	require.NoError(t, err)
-	script := string(raw)
+	script := clientSource(t)
 
 	assert.Contains(t, script, `pc_boost_goal_`)
 	assert.Contains(t, script, `data-boost-book`)

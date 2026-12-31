@@ -1,19 +1,16 @@
 package web
 
 import (
-	"io/fs"
 	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 var jsThemeEntry = regexp.MustCompile(
 	`\{\s*id:\s*"([^"]+)",\s*label:\s*"([^"]+)",\s*shortLabel:\s*"([^"]+)",\s*` +
-		`colorScheme:\s*"([^"]+)",\s*themeColor:\s*"([^"]+)"\s*\}`,
+		`colorScheme:\s*"([^"]+)",\s*themeColor:\s*"([^"]+)",?\s*\}`,
 )
 
 func jsThemeEntries(t *testing.T, script, constName string) map[ThemeID]Theme {
@@ -43,9 +40,7 @@ func jsThemeEntries(t *testing.T, script, constName string) map[ThemeID]Theme {
 func TestThemeCatalogMatchesTheBrowser(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	browserPermanent := jsThemeEntries(t, script, "themeCatalog")
 	browserHolidays := jsThemeEntries(t, script, "holidayThemeCatalog")

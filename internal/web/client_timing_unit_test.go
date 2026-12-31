@@ -1,14 +1,11 @@
 package web
 
 import (
-	"io/fs"
 	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 // jsRoutePattern matches one entry of clientTimingRoutePatterns in app.js, such
@@ -22,10 +19,7 @@ var jsRoutePattern = regexp.MustCompile(`\[/[^\]]*/, "([^"]+)"\]`)
 func TestClientTimingRouteAllowlistMatchesTheBrowser(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-
-	matches := jsRoutePattern.FindAllStringSubmatch(string(source), -1)
+	matches := jsRoutePattern.FindAllStringSubmatch(clientSource(t), -1)
 	require.NotEmpty(t, matches, "the browser route allowlist is present")
 
 	browserRoutes := make(map[string]bool, len(matches))

@@ -5,10 +5,10 @@ import "embed"
 
 //go:generate tailwindcss -i ./tailwind/input.css -o ./static/app.css --minify
 //go:generate go run ../cmd/genicons -out static
+//go:generate npm --prefix .. run build:client
 
-// Static holds the files served under /static: the hand-written app.js and
-// vendored HTMX, the generated icons, plus app.css, which `go generate ./...`
-// writes and commits.
+// Static holds the files served under /static: the vendored HTMX, the generated
+// icons, plus app.css and app.js, which `go generate ./...` writes and commits.
 //
 //go:embed static
 var Static embed.FS

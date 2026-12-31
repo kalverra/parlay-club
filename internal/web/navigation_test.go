@@ -2,7 +2,6 @@ package web_test
 
 import (
 	"html"
-	"io/fs"
 	"regexp"
 	"testing"
 
@@ -10,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	webui "github.com/kalverra/parlay-club/internal/web"
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 var backAnchorPattern = regexp.MustCompile(`(?s)<a\s+href="([^"]+)"\s+data-back\s`)
@@ -47,8 +45,7 @@ func TestLayoutMarksTheAppHeaderForTheTrail(t *testing.T) {
 func TestAppJSReadsNavigationTrailMarkup(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
+	script := clientSource(t)
 
 	for _, needle := range []string{
 		`"pc_trail"`,
@@ -59,6 +56,6 @@ func TestAppJSReadsNavigationTrailMarkup(t *testing.T) {
 		`"htmx:pushedIntoHistory"`,
 		`"pagehide"`,
 	} {
-		assert.Contains(t, string(source), needle)
+		assert.Contains(t, script, needle)
 	}
 }

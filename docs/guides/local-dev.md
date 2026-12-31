@@ -271,7 +271,8 @@ order: `fonts.css`, `tokens.css`, `themes.css`, `density.css`, the `components/`
 `overrides/` files. Edit the focused file that owns the rule, and keep the import order in `input.css` intact because it
 controls cascade order.
 
-HTMX and `app.js` in `web/static/` are not built. They ship as written.
+`web/static/app.js` is built from `web/client/` by esbuild; HTMX ships as written. Run `mise run client-build` or
+`go generate ./...` after editing the client.
 
 ## Sign-in
 

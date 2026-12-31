@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -22,7 +21,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
-	assets "github.com/kalverra/parlay-club/web"
 )
 
 type modeWebFixture struct {
@@ -223,9 +221,7 @@ func TestNewSlipModeTiles(t *testing.T) {
 func TestSlipPlayModeJSDrivesTilesWithAriaPressed(t *testing.T) {
 	t.Parallel()
 
-	source, err := fs.ReadFile(assets.Static, "static/app.js")
-	require.NoError(t, err)
-	script := string(source)
+	script := clientSource(t)
 
 	start := strings.Index(script, `const playModeBtn = target.closest("[data-slip-play-mode-btn]")`)
 	require.NotEqual(t, -1, start)

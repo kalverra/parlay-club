@@ -303,6 +303,14 @@ export interface CDPMethodMap {
     };
     result: { data: string };
   };
+  "Browser.grantPermissions": {
+    params: { origin: string; permissions: string[] };
+    result: Record<string, never>;
+  };
+  "Network.getRequestPostData": {
+    params: { requestId: string };
+    result: { postData?: string };
+  };
   "Runtime.evaluate": {
     params: { expression: string; awaitPromise: boolean; returnByValue: boolean };
     result: {
@@ -316,6 +324,15 @@ export type CDPMethod = keyof CDPMethodMap;
 
 export interface CDPEventMap {
   "Page.loadEventFired": { timestamp: number };
+  "Network.requestWillBeSent": {
+    requestId?: string;
+    timestamp?: number;
+    request?: {
+      url?: string;
+      method?: string;
+      postData?: string | null;
+    };
+  };
 }
 
 export type CDPEvent = keyof CDPEventMap;
@@ -988,6 +1005,14 @@ export class CDP {
     this.handlers.set(method, list);
   }
 
+  off(method: CDPEvent, handler: (params: unknown) => void): void {
+    const list = this.handlers.get(method);
+    const index = list ? list.indexOf(handler) : -1;
+    if (list && index >= 0) {
+      list.splice(index, 1);
+    }
+  }
+
   once<E extends CDPEvent>(method: E, timeoutMs = 15000): { promise: Promise<CDPEventMap[E]>; cancel: () => void } {
     let handler: (params: unknown) => void;
     let timer: NodeJS.Timeout | undefined;
@@ -1137,7 +1162,7 @@ function isDevToolsTarget(value: unknown): value is DevToolsTarget {
   return typeof value === "object" && value !== null;
 }
 
-async function evaluate<T>(cdp: CDP, expression: string, awaitPromise = false): Promise<T> {
+export async function evaluate<T>(cdp: CDP, expression: string, awaitPromise = false): Promise<T> {
   const result = await cdp.send("Runtime.evaluate", {
     expression,
     awaitPromise,
@@ -2714,5 +2739,268 @@ export async function screenshot(
     if (fullPage) {
       await restoreStickyChrome(cdp);
     }
+  }
+}
+
+export interface WaitOptions {
+  timeoutMs?: number;
+  intervalMs?: number;
+  label?: string;
+}
+
+function defaultWaitLabel(kind: string, expression: string): string {
+  return `${kind}: ${expression.slice(0, 120)}`;
+}
+
+export async function waitFor(cdp: CDP, expression: string, options: WaitOptions = {}): Promise<void> {
+  const timeoutMs = options.timeoutMs ?? 10000;
+  const intervalMs = options.intervalMs ?? 25;
+  const deadline = Date.now() + timeoutMs;
+  const label = options.label ?? defaultWaitLabel("waitFor", expression);
+  while (Date.now() < deadline) {
+    try {
+      if (await evaluate<boolean>(cdp, `Boolean(${expression})`)) {
+        return;
+      }
+    } catch {
+      // The page may be navigating or swapping while the predicate runs.
+    }
+    await sleep(intervalMs);
+  }
+  throw new Error(`timed out after ${timeoutMs}ms waiting for ${label}`);
+}
+
+export async function waitForGone(cdp: CDP, expression: string, options: WaitOptions = {}): Promise<void> {
+  const timeoutMs = options.timeoutMs ?? 10000;
+  const intervalMs = options.intervalMs ?? 25;
+  const deadline = Date.now() + timeoutMs;
+  const label = options.label ?? defaultWaitLabel("waitForGone", expression);
+  while (Date.now() < deadline) {
+    try {
+      if (!(await evaluate<boolean>(cdp, `Boolean(${expression})`))) {
+        return;
+      }
+    } catch {
+      // A missing context means the thing is gone.
+      return;
+    }
+    await sleep(intervalMs);
+  }
+  throw new Error(`timed out after ${timeoutMs}ms waiting for ${label} to disappear`);
+}
+
+export async function fill(cdp: CDP, selector: string, value: string): Promise<void> {
+  const changed = await evaluate<boolean>(
+    cdp,
+    `(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) {
+        return false;
+      }
+      if (typeof el.focus === "function") {
+        el.focus();
+      }
+      if (el instanceof HTMLSelectElement) {
+        el.value = ${JSON.stringify(value)};
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        return true;
+      }
+      if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) {
+        el.checked = ${JSON.stringify(value)} === "true";
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        return true;
+      }
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+        el.value = ${JSON.stringify(value)};
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+        el.dispatchEvent(new Event("change", { bubbles: true }));
+        return true;
+      }
+      if (el instanceof HTMLElement && el.isContentEditable) {
+        el.textContent = ${JSON.stringify(value)};
+        el.dispatchEvent(new InputEvent("input", { bubbles: true, inputType: "insertText", data: ${JSON.stringify(value)} }));
+        return true;
+      }
+      return false;
+    })()`,
+  );
+  if (!changed) {
+    throw new Error(`fill target not found or not editable: ${selector}`);
+  }
+}
+
+export interface PressOptions {
+  metaKey?: boolean;
+  ctrlKey?: boolean;
+  altKey?: boolean;
+  shiftKey?: boolean;
+}
+
+export async function press(cdp: CDP, key: string, options: PressOptions = {}): Promise<void> {
+  await evaluate(
+    cdp,
+    `(() => {
+      const target =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : document.body || document.documentElement;
+      if (!target) {
+        throw new Error("no key event target");
+      }
+      const init = {
+        key: ${JSON.stringify(key)},
+        bubbles: true,
+        cancelable: true,
+        metaKey: ${JSON.stringify(Boolean(options.metaKey))},
+        ctrlKey: ${JSON.stringify(Boolean(options.ctrlKey))},
+        altKey: ${JSON.stringify(Boolean(options.altKey))},
+        shiftKey: ${JSON.stringify(Boolean(options.shiftKey))},
+      };
+      const allowed = target.dispatchEvent(new KeyboardEvent("keydown", init));
+      if (allowed) {
+        target.dispatchEvent(new KeyboardEvent("keypress", init));
+      }
+      target.dispatchEvent(new KeyboardEvent("keyup", init));
+      return true;
+    })()`,
+  );
+}
+
+export interface NetworkRequestRecord {
+  url: string;
+  method: string;
+  postData: string | null;
+  timestamp: number | null;
+  requestId: string | null;
+}
+
+export interface NetworkCapture {
+  requests: NetworkRequestRecord[];
+  clear(): void;
+  stop(): void;
+  waitForRequest(
+    match: string | ((request: NetworkRequestRecord) => boolean),
+    options?: WaitOptions,
+  ): Promise<NetworkRequestRecord>;
+}
+
+function parseNetworkRequest(params: unknown): NetworkRequestRecord | null {
+  if (typeof params !== "object" || params === null) {
+    return null;
+  }
+  const record = params as Record<string, unknown>;
+  const request = record.request;
+  if (typeof request !== "object" || request === null) {
+    return null;
+  }
+  const fields = request as Record<string, unknown>;
+  if (typeof fields.url !== "string") {
+    return null;
+  }
+  return {
+    url: fields.url,
+    method: typeof fields.method === "string" ? fields.method : "GET",
+    postData: typeof fields.postData === "string" ? fields.postData : null,
+    timestamp: typeof record.timestamp === "number" ? record.timestamp : null,
+    requestId: typeof record.requestId === "string" ? record.requestId : null,
+  };
+}
+
+export function captureNetwork(cdp: CDP): NetworkCapture {
+  const requests: NetworkRequestRecord[] = [];
+  let active = true;
+  const handler = (params: unknown): void => {
+    if (!active) {
+      return;
+    }
+    const parsed = parseNetworkRequest(params);
+    if (parsed) {
+      requests.push(parsed);
+    }
+  };
+  cdp.on("Network.requestWillBeSent", handler);
+  return {
+    requests,
+    clear(): void {
+      requests.length = 0;
+    },
+    stop(): void {
+      if (!active) {
+        return;
+      }
+      active = false;
+      cdp.off("Network.requestWillBeSent", handler);
+    },
+    async waitForRequest(
+      match: string | ((request: NetworkRequestRecord) => boolean),
+      options: WaitOptions = {},
+    ): Promise<NetworkRequestRecord> {
+      const timeoutMs = options.timeoutMs ?? 10000;
+      const intervalMs = options.intervalMs ?? 25;
+      const deadline = Date.now() + timeoutMs;
+      const predicate =
+        typeof match === "string" ? (request: NetworkRequestRecord) => request.url.includes(match) : match;
+      const label = options.label ?? `network request ${typeof match === "string" ? match : ""}`.trim();
+      while (Date.now() < deadline) {
+        const found = requests.find(predicate);
+        if (found) {
+          if (found.postData === null && found.requestId) {
+            try {
+              const result = await cdp.send("Network.getRequestPostData", { requestId: found.requestId });
+              if (typeof result.postData === "string") {
+                found.postData = result.postData;
+              }
+            } catch {
+              // The request body is already gone or was never recorded.
+            }
+          }
+          return found;
+        }
+        await sleep(intervalMs);
+      }
+      throw new Error(`timed out after ${timeoutMs}ms waiting for ${label}`);
+    },
+  };
+}
+
+export async function grantClipboard(cdp: CDP, origin: string): Promise<void> {
+  await cdp.send("Browser.grantPermissions", {
+    origin,
+    permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+  });
+}
+
+export async function waitForSwap(
+  cdp: CDP,
+  action: () => unknown,
+  predicate = "",
+  options: WaitOptions = {},
+): Promise<void> {
+  await evaluate(
+    cdp,
+    `(() => {
+      if (window.__clientBehaviorSwapState) {
+        return true;
+      }
+      window.__clientBehaviorSwapState = { count: 0 };
+      for (const name of ["htmx:afterSwap", "htmx:afterSettle", "htmx:oobAfterSwap"]) {
+        document.addEventListener(name, () => {
+          window.__clientBehaviorSwapState.count += 1;
+        });
+      }
+      return true;
+    })()`,
+  );
+  const before = await evaluate<number>(cdp, "window.__clientBehaviorSwapState.count");
+  await action();
+  await waitFor(
+    cdp,
+    `window.__clientBehaviorSwapState.count > ${before} && document.querySelectorAll(".htmx-request").length === 0`,
+    { ...options, label: options.label ?? "HTMX swap to settle" },
+  );
+  if (predicate) {
+    await waitFor(cdp, predicate, options);
   }
 }
