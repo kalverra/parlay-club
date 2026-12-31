@@ -90,6 +90,7 @@ type PickGameCardView struct {
 	Unloaded        bool
 	Href            string
 	PushURL         string
+	Signals         []PickChip
 	Active          bool
 }
 
@@ -1682,8 +1683,39 @@ func pickGameCardView(slipID int64, card board.GameCard, state pickState) PickGa
 		Unloaded:        card.Unloaded,
 		Href:            open.ResultsURL(slipID),
 		PushURL:         open.PageURL(slipID),
+		Signals:         gameSignalChips(slipID, card, state),
 		Active:          state.GameID == card.ID,
 	}
+}
+
+// gameSignalChips links one card's non-zero signal counts to the Signals
+// screen with that game already selected. A zero count shows nothing, and Good
+// Price never appears on a card because it is a price call.
+func gameSignalChips(slipID int64, card board.GameCard, state pickState) []PickChip {
+	chips := make([]PickChip, 0, 2)
+	for _, signal := range board.SignalFilters {
+		var count int
+		switch signal {
+		case board.SignalEV:
+			count = card.EVCount
+		case board.SignalStats:
+			count = card.StatsCount
+		default:
+			continue
+		}
+		if count == 0 {
+			continue
+		}
+		target := signalsState{pick: state, Signal: signal}.WithGame(card.ID).PageURL(slipID)
+		chips = append(chips, PickChip{
+			Value:   string(signal),
+			Label:   signal.Label(),
+			Href:    target,
+			PushURL: target,
+			Count:   count,
+		})
+	}
+	return chips
 }
 
 // gameWeatherSummary formats a compact dome/weather badge with an emoji.

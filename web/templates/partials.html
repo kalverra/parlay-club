@@ -4887,6 +4887,7 @@
     {{template "pick-state" (dict "Fields" .StateFields "OOB" false)}}
 
     {{range .Cards}}
+      {{$card := .}}
       <div class="ui-card transition {{if .Active}}ring-2 ring-accent bg-surface-2{{else}}hover:border-line-strong hover:bg-surface-2{{end}}">
         <a
           href="{{.PushURL}}"
@@ -4927,6 +4928,19 @@
             </p>
           {{end}}
         </a>
+        {{if .Signals}}
+          <div class="flex flex-wrap gap-1 border-t border-line/70 px-2.5 pb-2 pt-1.5" data-game-signals>
+            {{range .Signals}}
+              <a
+                href="{{.Href}}"
+                data-game-signal-chip="{{.Value}}"
+                class="ui-chip ui-chip--compact border-line-strong bg-surface text-ink hover:bg-surface-2"
+                aria-label="{{.Count}} {{.Label}} in {{$card.Matchup}}, see why"
+                >{{.Label}} <span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a
+              >
+            {{end}}
+          </div>
+        {{end}}
         {{if .Unloaded}}
           <div class="flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-2.5 py-1.5">
             <p class="min-w-0 text-xs text-ink-muted">Props not loaded yet</p>

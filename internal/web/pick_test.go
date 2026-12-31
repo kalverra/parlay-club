@@ -244,6 +244,23 @@ func cardAnchorContaining(t *testing.T, body, marker string) string {
 	return ""
 }
 
+// cardRegionContaining returns the markup of the card that holds marker,
+// including the signal footer that sits beside the game anchor.
+func cardRegionContaining(t *testing.T, body, marker string) string {
+	t.Helper()
+
+	anchor := cardAnchorContaining(t, body, marker)
+	anchorStart := strings.Index(body, anchor)
+	require.NotEqual(t, -1, anchorStart)
+	start := strings.LastIndex(body[:anchorStart], `<div class="ui-card transition`)
+	require.NotEqual(t, -1, start, "no card container around %s", marker)
+	next := strings.Index(body[anchorStart+len(anchor):], `<div class="ui-card transition`)
+	if next == -1 {
+		return body[start:]
+	}
+	return body[start : anchorStart+len(anchor)+next]
+}
+
 // anchorContaining returns the full <a> element that holds marker.
 func anchorContaining(t *testing.T, body, marker string) string {
 	t.Helper()
@@ -4927,6 +4944,84 @@ func TestPickBoardGameCardsCondenseLinesWeatherAndProps(t *testing.T) {
 	assert.Contains(t, indoorCard, "🏟️ Dome")
 	assert.NotContains(t, indoorCard, "data-game-grade-distribution")
 	assert.NotContains(t, indoorCard, "Top props:")
+}
+
+func TestPickGameCardsShowSignalCountsAndLinkToTheGameSignals(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game, other := seedSignalBoard(t, fixture)
+	window := signalsTestWindow(game.Kickoff)
+	query := fmt.Sprintf("win=%s&risk=longshot&bp=25&game=%s", window, other.ID)
+
+	body := html.UnescapeString(pickBoard(t, fixture, query).Body.String())
+	gameCard := cardRegionContaining(t, body, "MIA @ BUF")
+	otherCard := cardRegionContaining(t, body, "CIN @ CLE")
+
+	evChip := anchorContaining(t, gameCard, `data-game-signal-chip="ev"`)
+	assert.Equal(t, "+EV 1", visibleText(evChip))
+	assert.Contains(t, evChip, fmt.Sprintf(`href="/slips/%d/pick/signals?`, fixture.slip.ID))
+	assert.Contains(t, evChip, "sig=ev")
+	assert.Contains(t, evChip, "gm="+game.ID, "the chip opens Signals with this card's game selected")
+	assert.Contains(t, evChip, "win="+window, "the chip keeps the board's active window")
+	assert.Contains(t, evChip, "risk=longshot", "the chip keeps the board's risk mode")
+	assert.Contains(t, evChip, "bp=25", "the chip keeps the board's boost state")
+	assert.Contains(t, evChip, `aria-label="1 +EV in MIA @ BUF, see why"`)
+	assert.NotContains(t, evChip, "hx-get", "card signal chips are plain links to the Signals screen")
+
+	statsChip := anchorContaining(t, gameCard, `data-game-signal-chip="promising"`)
+	assert.Equal(t, "Promising Picks 1", visibleText(statsChip))
+	assert.Contains(t, statsChip, "sig=promising")
+	assert.Contains(t, statsChip, "gm="+game.ID)
+	assert.Contains(t, statsChip, "win="+window)
+	assert.Contains(t, statsChip, "bp=25")
+	assert.NotContains(t, statsChip, "hx-get")
+
+	// Good Price is a price call, so a non-zero count never renders on a card.
+	assert.NotContains(t, body, `data-game-signal-chip="good_price"`)
+	assert.NotContains(t, gameCard, `data-game-signal-chip="good_price"`)
+
+	// A game with no signal rows renders no signal footer.
+	assert.NotContains(t, otherCard, "data-game-signals")
+	assert.NotContains(t, otherCard, "data-game-signal-chip")
+
+	// Each card count matches the Signals list total for that game and signal.
+	for _, signal := range []string{"ev", "promising"} {
+		chip := anchorContaining(t, gameCard, `data-game-signal-chip="`+signal+`"`)
+		chipText := visibleText(chip)
+		chipCount := chipText[strings.LastIndex(chipText, " ")+1:]
+		params := url.Values{
+			"sig": {signal},
+			"gm":  {game.ID},
+			"win": {window},
+			"n":   {"1000"},
+		}
+		listBody := html.UnescapeString(signalsGet(
+			t, fixture.handler, fixture.slip.ID, "/list", params.Encode(),
+		).Body.String())
+		assert.Equal(t, chipCount, strconv.Itoa(strings.Count(listBody, "data-signal-row")),
+			"card count equals the Signals list total for %s", signal)
+	}
+
+	// A signal chip never nests inside the game card anchor.
+	gameAnchor := cardAnchorContaining(t, body, "MIA @ BUF")
+	assert.Equal(t, 1, strings.Count(gameAnchor, "<a"),
+		"the game card anchor holds no nested links")
+
+	// Picking the only +EV row drops that chip while Promising Picks stays.
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Selection:  "BUF ML",
+		Odds:       120,
+	})
+	pickedBody := html.UnescapeString(pickBoard(t, fixture, query).Body.String())
+	pickedCard := cardRegionContaining(t, pickedBody, "MIA @ BUF")
+	assert.NotContains(t, pickedCard, `data-game-signal-chip="ev"`, "a zero count renders nothing")
+	assert.Contains(t, pickedCard, `data-game-signal-chip="promising"`, "the remaining non-zero count stays")
 }
 
 func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
