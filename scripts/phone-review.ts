@@ -199,10 +199,31 @@ function groupScopeFor(info: SandboxInfo, groupId: number): string | null {
   return match ? match.group : null;
 }
 
+function declaredGroupScopeFor(info: SandboxInfo, persona: string): string | null {
+  const scopes = new Set(
+    info.scenarios
+      .filter((scenario) => scenario.persona === persona && scenario.group)
+      .map((scenario) => scenario.group),
+  );
+  return scopes.size === 1 ? [...scopes][0] : null;
+}
+
 export function routeStateTarget(info: SandboxInfo, options: ReviewOptions): StateTarget {
   const stage = options.stage ?? info.stage;
   const persona = options.persona ?? info.active.persona;
-  const group = options.group ?? groupScopeFor(info, info.active.groupId);
+  let group: string | null;
+  if (options.group) {
+    group = options.group;
+  } else if (options.persona) {
+    group = declaredGroupScopeFor(info, options.persona);
+    if (!group) {
+      throw new Error(
+        `could not determine a group scope for persona "${options.persona}"; pass --group sunday-sandbox or --group me`,
+      );
+    }
+  } else {
+    group = groupScopeFor(info, info.active.groupId);
+  }
   if (!persona) {
     throw new Error("could not determine the signed-in persona; pass --persona and --group");
   }

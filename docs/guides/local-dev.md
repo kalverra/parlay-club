@@ -155,7 +155,10 @@ automatically; signed-out scenarios open with no cookies. The full catalog and t
 [Sandbox replay](../reference/sandbox-replay.md#review-scenarios). `--fixture <name>` picks a named showcase fixture
 (`research-crowded` or `research-wide-markets`), and `--route <path>` opens any sandbox path. For route and fixture
 reviews, `--stage <id>`, `--persona <id>`, and `--group <sunday-sandbox|me>` override the sandbox's current stage,
-signed-in persona, and active group; they are refused with `--scenario`, because the catalog already declares them.
+signed-in persona, and active group; they are refused with `--scenario`, because the catalog already declares them. When
+`--persona` is set without `--group`, the group scope comes from the catalog's scenarios for that persona and the
+command refuses with `pass --group sunday-sandbox or --group me` if that persona declares no group or more than one;
+without `--persona`, the active group's scope is the default.
 
 `--viewport` is `compact` (`360 × 800`), `reference` (`412 × 915`, default), or `large` (`448 × 997`); `--theme`
 defaults to `paper-turf`. Repeat `--act <kind>:<target>` to apply `scroll:<selector|y|top|bottom>`, `click:<selector>`,

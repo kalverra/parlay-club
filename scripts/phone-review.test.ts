@@ -282,6 +282,35 @@ void test("findScenario and routeStateTarget resolve catalog states", async () =
     { stage: "all-clear", persona: "dex", group: "me" },
   );
 
+  const dexInfo: SandboxInfo = {
+    ...info,
+    scenarios: [
+      ...info.scenarios,
+      {
+        ...info.scenarios[0],
+        id: "week-outsider",
+        persona: "dex",
+        group: "me",
+        groupId: 11,
+        groupName: "Me",
+        path: "/groups/11/week",
+      },
+    ],
+  };
+  assert.deepEqual(routeStateTarget(dexInfo, parseArgs(["--route", "/record", "--persona", "dex"])), {
+    stage: "morning",
+    persona: "dex",
+    group: "me",
+  });
+  assert.throws(
+    () => routeStateTarget(info, parseArgs(["--route", "/record", "--persona", "ada"])),
+    /could not determine a group scope for persona "ada"; pass --group sunday-sandbox or --group me/,
+  );
+  assert.throws(
+    () => routeStateTarget(dexInfo, parseArgs(["--route", "/record", "--persona", "cleo"])),
+    /could not determine a group scope for persona "cleo"; pass --group sunday-sandbox or --group me/,
+  );
+
   const soloInfo: SandboxInfo = { ...info, active: { persona: "ada", groupId: 9, groupName: "Me" } };
   assert.deepEqual(routeStateTarget(soloInfo, parseArgs(["--fixture", "research-crowded"])), {
     stage: "morning",
