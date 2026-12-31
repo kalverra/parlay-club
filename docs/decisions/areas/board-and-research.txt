@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Always add a leg you can see](../board-and-research/always-add-a-visible-leg.md) (2026-12-31): Any leg a person can see can be added, and when no slip can take it the app starts that person's own private draft instead of dead-ending.
 - [Dedicated Signals screen](../board-and-research/signals-screen.md) (2026-12-31): Give +EV, Good Price, and Promising Picks their own screen that lists every match, says why each leg matched, and lets friends filter, sort, and add legs without leaving the list.
 - [Lead slip builder game cards with lines and signals](../board-and-research/slip-builder-game-cards.md) (2026-12-31): Show each game's lines and its +EV and Promising Picks counts on the slip builder's game card, drop every price call from the card, and link each count into the Signals screen for that game.
 - [Add Next Gen Stats and richer nflverse metrics to research](../board-and-research/research-advanced-stats.md) (2026-12-30): Enrich player and team research cards with already-downloaded nflverse metrics and free weekly AWS Next Gen Stats, presented as compact visual tiles, overlays, and one-tap glossary explainers.
