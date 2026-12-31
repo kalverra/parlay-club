@@ -11,7 +11,7 @@ import { initLegacy } from "./legacy.ts";
 const ctx: ClientContext = { bus: createLifecycleBus() };
 
 initSheets(ctx);
+initLegacy();
 initStrips(ctx);
 initTerms(ctx);
 initPlayPopovers(ctx);
-initLegacy();

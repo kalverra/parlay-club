@@ -730,7 +730,7 @@ test("term tips clamp inside the viewport", { timeout: 30000 }, async () => {
   assert.notEqual(placement.styleTop, `${Math.round(placement.triggerTop)}px`, "the body is moved off the trigger");
 });
 
-test("strip overflow fades after a real pick swap", { timeout: 30000 }, async () => {
+test("strip overflow fades after a real research window swap", { timeout: 30000 }, async () => {
   const { cdp } = chrome;
   await openScenario(cdp, "research-wide-markets");
   await waitFor(cdp, "document.querySelector('#research-player [aria-label=\"Markets\"]') !== null", {
@@ -947,11 +947,8 @@ test("a term drill link inside an acting control leaves the tap to the control",
     })()`,
     true,
   );
-  assert.deepEqual(result, {
-    beforePath: result.beforePath,
-    afterPath: result.beforePath,
-    buttonClicks: 1,
-    prevented: true,
-    floating: false,
-  });
+  assert.equal(result.afterPath, result.beforePath, "the tap leaves the page on the same path");
+  assert.equal(result.buttonClicks, 1, "the acting control still receives the click");
+  assert.equal(result.prevented, true, "the term drill link does not navigate");
+  assert.equal(result.floating, false, "no term tip opens for the link inside the control");
 });

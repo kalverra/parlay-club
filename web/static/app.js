@@ -6538,8 +6538,8 @@
   // web/client/main.ts
   var ctx = { bus: createLifecycleBus() };
   initSheets(ctx);
+  initLegacy();
   initStrips(ctx);
   initTerms(ctx);
   initPlayPopovers(ctx);
-  initLegacy();
 })();
