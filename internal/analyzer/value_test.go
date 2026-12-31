@@ -74,9 +74,10 @@ func TestGradeLegValueTable(t *testing.T) {
 				}
 				return withQuote(leg, parlay.ImpliedProb(250), 0.045, 4)
 			}(),
-			wantScore: 90,
-			wantTag:   analyzer.PriceTagGood,
-			wantCodes: []string{},
+			wantScore:   90,
+			wantTag:     analyzer.PriceTagFair,
+			wantCodes:   []string{},
+			wantVerdict: "Fair price. Nothing measured wrong.",
 		},
 		{
 			name: "minus 110 spread at the median",
@@ -88,7 +89,7 @@ func TestGradeLegValueTable(t *testing.T) {
 				return withQuote(leg, parlay.ImpliedProb(-110), 0.045, 4)
 			}(),
 			wantScore: 90,
-			wantTag:   analyzer.PriceTagGood,
+			wantTag:   analyzer.PriceTagFair,
 			wantCodes: []string{},
 		},
 		{
@@ -204,10 +205,11 @@ func TestGradeLegValueTable(t *testing.T) {
 				ID: 10, Market: "ANYTIME_TD", Team: "BUF", PlayerName: "James Cook",
 				Side: "YES", Odds: 300,
 			},
-			game:      analyzer.Game{},
-			wantScore: 76,
-			wantTag:   analyzer.PriceTagRipOff,
-			wantCodes: []string{"hold_drag", "price_thin"},
+			game:        analyzer.Game{},
+			wantScore:   90,
+			wantTag:     analyzer.PriceTagFair,
+			wantCodes:   []string{"hold_drag_est", "price_thin"},
+			wantVerdict: "No market read yet. Nothing was measured against this price.",
 		},
 		{
 			name: "two books gives the thin price info row",
@@ -222,9 +224,10 @@ func TestGradeLegValueTable(t *testing.T) {
 				}
 				return withQuote(leg, 0.60, 0.045, 2)
 			}(),
-			wantScore: 90,
-			wantTag:   analyzer.PriceTagGood,
-			wantCodes: []string{"price_thin"},
+			wantScore:   90,
+			wantTag:     analyzer.PriceTagFair,
+			wantCodes:   []string{"price_thin"},
+			wantVerdict: "No market read yet. Nothing was measured against this price.",
 		},
 		{
 			name: "better than median by three points",
@@ -273,9 +276,10 @@ func TestGradeLegValueTable(t *testing.T) {
 				}
 				return withQuote(leg, parlay.ImpliedProb(-110)-0.01, 0.045, 4)
 			}(),
-			wantScore: 88,
-			wantTag:   analyzer.PriceTagGood,
-			wantCodes: []string{"price_short"},
+			wantScore:   88,
+			wantTag:     analyzer.PriceTagFair,
+			wantCodes:   []string{"price_short"},
+			wantVerdict: "Slightly over the market, still a fair price.",
 		},
 		{
 			name: "worse than median by two points",
@@ -290,9 +294,10 @@ func TestGradeLegValueTable(t *testing.T) {
 				}
 				return withQuote(leg, parlay.ImpliedProb(-110)-0.02, 0.045, 4)
 			}(),
-			wantScore: 85,
-			wantTag:   analyzer.PriceTagFair,
-			wantCodes: []string{"price_poor"},
+			wantScore:   85,
+			wantTag:     analyzer.PriceTagRipOff,
+			wantCodes:   []string{"price_poor"},
+			wantVerdict: "Worst price around, and the market knows it.",
 		},
 	}
 
@@ -570,7 +575,7 @@ func TestValueScoreIgnoresWinProbability(t *testing.T) {
 		report := analyzer.GradeLeg(leg, game, true)
 
 		assert.Equal(t, 90, report.Value.Score, "price %d must score on price, not chance", price)
-		assert.Equal(t, analyzer.PriceTagGood, report.Value.Tag, "price %d", price)
+		assert.Equal(t, analyzer.PriceTagFair, report.Value.Tag, "price %d has no positive measured row", price)
 		assert.Empty(t, report.Value.Rows, "price %d has no reason to move", price)
 	}
 
@@ -620,6 +625,60 @@ func TestValueFactsFallsBackToInfoRow(t *testing.T) {
 	assert.Contains(t, facts[0].Detail, "2 books")
 }
 
+func TestValueFactsKeepsBothInfoRows(t *testing.T) {
+	t.Parallel()
+
+	leg := analyzer.Leg{
+		ID: 1, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+		Side: "OVER", Line: new(265.5), Odds: -110,
+	}
+	report := analyzer.GradeLeg(leg, analyzer.Game{}, true)
+
+	facts := report.Value.Facts()
+	require.Len(t, facts, 2)
+	assert.Equal(t, "hold_drag_est", facts[0].Code)
+	assert.Zero(t, facts[0].Impact)
+	assert.Equal(t, "price_thin", facts[1].Code)
+	assert.Zero(t, facts[1].Impact)
+}
+
+func TestValueFactsPutsMovingRowsBeforeInfoRows(t *testing.T) {
+	t.Parallel()
+
+	line := -3.5
+	leg := analyzer.Leg{
+		ID: 1, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: &line, Odds: -110,
+	}
+	game := withQuote(leg, parlay.ImpliedProb(-110), 0.045, 2)
+	report := analyzer.GradeLeg(leg, game, true)
+	require.NotEmpty(t, report.Value.Rows)
+
+	facts := report.Value.Facts()
+	require.Len(t, facts, 2)
+	assert.Equal(t, "key_bad_hook", facts[0].Code)
+	assert.Equal(t, -4, facts[0].Impact)
+	assert.Equal(t, "price_thin", facts[1].Code)
+	assert.Zero(t, facts[1].Impact)
+}
+
+func TestValueFactsCapsAtThree(t *testing.T) {
+	t.Parallel()
+
+	line := -3.5
+	leg := analyzer.Leg{
+		ID: 1, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: &line, Odds: -500,
+	}
+	game := withQuote(leg, parlay.ImpliedProb(-500), 0.15, 2)
+	report := analyzer.GradeLeg(leg, game, true)
+	require.Len(t, report.Value.Rows, 4)
+
+	facts := report.Value.Facts()
+	require.Len(t, facts, 3)
+	for _, fact := range facts {
+		assert.NotZero(t, fact.Impact, "moving rows must fill all three slots")
+	}
+}
+
 func TestPriceTagHelpersAndBoundaries(t *testing.T) {
 	t.Parallel()
 
@@ -659,10 +718,15 @@ func TestPriceTagHelpersAndBoundaries(t *testing.T) {
 		ID: 1, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
 		Side: "OVER", Line: &propLine, Odds: -110,
 	}
-	spreadLine := -2.5
-	spreadLeg := analyzer.Leg{
-		ID: 2, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: &spreadLine, Odds: -110,
+	badHookSpread := -3.5
+	badHookLeg := analyzer.Leg{
+		ID: 3, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: &badHookSpread, Odds: -110,
 	}
+	goodKeySpread := -2.5
+	goodKeyLeg := analyzer.Leg{
+		ID: 4, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: &goodKeySpread, Odds: -110,
+	}
+	chalkLeg := analyzer.Leg{ID: 5, Market: "ML", Team: "BUF", Side: "TEAM", Odds: -260}
 
 	boundaries := []struct {
 		name      string
@@ -672,31 +736,55 @@ func TestPriceTagHelpersAndBoundaries(t *testing.T) {
 		wantTag   analyzer.PriceTag
 	}{
 		{
-			name:      "score 88 is Good Price",
-			leg:       propLeg,
-			game:      withQuote(propLeg, parlay.ImpliedProb(-110)-0.01, 0.045, 4),
+			name: "positive row at 88 is Good Price",
+			leg:  badHookLeg,
+			game: withQuote(badHookLeg, parlay.ImpliedProb(-110)+0.01, 0.045, 4),
+			// key_bad_hook (-4) and price_good (+2) net to 88.
 			wantScore: 88,
 			wantTag:   analyzer.PriceTagGood,
 		},
 		{
-			name:      "score 87 is Fair Price",
-			leg:       spreadLeg,
-			game:      withQuote(spreadLeg, parlay.ImpliedProb(-110), 0.08, 4),
-			wantScore: 87,
-			wantTag:   analyzer.PriceTagFair,
+			name:      "chalk alone is Rip Off",
+			leg:       chalkLeg,
+			game:      withQuote(chalkLeg, parlay.ImpliedProb(-260), 0.045, 4),
+			wantScore: 82,
+			wantTag:   analyzer.PriceTagRipOff,
 		},
 		{
-			name:      "score 85 is Fair Price",
+			name:      "price poor alone is Rip Off",
 			leg:       propLeg,
 			game:      withQuote(propLeg, parlay.ImpliedProb(-110)-0.02, 0.045, 4),
 			wantScore: 85,
+			wantTag:   analyzer.PriceTagRipOff,
+		},
+		{
+			name:      "measured hold two points over is Fair Price",
+			leg:       propLeg,
+			game:      withQuote(propLeg, parlay.ImpliedProb(-110), 0.07, 4),
+			wantScore: 86,
 			wantTag:   analyzer.PriceTagFair,
 		},
 		{
-			name:      "score 84 is Rip Off",
+			name:      "measured hold three points over is Rip Off",
 			leg:       propLeg,
 			game:      withQuote(propLeg, parlay.ImpliedProb(-110), 0.08, 4),
 			wantScore: 84,
+			wantTag:   analyzer.PriceTagRipOff,
+		},
+		{
+			name: "two stacked non-material negatives are Rip Off",
+			leg:  badHookLeg,
+			game: withQuote(badHookLeg, parlay.ImpliedProb(-110)-0.01, 0.045, 4),
+			// key_bad_hook (-4) and price_short (-2) net to 84.
+			wantScore: 84,
+			wantTag:   analyzer.PriceTagRipOff,
+		},
+		{
+			name: "positive row beside a material negative is Rip Off",
+			leg:  goodKeyLeg,
+			game: withQuote(goodKeyLeg, parlay.ImpliedProb(-110), 0.08, 4),
+			// key_good_side (+3) and measured hold_drag (-6) net to 87.
+			wantScore: 87,
 			wantTag:   analyzer.PriceTagRipOff,
 		},
 	}
@@ -736,23 +824,64 @@ func TestBaselineHoldForExpandedMarkets(t *testing.T) {
 	line := 1.5
 	cases := []struct {
 		market     string
-		wantImpact int
 		wantDetail string
 	}{
-		{"PASS_COMP", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
-		{"PASS_ATT", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
-		{"PASS_RUSH_YDS", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
-		{"LONGEST_RUSH", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
-		{"TARGETS", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
-		{"LONGEST_REC", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
-		{"PASS_INT", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"RUSH_TDS", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"REC_TDS", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"FG_MADE", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"XP_MADE", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"SACKS", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"SOLO_TACKLES", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"TACKLES_ASSISTS", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
+		{
+			"PASS_COMP",
+			"Typical hold here is about 8.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"PASS_ATT",
+			"Typical hold here is about 8.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"PASS_RUSH_YDS",
+			"Typical hold here is about 8.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"LONGEST_RUSH",
+			"Typical hold here is about 8.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"TARGETS",
+			"Typical hold here is about 8.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"LONGEST_REC",
+			"Typical hold here is about 8.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"PASS_INT",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"RUSH_TDS",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"REC_TDS",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"FG_MADE",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"XP_MADE",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"SACKS",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"SOLO_TACKLES",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"TACKLES_ASSISTS",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
 	}
 
 	for _, tc := range cases {
@@ -764,9 +893,12 @@ func TestBaselineHoldForExpandedMarkets(t *testing.T) {
 			}
 			report := analyzer.GradeLeg(leg, analyzer.Game{}, true)
 			require.NotEmpty(t, report.Value.Rows)
-			assert.Equal(t, "hold_drag", report.Value.Rows[0].Code)
-			assert.Equal(t, tc.wantImpact, report.Value.Rows[0].Impact)
+			assert.Equal(t, "hold_drag_est", report.Value.Rows[0].Code)
+			assert.Zero(t, report.Value.Rows[0].Impact)
 			assert.Equal(t, tc.wantDetail, report.Value.Rows[0].Detail)
+			assert.Equal(t, 90, report.Value.Score, "estimated hold must not move the score")
+			assert.Equal(t, 90+report.Value.Rows[0].Impact, report.Value.Score,
+				"score must stay 90 plus row impacts")
 		})
 	}
 }

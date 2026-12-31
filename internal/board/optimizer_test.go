@@ -124,6 +124,56 @@ func TestOptimizeParlaysTargetLengthsAndModes(t *testing.T) {
 	}
 }
 
+func TestOptimizeParlaysFillsFromFairPriceNeverRipOff(t *testing.T) {
+	t.Parallel()
+
+	rows := make([]board.Row, 0, 16)
+	games := make(map[string]analyzer.Game, 4)
+	for gIdx := range 4 {
+		gid := fmt.Sprintf("g%d", gIdx)
+		home := fmt.Sprintf("H%d", gIdx)
+		away := fmt.Sprintf("A%d", gIdx)
+		games[gid] = analyzer.Game{ID: gid, Home: home, Away: away}
+		rows = append(rows,
+			board.Row{
+				GameID: gid, Market: "REC_YDS", Team: away, PlayerID: fmt.Sprintf("fair_%d", gIdx),
+				PlayerName: fmt.Sprintf("Fair Leg %d", gIdx), Side: "OVER", Line: new(55.5), Odds: -110,
+			},
+			board.Row{
+				GameID: gid, Market: "RECEPTIONS", Team: home, PlayerID: fmt.Sprintf("safe_%d", gIdx),
+				PlayerName: fmt.Sprintf("Safe Leg %d", gIdx), Side: "OVER", Line: new(4.5), Odds: -160,
+			},
+			board.Row{
+				GameID: gid, Market: "ANYTIME_TD", Team: home, PlayerID: fmt.Sprintf("long_%d", gIdx),
+				PlayerName: fmt.Sprintf("Long Leg %d", gIdx), Side: "YES", Line: new(0.5), Odds: 220,
+			},
+		)
+	}
+	// Chalk and a poor price are Rip Off; the optimizer must never emit either.
+	rows = append(rows,
+		board.Row{
+			GameID: "g0", Market: "ML", Team: "H0", Side: "TEAM", Odds: -500,
+		},
+	)
+	addQuoteWithImplied(games, "g1", "REC_YDS", "A1", "Fair Leg 1", 55.5, 0.25)
+
+	for _, mode := range []board.RiskMode{board.RiskBalanced, board.RiskSafe, board.RiskLongshot} {
+		t.Run(string(mode), func(t *testing.T) {
+			t.Parallel()
+			parlays := board.OptimizeParlays(rows, games, board.OptimizeOptions{
+				TargetLegs: 2,
+				RiskMode:   mode,
+			})
+			require.NotEmpty(t, parlays, "expected Fair Price combos for %s", mode)
+			for _, p := range parlays {
+				for _, leg := range p.Legs {
+					assert.Equal(t, analyzer.PriceTagFair, leg.Report.Value.Tag)
+				}
+			}
+		})
+	}
+}
+
 func TestOptimizeParlaysPartiallyFilledSlip(t *testing.T) {
 	t.Parallel()
 

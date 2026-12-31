@@ -424,16 +424,16 @@ player's primary row, with a picked-alt bar that stays visible when the drawer i
 FanDuel so every pickable line is exportable on both books. Rather than averaging differing lines into a median, it
 populates `DK` and `FD` quotes and sets `LinesDiffer` when their lines differ, using the viewer's `homeBook` (DraftKings
 or FanDuel, defaulting to FanDuel when unset) for the primary line and price. When `LinesDiffer` is true, slate cards,
-the pick tray, slip legs, Grade-view picks, and `Good Price` highlights render an explicit DK vs. FD split-line badge
-ordered with the viewer's `homeBook` first. The tray, legs, Grade-view picks, and highlights print each book price
-beside its implied chance: the badge names each book with its logo and shows the compact price pair (percent beside
-price, with the `implied` wording kept in the tooltip and the aria label) so one book stays on one line even in a narrow
-column. A slate card's badge keeps the logos and lines only, with no price or chance. Pick-board rows stay lighter: each
-Over/Under button carries the viewer's chosen (home) book's line beside its price, and the name column marks the other
-book with its logo and line, with the full comparison in that note's tooltip. A game that has kicked off is left out and
-counted. Each row carries its game, market, team, player, the roster athlete ID and position, side, line, price, display
-text, a category, and a kickoff window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`, `Drifted`,
-`BoardDriftNote`, `TrayDriftNote`) when bound to a viewer leg.
+the pick tray, slip legs, Grade-view picks, and price highlights render an explicit DK vs. FD split-line badge ordered
+with the viewer's `homeBook` first. The tray, legs, Grade-view picks, and highlights print each book price beside its
+implied chance: the badge names each book with its logo and shows the compact price pair (percent beside price, with the
+`implied` wording kept in the tooltip and the aria label) so one book stays on one line even in a narrow column. A slate
+card's badge keeps the logos and lines only, with no price or chance. Pick-board rows stay lighter: each Over/Under
+button carries the viewer's chosen (home) book's line beside its price, and the name column marks the other book with
+its logo and line, with the full comparison in that note's tooltip. A game that has kicked off is left out and counted.
+Each row carries its game, market, team, player, the roster athlete ID and position, side, line, price, display text, a
+category, and a kickoff window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`, `Drifted`, `BoardDriftNote`,
+`TrayDriftNote`) when bound to a viewer leg.
 
 `board.BuildSlate` (using `board.Slates`) shapes those rows into one card per game still ahead. It filters by the
 kickoff window, orders cards by kickoff, resolves the open game, counts rows per kickoff window, flags games with lines

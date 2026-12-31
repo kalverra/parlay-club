@@ -206,7 +206,7 @@ func TestSignalsShowMoreLoadsNextBatch(t *testing.T) {
 			UpdatedAt: time.Now().UTC(),
 		})
 		require.NoError(t, err)
-		addSpreadOdds(t, fixture.store, game.ID, "BUF")
+		addGoodPriceSpreadOdds(t, fixture.store, game.ID, "BUF")
 	}
 
 	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price")

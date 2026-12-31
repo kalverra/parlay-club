@@ -93,25 +93,34 @@ func TestBuildRecordGradesReadsReviewSlip(t *testing.T) {
 	noGameID := seedSlipForGrades(t, store, group, user, week, "No game", parlay.Lost, []replayLeg{
 		{market: "ML", team: "BUF", odds: -110},
 	})
+	estimatedHoldID := seedSlipForGrades(t, store, group, user, week, "Estimated hold", parlay.Won, []replayLeg{
+		{gameID: "g-record-1", market: "PASS_YDS", team: "BUF", odds: -110},
+	})
 
 	dataset, err := replay.LoadDataset(ctx, store, replay.ReplayFilter{GroupID: group.ID, Season: 2025})
 	require.NoError(t, err)
 	grades := replay.BuildRecordGrades(dataset)
 
-	// A fair price grades A (Good Price leg); heavy chalk loses enough points to fall to D (Rip Off leg).
+	// A fair price grades A (Fair Price leg); heavy chalk loses enough points to fall to D (Rip Off leg).
 	assert.Equal(t, "A", grades.Slips[cleanID])
 	assert.Equal(t, "D", grades.Slips[chalkID])
 	require.Len(t, dataset.Weeks, 1)
-	assert.Equal(t, string(analyzer.PriceTagGood), grades.Legs[dataset.Weeks[0].Slips[0].Legs[0].Leg.ID])
+	assert.Equal(t, string(analyzer.PriceTagFair), grades.Legs[dataset.Weeks[0].Slips[0].Legs[0].Leg.ID])
 	assert.Equal(t, string(analyzer.PriceTagRipOff), grades.Legs[dataset.Weeks[0].Slips[1].Legs[0].Leg.ID])
 
-	// The conflict slip's legs still get Good Price, but the Red finding makes
+	// The conflict slip's legs still get Fair Price, but the Red finding makes
 	// the Parlay letter B, so the Record Book reads the slip build, not a leg.
 	assert.Equal(t, "B", grades.Slips[conflictID])
 	conflictLegs := dataset.Weeks[0].Slips[2].Legs
 	require.Len(t, conflictLegs, 2)
-	assert.Equal(t, string(analyzer.PriceTagGood), grades.Legs[conflictLegs[0].Leg.ID])
-	assert.Equal(t, string(analyzer.PriceTagGood), grades.Legs[conflictLegs[1].Leg.ID])
+	assert.Equal(t, string(analyzer.PriceTagFair), grades.Legs[conflictLegs[0].Leg.ID])
+	assert.Equal(t, string(analyzer.PriceTagFair), grades.Legs[conflictLegs[1].Leg.ID])
+
+	// Estimated hold alone never makes a leg Rip Off or Good Price.
+	estimatedLegID := dataset.Weeks[0].Slips[4].Legs[0].Leg.ID
+	assert.Equal(t, string(analyzer.PriceTagFair), grades.Legs[estimatedLegID])
+	assert.Equal(t, string(analyzer.PriceTagFair), grades.LegSummaries[estimatedLegID].PriceTag)
+	assert.Equal(t, "A", grades.Slips[estimatedHoldID])
 
 	// A leg with no replayed game has no Value grade and no Parlay letter.
 	assert.NotContains(t, grades.Slips, noGameID)
@@ -196,7 +205,7 @@ func TestBuildRecordGradesPopulatesSummaries(t *testing.T) {
 			},
 			Quotes: map[analyzer.SharpLineKey]analyzer.MarketQuote{
 				passKey: {
-					MedianImplied: parlay.ImpliedProb(-110),
+					MedianImplied: 0.55,
 					HoldPct:       0.05,
 					BookCount:     4,
 				},
@@ -271,6 +280,7 @@ func TestBuildRecordGradesPopulatesSummaries(t *testing.T) {
 	passSummary, ok := grades.LegSummaries[passLeg.ID]
 	require.True(t, ok)
 	assert.Equal(t, string(greenReview.Legs[0].Value.Tag), passSummary.PriceTag)
+	assert.Equal(t, string(analyzer.PriceTagGood), passSummary.PriceTag)
 	assert.Equal(t, grades.Legs[passLeg.ID], passSummary.PriceTag)
 	assert.InDelta(t, 0.52, passSummary.HitChanceProb, 1e-9)
 	assert.Equal(t, greenReview.Legs[0].Hit.Band, passSummary.HitChanceBand)
@@ -279,6 +289,7 @@ func TestBuildRecordGradesPopulatesSummaries(t *testing.T) {
 	recSummary, ok := grades.LegSummaries[recLeg.ID]
 	require.True(t, ok)
 	assert.Equal(t, string(greenReview.Legs[1].Value.Tag), recSummary.PriceTag)
+	assert.Equal(t, string(analyzer.PriceTagFair), recSummary.PriceTag)
 	assert.InDelta(t, greenReview.Legs[1].Hit.Prob, recSummary.HitChanceProb, 1e-9)
 	assert.Equal(t, greenReview.Legs[1].Hit.Band, recSummary.HitChanceBand)
 	assert.False(t, recSummary.NoVig)

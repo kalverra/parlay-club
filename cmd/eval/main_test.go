@@ -407,6 +407,21 @@ func TestPartitionPolicyBacktests(t *testing.T) {
 	assert.Contains(t, buf.String(), "(none)")
 }
 
+func TestWritePolicyBacktestsPrintsZeroSlipGoodPriceRows(t *testing.T) {
+	t.Parallel()
+
+	rows := []eval.PolicyBacktestRow{
+		{Policy: "2leg_safe", Label: "2-leg Safe (Good Price)", LegCount: 2},
+		{Policy: "5leg_safe", Label: "5-leg Safe (Good Price)", LegCount: 5},
+	}
+
+	var buf bytes.Buffer
+	writePolicyBacktests(&buf, rows)
+	out := buf.String()
+	assert.Regexp(t, `2-leg Safe \(Good Price\)\s+2\s+0\b`, out)
+	assert.Regexp(t, `5-leg Safe \(Good Price\)\s+5\s+0\b`, out)
+}
+
 func TestRunFlagValidation(t *testing.T) {
 	t.Parallel()
 	dbPath := buildFixtureDB(t)

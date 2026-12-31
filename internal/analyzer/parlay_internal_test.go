@@ -16,7 +16,7 @@ func flatReports(scores ...int) []LegReport {
 		reports[i] = LegReport{
 			LegID: int64(i + 1),
 			Value: ValueGrade{
-				Tag:   valuePriceTag(score),
+				Tag:   valuePriceTag(score, nil),
 				Score: score,
 			},
 		}
@@ -177,12 +177,17 @@ func TestCatalogCoversEveryCode(t *testing.T) {
 		assert.Contains(t, byCode, code.code, "value verdict code")
 	}
 	for _, code := range []string{
-		explanationChalkTax, explanationHoldDrag, explanationKeyGood, explanationKeyBad,
-		explanationPriceBest, explanationPriceGood, explanationPriceShort, explanationPricePoor,
-		explanationPriceThin,
+		explanationChalkTax, explanationHoldDrag, explanationHoldDragEst, explanationKeyGood,
+		explanationKeyBad, explanationPriceBest, explanationPriceGood, explanationPriceShort,
+		explanationPricePoor, explanationPriceThin,
 	} {
 		assert.Equal(t, CatalogValue, byCode[code].Kind, code)
 	}
+	assert.Equal(t, "0", byCode[explanationHoldDragEst].Points, "estimated hold never scores")
+	assert.Contains(t, byCode[explanationHoldDrag].Rule, "Measured")
+	assert.NotContains(t, byCode[explanationHoldDrag].Rule, "baseline")
+	assert.NotContains(t, byCode["value_grade"].Rule, "85")
+	assert.NotContains(t, byCode["value_grade"].Rule, "84")
 	for _, code := range []string{
 		explanationLegAverage, explanationBloat, explanationVigStack,
 		explanationConflicts, explanationNoPrice, explanationFloor,

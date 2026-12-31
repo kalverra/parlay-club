@@ -258,7 +258,7 @@ func docsHubView() *DocsHubView {
 				Summary: "Every leg gets a Hit chance and a Price tag. The slip gets an A–F Parlay grade from its legs plus a construction review. Every finding is a heads-up, never a gate.",
 				Points: []string{
 					"Hit chance is the fair no-vig chance when the books price the leg, or the chance its price implies.",
-					"Price tag compares your price with the median book: heavy chalk, hold, key numbers, and the gap to the market (Good Price, Fair Price, or Rip Off).",
+					"Price tag compares your price with the median book using measured rows: heavy chalk, measured hold, key numbers, and the gap to the market (Good Price, Fair Price, or Rip Off).",
 					"The Parlay grade starts from the average leg score and charges for bloat, stacked hold, and real conflicts.",
 					"The construction review flags Red, Yellow, and Green combinations, and pacing shows when the legs kick off.",
 				},
@@ -348,7 +348,7 @@ func docsHubView() *DocsHubView {
 			},
 			{
 				Question:  "What do the two pills on a leg mean?",
-				Answer:    "The tinted percent is the chance the leg lands. The price tag (Good Price, Fair Price, or Rip Off) scores the price against the market. Both open a receipt in place.",
+				Answer:    "The tinted percent is the chance the leg lands. The price tag (Good Price, Fair Price, or Rip Off) compares the price with the market: a positive measured row can earn Good Price, and a material measured problem can earn Rip Off. Both open a receipt in place.",
 				LinkLabel: "Hit chance and Price tags",
 				LinkHref:  "/docs/grading#value-grade",
 			},
@@ -440,7 +440,7 @@ var glossaryEntries = []GlossaryEntry{
 		Slug:     "good-price",
 		Term:     "Good Price",
 		Category: "Odds",
-		Summary:  "The top Price tag: the leg's price scores 88 or higher against the market after chalk, hold, key numbers, and the gap to the median book.",
+		Summary:  "The top Price tag: the leg beats the market on a measured row, such as a good key number or a better price than the median book, and clears the measured bar with no material measured problem. Estimated hold is only a note and never earns it.",
 		Example:  "A low-hold spread at a friendly number can earn Good Price.",
 	},
 	{
@@ -462,7 +462,7 @@ var glossaryEntries = []GlossaryEntry{
 		Slug:     "hold-drag",
 		Term:     "Hold drag",
 		Category: "Odds",
-		Summary:  "The extra cut a sportsbook takes on this market above a normal 5% hold. Higher hold eats into your payout and drags down the Price tag.",
+		Summary:  "The extra cut a sportsbook takes on this market above a normal 5% hold. A measured two-way hold drags down the Price tag; an estimated one is only a note.",
 		Example:  "A prop priced -115 on both sides carries about 7% hold, so it gets a hold drag note.",
 		AutoLink: []string{"Hold drag", "hold drag"},
 	},

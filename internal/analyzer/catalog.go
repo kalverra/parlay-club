@@ -11,21 +11,22 @@ const (
 
 // Explanation codes. Receipts key off these strings, so they are stable.
 const (
-	explanationChalkTax   = "chalk_tax"
-	explanationHoldDrag   = "hold_drag"
-	explanationKeyGood    = "key_good_side"
-	explanationKeyBad     = "key_bad_hook"
-	explanationPriceBest  = "price_best"
-	explanationPriceGood  = "price_good"
-	explanationPriceShort = "price_short"
-	explanationPricePoor  = "price_poor"
-	explanationPriceThin  = "price_thin"
-	explanationLegAverage = "leg_average"
-	explanationBloat      = "bloat"
-	explanationVigStack   = "vig_stack"
-	explanationConflicts  = "conflicts"
-	explanationNoPrice    = "no_price"
-	explanationFloor      = "floor"
+	explanationChalkTax    = "chalk_tax"
+	explanationHoldDrag    = "hold_drag"
+	explanationHoldDragEst = "hold_drag_est"
+	explanationKeyGood     = "key_good_side"
+	explanationKeyBad      = "key_bad_hook"
+	explanationPriceBest   = "price_best"
+	explanationPriceGood   = "price_good"
+	explanationPriceShort  = "price_short"
+	explanationPricePoor   = "price_poor"
+	explanationPriceThin   = "price_thin"
+	explanationLegAverage  = "leg_average"
+	explanationBloat       = "bloat"
+	explanationVigStack    = "vig_stack"
+	explanationConflicts   = "conflicts"
+	explanationNoPrice     = "no_price"
+	explanationFloor       = "floor"
 )
 
 // Construction lint codes. Lint and Catalog read these, so a new rule cannot
@@ -84,7 +85,7 @@ var sectionCatalog = []CatalogEntry{
 		Code:   "value_grade",
 		Kind:   CatalogSection,
 		Label:  "Price tag",
-		Rule:   "Starts at 90 and moves on heavy chalk, hold, key numbers, and price against the median book: Good Price (88+), Fair Price (85–87), Rip Off (84 or less).",
+		Rule:   "Starts at 90 and sums measured rows only: heavy chalk, measured two-way hold, key numbers, and the gap to the median book. Good Price needs a positive measured row and a score of 88 or higher. Rip Off needs a material measured negative or two negatives. Everything else is Fair Price.",
 		Anchor: "value-grade",
 	},
 	{
@@ -123,8 +124,16 @@ var valueCatalog = []CatalogEntry{
 		Code:   explanationHoldDrag,
 		Kind:   CatalogValue,
 		Label:  "Hold drag",
-		Rule:   "Measured two-way hold, else the market baseline, above 5%.",
+		Rule:   "Measured two-way hold above 5%.",
 		Points: "-2 per point, cap -25",
+		Anchor: "value-grade",
+	},
+	{
+		Code:   explanationHoldDragEst,
+		Kind:   CatalogValue,
+		Label:  "Hold drag",
+		Rule:   "Estimated market baseline above 5%, used only when no two-way hold was measured. A guess; it never moves the score or tag.",
+		Points: "0",
 		Anchor: "value-grade",
 	},
 	{

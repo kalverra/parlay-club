@@ -214,7 +214,10 @@ func TestMarketEvalPopulatedChartsAndWarmReads(t *testing.T) {
 
 		// Policy & linter rows
 		assert.Contains(t, body, "2-Leg Good Price")
+		assert.Contains(t, body, "2-leg Safe (Good Price)")
 		assert.Contains(t, body, "5-leg Safe (Good Price)")
+		assert.Contains(t, body, `data-policy="2-leg Safe (Good Price)"`)
+		assert.Contains(t, body, "2 legs &middot; 0 slips &middot; Hit –")
 		assert.Contains(t, body, "Core builds (2–3 legs)")
 		assert.Contains(t, body, "Higher-leg group builds (4–6 legs)")
 		assert.Contains(t, body, `data-policy-group="small"`)
@@ -537,6 +540,11 @@ func sampleMarketEvalReport() eval.Report {
 			},
 		},
 		PolicyBacktests: []eval.PolicyBacktestRow{
+			{
+				Policy:   "2leg_safe",
+				Label:    "2-leg Safe (Good Price)",
+				LegCount: 2,
+			},
 			{
 				Policy:           "good_2leg",
 				Label:            "2-Leg Good Price",
