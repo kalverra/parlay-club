@@ -571,3 +571,34 @@ func parseCoordPair(t *testing.T, pair string) chartCoord {
 	require.NoError(t, err)
 	return chartCoord{x: x, y: y}
 }
+
+func TestThinBreakLabelsDropsCollidingText(t *testing.T) {
+	t.Parallel()
+
+	t.Run("keeps a centered label", func(t *testing.T) {
+		t.Parallel()
+		got := thinBreakLabels([]ChartBreak{{X: 160, GapMinutes: 170, Label: "1p→4p"}})
+		require.Len(t, got, 1)
+		assert.Equal(t, "1p→4p", got[0].Label, "a lone label with room stays")
+	})
+
+	t.Run("drops labels that would overlap", func(t *testing.T) {
+		t.Parallel()
+		got := thinBreakLabels([]ChartBreak{
+			{X: 60, Label: "9:30a→9:30p"},
+			{X: 110, Label: "1p→4p"},
+			{X: 250, Label: "4p→6p"},
+		})
+		require.Len(t, got, 3, "every divider line is kept")
+		assert.Equal(t, "9:30a→9:30p", got[0].Label)
+		assert.Empty(t, got[1].Label, "the middle label would run into its neighbor")
+		assert.Equal(t, "4p→6p", got[2].Label)
+	})
+
+	t.Run("drops a label that would leave the plot", func(t *testing.T) {
+		t.Parallel()
+		got := thinBreakLabels([]ChartBreak{{X: 14, Label: "9:30a→9:30p"}})
+		require.Len(t, got, 1)
+		assert.Empty(t, got[0].Label)
+	})
+}

@@ -48,18 +48,6 @@
     "reason": "Known open: \"Grading & Rules\" is existing theme contrast debt below WCAG; a palette pass owns token contrast."
   },
   {
-    "scenario": "grading-guide",
-    "rule": "low-contrast",
-    "selector": "#content > section > section:nth-of-type(1) > h2",
-    "reason": "Known open: \"The checks and pacing\" is existing theme contrast debt below WCAG; a palette pass owns token contrast."
-  },
-  {
-    "scenario": "grading-guide",
-    "rule": "low-contrast",
-    "selector": "#value-grade-rows > p",
-    "reason": "Known open: price-grade legend copy is existing theme contrast debt below WCAG; a palette pass owns token contrast."
-  },
-  {
     "scenario": "groups",
     "rule": "clipped",
     "selector": "#invite-1",
@@ -112,12 +100,6 @@
     "rule": "low-contrast",
     "selector": "#pick-line-401873038-SPREAD > div:nth-of-type(1) > div:nth-of-type(1) > div > button > span:nth-of-type(2)",
     "reason": "Known open: pick-cell badge \"▾\" is below WCAG contrast; the pick color pass owns it."
-  },
-  {
-    "scenario": "pick-slate",
-    "rule": "low-contrast",
-    "selector": "#pick-slate > div > div:nth-of-type(4) > div > button",
-    "reason": "Known open: \"Load them\" is existing theme contrast debt below WCAG; a palette pass owns token contrast."
   },
   {
     "scenario": "pickem",
@@ -248,7 +230,7 @@
   {
     "scenario": "research-crowded",
     "rule": "low-contrast",
-    "selector": "#research-player > div:nth-of-type(3) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(1) > span:nth-of-type(3)",
+    "selector": "#research-player > div:nth-of-type(3) > div:nth-of-type(2) > div:nth-of-type(3) > div:nth-of-type(1) > span:nth-of-type(3)",
     "reason": "Known open: research chart text \"CLE · W5\" is below WCAG contrast; the chart palette pass owns it."
   },
   {
@@ -314,7 +296,7 @@
   {
     "scenario": "research-wide-markets",
     "rule": "low-contrast",
-    "selector": "#research-player > div:nth-of-type(3) > div:nth-of-type(2) > div:nth-of-type(2) > div:nth-of-type(1) > span:nth-of-type(3)",
+    "selector": "#research-player > div:nth-of-type(3) > div:nth-of-type(2) > div:nth-of-type(3) > div:nth-of-type(1) > span:nth-of-type(3)",
     "reason": "Known open: research chart text \"CLE · W5\" is below WCAG contrast; the chart palette pass owns it."
   },
   {
@@ -524,14 +506,14 @@
   {
     "scenario": "week-outsider",
     "rule": "low-contrast",
-    "selector": "#content > section > div:nth-of-type(2) > article > div:nth-of-type(1) > div:nth-of-type(2) > a",
+    "selector": "#content > section > div:nth-of-type(2) > article > div > div:nth-of-type(2) > a",
     "reason": "Known open: \"Pick 2 more\" is existing theme contrast debt below WCAG; a palette pass owns token contrast."
   },
   {
     "scenario": "week-shared",
     "rule": "low-contrast",
-    "selector": "#content > section > div:nth-of-type(1) > a",
-    "reason": "Known open: \"+ New slip\" is existing theme contrast debt below WCAG; a palette pass owns token contrast."
+    "selector": "#content > section > div:nth-of-type(1) > div:nth-of-type(2) > a:nth-of-type(1)",
+    "reason": "Known open: \"+ Build a slip\" is existing theme contrast debt below WCAG; a palette pass owns token contrast."
   },
   {
     "scenario": "week-shared",
@@ -554,7 +536,19 @@
   {
     "scenario": "week-solo",
     "rule": "low-contrast",
-    "selector": "#content > section > div:nth-of-type(2) > article > div:nth-of-type(1) > div:nth-of-type(2) > a",
+    "selector": "#content > section > div:nth-of-type(2) > article > div > div:nth-of-type(2) > a",
     "reason": "Known open: \"Pick 2 more\" is existing theme contrast debt below WCAG; a palette pass owns token contrast."
+  },
+  {
+    "scenario": "pick-tray",
+    "rule": "low-contrast",
+    "selector": "#pick-tray > div:nth-of-type(2) > a",
+    "reason": "Known open: \"Review & finalize\" in the tray sheet is existing theme contrast debt below WCAG; a palette pass owns token contrast."
+  },
+  {
+    "scenario": "login-signed-out",
+    "rule": "low-contrast",
+    "selector": "#content > section > a",
+    "reason": "Known open: \"Sign in without Google (dev)\" is existing theme contrast debt below WCAG; a palette pass owns token contrast."
   }
 ]

@@ -165,8 +165,8 @@ chance and Price tag scoring, split-line pricing, and Versus privacy rules are n
 
 Within `#pick-detail`, the first market card starts within about `120px` of the detail top at `412 × 915`:
 
-- The sticky game header is one compact row (`40–44px`) with the back link, team logos and matchup, kickoff time, and
-  the compact `Filters` trigger (which also holds `Refresh odds`). It sits at `top-12 sm:top-14`.
+- The sticky game header is one compact row (`40–44px`) at `top-12 sm:top-14`: a `Games` chip back to the slate (not a
+  second arrow under the app header), logos and matchup, kickoff time, and a `Filters` trigger with `Refresh odds`.
 - The slip title, draft badge, and profit boost controls live inside the bottom slip tray (`#pick-tray-sheet`), and the
   live-stream control only appears when paused (`Paused · Resume`), keeping the top of Build view clear.
 - The collapsed `Filters` disclosure trigger lives in the header and tabs bar (keeping `data-keep-open="detail-filters"`
@@ -194,6 +194,8 @@ because layer order carries meaning and is pinned by tests in `internal/web/`:
 - **Theme tokens stay theme-owned:** primitives bind `var(--surface)`, `var(--ink)`, `var(--line)`, `var(--accent)`, and
   the other semantic tokens; Almanac's `2px` borders and hard shadows and RedZone's tight radii come from theme rules,
   not one-off templates.
+- **Canvas text uses page tokens:** text directly on the page canvas uses `text-page-ink` / `text-page-muted`, never the
+  card tokens `text-ink` / `text-ink-muted`, which go unreadable on the dark-canvas themes.
 
 ## Enforcement
 
@@ -236,7 +238,7 @@ Two gates keep the contract from drifting:
   `scripts/phone-allow.json` as `{scenario, rule, selector, reason}` entries; an allowance matches every viewport and
   theme for that selector, every entry must carry a reason, the audit prints every allowance it uses, and a stale
   allowance whose scenario ran fails; `--stage` and `--scenarios` report out-of-selection allowances as not checked
-  instead. The current baseline holds 93 entries, mostly existing theme contrast debt and two readonly invite-input
+  instead. The current baseline holds 92 entries, mostly existing theme contrast debt and two readonly invite-input
   scroll allowances, so a finding on an allowed scenario, rule, and selector stays masked in every viewport and theme
   until the allowance is removed, and any other new finding fails until it is fixed or consciously recorded.
 

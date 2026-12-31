@@ -4146,12 +4146,20 @@
 
     {{if .PlayerChart.Bars}}
       <div class="mt-2.5" data-bar-detail-scope>
-        {{if .PlayerChart.HasOwnLines}}
+        {{if or .PlayerChart.HasOwnLines .PlayerChart.HasLine}}
           <div class="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-ink-muted" data-player-chart-legend>
-            <span class="inline-flex items-center gap-1.5">
-              <span class="inline-block w-4 border-t-2 border-ink" aria-hidden="true"></span>
-              <span>That week's line</span>
-            </span>
+            {{if .PlayerChart.HasLine}}
+              <span class="inline-flex items-center gap-1.5">
+                <span class="inline-block w-4 border-t-2 border-dashed border-warning" aria-hidden="true"></span>
+                <span class="font-mono font-semibold tabular-nums text-warning-ink">O/U {{.PlayerChart.LineStr}}</span>
+              </span>
+            {{end}}
+            {{if .PlayerChart.HasOwnLines}}
+              <span class="inline-flex items-center gap-1.5">
+                <span class="inline-block w-4 border-t-2 border-ink" aria-hidden="true"></span>
+                <span>That week's line</span>
+              </span>
+            {{end}}
           </div>
         {{end}}
         <div class="{{if .ChartScrollable}}overflow-x-auto{{end}}" data-player-chart-scroll>
@@ -4161,11 +4169,8 @@
                 <div
                   class="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-warning"
                   style="bottom: {{.PlayerChart.LinePct}}%;"
-                >
-                  <span class="absolute right-1 -top-4 rounded border border-warning bg-warning-soft px-1 font-mono text-xs font-semibold tabular-nums text-warning-ink">
-                    O/U {{.PlayerChart.LineStr}}
-                  </span>
-                </div>
+                  title="O/U {{.PlayerChart.LineStr}}"
+                ></div>
               {{end}}
               <div class="relative flex h-full min-w-0 items-end gap-1.5 sm:gap-3" data-chart-cols data-player-chart-plot>
                 {{range .PlayerChart.Bars}}
@@ -4186,7 +4191,7 @@
                       class="relative block w-full rounded-t-md border-t-2 {{.ResultClass}}"
                       style="height: {{.HeightPct}}%; min-height: 2px;"
                     >
-                      <span class="pointer-events-none absolute inset-x-0 -top-5 whitespace-nowrap text-center font-mono text-2xs font-bold tabular-nums text-ink">
+                      <span class="ui-bar-value pointer-events-none absolute inset-x-0 -top-5 whitespace-nowrap text-center font-mono text-2xs font-bold tabular-nums text-ink">
                         {{.ValueStr}}{{if and .ResultText (not $.ChartHideResults)}} <span class="{{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">{{.ResultText}}</span>{{end}}
                       </span>
                     </span>
@@ -4416,16 +4421,21 @@
       </div>
 
       <div class="mt-2.5 rounded-lg border border-line bg-surface-2 px-2 pt-6 pb-2 sm:mt-3 sm:px-3">
+        {{if .OppDefenseChart.HasLine}}
+          <div class="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-ink-muted">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-block w-4 border-t-2 border-dashed border-warning" aria-hidden="true"></span>
+              <span class="font-mono font-semibold tabular-nums text-warning-ink">O/U {{.OppDefenseChart.LineStr}}</span>
+            </span>
+          </div>
+        {{end}}
         <div class="relative h-40">
           {{if .OppDefenseChart.HasLine}}
             <div
               class="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-warning"
               style="bottom: {{.OppDefenseChart.LinePct}}%;"
-            >
-              <span class="absolute right-1 -top-4 rounded border border-warning bg-warning-soft px-1 font-mono text-xs font-semibold tabular-nums text-warning-ink">
-                O/U {{.OppDefenseChart.LineStr}}
-              </span>
-            </div>
+              title="O/U {{.OppDefenseChart.LineStr}}"
+            ></div>
           {{end}}
           <div class="flex h-full items-end gap-1.5 sm:gap-4">
             {{range .OppDefenseChart.Bars}}
@@ -4434,7 +4444,7 @@
                   class="relative w-full rounded-t-md border-t-2 {{.ResultClass}}"
                   style="height: {{.HeightPct}}%; min-height: 2px;"
                 >
-                  <span class="pointer-events-none absolute inset-x-0 -top-5 text-center font-mono text-2xs font-bold tabular-nums text-ink">
+                  <span class="ui-bar-value pointer-events-none absolute inset-x-0 -top-5 text-center font-mono text-2xs font-bold tabular-nums text-ink">
                     {{.ValueStr}}
                   </span>
                 </div>
@@ -4817,7 +4827,7 @@
               <a
                 href="{{.PushURL}}"
                 data-signal-chip="{{.Value}}"
-                class="ui-chip ui-chip--compact border-line-strong bg-surface text-ink hover:bg-surface-2"
+                class="ui-chip ui-chip--compact border-line-strong bg-surface text-ink hover:bg-surface-2{{if not .Count}} text-ink-muted{{end}}"
                 >{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a
               >
             {{end}}
@@ -4893,7 +4903,7 @@
             <button
               data-track="load-props"
               type="button"
-              class="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+              class="inline-flex min-h-11 shrink-0 items-center rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:border-ink-muted"
               hx-get="/games/{{.ID}}/props?slip={{.SlipID}}"
               hx-swap="outerHTML"
               hx-disabled-elt="this"
@@ -4959,10 +4969,12 @@
         hx-indicator="#pick-body"
         hx-swap="outerHTML"
         hx-push-url="{{.BackPushURL}}"
-        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-chrome-border bg-chrome text-sm font-medium text-chrome-ink hover:bg-chrome-border/40"
+        class="ui-chip ui-chip--compact shrink-0 border-chrome-border bg-chrome px-1.5 text-chrome-ink hover:bg-chrome-border/40"
         title="Back to games"
         aria-label="Back to games"
-        ><span aria-hidden="true">&larr;</span><span class="sr-only">Games</span></a
+        ><svg class="h-3.5 w-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6A2.25 2.25 0 0 1 6 3.75h2.25A2.25 2.25 0 0 1 10.5 6v2.25a2.25 2.25 0 0 1-2.25 2.25H6a2.25 2.25 0 0 1-2.25-2.25V6ZM3.75 15.75A2.25 2.25 0 0 1 6 13.5h2.25a2.25 2.25 0 0 1 2.25 2.25V18a2.25 2.25 0 0 1-2.25 2.25H6A2.25 2.25 0 0 1 3.75 18v-2.25ZM13.5 6a2.25 2.25 0 0 1 2.25-2.25H18A2.25 2.25 0 0 1 20.25 6v2.25A2.25 2.25 0 0 1 18 10.5h-2.25a2.25 2.25 0 0 1-2.25-2.25V6ZM13.5 15.75a2.25 2.25 0 0 1 2.25-2.25H18a2.25 2.25 0 0 1 2.25 2.25V18A2.25 2.25 0 0 1 18 20.25h-2.25A2.25 2.25 0 0 1 13.5 18v-2.25Z" />
+        </svg><span>Games</span></a
       >
       <div class="flex min-w-0 flex-1 flex-col justify-center">
         <div class="flex min-w-0 items-center gap-1">

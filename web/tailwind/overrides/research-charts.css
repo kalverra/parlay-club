@@ -22,6 +22,17 @@
   overflow-wrap: break-word;
 }
 
+/* Bar value labels sit above the reference lines. The higher stacking order
+   plus a surface-colored halo keep the glyphs legible where a dashed line
+   crosses behind them. */
+.ui-bar-value {
+  z-index: 20;
+  text-shadow:
+    0 0 2px var(--surface),
+    0 0 2px var(--surface),
+    0 0 4px var(--surface);
+}
+
 [data-overlay-series] polyline {
   vector-effect: non-scaling-stroke;
 }

@@ -94,7 +94,7 @@ func ReviewScenarios() []ReviewScenario {
 	crowded := fixtures["research-crowded"]
 	wide := fixtures["research-wide-markets"]
 
-	return []ReviewScenario{
+	scenarios := []ReviewScenario{
 		reviewScenario("week-shared", Morning, PersonaAda, reviewGroupShared, "week", nil, Derived, ""),
 		reviewScenario("week-solo", Morning, PersonaAda, reviewGroupMe, "week", nil, Derived, ""),
 		reviewScenario("week-outsider", Morning, PersonaDex, reviewGroupMe, "week", nil, Derived, ""),
@@ -112,7 +112,7 @@ func ReviewScenarios() []ReviewScenario {
 			"",
 		),
 		reviewScenario("signals", Morning, PersonaAda, reviewGroupShared, "signals", []string{"signals"}, Derived, ""),
-		reviewScenario("pick-tray", Morning, PersonaAda, reviewGroupShared, "pick-tray", nil, Derived, ""),
+		reviewScenario("pick-tray", Morning, PersonaAda, reviewGroupShared, "pick-slate", nil, Derived, ""),
 		reviewScenario("groups", Morning, PersonaAda, reviewGroupShared, "groups", nil, Derived, ""),
 		reviewScenario("profile", Morning, PersonaAda, reviewGroupShared, "profile", nil, Derived, ""),
 		reviewScenario("bankroll", Morning, PersonaAda, reviewGroupShared, "bankroll", nil, Derived, ""),
@@ -156,6 +156,16 @@ func ReviewScenarios() []ReviewScenario {
 		reviewScenario("slip-settled-win", AllClear, PersonaAda, reviewGroupShared, "slip:current", nil, Derived, ""),
 		reviewScenario("slip-final", SundayComplete, PersonaAda, reviewGroupShared, "slip:current", nil, Derived, ""),
 	}
+
+	// The tray is an HTMX partial that only makes sense inside the pick page, so
+	// the scenario opens the slate and taps the dock. Reviewing the partial route
+	// on its own shows an unstyled fragment instead of the sheet people see.
+	for i := range scenarios {
+		if scenarios[i].ID == "pick-tray" {
+			scenarios[i].Actions = []string{"click:.ui-dock-bar", "wait:1000"}
+		}
+	}
+	return scenarios
 }
 
 func reviewScenario(
@@ -352,12 +362,6 @@ func resolveReviewTarget(
 			return "", err
 		}
 		return fmt.Sprintf("/slips/%d/pick/signals?sig=good_price", slip.ID), nil
-	case "pick-tray":
-		slip, err := reviewCurrentSlipForTarget(ctx, store, seed, group)
-		if err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("/slips/%d/tray", slip.ID), nil
 	case "live", "record", "recap", "pickem", "bankroll", "groups", "build", "login":
 		return "/" + target, nil
 	case "profile":

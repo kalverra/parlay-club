@@ -1698,9 +1698,17 @@ func TestResearchPlayerRichChartsAndMatchupContext(t *testing.T) {
 	assert.Contains(t, body, "WOPR")
 	assert.Contains(t, body, "0.62")
 
-	// Dotted O/U reference line appears on both charts (player L5 + opp defense L5).
-	assert.Equal(t, 2, strings.Count(body, "border-dashed border-warning"))
-	assert.Equal(t, 2, strings.Count(body, "O/U 74.5"))
+	// Dotted O/U reference line appears on both charts (player L5 + opp defense L5),
+	// and each chart's legend names the line above the plot instead of stacking a
+	// badge on top of the bars.
+	assert.Equal(t, 2, strings.Count(
+		body,
+		`class="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-warning"`,
+	))
+	assert.Equal(t, 2, strings.Count(
+		body,
+		`<span class="font-mono font-semibold tabular-nums text-warning-ink">O/U 74.5</span>`,
+	))
 
 	// Player L5 bar opponent labels and defense-rank badges.
 	assert.Contains(t, body, "@KC")

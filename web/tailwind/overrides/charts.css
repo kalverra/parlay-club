@@ -3,6 +3,17 @@
   z-index: 30;
 }
 
+/* Slip hero chart text annotations (window-break times, the mid and pre-game
+   labels) share the plot with the curve and its dividers. A surface-colored
+   stroke painted under the glyphs keeps them readable where a line passes
+   behind them. */
+[data-slip-chart] svg text {
+  paint-order: stroke;
+  stroke: var(--surface-2);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
 /* Record Book inline SVG charts: responsive framing, active/focus halo, and
    mobile-safe point inspection popovers. */
 [data-record-chart] svg {

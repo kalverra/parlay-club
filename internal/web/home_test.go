@@ -358,7 +358,10 @@ func TestGroupWeekSwitchesTheGroupAndRendersSpotlightForSingleSlip(t *testing.T)
 	assert.Contains(t, body, "Lake House")
 	assert.Contains(t, body, "Lake House Week 9")
 	assert.Contains(t, body, fmt.Sprintf(`/slips/%d/pick`, created.ID))
-	assert.Contains(t, body, "Pick 2 more")
+	assert.Equal(t, 1, strings.Count(body, "Pick 2 more"),
+		"the button carries the viewer's next step, and no stub repeats it")
+	assert.NotContains(t, body, "ui-ticket-stub-stub",
+		"a pick-step card drops the stub because its copy matched the button")
 	assert.Contains(t, body, "Group record")
 	assert.Contains(t, body, `href="/record?season=`, "the Group Record card links to Record Book")
 	assert.Contains(t, body, "Recent slips")

@@ -38,6 +38,12 @@ const (
 	markerMinSpacingX  = 18.0
 	markerSwingMinProb = 0.05
 	maxChartMarkers    = 6
+
+	// Break labels render at text-xs inside the 320-unit viewBox, so a glyph
+	// averages about 6.5 units wide. Labels are dropped when they would run
+	// into a neighbor or past the plot edge.
+	breakLabelCharWidth = 6.5
+	breakLabelGap       = 6.0
 )
 
 // ProbPoint is one time-stamped probability snapshot on a slip or leg curve.
@@ -331,7 +337,7 @@ func BuildSlipChart(preGameProb float64, slipPoints []ProbPoint, legs []LegChart
 		SlipPathFull: slipPathFull,
 		SlipEndFullX: lastFull.x,
 		SlipEndFullY: lastFull.y,
-		WindowBreaks: breaks,
+		WindowBreaks: thinBreakLabels(breaks),
 		StartLabel:   formatChartTime(firstTime),
 		EndLabel:     endLabel,
 		Markers:      buildChartMarkers(sortedSlip, autoCoords, fullCoords, legInputs),
@@ -483,6 +489,35 @@ func buildCompressedTimeAxis(times []time.Time) (map[int64]float64, []ChartBreak
 	}
 
 	return xByKey, breaks, unique[0]
+}
+
+// thinBreakLabels clears the labels of window breaks whose text would overlap
+// the previous kept label or run past the plot edge. Every divider line is
+// kept; only the text is dropped, so a crowded axis stays readable.
+func thinBreakLabels(breaks []ChartBreak) []ChartBreak {
+	if len(breaks) == 0 {
+		return breaks
+	}
+	thinned := make([]ChartBreak, len(breaks))
+	copy(thinned, breaks)
+	sort.SliceStable(thinned, func(i, j int) bool { return thinned[i].X < thinned[j].X })
+
+	lastRight := math.Inf(-1)
+	for i := range thinned {
+		label := thinned[i].Label
+		if label == "" {
+			continue
+		}
+		half := float64(len([]rune(label))) * breakLabelCharWidth / 2.0
+		left := thinned[i].X - half
+		right := thinned[i].X + half
+		if left < slipChartMinX || right > slipChartMaxX || left < lastRight+breakLabelGap {
+			thinned[i].Label = ""
+			continue
+		}
+		lastRight = right
+	}
+	return thinned
 }
 
 func lookupTimeX(xByTime map[int64]float64, t time.Time, idx, total int) float64 {

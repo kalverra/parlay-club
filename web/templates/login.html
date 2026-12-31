@@ -14,10 +14,18 @@
     >
       Sign in with Google
     </a>
-  {{end}}
-
-  {{if .Dev}}
-    <a href="/dev/login" class="block text-center text-sm text-page-muted underline hover:text-page-ink">
+    {{if .Dev}}
+      <a href="/dev/login" class="block text-center text-sm text-page-muted underline hover:text-page-ink">
+        Sign in without Google (dev)
+      </a>
+    {{end}}
+  {{else if .Dev}}
+    {{/* Without Google configured the dev sign-in is the only way in, so it
+         carries the primary action instead of a quiet link under empty space. */}}
+    <a
+      href="/dev/login"
+      class="block w-full rounded-lg bg-accent px-4 py-2 text-center font-semibold text-accent-ink hover:opacity-90"
+    >
       Sign in without Google (dev)
     </a>
   {{end}}

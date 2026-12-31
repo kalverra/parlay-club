@@ -101,7 +101,7 @@ stage, then persona and group, so a caller that walks it in order rebuilds each 
 | `slip:current` | the declared group's current-week slip, whose state follows the stage |
 | `slip:history-won`, `slip:history-lost` | a prior-week graded slip in the declared group with that result |
 | `slip:draft` | `/slips/draft`, the solo draft slip a one-member group gets |
-| `pick-slate`, `pick-detail`, `signals`, `pick-tray` | the current slip's pick views, with the featured game for detail, `sig=good_price` for signals, and `/tray` for the tray |
+| `pick-slate`, `pick-detail`, `signals` | the current slip's pick views, with the featured game for detail and `sig=good_price` for signals |
 | `live`, `record`, `recap`, `pickem`, `bankroll`, `groups`, `build`, `login` | the fixed `/<target>` path (`profile` maps to `/me`, `grading-guide` maps to `/docs/grading`) |
 | `research:crowded`, `research:wide` | the named showcase fixture paths |
 | `share` | the current slip's `/s/{token}`, creating the share token if needed |
@@ -116,7 +116,7 @@ stage, then persona and group, so a caller that walks it in order rebuilds each 
 | `pick-slate` | `morning` | Ada | `sunday-sandbox` | `pick-slate` |
 | `pick-detail` | `morning` | Ada | `sunday-sandbox` | `pick-detail` |
 | `signals` | `morning` | Ada | `sunday-sandbox` | `signals` |
-| `pick-tray` | `morning` | Ada | `sunday-sandbox` | `pick-tray` |
+| `pick-tray` | `morning` | Ada | `sunday-sandbox` | `pick-slate`, with actions that tap the dock and wait for the tray sheet |
 | `groups`, `profile`, `bankroll`, `pickem`, `build`, `grading-guide` | `morning` | Ada | `sunday-sandbox` | fixed paths |
 | `research-crowded`, `research-wide-markets` | `morning` | Ada | `sunday-sandbox` | `research:*` |
 | `slip-history-won`, `slip-history-lost` | `morning` | Ada | `sunday-sandbox` | `slip:history-*` |
@@ -130,7 +130,8 @@ share and login pages, the live game, and settled slips. All 27 resolve under th
 group scopes; states the sandbox cannot produce (a locked but ungraded populated slip, a persisted empty slip, a
 populated solo slip) are not declared. `phone-review` applies a scenario's declared `actions` before any `--act` flags
 and measures its declared `blocks`. Signed-out scenarios read the catalog through a signed-in session and then open
-their page with no cookies.
+their page with no cookies. `/slips/{id}/tray` is an HTMX partial, so the `pick-tray` scenario opens the pick page and
+taps the dock to review the tray sheet as it appears on a phone.
 
 `phone-review` selects the state through these routes: `--scenario <id>` uses the catalog and its declared stage,
 persona, and group; `--stage <id>`, `--persona <id>`, and `--group <sunday-sandbox|me>` override a `--route` or
