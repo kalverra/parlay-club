@@ -2610,7 +2610,6 @@ func pickRowFromLeg(slip db.Slip, leg db.Leg) PickRowView {
 		PriceChance:        priceChance,
 		Text:               leg.Selection,
 		PickID:             leg.ID,
-		AddSheetURL:        betAddSheetHref(sel, researchLineText(leg.Line), leg.Odds, from, leg.IsAlt),
 		ResearchURL:        betResearchHrefWithLine(sel, from, slip.ID, leg.Line, leg.IsAlt),
 		ResearchPreviewURL: betPreviewHrefWithLine(sel, from, slip.ID, leg.Line, leg.IsAlt),
 		IsAlt:              leg.IsAlt,

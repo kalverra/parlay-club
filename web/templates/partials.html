@@ -5722,20 +5722,32 @@
       </button>
     </form>
   {{else if .OutsideRules}}
-    <button
-      data-track="pick-option"
-      type="button"
-      hx-get="{{.AddSheetURL}}"
-      hx-target="#bet-add-dialog-body"
-      hx-swap="innerHTML"
-      class="{{$btnClass}}"
-      data-outside-rules
-      title="Outside Versus rules. Pick where to add it."
-    >
-      {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
-      <span class="mt-0.5 inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.2 text-2xs font-semibold uppercase tracking-wide text-ink-muted" data-outside-rules-badge>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
-      {{template "pick-cell-meter" .}}
-    </button>
+    {{if .AddSheetURL}}
+      <button
+        data-track="pick-option"
+        type="button"
+        hx-get="{{.AddSheetURL}}"
+        hx-target="#bet-add-dialog-body"
+        hx-swap="innerHTML"
+        class="{{$btnClass}}"
+        data-outside-rules
+        title="Outside Versus rules. Pick where to add it."
+      >
+        {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
+        <span class="mt-0.5 inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.2 text-2xs font-semibold uppercase tracking-wide text-ink-muted" data-outside-rules-badge>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
+        {{template "pick-cell-meter" .}}
+      </button>
+    {{else}}
+      <span
+        class="{{$btnClass}} cursor-not-allowed opacity-50"
+        data-outside-rules
+        title="Outside Versus rules"
+      >
+        {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
+        <span class="mt-0.5 inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.2 text-2xs font-semibold uppercase tracking-wide text-ink-muted" data-outside-rules-badge>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
+        {{template "pick-cell-meter" .}}
+      </span>
+    {{end}}
   {{else if .UpdateID}}
     <form
       class="h-full"

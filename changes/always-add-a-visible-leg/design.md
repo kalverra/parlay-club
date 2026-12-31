@@ -272,3 +272,4 @@ Risk: medium (many templates with dense phone rows and HTMX swaps that markup te
 
 - [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
 - [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 3 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

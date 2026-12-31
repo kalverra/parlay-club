@@ -421,6 +421,13 @@ func (h *searchHandlers) buildResultsView(
 		if row.Line != nil {
 			lineView.Line = formatFloat(*row.Line)
 		}
+		addSheetURL := betAddSheetHref(
+			sel,
+			researchLineText(row.Line),
+			row.Odds,
+			returnPath,
+			row.IsAlt,
+		)
 		switch {
 		case row.Picked != 0 && activeSlip != nil:
 			lineView.Picked = true
@@ -429,13 +436,7 @@ func (h *searchHandlers) buildResultsView(
 			case rowOutsideVersusRules(row, *activeSlip):
 				lineView.OutsideRules = true
 				lineView.OutsideRulesLabel = "Outside rules"
-				lineView.AddSheetURL = betAddSheetHref(
-					sel,
-					researchLineText(row.Line),
-					row.Odds,
-					returnPath,
-					row.IsAlt,
-				)
+				lineView.AddSheetURL = addSheetURL
 			case atLimit:
 				if onPickBoard {
 					lineView.SwapPickBoard = true
@@ -452,22 +453,10 @@ func (h *searchHandlers) buildResultsView(
 				lineView.DirectAdd = true
 				lineView.SlipID = activeSlip.ID
 			default:
-				lineView.AddSheetURL = betAddSheetHref(
-					sel,
-					researchLineText(row.Line),
-					row.Odds,
-					returnPath,
-					row.IsAlt,
-				)
+				lineView.AddSheetURL = addSheetURL
 			}
 		default:
-			lineView.AddSheetURL = betAddSheetHref(
-				sel,
-				researchLineText(row.Line),
-				row.Odds,
-				returnPath,
-				row.IsAlt,
-			)
+			lineView.AddSheetURL = addSheetURL
 		}
 		view.Lines = append(view.Lines, lineView)
 	}
