@@ -622,7 +622,7 @@ func TestSandboxResetRebuildsRepeatably(t *testing.T) {
 	assert.Equal(t, 55, countRows(t, database, "api_responses"))
 	assert.Equal(t, 15, countRows(t, database, "api_bodies"))
 	assert.Equal(t, 5, countRows(t, database, "weeks"))
-	assert.Equal(t, 27, countRows(t, database, "games"))
+	assert.Equal(t, 31, countRows(t, database, "games"))
 	assert.Equal(t, 1, countRows(t, database, "sandbox_state"))
 	assertSandboxSync(t, database, store, one.Week)
 
@@ -917,7 +917,10 @@ func TestSandboxInfoRouteReportsScenarioPersonasBuildAndFixtures(t *testing.T) {
 	}
 	assert.NotEmpty(t, info.Build.GoVersion, "the build stamp names the Go version")
 	assert.NotNil(t, info.Fixtures, "fixtures is always a JSON object")
-	assert.Empty(t, info.Fixtures, "the showcase fixtures arrive with the showcase")
+	require.Len(t, info.Fixtures, len(sandbox.ShowcaseFixtures()))
+	for name := range sandbox.ShowcaseFixtures() {
+		assert.Contains(t, info.Fixtures, name)
+	}
 
 	app.runtime.scenario.Set(sandbox.State{Stage: sandbox.EarlyLoss, Now: sandbox.EarlyLossTime()})
 	staged := app.request(t, client, http.MethodGet, "/dev/sandbox/info", nil, false)

@@ -3,7 +3,7 @@ id: sandbox-replay
 title: Sandbox replay
 type: reference
 summary: The fail-closed HTTP transport and named week 9 response registry behind the local Sunday sandbox, including the fixtures they replay, the labeled empty fallbacks, provenance, and how startup, reset, stages, and seeded people work.
-tags: [sandbox, replay, fixtures, fallbacks, testing, espn, weather, parlay-api, nflverse, provenance, offline, startup, clock, reset, seeding, personas, stages, grading]
+tags: [sandbox, replay, fixtures, fallbacks, testing, espn, weather, parlay-api, nflverse, provenance, offline, startup, clock, reset, seeding, personas, stages, grading, research, showcase, phone-review]
 ---
 
 # Sandbox replay
@@ -136,8 +136,10 @@ One reset:
 6. creates the shared slip with `Store.CreateSlip` and adds six named picks through `slips.Service.AddLeg`;
 7. runs `sandbox.SeedHistory` to populate four prior completed weeks (Weeks 5–8) and pre-kickoff `api_responses`
    archives for Weeks 5–9;
-8. syncs the featured game's prop board, publishes the final `week:{id}` and `slip:{id}` signals after every write
-   commits, invalidates `replay.Cache`, and recomputes the in-memory `eval.ReportCache` from the seeded history.
+8. syncs the featured game's prop board;
+9. runs `sandbox.SeedResearchShowcase` to seed the derived research showcase rows described below;
+10. publishes the final `week:{id}` and `slip:{id}` signals after every write commits, invalidates `replay.Cache`, and
+    recomputes the in-memory `eval.ReportCache` from the seeded history.
 
 The schema, the migration version, and the sandbox-only `sandbox_state` row survive. The seeded people are Ada
 (`ada@sandbox.test`), Ben (`ben@sandbox.test`), and Cleo (`cleo@sandbox.test`) in the shared `Sunday Sandbox` group,
@@ -173,6 +175,33 @@ compute `Parlay grade`, leg `Price tag`, and `Process vs. Outcome` stamps throug
   `espn:roster:{id}` fixtures at `MorningTime()` (`2026-11-08T13:00:00Z`), strictly before the Sunday/Monday kickoffs
   referenced by the active slip. In total, 55 `api_responses` rows are seeded (`1` `odds:lines` + `10`
   `espn:roster:{id}` rows per week across Weeks 5–9).
+
+## Research showcase
+
+`internal/sandbox/showcase.go` defines the named phone-review fixtures and seeds the derived rows behind them.
+`ShowcaseFixtures()` returns two entries, both with `Derived` provenance and a note that the review output prints:
+
+| Fixture | Path | Provenance | What it shows |
+| --- | --- | --- | --- |
+| `research-crowded` | `/build/players/4362628?market=REC_YDS&line=74.5` | **Derived** | Ja'Marr Chase's five-bar receiving chart with weather on every bar (including indoor games), moving weekly own lines, defense badges, correlated usage rows, and opponent-defense bars. |
+| `research-wide-markets` | `/build/players/4239993?market=REC_YDS&line=74.5` | **Derived** | Tee Higgins's comparable five-bar page with all 23 canonical player prop market keys in the game log, so the market strip scrolls at phone widths and has an active chip. |
+
+`SeedResearchShowcase(ctx, store)` runs as the last step of `rebuildMorning`, after `SeedHistory` and the featured props
+sync, so boot, reset, and every stage carry it. It writes only through existing store methods:
+
+- four final `games` rows for Weeks 5–8 involving Cincinnati (Weeks 5, 6, and 8 outdoor with weather; Week 7 indoor),
+  which move the asserted `games` count from 27 to 31 while the Week 9 slate stays unchanged;
+- `roster_players` for both receivers at the stored position `WR`;
+- `player_gamelogs` with five most-recent-first entries pointing at the showcase game IDs and the featured Week 9 game;
+- five `historical_lines` rows per receiver for `REC_YDS`, with both DraftKings and FanDuel lines, so every bar has a
+  weekly own line (one bar equals its line to exercise a push);
+- five weekly `nflverse_player_weeks` rows per receiver aligned by week and opponent with the game log, plus five
+  opponent receiver weeks facing Atlanta, supplying correlated usage rows, defense ranks, and the opponent-defense
+  last-five chart.
+
+The showcase writes no `odds`, `api_responses`, `api_bodies`, or `sync_state` rows and leaves the 212 registry fixtures,
+four stages, and four personas untouched. Its fixture names, paths, provenance, and notes come from
+`ShowcaseFixtures()`, which `GET /dev/sandbox/info` returns to the phone review command.
 
 ## Week 9 registry
 

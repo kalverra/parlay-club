@@ -378,7 +378,7 @@ where a wrong week, opponent, position, or event ID fails silently)
 Risk: medium (blast radius is sandbox mode only, with strong boot and count tests, but a mistake reads as a plausible
 page with empty rows)
 
-- [ ] Add `internal/sandbox/showcase.go` with two named fixtures (`research-crowded`, `research-wide-markets`), their
+- [x] Add `internal/sandbox/showcase.go` with two named fixtures (`research-crowded`, `research-wide-markets`), their
       athlete IDs, paths, and derived provenance notes, and `SeedResearchShowcase` writing the rows in the Approach
       table through existing store methods; call it as the last step of `rebuildMorning` so boot, reset, and every stage
       carry it; keep the registry, stages, personas, and every asserted count unchanged except `games` (27 to 31,

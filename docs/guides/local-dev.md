@@ -141,12 +141,13 @@ measurements. It needs Node 22 or newer with global `WebSocket`, `Headers.getSet
 the same Chrome binary as the audit (`CHROME_BIN` overrides discovery).
 
 ```sh
+mise run phone-review -- --fixture research-crowded --viewport reference
 mise run phone-review -- --route /build --viewport reference --theme paper-turf
 mise run phone-review -- --route /build --viewport compact --act scroll:bottom
 ```
 
-Use `--fixture <name>` for a named showcase fixture or `--route <path>` for any sandbox path. Named fixtures arrive with
-the research showcase; until then `--fixture` fails and prints `available: none (use --route)`.
+Use `--fixture <name>` for a named showcase fixture (`research-crowded` or `research-wide-markets`) or `--route <path>`
+for any sandbox path. Unknown fixture names print the available names.
 
 `--viewport` is `compact` (`360 × 800`), `reference` (`412 × 915`, default), or `large` (`448 × 997`); `--theme`
 defaults to `paper-turf`. Repeat `--act <kind>:<target>` to apply `scroll:<selector|y|top|bottom>`, `click:<selector>`,
