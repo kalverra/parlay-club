@@ -34,4 +34,36 @@ export default tseslint.config(
       },
     },
   },
+  {
+    files: ["web/client/**/*.ts"],
+    ignores: ["web/client/**/*.test.ts"],
+    rules: {
+      "no-restricted-globals": [
+        "error",
+        {
+          name: "process",
+          message: "Browser client code cannot use Node globals; keep it out of the bundle.",
+        },
+        {
+          name: "Buffer",
+          message: "Browser client code cannot use Node globals; keep it out of the bundle.",
+        },
+        {
+          name: "require",
+          message: "Browser client code cannot use Node globals; keep it out of the bundle.",
+        },
+      ],
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["node:*"],
+              message: "Browser client code cannot import Node built-in modules.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 );

@@ -5,7 +5,8 @@
 - Added `web/client/placeholder.ts` and `web/client/placeholder.test.ts` so the client TypeScript project has an input and
   `node --test` runs a `.ts` test directly through Node's type stripping.
 - Verified `client-typecheck`, `client-lint`, `client-format`, and `client-test` pass; combined typecheck plus unit tests
-  took about 0.73s wall.
+  took about 0.73s wall. A `good-vibes verify` run executed `client-deps` (passed, 1.1s), `client-typecheck` (passed,
+  700ms), and `client-test` (passed, 500ms).
 - Documented the client commands in `CONTRIBUTING.md` and `docs/guides/local-dev.md`, and trimmed the local-dev guide to
   stay within its 390-line budget.
 
