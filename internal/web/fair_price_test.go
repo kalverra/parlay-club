@@ -238,6 +238,7 @@ func TestFairPriceHiddenOnResearchAndMemberHistory(t *testing.T) {
 	}
 	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
 		row("betmgm", "OVER"), row("betmgm", "UNDER"),
+		row("draftkings", "OVER"), row("draftkings", "UNDER"),
 		row("fanduel", "OVER"), row("fanduel", "UNDER"),
 	})
 	require.NoError(t, err)

@@ -7,6 +7,7 @@ accepted_by:
     - Adam Hamrick
 accepted_at: "2026-12-31T18:01:24Z"
 area: board-and-research
+amends: [glossary]
 complexity: medium
 risk: medium
 ---
