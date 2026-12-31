@@ -1,6 +1,6 @@
 ---
 slug: chance-badge-explainer
-status: designed
+status: implementing
 created: "2026-12-30"
 summary: Tapping a Hit chance percent badge that is not part of an action opens one shared plain-language explainer that links to the market-wide calibration page.
 area: ui-and-notifications

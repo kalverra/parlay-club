@@ -88,11 +88,19 @@ type GlossaryEntry struct {
 	AutoLink []string
 }
 
+// TermTipLink is one extra action link rendered inside a term-tip card above
+// the glossary link.
+type TermTipLink struct {
+	Label string
+	Href  string
+}
+
 // TermTipView holds the data for the inline term-tip partial. It is built
 // from glossaryEntries so pop-ups never drift from /docs/glossary. Summary and
 // Example stay plain for search and existing callers; SummaryHTML and
-// ExampleHTML carry drill-link annotations for the card body, and ContextNote
-// is the annotated in-context lead note when one applies.
+// ExampleHTML carry drill-link annotations for the card body, ContextNote is
+// the annotated in-context lead note when one applies, and Links holds optional
+// extra links rendered above the glossary link.
 type TermTipView struct {
 	Slug        string
 	Label       string
@@ -103,6 +111,7 @@ type TermTipView struct {
 	ContextNote template.HTML
 	SummaryHTML template.HTML
 	ExampleHTML template.HTML
+	Links       []TermTipLink
 }
 
 // docsHub serves GET /docs: plain-language explainers and common questions.
@@ -379,6 +388,29 @@ var glossaryEntries = []GlossaryEntry{
 		Summary:  "The chance a single price suggests. A -110 price implies about 52.4%.",
 		Example:  "At -110, a leg has to hit more than 52.4% of the time to make money.",
 		AutoLink: []string{"implied probability", "implied chance"},
+	},
+	{
+		Slug:     "hit-chance",
+		Term:     "Hit chance",
+		Category: "Odds",
+		Summary:  "The percent chance a single leg lands, based on the fair market price when one exists. Without a fair reference, it falls back to the chance the price itself implies.",
+		Example:  "If fair odds say a leg lands 52% of the time, the badge shows 52%.",
+		Contexts: map[string]string{
+			"leg":         "This badge is the fair chance of this leg landing, the same percent its price is compared against.",
+			"leg-implied": "This badge comes from the price alone, not from a de-vigged market fair reference.",
+			"live":        "This badge follows the game as it plays and updates while the leg is still alive.",
+		},
+	},
+	{
+		Slug:     "combined-chance",
+		Term:     "Combined chance",
+		Category: "Odds",
+		Summary:  "The percent chance the whole ticket lands. Every leg has to win, so the combined chance is the product of each leg's chance.",
+		Example:  "Two legs at 50% each combine to a 25% chance for the ticket.",
+		Contexts: map[string]string{
+			"combined":         "This badge is the chance that every leg on the ticket lands together.",
+			"combined-implied": "This badge multiplies the chances the prices alone imply, with no de-vigged market reference.",
+		},
 	},
 	{
 		Slug:     "de-vig",

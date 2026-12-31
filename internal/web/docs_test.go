@@ -34,6 +34,8 @@ func TestGlossaryEntriesAreUniqueAndComplete(t *testing.T) {
 
 	for _, slug := range []string{
 		"implied-prob",
+		"hit-chance",
+		"combined-chance",
 		"de-vig",
 		"price-edge",
 		"ev",
@@ -72,6 +74,43 @@ func TestGlossaryEntriesAreUniqueAndComplete(t *testing.T) {
 		"slate-scope",
 	} {
 		assert.Contains(t, seen, slug, "the docs deep-link to #term-%s", slug)
+	}
+}
+
+// TestChanceBadgeGlossaryEntries keeps the hit-chance and combined-chance cards
+// complete with every context note their badges need.
+func TestChanceBadgeGlossaryEntries(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		slug string
+		term string
+		keys []string
+	}{
+		{slug: "hit-chance", term: "Hit chance", keys: []string{"leg", "leg-implied", "live"}},
+		{
+			slug: "combined-chance",
+			term: "Combined chance",
+			keys: []string{"combined", "combined-implied"},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.slug, func(t *testing.T) {
+			t.Parallel()
+
+			entry, ok := glossaryBySlug[test.slug]
+			require.Truef(t, ok, "missing glossary entry %q", test.slug)
+			assert.Equal(t, test.term, entry.Term)
+			assert.NotEmpty(t, entry.Category)
+			assert.NotEmpty(t, entry.Summary)
+			assert.NotEmpty(t, entry.Example)
+			assert.Contains(t, entry.Example, "%", "examples show a percent")
+			assert.Empty(t, entry.AutoLink, "%s must not auto-link prose", test.slug)
+			for _, key := range test.keys {
+				assert.NotEmptyf(t, entry.Contexts[key], "%s has no context %q", test.slug, key)
+			}
+		})
 	}
 }
 
@@ -381,6 +420,49 @@ func TestTermTipPartialRendersContextNoteAboveSummary(t *testing.T) {
 	generalRaw, err := renderer.RenderPartial("term-tip", termTip("fair-odds", "Fair", "/build"))
 	require.NoError(t, err)
 	assert.NotContains(t, string(generalRaw), "data-term-tip-context")
+}
+
+// TestTermTipPartialRendersExtraLinks keeps cards without extra links
+// byte-identical and places extra links above the glossary link.
+func TestTermTipPartialRendersExtraLinks(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+
+	base := TermTipView{
+		Slug:    "sample",
+		Label:   "Sample",
+		Term:    "Sample term",
+		Summary: "Plain summary",
+		Example: "Plain example",
+		Href:    "/docs/glossary#term-sample",
+	}
+	expected := `<details data-term-tip="sample"><summary>Sample</summary><span data-term-tip-body popover="manual"><span data-term-tip-header><button type="button" data-term-tip-back data-track="term-back" aria-label="Back" hidden>&larr;</button><span data-term-tip-title>Sample term</span><button type="button" data-term-tip-close data-track="term-close" aria-label="Close">&times;</button></span><span data-term-tip-summary>Plain summary</span><span data-term-tip-example>Plain example</span><a href="/docs/glossary#term-sample">Full glossary &rarr;</a></span></details>`
+
+	noLinks, err := renderer.RenderPartial("term-tip", base)
+	require.NoError(t, err)
+	assert.Equal(t, expected, strings.TrimSpace(string(noLinks)))
+
+	withLinks := base
+	withLinks.Links = []TermTipLink{
+		{Label: "See how accurate these chances are", Href: "/docs/market-eval"},
+	}
+	raw, err := renderer.RenderPartial("term-tip", withLinks)
+	require.NoError(t, err)
+	body := strings.TrimSpace(string(raw))
+	link := `<a href="/docs/market-eval">See how accurate these chances are</a>`
+	assert.Contains(t, body, link)
+	assert.Equal(
+		t,
+		strings.Replace(
+			expected,
+			`<a href="/docs/glossary#term-sample">`,
+			link+`<a href="/docs/glossary#term-sample">`,
+			1,
+		),
+		body,
+	)
 }
 
 // TestInlineTermTipMatchesSharedPartial keeps server-side inline cards on the

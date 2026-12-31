@@ -218,7 +218,7 @@ surfaces already depend on)
 
 Risk: low (additive slots on a card whose markup and behavior stay the same, covered by template and static tests)
 
-- [ ] Add the `hit-chance` and `combined-chance` registry entries with their context notes and no auto-link phrases,
+- [x] Add the `hit-chance` and `combined-chance` registry entries with their context notes and no auto-link phrases,
       extend `TermTipView` with a links field, render it in `term_tip.html`, and cover both with registry and template
       tests.
 - [ ] Read `data-term-drill-context` and the link attributes in `openStandaloneTermTip`, fill the standalone card's
