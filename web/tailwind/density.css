@@ -1,0 +1,19 @@
+/* Phone-first density: compact gutters and card padding on phones, widening
+   back out from 640px. */
+:root {
+  --page-gutter-x: 0.625rem;
+  --page-gutter-t: 0.625rem;
+  --card-pad-x: 0.625rem;
+  --card-pad-y: 0.5rem;
+  --stack-gap: 0.625rem;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --page-gutter-x: 1rem;
+    --page-gutter-t: 1rem;
+    --card-pad-x: 1rem;
+    --card-pad-y: 0.875rem;
+    --stack-gap: 1rem;
+  }
+}

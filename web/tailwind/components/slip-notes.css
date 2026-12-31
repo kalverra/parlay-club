@@ -1,0 +1,66 @@
+@layer components {
+  /* Heads-up lines: one slip-wide note area under the hero, then a sentence
+     under each leg row that carries a finding. */
+  .ui-slip-notes {
+    display: flex;
+    flex-direction: column;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .ui-slip-note {
+    margin: 0;
+    padding: 0.375rem 0.625rem;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    color: var(--warning-ink);
+    background-color: var(--warning-soft);
+  }
+
+  @media (min-width: 640px) {
+    .ui-slip-note {
+      padding: 0.5rem 1rem;
+    }
+  }
+
+  .ui-slip-note + .ui-slip-note {
+    border-top: 1px solid var(--line);
+  }
+
+  .ui-slip-note--quiet {
+    color: var(--ink-muted);
+    background-color: var(--surface-2);
+  }
+
+  .ui-slip-note-title,
+  .ui-leg-note-title {
+    font-weight: 700;
+  }
+
+  .ui-leg-notes {
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+    padding: 0 0.625rem 0.5rem;
+  }
+
+  @media (min-width: 640px) {
+    .ui-leg-notes {
+      padding: 0 1rem 0.625rem;
+    }
+  }
+
+  .ui-leg-note {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.35;
+    color: var(--warning-ink);
+  }
+
+  .ui-leg-note[data-lint-severity="red"] {
+    color: var(--danger-ink);
+  }
+
+  .ui-leg-note[data-lint-severity="green"] {
+    color: var(--grade-clean-ink);
+  }
+}

@@ -1,0 +1,107 @@
+/* The leg form is a bottom sheet on phones and a centered card from sm up.
+   Inner scrolls stay inside the sheet, and the sheet and backdrop fade/slide
+   in with a starting-style reveal that degrades to a plain show. */
+dialog.leg-sheet {
+  margin: auto 0 0;
+  width: 100%;
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  overscroll-behavior: contain;
+  opacity: 0;
+  transform: translateY(0.75rem);
+  transition:
+    opacity 180ms ease,
+    transform 180ms ease,
+    overlay 180ms allow-discrete,
+    display 180ms allow-discrete;
+}
+
+dialog.leg-sheet * {
+  overscroll-behavior: contain;
+}
+
+dialog.leg-sheet[open] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@starting-style {
+  dialog.leg-sheet[open] {
+    opacity: 0;
+    transform: translateY(0.75rem);
+  }
+}
+
+dialog.leg-sheet::backdrop {
+  background: rgb(2 6 23 / 0.72);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  transition:
+    opacity 180ms ease,
+    overlay 180ms allow-discrete,
+    display 180ms allow-discrete;
+}
+
+dialog.leg-sheet[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  dialog.leg-sheet[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.leg-sheet,
+  dialog.leg-sheet[open],
+  dialog.leg-sheet::backdrop,
+  dialog.leg-sheet[open]::backdrop {
+    transition: none;
+    transform: none;
+  }
+}
+
+@media (min-width: 640px) {
+  dialog.leg-sheet {
+    margin: auto;
+    max-width: 32rem;
+  }
+}
+
+/* Header search anchors to the top of the viewport so the phone soft keyboard
+   rises beneath the input and results stay visible above it. */
+dialog.leg-sheet--top {
+  margin: 0.5rem auto auto;
+  width: min(36rem, calc(100vw - 1rem));
+  max-width: min(36rem, calc(100vw - 1rem));
+  max-height: calc(100dvh - 1rem);
+  transform: translateY(-0.75rem);
+}
+
+dialog.leg-sheet--top[open] {
+  transform: translateY(0);
+}
+
+@starting-style {
+  dialog.leg-sheet--top[open] {
+    transform: translateY(-0.75rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.leg-sheet--top,
+  dialog.leg-sheet--top[open] {
+    transform: none;
+  }
+}
+
+@media (min-width: 640px) {
+  dialog.leg-sheet--top {
+    margin: 4rem auto auto;
+    max-height: calc(100dvh - 5rem);
+  }
+}

@@ -848,8 +848,9 @@ saved pick, writes `pc_holiday_off`, and leaves `pc_theme` alone; cycling back t
 
 ### Semantic theme tokens
 
-`web/tailwind/input.css` defines Tailwind v4 `@theme` color and font tokens backed by `[data-theme="..."]` CSS custom
-properties, compiled into `web/static/app.css` via `go generate ./...`:
+`web/tailwind/tokens.css` (imported by the `web/tailwind/input.css` entry file) defines Tailwind v4 `@theme` color and
+font tokens backed by `[data-theme="..."]` CSS custom properties, compiled into `web/static/app.css` via
+`go generate ./...`:
 
 - **Page and chrome (`bg-page`, `text-page-ink`, `text-page-muted`, `bg-chrome`, `text-chrome-ink`, `text-chrome-muted`,
   `border-chrome-border`):** used on `<body>`, the sticky header, bottom nav, and text directly on the page background.
@@ -878,7 +879,7 @@ directly in `web/static/` with versioned filenames for the one-year immutable st
   (`ibm-plex-mono-OFL.txt`)
 - `space-grotesk-v22-latin-500-700.woff2` (`space-grotesk-OFL.txt`)
 
-`web/tailwind/input.css` declares all six `@font-face` rules with `font-display: swap` pointing at `/static/...`.
+`web/tailwind/fonts.css` declares all six `@font-face` rules with `font-display: swap` pointing at `/static/...`.
 
 ## Responses
 

@@ -1,0 +1,77 @@
+@layer components {
+  [data-theme="almanac"] .ui-btn:not(.ui-btn--ghost) {
+    border-width: 2px;
+    border-color: var(--line);
+    box-shadow: 2px 2px 0 #111111;
+  }
+
+  [data-theme="almanac"] .ui-badge,
+  [data-theme="almanac"] .ui-chip,
+  [data-theme="almanac"] .ui-segmented {
+    border-width: 2px;
+    border-color: var(--line);
+  }
+
+  [data-theme="redzone"] .ui-btn,
+  [data-theme="redzone"] .ui-chip,
+  [data-theme="redzone"] .ui-segmented {
+    border-radius: 0.25rem;
+  }
+
+  [data-theme="paper-turf"] .ui-slip-card {
+    border-radius: 0.625rem;
+    box-shadow: 0 2px 8px rgb(0 0 0 / 0.18);
+  }
+
+  [data-theme="paper-turf"] .ui-slip-divider {
+    position: relative;
+    border-top: 1px dashed var(--line-strong);
+  }
+
+  [data-theme="paper-turf"] .ui-slip-divider::before,
+  [data-theme="paper-turf"] .ui-slip-divider::after {
+    content: "";
+    position: absolute;
+    top: -0.375rem;
+    width: 0.75rem;
+    height: 0.75rem;
+    border-radius: 9999px;
+    background-color: var(--page);
+  }
+
+  [data-theme="paper-turf"] .ui-slip-divider::before {
+    left: -0.375rem;
+  }
+
+  [data-theme="paper-turf"] .ui-slip-divider::after {
+    right: -0.375rem;
+  }
+
+  [data-theme="redzone"] .ui-card,
+  [data-theme="redzone"] .ui-slip-card,
+  [data-theme="redzone"] .ui-ticket-card {
+    border-radius: 0.25rem;
+  }
+
+  [data-theme="redzone"] .ui-slip-card {
+    border-top: 2px solid var(--accent);
+  }
+
+  /* Let the mode banner own the top edge color on Live and Upcoming cards. */
+  [data-theme="redzone"] .ui-slip-card:has(.ui-mode-banner) {
+    border-top-width: 1px;
+    border-top-color: var(--line);
+  }
+
+  [data-theme="almanac"] .ui-card,
+  [data-theme="almanac"] .ui-slip-card,
+  [data-theme="almanac"] .ui-ticket-card {
+    border: 2px solid var(--line);
+    border-radius: 0.5rem;
+    box-shadow: 4px 4px 0 #111111;
+  }
+
+  [data-theme="almanac"] .ui-card .ui-ticket-card {
+    box-shadow: none;
+  }
+}

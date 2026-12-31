@@ -69,7 +69,8 @@ floor preset beside the wider phones.
 
 ## Shared density primitives
 
-`web/tailwind/input.css` defines the density tokens on `:root` and widens them from `640px`:
+`web/tailwind/density.css`, imported by the `web/tailwind/input.css` entry file, defines the density tokens on `:root`
+and widens them from `640px`:
 
 | Token | Phone | `640px+` | Use |
 | --- | --- | --- | --- |
@@ -171,8 +172,10 @@ Within `#pick-detail`, the first market card starts within about `120px` of the 
 
 ## CSS layer-ordering invariants
 
-`web/static/app.css` compiles from `web/tailwind/input.css` through `go generate ./...`; edit the source, never the
-generated stylesheet. Layer order carries meaning and is pinned by tests in `internal/web/`:
+`web/static/app.css` compiles through `go generate ./...` from `web/tailwind/input.css`, a small entry file whose
+imports point at the focused stylesheets (fonts, tokens, themes, density, `components/`, motion, and overrides) under
+`web/tailwind/`; edit those sources, never the generated stylesheet. The import order in `input.css` is load-bearing
+because layer order carries meaning and is pinned by tests in `internal/web/`:
 
 - **Components before utilities:** `@layer components` holds the shared primitives and semantic rules, and
   `@layer utilities` follows it so Tailwind utilities can override component defaults.

@@ -1,0 +1,74 @@
+@layer components {
+  /* Featured parlay carousel cards (Quick Picks, Finish my slip, Same-game
+     stack): single frame with a top accent stripe, borderless connected leg
+     rail, and a compact footer pairing combined price-chance with + Add. */
+  .ui-qp-card {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-top: 3px solid var(--accent);
+    border-radius: 0.75rem;
+    background-color: var(--surface);
+    color: var(--ink);
+  }
+
+  .ui-qp-card--clean {
+    border-top-color: var(--grade-clean);
+  }
+
+  .ui-qp-card--solid {
+    border-top-color: var(--grade-solid);
+  }
+
+  [data-theme="redzone"] .ui-qp-card {
+    border-radius: 0.375rem;
+  }
+
+  [data-theme="almanac"] .ui-qp-card {
+    border: 2px solid var(--line);
+    border-top-width: 4px;
+    border-radius: 0.5rem;
+    box-shadow: 3px 3px 0 #111111;
+  }
+
+  .ui-leg-rail {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .ui-leg-rail-item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+  }
+
+  .ui-leg-rail-marker {
+    position: relative;
+    display: flex;
+    height: 1.25rem;
+    width: 1.25rem;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ui-leg-rail-item:not(:last-child)::before {
+    content: "";
+    position: absolute;
+    left: 0.625rem;
+    top: 1.5rem;
+    bottom: -0.375rem;
+    border-left: 1.5px dashed var(--line-strong);
+    transform: translateX(-50%);
+  }
+
+  .ui-leg-rail-dot {
+    height: 0.4375rem;
+    width: 0.4375rem;
+    border-radius: 9999px;
+    background-color: var(--line-strong);
+  }
+}

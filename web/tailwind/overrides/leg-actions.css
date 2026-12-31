@@ -1,0 +1,23 @@
+/* Anchor pre-pick grade popovers to the full line-group card width on mobile. */
+.pick-line-group {
+  position: relative;
+}
+
+/* Immediate feedback while a leg delete request is in flight. */
+li.htmx-request {
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.leg-delete-busy {
+  display: none;
+}
+
+li.htmx-request .leg-delete-label {
+  display: none;
+}
+
+li.htmx-request .leg-delete-busy {
+  display: inline;
+}

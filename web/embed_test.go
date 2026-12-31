@@ -50,9 +50,7 @@ func TestStaticAssetsEmbedded(t *testing.T) {
 func TestChanceThemeTokensAndClasses(t *testing.T) {
 	t.Parallel()
 
-	inputRaw, err := os.ReadFile("tailwind/input.css")
-	require.NoError(t, err)
-	inputCSS := string(inputRaw)
+	inputCSS := readTailwindSource(t)
 
 	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
 	require.NoError(t, err)
@@ -115,9 +113,7 @@ func TestVendoredHTMX(t *testing.T) {
 func TestBuildGradeThemeTokensAndClasses(t *testing.T) {
 	t.Parallel()
 
-	inputRaw, err := os.ReadFile("tailwind/input.css")
-	require.NoError(t, err)
-	inputCSS := string(inputRaw)
+	inputCSS := readTailwindSource(t)
 
 	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
 	require.NoError(t, err)
@@ -220,9 +216,7 @@ func TestBuildGradeThemeTokensAndClasses(t *testing.T) {
 func TestTicketCardClassesCompiled(t *testing.T) {
 	t.Parallel()
 
-	inputRaw, err := os.ReadFile("tailwind/input.css")
-	require.NoError(t, err)
-	inputCSS := string(inputRaw)
+	inputCSS := readTailwindSource(t)
 
 	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
 	require.NoError(t, err)
@@ -287,9 +281,7 @@ func TestTicketCardClassesCompiled(t *testing.T) {
 func TestSharedComponentClassesCompiled(t *testing.T) {
 	t.Parallel()
 
-	inputRaw, err := os.ReadFile("tailwind/input.css")
-	require.NoError(t, err)
-	inputCSS := string(inputRaw)
+	inputCSS := readTailwindSource(t)
 
 	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
 	require.NoError(t, err)
@@ -424,9 +416,7 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 	t.Parallel()
 
-	inputRaw, err := os.ReadFile("tailwind/input.css")
-	require.NoError(t, err)
-	inputCSS := string(inputRaw)
+	inputCSS := readTailwindSource(t)
 
 	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
 	require.NoError(t, err)
@@ -494,9 +484,7 @@ func TestTouchTargetFloorAndTabBarCompiled(t *testing.T) {
 func TestLegSheetMotionAndDisclosureTransitionsCompiled(t *testing.T) {
 	t.Parallel()
 
-	inputRaw, err := os.ReadFile("tailwind/input.css")
-	require.NoError(t, err)
-	inputCSS := string(inputRaw)
+	inputCSS := readTailwindSource(t)
 
 	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
 	require.NoError(t, err)
@@ -546,6 +534,32 @@ func TestLegSheetMotionAndDisclosureTransitionsCompiled(t *testing.T) {
 	} {
 		assert.Contains(t, reducedMotion, want)
 	}
+}
+
+// readTailwindSource concatenates every stylesheet source file so contract
+// tests inspect the same rules the Tailwind CLI compiles.
+func readTailwindSource(t *testing.T) string {
+	t.Helper()
+
+	root := os.DirFS("tailwind")
+	var source strings.Builder
+	err := fs.WalkDir(root, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || !strings.HasSuffix(path, ".css") {
+			return nil
+		}
+		content, err := fs.ReadFile(root, path)
+		if err != nil {
+			return err
+		}
+		source.Write(content)
+		source.WriteString("\n")
+		return nil
+	})
+	require.NoError(t, err)
+	return source.String()
 }
 
 func compactCSS(css string) string {
@@ -631,9 +645,7 @@ func compiledRuleBody(t *testing.T, css, selector string) string {
 func TestThemesDefineTheSameTokens(t *testing.T) {
 	t.Parallel()
 
-	inputRaw, err := os.ReadFile("tailwind/input.css")
-	require.NoError(t, err)
-	inputCSS := string(inputRaw)
+	inputCSS := readTailwindSource(t)
 
 	base := themeTokens(t, inputCSS, "paper-turf")
 	require.NotEmpty(t, base)
@@ -659,9 +671,7 @@ func TestThemesDefineTheSameTokens(t *testing.T) {
 func TestHolidayThemeContrast(t *testing.T) {
 	t.Parallel()
 
-	inputRaw, err := os.ReadFile("tailwind/input.css")
-	require.NoError(t, err)
-	inputCSS := string(inputRaw)
+	inputCSS := readTailwindSource(t)
 
 	holidayThemes := []string{"thanksgiving", "christmas"}
 	pairs := []struct {
@@ -724,9 +734,7 @@ func TestHolidayThemeContrast(t *testing.T) {
 func TestThanksgivingStitchedBorder(t *testing.T) {
 	t.Parallel()
 
-	inputRaw, err := os.ReadFile("tailwind/input.css")
-	require.NoError(t, err)
-	inputCSS := string(inputRaw)
+	inputCSS := readTailwindSource(t)
 
 	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
 	require.NoError(t, err)
@@ -749,9 +757,7 @@ func TestThanksgivingStitchedBorder(t *testing.T) {
 func TestChristmasStringLights(t *testing.T) {
 	t.Parallel()
 
-	inputRaw, err := os.ReadFile("tailwind/input.css")
-	require.NoError(t, err)
-	inputCSS := string(inputRaw)
+	inputCSS := readTailwindSource(t)
 
 	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
 	require.NoError(t, err)
@@ -830,9 +836,7 @@ func relativeLuminance(rgb [3]float64) float64 {
 func TestLegDeleteBusyScopedToListItem(t *testing.T) {
 	t.Parallel()
 
-	inputRaw, err := os.ReadFile("tailwind/input.css")
-	require.NoError(t, err)
-	inputCSS := string(inputRaw)
+	inputCSS := readTailwindSource(t)
 
 	compiledRaw, err := fs.ReadFile(web.Static, "static/app.css")
 	require.NoError(t, err)

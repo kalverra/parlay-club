@@ -1,0 +1,27 @@
+@layer components {
+  .ui-ticket-card {
+    overflow: hidden;
+    padding: 0;
+  }
+
+  .ui-ticket-header {
+    padding: 0.375rem 0.625rem;
+  }
+
+  .ui-ticket-rows {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ui-ticket-row,
+  .ui-ticket-rows > .pick-line-group {
+    border-top: 1px solid var(--line);
+  }
+
+  .ui-ticket-card > .ui-ticket-rows:first-child > .ui-ticket-row:first-child,
+  .ui-ticket-card > .ui-ticket-rows:first-child > .pick-line-group:first-child,
+  .ui-ticket-rows--flush > .ui-ticket-row:first-child,
+  .ui-ticket-rows--flush > .pick-line-group:first-child {
+    border-top: 0;
+  }
+}

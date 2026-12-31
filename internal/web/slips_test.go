@@ -259,6 +259,7 @@ func TestProfilePageRendersTheHomeBookForm(t *testing.T) {
 	assert.Contains(t, body, "No preference")
 	assert.NotContains(t, body, `type="text"`)
 	assert.Contains(t, body, fixture.user.Name)
+	assert.Contains(t, body, ">1 person</span>")
 }
 
 func TestUpdateProfileValidatesHomeBookAndNormalizesLegacyKeys(t *testing.T) {
@@ -432,6 +433,7 @@ func TestProfileKeepsInactiveMembersVisible(t *testing.T) {
 	body := recorder.Body.String()
 	assert.Contains(t, body, "Sam")
 	assert.Contains(t, body, "Inactive")
+	assert.Contains(t, body, ">2 people</span>")
 	assert.Contains(t, body, `name="active" value="1"`, "an inactive person can be turned back on")
 }
 

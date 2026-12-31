@@ -243,6 +243,11 @@ go generate ./...
 That runs the pinned Tailwind CLI and rewrites `web/static/app.css`. The file is committed, and the repo's checks expect
 `go generate` to leave no diff, so commit it with your template change.
 
+Stylesheet sources live under `web/tailwind/`. `input.css` is the entry file and imports focused files in a load-bearing
+order: `fonts.css`, `tokens.css`, `themes.css`, `density.css`, the `components/` files, `motion.css`, and the
+`overrides/` files. Edit the focused file that owns the rule, and keep the import order in `input.css` intact because it
+controls cascade order.
+
 HTMX and `app.js` in `web/static/` are not built. They ship as written.
 
 ## Sign-in

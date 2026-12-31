@@ -1,0 +1,102 @@
+/* Unlayered so the offset beats the dock's utility classes regardless of
+   layer order, and reset the dock's own safe-area padding because the tab bar
+   already carries the home-indicator inset. */
+body:has(.ui-tab-bar) .ui-pick-dock {
+  bottom: calc(var(--tab-bar-h) + env(safe-area-inset-bottom));
+  padding-bottom: 0;
+}
+
+#pick-body,
+#pick-detail,
+#pick-slate,
+.ui-tap-pending {
+  position: relative;
+}
+
+#pick-body.htmx-request,
+#pick-detail.htmx-request,
+#pick-slate.htmx-request,
+.ui-tap-pending {
+  opacity: 0.72;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+#pick-body.htmx-request::after,
+#pick-detail.htmx-request::after,
+#pick-slate.htmx-request::after,
+.ui-tap-pending::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 0.5rem;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    color-mix(in srgb, var(--accent-soft) 35%, transparent) 50%,
+    transparent 100%
+  );
+  background-size: 200% 100%;
+  animation: ui-loading-shimmer 1.1s ease-in-out infinite;
+}
+
+/* Bottom chrome stack: the fixed tab bar keeps its own fixed height, and the
+   pick dock floats directly above it so the two never cover each other. The
+   token and the stacking offset live with the phone navigation geometry
+   above; these rules only pin the pieces to it. */
+
+/* The nav's own top border is part of --tab-bar-h. The 44px floor from the
+   component layer still wins over this height. */
+.ui-tab-bar {
+  height: calc(var(--tab-bar-h) - 1px);
+}
+
+/* A parent's space-y-* margin must not lift the dock off its edge. */
+.ui-pick-dock {
+  margin-bottom: 0;
+}
+
+/* Pages with a dock reserve its measured height above the home indicator. The
+   two-row fallback in --dock-reserve applies until app.js measures the rendered
+   bar; above lg the dock sits in flow and the wide padding stays in charge. */
+@media (max-width: 63.999rem) {
+  #content:has(.ui-pick-dock) {
+    padding-bottom: calc(var(--dock-reserve) + env(safe-area-inset-bottom));
+  }
+}
+
+/* Wide pick pages flow the dock under the two-pane board so it never covers
+   the last rows; phones keep the fixed bottom dock. */
+@media (min-width: 64rem) {
+  .ui-pick-page > .ui-pick-dock {
+    position: static;
+    inset: auto;
+  }
+
+  .ui-dock-grabber {
+    display: none;
+  }
+
+  .ui-dock-bar {
+    grid-template-areas:
+      "tiles stub"
+      "cues cues";
+  }
+
+  .ui-dock-bar:has(.ui-dock-effect) {
+    grid-template-areas:
+      "effect effect"
+      "tiles stub"
+      "cues cues";
+  }
+}
+
+/* The detail tab bar scrolls sideways on a phone without a visible bar. */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

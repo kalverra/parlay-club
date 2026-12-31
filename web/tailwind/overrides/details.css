@@ -1,0 +1,5 @@
+/* Explicitly hide closed <details> body elements in light DOM so html2canvas
+   does not paint them overlapping neighboring rows. */
+details:not([open]) > :not(summary) {
+  display: none;
+}

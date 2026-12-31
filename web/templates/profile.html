@@ -196,7 +196,7 @@
   <section class="ui-card ui-card-pad">
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-sm font-semibold text-ink">Members</h2>
-      <span class="text-xs text-ink-subtle">{{len .Members}} people</span>
+      <span class="text-xs text-ink-subtle">{{len .Members}} {{if eq (len .Members) 1}}person{{else}}people{{end}}</span>
     </div>
     <p class="mt-1 text-xs text-ink-subtle">Inactive people keep their history but drop out of pickers and new slips.</p>
     <ul class="mt-2 ui-row-list border-t border-line">

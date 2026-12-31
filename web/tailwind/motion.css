@@ -1,0 +1,138 @@
+/* Freshly opened disclosure bodies fade in without snapping layout. */
+@keyframes ui-disclosure-open {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* A changed live value gets one short fade-out highlight. The class is added
+   by app.js after an HTMX swap and removed when the animation ends. */
+@keyframes live-flash {
+  from {
+    background-color: var(--accent-soft);
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+  to {
+    background-color: transparent;
+    box-shadow: 0 0 0 2px transparent;
+  }
+}
+
+.live-flash {
+  border-radius: 0.25rem;
+  animation: live-flash 850ms ease-out;
+}
+
+/* A short pulse confirms a mutation landed without needing a toast. app.js
+   adds .ui-confirm-pulse around swaps and pick-dock leg-count changes. */
+@keyframes ui-confirm-pulse {
+  0% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+  40% {
+    transform: scale(0.985);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 40%, transparent);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.ui-confirm-pulse {
+  animation: ui-confirm-pulse 420ms ease-out;
+  transform-origin: center;
+}
+
+@keyframes slip-chart-pulse {
+  0% {
+    transform: scale(1);
+    opacity: 0.45;
+  }
+  70% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.1);
+    opacity: 0;
+  }
+}
+
+.slip-chart-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: slip-chart-pulse 2.2s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+/* Immediate tap press feedback on HTMX controls. */
+a[hx-get],
+button[hx-get],
+button[hx-post],
+button[hx-put],
+button[hx-delete] {
+  transition: transform 80ms ease, opacity 80ms ease;
+}
+
+a[hx-get]:active:not(:disabled),
+button[hx-get]:active:not(:disabled),
+button[hx-post]:active:not(:disabled),
+button[hx-put]:active:not(:disabled),
+button[hx-delete]:active:not(:disabled) {
+  transform: scale(0.98);
+  opacity: 0.85;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-flash,
+  .ui-confirm-pulse,
+  .slip-chart-pulse,
+  .ui-disclosure-body,
+  #pick-body.htmx-request::after,
+  #pick-detail.htmx-request::after,
+  #pick-slate.htmx-request::after,
+  .ui-tap-pending::after {
+    animation: none;
+  }
+
+  .ui-disclosure-chevron,
+  .ui-btn,
+  .ui-chip,
+  .ui-segmented > button,
+  .ui-segmented > a,
+  .ui-segmented > .ui-segmented-item,
+  a[hx-get],
+  button[hx-get],
+  button[hx-post],
+  button[hx-put],
+  button[hx-delete] {
+    transition: none;
+  }
+
+  .ui-btn:active:not(:disabled),
+  .ui-chip:active:not(:disabled),
+  .ui-segmented > :active:not(:disabled),
+  a[hx-get]:active:not(:disabled),
+  button[hx-get]:active:not(:disabled),
+  button[hx-post]:active:not(:disabled),
+  button[hx-put]:active:not(:disabled),
+  button[hx-delete]:active:not(:disabled) {
+    transform: none;
+  }
+}
+
+/* Stable-height loading state while pick board HTMX requests are in flight. */
+@keyframes ui-loading-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}

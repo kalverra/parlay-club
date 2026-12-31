@@ -1,0 +1,21 @@
+@layer components {
+  .ui-next-card {
+    background-color: var(--chrome-bg);
+    color: var(--chrome-ink);
+    border: 1px solid var(--chrome-border);
+    border-radius: 0.5rem;
+  }
+
+  [data-theme="redzone"] .ui-next-card {
+    background: linear-gradient(90deg, #161b22 0%, #111317 100%);
+    border-left: 3px solid var(--accent);
+    border-radius: 0.25rem;
+  }
+
+  [data-theme="almanac"] .ui-next-card {
+    background-color: #a7f3d0;
+    color: #111111;
+    border: 2px solid #111111;
+    box-shadow: 4px 4px 0 #111111;
+  }
+}

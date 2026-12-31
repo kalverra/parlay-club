@@ -274,18 +274,18 @@
   </section>
 
   <section class="space-y-2.5 border-t border-chrome-border pt-3 sm:space-y-3 sm:pt-4">
-    <div class="flex items-center justify-between gap-3">
-      <div class="space-y-0.5">
+    <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+      <div class="min-w-0 space-y-0.5 sm:flex-1">
         <h2 class="text-base font-semibold">Recurring schedules</h2>
         <p class="text-xs text-page-muted">
           Automatically create slips each week for recurring game slates.
         </p>
       </div>
-      <div class="flex shrink-0 flex-wrap items-center justify-end gap-2">
+      <div class="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
         {{if .IsSolo}}
           <a
             href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
-            class="text-xs font-medium text-ink-muted hover:text-ink hover:underline"
+            class="text-xs font-medium text-page-muted hover:text-page-ink hover:underline"
           >
             Custom / recurring
           </a>
@@ -373,7 +373,7 @@
   <section class="space-y-2.5 border-t border-chrome-border pt-3 sm:space-y-3 sm:pt-4">
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-base font-semibold">Members</h2>
-      <a href="/groups" class="text-xs font-medium text-ink-muted hover:text-ink hover:underline">
+      <a href="/groups" class="text-xs font-medium text-page-muted hover:text-page-ink hover:underline">
         Invite friends &rarr;
       </a>
     </div>

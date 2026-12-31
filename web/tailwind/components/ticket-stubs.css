@@ -1,0 +1,97 @@
+@layer components {
+  /* Notches are painted with var(--page); keep ticket stubs directly on the
+     page canvas, not nested inside a --surface card. */
+  .ui-ticket-stub {
+    position: relative;
+    display: flex;
+    align-items: stretch;
+    background-color: var(--surface);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 0.625rem;
+  }
+
+  .ui-ticket-stub.ui-mode-rail {
+    border-left-width: 5px;
+  }
+
+  .ui-ticket-stub-main {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 0.625rem;
+  }
+
+  .ui-ticket-stub-stub {
+    position: relative;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.625rem 0.75rem;
+    border-left: 1px dashed var(--line-strong);
+    font-family: var(--font-code);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+
+  @media (min-width: 640px) {
+    .ui-mode-banner {
+      gap: 0.5rem;
+      padding: 0.5rem 0.75rem;
+    }
+
+    .ui-ticket-stub-main {
+      padding: 0.75rem;
+    }
+
+    .ui-ticket-stub-stub {
+      padding: 0.75rem 0.875rem;
+    }
+  }
+
+  .ui-ticket-stub-stub::before,
+  .ui-ticket-stub-stub::after {
+    content: "";
+    position: absolute;
+    left: -0.5rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 9999px;
+    background-color: var(--page);
+    pointer-events: none;
+  }
+
+  .ui-ticket-stub-stub::before {
+    top: -0.5rem;
+  }
+
+  .ui-ticket-stub-stub::after {
+    bottom: -0.5rem;
+  }
+
+  [data-theme="redzone"] .ui-ticket-stub {
+    border-radius: 0.25rem;
+  }
+
+  [data-theme="almanac"] .ui-ticket-stub {
+    border: 2px solid var(--line);
+    border-radius: 0.375rem;
+    box-shadow: 4px 4px 0 #111111;
+  }
+
+  [data-theme="almanac"] .ui-mode-rail {
+    border-left-width: 5px;
+  }
+
+  [data-theme="almanac"] .ui-mode-rail[data-mode="single_player"] {
+    border-left-color: var(--mode-solo);
+  }
+
+  [data-theme="almanac"] .ui-mode-rail[data-mode="coop"] {
+    border-left-color: var(--mode-coop);
+  }
+
+  [data-theme="almanac"] .ui-mode-rail[data-mode="versus"] {
+    border-left-color: var(--mode-versus);
+  }
+}

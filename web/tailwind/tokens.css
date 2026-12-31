@@ -1,0 +1,59 @@
+@theme {
+  --color-page: var(--page);
+  --color-page-ink: var(--page-ink);
+  --color-page-muted: var(--page-muted);
+
+  --color-chrome: var(--chrome-bg);
+  --color-chrome-ink: var(--chrome-ink);
+  --color-chrome-muted: var(--chrome-muted);
+  --color-chrome-border: var(--chrome-border);
+
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+
+  --color-positive: var(--positive);
+  --color-positive-soft: var(--positive-soft);
+  --color-positive-ink: var(--positive-ink);
+
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-ink: var(--warning-ink);
+
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
+
+  --color-grade-clean: var(--grade-clean);
+  --color-grade-clean-soft: var(--grade-clean-soft);
+  --color-grade-clean-ink: var(--grade-clean-ink);
+
+  --color-grade-solid: var(--grade-solid);
+  --color-grade-solid-soft: var(--grade-solid-soft);
+  --color-grade-solid-ink: var(--grade-solid-ink);
+
+  --font-sans: var(--font-body);
+  --font-display: var(--font-head);
+  --font-mono: var(--font-code);
+
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 0.9375rem;
+}
+
+/* Phone navigation geometry. The 52px bottom tab bar fits an 18px icon over a
+   one-word label above the 44px touch floor, and the pick dock offsets by the
+   same value. */
+:root {
+  --tab-bar-h: 3.25rem;
+  /* Worst-case two-row pick-dock bar plus the tab bar and one rem of gutter.
+     app.js replaces this with the measured bar height after layout. */
+  --dock-reserve: 15rem;
+}

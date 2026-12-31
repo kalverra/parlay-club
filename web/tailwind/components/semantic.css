@@ -1,0 +1,200 @@
+@layer components {
+  /* Semantic result badges */
+  .badge-won {
+    border-color: var(--positive);
+    background-color: var(--positive-soft);
+    color: var(--positive-ink);
+  }
+
+  .badge-lost {
+    border-color: var(--danger);
+    background-color: var(--danger-soft);
+    color: var(--danger-ink);
+  }
+
+  .badge-push {
+    border-color: var(--warning);
+    background-color: var(--warning-soft);
+    color: var(--warning-ink);
+  }
+
+  .badge-void,
+  .badge-pending {
+    border-color: var(--line-strong);
+    background-color: var(--surface-2);
+    color: var(--ink-muted);
+  }
+
+  /* Semantic O/U side badges */
+  .badge-over {
+    border-color: var(--positive);
+    background-color: var(--positive-soft);
+    color: var(--positive-ink);
+  }
+
+  .badge-under {
+    border-color: var(--warning);
+    background-color: var(--warning-soft);
+    color: var(--warning-ink);
+  }
+
+  /* Semantic analyzer build grades (cool/neutral; --positive is reserved for settled wins) */
+  .grade-a {
+    border-color: var(--grade-clean);
+    background-color: var(--grade-clean-soft);
+    color: var(--grade-clean-ink);
+  }
+
+  .grade-b {
+    border-color: var(--grade-solid);
+    background-color: var(--grade-solid-soft);
+    color: var(--grade-solid-ink);
+  }
+
+  .grade-c {
+    border-color: var(--warning);
+    background-color: var(--warning-soft);
+    color: var(--warning-ink);
+  }
+
+  .grade-d,
+  .grade-f {
+    border-color: var(--danger);
+    background-color: var(--danger-soft);
+    color: var(--danger-ink);
+  }
+
+  .grade-neutral {
+    border-color: var(--line-strong);
+    background-color: var(--surface-2);
+    color: var(--ink-muted);
+  }
+
+  /* Single-leg price tags */
+  .price-good {
+    border-color: var(--grade-clean);
+    background-color: var(--grade-clean-soft);
+    color: var(--grade-clean-ink);
+  }
+
+  .price-fair {
+    border-color: var(--grade-solid);
+    background-color: var(--grade-solid-soft);
+    color: var(--grade-solid-ink);
+  }
+
+  .price-rip-off {
+    border-color: var(--danger);
+    background-color: var(--danger-soft);
+    color: var(--danger-ink);
+  }
+
+  /* Hit chance pills step along a green-to-red spectrum by probability band. */
+  .chance-1 {
+    border-color: var(--chance-1-border);
+    background-color: var(--chance-1);
+    color: var(--chance-1-ink);
+  }
+
+  .chance-2 {
+    border-color: var(--chance-2-border);
+    background-color: var(--chance-2);
+    color: var(--chance-2-ink);
+  }
+
+  .chance-3 {
+    border-color: var(--chance-3-border);
+    background-color: var(--chance-3);
+    color: var(--chance-3-ink);
+  }
+
+  .chance-4 {
+    border-color: var(--chance-4-border);
+    background-color: var(--chance-4);
+    color: var(--chance-4-ink);
+  }
+
+  .chance-1,
+  .chance-2,
+  .chance-3,
+  .chance-4 {
+    font-family: var(--font-code);
+    font-size: 0.75rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Construction findings keep their own severity colors. */
+  .lint-red {
+    border-color: var(--danger);
+    background-color: var(--danger-soft);
+    color: var(--danger-ink);
+  }
+
+  .lint-yellow {
+    border-color: var(--warning);
+    background-color: var(--warning-soft);
+    color: var(--warning-ink);
+  }
+
+  .lint-green {
+    border-color: var(--grade-clean);
+    background-color: var(--grade-clean-soft);
+    color: var(--grade-clean-ink);
+  }
+
+  /* Semantic analyzer warning severities */
+  .sev-danger {
+    border-color: var(--danger);
+    background-color: var(--danger-soft);
+    color: var(--danger-ink);
+  }
+
+  .sev-warn {
+    border-color: var(--warning);
+    background-color: var(--warning-soft);
+    color: var(--warning-ink);
+  }
+
+  .sev-info {
+    border-color: var(--line-strong);
+    background-color: var(--surface-2);
+    color: var(--ink-muted);
+  }
+
+  /* Semantic research bar & trend classes */
+  .bar-hit {
+    background-color: var(--positive);
+    border-color: var(--positive);
+    color: var(--positive-ink);
+  }
+
+  .bar-miss {
+    background-color: var(--danger);
+    border-color: var(--danger);
+    color: var(--danger-ink);
+  }
+
+  .bar-push {
+    background-color: var(--warning);
+    border-color: var(--warning);
+    color: var(--warning-ink);
+  }
+
+  .bar-neutral {
+    background-color: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  .trend-up {
+    color: var(--positive-ink);
+  }
+
+  .trend-down {
+    color: var(--danger-ink);
+  }
+
+  .trend-flat {
+    color: var(--ink-muted);
+  }
+}
