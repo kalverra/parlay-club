@@ -31,11 +31,18 @@ switch between people.
 | `mise run tooling-typecheck` | Type-check the TypeScript scripts |
 | `mise run tooling-lint` | Lint the TypeScript scripts |
 | `mise run tooling-test` | Run the TypeScript unit tests with Node |
+| `mise run client-typecheck` | Type-check the browser client TypeScript |
+| `mise run client-lint` | Lint the browser client TypeScript |
+| `mise run client-test` | Run the browser client unit tests with Node |
+| `mise run client-format` | Check the browser client TypeScript formatting |
+| `mise run client-build` | Bundle the browser client into `web/static/app.js` |
+| `mise run client-behavior` | Run the browser client behavior suite in headless Chrome |
 | `mise run bench` | Run the benchmarks |
 
-`mise run tooling-format` checks the TypeScript formatting, and `mise run tooling-install` refreshes the exact dev
-dependencies from `package-lock.json`. The [local development guide](docs/guides/local-dev.md) covers the rest: sandbox
-controls, Google sign-in, the database, and profiling.
+`mise run tooling-format` and `mise run client-format` check TypeScript formatting, while `mise run tooling-install` and
+`mise run client-install` refresh the exact dev dependencies from `package-lock.json`. The
+[local development guide](docs/guides/local-dev.md) covers the rest: sandbox controls, Google sign-in, the database, and
+profiling.
 
 ## Before you change something
 

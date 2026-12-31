@@ -235,13 +235,14 @@ Ctrl-C stops air and the server together, and removes `tmp/`. The server's norma
 mise run setup
 ```
 
-That runs `lefthook install` and `npm ci`. The hooks format and lint the TypeScript scripts on commit, then run the
-short tests and tooling typecheck and unit tests on push. Hooks are a per-clone choice, so `setup` is separate from
-`dev`.
+That runs `lefthook install` and `npm ci`. The hooks format and lint the TypeScript scripts and client files on commit,
+then run the short tests and the tooling and client typechecks and unit tests on push. Hooks are a per-clone choice, so
+`setup` is separate from `dev`.
 
-Run `mise run tooling-typecheck`, `mise run tooling-lint`, `mise run tooling-format`, and `mise run tooling-test` to
-check the scripts under `scripts/` by hand. `mise run tooling-test` runs `node --test scripts/*.test.ts` directly, and
-`mise run tooling-install` refreshes the exact dev dependencies from `package-lock.json`.
+Check scripts with `mise run tooling-typecheck`, `mise run tooling-lint`, `mise run tooling-format`, and
+`mise run tooling-test`; check the browser client with the matching `mise run client-*` tasks. `mise run client-build`
+bundles the client into `web/static/app.js`, and `mise run client-behavior` runs its headless Chrome behavior suite.
+`tooling-install` and `client-install` refresh the exact dev dependencies from `package-lock.json`.
 
 ## Run without hot reload
 
@@ -390,6 +391,10 @@ mise run tooling-typecheck
 mise run tooling-lint
 mise run tooling-format
 mise run tooling-test
+mise run client-typecheck
+mise run client-lint
+mise run client-format
+mise run client-test
 ```
 
 Every screen loads: after signing in, a person in one group lands on that group's week, which shows the create-slip form

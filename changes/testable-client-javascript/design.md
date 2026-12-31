@@ -371,7 +371,7 @@ Risk: low (nothing ships to the browser; a wrong config fails its own task)
 - [x] Wire the client gates: the `client-deps`, `client-typecheck`, and `client-test` checks in `good-vibes.toml` before
       `generate`, the pre-commit format, lint, and build fixers, the pre-push typecheck, lint, and test jobs, a CI
       `client` job, and Node plus `npm ci` in the CI `lint` job.
-- [ ] Add one placeholder module with a unit test to prove the client project type-checks and runs under `node --test`,
+- [x] Add one placeholder module with a unit test to prove the client project type-checks and runs under `node --test`,
       measure typecheck plus unit tests, and document the client commands in `CONTRIBUTING.md` and
       `docs/guides/local-dev.md`.
 
