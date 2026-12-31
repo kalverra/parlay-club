@@ -73,6 +73,33 @@ func TestBuildSlateComputesSignalCounts(t *testing.T) {
 	assert.Equal(t, 1, windowed.SignalCounts[board.SignalStats])
 }
 
+func TestSignalGoodPriceReadsTagNotScore(t *testing.T) {
+	t.Parallel()
+
+	fairHighScore := board.Row{
+		Text:   "fair high score",
+		Report: analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagFair, Score: 90}},
+	}
+	good := board.Row{
+		Text:   "good",
+		Report: analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood, Score: 88}},
+	}
+	ripOffHighScore := board.Row{
+		Text:   "rip off high score",
+		Report: analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagRipOff, Score: 95}},
+	}
+	rows := []board.Row{fairHighScore, good, ripOffHighScore}
+
+	assert.False(t, fairHighScore.MatchesSignal(board.SignalGoodPrice))
+	assert.True(t, good.MatchesSignal(board.SignalGoodPrice))
+	assert.False(t, ripOffHighScore.MatchesSignal(board.SignalGoodPrice))
+
+	list := board.BuildSignalList(rows, nil, nil, board.SignalQuery{Signal: board.SignalGoodPrice})
+	assert.Equal(t, 1, list.Total)
+	require.Len(t, list.Legs, 1)
+	assert.Equal(t, "good", list.Legs[0].Row.Text)
+}
+
 func TestDetailReturnsEveryRowForCategory(t *testing.T) {
 	t.Parallel()
 

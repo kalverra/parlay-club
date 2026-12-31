@@ -837,6 +837,86 @@ func TestSelectHighlightsRiskModes(t *testing.T) {
 	})
 }
 
+func TestSelectHighlightsFillsFromFairPriceNeverRipOff(t *testing.T) {
+	t.Parallel()
+
+	games := map[string]analyzer.Game{
+		"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
+		"g2": {ID: "g2", Home: "KC", Away: "LV"},
+		"g3": {ID: "g3", Home: "PHI", Away: "DAL"},
+		"g4": {ID: "g4", Home: "SF", Away: "SEA"},
+	}
+	// Quotes make the longshot props a material price_poor Rip Off, while the
+	// unquoted ML and TD props grade Fair Price with no positive measured row.
+	addQuoteWithImplied(games, "g1", "REC_YDS", "BUF", "Rip Off Longshot", 42.5, 0.25)
+	rows := []board.Row{
+		{GameID: "g1", Market: "ML", Team: "BUF", Side: "TEAM", Odds: -150, Text: "BUF ML"},
+		{GameID: "g2", Market: "ML", Team: "KC", Side: "TEAM", Odds: -150, Text: "KC ML"},
+		{GameID: "g3", Market: "ML", Team: "PHI", Side: "TEAM", Odds: -150, Text: "PHI ML"},
+		{GameID: "g1", Market: "ML", Team: "MIA", Side: "TEAM", Odds: -500, Text: "MIA chalk"},
+		{
+			GameID: "g1", Market: "ANYTIME_TD", Team: "BUF", PlayerID: "l1", PlayerName: "Long One",
+			Side: "YES", Odds: 220, Text: "Long One",
+		},
+		{
+			GameID: "g2", Market: "ANYTIME_TD", Team: "KC", PlayerID: "l2", PlayerName: "Long Two",
+			Side: "YES", Odds: 220, Text: "Long Two",
+		},
+		{
+			GameID: "g3", Market: "ANYTIME_TD", Team: "PHI", PlayerID: "l3", PlayerName: "Long Three",
+			Side: "YES", Odds: 220, Text: "Long Three",
+		},
+		{
+			GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerID: "l4", PlayerName: "Rip Off Longshot",
+			Side: "OVER", Line: new(42.5), Odds: 220, Text: "Rip Off Longshot",
+		},
+	}
+
+	for _, tc := range []struct {
+		name string
+		mode board.RiskMode
+	}{
+		{name: "balanced", mode: board.RiskBalanced},
+		{name: "safe", mode: board.RiskSafe},
+		{name: "longshot", mode: board.RiskLongshot},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+				MaxLegs:    3,
+				MaxParlays: 1,
+				RiskMode:   tc.mode,
+			})
+			require.Len(t, got.Legs, 3)
+			if tc.mode == board.RiskLongshot {
+				assert.Equal(t, "Long One", got.Legs[0].Row.Text)
+			}
+			for _, leg := range got.Legs {
+				assert.Equal(t, analyzer.PriceTagFair, leg.Report.Value.Tag)
+				assert.NotEqual(t, -500, leg.Row.Odds, "Rip Off chalk never surfaces")
+				assert.NotEqual(t, "Rip Off Longshot", leg.Row.Text, "Rip Off price_poor never surfaces")
+			}
+		})
+	}
+
+	t.Run("fit path fills from Fair Price and drops Rip Off", func(t *testing.T) {
+		t.Parallel()
+		got := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs:       3,
+			RiskMode:      board.RiskBalanced,
+			ExcludePicked: true,
+			SlipLegs: []analyzer.Leg{{
+				ID: 1, Owner: "Ada", GameID: "g4", Market: "ML", Team: "SF", Side: "TEAM", Odds: -110,
+			}},
+		})
+		require.Len(t, got.Legs, 3)
+		for _, leg := range got.Legs {
+			assert.Equal(t, analyzer.PriceTagFair, leg.Report.Value.Tag)
+			assert.NotEqual(t, analyzer.PriceTagRipOff, leg.Report.Value.Tag)
+		}
+	})
+}
+
 func TestSelectHighlightsBoostConstraints(t *testing.T) {
 	t.Parallel()
 

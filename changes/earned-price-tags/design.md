@@ -249,7 +249,7 @@ its own fallback behavior to confirm).
 Risk: medium (shelf fill, replay output, and the snapshot version are only partly covered by tests, and a mistake shows
 up as an empty shelf or a stale report rather than a failure).
 
-- [ ] Check the board readers (highlights pools, Quick Picks, the Signals `Good Price` tab, the optimizer, the explore
+- [x] Check the board readers (highlights pools, Quick Picks, the Signals `Good Price` tab, the optimizer, the explore
       tag filter) against the new tags, fix any surface that hard-codes the old score or cutpoints or that now reads a
       score in its copy, and pin with tests that each pool still fills from `Fair Price` and never emits `Rip Off`.
 - [ ] Bump `eval.SnapshotVersion` so no stale market-eval snapshot is served, keep policy rows printing when a

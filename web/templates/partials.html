@@ -7028,12 +7028,12 @@
         <p class="mt-0.5 text-xs text-ink-muted">
           {{if .BestFits}}
             {{if eq $riskMode "safe"}}Higher-chance fits that add no red flags, never heavy chalk
-            {{else if eq $riskMode "longshot"}}Longer-payout Good Price fits that add no red flags
+            {{else if eq $riskMode "longshot"}}Longer-payout Good Price or Fair Price fits that add no red flags
             {{else}}Picks that add no red flags, with friendly stacks first{{end}}
           {{else}}
             {{if eq $riskMode "safe"}}Higher-chance legs that still avoid heavy chalk
-            {{else if eq $riskMode "longshot"}}Longer payouts with a Good Price tag
-            {{else}}Picks with a Good Price tag: fair prices and clean numbers{{end}}
+            {{else if eq $riskMode "longshot"}}Longer payouts with a Good Price or Fair Price tag
+            {{else}}Picks with a Good Price or Fair Price tag and clean numbers{{end}}
           {{end}}
         </p>
       </div>

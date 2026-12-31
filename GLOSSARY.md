@@ -62,8 +62,9 @@ _Avoid:_ edge score, value grade
 ## Signal
 
 One of three Signals screen tabs: `+EV` (price at least 0.5% over a real fair reference), `Good Price` (a Price tag
-earned by a positive measured row and a score of 88 or higher), and `Promising Picks` (two or more favorable stats cues,
-not Rip Off). A signal is a hint, not a prediction; every pick stays allowed.
+earned by a positive measured row and clearing the measured bar with no material measured problem), and
+`Promising Picks` (two or more favorable stats cues, not Rip Off). A signal is a hint, not a prediction; every pick
+stays allowed.
 
 _Avoid:_ lock, guaranteed pick, sure thing
 

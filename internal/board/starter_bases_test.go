@@ -132,6 +132,57 @@ func TestBuildStarterBasesCleanLines(t *testing.T) {
 	assertStarterLegsValid(t, bases, nil, games)
 }
 
+func TestBuildStarterBasesFillsFromFairPriceNeverRipOff(t *testing.T) {
+	t.Parallel()
+
+	earlyKickoff := time.Date(2026, 11, 15, 13, 0, 0, 0, tz.Eastern)
+	lateKickoff := time.Date(2026, 11, 15, 16, 25, 0, 0, tz.Eastern)
+	snfKickoff := time.Date(2026, 11, 15, 20, 20, 0, 0, tz.Eastern)
+	games := map[string]analyzer.Game{
+		"g1": {ID: "g1", Home: "BUF", Away: "MIA", Kickoff: earlyKickoff},
+		"g2": {ID: "g2", Home: "KC", Away: "LV", Kickoff: lateKickoff},
+		"g3": {ID: "g3", Home: "PHI", Away: "DAL", Kickoff: snfKickoff},
+		"g4": {ID: "g4", Home: "SF", Away: "SEA", Kickoff: snfKickoff},
+	}
+	rows := []board.Row{
+		{GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-3.0), Odds: -110, Text: "BUF -3"},
+		{GameID: "g2", Market: "SPREAD", Team: "KC", Side: "TEAM", Line: new(-4.5), Odds: -110, Text: "KC -4.5"},
+		{GameID: "g3", Market: "ML", Team: "PHI", Side: "TEAM", Odds: -150, Text: "PHI ML"},
+		{
+			GameID: "g1", Market: "PASS_YDS", Team: "BUF", PlayerID: "qb1", PlayerName: "Joe Burrow",
+			Side: "OVER", Line: new(245.5), Odds: -110, Text: "Burrow 245.5+",
+		},
+		{
+			GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerID: "wr1", PlayerName: "Ja'Marr Chase",
+			Side: "OVER", Line: new(42.5), Odds: -110, Text: "Chase 42.5+",
+		},
+		{
+			GameID: "g1", Market: "ANYTIME_TD", Team: "BUF", PlayerID: "td1", PlayerName: "TD One",
+			Side: "YES", Odds: 220, Text: "TD One",
+		},
+		{
+			GameID: "g2", Market: "ANYTIME_TD", Team: "KC", PlayerID: "td2", PlayerName: "TD Two",
+			Side: "YES", Odds: 220, Text: "TD Two",
+		},
+		{
+			GameID: "g3", Market: "ANYTIME_TD", Team: "PHI", PlayerID: "td3", PlayerName: "TD Three",
+			Side: "YES", Odds: 220, Text: "TD Three",
+		},
+		{GameID: "g4", Market: "ML", Team: "SF", Side: "TEAM", Odds: -500, Text: "SF chalk"},
+	}
+
+	bases := board.BuildStarterBases(rows, games, board.StarterBaseOptions{MaxBases: 5})
+	require.NotEmpty(t, bases, "Quick Picks fill from Fair Price when no Good Price row exists")
+	for _, base := range bases {
+		for _, leg := range base.Legs {
+			assert.Equal(t, analyzer.PriceTagFair, leg.Report.Value.Tag)
+			assert.NotEqual(t, analyzer.PriceTagRipOff, leg.Report.Value.Tag)
+			assert.NotEqual(t, -500, leg.Row.Odds, "Rip Off chalk never enters a Quick Pick")
+		}
+	}
+	assertStarterLegsValid(t, bases, nil, games)
+}
+
 func TestBuildStarterBasesPriceShopperTDHoldFilter(t *testing.T) {
 	t.Parallel()
 

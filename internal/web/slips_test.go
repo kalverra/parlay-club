@@ -3556,14 +3556,14 @@ func TestSlipHighlightsRiskModes(t *testing.T) {
 	longshotBody := getHighlights("?risk=longshot")
 	assert.Contains(t, longshotBody, `data-risk-active="longshot"`)
 	assert.Contains(t, longshotBody, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=longshot"`, fixture.slip.ID))
-	assert.Contains(t, longshotBody, "Longer payouts with a Good Price tag")
+	assert.Contains(t, longshotBody, "Longer payouts with a Good Price or Fair Price tag")
 	assert.Contains(t, longshotBody, "MIA ML")
 	assert.NotContains(t, longshotBody, "BUF ML")
 
 	bogusBody := getHighlights("?risk=bogus")
 	assert.Contains(t, bogusBody, `data-risk-active="balanced"`)
 	assert.Contains(t, bogusBody, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=balanced"`, fixture.slip.ID))
-	assert.Contains(t, bogusBody, "Picks with a Good Price tag: fair prices and clean numbers")
+	assert.Contains(t, bogusBody, "Picks with a Good Price or Fair Price tag and clean numbers")
 }
 
 func TestSlipHighlightsEmptyBalancedKeepsWrapper(t *testing.T) {

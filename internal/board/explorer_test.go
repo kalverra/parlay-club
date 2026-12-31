@@ -603,6 +603,50 @@ func TestExploreScoresRows(t *testing.T) {
 	}
 }
 
+func TestExplorePriceTagFilterFollowsEvidenceNotScore(t *testing.T) {
+	t.Parallel()
+
+	games := map[string]analyzer.Game{
+		"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
+	}
+	rows := []board.Row{
+		{GameID: "g1", Market: "ML", Team: "BUF", Side: "TEAM", Odds: -110, Text: "unmeasured"},
+		{GameID: "g1", Market: "ML", Team: "MIA", Side: "TEAM", Odds: -500, Text: "chalk"},
+	}
+
+	all := board.Explore(rows, games, nil, board.ExploreQuery{})
+	require.Len(t, all.Rows, 2)
+	assert.Equal(t, map[analyzer.PriceTag]int{
+		analyzer.PriceTagGood:   0,
+		analyzer.PriceTagFair:   1,
+		analyzer.PriceTagRipOff: 1,
+	}, all.PriceTagCounts)
+
+	byText := make(map[string]board.ScoredRow, len(all.Rows))
+	for _, row := range all.Rows {
+		byText[row.Row.Text] = row
+	}
+	assert.Equal(t, analyzer.PriceTagFair, byText["unmeasured"].Report.Value.Tag)
+	assert.Equal(t, 90, byText["unmeasured"].Report.Value.Score,
+		"a 90 score with no positive measured row is Fair Price, not Good Price")
+	assert.Equal(t, analyzer.PriceTagRipOff, byText["chalk"].Report.Value.Tag)
+
+	good := board.Explore(rows, games, nil, board.ExploreQuery{
+		PriceTags: []analyzer.PriceTag{analyzer.PriceTagGood},
+	})
+	assert.Empty(t, good.Rows, "the Good Price tag filter never matches a high score alone")
+
+	fair := board.Explore(rows, games, nil, board.ExploreQuery{
+		PriceTags: []analyzer.PriceTag{analyzer.PriceTagFair},
+	})
+	assert.Equal(t, []string{"unmeasured"}, exploreTexts(fair.Rows))
+
+	ripOff := board.Explore(rows, games, nil, board.ExploreQuery{
+		PriceTags: []analyzer.PriceTag{analyzer.PriceTagRipOff},
+	})
+	assert.Equal(t, []string{"chalk"}, exploreTexts(ripOff.Rows))
+}
+
 func TestExploreHitChancePercent(t *testing.T) {
 	t.Parallel()
 

@@ -290,8 +290,9 @@ also shows the compact wrapping strip of clickable tags (`slip-review-tags`) for
 rows), Sweat pacing, and Construction review flags, each expanding its receipt inline; the tray keeps that strip without
 construction findings already shown as heads-up lines, and renders those findings as sentences under the slip and its
 legs. The board, the Build screen and featured shelf, research, and highlights render the same leg pills; highlights
-keep `Good Price` legs and drop candidates that add a Red finding. The Record Book replays settled slips through
-`internal/replay` and reads the Parlay letter for Process vs. Outcome.
+prefer `Good Price` legs, widen to `Fair Price` to fill, never emit `Rip Off`, and drop candidates that add a Red
+finding. The Record Book replays settled slips through `internal/replay` and reads the Parlay letter for Process vs.
+Outcome.
 
 ## Related
 

@@ -84,14 +84,13 @@ A leg with a price and a known market gets a Price tag (`Good Price`, `Fair Pric
 | `price_thin` | Price vs. market | Fewer than 3 books priced the leg | 0 (info row) |
 
 The tag follows the evidence, not a score cutpoint. `Rip Off` comes first and needs a material measured negative
-(`chalk_tax`, `price_poor`, a measured hold 3+ points over 5%, or two negatives). `Good Price` needs a positive measured
-row (`price_best`, `price_good`, or `key_good_side`) and a score of 88 or higher. Everything else is `Fair Price`, and a
-nothing-measured one says so in its verdict. `Verdict` keys on the tag and the largest moving row; `hold_drag_est` never
-decides it. `Facts()` returns up to three rows: moving rows largest first, then info rows.
+(`chalk_tax`, `price_poor`, measured hold 3+ points over 5%, or two negatives). `Good Price` needs a positive measured
+row (`price_best`, `price_good`, or `key_good_side`) and score 88+. Everything else is `Fair Price` (a nothing-measured
+one says so); `Verdict` keys on the tag and largest moving row, never `hold_drag_est`, and `Facts()` lists up to three.
 
 Win probability is not in the score: a fair `+250` prop priced better than the median gets `Good Price`, a `−500`
-favorite gets `Rip Off` on chalk tax alone, and estimated high hold is only a note. The tag stays standalone on a slip;
-a leg with no game, price, or `OTHER` market gets none.
+favorite gets `Rip Off` on chalk tax alone, and estimated high hold is only a note. No game, price, or `OTHER` market
+means no tag.
 
 ### Price against the market
 
@@ -275,11 +274,12 @@ slip hub's lazy `GET /slips/{id}/highlights` strip uses `board.Suggestions` (`Se
 2-leg fallback on a short slate), and an active **Boost goal** filters minimum leg odds, SGP shape, and minimum legs,
 keeping only Red-conflict-free combos passing `board.EvaluateBoostGoal`.
 
-- **Balanced** (default) keeps `Good Price` Value-then-payout ranking and 2- and 3-leg combos.
-- **Safe** prefers `Good Price` legs with 55%+ Hit chance (widening to 45% and `Fair Price` as fallback, never `Rip Off`
-  heavy chalk), ranks higher Hit chance first, and caps Auto combos at 2 legs (unless a Boost goal requires more).
-- **Longshot** targets `Good Price` legs at 40% Hit chance or lower (widening below 50% when scarce) and keeps 2- and
-  3-leg combos.
+- **Balanced** (default) prefers `Good Price`, widens to `Fair Price` to fill, never `Rip Off`, and builds 2- and 3-leg
+  combos.
+- **Safe** prefers `Good Price` at 55%+ Hit chance (widening to 45% and `Fair Price`, never heavy chalk), higher Hit
+  first, 2-leg Auto caps.
+- **Longshot** targets `Good Price` at 40% Hit chance or lower (widening below 50% and to `Fair Price`, never
+  `Rip Off`), 2- and 3-leg combos.
 
 ## Post-game Process vs. Outcome
 
