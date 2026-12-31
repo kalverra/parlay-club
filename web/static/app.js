@@ -50,6 +50,20 @@
   function writeSessionFlag(key, value, storage = defaultStorage("session")) {
     writeSessionString(key, value ? "1" : "0", storage);
   }
+  function readSessionNumber(key, fallback = null, storage = defaultStorage("session")) {
+    const raw = readSessionString(key, null, storage);
+    if (raw === null || raw === "") {
+      return fallback;
+    }
+    const parsed = Number.parseFloat(raw);
+    return Number.isFinite(parsed) ? parsed : fallback;
+  }
+  function writeSessionNumber(key, value, storage = defaultStorage("session")) {
+    if (!Number.isFinite(value)) {
+      return;
+    }
+    writeSessionString(key, String(value), storage);
+  }
   function defaultDocument() {
     return typeof document === "undefined" ? null : document;
   }
@@ -131,6 +145,338 @@
     return true;
   }
 
+  // web/client/core/dom.ts
+  function isConnectedElement(value) {
+    return typeof value === "object" && value !== null && "nodeType" in value && value.nodeType === 1 && "isConnected" in value && value.isConnected === true;
+  }
+  function elementID(value) {
+    if (typeof value !== "object" || value === null || !("id" in value)) {
+      return "";
+    }
+    return typeof value.id === "string" ? value.id : "";
+  }
+  function swappedRoot(event, doc = document) {
+    if (event && isConnectedElement(event.target)) {
+      return event.target;
+    }
+    const target = event && event.detail ? event.detail.target : null;
+    if (isConnectedElement(target)) {
+      return target;
+    }
+    const id = elementID(target);
+    if (id) {
+      return doc.getElementById(id) || doc;
+    }
+    return doc;
+  }
+  function escapeAttrValue(value) {
+    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+      return CSS.escape(value);
+    }
+    return String(value).replace(/["\\]/g, "\\$&");
+  }
+
+  // web/client/core/pulse.ts
+  var confirmPulseClass = "ui-confirm-pulse";
+  var confirmPulseClearMs = 600;
+  var confirmPulseTimers = /* @__PURE__ */ new WeakMap();
+  function triggerConfirmPulse(element) {
+    if (!(element instanceof HTMLElement) || !element.isConnected) {
+      return;
+    }
+    const previousTimer = confirmPulseTimers.get(element);
+    if (previousTimer) {
+      clearTimeout(previousTimer);
+    }
+    element.classList.remove(confirmPulseClass);
+    void element.offsetWidth;
+    element.classList.add(confirmPulseClass);
+    let timer = null;
+    const clear = () => {
+      element.classList.remove(confirmPulseClass);
+      if (timer !== null) clearTimeout(timer);
+      confirmPulseTimers.delete(element);
+    };
+    timer = setTimeout(clear, confirmPulseClearMs);
+    confirmPulseTimers.set(element, timer);
+    element.addEventListener("animationend", clear, { once: true });
+    element.addEventListener("animationcancel", clear, { once: true });
+  }
+  function confirmPulseElements(root) {
+    const elements = [];
+    if (!(root instanceof Element) || root === document.body || root === document.documentElement) {
+      return elements;
+    }
+    if (root.matches("[data-confirm-pulse]")) {
+      elements.push(root);
+    }
+    if (root.querySelectorAll) {
+      for (const element of root.querySelectorAll("[data-confirm-pulse]")) {
+        if (!elements.includes(element)) {
+          elements.push(element);
+        }
+      }
+    }
+    return elements;
+  }
+
+  // web/client/features/dock.ts
+  function createDockState() {
+    return {
+      observer: null,
+      observedBar: null,
+      observedTabBar: null,
+      lastPickedCount: null
+    };
+  }
+  function dockReservePixels(barHeight, tabHeight, rootFontSize) {
+    return Math.ceil(barHeight + tabHeight + rootFontSize);
+  }
+  function measureDockReserve(doc = document, readRootFontSize = (element) => getComputedStyle(element).fontSize) {
+    const dock = doc.querySelector(".ui-pick-dock");
+    if (!dock) {
+      doc.documentElement.style.removeProperty("--dock-reserve");
+      return;
+    }
+    const bar = dock.querySelector(".ui-dock-bar") || dock;
+    const barHeight = bar.getBoundingClientRect().height;
+    if (!(barHeight > 0)) {
+      return;
+    }
+    const tabBar = doc.querySelector("nav.ui-tab-bar");
+    const tabHeight = tabBar ? tabBar.getBoundingClientRect().height : 0;
+    const rootFontSize = Number.parseFloat(readRootFontSize(doc.documentElement)) || 16;
+    doc.documentElement.style.setProperty("--dock-reserve", `${dockReservePixels(barHeight, tabHeight, rootFontSize)}px`);
+  }
+  function observeDockReserve(state, doc = document) {
+    if (!state.observer && typeof ResizeObserver !== "undefined") {
+      state.observer = new ResizeObserver(() => measureDockReserve(doc));
+    }
+    const dock = doc.querySelector(".ui-pick-dock");
+    const bar = dock ? dock.querySelector(".ui-dock-bar") || dock : null;
+    const tabBar = doc.querySelector("nav.ui-tab-bar");
+    if (state.observer && bar !== state.observedBar) {
+      if (state.observedBar) {
+        state.observer.unobserve(state.observedBar);
+      }
+      state.observedBar = bar;
+      if (bar) {
+        state.observer.observe(bar);
+      }
+    }
+    if (state.observer && tabBar !== state.observedTabBar) {
+      if (state.observedTabBar) {
+        state.observer.unobserve(state.observedTabBar);
+      }
+      state.observedTabBar = tabBar;
+      if (tabBar) {
+        state.observer.observe(tabBar);
+      }
+    }
+    measureDockReserve(doc);
+  }
+  function syncPickDockPulse(state, root, doc = document) {
+    const dock = root instanceof Element && root.id === "pick-dock" ? root : doc.getElementById("pick-dock");
+    if (!dock) {
+      state.lastPickedCount = null;
+      return;
+    }
+    const raw = dock.getAttribute("data-dock-picked");
+    const picked = raw === null ? Number.NaN : Number.parseInt(raw, 10);
+    if (!Number.isFinite(picked)) {
+      state.lastPickedCount = null;
+      return;
+    }
+    if (state.lastPickedCount !== null && picked !== state.lastPickedCount) {
+      triggerConfirmPulse(dock);
+    }
+    state.lastPickedCount = picked;
+  }
+  function initDock(ctx2) {
+    const state = createDockState();
+    window.addEventListener("resize", () => {
+      observeDockReserve(state);
+    });
+    const start = () => {
+      syncPickDockPulse(state, document);
+      observeDockReserve(state);
+    };
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", start);
+    } else {
+      start();
+    }
+    ctx2.bus.on("htmx:afterSwap", (event) => {
+      syncPickDockPulse(state, swappedRoot(event));
+      observeDockReserve(state);
+    });
+    ctx2.bus.on("htmx:oobAfterSwap", (event) => {
+      syncPickDockPulse(state, swappedRoot(event));
+      observeDockReserve(state);
+    });
+  }
+
+  // web/client/core/request-kind.ts
+  var userRequestTriggers = /* @__PURE__ */ new Set([
+    "click",
+    "change",
+    "input",
+    "keydown",
+    "keyup",
+    "search",
+    "submit"
+  ]);
+  function isUserGetRequest(detail) {
+    const config = detail?.requestConfig ?? {};
+    const verb = String(config.verb || "").toLowerCase();
+    if (verb && verb !== "get") {
+      return false;
+    }
+    const trigger = config.triggeringEvent;
+    const type = trigger && trigger.type ? String(trigger.type).toLowerCase() : "";
+    return userRequestTriggers.has(type);
+  }
+  function isUserTapOrWrite(detail) {
+    const config = detail?.requestConfig ?? {};
+    const verb = String(config.verb || "").toLowerCase();
+    if (verb && verb !== "get" && verb !== "head") {
+      return true;
+    }
+    return isUserGetRequest(detail);
+  }
+
+  // web/client/features/feedback.ts
+  var tapPendingClass = "ui-tap-pending";
+  function createFeedbackState() {
+    return { pendingTapRequests: /* @__PURE__ */ new WeakMap() };
+  }
+  function tapPendingTargets(detail) {
+    const elt = detail && detail.elt instanceof HTMLElement ? detail.elt : null;
+    const targets = [];
+    if (!elt) {
+      return targets;
+    }
+    const add = (element) => {
+      if (element instanceof HTMLElement && !targets.includes(element)) {
+        targets.push(element);
+      }
+    };
+    if (elt.matches("form")) {
+      add(elt);
+      for (const submit of elt.querySelectorAll(
+        'button[type="submit"], button:not([type]), input[type="submit"]'
+      )) {
+        add(submit);
+      }
+      return targets;
+    }
+    if (elt.matches('button, a[href], [role="button"]')) {
+      add(elt);
+      const form = elt.closest("form");
+      if (form) {
+        add(form);
+      }
+    }
+    return targets;
+  }
+  function clearTapPending(entry) {
+    for (const element of entry.targets) {
+      element.classList.remove(tapPendingClass);
+      element.removeAttribute("aria-busy");
+    }
+  }
+  function handleConfirmPulseSwap(event, detail, state) {
+    const xhr = detail.xhr;
+    const entry = xhr && typeof xhr === "object" ? state.pendingTapRequests.get(xhr) : null;
+    if (!entry || entry.pulsed) {
+      return;
+    }
+    if (xhr && typeof xhr.status === "number" && xhr.status >= 400) {
+      return;
+    }
+    const elements = confirmPulseElements(swappedRoot(event));
+    if (elements.length === 0) {
+      return;
+    }
+    entry.pulsed = true;
+    for (const element of elements) {
+      triggerConfirmPulse(element);
+    }
+  }
+  function handlePendingBeforeRequest(event, detail, state) {
+    if (event.defaultPrevented) {
+      return;
+    }
+    if (!isUserTapOrWrite(detail)) {
+      return;
+    }
+    const triggeringEvent = detail.requestConfig && detail.requestConfig.triggeringEvent;
+    const triggerType = String(triggeringEvent && triggeringEvent.type || "").toLowerCase();
+    if (triggerType === "input" || triggerType === "keyup" || triggerType === "keydown" || triggerType === "search") {
+      return;
+    }
+    const targets = tapPendingTargets(detail);
+    if (targets.length === 0) {
+      return;
+    }
+    if (targets.some((element) => element.classList.contains(tapPendingClass))) {
+      event.preventDefault();
+      return;
+    }
+    for (const element of targets) {
+      element.classList.add(tapPendingClass);
+      element.setAttribute("aria-busy", "true");
+    }
+    const xhr = detail.xhr;
+    if (xhr && typeof xhr === "object") {
+      state.pendingTapRequests.set(xhr, { targets, pulsed: false });
+    }
+  }
+  function handlePendingAfterRequest(detail, state) {
+    const xhr = detail.xhr;
+    const entry = xhr && typeof xhr === "object" ? state.pendingTapRequests.get(xhr) : null;
+    if (!entry) {
+      return;
+    }
+    if (xhr) state.pendingTapRequests.delete(xhr);
+    clearTapPending(entry);
+    if (!detail.successful || entry.pulsed) {
+      return;
+    }
+    const sources = [];
+    for (const candidate of [detail.elt, detail.target]) {
+      if (candidate instanceof Element) {
+        sources.push(candidate);
+      }
+    }
+    for (const source of sources) {
+      const marked = source.closest("[data-confirm-pulse]");
+      if (marked) {
+        triggerConfirmPulse(marked);
+        break;
+      }
+    }
+  }
+  function initFeedback(ctx2) {
+    const state = createFeedbackState();
+    ctx2.bus.on("htmx:beforeRequest", (event, detail) => handlePendingBeforeRequest(event, detail, state), {
+      target: "body"
+    });
+    ctx2.bus.on(
+      "htmx:afterRequest",
+      (_event, detail) => {
+        handlePendingAfterRequest(detail, state);
+      },
+      { target: "body" }
+    );
+    ctx2.bus.on("htmx:afterSwap", (event, detail) => {
+      handleConfirmPulseSwap(event, detail, state);
+    });
+    ctx2.bus.on("htmx:oobAfterSwap", (event, detail) => {
+      handleConfirmPulseSwap(event, detail, state);
+    });
+  }
+
   // web/client/features/live-flash.ts
   function createLiveFlashState() {
     return { snapshots: [] };
@@ -209,37 +555,6 @@
       const liveValues = takeLiveValues(state, flashRoot);
       flashLiveChanges(flashRoot, liveValues);
     });
-  }
-
-  // web/client/core/dom.ts
-  function isConnectedElement(value) {
-    return typeof value === "object" && value !== null && "nodeType" in value && value.nodeType === 1 && "isConnected" in value && value.isConnected === true;
-  }
-  function elementID(value) {
-    if (typeof value !== "object" || value === null || !("id" in value)) {
-      return "";
-    }
-    return typeof value.id === "string" ? value.id : "";
-  }
-  function swappedRoot(event, doc = document) {
-    if (event && isConnectedElement(event.target)) {
-      return event.target;
-    }
-    const target = event && event.detail ? event.detail.target : null;
-    if (isConnectedElement(target)) {
-      return target;
-    }
-    const id = elementID(target);
-    if (id) {
-      return doc.getElementById(id) || doc;
-    }
-    return doc;
-  }
-  function escapeAttrValue(value) {
-    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
-      return CSS.escape(value);
-    }
-    return String(value).replace(/["\\]/g, "\\$&");
   }
 
   // web/client/features/live-panel.ts
@@ -671,6 +986,290 @@
     });
   }
 
+  // web/client/features/optimistic-picks.ts
+  var optimisticLegFieldNames = ["game_id", "market_type", "team", "side", "player_name", "line"];
+  var pickCellSelector = "button.ui-ticket-cell, button.ui-market-btn";
+  var pickCellPickedSelector = "button.ui-ticket-cell--picked, button.ui-market-btn--picked";
+  function createOptimisticPicksState() {
+    return { pending: /* @__PURE__ */ new Map() };
+  }
+  function pickCellVariantClass(cell, variant) {
+    const market = cell.classList.contains("ui-market-btn");
+    if (variant === "picked") {
+      return market ? "ui-market-btn--picked" : "ui-ticket-cell--picked";
+    }
+    if (variant === "good") {
+      return market ? "ui-market-btn--good" : "ui-ticket-cell--good";
+    }
+    if (variant === "ripoff") {
+      return market ? "ui-market-btn--ripoff" : "ui-ticket-cell--ripoff";
+    }
+    return market ? "ui-market-btn--fair" : "ui-ticket-cell--fair";
+  }
+  function pickFormAction(form) {
+    if (!form || !form.matches("form")) {
+      return null;
+    }
+    const hxPost = form.getAttribute("hx-post") || "";
+    if (/^\/slips\/\d+\/legs$/.test(hxPost)) {
+      return { kind: "pick", attr: "hx-post", url: hxPost };
+    }
+    const hxPut = form.getAttribute("hx-put") || "";
+    if (/^\/legs\/\d+/.test(hxPut)) {
+      return { kind: "switch", attr: "hx-put", url: hxPut };
+    }
+    const hxDelete = form.getAttribute("hx-delete") || "";
+    if (/^\/legs\/\d+/.test(hxDelete)) {
+      return { kind: "unpick", attr: "hx-delete", url: hxDelete };
+    }
+    return null;
+  }
+  function pickFormSignature(form, action) {
+    const fields = optimisticLegFieldNames.map((name) => {
+      const input = form.elements.namedItem(name);
+      return input && "value" in input ? String(input.value) : "";
+    }).join("|");
+    return `${action.kind}:${action.url}:${fields}`;
+  }
+  function findMatchingPickForm(entry, doc = document) {
+    for (const form of doc.querySelectorAll(`form[${entry.action.attr}]`)) {
+      const action = pickFormAction(form);
+      if (action && pickFormSignature(form, action) === entry.signature) {
+        return form;
+      }
+    }
+    return null;
+  }
+  function setOptimisticCellState(cell, picked, doc = document) {
+    if (!cell) {
+      return;
+    }
+    const cellEl = cell;
+    if (cellEl.dataset.optimisticPrevClass === void 0) {
+      cellEl.dataset.optimisticPrevClass = cellEl.className;
+      cellEl.dataset.optimisticPrevPressed = cellEl.getAttribute("aria-pressed") ?? "";
+    }
+    const headerRow = cellEl.firstElementChild;
+    if (picked) {
+      cellEl.classList.remove(
+        pickCellVariantClass(cell, "good"),
+        pickCellVariantClass(cell, "fair"),
+        pickCellVariantClass(cell, "ripoff")
+      );
+      cellEl.classList.add(pickCellVariantClass(cell, "picked"));
+      cellEl.setAttribute("aria-pressed", "true");
+      if (headerRow) {
+        const hiddenCheck = headerRow.querySelector("[data-optimistic-hidden-check]");
+        if (hiddenCheck) {
+          hiddenCheck.hidden = false;
+          hiddenCheck.removeAttribute("data-optimistic-hidden-check");
+        } else if (!headerRow.querySelector("[data-optimistic-check]") && headerRow.children.length < 2) {
+          const check = doc.createElement("span");
+          check.className = "shrink-0 text-xs font-semibold";
+          check.setAttribute("aria-hidden", "true");
+          check.setAttribute("data-optimistic-check", "true");
+          check.textContent = "\u2713";
+          headerRow.appendChild(check);
+        }
+      }
+    } else {
+      cellEl.classList.remove(pickCellVariantClass(cell, "picked"));
+      cellEl.classList.add(pickCellVariantClass(cell, "fair"));
+      cellEl.setAttribute("aria-pressed", "false");
+      if (headerRow && headerRow.children.length > 1) {
+        const check = headerRow.lastElementChild;
+        if (check) {
+          check.hidden = true;
+          check.setAttribute("data-optimistic-hidden-check", "true");
+        }
+      }
+    }
+    cellEl.setAttribute("aria-busy", "true");
+    cellEl.disabled = true;
+  }
+  function revertOptimisticCellState(cell) {
+    if (!cell || !cell.isConnected) {
+      return;
+    }
+    const cellEl = cell;
+    if (cellEl.dataset.optimisticPrevClass !== void 0) {
+      cellEl.className = cellEl.dataset.optimisticPrevClass;
+      delete cellEl.dataset.optimisticPrevClass;
+    }
+    if (cellEl.dataset.optimisticPrevPressed !== void 0) {
+      if (cellEl.dataset.optimisticPrevPressed === "") {
+        cell.removeAttribute("aria-pressed");
+      } else {
+        cellEl.setAttribute("aria-pressed", cellEl.dataset.optimisticPrevPressed);
+      }
+      delete cellEl.dataset.optimisticPrevPressed;
+    }
+    cell.removeAttribute("aria-busy");
+    cellEl.disabled = false;
+    for (const check of cellEl.querySelectorAll("[data-optimistic-check]")) {
+      check.remove();
+    }
+    for (const check of cellEl.querySelectorAll("[data-optimistic-hidden-check]")) {
+      check.hidden = false;
+      check.removeAttribute("data-optimistic-hidden-check");
+    }
+  }
+  function findSwitchSiblingCell(form, cell, putURL, doc = document) {
+    const group = form.closest(".pick-line-group");
+    if (group) {
+      for (const candidate of group.querySelectorAll(pickCellPickedSelector)) {
+        if (candidate !== cell) {
+          return candidate;
+        }
+      }
+    }
+    const match = putURL.match(/^\/legs\/(\d+)/);
+    if (match) {
+      const deleteForm = doc.querySelector(`form[hx-delete^="/legs/${match[1]}"]`);
+      const candidate = deleteForm ? deleteForm.querySelector(pickCellPickedSelector) : null;
+      if (candidate && candidate !== cell) {
+        return candidate;
+      }
+    }
+    return null;
+  }
+  function applyOptimisticLegButton(button) {
+    if (!button) {
+      return null;
+    }
+    button.dataset.optimisticPrevText = button.textContent;
+    button.dataset.optimisticPrevClass = button.className;
+    if (button.textContent.trim() === "+ Add") {
+      button.textContent = "\u2713 Added";
+    }
+    button.classList.add("opacity-75");
+    button.setAttribute("aria-busy", "true");
+    button.disabled = true;
+    return button;
+  }
+  function revertOptimisticLegButton(button) {
+    if (!button || !button.isConnected) {
+      return;
+    }
+    if (button.dataset.optimisticPrevText !== void 0) {
+      button.textContent = button.dataset.optimisticPrevText;
+      delete button.dataset.optimisticPrevText;
+    }
+    if (button.dataset.optimisticPrevClass !== void 0) {
+      button.className = button.dataset.optimisticPrevClass;
+      delete button.dataset.optimisticPrevClass;
+    }
+    button.removeAttribute("aria-busy");
+    button.disabled = false;
+  }
+  function beginOptimisticPick(state, event, detail) {
+    const xhr = detail.xhr;
+    const form = formForEvent(event);
+    const action = pickFormAction(form);
+    if (!xhr || !form || !action) {
+      return;
+    }
+    const cell = form.querySelector(pickCellSelector);
+    if (cell) {
+      const picked = action.kind !== "unpick";
+      setOptimisticCellState(cell, picked);
+      const siblingCell = action.kind === "switch" ? findSwitchSiblingCell(form, cell, action.url) : null;
+      if (siblingCell) {
+        setOptimisticCellState(siblingCell, false);
+      }
+      state.pending.set(xhr, {
+        action,
+        signature: pickFormSignature(form, action),
+        cell,
+        siblingCell,
+        isCell: true
+      });
+      return;
+    }
+    if (action.kind === "pick") {
+      const button = form.querySelector('button[type="submit"]');
+      if (button) {
+        applyOptimisticLegButton(button);
+        state.pending.set(xhr, {
+          action,
+          signature: pickFormSignature(form, action),
+          button,
+          isCell: false
+        });
+      }
+    }
+  }
+  function settleOptimisticPick(state, detail) {
+    const xhr = detail.xhr;
+    if (!xhr || !state.pending.has(xhr)) {
+      return;
+    }
+    const entry = state.pending.get(xhr);
+    state.pending.delete(xhr);
+    if (!entry) {
+      return;
+    }
+    if (!detail.successful) {
+      if (entry.isCell) {
+        revertOptimisticCellState(entry.cell);
+        revertOptimisticCellState(entry.siblingCell);
+      } else {
+        revertOptimisticLegButton(entry.button);
+      }
+    }
+  }
+  function reapplyOptimisticPicks(state) {
+    if (state.pending.size === 0) {
+      return;
+    }
+    for (const entry of state.pending.values()) {
+      if (!entry.isCell || entry.cell && entry.cell.isConnected) {
+        continue;
+      }
+      const form = findMatchingPickForm(entry);
+      if (!form) {
+        continue;
+      }
+      const cell = form.querySelector(pickCellSelector);
+      if (!cell) {
+        continue;
+      }
+      entry.cell = cell;
+      setOptimisticCellState(cell, entry.action.kind !== "unpick");
+      if (entry.action.kind === "switch") {
+        entry.siblingCell = findSwitchSiblingCell(form, cell, entry.action.url);
+        if (entry.siblingCell) {
+          setOptimisticCellState(entry.siblingCell, false);
+        }
+      }
+    }
+  }
+  function initOptimisticPicks(ctx2) {
+    const state = createOptimisticPicksState();
+    ctx2.bus.on("htmx:beforeRequest", (event, detail) => beginOptimisticPick(state, event, detail), {
+      target: "body"
+    });
+    ctx2.bus.on("htmx:beforeSwap", (_event, detail) => {
+      if (!detail || !detail.target || detail.target.isConnected || !detail.target.id) {
+        return;
+      }
+      const liveTarget = document.getElementById(detail.target.id);
+      if (liveTarget) {
+        detail.target = liveTarget;
+      }
+    });
+    ctx2.bus.on(
+      "htmx:afterRequest",
+      (_event, detail) => {
+        settleOptimisticPick(state, detail);
+      },
+      { target: "body" }
+    );
+    ctx2.bus.on("htmx:afterSwap", () => {
+      reapplyOptimisticPicks(state);
+    });
+  }
+
   // web/client/features/play-popovers.ts
   var playPopoverMargin = 12;
   function playPopoverShift(input) {
@@ -861,6 +1460,93 @@
       if (parts && !parts.popover.classList.contains("hidden")) {
         clampPlayPopover(parts.wrap, parts.popover);
       }
+    });
+  }
+
+  // web/client/features/scroll-state.ts
+  function createScrollState() {
+    return {
+      panes: /* @__PURE__ */ new Map(),
+      windowScroll: null,
+      detailGame: null,
+      detailOpenKeys: /* @__PURE__ */ new Set()
+    };
+  }
+  function snapshotScrollState(state, target, doc = document, win = window) {
+    state.panes = /* @__PURE__ */ new Map();
+    for (const pane of doc.querySelectorAll("[data-keep-scroll]")) {
+      if (pane.id) {
+        state.panes.set(pane.id, {
+          top: pane.scrollTop,
+          game: pane.getAttribute("data-game") || ""
+        });
+      }
+    }
+    if (target && (target.id === "pick-slate" || target.id === "pick-detail")) {
+      state.windowScroll = { x: win.scrollX, y: win.scrollY };
+    } else {
+      state.windowScroll = null;
+    }
+  }
+  function restoreScrollState(state, target, doc = document, win = window) {
+    for (const pane of doc.querySelectorAll("[data-keep-scroll]")) {
+      const saved = pane.id ? state.panes.get(pane.id) : null;
+      if (!saved) {
+        continue;
+      }
+      if (pane.id === "pick-detail") {
+        const gameID = pane.getAttribute("data-game") || "";
+        if (gameID === "" || gameID !== saved.game) {
+          continue;
+        }
+      }
+      pane.scrollTop = saved.top;
+    }
+    state.panes.clear();
+    if (state.windowScroll !== null && target && (target.id === "pick-slate" || target.id === "pick-detail")) {
+      win.scrollTo(state.windowScroll.x, state.windowScroll.y);
+    }
+    state.windowScroll = null;
+  }
+  function snapshotPickDetailOpenState(state, target, doc = document) {
+    const detail = doc.getElementById("pick-detail");
+    if (!detail || !target || target.id !== "pick-detail" && !target.contains(detail)) {
+      state.detailGame = null;
+      state.detailOpenKeys = /* @__PURE__ */ new Set();
+      return;
+    }
+    state.detailGame = detail.getAttribute("data-game") || "";
+    state.detailOpenKeys = new Set(
+      Array.from(detail.querySelectorAll("details[data-keep-open][open]")).map((section) => section.getAttribute("data-keep-open")).filter((key) => Boolean(key))
+    );
+  }
+  function restorePickDetailOpenState(state, doc = document) {
+    const detail = doc.getElementById("pick-detail");
+    if (detail && state.detailOpenKeys.size > 0) {
+      const gameID = detail.getAttribute("data-game") || "";
+      if (gameID !== "" && gameID === state.detailGame) {
+        for (const section of detail.querySelectorAll("details[data-keep-open]")) {
+          const key = section.getAttribute("data-keep-open");
+          if (key && state.detailOpenKeys.has(key)) {
+            section.setAttribute("open", "");
+          }
+        }
+      }
+    }
+    state.detailGame = null;
+    state.detailOpenKeys = /* @__PURE__ */ new Set();
+  }
+  function initScrollState(ctx2) {
+    const state = createScrollState();
+    ctx2.bus.on("htmx:beforeSwap", (_event, detail) => {
+      const target = detail.target || null;
+      snapshotScrollState(state, target);
+      snapshotPickDetailOpenState(state, target);
+    });
+    ctx2.bus.on("htmx:afterSwap", (_event, detail) => {
+      const target = detail.target || null;
+      restoreScrollState(state, target);
+      restorePickDetailOpenState(state);
     });
   }
 
@@ -1344,6 +2030,122 @@
       },
       { target: "body" }
     );
+  }
+
+  // web/client/features/stake-preview.ts
+  var PREVIEW_STAKE_STORAGE_KEY = "pc_preview_stake";
+  var PAYOUT_CHIP_ACTIVE = ["border-accent", "bg-accent", "text-accent-ink"];
+  var PAYOUT_CHIP_IDLE = [
+    "border-line-strong",
+    "bg-surface",
+    "text-ink-muted",
+    "hover:border-ink-muted",
+    "hover:text-ink"
+  ];
+  function formatPreviewDollars(amount) {
+    if (!Number.isFinite(amount) || amount < 0) {
+      return "";
+    }
+    const cents = Math.round(amount * 100);
+    if (cents % 100 === 0) {
+      return `$${Math.trunc(cents / 100)}`;
+    }
+    return `$${(cents / 100).toFixed(2)}`;
+  }
+  function readSavedPreviewStake(storage) {
+    const parsed = readSessionNumber(PREVIEW_STAKE_STORAGE_KEY, null, storage);
+    return parsed !== null && parsed > 0 ? parsed : null;
+  }
+  function savePreviewStake(stake, storage) {
+    writeSessionNumber(PREVIEW_STAKE_STORAGE_KEY, stake, storage);
+  }
+  function setPayoutChipState(container, activeStake) {
+    const activeLabel = formatPreviewDollars(activeStake);
+    container.querySelectorAll("[data-payout-stake]").forEach((btn) => {
+      const btnStake = Number.parseFloat(btn.getAttribute("data-payout-stake") || "");
+      const isActive = Number.isFinite(btnStake) && formatPreviewDollars(btnStake) === activeLabel;
+      btn.setAttribute("aria-pressed", isActive ? "true" : "false");
+      if (isActive) {
+        btn.classList.remove(...PAYOUT_CHIP_IDLE);
+        btn.classList.add(...PAYOUT_CHIP_ACTIVE);
+      } else {
+        btn.classList.remove(...PAYOUT_CHIP_ACTIVE);
+        btn.classList.add(...PAYOUT_CHIP_IDLE);
+      }
+    });
+  }
+  function updatePayoutContainer(container, stake, syncBankroll) {
+    const decimalOdds = Number.parseFloat(container.getAttribute("data-decimal-odds") || "");
+    if (!Number.isFinite(stake) || stake <= 0 || !Number.isFinite(decimalOdds) || decimalOdds <= 1) {
+      return;
+    }
+    const profit = stake * decimalOdds - stake;
+    const label = container.querySelector("[data-payout-label]");
+    if (label) {
+      label.textContent = formatPreviewDollars(stake);
+    }
+    const profitEl = container.querySelector("[data-payout-profit]");
+    if (profitEl) {
+      profitEl.textContent = formatPreviewDollars(profit);
+    }
+    setPayoutChipState(container, stake);
+    syncBankroll?.(container, stake);
+  }
+  function applyPreviewStake(container, stake, syncBankroll, doc = document) {
+    const containers = [];
+    if (container instanceof Element) {
+      containers.push(container);
+    }
+    doc.querySelectorAll("[data-payout]").forEach((el) => {
+      if (!containers.includes(el)) {
+        containers.push(el);
+      }
+    });
+    containers.forEach((el) => updatePayoutContainer(el, stake, syncBankroll));
+  }
+  function restoreTrayPayoutStake(root, syncBankroll, doc = document, storage) {
+    const stake = readSavedPreviewStake(storage);
+    if (!stake) {
+      return;
+    }
+    const scope = root instanceof Element || root instanceof Document ? root : doc;
+    const containers = [];
+    if (root instanceof Element && root.matches("[data-payout]")) {
+      containers.push(root);
+    }
+    scope.querySelectorAll("[data-payout]").forEach((container) => {
+      if (!containers.includes(container)) {
+        containers.push(container);
+      }
+    });
+    containers.forEach((container) => updatePayoutContainer(container, stake, syncBankroll));
+  }
+  function initStakePreview(ctx2, syncBankroll) {
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) {
+        return;
+      }
+      const payoutStakeBtn = target.closest("[data-payout-stake]");
+      if (!payoutStakeBtn) {
+        return;
+      }
+      const container = payoutStakeBtn.closest("[data-payout]");
+      const stake = Number.parseFloat(payoutStakeBtn.getAttribute("data-payout-stake") || "");
+      if (container && Number.isFinite(stake) && stake > 0) {
+        savePreviewStake(stake);
+        applyPreviewStake(container, stake, syncBankroll);
+      }
+    });
+    const restoreInitial = () => restoreTrayPayoutStake(document, syncBankroll);
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", restoreInitial);
+    } else {
+      restoreInitial();
+    }
+    ctx2.bus.on("htmx:afterSwap", (event) => {
+      restoreTrayPayoutStake(swappedRoot(event), syncBankroll);
+    });
   }
 
   // web/client/features/strips.ts
@@ -2064,35 +2866,6 @@
     });
   }
 
-  // web/client/core/request-kind.ts
-  var userRequestTriggers = /* @__PURE__ */ new Set([
-    "click",
-    "change",
-    "input",
-    "keydown",
-    "keyup",
-    "search",
-    "submit"
-  ]);
-  function isUserGetRequest(detail) {
-    const config = detail?.requestConfig ?? {};
-    const verb = String(config.verb || "").toLowerCase();
-    if (verb && verb !== "get") {
-      return false;
-    }
-    const trigger = config.triggeringEvent;
-    const type = trigger && trigger.type ? String(trigger.type).toLowerCase() : "";
-    return userRequestTriggers.has(type);
-  }
-  function isUserTapOrWrite(detail) {
-    const config = detail?.requestConfig ?? {};
-    const verb = String(config.verb || "").toLowerCase();
-    if (verb && verb !== "get" && verb !== "head") {
-      return true;
-    }
-    return isUserGetRequest(detail);
-  }
-
   // web/client/legacy.ts
   function initLegacy() {
     const localTimeFormat = new Intl.DateTimeFormat(void 0, {
@@ -2125,78 +2898,7 @@
         formatTimeElement(element);
       }
     }
-    let keptScrollPanes = /* @__PURE__ */ new Map();
-    let keptWindowScroll = null;
-    let keptDetailGame = null;
-    let keptDetailOpenKeys = /* @__PURE__ */ new Set();
-    function snapshotScrollState(target) {
-      keptScrollPanes = /* @__PURE__ */ new Map();
-      for (const pane of document.querySelectorAll("[data-keep-scroll]")) {
-        if (pane.id) {
-          keptScrollPanes.set(pane.id, {
-            top: pane.scrollTop,
-            game: pane.getAttribute("data-game") || ""
-          });
-        }
-      }
-      if (target && (target.id === "pick-slate" || target.id === "pick-detail")) {
-        keptWindowScroll = { x: window.scrollX, y: window.scrollY };
-      } else {
-        keptWindowScroll = null;
-      }
-    }
-    function restoreScrollState(target) {
-      for (const pane of document.querySelectorAll("[data-keep-scroll]")) {
-        const saved = pane.id ? keptScrollPanes.get(pane.id) : null;
-        if (!saved) {
-          continue;
-        }
-        if (pane.id === "pick-detail") {
-          const gameID = pane.getAttribute("data-game") || "";
-          if (gameID === "" || gameID !== saved.game) {
-            continue;
-          }
-        }
-        pane.scrollTop = saved.top;
-      }
-      keptScrollPanes.clear();
-      if (keptWindowScroll !== null && target && (target.id === "pick-slate" || target.id === "pick-detail")) {
-        window.scrollTo(keptWindowScroll.x, keptWindowScroll.y);
-      }
-      keptWindowScroll = null;
-    }
-    function snapshotPickDetailOpenState(target) {
-      const detail = document.getElementById("pick-detail");
-      if (!detail || !target || target.id !== "pick-detail" && !target.contains(detail)) {
-        keptDetailGame = null;
-        keptDetailOpenKeys = /* @__PURE__ */ new Set();
-        return;
-      }
-      keptDetailGame = detail.getAttribute("data-game") || "";
-      keptDetailOpenKeys = new Set(
-        Array.from(detail.querySelectorAll("details[data-keep-open][open]")).map((section) => section.getAttribute("data-keep-open")).filter((key) => Boolean(key))
-      );
-    }
-    function restorePickDetailOpenState() {
-      const detail = document.getElementById("pick-detail");
-      if (detail && keptDetailOpenKeys.size > 0) {
-        const gameID = detail.getAttribute("data-game") || "";
-        if (gameID !== "" && gameID === keptDetailGame) {
-          for (const section of detail.querySelectorAll("details[data-keep-open]")) {
-            const key = section.getAttribute("data-keep-open");
-            if (key && keptDetailOpenKeys.has(key)) {
-              section.setAttribute("open", "");
-            }
-          }
-        }
-      }
-      keptDetailGame = null;
-      keptDetailOpenKeys = /* @__PURE__ */ new Set();
-    }
     document.addEventListener("htmx:beforeSwap", (event) => {
-      const target = event.detail && event.detail.target || null;
-      snapshotScrollState(target);
-      snapshotPickDetailOpenState(target);
       if (event.detail?.xhr?.status === 422 && event.detail?.target?.id === "pick-tray") {
         event.detail.shouldSwap = true;
         event.detail.isError = false;
@@ -2206,13 +2908,7 @@
       const target = event.detail && event.detail.target || document;
       const swapRoot = swappedRoot(event);
       formatTimes(swapRoot);
-      handleConfirmPulseSwap(event);
-      syncPickDockPulse(swapRoot);
-      observeDockReserve();
-      restoreScrollState(target instanceof Element ? target : null);
-      restorePickDetailOpenState();
       restoreSlipChartOverlays(document);
-      restoreTrayPayoutStake(swapRoot);
       initResearchCharts(swapRoot);
       const sheetTrigger = modalTriggerOutsideSearch(modalRequestTrigger(event));
       const targetID = target instanceof Element ? target.id : "";
@@ -2237,82 +2933,15 @@
     });
     document.addEventListener("htmx:oobAfterSwap", (event) => {
       formatTimes(swappedRoot(event));
-      handleConfirmPulseSwap(event);
-      syncPickDockPulse(swappedRoot(event));
-      observeDockReserve();
     });
-    let dockReserveObserver = null;
-    let observedDockBar = null;
-    let observedDockTabBar = null;
-    function measureDockReserve() {
-      const dock = document.querySelector(".ui-pick-dock");
-      if (!dock) {
-        document.documentElement.style.removeProperty("--dock-reserve");
-        return;
-      }
-      const bar = dock.querySelector(".ui-dock-bar") || dock;
-      const barHeight = bar.getBoundingClientRect().height;
-      if (!(barHeight > 0)) {
-        return;
-      }
-      const tabBar = document.querySelector("nav.ui-tab-bar");
-      const tabHeight = tabBar ? tabBar.getBoundingClientRect().height : 0;
-      const rootFontSize = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      document.documentElement.style.setProperty(
-        "--dock-reserve",
-        `${Math.ceil(barHeight + tabHeight + rootFontSize)}px`
-      );
-    }
-    function observeDockReserve() {
-      if (!dockReserveObserver && typeof ResizeObserver !== "undefined") {
-        dockReserveObserver = new ResizeObserver(measureDockReserve);
-      }
-      const dock = document.querySelector(".ui-pick-dock");
-      const bar = dock ? dock.querySelector(".ui-dock-bar") || dock : null;
-      const tabBar = document.querySelector("nav.ui-tab-bar");
-      if (dockReserveObserver && bar !== observedDockBar) {
-        if (observedDockBar) {
-          dockReserveObserver.unobserve(observedDockBar);
-        }
-        observedDockBar = bar;
-        if (bar) {
-          dockReserveObserver.observe(bar);
-        }
-      }
-      if (dockReserveObserver && tabBar !== observedDockTabBar) {
-        if (observedDockTabBar) {
-          dockReserveObserver.unobserve(observedDockTabBar);
-        }
-        observedDockTabBar = tabBar;
-        if (tabBar) {
-          dockReserveObserver.observe(tabBar);
-        }
-      }
-      measureDockReserve();
-    }
-    window.addEventListener("resize", () => {
-      observeDockReserve();
-    });
-    const confirmPulseClass = "ui-confirm-pulse";
-    const confirmPulseClearMs = 600;
-    const confirmPulseTimers = /* @__PURE__ */ new WeakMap();
-    let lastDockPickedCount = null;
-    const tapPendingClass = "ui-tap-pending";
-    const pendingTapRequests = /* @__PURE__ */ new WeakMap();
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", () => {
         formatTimes(document);
-        restoreTrayPayoutStake(document);
         initResearchCharts(document);
-        syncPickDockPulse(document);
-        observeDockReserve();
       });
     } else {
       formatTimes(document);
-      restoreTrayPayoutStake(document);
       initResearchCharts(document);
-      syncPickDockPulse(document);
-      observeDockReserve();
     }
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -3854,114 +4483,7 @@
         }
         return;
       }
-      const payoutStakeBtn = target.closest("[data-payout-stake]");
-      if (payoutStakeBtn) {
-        const container = payoutStakeBtn.closest("[data-payout]");
-        const stake = Number.parseFloat(payoutStakeBtn.getAttribute("data-payout-stake") || "");
-        if (container && Number.isFinite(stake) && stake > 0) {
-          savePreviewStake(stake);
-          applyPreviewStake(container, stake);
-        }
-      }
     });
-    const PREVIEW_STAKE_STORAGE_KEY = "pc_preview_stake";
-    const PAYOUT_CHIP_ACTIVE = ["border-accent", "bg-accent", "text-accent-ink"];
-    const PAYOUT_CHIP_IDLE = [
-      "border-line-strong",
-      "bg-surface",
-      "text-ink-muted",
-      "hover:border-ink-muted",
-      "hover:text-ink"
-    ];
-    function formatPreviewDollars(amount) {
-      if (!Number.isFinite(amount) || amount < 0) {
-        return "";
-      }
-      const cents = Math.round(amount * 100);
-      if (cents % 100 === 0) {
-        return `$${Math.trunc(cents / 100)}`;
-      }
-      return `$${(cents / 100).toFixed(2)}`;
-    }
-    function readSavedPreviewStake() {
-      try {
-        const raw = window.sessionStorage.getItem(PREVIEW_STAKE_STORAGE_KEY);
-        if (!raw) {
-          return null;
-        }
-        const parsed = Number.parseFloat(raw);
-        return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-      } catch {
-        return null;
-      }
-    }
-    function savePreviewStake(stake) {
-      try {
-        window.sessionStorage.setItem(PREVIEW_STAKE_STORAGE_KEY, String(stake));
-      } catch {
-      }
-    }
-    function setPayoutChipState(container, activeStake) {
-      const activeLabel = formatPreviewDollars(activeStake);
-      container.querySelectorAll("[data-payout-stake]").forEach((btn) => {
-        const btnStake = Number.parseFloat(btn.getAttribute("data-payout-stake") || "");
-        const isActive = Number.isFinite(btnStake) && formatPreviewDollars(btnStake) === activeLabel;
-        btn.setAttribute("aria-pressed", isActive ? "true" : "false");
-        if (isActive) {
-          btn.classList.remove(...PAYOUT_CHIP_IDLE);
-          btn.classList.add(...PAYOUT_CHIP_ACTIVE);
-        } else {
-          btn.classList.remove(...PAYOUT_CHIP_ACTIVE);
-          btn.classList.add(...PAYOUT_CHIP_IDLE);
-        }
-      });
-    }
-    function updatePayoutContainer(container, stake) {
-      const decimalOdds = Number.parseFloat(container.getAttribute("data-decimal-odds") || "");
-      if (!Number.isFinite(stake) || stake <= 0 || !Number.isFinite(decimalOdds) || decimalOdds <= 1) {
-        return;
-      }
-      const profit = stake * decimalOdds - stake;
-      const label = container.querySelector("[data-payout-label]");
-      if (label) {
-        label.textContent = formatPreviewDollars(stake);
-      }
-      const profitEl = container.querySelector("[data-payout-profit]");
-      if (profitEl) {
-        profitEl.textContent = formatPreviewDollars(profit);
-      }
-      setPayoutChipState(container, stake);
-      syncTrayBankroll(container, stake);
-    }
-    function applyPreviewStake(container, stake) {
-      const containers = [];
-      if (container instanceof Element) {
-        containers.push(container);
-      }
-      document.querySelectorAll("[data-payout]").forEach((el) => {
-        if (!containers.includes(el)) {
-          containers.push(el);
-        }
-      });
-      containers.forEach((el) => updatePayoutContainer(el, stake));
-    }
-    function restoreTrayPayoutStake(root) {
-      const stake = readSavedPreviewStake();
-      if (!stake) {
-        return;
-      }
-      const scope = root instanceof Element || root instanceof Document ? root : document;
-      const containers = [];
-      if (root instanceof Element && root.matches("[data-payout]")) {
-        containers.push(root);
-      }
-      scope.querySelectorAll("[data-payout]").forEach((container) => {
-        if (!containers.includes(container)) {
-          containers.push(container);
-        }
-      });
-      containers.forEach((container) => updatePayoutContainer(container, stake));
-    }
     document.addEventListener("change", (event) => {
       const target = event.target instanceof Element ? event.target : null;
       if (!target || !target.matches("[data-versus-rule-select]")) {
@@ -4056,434 +4578,6 @@
       const isOpen = toggle.getAttribute("aria-expanded") === "true";
       toggle.setAttribute("aria-expanded", isOpen ? "false" : "true");
       drawer.hidden = isOpen;
-    });
-    const pendingOptimisticPicks = /* @__PURE__ */ new Map();
-    const optimisticLegFieldNames = ["game_id", "market_type", "team", "side", "player_name", "line"];
-    const pickCellSelector = "button.ui-ticket-cell, button.ui-market-btn";
-    const pickCellPickedSelector = "button.ui-ticket-cell--picked, button.ui-market-btn--picked";
-    function pickCellVariantClass(cell, variant) {
-      const market = cell.classList.contains("ui-market-btn");
-      if (variant === "picked") {
-        return market ? "ui-market-btn--picked" : "ui-ticket-cell--picked";
-      }
-      if (variant === "good") {
-        return market ? "ui-market-btn--good" : "ui-ticket-cell--good";
-      }
-      if (variant === "ripoff") {
-        return market ? "ui-market-btn--ripoff" : "ui-ticket-cell--ripoff";
-      }
-      return market ? "ui-market-btn--fair" : "ui-ticket-cell--fair";
-    }
-    function pickFormAction(form) {
-      if (!form || !form.matches("form")) {
-        return null;
-      }
-      const hxPost = form.getAttribute("hx-post") || "";
-      if (/^\/slips\/\d+\/legs$/.test(hxPost)) {
-        return { kind: "pick", attr: "hx-post", url: hxPost };
-      }
-      const hxPut = form.getAttribute("hx-put") || "";
-      if (/^\/legs\/\d+/.test(hxPut)) {
-        return { kind: "switch", attr: "hx-put", url: hxPut };
-      }
-      const hxDelete = form.getAttribute("hx-delete") || "";
-      if (/^\/legs\/\d+/.test(hxDelete)) {
-        return { kind: "unpick", attr: "hx-delete", url: hxDelete };
-      }
-      return null;
-    }
-    function pickFormSignature(form, action) {
-      const fields = optimisticLegFieldNames.map((name) => {
-        const input = form.elements.namedItem(name);
-        return input && "value" in input ? input.value : "";
-      }).join("|");
-      return `${action.kind}:${action.url}:${fields}`;
-    }
-    function findMatchingPickForm(entry) {
-      for (const form of document.querySelectorAll(`form[${entry.action.attr}]`)) {
-        const action = pickFormAction(form);
-        if (action && pickFormSignature(form, action) === entry.signature) {
-          return form;
-        }
-      }
-      return null;
-    }
-    function setOptimisticCellState(cell, picked) {
-      if (!cell) {
-        return;
-      }
-      const cellEl = cell;
-      if (cellEl.dataset.optimisticPrevClass === void 0) {
-        cellEl.dataset.optimisticPrevClass = cellEl.className;
-        cellEl.dataset.optimisticPrevPressed = cellEl.getAttribute("aria-pressed") ?? "";
-      }
-      const headerRow = cellEl.firstElementChild;
-      if (picked) {
-        cellEl.classList.remove(
-          pickCellVariantClass(cell, "good"),
-          pickCellVariantClass(cell, "fair"),
-          pickCellVariantClass(cell, "ripoff")
-        );
-        cellEl.classList.add(pickCellVariantClass(cell, "picked"));
-        cellEl.setAttribute("aria-pressed", "true");
-        if (headerRow) {
-          const hiddenCheck = headerRow.querySelector("[data-optimistic-hidden-check]");
-          if (hiddenCheck) {
-            hiddenCheck.hidden = false;
-            hiddenCheck.removeAttribute("data-optimistic-hidden-check");
-          } else if (!headerRow.querySelector("[data-optimistic-check]") && headerRow.children.length < 2) {
-            const check = document.createElement("span");
-            check.className = "shrink-0 text-xs font-semibold";
-            check.setAttribute("aria-hidden", "true");
-            check.setAttribute("data-optimistic-check", "true");
-            check.textContent = "\u2713";
-            headerRow.appendChild(check);
-          }
-        }
-      } else {
-        cellEl.classList.remove(pickCellVariantClass(cell, "picked"));
-        cellEl.classList.add(pickCellVariantClass(cell, "fair"));
-        cellEl.setAttribute("aria-pressed", "false");
-        if (headerRow && headerRow.children.length > 1) {
-          const check = headerRow.lastElementChild;
-          if (check) {
-            check.hidden = true;
-            check.setAttribute("data-optimistic-hidden-check", "true");
-          }
-        }
-      }
-      cellEl.setAttribute("aria-busy", "true");
-      cellEl.disabled = true;
-    }
-    function revertOptimisticCellState(cell) {
-      if (!cell || !cell.isConnected) {
-        return;
-      }
-      const cellEl = cell;
-      if (cellEl.dataset.optimisticPrevClass !== void 0) {
-        cellEl.className = cellEl.dataset.optimisticPrevClass;
-        delete cellEl.dataset.optimisticPrevClass;
-      }
-      if (cellEl.dataset.optimisticPrevPressed !== void 0) {
-        if (cellEl.dataset.optimisticPrevPressed === "") {
-          cell.removeAttribute("aria-pressed");
-        } else {
-          cellEl.setAttribute("aria-pressed", cellEl.dataset.optimisticPrevPressed);
-        }
-        delete cellEl.dataset.optimisticPrevPressed;
-      }
-      cell.removeAttribute("aria-busy");
-      cellEl.disabled = false;
-      for (const check of cellEl.querySelectorAll("[data-optimistic-check]")) {
-        check.remove();
-      }
-      for (const check of cellEl.querySelectorAll("[data-optimistic-hidden-check]")) {
-        check.hidden = false;
-        check.removeAttribute("data-optimistic-hidden-check");
-      }
-    }
-    function findSwitchSiblingCell(form, cell, putURL) {
-      const group = form.closest(".pick-line-group");
-      if (group) {
-        for (const candidate of group.querySelectorAll(pickCellPickedSelector)) {
-          if (candidate !== cell) {
-            return candidate;
-          }
-        }
-      }
-      const match = putURL.match(/^\/legs\/(\d+)/);
-      if (match) {
-        const deleteForm = document.querySelector(`form[hx-delete^="/legs/${match[1]}"]`);
-        const candidate = deleteForm ? deleteForm.querySelector(pickCellPickedSelector) : null;
-        if (candidate && candidate !== cell) {
-          return candidate;
-        }
-      }
-      return null;
-    }
-    function applyOptimisticLegButton(form, button) {
-      if (!button) {
-        return null;
-      }
-      button.dataset.optimisticPrevText = button.textContent;
-      button.dataset.optimisticPrevClass = button.className;
-      if (button.textContent.trim() === "+ Add") {
-        button.textContent = "\u2713 Added";
-      }
-      button.classList.add("opacity-75");
-      button.setAttribute("aria-busy", "true");
-      button.disabled = true;
-      return button;
-    }
-    function revertOptimisticLegButton(button) {
-      if (!button || !button.isConnected) {
-        return;
-      }
-      if (button.dataset.optimisticPrevText !== void 0) {
-        button.textContent = button.dataset.optimisticPrevText;
-        delete button.dataset.optimisticPrevText;
-      }
-      if (button.dataset.optimisticPrevClass !== void 0) {
-        button.className = button.dataset.optimisticPrevClass;
-        delete button.dataset.optimisticPrevClass;
-      }
-      button.removeAttribute("aria-busy");
-      button.disabled = false;
-    }
-    document.body.addEventListener("htmx:beforeRequest", (event) => {
-      const detail = event.detail || {};
-      const xhr = detail.xhr;
-      const form = formForEvent(event);
-      const action = pickFormAction(form);
-      if (!xhr || !form || !action) {
-        return;
-      }
-      const cell = form.querySelector(pickCellSelector);
-      if (cell) {
-        const picked = action.kind !== "unpick";
-        setOptimisticCellState(cell, picked);
-        const siblingCell = action.kind === "switch" ? findSwitchSiblingCell(form, cell, action.url) : null;
-        if (siblingCell) {
-          setOptimisticCellState(siblingCell, false);
-        }
-        pendingOptimisticPicks.set(xhr, {
-          action,
-          signature: pickFormSignature(form, action),
-          cell,
-          siblingCell,
-          isCell: true
-        });
-        return;
-      }
-      if (action.kind === "pick") {
-        const button = form.querySelector('button[type="submit"]');
-        if (button) {
-          applyOptimisticLegButton(form, button);
-          pendingOptimisticPicks.set(xhr, {
-            action,
-            signature: pickFormSignature(form, action),
-            button,
-            isCell: false
-          });
-        }
-      }
-    });
-    document.addEventListener("htmx:beforeSwap", (event) => {
-      const detail = event.detail;
-      if (!detail || !detail.target || detail.target.isConnected || !detail.target.id) {
-        return;
-      }
-      const liveTarget = document.getElementById(detail.target.id);
-      if (liveTarget) {
-        detail.target = liveTarget;
-      }
-    });
-    document.body.addEventListener("htmx:afterRequest", (event) => {
-      const detail = event.detail || {};
-      const xhr = detail.xhr;
-      if (!xhr || !pendingOptimisticPicks.has(xhr)) {
-        return;
-      }
-      const entry = pendingOptimisticPicks.get(xhr);
-      pendingOptimisticPicks.delete(xhr);
-      if (!entry) {
-        return;
-      }
-      if (!detail.successful) {
-        if (entry.isCell) {
-          revertOptimisticCellState(entry.cell);
-          revertOptimisticCellState(entry.siblingCell);
-        } else {
-          revertOptimisticLegButton(entry.button);
-        }
-      }
-    });
-    document.addEventListener("htmx:afterSwap", () => {
-      if (pendingOptimisticPicks.size === 0) {
-        return;
-      }
-      for (const entry of pendingOptimisticPicks.values()) {
-        if (!entry.isCell || entry.cell && entry.cell.isConnected) {
-          continue;
-        }
-        const form = findMatchingPickForm(entry);
-        if (!form) {
-          continue;
-        }
-        const cell = form.querySelector(pickCellSelector);
-        if (!cell) {
-          continue;
-        }
-        entry.cell = cell;
-        setOptimisticCellState(cell, entry.action.kind !== "unpick");
-        if (entry.action.kind === "switch") {
-          entry.siblingCell = findSwitchSiblingCell(form, cell, entry.action.url);
-          if (entry.siblingCell) {
-            setOptimisticCellState(entry.siblingCell, false);
-          }
-        }
-      }
-    });
-    function triggerConfirmPulse(element) {
-      if (!(element instanceof HTMLElement) || !element.isConnected) {
-        return;
-      }
-      const previousTimer = confirmPulseTimers.get(element);
-      if (previousTimer) {
-        clearTimeout(previousTimer);
-      }
-      element.classList.remove(confirmPulseClass);
-      void element.offsetWidth;
-      element.classList.add(confirmPulseClass);
-      let timer = null;
-      const clear = () => {
-        element.classList.remove(confirmPulseClass);
-        if (timer !== null) clearTimeout(timer);
-        confirmPulseTimers.delete(element);
-      };
-      timer = setTimeout(clear, confirmPulseClearMs);
-      confirmPulseTimers.set(element, timer);
-      element.addEventListener("animationend", clear, { once: true });
-      element.addEventListener("animationcancel", clear, { once: true });
-    }
-    function confirmPulseElements(root) {
-      const elements = [];
-      if (!(root instanceof Element) || root === document.body || root === document.documentElement) {
-        return elements;
-      }
-      if (root.matches("[data-confirm-pulse]")) {
-        elements.push(root);
-      }
-      if (root.querySelectorAll) {
-        for (const element of root.querySelectorAll("[data-confirm-pulse]")) {
-          if (!elements.includes(element)) {
-            elements.push(element);
-          }
-        }
-      }
-      return elements;
-    }
-    function syncPickDockPulse(root) {
-      const dock = root instanceof Element && root.id === "pick-dock" ? root : document.getElementById("pick-dock");
-      if (!dock) {
-        lastDockPickedCount = null;
-        return;
-      }
-      const raw = dock.getAttribute("data-dock-picked");
-      const picked = raw === null ? NaN : Number.parseInt(raw, 10);
-      if (!Number.isFinite(picked)) {
-        lastDockPickedCount = null;
-        return;
-      }
-      if (lastDockPickedCount !== null && picked !== lastDockPickedCount) {
-        triggerConfirmPulse(dock);
-      }
-      lastDockPickedCount = picked;
-    }
-    function tapPendingTargets(detail) {
-      const elt = detail && detail.elt instanceof HTMLElement ? detail.elt : null;
-      const targets = [];
-      if (!elt) {
-        return targets;
-      }
-      const add = (element) => {
-        if (element instanceof HTMLElement && !targets.includes(element)) {
-          targets.push(element);
-        }
-      };
-      if (elt.matches("form")) {
-        add(elt);
-        for (const submit of elt.querySelectorAll(
-          'button[type="submit"], button:not([type]), input[type="submit"]'
-        )) {
-          add(submit);
-        }
-        return targets;
-      }
-      if (elt.matches('button, a[href], [role="button"]')) {
-        add(elt);
-        const form = elt.closest("form");
-        if (form) {
-          add(form);
-        }
-      }
-      return targets;
-    }
-    function clearTapPending(entry) {
-      for (const element of entry.targets) {
-        element.classList.remove(tapPendingClass);
-        element.removeAttribute("aria-busy");
-      }
-    }
-    function handleConfirmPulseSwap(event) {
-      const detail = event && event.detail || {};
-      const xhr = detail.xhr;
-      const entry = xhr && typeof xhr === "object" ? pendingTapRequests.get(xhr) : null;
-      if (!entry || entry.pulsed) {
-        return;
-      }
-      if (xhr && typeof xhr.status === "number" && xhr.status >= 400) {
-        return;
-      }
-      const elements = confirmPulseElements(swappedRoot(event));
-      if (elements.length === 0) {
-        return;
-      }
-      entry.pulsed = true;
-      for (const element of elements) {
-        triggerConfirmPulse(element);
-      }
-    }
-    document.body.addEventListener("htmx:beforeRequest", (event) => {
-      if (event.defaultPrevented) {
-        return;
-      }
-      const detail = event && event.detail || {};
-      if (!isUserTapOrWrite(detail)) {
-        return;
-      }
-      const triggeringEvent = detail.requestConfig && detail.requestConfig.triggeringEvent;
-      const triggerType = String(triggeringEvent && triggeringEvent.type || "").toLowerCase();
-      if (triggerType === "input" || triggerType === "keyup" || triggerType === "keydown" || triggerType === "search") {
-        return;
-      }
-      const targets = tapPendingTargets(detail);
-      if (targets.length === 0) {
-        return;
-      }
-      if (targets.some((element) => element.classList.contains(tapPendingClass))) {
-        event.preventDefault();
-        return;
-      }
-      for (const element of targets) {
-        element.classList.add(tapPendingClass);
-        element.setAttribute("aria-busy", "true");
-      }
-      const xhr = detail.xhr;
-      if (xhr && typeof xhr === "object") {
-        pendingTapRequests.set(xhr, { targets, pulsed: false });
-      }
-    });
-    document.body.addEventListener("htmx:afterRequest", (event) => {
-      const detail = event && event.detail || {};
-      const xhr = detail.xhr;
-      const entry = xhr && typeof xhr === "object" ? pendingTapRequests.get(xhr) : null;
-      if (!entry) {
-        return;
-      }
-      if (xhr) pendingTapRequests.delete(xhr);
-      clearTapPending(entry);
-      if (!detail.successful || entry.pulsed) {
-        return;
-      }
-      const sources = [detail.elt, detail.target].filter((candidate) => candidate instanceof Element);
-      for (const source of sources) {
-        const marked = source.closest("[data-confirm-pulse]");
-        if (marked) {
-          triggerConfirmPulse(marked);
-          break;
-        }
-      }
     });
     const activeSlipChartOverlays = /* @__PURE__ */ new Map();
     function setToggleButtonClasses(button, pressed, isChip) {
@@ -6647,12 +6741,18 @@
         }
       }
     });
+    return { syncTrayBankroll };
   }
 
   // web/client/main.ts
   var ctx = { bus: createLifecycleBus() };
   initSheets(ctx);
-  initLegacy();
+  var legacy = initLegacy();
+  initScrollState(ctx);
+  initStakePreview(ctx, (container, stake) => legacy.syncTrayBankroll(container, stake));
+  initOptimisticPicks(ctx);
+  initFeedback(ctx);
+  initDock(ctx);
   initLivePanel(ctx);
   initLiveFlash(ctx);
   initLiveStream(ctx);

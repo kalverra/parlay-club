@@ -436,7 +436,7 @@ stake sync all interlock across swaps)
 Risk: high (the pick board is the app's main screen; a lost scroll position or a stuck optimistic cell looks like a
 broken app)
 
-- [ ] Move scroll and open-state preservation, optimistic picks, interaction feedback, dock reserve and pulse, and stake
+- [x] Move scroll and open-state preservation, optimistic picks, interaction feedback, dock reserve and pulse, and stake
       preview into `features/scroll-state.ts`, `features/optimistic-picks.ts`, `features/feedback.ts`,
       `features/dock.ts`, and `features/stake-preview.ts`, with unit tests for snapshot, restore, and dollar formatting.
 - [ ] Add behavior tests for scroll and open-state restore across a pick swap, optimistic pick and revert, dock pulse,

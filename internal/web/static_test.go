@@ -71,73 +71,6 @@ func TestStaticHandlerMissingFile(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, recorder.Code)
 }
 
-func TestAppJSKeepsThePickSlateScroll(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	assert.Contains(t, script, `querySelectorAll<HTMLElement>("[data-keep-scroll]")`)
-	assert.Contains(t, script, "window.scrollY")
-	assert.Contains(t, script, "window.scrollTo")
-	assert.Contains(t, script, `"pick-detail"`)
-	assert.Contains(t, script, "htmx:beforeSwap", "the handler saves the slate's place")
-	assert.Contains(t, script, "htmx:afterSwap", "the handler restores it after the swap")
-}
-
-func TestAppJSPreviewStakeSyncsTheDockAndSheet(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`const payoutStakeBtn = target.closest("[data-payout-stake]");`,
-		`const container = payoutStakeBtn.closest("[data-payout]");`,
-		"savePreviewStake(stake);",
-		"applyPreviewStake(container, stake);",
-		"function applyPreviewStake(container: Element | null, stake: number): void {",
-		`document.querySelectorAll<HTMLElement>("[data-payout]")`,
-		`container.getAttribute("data-decimal-odds")`,
-		`container.querySelector("[data-payout-label]")`,
-		`container.querySelector("[data-payout-profit]")`,
-		"function restoreTrayPayoutStake(root: Element | Document | null): void {",
-		`scope.querySelectorAll<HTMLElement>("[data-payout]")`,
-		"restoreTrayPayoutStake(swapRoot);",
-		"restoreTrayPayoutStake(document);",
-	} {
-		assert.Contains(t, script, want)
-	}
-
-	for _, gone := range []string{
-		"data-tray-payout",
-		"data-payout-preview",
-		"formatPayoutPreviewLine",
-	} {
-		assert.NotContains(t, script, gone)
-	}
-
-	assert.Equal(t, 1, strings.Count(script, "function formatPreviewDollars(amount: number): string"),
-		"the bar and the sheet share one dollar formatter")
-}
-
-func TestAppJSReservesThePickDockHeight(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`"--dock-reserve"`,
-		`".ui-pick-dock"`,
-		`".ui-dock-bar"`,
-		`"nav.ui-tab-bar"`,
-		"ResizeObserver",
-		"function measureDockReserve()",
-		"function observeDockReserve()",
-		"observeDockReserve();",
-	} {
-		assert.Contains(t, script, want)
-	}
-}
-
 func TestAppJSLoadsShareCaptureFromBodyAndDropsBugModal(t *testing.T) {
 	t.Parallel()
 
@@ -496,32 +429,6 @@ func TestStaticHandlerStaysInsideStaticDir(t *testing.T) {
 	}
 }
 
-func TestAppJSOptimisticLegSelection(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		"pendingOptimisticPicks",
-		"ui-ticket-cell--picked",
-		"setOptimisticCellState",
-		"revertOptimisticCellState",
-		"findSwitchSiblingCell",
-		`"htmx:beforeRequest"`,
-		`"htmx:afterRequest"`,
-		`"htmx:beforeSwap"`,
-		`"htmx:afterSwap"`,
-		"button.ui-ticket-cell, button.ui-market-btn",
-		"button.ui-ticket-cell--picked, button.ui-market-btn--picked",
-		"ui-market-btn--picked",
-		"ui-market-btn--good",
-		"ui-market-btn--fair",
-		"ui-market-btn--ripoff",
-	} {
-		assert.Contains(t, script, want)
-	}
-}
-
 func TestAppJSToastsSupportSuccessAndErrorTones(t *testing.T) {
 	t.Parallel()
 
@@ -539,47 +446,6 @@ func TestAppJSToastsSupportSuccessAndErrorTones(t *testing.T) {
 	} {
 		assert.Contains(t, script, want)
 	}
-}
-
-func TestAppJSPulsesConfirmationsAndMarksPendingTaps(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`confirmPulseClass = "ui-confirm-pulse"`,
-		"function triggerConfirmPulse(element: Element): void {",
-		`[data-confirm-pulse]`,
-		`getAttribute("data-dock-picked")`,
-		"function syncPickDockPulse(root: Element | Document): void {",
-		"function handleConfirmPulseSwap(event: HtmxEvent): void {",
-		`tapPendingClass = "ui-tap-pending"`,
-		`element.setAttribute("aria-busy", "true")`,
-		`element.removeAttribute("aria-busy")`,
-		"function tapPendingTargets(detail: HtmxEventDetail): HTMLElement[] {",
-		"function clearTapPending(entry: PendingTapEntry): void {",
-		`if (!isUserTapOrWrite(detail))`,
-		"const triggerType = String((triggeringEvent && triggeringEvent.type) || \"\").toLowerCase()",
-		`triggerType === "input"`,
-		`triggerType === "search"`,
-		"event.preventDefault();",
-		"pendingTapRequests",
-	} {
-		assert.Contains(t, script, want)
-	}
-
-	guard := strings.Index(script, "function tapPendingTargets(detail: HtmxEventDetail): HTMLElement[] {")
-	require.NotEqual(t, -1, guard)
-	before := strings.Index(script[guard:], `if (!isUserTapOrWrite(detail))`)
-	require.NotEqual(t, -1, before, "pending feedback is gated to user-initiated requests")
-	apply := strings.Index(script[guard:], `element.classList.add(tapPendingClass)`)
-	require.NotEqual(t, -1, apply)
-	assert.Less(t, before, apply, "background requests skip the pending state")
-
-	afterSwap := strings.Index(script, `document.addEventListener("htmx:afterSwap", (event: HtmxEvent) => {`)
-	require.NotEqual(t, -1, afterSwap)
-	assert.Contains(t, script[afterSwap:], "handleConfirmPulseSwap(event)")
-	assert.Contains(t, script[afterSwap:], "syncPickDockPulse(swapRoot)")
 }
 
 func TestStaticCSSPulsesMutationConfirmations(t *testing.T) {

@@ -1336,3 +1336,309 @@ test("a live mode flip swaps the slip shell in place without reloading", { timeo
   );
   assert.equal(await evaluate(cdp, "window.location.pathname"), slipPath);
 });
+
+async function openDraftPick(cdp, { game } = {}) {
+  await openScenario(cdp, "slip-draft-solo");
+  await waitFor(cdp, 'window.location.pathname.startsWith("/slips/") && window.location.pathname.endsWith("/pick")', {
+    label: "draft pick board",
+  });
+  const draftPath = await evaluate(cdp, "window.location.pathname");
+  if (game) {
+    await navigate(cdp, `${sandbox.base}${draftPath}?game=${encodeURIComponent(game)}`);
+  }
+  return draftPath;
+}
+
+test("scroll and open-state survive pick swaps", { timeout: 60000 }, async () => {
+  const { cdp } = chrome;
+  const draftPath = await openDraftPick(cdp, { game: "401873038" });
+  await waitFor(cdp, 'document.querySelector("#pick-detail details[data-keep-open]") !== null', {
+    label: "pick detail disclosure sections",
+  });
+  const detailBefore = await evaluate(
+    cdp,
+    `(() => {
+      const detail = document.querySelector("#pick-detail");
+      if (!(detail instanceof HTMLElement)) {
+        return null;
+      }
+      const disclosure = detail.querySelector("details[data-keep-open]");
+      if (!(disclosure instanceof HTMLDetailsElement)) {
+        return null;
+      }
+      disclosure.open = true;
+      detail.setAttribute("data-swap-probe", "old");
+      return {
+        url: detail.getAttribute("hx-get"),
+        key: disclosure.getAttribute("data-keep-open"),
+      };
+    })()`,
+  );
+  assert.ok(detailBefore && detailBefore.url && detailBefore.key, "the pick detail exposes a refresh url and disclosure");
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(
+        cdp,
+        `htmx.ajax("GET", ${JSON.stringify(detailBefore.url)}, {
+          target: "#pick-detail",
+          swap: "outerHTML",
+        }); true`,
+      );
+    },
+    `(() => {
+      const detail = document.querySelector("#pick-detail");
+      const disclosure = detail?.querySelector(${JSON.stringify(`details[data-keep-open="${detailBefore.key}"]`)});
+      return detail instanceof HTMLElement
+        && !detail.hasAttribute("data-swap-probe")
+        && disclosure instanceof HTMLDetailsElement
+        && disclosure.open;
+    })()`,
+    { label: "open disclosure to survive the pick detail swap" },
+  );
+
+  await navigate(cdp, `${sandbox.base}${draftPath}`);
+  await waitFor(cdp, 'document.querySelector("#pick-slate")?.getAttribute("hx-get") !== null', {
+    label: "pick slate refresh url",
+  });
+  const slateBefore = await evaluate(
+    cdp,
+    `(() => {
+      const slate = document.querySelector("#pick-slate");
+      if (!(slate instanceof HTMLElement)) {
+        return null;
+      }
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const targetScroll = Math.min(300, maxScroll);
+      window.scrollTo(0, targetScroll);
+      slate.setAttribute("data-swap-probe", "old");
+      return { url: slate.getAttribute("hx-get"), targetScroll, actualScroll: window.scrollY };
+    })()`,
+  );
+  assert.ok(slateBefore && slateBefore.url, "the pick slate exposes a refresh url");
+  assert.ok(slateBefore.targetScroll > 50, `the pick slate page is tall enough to scroll, got ${slateBefore.targetScroll}`);
+  assert.equal(slateBefore.actualScroll, slateBefore.targetScroll);
+
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(
+        cdp,
+        `htmx.ajax("GET", ${JSON.stringify(slateBefore.url)}, {
+          target: "#pick-slate",
+          swap: "outerHTML",
+        }); true`,
+      );
+    },
+    `(() => {
+      const slate = document.querySelector("#pick-slate");
+      return slate instanceof HTMLElement
+        && !slate.hasAttribute("data-swap-probe")
+        && Math.abs(window.scrollY - ${slateBefore.targetScroll}) <= 1;
+    })()`,
+    { label: "window scroll to survive the pick slate swap" },
+  );
+});
+
+test("optimistic pick applies immediately and reverts on rejection", { timeout: 60000 }, async () => {
+  const { cdp } = chrome;
+  await openDraftPick(cdp, { game: "401873038" });
+  const setup = await evaluate(
+    cdp,
+    `(() => {
+      if (!window.__origXhrSend) {
+        window.__origXhrSend = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.send = function (...args) {
+          const delay = window.__delayXhrMs || 0;
+          if (delay > 0) {
+            setTimeout(() => window.__origXhrSend.apply(this, args), delay);
+            return;
+          }
+          return window.__origXhrSend.apply(this, args);
+        };
+      }
+      for (const form of document.querySelectorAll("form[hx-post]")) {
+        const action = form.getAttribute("hx-post") || "";
+        if (!/^\\/slips\\/\\d+\\/legs$/.test(action)) {
+          continue;
+        }
+        const cell = form.querySelector("button.ui-ticket-cell, button.ui-market-btn");
+        if (!(cell instanceof HTMLButtonElement)) {
+          continue;
+        }
+        if (cell.classList.contains("ui-ticket-cell--picked") || cell.classList.contains("ui-market-btn--picked")) {
+          continue;
+        }
+        const oddsInput = form.querySelector('input[name="odds"]');
+        if (!(oddsInput instanceof HTMLInputElement)) {
+          continue;
+        }
+        window.__optimisticForm = form;
+        window.__optimisticCell = cell;
+        window.__optimisticOdds = oddsInput;
+        window.__delayXhrMs = 600;
+        const oddsBefore = oddsInput.value;
+        oddsInput.value = "not-a-number";
+        return {
+          oddsBefore,
+          className: cell.className,
+          pressed: cell.getAttribute("aria-pressed"),
+          busy: cell.getAttribute("aria-busy"),
+        };
+      }
+      return null;
+    })()`,
+  );
+  assert.ok(setup, "the pick detail exposes an unpicked leg cell");
+  assert.equal(await evaluate(cdp, "window.__optimisticCell.click(); true"), true);
+
+  await waitFor(
+    cdp,
+    `(() => {
+      const cell = window.__optimisticCell;
+      return cell instanceof HTMLElement
+        && (cell.classList.contains("ui-ticket-cell--picked") || cell.classList.contains("ui-market-btn--picked"))
+        && cell.getAttribute("aria-busy") === "true"
+        && cell.disabled;
+    })()`,
+    { label: "optimistic pick state before the response lands" },
+  );
+
+  await waitFor(
+    cdp,
+    `(() => {
+      const cell = window.__optimisticCell;
+      return cell instanceof HTMLElement
+        && cell.className === ${JSON.stringify(setup.className)}
+        && cell.getAttribute("aria-pressed") === ${JSON.stringify(setup.pressed)}
+        && cell.getAttribute("aria-busy") === ${JSON.stringify(setup.busy)}
+        && !cell.disabled
+        && cell.querySelector("[data-optimistic-check]") === null;
+    })()`,
+    { label: "optimistic pick to revert after the rejected request" },
+  );
+  await evaluate(
+    cdp,
+    `(() => {
+      window.__delayXhrMs = 0;
+      window.__optimisticOdds.value = ${JSON.stringify(setup.oddsBefore)};
+      return true;
+    })()`,
+  );
+});
+
+test("adding a pick pulses the dock", { timeout: 60000 }, async () => {
+  const { cdp } = chrome;
+  await openDraftPick(cdp, { game: "401873038" });
+  await waitFor(cdp, 'document.querySelector("#pick-dock")?.getAttribute("data-dock-picked") !== null', {
+    label: "pick dock picked count",
+  });
+  const beforePicked = await evaluate(
+    cdp,
+    'Number.parseInt(document.querySelector("#pick-dock").getAttribute("data-dock-picked") || "0", 10)',
+  );
+  const clicked = await evaluate(
+    cdp,
+    `(() => {
+      for (const form of document.querySelectorAll("form[hx-post]")) {
+        const action = form.getAttribute("hx-post") || "";
+        if (!/^\\/slips\\/\\d+\\/legs$/.test(action)) {
+          continue;
+        }
+        const cell = form.querySelector("button.ui-ticket-cell, button.ui-market-btn");
+        if (!(cell instanceof HTMLButtonElement)) {
+          continue;
+        }
+        if (cell.classList.contains("ui-ticket-cell--picked") || cell.classList.contains("ui-market-btn--picked")) {
+          continue;
+        }
+        cell.click();
+        return true;
+      }
+      return false;
+    })()`,
+  );
+  assert.equal(clicked, true, "the pick detail exposes an unpicked leg cell to add");
+  await waitFor(
+    cdp,
+    `(() => {
+      const dock = document.querySelector("#pick-dock");
+      if (!(dock instanceof HTMLElement)) {
+        return false;
+      }
+      const picked = Number.parseInt(dock.getAttribute("data-dock-picked") || "0", 10);
+      return picked > ${beforePicked} && dock.classList.contains("ui-confirm-pulse");
+    })()`,
+    { label: "dock pulse after adding a pick" },
+  );
+});
+
+test("stake chips sync the dock and tray payout", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "pick-slate");
+  await waitFor(cdp, 'document.querySelector(".ui-dock-bar") !== null', {
+    label: "pick dock trigger",
+  });
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(cdp, 'document.querySelector(".ui-dock-bar").click(); true');
+    },
+    'document.querySelector("#pick-tray-sheet")?.open === true',
+    { label: "tray sheet to open after the tray swap" },
+  );
+  await waitFor(
+    cdp,
+    `document.querySelector("#pick-tray-sheet [data-payout-stake]") !== null
+      && document.querySelector("#pick-dock [data-payout]") !== null`,
+    { label: "dock and tray payout containers" },
+  );
+
+  await evaluate(cdp, 'document.querySelector("#pick-tray-sheet [data-payout-stake=\\"25\\"]").click(); true');
+  await waitFor(
+    cdp,
+    `(() => {
+      const tray = document.querySelector("#pick-tray-sheet [data-payout]");
+      const dock = document.querySelector("#pick-dock [data-payout]");
+      if (!(tray instanceof HTMLElement) || !(dock instanceof HTMLElement)) {
+        return false;
+      }
+      const trayLabel = tray.querySelector("[data-payout-label]")?.textContent?.trim();
+      const dockLabel = dock.querySelector("[data-payout-label]")?.textContent?.trim();
+      const trayProfit = tray.querySelector("[data-payout-profit]")?.textContent?.trim();
+      const dockProfit = dock.querySelector("[data-payout-profit]")?.textContent?.trim();
+      return trayLabel === "$25"
+        && dockLabel === "$25"
+        && trayProfit !== ""
+        && trayProfit === dockProfit
+        && sessionStorage.getItem("pc_preview_stake") === "25";
+    })()`,
+    { label: "stake chip to update the tray and dock payout" },
+  );
+
+  const dockURL = await evaluate(
+    cdp,
+    'document.querySelector("#pick-dock").setAttribute("data-swap-probe", "old"), document.querySelector("#pick-dock").getAttribute("hx-get")',
+  );
+  assert.ok(dockURL, "the dock exposes its refresh url");
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(
+        cdp,
+        `htmx.ajax("GET", ${JSON.stringify(dockURL)}, {
+          target: "#pick-dock",
+          swap: "outerHTML",
+        }); true`,
+      );
+    },
+    `(() => {
+      const dock = document.querySelector("#pick-dock");
+      const label = dock?.querySelector("[data-payout-label]");
+      return dock instanceof HTMLElement
+        && !dock.hasAttribute("data-swap-probe")
+        && label?.textContent?.trim() === "$25";
+    })()`,
+    { label: "saved stake to restore after the dock swap" },
+  );
+});
