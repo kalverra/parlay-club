@@ -987,7 +987,7 @@ func TestTemplatesUseSharedStripsAndDisclosureChevrons(t *testing.T) {
 	for _, want := range []string{
 		`class="ui-strip flex snap-x items-stretch gap-2.5 overflow-x-auto pb-2 pr-1" data-featured-shelf-strip`,
 		`class="ui-strip no-scrollbar -mx-1 mt-1 overflow-x-auto" aria-label="Markets"`,
-		`aria-label="Signal filters" data-signal-filters`,
+		`aria-label="Signals" data-signal-filters`,
 		`aria-label="Compare leg hit chance"`,
 		`class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-parlay-receipt`,
 		"ui-disclosure-chevron",

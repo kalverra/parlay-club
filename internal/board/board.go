@@ -361,7 +361,7 @@ type GameDetail struct {
 // SignalFilter narrows the board to rows matching a deterministic signal.
 type SignalFilter string
 
-// The signal filters the pick board layers over the games list.
+// The deterministic signals named by the Signals screen tabs and the board's chips.
 const (
 	SignalNone      SignalFilter = ""
 	SignalEV        SignalFilter = "ev"

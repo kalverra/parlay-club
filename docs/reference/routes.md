@@ -356,7 +356,7 @@ and graded slips, with links to each sibling slip and their status summaries (`(
 | `GET /slips/{id}/pick/detail`   | `#pick-detail` for a group, category, or sort change                      | `#pick-detail` partial, or the "Pick a game" placeholder |
 | `GET /slips/{id}/pick/signals`  | Dedicated Signals screen for one editable slip                            | Full page (screen name `Signals`); no live stream |
 | `GET /slips/{id}/pick/signals/list` | `#signals-body` for a tab, filter, sort, or "Show more" change         | `#signals-body` partial with `HX-Push-Url` set to the page URL |
-| `GET /slips/{id}/pick/shelf`    | Safe / Balanced / Longshot featured-shelf swap                            | Optional `pickState` query (`?risk=`, `?game=`, `?win=`, `?sig=`, `?build=1`, and the rest); `featured-shelf` partial, plus an out-of-band `#pick-state` block |
+| `GET /slips/{id}/pick/shelf`    | Safe / Balanced / Longshot featured-shelf swap                            | Optional `pickState` query (`?risk=`, `?game=`, `?win=`, `?build=1`, and the rest); `featured-shelf` partial, plus an out-of-band `#pick-state` block |
 | `GET /slips/{id}/pick/players/{playerID}` | Slip-scoped player lines page                              | Full page, no bottom bar |
 | `GET /slips/{id}/pick/players/{playerID}/body` | `#player-lines-body` partial for live/swap refreshes          | `#player-lines-body` partial |
 | `POST /slips/{id}/pick/refresh` | Manual pick-time odds refresh on an `OPEN` slip with upcoming games      | `#pick-body` partial (2m cooldown); 422 when not `OPEN`  |
