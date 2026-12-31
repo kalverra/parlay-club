@@ -145,6 +145,7 @@ and restores focus, and a direct add fires `search-leg-added` to close the overl
 | `/slips/{id}`, `/slips/new` | The group's week page |
 | `/slips/{id}/manage`, `/slips/{id}/pick` | The slip |
 | `/slips/{id}/pick/players/{id}` | The pick board, with its filters |
+| `/slips/{id}/pick/signals` | The pick board, or `/build` on a Build visit |
 | `/players/{id}` | Safe `?return=` path, or `/build` |
 | `/build/bet` | Safe `?from=` path, or `/build` |
 | `/pickem`, `/record` | The active group's week page |

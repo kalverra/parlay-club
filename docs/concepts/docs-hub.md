@@ -20,7 +20,7 @@ flowchart LR
   Switch --> Grading["/docs/grading"]
   UI["Grade, lint, odds, and live bubbles"] -->|"?from=#anchor"| Grading
   UI -->|"?from=#term-slug"| Glossary
-  Tip["Inline term-tip pop-ups (Build, pick board, and research pages)"] -->|"Full glossary →"| Glossary
+  Tip["Inline term-tip pop-ups (Build, pick board, Signals, and research pages)"] -->|"Full glossary →"| Glossary
 ```
 
 The overview and glossary render from static Go structs and read no database. The grading screen renders
@@ -81,15 +81,15 @@ switcher forwards the same path across its three sections. See the
 
 ## Inline term explainers
 
-On the Build and pick board featured shelves and the research pages, non-obvious betting and stat terms render through
-the shared `term-tip` template helper backed directly by `glossaryEntries` in `internal/web/docs.go` and
-`internal/web/terms.go`, keeping pop-ups and the glossary page in sync with zero drift. Each inline card is a compact
-details tap target with a header, a 1–2 sentence layman's summary, an example, optional extra links rendered above a
-"Full glossary →" link carrying the safe return path and term anchor. Tapping related terms inside a card swaps the card
-body in place, with a back stack and a visited-term guard so a reader can move around without losing their place;
-tapping outside, `Escape`, the close button, or scrolling the trigger off screen closes the card and resets it. Inner
-links use the drill annotator and fall back to `/docs/glossary#term-<slug>` when JavaScript is off, while the
-pre-encoded `GET /docs/terms.json` registry supplies drill-in bodies once per page.
+On the Build and pick board featured shelves, the Signals screen's note, and the research pages, non-obvious betting and
+stat terms render through the shared `term-tip` template helper backed directly by `glossaryEntries` in
+`internal/web/docs.go` and `internal/web/terms.go`, keeping pop-ups and the glossary page in sync with zero drift. Each
+inline card is a compact details tap target with a header, a 1–2 sentence layman's summary, an example, optional extra
+links rendered above a "Full glossary →" link carrying the safe return path and term anchor. Tapping related terms
+inside a card swaps the card body in place, with a back stack and a visited-term guard so a reader can move around
+without losing their place; tapping outside, `Escape`, the close button, or scrolling the trigger off screen closes the
+card and resets it. Inner links use the drill annotator and fall back to `/docs/glossary#term-<slug>` when JavaScript is
+off, while the pre-encoded `GET /docs/terms.json` registry supplies drill-in bodies once per page.
 
 A bare `data-term-drill` anchor outside a disclosure — including a free Hit chance or combined chance badge — opens the
 same card as a floating popover anchored to the trigger. It reads the badge kind's context note and extra link from the
@@ -110,13 +110,14 @@ nests inside another disclosure and each link carries the current screen's retur
 hold, fair, line, and push stay unlinked unless a template opts in with an explicit tip.
 
 The featured shelves use five inline explainers: Positive expected value (+EV), Vig (hold) for low-vig tags, Good Price,
-Stats edge, and SGP tax. Research pages also open Fair odds inline on the bet page's Fair reference, EPA on the team
-head-to-head matchup heading, and xYds on the Actual vs. expected card in the player panel, which appears on both
-embedded and standalone player research. Player usage tiles and the team Pace & pass rush rows add `term-tip` pop-ups
-for defensive snap share, air yards, aDOT, YAC, YAC over expected, explosive plays, separation, time to throw,
-tight-window %, stacked box %, RYOE, expected interceptions, pace, pass rate, and pass rush. The remaining glossary
-entries—implied probability, key numbers, WOPR, CPOE, and the rest—live on `/docs/glossary` under their `#term-<slug>`
-anchors.
+Promising Picks, and SGP tax. The Signals screen opens the matching `term-tip` for its active tab (`ev`, `good-price`,
+or `promising-picks`) in the note above the rows. Research pages also open Fair odds inline on the bet page's Fair
+reference, EPA on the team head-to-head matchup heading, and xYds on the Actual vs. expected card in the player panel,
+which appears on both embedded and standalone player research. Player usage tiles and the team Pace & pass rush rows add
+`term-tip` pop-ups for defensive snap share, air yards, aDOT, YAC, YAC over expected, explosive plays, separation, time
+to throw, tight-window %, stacked box %, RYOE, expected interceptions, pace, pass rate, and pass rush. The remaining
+glossary entries—implied probability, key numbers, WOPR, CPOE, and the rest—live on `/docs/glossary` under their
+`#term-<slug>` anchors.
 
 ## Related
 
