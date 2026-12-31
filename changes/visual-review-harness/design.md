@@ -347,7 +347,7 @@ waits must survive unchanged)
 
 Risk: medium (this rewrites the only automated phone gate, and its checks are not covered by Go tests)
 
-- [ ] Create `scripts/phone-harness.mjs` with the exports listed in Approach, moving the sandbox lifecycle, cookie
+- [x] Create `scripts/phone-harness.mjs` with the exports listed in Approach, moving the sandbox lifecycle, cookie
       client, CDP client, Chrome launch, navigation, theme setting, page expression, and validation out of
       `scripts/phone-audit.mjs` unchanged in behavior, plus `clipRect`, `screenshot`, `act`, and `stopAll`, declared
       measurement blocks, `--remote-debugging-port=0` with `DevToolsActivePort`, per-call CDP timeouts with close

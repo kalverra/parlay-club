@@ -1,6 +1,6 @@
 ---
 slug: visual-review-harness
-status: designed
+status: implementing
 created: "2026-12-31"
 summary: One shared phone-browser harness lets a single command return a screenshot and layout numbers for one screen, and a seeded sandbox showcase makes the hardest research layout reachable by name and part of the phone audit.
 accepted_by:
