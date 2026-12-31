@@ -1,22 +1,22 @@
 {{define "record-group-totals"}}
 {{if .IsVersus}}
 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" data-record-totals data-versus-summary>
-  <div class="ui-card px-3 py-2.5">
+  <div class="ui-card ui-card-pad">
     <p class="text-2xs font-medium text-ink-muted">Versus matches</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.Versus.TotalMatches}}</p>
     <p class="text-2xs text-ink-subtle">Graded rounds</p>
   </div>
-  <div class="ui-card px-3 py-2.5">
+  <div class="ui-card ui-card-pad">
     <p class="text-2xs font-medium text-ink-muted">Group beat House</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-positive-ink">{{.Versus.GroupBeatsHouse}}</p>
     <p class="text-2xs text-ink-subtle">Rounds with a casher</p>
   </div>
-  <div class="ui-card px-3 py-2.5">
+  <div class="ui-card ui-card-pad">
     <p class="text-2xs font-medium text-ink-muted">The House wins</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-danger-ink">{{.Versus.HouseWins}}</p>
     <p class="text-2xs text-ink-subtle">House took 1st</p>
   </div>
-  <div class="ui-card px-3 py-2.5">
+  <div class="ui-card ui-card-pad">
     <p class="text-2xs font-medium text-ink-muted">Total cashers</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.Versus.TotalCashers}}</p>
     <p class="text-2xs text-ink-subtle">Winning tickets</p>
@@ -24,24 +24,24 @@
 </div>
 {{else if .IsPickEm}}
 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" data-record-totals data-pickem-summary>
-  <div class="ui-card px-3 py-2.5">
+  <div class="ui-card ui-card-pad">
     <p class="text-2xs font-medium text-ink-muted">Group record</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.PickEm.Record}}</p>
     <p class="text-2xs text-ink-subtle">
       {{.PickEm.TotalPicks}} graded pick{{if ne .PickEm.TotalPicks 1}}s{{end}}
     </p>
   </div>
-  <div class="ui-card px-3 py-2.5">
+  <div class="ui-card ui-card-pad">
     <p class="text-2xs font-medium text-ink-muted">Accuracy</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.PickEm.WinPct}}</p>
     <p class="text-2xs text-ink-subtle">Across decided picks</p>
   </div>
-  <div class="ui-card px-3 py-2.5">
+  <div class="ui-card ui-card-pad">
     <p class="text-2xs font-medium text-ink-muted">Weeks played</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.PickEm.WeeksPlayed}}</p>
     <p class="text-2xs text-ink-subtle">Graded slates</p>
   </div>
-  <div class="ui-card px-3 py-2.5">
+  <div class="ui-card ui-card-pad">
     <p class="text-2xs font-medium text-ink-muted">Pickers</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.PickEm.Members}}</p>
     <p class="text-2xs text-ink-subtle">On the board</p>
@@ -49,26 +49,26 @@
 </div>
 {{else}}
 <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" data-record-totals data-coop-summary>
-  <div class="ui-card px-3 py-2.5">
+  <div class="ui-card ui-card-pad">
     <p class="text-2xs font-medium text-ink-muted">Group record</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.Record}}</p>
     <p class="text-2xs text-ink-subtle">
       {{.TotalSlips}} graded slip{{if ne .TotalSlips 1}}s{{end}}
     </p>
   </div>
-  <div class="ui-card px-3 py-2.5">
+  <div class="ui-card ui-card-pad">
     <p class="text-2xs font-medium text-ink-muted">Units P/L</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink{{end}}">
       {{.UnitsPL}}
     </p>
     <p class="text-2xs text-ink-subtle">Active leg odds</p>
   </div>
-  <div class="ui-card px-3 py-2.5">
+  <div class="ui-card ui-card-pad">
     <p class="text-2xs font-medium text-ink-muted">Win streak</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.LongestWin}}</p>
     <p class="text-2xs text-ink-subtle">Best run</p>
   </div>
-  <div class="ui-card px-3 py-2.5">
+  <div class="ui-card ui-card-pad">
     <p class="text-2xs font-medium text-ink-muted">Loss streak</p>
     <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-ink">{{.LongestLoss}}</p>
     <p class="text-2xs text-ink-subtle">Worst skid</p>
@@ -79,7 +79,7 @@
 
 {{define "record-group-standings"}}
 {{if .IsVersus}}
-<section class="space-y-3" data-record-standings data-versus-leaderboard>
+<section class="space-y-2.5 sm:space-y-3" data-record-standings data-versus-leaderboard>
   <div class="space-y-1">
     <h2 class="text-base font-semibold">Versus standings</h2>
     <p class="text-xs text-page-muted">
@@ -88,18 +88,18 @@
   </div>
 
   {{if not .Versus.Leaderboard}}
-    <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
+    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
       No entered players on graded Versus slips yet.
     </p>
   {{else}}
-    <div class="ui-card divide-y divide-line overflow-hidden sm:hidden" data-record-standings-list>
+    <div class="ui-card ui-row-list overflow-hidden sm:hidden" data-record-standings-list>
       {{range .Versus.Leaderboard}}
-        <div class="px-3 py-2.5" data-record-standings-row>
+        <div class="ui-row-item" data-record-standings-row>
           <a href="{{.Href}}" class="flex items-center gap-2.5 min-w-0 group">
             <span class="w-4 shrink-0 text-right font-mono text-2xs tabular-nums text-ink-muted">#{{.Rank}}</span>
             {{template "avatar" .Avatar}}
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-sm font-semibold text-ink group-hover:underline">{{.Name}}</span>
+              <span class="ui-identity-wrap block text-sm font-semibold text-ink group-hover:underline">{{.Name}}</span>
               <span class="block font-mono text-2xs tabular-nums text-ink-muted">
                 {{.MatchesEntered}} match{{if ne .MatchesEntered 1}}es{{end}} &middot; {{.Crowns}} crown{{if ne .Crowns 1}}s{{end}} &middot; {{.Cashes}} cash{{if ne .Cashes 1}}es{{end}}
               </span>
@@ -133,7 +133,7 @@
               <td class="px-4 py-3">
                 <a href="{{.Href}}" class="flex items-center gap-2.5 min-w-0 group">
                   {{template "avatar" .Avatar}}
-                  <span class="truncate font-medium text-ink group-hover:underline">{{.Name}}</span>
+                  <span class="ui-identity-wrap font-medium text-ink group-hover:underline">{{.Name}}</span>
                 </a>
               </td>
               <td class="px-3 py-3 text-right font-mono tabular-nums font-medium text-ink">{{.Crowns}}</td>
@@ -151,7 +151,7 @@
   {{end}}
 </section>
 {{else if .IsPickEm}}
-<section class="space-y-3" data-record-standings data-pickem-leaderboard>
+<section class="space-y-2.5 sm:space-y-3" data-record-standings data-pickem-leaderboard>
   <div class="space-y-1">
     <h2 class="text-base font-semibold">Pick-Em standings</h2>
     <p class="text-xs text-page-muted">
@@ -159,14 +159,14 @@
     </p>
   </div>
 
-  <div class="ui-card divide-y divide-line overflow-hidden sm:hidden" data-record-standings-list>
+  <div class="ui-card ui-row-list overflow-hidden sm:hidden" data-record-standings-list>
     {{range .PickEm.Leaderboard}}
-      <div class="px-3 py-2.5" data-record-standings-row>
+      <div class="ui-row-item" data-record-standings-row>
         <a href="{{.Href}}" class="flex items-center gap-2.5 min-w-0 group">
           <span class="w-4 shrink-0 text-right font-mono text-2xs tabular-nums text-ink-muted">#{{.Rank}}</span>
           {{template "avatar" .Avatar}}
           <span class="min-w-0 flex-1">
-            <span class="block truncate text-sm font-semibold text-ink group-hover:underline">{{.Name}}</span>
+            <span class="ui-identity-wrap block text-sm font-semibold text-ink group-hover:underline">{{.Name}}</span>
             <span class="block font-mono text-2xs tabular-nums text-ink-muted">
               {{.WeeksPlayed}} wk{{if ne .WeeksPlayed 1}}s{{end}} &middot; <span class="{{if .StreakPos}}text-positive-ink{{else if .StreakNeg}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.Streak}}</span> &middot; W{{.LongestWin}} / L{{.LongestLoss}}
             </span>
@@ -198,7 +198,7 @@
             <td class="px-4 py-3">
               <a href="{{.Href}}" class="flex items-center gap-2.5 min-w-0 group">
                 {{template "avatar" .Avatar}}
-                <span class="truncate font-medium text-ink group-hover:underline">{{.Name}}</span>
+                <span class="ui-identity-wrap font-medium text-ink group-hover:underline">{{.Name}}</span>
               </a>
             </td>
             <td class="px-3 py-3 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
@@ -227,18 +227,18 @@
   </div>
 
   {{if not .Leaderboard}}
-    <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
+    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
       No member legs on graded slips yet.
     </p>
   {{else}}
-    <div class="ui-card divide-y divide-line overflow-hidden sm:hidden" data-record-standings-list>
+    <div class="ui-card ui-row-list overflow-hidden sm:hidden" data-record-standings-list>
       {{range .Leaderboard}}
-        <div class="space-y-1.5 px-3 py-2.5" data-record-standings-row>
+        <div class="ui-row-item space-y-1.5" data-record-standings-row>
           <a href="{{.Href}}" class="flex items-center gap-2.5 min-w-0 group">
             <span class="w-4 shrink-0 text-right font-mono text-2xs tabular-nums text-ink-muted">#{{.Rank}}</span>
             {{template "avatar" .Avatar}}
             <span class="min-w-0 flex-1">
-              <span class="block truncate text-sm font-semibold text-ink group-hover:underline">{{.Name}}</span>
+              <span class="ui-identity-wrap block text-sm font-semibold text-ink group-hover:underline">{{.Name}}</span>
               <span class="flex flex-wrap items-center gap-1 font-mono text-2xs tabular-nums text-ink-muted">Legs: {{.LegsRecord}} &middot; {{.HitPct}} &middot; {{template "price-chance" .AvgLegOddsPriceChance}}</span>
             </span>
             <span class="shrink-0 font-mono text-xs font-semibold tabular-nums {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.DollarPL}}</span>
@@ -273,7 +273,7 @@
                 <div class="flex flex-wrap items-center gap-2.5">
                   <a href="{{.Href}}" class="flex items-center gap-2.5 min-w-0 group">
                     {{template "avatar" .Avatar}}
-                    <span class="truncate font-medium text-ink group-hover:underline">{{.Name}}</span>
+                    <span class="ui-identity-wrap font-medium text-ink group-hover:underline">{{.Name}}</span>
                   </a>
                   {{if .Tags}}
                     <div class="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -306,12 +306,12 @@
 {{define "record-group-highlights"}}
 {{if not .IsPickEm}}
 {{if or .GroupBestBet .GroupWorstBeat .GroupClosestCall .ClosestURL}}
-<section class="space-y-3" data-record-highlights>
+<section class="space-y-2.5 sm:space-y-3" data-record-highlights>
   <div class="space-y-1">
     <h2 class="text-base font-semibold">Group highlights</h2>
     <p class="text-xs text-page-muted">The best bet, worst beat, and closest call across the group. Each card links to its slip.</p>
   </div>
-  <div class="grid gap-3 lg:grid-cols-3">
+  <div class="grid gap-2.5 sm:gap-3 lg:grid-cols-3">
     {{if .GroupBestBet}}
       <section class="space-y-2" data-record-highlight="best-bet">
         <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Best bet</h3>
@@ -336,7 +336,7 @@
 {{define "record-group-charts"}}
 {{if .IsVersus}}
   {{if .VersusTrendChart.Show}}
-    <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="versus-trend">
+    <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="versus-trend">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="space-y-0.5">
           <h2 class="text-sm font-semibold text-ink">Club vs. House</h2>
@@ -353,7 +353,7 @@
   {{end}}
 {{else if .IsPickEm}}
   {{if .PickEmTrendChart.Show}}
-    <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="pickem-trend">
+    <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="pickem-trend">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="space-y-0.5">
           <h2 class="text-sm font-semibold text-ink">Weekly accuracy</h2>
@@ -370,7 +370,7 @@
   {{end}}
 {{else}}
   {{if .UnitsCurveChart.Show}}
-    <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="units-curve">
+    <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="units-curve">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="space-y-0.5">
           <h2 class="text-sm font-semibold text-ink">{{if .Period.IsAllTime}}All-time{{else}}Season{{end}} Units P/L</h2>
@@ -389,9 +389,9 @@
   {{end}}
 
   {{if or .SkillChalkChart.Show .ConvictionScatter.Show}}
-    <div class="grid gap-4 {{if and .SkillChalkChart.Show .ConvictionScatter.Show}}sm:grid-cols-2{{end}}">
+    <div class="grid gap-2.5 sm:gap-4 {{if and .SkillChalkChart.Show .ConvictionScatter.Show}}sm:grid-cols-2{{end}}">
       {{if .SkillChalkChart.Show}}
-        <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="skill-chalk">
+        <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="skill-chalk">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <div class="space-y-0.5">
               <h3 class="text-sm font-semibold text-ink">Skill vs. Chalk</h3>
@@ -449,7 +449,7 @@
       {{end}}
 
       {{if .ConvictionScatter.Show}}
-        <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="conviction-scatter">
+        <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="conviction-scatter">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <div class="space-y-0.5">
               <h3 class="text-sm font-semibold text-ink">Conviction vs. Vegas</h3>

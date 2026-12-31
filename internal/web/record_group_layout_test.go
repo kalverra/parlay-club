@@ -146,7 +146,7 @@ func TestGroupPageLayoutOrderCompactStandingsAndClosedSections(t *testing.T) {
 			// One compact standings row per member on phones, table from sm: up.
 			assert.Contains(t, body, `data-record-standings-list`)
 			assert.Contains(t, body, `data-record-standings-row`)
-			assert.Contains(t, body, `class="ui-card divide-y divide-line overflow-hidden sm:hidden"`)
+			assert.Contains(t, body, `class="ui-card ui-row-list overflow-hidden sm:hidden"`)
 			assert.Contains(t, body, `class="hidden sm:block overflow-x-auto ui-card"`)
 
 			// Report and history details start closed and load when opened.

@@ -541,7 +541,7 @@ func TestPlaceholderPages(t *testing.T) {
 			webui.TabRecord,
 			"Record Book",
 			"Join or create a group to see its Record Book.",
-			`<h1 class="text-xl font-semibold">Record Book</h1>`,
+			`<h1 class="font-display text-lg font-semibold leading-tight sm:text-xl">Record Book</h1>`,
 		},
 	}
 

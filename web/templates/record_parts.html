@@ -31,7 +31,7 @@
 {{define "record-lazy-section"}}
 <details class="ui-card" data-record-lazy data-own-error data-record-section="{{.Section}}">
   <summary
-    class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden"
+    class="ui-card-pad flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 [&::-webkit-details-marker]:hidden"
     hx-get="{{.URL}}"
     hx-trigger="click once"
     hx-target="next [data-record-section-body]"
@@ -40,7 +40,7 @@
     <span class="text-sm font-semibold text-ink">{{.Title}}</span>
     <span class="text-xs text-ink-subtle">{{.Subtitle}}</span>
   </summary>
-  <div class="border-t border-line px-4 py-3" data-record-section-body>
+  <div class="ui-card-pad border-t border-line" data-record-section-body>
     <p class="text-xs text-ink-muted" data-record-loading>Opening&hellip;</p>
     <p class="hidden text-xs text-ink-muted" data-record-retry>
       Couldn&rsquo;t load this yet.
@@ -77,7 +77,7 @@
 {{if .IsVersus}}{{$title = "Every match"}}{{$subtitle = "Graded Versus slips"}}{{else if .IsPickEm}}{{$title = "Every week"}}{{$subtitle = "Graded weeks"}}{{end}}
 {{template "record-lazy-section" (dict "Section" "history" "URL" .HistoryURL "Title" $title "Subtitle" $subtitle)}}
 {{else}}
-<p class="ui-card border-dashed p-4 text-sm text-ink-muted">
+<p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
   {{if .IsVersus}}
     No graded Versus matches for {{.VersusMember.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
   {{else if .IsPickEm}}
@@ -136,19 +136,19 @@
 
 {{define "record-report"}}
     {{if .Transparency.HasData}}
-      <div class="space-y-4" data-transparency-section>
+      <div class="space-y-2.5 sm:space-y-4" data-transparency-section>
         <p class="text-xs text-page-muted">
           Pre-kickoff Parlay grades, Price tags, Hit-chance buckets, and construction checks measured against final results.
         </p>
 
         {{if .Transparency.LowSample}}
-          <p class="ui-card border-warning/40 bg-warning-soft px-3.5 py-2.5 text-xs text-warning-ink" data-transparency-low-sample>
+          <p class="ui-card ui-card-pad border-warning/40 bg-warning-soft text-xs text-warning-ink" data-transparency-low-sample>
             Small sample so far ({{.Transparency.GradedSlips}} graded slip{{if ne .Transparency.GradedSlips 1}}s{{end}}, {{.Transparency.DecidedLegs}} decided leg{{if ne .Transparency.DecidedLegs 1}}s{{end}}). Numbers will swing until the sample grows.
           </p>
         {{end}}
 
         {{if .ProcessMatrixChart.Show}}
-          <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="process-matrix">
+          <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="process-matrix">
             <div class="space-y-0.5">
               <h3 class="text-sm font-semibold text-ink">Process vs. outcome</h3>
               <p class="text-xs text-ink-muted">Pre-kickoff Parlay score (B/C cutpoint at 73) vs. final slip result</p>
@@ -197,7 +197,7 @@
 
             <div class="space-y-2.5 sm:hidden">
               {{range .Transparency.ParlayGrades}}
-                <div class="ui-card p-3.5 space-y-2.5">
+                <div class="ui-card ui-card-pad space-y-2">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                       <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
@@ -272,7 +272,7 @@
 
             <div class="space-y-2.5 sm:hidden">
               {{range .Transparency.PriceTags}}
-                <div class="ui-card p-3.5 space-y-2.5">
+                <div class="ui-row-item space-y-1.5">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                       <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.TagClass}}">{{.Tag}}</span>
@@ -337,7 +337,7 @@
           </div>
         {{end}}
 
-        <div class="grid gap-4 sm:grid-cols-2">
+        <div class="grid gap-2.5 sm:grid-cols-2 sm:gap-4">
           {{if .Transparency.HitChanceBands}}
             <div class="space-y-2">
               <h3 class="text-sm font-semibold">Hit-chance calibration</h3>
@@ -420,7 +420,7 @@
   hx-get="{{.HistoryMoreHref}}"
   hx-target="#record-history-list"
   hx-swap="beforeend"
-  class="text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
+  class="ui-btn ui-btn--secondary ui-btn--sm"
 >Show more</a>
 {{end}}
 </div>
@@ -430,14 +430,14 @@
           {{range .Slips}}
             <a
               href="/slips/{{.SlipID}}"
-              class="flex items-start gap-3 px-3.5 py-3 transition hover:bg-surface-2"
+              class="ui-row-item flex items-start gap-2.5 transition hover:bg-surface-2 sm:gap-3"
               data-match-log-row
               data-mode="{{.Mode.Key}}"
             >
               {{template "mode-log-emblem" .Mode}}
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <span class="truncate text-sm font-semibold text-ink">{{.SlipName}}</span>
+                  <span class="ui-identity-wrap text-sm font-semibold text-ink">{{.SlipName}}</span>
                   {{if .Grade}}
                     <span class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
                   {{end}}
@@ -472,7 +472,7 @@
 {{else if .Slips}}
 <div class="space-y-3" data-record-history="coop">
   <p class="text-xs text-page-muted">Newest graded slips first</p>
-  <div id="record-history-list" class="ui-card divide-y divide-line overflow-hidden" data-match-log="coop">
+  <div id="record-history-list" class="ui-card ui-row-list overflow-hidden" data-match-log="coop">
     {{template "record-coop-slip-rows" .}}
   </div>
   {{if .HistoryHasMore}}
@@ -493,7 +493,7 @@
                 {{template "mode-log-emblem" .Mode}}
                 <div class="min-w-0 flex-1 space-y-1">
                   <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span class="truncate text-sm font-semibold text-ink">{{.SlipName}}</span>
+                    <span class="ui-identity-wrap text-sm font-semibold text-ink">{{.SlipName}}</span>
                     <span class="shrink-0 text-xs font-medium text-ink-muted">{{.WeekLabel}}</span>
                   </div>
                   <p class="text-xs text-ink-muted">{{.RulesSummary}} &middot; {{.EnteredCount}} entered</p>
@@ -523,7 +523,7 @@
 {{else if .Versus.Slips}}
 <div class="space-y-3" data-versus-slips>
   <p class="text-xs text-page-muted">Newest graded matches first</p>
-  <div id="record-history-list" class="ui-card divide-y divide-line overflow-hidden" data-match-log="versus">
+  <div id="record-history-list" class="ui-card ui-row-list overflow-hidden" data-match-log="versus">
     {{template "record-versus-slip-rows" .}}
   </div>
   {{if .HistoryHasMore}}
@@ -535,7 +535,7 @@
 
 {{define "record-pickem-week-rows"}}
             {{range .PickEm.WeeklyRows}}
-              <div class="ui-card p-3.5 space-y-2.5">
+              <div class="ui-row-item space-y-1.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex items-center gap-2">
                     <span class="text-sm font-semibold text-ink">{{.Label}}</span>
@@ -545,11 +545,11 @@
                     <span class="ui-stamp bg-positive-soft text-positive-ink text-2xs">Top: {{.TopPickers}}</span>
                   {{end}}
                 </div>
-                <div class="flex flex-wrap gap-1.5">
+                <div class="flex flex-wrap gap-x-1.5 gap-y-2">
                   {{range .Members}}
                     <a
                       href="{{.Href}}"
-                      class="rounded-full border px-2 py-0.5 text-xs transition {{if .TopPicker}}border-positive bg-positive-soft text-positive-ink font-medium{{else}}border-line bg-surface-2 text-ink-muted hover:border-line-strong hover:text-ink{{end}}"
+                      class="ui-chip ui-chip--compact transition {{if .TopPicker}}border-positive bg-positive-soft text-positive-ink font-medium{{end}}"
                     >
                       {{.Name}} <span class="font-mono tabular-nums">{{.Record}}</span>
                     </a>
@@ -566,7 +566,7 @@
 {{else if .PickEm.WeeklyRows}}
 <div class="space-y-3" data-pickem-weekly>
   <p class="text-xs text-page-muted">Newest graded weeks first</p>
-  <div id="record-history-list" class="space-y-2.5">
+  <div id="record-history-list" class="ui-card ui-row-list overflow-hidden">
     {{template "record-pickem-week-rows" .}}
   </div>
   {{if .HistoryHasMore}}
@@ -580,14 +580,14 @@
           {{range .VersusMatches}}
             <a
               href="/slips/{{.SlipID}}"
-              class="ui-card block p-3.5 space-y-3 transition hover:border-line-strong hover:bg-surface-2"
+              class="ui-row-item block space-y-2 transition hover:bg-surface-2"
             >
               <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <div class="min-w-0 space-y-1">
                   <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                     <span class="font-medium text-ink">{{.WeekLabel}}</span>
                     <span aria-hidden="true">&middot;</span>
-                    <span class="truncate font-semibold text-ink">{{.SlipName}}</span>
+                    <span class="ui-identity-wrap font-semibold text-ink">{{.SlipName}}</span>
                     {{if gt .Rank 0}}
                       <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 font-mono text-2xs font-semibold tabular-nums text-ink-muted">#{{.Rank}}</span>
                     {{end}}
@@ -628,11 +628,11 @@
 <div class="space-y-3" data-versus-history>
   <p class="text-xs text-page-muted">Newest graded matches first</p>
   {{if not .VersusMatches}}
-    <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
+    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
       No graded Versus matches for {{.VersusMember.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
     </p>
   {{else}}
-    <div id="record-history-list" class="space-y-3">
+    <div id="record-history-list" class="ui-card ui-row-list overflow-hidden">
       {{template "record-member-versus-match-rows" .}}
     </div>
     {{if .HistoryHasMore}}
@@ -650,9 +650,9 @@
                 <h3 class="text-sm font-semibold text-ink">{{.Label}}</h3>
                 <span class="font-mono text-xs tabular-nums text-ink-muted">{{.Record}} ({{.WinPct}})</span>
               </div>
-              <div class="space-y-2">
+              <div class="ui-card ui-row-list overflow-hidden">
                 {{range .Picks}}
-                  <div class="ui-card p-3 flex flex-wrap items-center justify-between gap-3">
+                  <div class="ui-row-item flex flex-wrap items-center justify-between gap-2">
                     <div class="min-w-0 space-y-1">
                       {{if .HasGame}}
                         <div class="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
@@ -694,11 +694,11 @@
 <div class="space-y-3" data-pickem-history>
   <p class="text-xs text-page-muted">Newest graded weeks first</p>
   {{if not .PickEmWeeks}}
-    <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
+    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
       No graded Pick-Em picks for {{.PickEmMember.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
     </p>
   {{else}}
-    <div id="record-history-list" class="space-y-4">
+    <div id="record-history-list" class="space-y-2.5 sm:space-y-4">
       {{template "record-member-pickem-week-rows" .}}
     </div>
     {{if .HistoryHasMore}}
@@ -713,14 +713,14 @@
         {{range .Bets}}
           <a
             href="/slips/{{.SlipID}}"
-            class="ui-card block p-3.5 transition hover:border-line-strong hover:bg-surface-2"
+            class="ui-row-item block space-y-1.5 transition hover:bg-surface-2 sm:space-y-2"
           >
             <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <div class="min-w-0 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                   <span class="font-medium text-ink">{{.WeekLabel}}</span>
                   <span aria-hidden="true">&middot;</span>
-                  <span class="truncate">{{.SlipName}}</span>
+                  <span class="ui-identity-wrap">{{.SlipName}}</span>
                   <span class="rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.SlipResultClass}}">Slip {{.SlipResult}}</span>
                   {{if .SlipGrade}}
                     <span class="rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.SlipGradeClass}}">Parlay {{.SlipGrade}}</span>
@@ -769,11 +769,11 @@
 <div class="space-y-3" data-record-history="coop">
   <p class="text-xs text-page-muted">Newest graded slips first</p>
   {{if not .Bets}}
-    <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
+    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
       No graded legs for {{.Member.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
     </p>
   {{else}}
-    <div id="record-history-list" class="space-y-2.5">
+    <div id="record-history-list" class="ui-card ui-row-list overflow-hidden">
       {{template "record-member-bet-rows" .}}
     </div>
     {{if .HistoryHasMore}}
@@ -786,14 +786,14 @@
 
 {{define "record-conviction"}}
 {{if .HasContent}}
-<section class="space-y-3" data-record-conviction>
+<section class="space-y-2.5 sm:space-y-3" data-record-conviction>
   <div class="space-y-1">
     <h2 class="text-base font-semibold">Pick conviction</h2>
     <p class="text-xs text-page-muted">How your saved chances held up beside Vegas&rsquo;s on the same picks.</p>
   </div>
 
   {{if .Calibration.Show}}
-    <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="conviction-calibration">
+    <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="conviction-calibration">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="space-y-0.5">
           <h3 class="text-sm font-semibold text-ink">Calibration vs. Vegas</h3>
@@ -864,13 +864,13 @@
       <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
     </div>
   {{else}}
-    <div class="ui-card border-dashed p-4 text-sm text-ink-muted" data-conviction-threshold>
+    <div class="ui-card ui-card-pad border-dashed text-sm text-ink-muted" data-conviction-threshold>
       {{.Threshold}}
     </div>
   {{end}}
 
   {{if .Confidence.Show}}
-    <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="conviction-confidence-week">
+    <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="conviction-confidence-week">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="space-y-0.5">
           <h3 class="text-sm font-semibold text-ink">Confidence by week</h3>
@@ -925,7 +925,7 @@
   {{end}}
 
   {{if .Accuracy.Show}}
-    <div class="ui-card relative p-3.5 space-y-2.5" data-record-chart="conviction-accuracy">
+    <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="conviction-accuracy">
       <div class="space-y-0.5">
         <h3 class="text-sm font-semibold text-ink">Accuracy vs. Vegas</h3>
         <p class="text-xs text-ink-muted">{{.Accuracy.Caption}}</p>
@@ -977,7 +977,7 @@
       <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
     </div>
   {{else if .Accuracy.Threshold}}
-    <div class="ui-card border-dashed p-4 text-sm text-ink-muted" data-conviction-accuracy-threshold>
+    <div class="ui-card ui-card-pad border-dashed text-sm text-ink-muted" data-conviction-accuracy-threshold>
       {{.Accuracy.Threshold}}
     </div>
   {{end}}

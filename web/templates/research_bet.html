@@ -1,5 +1,5 @@
 {{define "content"}}
-<section class="space-y-4">
+<section class="space-y-2.5 sm:space-y-4">
   {{if .WeekLabel}}
     <div class="flex items-center justify-end gap-3">
       <span class="shrink-0 text-xs font-medium text-page-muted">{{.WeekLabel}}</span>
@@ -7,13 +7,13 @@
   {{end}}
 
   {{if .View.Missing}}
-    <div class="ui-card space-y-3 border-dashed p-4">
+    <div class="ui-card ui-card-pad space-y-2.5 border-dashed sm:space-y-3">
       <h1 class="text-lg font-semibold text-ink">Bet not found</h1>
       <p class="text-sm text-ink-muted">{{.View.MissingMessage}}</p>
     </div>
   {{else}}
     <!-- Unified bet summary, pricing, and add-to-slip card -->
-    <div class="ui-card space-y-3 p-4" data-bet-summary>
+    <div class="ui-card ui-card-pad space-y-3 sm:space-y-4" data-bet-summary>
       <div class="flex items-start gap-3">
         {{if .View.HeadshotURL}}
           {{template "player-portrait" (dict "URL" .View.HeadshotURL "Initials" .View.Initials "Size" "h-11 w-11" "TextSize" "text-xs")}}
@@ -25,8 +25,8 @@
         <div class="min-w-0 flex-1">
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <h1 class="text-lg font-semibold leading-tight text-ink">{{.View.Selection}}</h1>
-              <p class="mt-0.5 truncate text-xs text-ink-muted">
+              <h1 class="ui-identity-wrap text-lg font-semibold leading-tight text-ink">{{.View.Selection}}</h1>
+              <p class="ui-identity-wrap mt-0.5 text-xs text-ink-muted">
                 {{.View.Matchup}}{{if .View.Position}} &middot; {{.View.Position}}{{end}}{{if .View.KickoffISO}} &middot; <time datetime="{{.View.KickoffISO}}">{{.View.KickoffFallback}}</time>{{end}}
               </p>
             </div>
@@ -44,14 +44,14 @@
               {{template "split-line-badge" .View.SplitLine}}
             {{end}}
             {{if .View.Reason}}
-              <span class="min-w-0 truncate text-ink-muted">{{if .View.ReasonTermSlug}}{{template "term-tip" (termTip .View.ReasonTermSlug .View.Reason "/build")}}{{else}}{{.View.Reason}}{{end}}</span>
+              <span class="ui-identity-wrap min-w-0 text-ink-muted">{{if .View.ReasonTermSlug}}{{template "term-tip" (termTip .View.ReasonTermSlug .View.Reason "/build")}}{{else}}{{.View.Reason}}{{end}}</span>
             {{end}}
           </div>
         </div>
       </div>
 
       {{if .View.AddSlips}}
-        <form action="{{(index .View.AddSlips 0).PostURL}}" method="post" class="border-t border-line pt-3">
+        <form action="{{(index .View.AddSlips 0).PostURL}}" method="post" class="border-t border-line pt-2.5 sm:pt-3">
           <input type="hidden" name="quick" value="1">
           <input type="hidden" name="from" value="research">
           <input type="hidden" name="return" value="{{.View.ReturnURL}}">
@@ -94,9 +94,9 @@
 
     <!-- Game market team research -->
     {{with .View.TeamContext}}
-      <div class="space-y-3" data-team-context>
+      <div class="space-y-2.5 sm:space-y-3" data-team-context>
         <!-- Above-the-fold hero: head-to-head EPA matchup and recent L5 team form -->
-        <div class="ui-card space-y-4 p-4" data-team-hero>
+        <div class="ui-card ui-card-pad space-y-3 sm:space-y-4" data-team-hero>
           <div data-epa-card>
             <div class="flex flex-wrap items-center justify-between gap-2">
               <h2 class="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">
@@ -130,9 +130,9 @@
                   {{range .EPAMatchups}}
                     <div class="space-y-1" data-epa-matchup-row="{{.Key}}">
                       <div class="flex items-center justify-between gap-2 text-2xs">
-                        <span class="min-w-0 truncate font-semibold text-ink">{{.Offense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}}</span>
+                        <span class="ui-identity-wrap min-w-0 font-semibold text-ink">{{.Offense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}}</span>
                         <span class="shrink-0 text-ink-subtle">vs</span>
-                        <span class="min-w-0 truncate text-right text-ink">{{.Defense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}} def</span>
+                        <span class="ui-identity-wrap min-w-0 text-right text-ink">{{.Defense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}} def</span>
                       </div>
                       <div class="flex items-center gap-1.5">
                         <div class="flex min-w-0 flex-1 items-center gap-1.5">
@@ -162,7 +162,7 @@
                 <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Overall EPA ranks</h3>
                 <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {{range .Teams}}
-                    <div class="rounded-lg border border-line bg-surface-2 p-3">
+                    <div class="ui-card-pad rounded-lg border border-line bg-surface-2">
                       <div class="flex items-center gap-2">
                         {{template "team-logo" (dict "URL" .Logo "Size" "h-4 w-4")}}
                         <p class="text-xs font-semibold text-ink">{{.Team}}</p>
@@ -198,7 +198,7 @@
 
           {{with .StyleMatchup}}
             {{if or .PaceRows .PassRushRows}}
-              <div class="border-t border-line pt-3" data-team-style-matchup>
+              <div class="border-t border-line pt-2.5 sm:pt-3" data-team-style-matchup>
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Pace &amp; pass rush</h3>
                   <span class="text-2xs text-ink-subtle">League rank</span>
@@ -222,7 +222,7 @@
           {{end}}
 
           {{with .FormChart}}
-            <div class="border-t border-line pt-3" data-team-form-chart data-default-mode="{{.DefaultMode}}" data-bar-detail-scope>
+            <div class="border-t border-line pt-2.5 sm:pt-3" data-team-form-chart data-default-mode="{{.DefaultMode}}" data-bar-detail-scope>
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Recent form &middot; L5</h3>
                 {{if .HasTargetLine}}
@@ -346,7 +346,7 @@
         </div>
 
         <!-- Compact conditions and key injuries below the hero charts -->
-        <div class="ui-card space-y-3 p-4" data-team-conditions>
+        <div class="ui-card ui-card-pad space-y-2.5 sm:space-y-3" data-team-conditions>
           <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Conditions &amp; key injuries</h2>
           <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-muted" data-team-conditions-strip>
             {{if .Venue}}<span>{{.Venue}}</span>{{end}}
@@ -355,7 +355,7 @@
           </div>
           <div class="space-y-2">
             {{range .Injuries}}
-              <div class="rounded-lg border border-line bg-surface-2 p-2.5">
+              <div class="ui-card-pad rounded-lg border border-line bg-surface-2">
                 <div class="flex items-center gap-2">
                   {{template "team-logo" (dict "URL" .LogoURL "Size" "h-4 w-4")}}
                   <h4 class="text-xs font-medium text-ink">{{.Team}}</h4>
@@ -367,7 +367,7 @@
                         <div class="flex min-w-0 items-center gap-2">
                           {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                           <span class="shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-2xs font-semibold text-ink-muted">{{.Position}}</span>
-                          <span class="min-w-0 truncate font-medium text-ink">{{.FullName}}</span>
+                          <span class="ui-identity-wrap min-w-0 font-medium text-ink">{{.FullName}}</span>
                         </div>
                         <span class="shrink-0 rounded border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-medium text-warning-ink">{{.Status}}</span>
                       </li>
@@ -387,12 +387,12 @@
 
     <!-- Book prices (collapsed below visualizations) -->
     {{if or .View.Pricing.HasPrices .View.Pricing.SnapshotBooks}}
-      <div class="ui-card p-3" data-snapshot-section>
+      <div class="ui-card ui-card-pad" data-snapshot-section>
         {{if .View.Pricing.HasPrices}}
           <details class="group" data-all-books>
             <summary
               data-track="research-books-toggle"
-              class="flex min-h-9 cursor-pointer list-none flex-wrap items-center justify-between gap-2 text-xs font-semibold text-ink [&::-webkit-details-marker]:hidden"
+              class="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-2 text-xs font-semibold text-ink [&::-webkit-details-marker]:hidden"
             >
               <span class="flex flex-wrap items-center gap-2">
                 <span>Book prices ({{.View.Pricing.BookCount}})</span>
@@ -434,7 +434,7 @@
                       <td class="py-2 pr-2">
                         <div class="flex flex-wrap items-center gap-1.5">
                           {{template "book-logo" .BookKey}}
-                          <span class="min-w-0 truncate font-medium capitalize text-ink">{{.Book}}</span>
+                          <span class="ui-identity-wrap min-w-0 font-medium capitalize text-ink">{{.Book}}</span>
                           {{if .Home}}<span class="rounded border border-accent bg-surface px-1 py-0.5 text-2xs font-semibold text-ink">Your book</span>{{end}}
                           {{if .Best}}<span class="rounded border border-positive bg-positive-soft px-1 py-0.5 text-2xs font-semibold text-positive-ink">Best</span>{{end}}
                         </div>

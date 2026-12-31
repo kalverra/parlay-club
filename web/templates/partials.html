@@ -3606,9 +3606,9 @@
   {{range .}}
     <div class="space-y-0.5" data-preview-epa-row="{{.Key}}">
       <div class="flex items-center justify-between gap-2 text-2xs">
-        <span class="min-w-0 truncate font-semibold text-ink">{{.Offense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}}</span>
+        <span class="ui-identity-wrap min-w-0 font-semibold text-ink">{{.Offense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}}</span>
         <span class="shrink-0 text-ink-subtle">vs</span>
-        <span class="min-w-0 truncate text-right text-ink">{{.Defense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}} def</span>
+        <span class="ui-identity-wrap min-w-0 text-right text-ink">{{.Defense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}} def</span>
       </div>
       <div class="flex items-center gap-1.5">
         <div class="flex min-w-0 flex-1 items-center gap-1">
@@ -3712,14 +3712,14 @@
 {{end}}
 
 {{define "research-leg-preview"}}
-<div class="space-y-2 text-xs" data-leg-research-preview="{{.LegID}}">
+<div class="space-y-1.5 text-xs" data-leg-research-preview="{{.LegID}}">
   {{if .Missing}}
     <p class="text-2xs text-ink-muted" data-leg-research-preview-empty>{{.MissingMessage}}</p>
   {{else if .Player}}
     {{$p := .Player}}
     <div class="flex flex-wrap items-center justify-between gap-1.5">
       <div class="flex min-w-0 items-center gap-1.5">
-        <span class="truncate font-semibold text-ink">{{$p.Name}}</span>
+        <span class="ui-identity-wrap font-semibold text-ink">{{$p.Name}}</span>
         {{if $p.Jersey}}<span class="font-mono text-2xs font-semibold tabular-nums text-ink-muted" data-player-jersey>#{{$p.Jersey}}</span>{{end}}
         {{if $p.InjuryStatus}}<span class="rounded-full border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-semibold text-warning-ink">{{$p.InjuryStatus}}</span>{{end}}
       </div>
@@ -3755,7 +3755,7 @@
   {{else if .TeamContext}}
     {{$tc := .TeamContext}}
     <div class="flex flex-wrap items-center justify-between gap-1.5">
-      <span class="font-semibold text-ink">{{$tc.Matchup}}</span>
+      <span class="ui-identity-wrap font-semibold text-ink">{{$tc.Matchup}}</span>
       {{if $tc.MarketValue}}
         <span class="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium text-ink-muted">{{$tc.MarketLabel}} {{$tc.MarketValue}}</span>
       {{end}}
@@ -3789,35 +3789,35 @@
 {{end}}
 
 {{define "research-game"}}
-<div id="research-game" class="space-y-4">
-  <div class="ui-card p-4">
+<div id="research-game" class="space-y-2.5 sm:space-y-4">
+  <div class="ui-card ui-card-pad">
     <div class="flex min-w-0 items-center gap-2">
       {{template "team-logo" (dict "URL" .AwayLogo "Size" "h-7 w-7")}}
-      <h2 class="min-w-0 truncate text-lg font-semibold text-ink">{{.GameTitle}}</h2>
+      <h2 class="ui-identity-wrap min-w-0 text-lg font-semibold leading-tight text-ink">{{.GameTitle}}</h2>
       {{template "team-logo" (dict "URL" .HomeLogo "Size" "h-7 w-7")}}
     </div>
 
     <!-- Injuries -->
-    <div class="mt-4">
+    <div class="mt-3">
       <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Key Injuries</h3>
-      <div class="mt-2 space-y-3">
+      <div class="mt-2 space-y-2">
         {{range .Injuries}}
-          <div class="rounded-lg border border-line bg-surface-2 p-3">
+          <div class="ui-card-pad rounded-lg border border-line bg-surface-2">
             <div class="flex items-center gap-2">
               {{template "team-logo" (dict "URL" .LogoURL "Size" "h-4 w-4")}}
               <h4 class="text-xs font-medium text-ink">{{.Team}}</h4>
             </div>
             {{if .Injuries}}
-              <ul class="mt-2 space-y-1.5">
+              <ul class="mt-1.5 space-y-1">
                 {{range .Injuries}}
                   <li class="flex items-center justify-between gap-2 text-xs">
                     <div class="flex min-w-0 items-center gap-2">
                       {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
                       <span class="shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-2xs font-semibold text-ink-muted">{{.Position}}</span>
                       {{if .AthleteID}}
-                        <a href="/build/players/{{.AthleteID}}" class="min-w-0 truncate font-medium text-ink hover:underline">{{.FullName}}</a>
+                        <a href="/build/players/{{.AthleteID}}" class="ui-identity-wrap min-w-0 font-medium text-ink hover:underline">{{.FullName}}</a>
                       {{else}}
-                        <span class="min-w-0 truncate font-medium text-ink">{{.FullName}}</span>
+                        <span class="ui-identity-wrap min-w-0 font-medium text-ink">{{.FullName}}</span>
                       {{end}}
                     </div>
                     <div class="flex shrink-0 items-center gap-2 text-right text-ink-muted">
@@ -3838,7 +3838,7 @@
     </div>
 
     <!-- Player Matches -->
-    <div class="mt-6 border-t border-line pt-4">
+    <div class="mt-4 border-t border-line pt-3 sm:mt-6 sm:pt-4">
       <div class="flex items-center justify-between">
         <div>
           <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Player Matches</h3>
@@ -3847,9 +3847,9 @@
       </div>
 
       {{if .Matches}}
-        <div class="mt-3 space-y-2">
+        <div class="ui-row-list mt-2.5 overflow-hidden rounded-lg border border-line bg-surface-2">
           {{range .Matches}}
-            <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs">
+            <div class="ui-row-item flex flex-wrap items-center justify-between gap-2 text-xs">
               <div class="min-w-0">
                 <span class="font-medium text-ink">{{.OddsName}}</span>
                 {{if .Team}}<span class="text-ink-subtle">({{.Team}})</span>{{end}}
@@ -3880,7 +3880,7 @@
           hx-post="/build/matches"
           hx-target="#research-game"
           hx-swap="outerHTML"
-          class="mt-4 rounded-lg border border-line bg-surface-2 p-3 space-y-3"
+          class="ui-card-pad mt-3 space-y-2.5 rounded-lg border border-line bg-surface-2 sm:mt-4 sm:space-y-3"
         >
           <input type="hidden" name="game_id" value="{{.GameID}}">
           <p class="text-xs font-semibold text-ink">Manual match fix</p>
@@ -3890,7 +3890,7 @@
               <select
                 id="match-odds-name"
                 name="odds_name"
-                class="w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+                class="min-h-11 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
                 required
               >
                 <option value="">Select prop player...</option>
@@ -3904,7 +3904,7 @@
               <select
                 id="match-team"
                 name="team"
-                class="w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+                class="min-h-11 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
                 required
               >
                 {{if .AwayTeam}}<option value="{{.AwayTeam}}">{{.AwayTeam}}</option>{{end}}
@@ -3916,7 +3916,7 @@
               <select
                 id="match-athlete"
                 name="athlete_id"
-                class="w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
+                class="min-h-11 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-ink"
                 required
               >
                 <option value="">Select athlete...</option>
@@ -3929,7 +3929,7 @@
           <button
             data-track="save-match"
             type="submit"
-            class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+            class="ui-btn ui-btn--primary ui-btn--sm"
           >
             Save match
           </button>
@@ -3945,17 +3945,17 @@
 {{define "research-player"}}
 <div
   id="research-player"
-  class="space-y-4"
+  class="space-y-2.5 sm:space-y-4"
   data-player-embedded="{{if .Embedded}}true{{else}}false{{end}}"
 >
   {{if not .Embedded}}
-    <div class="ui-card p-4" data-player-header>
+    <div class="ui-card ui-card-pad" data-player-header>
       <!-- Header -->
       <div class="flex items-start justify-between gap-3">
         <div class="flex min-w-0 items-center gap-3">
           {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Jersey" .Jersey "Size" "h-12 w-12" "TextSize" "text-sm")}}
           <div class="min-w-0">
-            <h2 class="truncate text-lg font-semibold text-ink">{{.Name}}</h2>
+            <h2 class="ui-identity-wrap text-lg font-semibold leading-tight text-ink sm:text-xl">{{.Name}}</h2>
             <p class="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
               {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}
               <span>{{if .Team}}{{.Team}}{{end}}{{if and .Team .Position}} &middot; {{end}}{{if .Position}}{{.Position}}{{end}}</span>
@@ -3976,7 +3976,7 @@
 
       <!-- Phone-first matchup context strip -->
       {{if .Matchup}}
-        <div class="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink-muted" data-player-matchup>
+        <div class="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-line bg-surface-2 px-2.5 py-2 text-xs text-ink-muted" data-player-matchup>
           <div class="flex items-center gap-1.5 font-semibold text-ink">
             {{template "team-logo" (dict "URL" .Matchup.OpponentLogo "Size" "h-4 w-4")}}
             <span>{{.Matchup.OpponentLabel}}</span>
@@ -4000,7 +4000,7 @@
 
   <!-- Game Log chart directly under the header -->
   <div
-    class="ui-card p-4"
+    class="ui-card ui-card-pad"
     data-player-chart-card
     {{if .ChartDense}}data-chart-dense="true"{{end}}
     {{if .ChartHideResults}}data-chart-hide-results="true"{{end}}
@@ -4037,14 +4037,14 @@
 
     <!-- Market selector tabs -->
     {{if .AvailableMarkets}}
-      <div class="mt-3 flex flex-wrap gap-1.5">
+      <div class="mt-2.5 flex flex-wrap gap-x-1.5 gap-y-2 sm:mt-3">
         {{range .AvailableMarkets}}
           <a
             href="{{.Href}}"
             hx-get="{{.Href}}"
             hx-target="#research-player"
             hx-swap="outerHTML"
-            class="rounded-full px-3 py-1 text-xs font-medium {{if .Active}}bg-accent text-accent-ink{{else}}border border-line-strong bg-surface-2 text-ink hover:bg-surface{{end}}"
+            class="ui-chip ui-chip--compact{{if .Active}} is-active{{end}}"
           >
             {{.Label}}
           </a>
@@ -4070,7 +4070,7 @@
     {{end}}
 
     {{if .PlayerChart.Bars}}
-      <div class="mt-3 rounded-lg border border-line bg-surface-2 px-2 pt-2.5 pb-2 sm:px-3" data-bar-detail-scope>
+      <div class="mt-2.5 rounded-lg border border-line bg-surface-2 px-2 pt-2 pb-1.5 sm:px-3" data-bar-detail-scope>
         {{if or .PlayerChart.HasLine .PlayerChart.HasOwnLines .CorrelatedStats}}
           <div class="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-2xs text-ink-muted" data-player-chart-legend>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -4297,7 +4297,7 @@
       <p class="mt-2 text-xs text-ink-subtle">No game log stats available for this market.</p>
     {{end}}
 
-    <div class="mt-3 space-y-2 border-t border-line pt-3" data-shape-usage>
+    <div class="mt-2.5 space-y-2 border-t border-line pt-2.5 sm:mt-3 sm:pt-3" data-shape-usage>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Shape &amp; Usage</h3>
         {{if gt .BeatOwnLineTotal 0}}
@@ -4313,7 +4313,7 @@
 
       {{if .RangeBullet}}
         <div
-          class="rounded-lg border border-line bg-surface-2 px-3 py-2"
+          class="ui-card-pad rounded-lg border border-line bg-surface-2"
           data-range-bullet
           aria-label="L5 Range {{.RangeBullet.RangeLabel}}"
         >
@@ -4343,7 +4343,7 @@
       {{end}}
 
       {{with .ExpectedVsActual}}
-        <div class="rounded-lg border border-line bg-surface-2 p-3" data-expected-vs-actual>
+        <div class="ui-card-pad rounded-lg border border-line bg-surface-2" data-expected-vs-actual>
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="inline-flex items-center gap-1 text-2xs font-semibold uppercase tracking-wide text-ink-muted">
               Actual vs expected
@@ -4373,7 +4373,7 @@
       {{if .UsageTiles}}
         <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {{range .UsageTiles}}
-            <div class="rounded-lg border border-line bg-surface-2 p-2.5 text-center" data-usage-tile>
+            <div class="ui-card-pad rounded-lg border border-line bg-surface-2 text-center" data-usage-tile>
               <div class="flex items-center justify-center gap-1 text-2xs font-semibold uppercase tracking-wide text-ink-muted">
                 <span class="min-w-0 truncate">{{.Label}}</span>
                 {{if .TermSlug}}{{template "term-tip" (termTip .TermSlug "?" "/build")}}{{end}}
@@ -4395,7 +4395,7 @@
 
   <!-- Opposing Defense Last-5 Chart -->
   {{if .OppDefenseChart}}
-    <div class="ui-card p-4" data-opp-defense-chart>
+    <div class="ui-card ui-card-pad" data-opp-defense-chart>
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">
           {{.OppDefenseTitle}}
@@ -4416,7 +4416,7 @@
         {{end}}
       </div>
 
-      <div class="mt-3 rounded-lg border border-line bg-surface-2 px-2 pt-6 pb-2 sm:px-3">
+      <div class="mt-2.5 rounded-lg border border-line bg-surface-2 px-2 pt-6 pb-2 sm:mt-3 sm:px-3">
         <div class="relative h-40">
           {{if .OppDefenseChart.HasLine}}
             <div
@@ -8109,20 +8109,20 @@
 {{define "player-lines-body"}}
 <div
   id="player-lines-body"
-  class="space-y-4"
+  class="space-y-2.5 sm:space-y-4"
   {{if .RefreshURL}}
     hx-get="{{.RefreshURL}}"
     hx-trigger="board-updated from:body"
     hx-swap="outerHTML"
   {{end}}
 >
-  <header class="ui-card p-4">
-    <div class="flex items-start gap-3">
+  <header class="ui-card ui-card-pad">
+    <div class="flex items-start gap-2.5 sm:gap-3">
       {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-12 w-12" "TextSize" "text-sm")}}
       <div class="min-w-0 flex-1">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <h1 class="truncate font-display text-xl font-bold text-ink">{{.Name}}</h1>
+            <h1 class="ui-identity-wrap font-display text-lg font-bold leading-tight text-ink sm:text-xl">{{.Name}}</h1>
             <p class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-medium text-ink-muted">
               {{if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{end}}
               <span>{{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}</span>
@@ -8135,7 +8135,7 @@
           {{end}}
         </div>
         {{if .Matchup}}
-          <div class="mt-2 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+          <div class="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
             {{template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "Size" "h-4 w-4")}}
             <span class="font-medium text-ink">{{.Matchup}}</span>
             {{if .KickoffISO}}
@@ -8148,11 +8148,11 @@
   </header>
 
   {{if .GameStarted}}
-    <div class="ui-card border-dashed p-4 text-sm text-ink-muted">
+    <div class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
       This game has kicked off, so its lines are closed.
     </div>
   {{else if .GameUnloaded}}
-    <div class="ui-card flex flex-wrap items-center justify-between gap-3 p-4">
+    <div class="ui-card ui-card-pad flex flex-wrap items-center justify-between gap-2 sm:gap-3">
       <div class="min-w-0 flex-1 space-y-0.5">
         <p class="text-sm font-semibold text-ink">Props for this game aren&rsquo;t loaded yet.</p>
         <p class="text-xs text-ink-muted">Load {{.Matchup}} player props to see lines for {{.Name}}.</p>
@@ -8169,15 +8169,15 @@
       </button>
     </div>
   {{else if .NoProps}}
-    <div class="ui-card border-dashed p-4 text-sm text-ink-muted">
+    <div class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
       No offensive prop lines are posted for {{.Name}} in {{.Matchup}} yet.
     </div>
   {{else}}
-    <div class="space-y-4">
+    <div class="space-y-2.5 sm:space-y-4">
       {{range .Sections}}
-        <section class="space-y-2">
-          <h2 class="px-1 font-display text-sm font-semibold uppercase tracking-wide text-page-muted">{{.Label}}</h2>
-          <div class="ui-card space-y-3 p-3">
+        <section class="space-y-1.5">
+          <h2 class="px-1 font-display text-xs font-semibold uppercase tracking-wide text-page-muted sm:text-sm">{{.Label}}</h2>
+          <div class="{{if $.SlipID}}ui-card ui-card-pad space-y-2.5 sm:space-y-3{{else}}ui-card ui-row-list overflow-hidden{{end}}">
             {{if $.SlipID}}
               {{range .PickLines}}
                 {{template "pick-line-group" .}}
@@ -8196,7 +8196,7 @@
 {{end}}
 
 {{define "player-line-group"}}
-<div id="{{.ID}}" class="player-line-group space-y-1.5">
+<div id="{{.ID}}" class="player-line-group ui-row-item space-y-1.5">
   {{if .IsOU}}
     <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
       {{if .Label}}<p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}{{if .SharedLine}} &middot; <span class="font-mono text-xs tabular-nums text-ink">{{.SharedLine}}</span>{{end}}</p>{{end}}
@@ -8204,13 +8204,13 @@
         {{template "split-line-badge" .SplitLine}}
       {{end}}
     </div>
-    <div class="grid grid-cols-2 gap-1.5">
+    <div class="grid grid-cols-2 gap-1.5 sm:gap-2">
       {{$sharedLine := .SharedLine}}
       {{range .Options}}
-        <div class="flex flex-col justify-between gap-2 rounded-lg border border-line-strong bg-surface-2 p-2.5">
+        <div class="ui-card-pad flex flex-col justify-between gap-1.5 rounded-lg border border-line-strong bg-surface-2 sm:gap-2">
           <div class="space-y-1">
             <div class="flex items-center justify-between gap-1.5">
-              <span class="inline-flex min-w-0 items-center gap-1 truncate text-sm font-semibold text-ink">
+              <span class="ui-identity-wrap inline-flex min-w-0 items-center gap-1 text-sm font-semibold text-ink">
                 <span aria-hidden="true">{{if eq .Side "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
                 <span>{{.Label}}{{if and (not $sharedLine) .Line}} {{.Line}}{{end}}</span>
               </span>
@@ -8252,10 +8252,10 @@
     {{if .Label}}<p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{.Label}}</p>{{end}}
     <div class="grid gap-2 {{if eq (len .Options) 1}}grid-cols-1{{else}}grid-cols-2{{end}}">
       {{range .Options}}
-        <div class="flex flex-col justify-between gap-2 rounded-lg border border-line-strong bg-surface-2 p-2.5">
+        <div class="ui-card-pad flex flex-col justify-between gap-1.5 rounded-lg border border-line-strong bg-surface-2 sm:gap-2">
           <div class="space-y-1">
             <div class="flex items-center justify-between gap-2">
-              <span class="truncate text-sm font-semibold text-ink">{{.Label}}</span>
+              <span class="ui-identity-wrap text-sm font-semibold text-ink">{{.Label}}</span>
               {{template "price-chance" (withoutChance .PriceChance)}}
             </div>
             {{if .SplitLine}}
@@ -8299,10 +8299,10 @@
           <div class="grid gap-1.5 p-2 {{if eq (len .Options) 2}}grid-cols-2{{else}}grid-cols-1{{end}}" data-alt-rung>
             {{$altSharedLine := .SharedLine}}
             {{range .Options}}
-              <div class="flex flex-col justify-between gap-2 rounded-lg border border-line-strong bg-surface p-2">
+              <div class="ui-card-pad flex flex-col justify-between gap-1.5 rounded-lg border border-line-strong bg-surface sm:gap-2">
                 <div class="space-y-1">
                   <div class="flex items-center justify-between gap-1.5">
-                    <span class="truncate text-xs font-semibold text-ink">{{.Label}}{{if ne .Side "YES"}}{{if and (not $altSharedLine) .Line}} {{.Line}}{{else if $altSharedLine}} {{$altSharedLine}}{{end}}{{end}}</span>
+                    <span class="ui-identity-wrap text-xs font-semibold text-ink">{{.Label}}{{if ne .Side "YES"}}{{if and (not $altSharedLine) .Line}} {{.Line}}{{else if $altSharedLine}} {{$altSharedLine}}{{end}}{{end}}</span>
                     {{template "price-chance" (withoutChance .PriceChance)}}
                   </div>
                   {{if or .Review.Hit.Has .Review.Value.Has}}

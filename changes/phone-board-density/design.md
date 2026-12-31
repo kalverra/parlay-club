@@ -348,7 +348,7 @@ Complexity: medium (sweeps the remaining secondary screens onto shared density p
 
 Risk: medium (broad template surface area with chart/capture interactions that require careful spacing verification)
 
-- [ ] Conform Research templates (`web/templates/research_bet.html`, `research_game.html`, `research_player.html`,
+- [x] Conform Research templates (`web/templates/research_bet.html`, `research_game.html`, `research_player.html`,
       `player.html`, and research partials in `web/templates/partials.html`) and Record Book templates (`record.html`,
       `record_group.html`, `record_member.html`, `record_parts.html`, `record_profile.html`) to `.ui-card-pad`, compact
       headers, compact `.ui-segmented` controls, hairline rows, and wrapped names while staying under Research's
