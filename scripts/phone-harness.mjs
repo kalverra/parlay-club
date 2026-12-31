@@ -235,6 +235,32 @@ export async function startSandbox() {
   await mkdir(tmpRoot, { recursive: true });
   const workDir = await mkdtemp(path.join(tmpRoot, "phone-audit-"));
   let server;
+  let stopPromise;
+  // Register before the build and health wait so an interrupt during the
+  // slowest startup steps still stops the server and removes the temp dir.
+  const handle = {
+    base: "",
+    workDir,
+    stop() {
+      if (!stopPromise) {
+        stopPromise = (async () => {
+          try {
+            if (server) {
+              await terminateProcess(server, 5000);
+            }
+          } finally {
+            try {
+              await rm(workDir, { recursive: true, force: true });
+            } finally {
+              unregisterResource(handle);
+            }
+          }
+        })();
+      }
+      return stopPromise;
+    },
+  };
+  registerResource(handle);
   try {
     await mkdir(path.join(workDir, "data"), { recursive: true });
     await symlink(path.join(repoRoot, "web"), path.join(workDir, "web"));
@@ -273,35 +299,10 @@ export async function startSandbox() {
 
     const base = `http://127.0.0.1:${port}`;
     await waitForHealth(base, server, () => log);
-
-    let stopPromise;
-    const handle = {
-      base,
-      workDir,
-      stop() {
-        if (!stopPromise) {
-          stopPromise = (async () => {
-            try {
-              await terminateProcess(server, 5000);
-            } finally {
-              try {
-                await rm(workDir, { recursive: true, force: true });
-              } finally {
-                unregisterResource(handle);
-              }
-            }
-          })();
-        }
-        return stopPromise;
-      },
-    };
-    registerResource(handle);
+    handle.base = base;
     return handle;
   } catch (error) {
-    if (server) {
-      await terminateProcess(server, 5000);
-    }
-    await rm(workDir, { recursive: true, force: true });
+    await handle.stop();
     throw error;
   }
 }
@@ -516,25 +517,58 @@ async function readDevToolsPort(userDataDir) {
 
 export async function launchChrome(chromePath) {
   const userDataDir = await mkdtemp(path.join(os.tmpdir(), "parlay-phone-audit-"));
-  const proc = spawn(
-    chromePath,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      "--no-sandbox",
-      "--hide-scrollbars",
-      "--disable-extensions",
-      "--no-first-run",
-      "--no-default-browser-check",
-      "--remote-debugging-port=0",
-      `--user-data-dir=${userDataDir}`,
-      "about:blank",
-    ],
-    { stdio: "ignore" },
-  );
-
+  let proc;
   let cdp;
+  let stopPromise;
+  // Register before Chrome spawns so an interrupt during startup still kills
+  // the browser and removes the temp user-data dir.
+  const handle = {
+    cdp: null,
+    stop() {
+      if (!stopPromise) {
+        stopPromise = (async () => {
+          try {
+            if (cdp) {
+              try {
+                cdp.ws.close();
+              } catch {
+                // The socket may already be closed.
+              }
+            }
+            if (proc) {
+              await terminateProcess(proc, 3000);
+            }
+          } finally {
+            try {
+              await rm(userDataDir, { recursive: true, force: true });
+            } finally {
+              unregisterResource(handle);
+            }
+          }
+        })();
+      }
+      return stopPromise;
+    },
+  };
+  registerResource(handle);
   try {
+    proc = spawn(
+      chromePath,
+      [
+        "--headless=new",
+        "--disable-gpu",
+        "--no-sandbox",
+        "--hide-scrollbars",
+        "--disable-extensions",
+        "--no-first-run",
+        "--no-default-browser-check",
+        "--remote-debugging-port=0",
+        `--user-data-dir=${userDataDir}`,
+        "about:blank",
+      ],
+      { stdio: "ignore" },
+    );
+
     let target;
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
@@ -563,48 +597,15 @@ export async function launchChrome(chromePath) {
     }
 
     cdp = new CDP(target.webSocketDebuggerUrl);
+    handle.cdp = cdp;
     await cdp.send("Page.enable");
     await cdp.send("Runtime.enable");
     await cdp.send("Network.enable");
     await cdp.send("Network.setBlockedURLs", { urls: ["https://*", "*espncdn.com*"] });
 
-    let stopPromise;
-    const handle = {
-      cdp,
-      stop() {
-        if (!stopPromise) {
-          stopPromise = (async () => {
-            try {
-              try {
-                cdp.ws.close();
-              } catch {
-                // The socket may already be closed.
-              }
-              await terminateProcess(proc, 3000);
-            } finally {
-              try {
-                await rm(userDataDir, { recursive: true, force: true });
-              } finally {
-                unregisterResource(handle);
-              }
-            }
-          })();
-        }
-        return stopPromise;
-      },
-    };
-    registerResource(handle);
     return handle;
   } catch (error) {
-    if (cdp) {
-      try {
-        cdp.ws.close();
-      } catch {
-        // The socket may already be closed.
-      }
-    }
-    await terminateProcess(proc, 3000);
-    await rm(userDataDir, { recursive: true, force: true });
+    await handle.stop();
     throw error;
   }
 }
@@ -785,33 +786,21 @@ function measureExpression(blocks = []) {
   return PAGE_EXPRESSION.replace("__BLOCKS__", () => code.join("\n"));
 }
 
-export async function measure(cdp, { blocks = [], theme } = {}) {
+export function blocksFor(route) {
+  return Array.isArray(route.blocks) ? route.blocks : [];
+}
+
+export async function measure(cdp, { route, blocks, theme } = {}) {
   if (theme) {
     await setTheme(cdp, theme);
   }
-  return evaluate(cdp, measureExpression(blocks), true);
-}
-
-function declaredBlocks(route) {
-  if (Array.isArray(route.blocks)) {
-    return route.blocks;
-  }
-  const blocks = [];
-  if (route.pickBoard) {
-    blocks.push("pickBoard");
-  }
-  if (route.signals) {
-    blocks.push("signals");
-  }
-  if (route.research) {
-    blocks.push("research");
-  }
-  return blocks;
+  const resolvedBlocks = blocks ?? (route ? blocksFor(route) : []);
+  return evaluate(cdp, measureExpression(resolvedBlocks), true);
 }
 
 export function validate({ route, viewport, theme, measurement, failures }) {
   const where = `${route.name} at ${viewport.width}×${viewport.height} (${theme})`;
-  const blocks = declaredBlocks(route);
+  const blocks = blocksFor(route);
   if (measurement.overflow > 1) {
     failures.push(
       `${where}: horizontal overflow ${measurement.overflow}px ` +
@@ -822,6 +811,8 @@ export function validate({ route, viewport, theme, measurement, failures }) {
   for (const block of blocks) {
     const value = measurement[block];
     if (value == null) {
+      // signals and pickBoard report their own missing-block failures below;
+      // a generic message here would duplicate them and change audit output.
       if (block !== "signals" && block !== "pickBoard") {
         failures.push(`${where}: declared measurement block "${block}" is missing`);
       }

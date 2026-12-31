@@ -113,7 +113,7 @@ async function main() {
         await navigate(cdp, `${sandbox.base}${route.path}`);
         for (const theme of themes) {
           await setTheme(cdp, theme);
-          const measurement = await measure(cdp, { blocks: route.blocks || [] });
+          const measurement = await measure(cdp, { route });
           validate({ route, viewport, theme, measurement, failures });
           checks++;
         }

@@ -401,3 +401,7 @@ layout)
       `/dev/sandbox/info`, encode the checks listed in Approach for rules the crowded layout satisfies today, record any
       rule it violates as a follow-up in the handoff instead of a check, and update the Enforcement section of
       `docs/concepts/phone-ui.md` to name the research routes and the row budgets they hold.
+
+## Reviews
+
+- [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
