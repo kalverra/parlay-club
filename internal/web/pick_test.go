@@ -854,7 +854,8 @@ func TestPickBoardLinksGameCardsWithHTMXAndHrefFallback(t *testing.T) {
 	assert.Contains(t, body, "max-w-6xl", "the board uses the wide column")
 	assert.Contains(t, body, "BUF -3.5")
 	assert.Contains(t, body, "O/U 48.5")
-	assert.NotContains(t, body, "Moneyline")
+	card := cardAnchorContaining(t, body, "MIA @ BUF")
+	assert.NotContains(t, card, "Moneyline")
 	assert.Contains(t, body, " ET</time>", "the server renders an ET fallback before app.js localizes it")
 }
 

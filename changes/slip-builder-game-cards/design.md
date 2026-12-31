@@ -241,3 +241,7 @@ Risk: low (the other change is designed but unbuilt, so nothing depends on the r
 - [ ] Remove the game-card count-badge references from `changes/price-tag-badge-explainer/design.md`, in its Context,
       Approach, Verification, and the Phase 2 absence assertion, so its implementer does not build for badges this
       change removed.
+
+## Reviews
+
+- [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

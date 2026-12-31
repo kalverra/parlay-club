@@ -161,8 +161,8 @@ Within `#pick-detail`, the first market card starts within about `120px` of the 
 - The category tab strip uses `.ui-chip--compact`, keeping `44px` hit areas while trimming visual height.
 - The featured game shelf stays desktop-only (`hidden sm:block`) on pick detail so its cards do not push the market
   board down on phones.
-- Pick-slate game cards use `.ui-card-pad`, a compact matchup and kickoff header, an inline Spread / Total / Moneyline
-  strip, and `.ui-chip--compact` signal and window chips.
+- Pick-slate game cards use `.ui-card-pad`, a compact matchup and kickoff header, venue and weather, a lines row with
+  spread, total, and prop count and no prices, and a sibling footer of `.ui-chip--compact` signal links.
 
 ## CSS layer-ordering invariants
 
