@@ -443,13 +443,13 @@ The slate leads with the kickoff-window chips. Window chips filter by Eastern-ti
 before noon, Sunday early before 4, Sunday late before 7, Sunday night, Monday); a Thursday- or Monday-night game that
 lands on the next day in UTC still reads by its local Eastern day. A chip shows how many rows it covers and appears only
 when it has rows. Each card shows paired away and home team logos beside the matchup and kickoff, then venue and
-weather, then the spread and total as lines with no prices (with the lines-only DK/FD badge when the books differ), and
-the prop count as text when props are loaded; the open game is highlighted. Cards are links: a plain `href` to the full
-page and an `hx-get` that swaps `#pick-body` and pushes the full page URL. Beside the card link sits a sibling footer
-with that game's non-zero `+EV` and `Promising Picks` counts, each its own plain link to the Signals screen with `sig`
-and `gm` set that keeps the board's window, risk, build, and boost state; a zero count renders nothing and `Good Price`
-never appears on a card. No card shows a moneyline, a price in parentheses, a price-chance pair, a Price tag count, or a
-top-props line.
+weather, then the spread and total as lines with no prices (with one lines-only DK/FD badge when the books differ, the
+spread's when both split), and the prop count as text when props are loaded; the open game is highlighted. Cards are
+links: a plain `href` to the full page and an `hx-get` that swaps `#pick-body` and pushes the full page URL. Beside the
+card link sits a sibling footer with that game's non-zero `+EV` and `Promising Picks` counts, each its own plain link to
+the Signals screen with `sig` and `gm` set that keeps the board's window, risk, build, and boost state; a zero count
+renders nothing and `Good Price` never appears on a card. No card shows a moneyline, a price in parentheses, a
+price-chance pair, a Price tag count, or a top-props line.
 
 The pick board leads the week view with one compact, horizontally scrollable `featured-shelf` carousel with a `Hide` /
 `Show` toggle. On an editable slip where the viewer has no legs and 2+ open slots remain, the shelf shows up to 4

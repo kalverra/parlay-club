@@ -417,12 +417,12 @@ without the open game.
 | `n`       | Legs to show: rounded up to a multiple of 25, from 25 (default, left out of URLs) to 1,000. Tab, filter, and sort changes reset it. |
 
 The slate shows one card per upcoming game, ordered by kickoff, with the matchup and kickoff, venue and weather, the
-spread and total as lines with no prices (and a lines-only DK/FD badge when the books differ), and the prop count as
-text. Beside the card link sits a sibling footer of non-zero `+EV` and `Promising Picks` counts, each its own plain link
-to the Signals screen with `sig` and `gm` set that keeps the board's window, risk, build, and boost state; a zero count
-renders nothing and `Good Price` never appears on a card. No card shows a moneyline, a price in parentheses, a
-price-chance pair, a Price tag count, or a top-props line. A game with no stored odds still gets a card, with no lines
-and no props. The open game is highlighted.
+spread and total as lines with no prices (and one lines-only DK/FD badge when the books differ, the spread's when both
+split), and the prop count as text. Beside the card link sits a sibling footer of non-zero `+EV` and `Promising Picks`
+counts, each its own plain link to the Signals screen with `sig` and `gm` set that keeps the board's window, risk,
+build, and boost state; a zero count renders nothing and `Good Price` never appears on a card. No card shows a
+moneyline, a price in parentheses, a price-chance pair, a Price tag count, or a top-props line. A game with no stored
+odds still gets a card, with no lines and no props. The open game is highlighted.
 
 Window chips are Thursday, Sun morning (before noon Eastern), Sun early (before 4), Sun late (before 7), Sun night, and
 Monday. A chip shows how many rows it covers and appears only when it has rows. A card is a link with a plain `href` to

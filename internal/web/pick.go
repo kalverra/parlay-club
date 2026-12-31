@@ -1047,8 +1047,13 @@ func buildPickSlate(
 	for _, card := range model.Cards {
 		view := pickGameCardView(slip.ID, card, state)
 		if split, ok := splitsByGame[card.ID]; ok {
-			view.SpreadSplit = split.spread
-			view.TotalSplit = split.total
+			// A card's lines row has room for one badge at 412px, so the
+			// spread badge wins when both lines split.
+			if split.spread != nil {
+				view.SpreadSplit = split.spread
+			} else {
+				view.TotalSplit = split.total
+			}
 		}
 		slate.Cards = append(slate.Cards, view)
 	}
@@ -1085,7 +1090,6 @@ func gameCardSplitLines(cards []board.GameCard, rows []board.Row, homeBook strin
 				continue
 			}
 			if badge := cardSplitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook); badge != nil {
-				badge.Prefix = row.Team
 				split.spread = badge
 			}
 		case "TOTAL":
@@ -1096,7 +1100,6 @@ func gameCardSplitLines(cards []board.GameCard, rows []board.Row, homeBook strin
 				continue
 			}
 			if badge := cardSplitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook); badge != nil {
-				badge.Prefix = "O/U"
 				split.total = badge
 			}
 		}

@@ -245,3 +245,4 @@ Risk: low (the other change is designed but unbuilt, so nothing depends on the r
 ## Reviews
 
 - [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Final review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

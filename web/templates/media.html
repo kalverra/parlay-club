@@ -86,7 +86,6 @@
   title="{{.Raw}}"
   data-split-line
 >
-  {{- if .Prefix -}}<span class="font-sans text-ink-muted">{{.Prefix}}</span>{{- end -}}
   {{- range $item := .Items -}}
     <span class="inline-flex items-center gap-1 whitespace-nowrap" data-split-line-book="{{$item.Book}}">
       {{- template "book-logo" $item.Book -}}
@@ -105,7 +104,6 @@
   title="{{.Raw}}"
   data-split-line
 >
-  {{- if .Prefix -}}<span class="font-sans text-ink-muted">{{.Prefix}}</span>{{- end -}}
   {{- range $item := .Items -}}
     <span class="inline-flex items-center gap-1 whitespace-nowrap" data-split-line-book="{{$item.Book}}">
       {{- template "book-logo" $item.Book -}}

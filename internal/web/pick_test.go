@@ -4633,7 +4633,7 @@ func TestPickBoardRoleBumpFromRosterInjury(t *testing.T) {
 	assert.NotContains(t, body, "Role bump")
 }
 
-func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
+func TestPickBoardShowsGameShelfAndNoCardPriceHooks(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -5087,7 +5087,7 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 			Book:       "fanduel",
 			MarketType: "TOTAL",
 			Side:       "OVER",
-			Line:       new(48.5),
+			Line:       new(47.5),
 			Price:      -110,
 			FetchedAt:  now,
 		},
@@ -5105,7 +5105,7 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 			Book:       "fanduel",
 			MarketType: "TOTAL",
 			Side:       "UNDER",
-			Line:       new(48.5),
+			Line:       new(47.5),
 			Price:      -110,
 			FetchedAt:  now,
 		},
@@ -5187,8 +5187,11 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	// The slate card keeps the books-disagree badge as bare lines with no prices.
 	slateDK := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
 	cardDK := cardAnchorContaining(t, slateDK, "MIA @ BUF")
-	assert.Contains(t, visibleText(cardDK), "BUF DK -3.5 FD -3")
+	assert.Contains(t, visibleText(cardDK), "BUF -3.5 DK -3.5 FD -3")
 	assert.Contains(t, cardDK, `title="DK -3.5 · FD -3"`)
+	assert.Equal(t, 2, strings.Count(cardDK, "data-split-line-book="),
+		"both lines can split, but the card shows only the spread badge")
+	assert.NotContains(t, cardDK, `title="DK 48.5 · FD 47.5"`)
 	assert.Contains(t, cardDK, "data-split-line-book=\"draftkings\"")
 	assert.Contains(t, cardDK, "data-split-line-book=\"fanduel\"")
 	assert.Contains(t, cardDK, "/static/logo-draftkings.png?v=", "the split line names each book with its logo")
@@ -5226,8 +5229,9 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 
 	slateFD := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
 	cardFD := cardAnchorContaining(t, slateFD, "MIA @ BUF")
-	assert.Contains(t, visibleText(cardFD), "BUF FD -3 DK -3.5")
+	assert.Contains(t, visibleText(cardFD), "BUF -3 FD -3 DK -3.5")
 	assert.Contains(t, cardFD, `title="FD -3 · DK -3.5"`)
+	assert.Equal(t, 2, strings.Count(cardFD, "data-split-line-book="))
 	assert.NotContains(t, cardFD, "data-price-chance")
 	assert.NotContains(t, visibleText(cardFD), "51%")
 
