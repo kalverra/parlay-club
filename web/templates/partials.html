@@ -5915,7 +5915,7 @@
           </div>
           <p class="mt-0.5 font-mono text-sm font-semibold text-ink tabular-nums"><span data-payout-label>{{.Ticket.StakeLabel}}</span> profits <span data-payout-profit>{{.Ticket.Profit}}</span></p>
         </div>
-        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Preview stake">
+        <div class="flex flex-wrap items-center gap-x-1.5 gap-y-2" role="group" aria-label="Preview stake">
           {{if and .Bankroll.Configured .Bankroll.SuggestedAmount}}
             <button
               type="button"
@@ -8678,7 +8678,7 @@
 
   {{if .LiveSlips}}
     <div class="flex flex-wrap items-center gap-x-2" data-live-summary-strip>
-      <p class="text-xs font-medium text-ink-muted" data-live-summary-counts>{{.LiveSummaryStrip}}</p>
+      <p class="text-xs font-medium text-page-muted" data-live-summary-counts>{{.LiveSummaryStrip}}</p>
     </div>
     <div class="space-y-2.5 sm:space-y-4" data-live-slips>
       {{range .LiveSlips}}

@@ -93,6 +93,7 @@ func TestPageCanvasViewsUsePageInkTokens(t *testing.T) {
 		)
 		assert.Contains(t, body, `class="text-xs font-medium text-page-muted">1 live slip</span>`)
 		assert.Contains(t, body, `class="text-xs font-semibold uppercase tracking-wide text-page-muted">Upcoming</h2>`)
+		assert.Contains(t, body, `class="text-xs font-medium text-page-muted" data-live-summary-counts`)
 	})
 
 	t.Run("research bet section headings", func(t *testing.T) {
