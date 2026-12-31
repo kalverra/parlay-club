@@ -2770,6 +2770,13 @@ export async function waitFor(cdp: CDP, expression: string, options: WaitOptions
   throw new Error(`timed out after ${timeoutMs}ms waiting for ${label}`);
 }
 
+function isMissingExecutionContextError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return /execution context (?:was destroyed|does not exist)|cannot find (?:context|execution context)|no execution context/i.test(
+    message,
+  );
+}
+
 export async function waitForGone(cdp: CDP, expression: string, options: WaitOptions = {}): Promise<void> {
   const timeoutMs = options.timeoutMs ?? 10000;
   const intervalMs = options.intervalMs ?? 25;
@@ -2780,9 +2787,12 @@ export async function waitForGone(cdp: CDP, expression: string, options: WaitOpt
       if (!(await evaluate<boolean>(cdp, `Boolean(${expression})`))) {
         return;
       }
-    } catch {
-      // A missing context means the thing is gone.
-      return;
+    } catch (error) {
+      if (isMissingExecutionContextError(error)) {
+        // A navigation or teardown destroyed the context, so the element is gone.
+        return;
+      }
+      throw error;
     }
     await sleep(intervalMs);
   }

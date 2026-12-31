@@ -6,7 +6,7 @@ import { escapeAttrValue, swappedRoot } from "./core/dom.ts";
 import { formForEvent } from "./core/htmx.ts";
 import type { HtmxEventDetail as CoreHtmxEventDetail } from "./core/htmx.ts";
 import { isUserGetRequest, isUserTapOrWrite } from "./core/request-kind.ts";
-import { isRecord, parseJSON } from "./core/storage.ts";
+import { clearCookie, isRecord, parseJSON, setCookie } from "./core/storage.ts";
 
 type HtmxEvent = Event & { detail?: HtmxEventDetail };
 
@@ -2277,22 +2277,6 @@ export function initLegacy(): void {
   const themeCookieMaxAgeSeconds = 31536000;
   const holidayOffCookie = "pc_holiday_off";
   const holidayOffMaxAgeSeconds = 30 * 24 * 60 * 60;
-
-  function cookieFlags(maxAgeSeconds: number): string {
-    let flags = `; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Lax`;
-    if (window.location.protocol === "https:") {
-      flags += "; Secure";
-    }
-    return flags;
-  }
-
-  function setCookie(name: string, value: string, maxAgeSeconds: number): void {
-    document.cookie = `${name}=${encodeURIComponent(value)}${cookieFlags(maxAgeSeconds)}`;
-  }
-
-  function clearCookie(name: string): void {
-    document.cookie = `${name}=${cookieFlags(0)}`;
-  }
 
   function applyTheme(theme: ThemeEntry): void {
     document.documentElement.dataset.theme = theme.id;

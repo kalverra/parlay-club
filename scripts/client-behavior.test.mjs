@@ -10,7 +10,6 @@ import {
   evaluate,
   fill,
   findChrome,
-  grantClipboard,
   launchChrome,
   navigate,
   openPage,
@@ -26,12 +25,29 @@ import {
 } from "./phone-harness.ts";
 
 const REFERENCE_VIEWPORT = { id: "reference", label: "Pixel 8 reference", width: 412, height: 915 };
+const ALLOWED_TIMING_FIELDS = new Set([
+  "v",
+  "kind",
+  "route",
+  "basis",
+  "duration_ms",
+  "request_ms",
+  "response_start_ms",
+  "response_download_ms",
+  "dom_content_loaded_ms",
+  "load_ms",
+  "fcp_ms",
+]);
 
 let sandbox;
 let chrome;
 let client;
 let selected;
 let scenario;
+
+async function openScenario(cdp) {
+  await navigate(cdp, `${sandbox.base}${scenario.path}`);
+}
 
 before(async () => {
   sandbox = await startSandbox();
@@ -64,7 +80,7 @@ after(async () => {
 
 test("bundle formats times and opens the shell in the selected scenario", { timeout: 30000 }, async () => {
   const { cdp } = chrome;
-  await navigate(cdp, `${sandbox.base}${scenario.path}`);
+  await openScenario(cdp);
   await waitFor(cdp, 'document.querySelectorAll("time[datetime]").length > 0', {
     label: "rendered time elements",
   });
@@ -89,6 +105,7 @@ test("bundle formats times and opens the shell in the selected scenario", { time
 
 test("press and fill drive the search dialog through a real swap", { timeout: 30000 }, async () => {
   const { cdp } = chrome;
+  await openScenario(cdp);
   await evaluate(cdp, "document.body.focus(); true");
   await press(cdp, "/");
   await waitFor(cdp, 'document.querySelector("#universal-search-dialog")?.open === true', {
@@ -112,6 +129,7 @@ test("press and fill drive the search dialog through a real swap", { timeout: 30
 
 test("waitForSwap preserves formatted times across a shell swap", { timeout: 30000 }, async () => {
   const { cdp } = chrome;
+  await openScenario(cdp);
   await waitForSwap(
     cdp,
     async () => {
@@ -145,31 +163,40 @@ test("waitForSwap preserves formatted times across a shell swap", { timeout: 300
   assert.equal(formatted, true, "time elements stay localized after an HTMX swap");
 });
 
-test("captureNetwork records a client beacon payload", { timeout: 30000 }, async () => {
+test("captureNetwork records the bundle's client-timing beacon for a real navigation tap", { timeout: 30000 }, async () => {
   const { cdp } = chrome;
-  await grantClipboard(cdp, sandbox.base);
+  await openScenario(cdp);
   const network = captureNetwork(cdp);
   try {
-    const sent = await evaluate(
+    network.clear();
+    const clicked = await evaluate(
       cdp,
       `(() => {
-        const body = JSON.stringify({
-          v: 1,
-          kind: "htmx",
-          route: "/slips/{id}",
-          basis: "swap-paint",
-          duration_ms: 25,
-        });
-        return navigator.sendBeacon("/client-timing", new Blob([body], { type: "application/json" }));
+        const anchor = document.querySelector("a[data-back]");
+        if (!(anchor instanceof HTMLAnchorElement)) {
+          return false;
+        }
+        anchor.click();
+        return true;
       })()`,
     );
-    assert.equal(sent, true, "sendBeacon accepted the payload");
+    assert.equal(clicked, true, "the slip header exposes a back link to tap");
     const request = await network.waitForRequest("/client-timing", { label: "client timing beacon" });
+    await waitFor(cdp, 'window.location.pathname.startsWith("/groups/") && window.location.pathname.endsWith("/week")', {
+      label: "back link to reach the week page",
+    });
     assert.equal(request.method, "POST");
     assert.ok(request.postData, "the captured beacon kept its JSON body");
     const payload = JSON.parse(request.postData);
-    assert.equal(payload.kind, "htmx");
-    assert.equal(payload.route, "/slips/{id}");
+    assert.equal(payload.v, 1);
+    assert.equal(payload.kind, "navigation");
+    assert.equal(payload.route, "/groups/{id}/week");
+    assert.ok(payload.basis === "fcp" || payload.basis === "dcl", "basis names a navigation milestone");
+    assert.equal(typeof payload.duration_ms, "number");
+    assert.ok(payload.duration_ms >= 0, "duration is a measured millisecond count");
+    for (const key of Object.keys(payload)) {
+      assert.ok(ALLOWED_TIMING_FIELDS.has(key), `unexpected beacon field ${key}`);
+    }
   } finally {
     network.stop();
   }

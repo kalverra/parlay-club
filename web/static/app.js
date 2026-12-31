@@ -44,6 +44,33 @@
       return void 0;
     }
   }
+  function defaultDocument() {
+    return typeof document === "undefined" ? null : document;
+  }
+  function isSecureLocation() {
+    return typeof window !== "undefined" && window.location.protocol === "https:";
+  }
+  function cookieFlags(maxAgeSeconds, secure) {
+    let flags = `; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Lax`;
+    if (secure) {
+      flags += "; Secure";
+    }
+    return flags;
+  }
+  function formatCookie(name, value, maxAgeSeconds, secure) {
+    return `${name}=${encodeURIComponent(value)}${cookieFlags(maxAgeSeconds, secure)}`;
+  }
+  function setCookie(name, value, maxAgeSeconds, options = {}) {
+    const doc = options.document !== void 0 ? options.document : defaultDocument();
+    if (!doc) {
+      return;
+    }
+    const secure = options.secure !== void 0 ? options.secure : isSecureLocation();
+    doc.cookie = formatCookie(name, value, maxAgeSeconds, secure);
+  }
+  function clearCookie(name, options = {}) {
+    setCookie(name, "", 0, options);
+  }
 
   // web/client/core/htmx.ts
   function isHtmxEventDetail(value) {
@@ -1870,19 +1897,6 @@
     const themeCookieMaxAgeSeconds = 31536e3;
     const holidayOffCookie = "pc_holiday_off";
     const holidayOffMaxAgeSeconds = 30 * 24 * 60 * 60;
-    function cookieFlags(maxAgeSeconds) {
-      let flags = `; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Lax`;
-      if (window.location.protocol === "https:") {
-        flags += "; Secure";
-      }
-      return flags;
-    }
-    function setCookie(name, value, maxAgeSeconds) {
-      document.cookie = `${name}=${encodeURIComponent(value)}${cookieFlags(maxAgeSeconds)}`;
-    }
-    function clearCookie(name) {
-      document.cookie = `${name}=${cookieFlags(0)}`;
-    }
     function applyTheme(theme) {
       document.documentElement.dataset.theme = theme.id;
       const schemeMeta = document.querySelector('meta[name="color-scheme"]');
