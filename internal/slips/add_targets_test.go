@@ -201,6 +201,33 @@ func TestLoadAddTargetsSkipsIneligibleRequestedSlip(t *testing.T) {
 	assert.NotEqual(t, f.slip.Name, targets.Targets[0].Name)
 }
 
+func TestLoadAddTargetsSkipsMissingRequestedSlip(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	ctx := t.Context()
+	game := loadAddTargetGame(t, f.store, f.upcoming)
+
+	targets, err := slips.LoadAddTargets(ctx, f.store, slips.AddTargetsRequest{
+		ViewerID:        f.ada.ID,
+		GroupID:         f.group.ID,
+		Game:            game,
+		RequestedSlipID: 999999,
+		Now:             testNow,
+	})
+	require.NoError(t, err)
+	require.Empty(t, targets.Reason)
+	require.Len(t, targets.Targets, 2)
+	assert.Equal(t, slips.AddTargetSlip, targets.Targets[0].Kind)
+	assert.Equal(t, f.slip.ID, targets.Targets[0].SlipID)
+	assert.Equal(t, slips.AddTargetDraft, targets.Targets[1].Kind)
+	assert.Zero(t, targets.Targets[1].SlipID)
+
+	_, found, err := f.store.DraftSlipForWeek(ctx, f.group.ID, f.week.ID, f.ada.ID)
+	require.NoError(t, err)
+	assert.False(t, found)
+}
+
 func TestLoadAddTargetsReasonsKickedOffAndDraftFull(t *testing.T) {
 	t.Parallel()
 

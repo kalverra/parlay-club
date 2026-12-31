@@ -88,6 +88,7 @@ type BetResearchView struct {
 	AddTargets      []BetAddTargetView
 	AddReason       slips.AddTargetsReason
 	AddReasonText   string
+	AddTargetsError bool
 	BackHref        string
 	ReturnURL       string
 	Missing         bool
@@ -208,7 +209,6 @@ type BetBookView struct {
 // BetAddTargetView is one ordered add target on the chooser or research page:
 // an open slip or the viewer's own draft.
 type BetAddTargetView struct {
-	Kind    string
 	SlipID  int64
 	Name    string
 	Summary string
@@ -964,20 +964,25 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 				AddDBTiming(ctx, time.Since(dbStart))
 				if err != nil {
 					h.deps.Logger.Error().Err(err).Str("game_id", game.ID).Msg("load add targets for bet research")
+					view.AddTargetsError = true
 				} else {
 					view.AddTargets = betAddTargetViews(targets.Targets)
 					view.AddReason = targets.Reason
+					view.AddReasonText = betAddReasonText(targets.Reason)
 				}
 			}
 		}
 	}
-	view.AddReasonText = betAddReasonText(view.AddReason)
 	return view
 }
 
 // renderBet writes the per-bet research page, answering 404 when the selection
 // is not on the cached slate.
 func (h *researchHandlers) renderBet(ctx context.Context, w http.ResponseWriter, page BetResearchPage) {
+	if page.View.AddTargetsError {
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
 	start := time.Now()
 	html, err := h.deps.Renderer.Render("research-bet", page)
 	AddRenderTiming(ctx, time.Since(start))
@@ -1486,12 +1491,12 @@ func (h *researchHandlers) betAddSheet(w http.ResponseWriter, r *http.Request) {
 	h.renderPartial(ctx, w, "bet-add-sheet", view)
 }
 
-// betAddTargetViews maps ordered add targets to their chooser rows.
+// betAddTargetViews maps ordered add targets to their chooser and research
+// page rows.
 func betAddTargetViews(targets []slips.AddTarget) []BetAddTargetView {
 	views := make([]BetAddTargetView, 0, len(targets))
 	for _, target := range targets {
 		view := BetAddTargetView{
-			Kind:    string(target.Kind),
 			SlipID:  target.SlipID,
 			Name:    target.Name,
 			Summary: target.Summary,
@@ -1514,7 +1519,8 @@ func betAddTargetViews(targets []slips.AddTarget) []BetAddTargetView {
 	return views
 }
 
-// betAddReasonText names why the chooser has no target in plain language.
+// betAddReasonText names why the chooser or research page has no target in
+// plain language.
 func betAddReasonText(reason slips.AddTargetsReason) string {
 	switch reason {
 	case slips.AddTargetsReasonKickedOff:
