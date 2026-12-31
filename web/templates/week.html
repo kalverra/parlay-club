@@ -24,6 +24,14 @@
         >
           + Build a slip
         </a>
+        {{if not .IsSolo}}
+          <a
+            href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
+            class="ui-btn ui-btn--secondary shrink-0"
+          >
+            + New slip
+          </a>
+        {{end}}
       </div>
     {{else}}
       <a
@@ -163,7 +171,7 @@
           </p>
         {{end}}
       </div>
-      <div>
+      <div class="flex flex-wrap items-center gap-2">
         {{if .DraftHref}}
           <a
             href="{{.DraftHref}}"
@@ -171,6 +179,14 @@
           >
             + Build a slip
           </a>
+          {{if not .IsSolo}}
+            <a
+              href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
+              class="ui-btn ui-btn--secondary"
+            >
+              + Start a slip
+            </a>
+          {{end}}
         {{else}}
           <a
             href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"

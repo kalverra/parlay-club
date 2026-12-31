@@ -686,8 +686,8 @@ func TestWeekPageShowsBuildSlipAndResumeDraftCard(t *testing.T) {
 	assert.Contains(t, draftBody, fmt.Sprintf("/slips/%d/pick", draft.ID))
 	assert.Contains(t, draftBody, fmt.Sprintf("/slips/%d/discard", draft.ID))
 
-	// Shared groups keep the draft entry and the viewer's draft card, but not
-	// solo-only chrome like the Custom / recurring link.
+	// Shared groups keep the draft entry, the viewer's draft card, and the
+	// create-slip entry, but not solo-only chrome like the Custom / recurring link.
 	bob, err := fixture.store.CreateUserWithIdentity(t.Context(), "Bob", "bob@example.com", "google-bob", "")
 	require.NoError(t, err)
 	_, err = fixture.store.JoinByToken(t.Context(), bob.ID, fixture.group.InviteToken)
@@ -699,10 +699,32 @@ func TestWeekPageShowsBuildSlipAndResumeDraftCard(t *testing.T) {
 	multiBody := recMulti.Body.String()
 	assert.Contains(t, multiBody, "+ Build a slip")
 	assert.Contains(t, multiBody, fmt.Sprintf("/slips/draft?week=%d", fixture.week.ID))
+	assert.Contains(t, multiBody, "+ New slip")
+	assert.Contains(t, multiBody, fmt.Sprintf("/slips/new?week=%d", fixture.week.ID))
 	assert.Contains(t, multiBody, "Draft in progress")
 	assert.Contains(t, multiBody, "Resume draft")
-	assert.NotContains(t, multiBody, "+ New slip")
 	assert.NotContains(t, multiBody, "Custom / recurring")
+
+	// The shared group's quiet state also keeps "+ Start a slip" beside the draft entry.
+	schedules, err := fixture.store.GroupSlipSchedules(t.Context(), fixture.group.ID)
+	require.NoError(t, err)
+	for _, s := range schedules {
+		_, err = fixture.store.SetGroupSlipScheduleActive(t.Context(), s.ID, false)
+		require.NoError(t, err)
+	}
+	weekSlips, err := fixture.store.SlipsForWeek(t.Context(), fixture.group.ID, fixture.week.ID)
+	require.NoError(t, err)
+	for _, s := range weekSlips {
+		require.NoError(t, fixture.store.DeleteSlip(t.Context(), s.ID))
+	}
+	recQuiet := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(recQuiet, httptest.NewRequestWithContext(t.Context(), http.MethodGet, weekURL, nil))
+	require.Equal(t, http.StatusOK, recQuiet.Code)
+	quietBody := recQuiet.Body.String()
+	assert.Contains(t, quietBody, "No active slip right now")
+	assert.Contains(t, quietBody, "+ Build a slip")
+	assert.Contains(t, quietBody, "+ Start a slip")
+	assert.Contains(t, quietBody, fmt.Sprintf("/slips/new?week=%d", fixture.week.ID))
 }
 
 func TestResearchBetAddSheetAndPostDraftLeg(t *testing.T) {

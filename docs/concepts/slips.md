@@ -146,9 +146,10 @@ schedules with no upcoming non-final game when games already exist; cold weeks c
   and `Live X%` once live/settled, with a primary button ("Pick N more", "Watch live", or "Open slip").
 - **Quiet state & overview:** Without spotlight slips, the hero shows "No active slip right now" and "+ Start a slip"
   (`/slips/new`) when there is no upcoming week, or "+ Build a slip" (`/slips/draft?week={id}`) on any group with an
-  upcoming week. Anyone with an uncommitted draft that has picks sees a "Draft in progress" card with a "Resume draft"
-  button, and solo groups link "Custom / recurring" under Recurring schedules to `/slips/new`. Below sit the record
-  snapshot (`/record`), recent slips, recurring schedules, and members (`/groups`).
+  upcoming week; shared groups also keep "+ Start a slip" beside it, and the header keeps "+ New slip" beside "+ Build a
+  slip". Anyone with an uncommitted draft that has picks sees a "Draft in progress" card with a "Resume draft" button,
+  and solo groups link "Custom / recurring" under Recurring schedules to `/slips/new`. Below sit the record snapshot
+  (`/record`), recent slips, recurring schedules, and members (`/groups`).
 
 ### Draft slips (Single-Player)
 

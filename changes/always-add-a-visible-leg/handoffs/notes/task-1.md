@@ -7,7 +7,7 @@
 
 ## Deviations
 
-None.
+The design only opened the hub's draft entry and card to shared groups, not replaced their create-slip path. Shared groups now render `+ New slip` / `+ Start a slip` beside `+ Build a slip` instead of losing `/slips/new`.
 
 ## Open issues
 
@@ -16,5 +16,5 @@ The chooser (`GET /bets/add-sheet`) and its `IsSolo` draft action are still solo
 ## Next-phase notes
 
 - The shared draft target can now rely on `POST /slips/draft/legs` working in any group with the existing cap and kickoff rules.
-- `home.go` now loads the viewer's draft card for any group with an upcoming week and sets `DraftHref` / `BoostDraftHref` regardless of group size; shared groups therefore show `+ Build a slip` instead of `+ New slip` in the header and quiet state.
+- `home.go` now loads the viewer's draft card and sets `DraftHref` / `BoostDraftHref` for any group with an upcoming week; shared groups show `+ Build a slip` alongside `+ New slip` in the header and `+ Start a slip` in the quiet state.
 - Existing shared-group test `TestDraftBatchRejectsMultiplayerGroup` became `TestDraftBatchWorksInSharedGroup`.

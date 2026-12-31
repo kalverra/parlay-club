@@ -267,3 +267,7 @@ Risk: medium (many templates with dense phone rows and HTMX swaps that markup te
       cells stop being disabled, Signals rows with no slots left or outside rules open the sheet, and any other
       no-control state does the same. Cover each state, keep rows within the phone budgets, and use allowlisted
       `data-track` names.
+
+## Reviews
+
+- [ ] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
