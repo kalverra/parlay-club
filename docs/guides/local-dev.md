@@ -150,10 +150,12 @@ mise run phone-review -- --route /build --viewport compact --act scroll:bottom
 `--scenario <id>` picks a named review state from `GET /dev/sandbox/info` (for example `week-shared`, `week-solo`,
 `slip-history-lost`, `live`, or `share-signed-out`). The sandbox resolves the scenario's stage, persona, group, path,
 and IDs, so the command names the state it opens instead of relying on a hand-written URL. Unknown ids list the
-available scenarios. `--fixture <name>` picks a named showcase fixture (`research-crowded` or `research-wide-markets`),
-and `--route <path>` opens any sandbox path. For route and fixture reviews, `--stage <id>`, `--persona <id>`, and
-`--group <sunday-sandbox|me>` override the sandbox's current stage, signed-in persona, and active group; they are
-refused with `--scenario`, because the catalog already declares them.
+available scenarios. Each scenario also declares its measurement blocks and any actions, which the review applies
+automatically; signed-out scenarios open with no cookies. The full catalog and target resolvers are in
+[Sandbox replay](../reference/sandbox-replay.md#review-scenarios). `--fixture <name>` picks a named showcase fixture
+(`research-crowded` or `research-wide-markets`), and `--route <path>` opens any sandbox path. For route and fixture
+reviews, `--stage <id>`, `--persona <id>`, and `--group <sunday-sandbox|me>` override the sandbox's current stage,
+signed-in persona, and active group; they are refused with `--scenario`, because the catalog already declares them.
 
 `--viewport` is `compact` (`360 × 800`), `reference` (`412 × 915`, default), or `large` (`448 × 997`); `--theme`
 defaults to `paper-turf`. Repeat `--act <kind>:<target>` to apply `scroll:<selector|y|top|bottom>`, `click:<selector>`,

@@ -2,7 +2,7 @@
 id: sandbox-replay
 title: Sandbox replay
 type: reference
-summary: The fail-closed HTTP transport and named week 9 response registry behind the local Sunday sandbox, including the fixtures they replay, the labeled empty fallbacks, provenance, and how startup, reset, stages, and seeded people work.
+summary: The fail-closed HTTP transport and named week 9 response registry behind the local Sunday sandbox, including its fixtures, empty fallbacks, review scenarios, provenance, startup, stages, reset, and seeded people.
 tags: [sandbox, replay, fixtures, fallbacks, testing, espn, weather, parlay-api, nflverse, provenance, offline, startup, clock, reset, seeding, personas, stages, grading, research, showcase, phone-review]
 ---
 
@@ -79,12 +79,31 @@ chosen stage and cannot put morning data back.
 
 ## Review scenarios
 
-`GET /dev/sandbox/info` publishes a `scenarios` catalog and the request's `active` persona and group alongside `mode`,
-`stage`, `clock`, `personas`, `build`, and `fixtures`. `internal/sandbox/review.go` declares the scenarios without row
-IDs: each names a stage, persona, group scope (`sunday-sandbox` for the shared group or `me` for a solo group, empty
-when signed out), target resolver, optional measurement blocks, and optional actions. Resolving fills `groupId`,
-`groupName`, and `path` from the current stage's seed and store. A target that cannot resolve makes the info route
-answer 500 with the scenario named, so a data change cannot shrink the review set quietly.
+`GET /dev/sandbox/info` requires a signed-in session (it answers 401 otherwise) and returns `mode`, `stage`, `clock`,
+`personas`, `build`, `fixtures`, `scenarios`, and `active`. `fixtures` is unchanged and still carries the two named
+research showcase fixtures. `active` carries the request's signed-in persona and active group: `persona` (empty if the
+user is not a seeded persona), `groupId`, and `groupName`.
+
+`scenarios` is the phone-review catalog from `internal/sandbox/review.go`. Declarations carry no row IDs. Each names
+`id`, `stage`, `persona` (empty when signed out), `group` (`sunday-sandbox` for the shared group or `me` for a solo
+group, empty when signed out), `target` (resolver name), `blocks` (optional measurement blocks: `pickBoard`, `signals`,
+`research`), `actions` (optional harness actions), and `provenance` and `note` (copied from the showcase fixture for the
+two research scenarios). Resolving fills `groupId`, `groupName`, and `path` from the current stage's seed and store for
+every declaration on each request; the declared `stage` stays on the scenario so a caller can find a scenario's stage
+before switching to it. A target that cannot resolve makes the info route answer 500 naming the scenario, so a data
+change cannot shrink the review set quietly. The catalog is ordered by stage, then persona and group, so a caller that
+walks it in order rebuilds each stage once.
+
+| Target | Resolves to |
+| --- | --- |
+| `week` | `/groups/{groupId}/week` for the declared group |
+| `slip:current` | the declared group's current-week slip, whose state follows the stage |
+| `slip:history-won`, `slip:history-lost` | a prior-week graded slip in the declared group with that result |
+| `slip:draft` | `/slips/draft`, the solo draft slip a one-member group gets |
+| `pick-slate`, `pick-detail`, `signals` | the current slip's pick views, with the featured game for detail and `sig=good_price` for signals |
+| `live`, `record`, `recap`, `pickem`, `bankroll`, `groups`, `build`, `login` | the fixed `/<target>` path (`profile` maps to `/me`) |
+| `research:crowded`, `research:wide` | the named showcase fixture paths |
+| `share` | the current slip's `/s/{token}`, creating the share token if needed |
 
 | Scenario | Stage | Persona | Group | Target |
 | --- | --- | --- | --- | --- |
@@ -107,15 +126,17 @@ answer 500 with the scenario named, so a data change cannot shrink the review se
 The catalog covers the sixteen screens the audit checks plus states such as the solo week, history slips, signed-out
 share and login pages, the live game, and settled slips. All 25 resolve under the four existing stages, personas, and
 group scopes; states the sandbox cannot produce (a locked but ungraded populated slip, a persisted empty slip, a
-populated solo slip) are not declared. The `share` target ensures the current slip's share token exists when first
-resolved. `GET /dev/sandbox/info` still requires a signed-in session, so signed-out scenarios read the catalog while
-signed in and then open their page with no cookies.
+populated solo slip) are not declared. `phone-review` applies a scenario's declared `actions` before any `--act` flags
+and measures its declared `blocks`. Signed-out scenarios read the catalog through a signed-in session and then open
+their page with no cookies.
 
 `phone-review` selects the state through these routes: `--scenario <id>` uses the catalog and its declared stage,
 persona, and group; `--stage <id>`, `--persona <id>`, and `--group <sunday-sandbox|me>` override a `--route` or
-`--fixture` review and are refused with `--scenario`. The command prints the resolved scenario, stage, persona, group,
-and group id in its JSON and summary. `--reuse <url>` accepts a running sandbox in any stage, still requires a sandbox
-server, and still refuses a stale build unless `--allow-stale` is passed.
+`--fixture` review and are refused with `--scenario`. Before each page open it posts `/dev/sandbox/stage` or
+`/dev/sandbox/persona` only when needed, switches the active group with `POST /groups/switch` when it differs, and fails
+when `active` does not match the requested persona and group id. The command prints the resolved scenario, stage,
+persona, group, and group id in its JSON and summary. `--reuse <url>` accepts a running sandbox in any stage, still
+requires a sandbox server, and still refuses a stale build unless `--allow-stale` is passed.
 
 ## In-app sandbox drawer
 
@@ -375,8 +396,11 @@ and `espn:roster:{id}` archives at `MorningTime()`, replayable review checks, al
 Record Book qualification, streaks, earned tags, wagers, and active-week grading.
 
 `internal/sandbox/state_test.go` covers the one-row stage record, rejects a stage the registry does not know, and checks
-the scenario clock and every stage name and time. `cmd/server/sandbox_test.go` boots a fresh sandbox through the real
-clients and refresh, asserts the whole morning landed offline with only the seeded pre-kickoff `odds:lines` and
+the scenario clock and every stage name and time. `internal/sandbox/review_test.go` checks the catalog declarations,
+resolution errors naming the scenario with `ErrReviewTarget`, and paths built from the seed and store.
+`cmd/server/sandbox_test.go` covers the info route's `scenarios` and `active` fields, every scenario resolving in every
+stage, unresolved targets answering 500, and the unchanged `fixtures` field. It then boots a fresh sandbox through the
+real clients and refresh, asserts the whole morning landed offline with only the seeded pre-kickoff `odds:lines` and
 `espn:roster:*` archive rows (55 rows), and reconstructs the runtime to show the stage and clock survive a restart
 without re-fetching. It also resets twice and compares the people, memberships, slip, legs, results, activity, games,
 and sync state; proves the seeded people and slip are real service rows; checks that manual edits and a stale failure

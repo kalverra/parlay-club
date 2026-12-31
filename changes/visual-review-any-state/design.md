@@ -524,7 +524,7 @@ run in CI to catch it)
 - [x] Add `--scenario`, `--stage`, `--persona`, and `--group` to `scripts/phone-review.ts`, print scenario, stage,
       persona, group, and group id in the JSON and the summary, refuse an override with `--scenario`, and let `--reuse`
       accept any stage while still refusing a non-sandbox server and a stale build.
-- [ ] Document the scenario catalog and the new flags in `docs/guides/local-dev.md` and
+- [x] Document the scenario catalog and the new flags in `docs/guides/local-dev.md` and
       `docs/reference/sandbox-replay.md`.
 
 ### Phase 4: Capture the whole page
