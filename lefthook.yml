@@ -65,6 +65,18 @@ pre-commit:
             run: golangci-lint run ./... --fix
             stage_fixed: true
 
+          - name: prettier
+            tags: [lint, format]
+            glob: "scripts/**/*.ts"
+            run: mise exec -- npx prettier --write {staged_files}
+            stage_fixed: true
+
+          - name: eslint
+            tags: [lint]
+            glob: "scripts/**/*.ts"
+            run: mise exec -- npx eslint --fix --max-warnings=0 {staged_files}
+            stage_fixed: true
+
           - name: rumdl
             tags: [lint]
             glob: "*.md"
@@ -83,6 +95,24 @@ pre-push:
         - "web/**"
         - "seed/**"
       run: go test -short ./...
+
+    - name: tooling-typecheck
+      tags: [test]
+      glob:
+        - "scripts/**/*.ts"
+        - "tsconfig.json"
+        - "tsconfig.scripts.json"
+        - "package.json"
+        - "package-lock.json"
+      run: mise run tooling-typecheck
+
+    - name: tooling-test
+      tags: [test]
+      glob:
+        - "scripts/**/*.ts"
+        - "package.json"
+        - "package-lock.json"
+      run: mise run tooling-test
 
     - name: docker-build
       tags: [docker]

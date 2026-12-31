@@ -68,6 +68,40 @@ summary = "Cloud Run deployment, GCP cost controls, hot-reload local dev, and th
 
 # Per-turn checks: fast, deterministic, offline. Fixers run before readers.
 [[implement.verify.checks]]
+name = "tooling-deps"
+run = "mise run tooling-install"
+fix = true
+paths = [
+  "scripts/**/*.ts",
+  "package.json",
+  "package-lock.json",
+  "tsconfig.json",
+  "tsconfig.scripts.json",
+  "eslint.config.js",
+  ".prettierrc.json",
+]
+
+[[implement.verify.checks]]
+name = "tooling-typecheck"
+run = "mise run tooling-typecheck"
+paths = [
+  "scripts/**/*.ts",
+  "package.json",
+  "package-lock.json",
+  "tsconfig.json",
+  "tsconfig.scripts.json",
+]
+
+[[implement.verify.checks]]
+name = "tooling-test"
+run = "mise run tooling-test"
+paths = [
+  "scripts/**/*.ts",
+  "package.json",
+  "package-lock.json",
+]
+
+[[implement.verify.checks]]
 name = "generate"
 run = "go generate ./..."
 fix = true

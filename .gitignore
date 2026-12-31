@@ -2,6 +2,9 @@
 .good-vibes/
 good-vibes.local.toml
 
+# Node tooling dependencies
+node_modules/
+
 # rumdl cache
 .rumdl_cache/
 

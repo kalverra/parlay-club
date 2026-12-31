@@ -487,7 +487,7 @@ audit's output identical)
 Risk: medium (the phone gate is the thing being converted, so a broken script takes visual review offline until it is
 fixed)
 
-- [ ] Stand up the toolchain: root `package.json`, lockfile, `tsconfig.json` with `tsconfig.scripts.json`,
+- [x] Stand up the toolchain: root `package.json`, lockfile, `tsconfig.json` with `tsconfig.scripts.json`,
       `eslint.config.js`, Prettier config, Node 24 in `mise.toml`, the `tooling-*` tasks, `npm ci` in `mise run setup`,
       the pre-commit and pre-push jobs, the CI `tooling` job, the fast checks in `good-vibes.toml`, and `node_modules`
       in `.gitignore` and `.dockerignore`.

@@ -1,6 +1,6 @@
 ---
 slug: visual-review-any-state
-status: designed
+status: implementing
 created: "2026-12-31"
 summary: Make named sandbox scenarios, group/stage/persona selection, full-page capture, and generic layout and contrast checks shared so phone review and the audit reach any screen state, in linted, tested TypeScript.
 accepted_by:

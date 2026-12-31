@@ -21,6 +21,7 @@ jobs:
       checks: ${{ steps.filter.outputs.checks }}
       code: ${{ steps.filter.outputs.code }}
       docker: ${{ steps.filter.outputs.docker }}
+      tooling: ${{ steps.filter.outputs.tooling }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -48,6 +49,7 @@ jobs:
               echo "checks=true"
               echo "code=true"
               echo "docker=true"
+              echo "tooling=true"
             } >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -55,6 +57,7 @@ jobs:
           checks=false
           code=false
           docker=false
+          tooling=false
 
           if grep -qE '^(\.github/|deploy/.*\.sh$|scripts/|Dockerfile|\.hadolint\.yaml$|mise\.toml$)' <<< "$files"; then
             checks=true
@@ -68,10 +71,15 @@ jobs:
             docker=true
           fi
 
+          if grep -qE '^(scripts/.*\.ts$|package\.json$|package-lock\.json$|tsconfig(\..+)?\.json$|eslint\.config\.js$|\.prettier(rc(\.json)?|ignore)$|mise\.toml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+            tooling=true
+          fi
+
           {
             echo "checks=$checks"
             echo "code=$code"
             echo "docker=$docker"
+            echo "tooling=$tooling"
           } >> "$GITHUB_OUTPUT"
           echo "Changed files:"
           printf '%s\n' "$files"
@@ -167,6 +175,45 @@ jobs:
       - name: Run tests with race detector
         run: go test -race ./...
 
+  tooling:
+    name: TypeScript tooling
+    needs: changes
+    if: needs.changes.outputs.tooling == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: jdx/mise-action@v5.8.0
+        with:
+          install: false
+
+      - name: Install Node
+        run: mise install node
+
+      - name: Cache npm
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-
+
+      - name: Install tooling dependencies
+        run: mise run tooling-install
+
+      - name: Type-check tooling
+        run: mise run tooling-typecheck
+
+      - name: Lint tooling
+        run: mise run tooling-lint
+
+      - name: Check tooling formatting
+        run: mise run tooling-format
+
+      - name: Test tooling
+        run: mise run tooling-test
+
   docker:
     name: Verify Docker build
     needs: changes
@@ -189,7 +236,7 @@ jobs:
 
   ci:
     name: CI
-    needs: [changes, checks, lint, test, docker]
+    needs: [changes, checks, lint, test, tooling, docker]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -200,6 +247,7 @@ jobs:
           CHECKS_RESULT: ${{ needs.checks.result }}
           LINT_RESULT: ${{ needs.lint.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          TOOLING_RESULT: ${{ needs.tooling.result }}
           DOCKER_RESULT: ${{ needs.docker.result }}
         run: |
           set -euo pipefail
@@ -208,6 +256,7 @@ jobs:
             "checks:$CHECKS_RESULT" \
             "lint:$LINT_RESULT" \
             "test:$TEST_RESULT" \
+            "tooling:$TOOLING_RESULT" \
             "docker:$DOCKER_RESULT"; do
             name="${pair%%:*}"
             result="${pair#*:}"

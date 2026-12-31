@@ -1,5 +1,6 @@
 [tools]
 go = "1.27.5"
+node = "24.22.2"
 golangci-lint = "2.16.0"
 # Compares before/after benchmark runs; see docs/guides/local-dev.md.
 "go:golang.org/x/perf/cmd/benchstat" = "0.0.0-20261209194708-331cfee220ce"
@@ -52,8 +53,31 @@ description = "Generate data/market-eval.json from the newest verified prod back
 run = "./scripts/eval-report.sh"
 
 [tasks.setup]
-description = "Install the git hooks in this clone"
-run = "lefthook install"
+description = "Install the git hooks and Node tooling dependencies in this clone"
+run = """
+lefthook install
+npm ci
+"""
+
+[tasks.tooling-install]
+description = "Install the Node tooling dependencies from package-lock.json"
+run = "npm ci"
+
+[tasks.tooling-typecheck]
+description = "Type-check the TypeScript scripts under strict"
+run = "npm run --silent typecheck"
+
+[tasks.tooling-lint]
+description = "Lint the TypeScript scripts with type-aware rules"
+run = "npm run --silent lint"
+
+[tasks.tooling-format]
+description = "Check formatting of the TypeScript scripts and toolchain config"
+run = "npm run --silent format:check"
+
+[tasks.tooling-test]
+description = "Run the TypeScript unit tests directly with Node"
+run = "npm run --silent test"
 
 [tasks.bench]
 description = "Run prod-scale benchmarks across board, db, web, and analyzer"
