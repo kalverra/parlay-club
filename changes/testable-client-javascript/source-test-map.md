@@ -60,9 +60,9 @@ those are split or renamed in place rather than deleted outright.
 
 | Test | File | Replacement before deleting the source assertions |
 | --- | --- | --- |
-| `TestAppJSWiresUniversalSearchDialog` | `internal/web/static_test.go` | Unit tests for the boost URL rewrite, editable-shortcut guard, and open-dialog guard; behavior tests for search keyboard selection, the active option, and adding a leg from search. Search dialog IDs are already pinned in `layout_test.go`. |
-| `TestAppJSRetriesFailedLoadOnceDisclosures` | `internal/web/static_test.go` | **Split.** Replace the client assertions with a behavior test that a failed `data-load-once` disclosure retries. Keep the template assertions (six `data-load-once` hooks, no `click once` in partials, Record Book keeping its own retry) in a renamed Go template test such as `TestTemplatesPinLazyDisclosures`. |
-| `TestAppJSReadsNavigationTrailMarkup` | `internal/web/navigation_test.go` | Unit tests for the trail guard reading `data-app-header`, `data-back`, and `data-trail-skip` and for handling `htmx:pushedIntoHistory` and `pagehide`; keep `TestLayoutMarksTheAppHeaderForTheTrail` as the template test and add any missing template assertions for the skip/history hooks. |
+| `TestAppJSWiresUniversalSearchDialog` | `internal/web/static_test.go` | **Retired in Phase 7.** Replaced by unit tests in `web/client/features/search.test.ts` for the boost URL rewrite, editable-shortcut guard, and open-dialog guard, plus the behavior tests `"search keyboard navigation moves the active option and focuses it"` and `"adding a leg from search closes the dialog and refreshes the dock"` in `scripts/client-behavior.test.mjs`. Search dialog IDs are already pinned in `layout_test.go`. |
+| `TestAppJSRetriesFailedLoadOnceDisclosures` | `internal/web/static_test.go` | **Retired in Phase 7 (split).** Client assertions replaced by the behavior test `"a failed data-load-once disclosure retries, then stops requesting"` in `scripts/client-behavior.test.mjs`. Template assertions stayed in the renamed Go test `TestTemplatesPinLazyDisclosures`. |
+| `TestAppJSReadsNavigationTrailMarkup` | `internal/web/navigation_test.go` | **Retired in Phase 7.** Replaced by unit tests in `web/client/features/trail.test.ts` for the trail guard reading `data-app-header`, `data-back`, and `data-trail-skip` and for handling `htmx:pushedIntoHistory` and `pagehide`; `TestLayoutMarksTheAppHeaderForTheTrail` stays as the template test and `data-trail-skip` stays pinned in `slips_test.go`. |
 
 ## Phase 8: Charts
 

@@ -302,68 +302,6 @@ func TestAppJSFormatsTimesOnSwappedRoot(t *testing.T) {
 	assert.Contains(t, script, "formatTimes(swappedRoot(event))")
 }
 
-func TestAppJSWiresUniversalSearchDialog(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`document.getElementById("universal-search-dialog")`,
-		`document.getElementById("universal-search-trigger")`,
-		`document.getElementById("universal-search-q")`,
-		`document.getElementById("universal-search-results")`,
-		`document.getElementById("pick-state")`,
-		"function universalSearchURLWithLiveBoost(rawURL: string): string {",
-		`universalSearchBoostParams = ["bb", "bp", "bt", "bl", "bo", "blo", "bg"]`,
-		`universalSearchInput.addEventListener("htmx:configRequest"`,
-		`event.detail.path = liveURL`,
-		`universalSearchResults.setAttribute("data-search-results-url", liveURL)`,
-		`fromURL.searchParams.append(param, liveBoost[param])`,
-		`parsed.searchParams.set("from", fromURL.pathname + fromURL.search)`,
-		"function openUniversalSearch(trigger: Element | null | undefined): void {",
-		"function closeUniversalSearch()",
-		"openModalSheet(universalSearchDialog, trigger || universalSearchTrigger)",
-		"closeModalSheet(universalSearchDialog)",
-		`htmx.trigger(document.body, "search-open")`,
-		`universalSearchInput.value = ""`,
-		`[data-close-search-dialog]`,
-		`[data-close-search-on-add]`,
-		`[data-search-option]`,
-		"function anyOtherDialogOpen(dialog: Element): boolean {",
-		"function isEditableShortcutTarget(target: unknown): boolean {",
-		`event.key.toLowerCase() === "k"`,
-		`event.key === "/"`,
-		`input, textarea, select, [contenteditable]`,
-		`"ArrowDown"`,
-		`"ArrowUp"`,
-		`"Enter"`,
-		`"Escape"`,
-		"activeSearchOption.click()",
-		"options[next].focus({ preventScroll: true })",
-		`universalSearchDialog.addEventListener("cancel"`,
-		`document.body.addEventListener("search-leg-added"`,
-		`showToast("Added to your slip.", "success")`,
-		"function modalTriggerOutsideSearch(trigger: Element | null): Element | null {",
-		"const sheetTrigger = modalTriggerOutsideSearch(modalRequestTrigger(event))",
-		"closeUniversalSearch();\n      openBetAddDialog",
-		"closeUniversalSearch();\n      openSwapSheet",
-	} {
-		assert.Contains(t, script, want)
-	}
-
-	assert.NotContains(t, script, "universalSearchDialog.showModal",
-		"header search opens through the shared modal sheet guard")
-	searchStart := strings.Index(script, "// Header search.")
-	searchEnd := strings.Index(script, "function resolveShareFeedback")
-	require.NotEqual(t, -1, searchStart)
-	require.NotEqual(t, -1, searchEnd)
-	require.Greater(t, searchEnd, searchStart)
-	assert.NotContains(t, script[searchStart:searchEnd], "aria-activedescendant",
-		"header search moves DOM focus to the active option instead of a dangling active descendant")
-	assert.Equal(t, 1, strings.Count(script, ".showModal()"),
-		"openModalSheet stays the one place that opens modal sheets")
-}
-
 func TestStaticCSSStagesSheetMotionAndStrips(t *testing.T) {
 	t.Parallel()
 
@@ -643,24 +581,8 @@ func TestTemplatesPinErrorHandlingHooks(t *testing.T) {
 	assert.Contains(t, string(recordParts), `data-record-lazy data-own-error data-record-section=`)
 }
 
-func TestAppJSRetriesFailedLoadOnceDisclosures(t *testing.T) {
+func TestTemplatesPinLazyDisclosures(t *testing.T) {
 	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		"function loadOnceTarget(event: HtmxEvent): HTMLElement | null {",
-		`hasAttribute("data-load-once")`,
-		`target.dataset.loaded === "1"`,
-		"event.preventDefault();",
-		`target.dataset.loaded = "1";`,
-		"function resetFailedDisclosure(event: HtmxEvent): void {",
-		`document.body.addEventListener("htmx:responseError", resetFailedDisclosure);`,
-		`document.body.addEventListener("htmx:sendError", resetFailedDisclosure);`,
-		`document.body.addEventListener("htmx:timeout", resetFailedDisclosure);`,
-	} {
-		assert.Contains(t, script, want)
-	}
 
 	partials, err := fs.ReadFile(assets.Templates, "templates/partials.html")
 	require.NoError(t, err)

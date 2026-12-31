@@ -134,6 +134,254 @@ test("press and fill drive the search dialog through a real swap", { timeout: 30
   });
 });
 
+test("search keyboard navigation moves the active option and focuses it", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "slip-draft-solo");
+  await waitFor(cdp, 'document.querySelector("#universal-search-trigger") !== null', {
+    label: "search trigger",
+  });
+  await evaluate(cdp, "document.body.focus(); true");
+  await press(cdp, "/");
+  await waitFor(cdp, 'document.querySelector("#universal-search-dialog")?.open === true', {
+    label: "search dialog to open",
+  });
+  await fill(cdp, "#universal-search-q", "Chiefs");
+  await waitFor(
+    cdp,
+    `(() => {
+      const results = document.querySelector("#universal-search-results [data-universal-search-results]");
+      const options = document.querySelectorAll("#universal-search-dialog [data-search-option]");
+      return results?.getAttribute("data-search-query") === "Chiefs"
+        && options.length > 1
+        && [...options].every((option) => !option.hasAttribute("data-search-active"));
+    })()`,
+    { label: "search results with inactive keyboard options" },
+  );
+
+  const optionIDs = await evaluate(
+    cdp,
+    `(() => [...document.querySelectorAll("#universal-search-dialog [data-search-option]")]
+      .filter((option) => option instanceof HTMLElement && !option.closest(".hidden, [hidden]") && option.getAttribute("aria-disabled") !== "true")
+      .map((option) => option.id))()`,
+  );
+  assert.ok(optionIDs.length > 1, "search exposes multiple selectable options");
+
+  await press(cdp, "ArrowDown");
+  await waitFor(
+    cdp,
+    `(() => {
+      const active = document.querySelectorAll('#universal-search-dialog [data-search-option][data-search-active="true"]');
+      const first = document.getElementById(${JSON.stringify(optionIDs[0])});
+      return active.length === 1
+        && active[0] === first
+        && first?.classList.contains("bg-surface-2")
+        && document.activeElement === first;
+    })()`,
+    { label: "ArrowDown to activate and focus the first option" },
+  );
+
+  await press(cdp, "ArrowDown");
+  await waitFor(
+    cdp,
+    `(() => {
+      const active = document.querySelectorAll('#universal-search-dialog [data-search-option][data-search-active="true"]');
+      const first = document.getElementById(${JSON.stringify(optionIDs[0])});
+      const second = document.getElementById(${JSON.stringify(optionIDs[1])});
+      return active.length === 1
+        && active[0] === second
+        && !first?.hasAttribute("data-search-active")
+        && !first?.classList.contains("bg-surface-2")
+        && document.activeElement === second;
+    })()`,
+    { label: "ArrowDown to move the active option to the second row" },
+  );
+
+  await press(cdp, "ArrowUp");
+  await waitFor(
+    cdp,
+    `(() => {
+      const active = document.querySelectorAll('#universal-search-dialog [data-search-option][data-search-active="true"]');
+      const first = document.getElementById(${JSON.stringify(optionIDs[0])});
+      return active.length === 1
+        && active[0] === first
+        && first?.classList.contains("bg-surface-2")
+        && document.activeElement === first;
+    })()`,
+    { label: "ArrowUp to move the active option back to the first row" },
+  );
+
+  await press(cdp, "Escape");
+  await waitForGone(cdp, 'document.querySelector("#universal-search-dialog")?.open === true', {
+    label: "search dialog to close",
+  });
+});
+
+test("adding a leg from search closes the dialog and refreshes the dock", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "slip-draft-solo");
+  await waitFor(cdp, 'document.querySelector("#pick-dock")?.getAttribute("data-dock-picked") !== null', {
+    label: "pick dock picked count",
+  });
+  const beforePicked = await evaluate(
+    cdp,
+    'Number.parseInt(document.querySelector("#pick-dock").getAttribute("data-dock-picked") || "0", 10)',
+  );
+  await evaluate(cdp, "document.body.focus(); true");
+  await press(cdp, "/");
+  await waitFor(cdp, 'document.querySelector("#universal-search-dialog")?.open === true', {
+    label: "search dialog to open",
+  });
+  await fill(cdp, "#universal-search-q", "Chiefs");
+  await waitFor(
+    cdp,
+    `(() => {
+      const results = document.querySelector("#universal-search-results [data-universal-search-results]");
+      return results?.getAttribute("data-search-query") === "Chiefs"
+        && document.querySelector("#universal-search-results form[hx-post] button[data-search-option]") !== null;
+    })()`,
+    { label: "a search line with a direct add action" },
+  );
+  const clicked = await evaluate(
+    cdp,
+    `(() => {
+      const button = document.querySelector("#universal-search-results form[hx-post] button[data-search-option]");
+      if (!(button instanceof HTMLButtonElement)) {
+        return false;
+      }
+      button.click();
+      return true;
+    })()`,
+  );
+  assert.equal(clicked, true, "the search result exposes a direct add button");
+  await waitForGone(cdp, 'document.querySelector("#universal-search-dialog")?.open === true', {
+    label: "search dialog to close after adding a leg",
+  });
+  await waitFor(
+    cdp,
+    `(() => {
+      const toast = document.querySelector("#app-toast");
+      return toast?.textContent === "Added to your slip."
+        && toast.getAttribute("role") === "status"
+        && toast.className.includes("border-positive");
+    })()`,
+    { label: "success toast after adding a leg from search" },
+  );
+  await waitFor(
+    cdp,
+    `Number.parseInt(document.querySelector("#pick-dock").getAttribute("data-dock-picked") || "0", 10) > ${beforePicked}`,
+    { label: "pick dock picked count to increase after the search add" },
+  );
+});
+
+test("a failed data-load-once disclosure retries, then stops requesting", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "slip-open");
+  await waitFor(
+    cdp,
+    `(() => {
+      const summary = document.querySelector("details summary[data-load-once]");
+      return summary instanceof HTMLElement
+        && summary.closest("details") instanceof HTMLDetailsElement
+        && (summary.getAttribute("hx-get") || "").includes("/build/bet/preview");
+    })()`,
+    { label: "load-once disclosure summary" },
+  );
+  const network = captureNetwork(cdp);
+  try {
+    await evaluate(
+      cdp,
+      `(() => {
+        window.__loadOnceFailures = 0;
+        window.addEventListener("htmx:sendError", () => {
+          window.__loadOnceFailures += 1;
+        });
+        return true;
+      })()`,
+    );
+    await cdp.send("Network.setBlockedURLs", { urls: ["*build/bet/preview*"] });
+    await evaluate(
+      cdp,
+      `(() => {
+        const summary = document.querySelector("details summary[data-load-once]");
+        if (!(summary instanceof HTMLElement)) {
+          return false;
+        }
+        summary.click();
+        return true;
+      })()`,
+    );
+    await waitFor(
+      cdp,
+      `(() => {
+        const summary = document.querySelector("details summary[data-load-once]");
+        const details = summary?.closest("details");
+        return window.__loadOnceFailures > 0
+          && details instanceof HTMLDetailsElement
+          && details.open === false
+          && summary.dataset.loaded !== "1";
+      })()`,
+      { label: "failed disclosure to close and stay unloaded" },
+    );
+    const failedBody = await evaluate(
+      cdp,
+      'document.querySelector("details summary[data-load-once]")?.closest("details")?.querySelector("[data-bet-preview-body]")?.querySelector("[data-bet-preview]") === null',
+    );
+    assert.equal(failedBody, true, "the failed disclosure did not render a preview");
+
+    await cdp.send("Network.setBlockedURLs", { urls: ["https://*", "*espncdn.com*"] });
+    network.clear();
+    await evaluate(
+      cdp,
+      `(() => {
+        const summary = document.querySelector("details summary[data-load-once]");
+        if (!(summary instanceof HTMLElement)) {
+          return false;
+        }
+        summary.click();
+        return true;
+      })()`,
+    );
+    await waitFor(
+      cdp,
+      `(() => {
+        const summary = document.querySelector("details summary[data-load-once]");
+        const details = summary?.closest("details");
+        const body = details?.querySelector("[data-bet-preview-body]");
+        return details instanceof HTMLDetailsElement
+          && details.open === true
+          && summary.dataset.loaded === "1"
+          && body?.querySelector("[data-bet-preview]") !== null;
+      })()`,
+      { label: "disclosure retry to load its preview" },
+    );
+    await network.waitForRequest("/build/bet/preview", { label: "retried disclosure preview request" });
+    const requestsAfterRetry = network.requests.filter((request) => request.url.includes("/build/bet/preview")).length;
+
+    await evaluate(
+      cdp,
+      `(() => {
+        const summary = document.querySelector("details summary[data-load-once]");
+        if (!(summary instanceof HTMLElement)) {
+          return false;
+        }
+        summary.click();
+        return true;
+      })()`,
+    );
+    await waitFor(
+      cdp,
+      'document.querySelector("details summary[data-load-once]")?.closest("details")?.open === false',
+      { label: "loaded disclosure to close without refetching" },
+    );
+    await evaluate(cdp, "new Promise((resolve) => setTimeout(() => resolve(true), 250))", true);
+    const requestsAfterClose = network.requests.filter((request) => request.url.includes("/build/bet/preview")).length;
+    assert.equal(requestsAfterClose, requestsAfterRetry, "a loaded disclosure does not request the preview again");
+  } finally {
+    await cdp.send("Network.setBlockedURLs", { urls: ["https://*", "*espncdn.com*"] });
+    network.stop();
+  }
+});
+
 test("waitForSwap preserves formatted times across a shell swap", { timeout: 30000 }, async () => {
   const { cdp } = chrome;
   await openScenario(cdp);

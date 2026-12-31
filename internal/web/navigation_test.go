@@ -39,23 +39,3 @@ func TestLayoutMarksTheAppHeaderForTheTrail(t *testing.T) {
 	assert.NotContains(t, withoutHeader, "data-app-header")
 	assert.NotContains(t, withoutHeader, "data-back")
 }
-
-// TestAppJSReadsNavigationTrailMarkup checks that the trail script still reads
-// the header, arrow, skip marker, and history hooks the templates emit.
-func TestAppJSReadsNavigationTrailMarkup(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, needle := range []string{
-		`"pc_trail"`,
-		`"[data-app-header]"`,
-		`"[data-back]"`,
-		`event.target.closest("[data-back]")`,
-		`"[data-trail-skip]"`,
-		`"htmx:pushedIntoHistory"`,
-		`"pagehide"`,
-	} {
-		assert.Contains(t, script, needle)
-	}
-}

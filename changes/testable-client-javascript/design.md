@@ -451,7 +451,7 @@ Risk: medium (search is the global entry point and a broken active option strand
 - [x] Move universal search, Record Book lazy sections and disclosure retry, and the navigation trail into
       `features/search.ts`, `features/record.ts`, and `features/trail.ts`, with unit tests for the boost URL rewrite and
       the trail guard.
-- [ ] Add behavior tests for keyboard selection, the active option, adding a leg from search, and a failed
+- [x] Add behavior tests for keyboard selection, the active option, adding a leg from search, and a failed
       `data-load-once` disclosure retrying, then delete the Go tests those replace.
 
 ### Phase 8: Move the charts
