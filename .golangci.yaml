@@ -7,10 +7,12 @@ run:
 linters:
   default: standard
   # tmp/ holds gitignored scratch analysis programs, never committed, so the
-  # linter and formatters skip them.
+  # linter and formatters skip them. node_modules/ holds npm dependencies,
+  # including third-party Go source that this repository does not own.
   exclusions:
     paths:
       - tmp/
+      - node_modules/
   enable:
     - errcheck
     - govet
@@ -88,6 +90,7 @@ formatters:
   exclusions:
     paths:
       - tmp/
+      - node_modules/
   enable:
     - gofumpt
     - goimports
