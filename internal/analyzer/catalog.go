@@ -11,21 +11,22 @@ const (
 
 // Explanation codes. Receipts key off these strings, so they are stable.
 const (
-	explanationChalkTax   = "chalk_tax"
-	explanationHoldDrag   = "hold_drag"
-	explanationKeyGood    = "key_good_side"
-	explanationKeyBad     = "key_bad_hook"
-	explanationPriceBest  = "price_best"
-	explanationPriceGood  = "price_good"
-	explanationPriceShort = "price_short"
-	explanationPricePoor  = "price_poor"
-	explanationPriceThin  = "price_thin"
-	explanationLegAverage = "leg_average"
-	explanationBloat      = "bloat"
-	explanationVigStack   = "vig_stack"
-	explanationConflicts  = "conflicts"
-	explanationNoPrice    = "no_price"
-	explanationFloor      = "floor"
+	explanationChalkTax    = "chalk_tax"
+	explanationHoldDrag    = "hold_drag"
+	explanationHoldDragEst = "hold_drag_est"
+	explanationKeyGood     = "key_good_side"
+	explanationKeyBad      = "key_bad_hook"
+	explanationPriceBest   = "price_best"
+	explanationPriceGood   = "price_good"
+	explanationPriceShort  = "price_short"
+	explanationPricePoor   = "price_poor"
+	explanationPriceThin   = "price_thin"
+	explanationLegAverage  = "leg_average"
+	explanationBloat       = "bloat"
+	explanationVigStack    = "vig_stack"
+	explanationConflicts   = "conflicts"
+	explanationNoPrice     = "no_price"
+	explanationFloor       = "floor"
 )
 
 // Construction lint codes. Lint and Catalog read these, so a new rule cannot

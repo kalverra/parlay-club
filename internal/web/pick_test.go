@@ -571,7 +571,7 @@ func TestPickSignalChipsLinkToSignalsScreen(t *testing.T) {
 	assert.NotContains(t, evChip, `aria-current="true"`)
 
 	goodChip := anchorContaining(t, naturalBody, `data-signal-chip="good_price"`)
-	assert.Equal(t, "Good Price 3", visibleText(goodChip))
+	assert.Equal(t, "Good Price 4", visibleText(goodChip))
 	assert.Contains(t, goodChip, fmt.Sprintf(`href="/slips/%d/pick/signals?sig=good_price"`, fixture.slip.ID))
 	assert.NotContains(t, goodChip, "hx-get")
 

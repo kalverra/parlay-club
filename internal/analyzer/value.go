@@ -128,26 +128,27 @@ type LegReport struct {
 	EV    ExpectedValue
 }
 
-// Facts returns up to three rows that moved the score, largest impact first.
-// When nothing moved the score it returns the informational row instead.
+// Facts returns up to three rows: the rows that moved the score, largest impact
+// first, then the informational rows in their original order.
 func (v ValueGrade) Facts() []Explanation {
-	rows := make([]Explanation, 0, len(v.Rows))
+	moving := make([]Explanation, 0, len(v.Rows))
+	info := make([]Explanation, 0, len(v.Rows))
 	for _, row := range v.Rows {
-		if row.Impact != 0 {
-			rows = append(rows, row)
+		if row.Impact == 0 {
+			info = append(info, row)
+		} else {
+			moving = append(moving, row)
 		}
 	}
-	if len(rows) == 0 {
-		for _, row := range v.Rows {
-			if row.Impact == 0 {
-				return []Explanation{row}
-			}
-		}
+	if len(moving) == 0 && len(info) == 0 {
 		return nil
 	}
-	slices.SortStableFunc(rows, func(left, right Explanation) int {
+	slices.SortStableFunc(moving, func(left, right Explanation) int {
 		return absValueImpact(right.Impact) - absValueImpact(left.Impact)
 	})
+	rows := make([]Explanation, 0, len(moving)+len(info))
+	rows = append(rows, moving...)
+	rows = append(rows, info...)
 	if len(rows) > valueFactsMax {
 		rows = rows[:valueFactsMax]
 	}
@@ -361,13 +362,19 @@ func holdDragRow(leg Leg, game Game) (Explanation, bool) {
 	if points < 1 {
 		return Explanation{}, false
 	}
+	code := explanationHoldDrag
 	impact := max(-2*points, valueHoldCap)
 	detail := fmt.Sprintf("This market holds %.1f%%, above the 5%% line.", hold*100)
 	if estimated {
-		detail = fmt.Sprintf("Typical hold here is about %.1f%% (est.), above the 5%% line.", hold*100)
+		code = explanationHoldDragEst
+		impact = 0
+		detail = fmt.Sprintf(
+			"Typical hold here is about %.1f%% (est.), above the 5%% line. That is a guess and does not move the tag.",
+			hold*100,
+		)
 	}
 	return Explanation{
-		Code:   explanationHoldDrag,
+		Code:   code,
 		Label:  "Hold drag",
 		Impact: impact,
 		Detail: detail,

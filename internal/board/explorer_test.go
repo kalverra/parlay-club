@@ -204,14 +204,14 @@ func TestExploreTargetedFilters(t *testing.T) {
 			name:  "team search matches part of the matchup",
 			query: board.ExploreQuery{Q: "mia"},
 			want: []string{
-				"BUF SPREAD", "TOTAL", "Allen PASS_YDS", "Cook RUSH_YDS", "Hollins REC_YDS", "Shakir REC_YDS",
+				"BUF SPREAD", "Allen PASS_YDS", "Cook RUSH_YDS", "Hollins REC_YDS", "TOTAL", "Shakir REC_YDS",
 			},
 		},
 		{
 			name:  "matchup search matches the whole string",
 			query: board.ExploreQuery{Q: "MIA @ BUF"},
 			want: []string{
-				"BUF SPREAD", "TOTAL", "Allen PASS_YDS", "Cook RUSH_YDS", "Hollins REC_YDS", "Shakir REC_YDS",
+				"BUF SPREAD", "Allen PASS_YDS", "Cook RUSH_YDS", "Hollins REC_YDS", "TOTAL", "Shakir REC_YDS",
 			},
 		},
 		{
@@ -222,7 +222,7 @@ func TestExploreTargetedFilters(t *testing.T) {
 		{
 			name:  "game filter keeps one game",
 			query: board.ExploreQuery{GameID: "g2"},
-			want:  []string{"KC ML", "KC TEAM_TOTAL", "Worthy REC_YDS"},
+			want:  []string{"Worthy REC_YDS", "KC TEAM_TOTAL", "KC ML"},
 		},
 		{
 			name:  "player filter keeps one player",
@@ -264,32 +264,35 @@ func TestExploreOpenFilters(t *testing.T) {
 		{
 			name:  "single price tag",
 			query: board.ExploreQuery{PriceTags: []analyzer.PriceTag{analyzer.PriceTagGood}},
-			want:  []string{"BUF SPREAD", "TOTAL", "KC ML"},
+			want: []string{
+				"BUF SPREAD", "Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS",
+				"Hollins REC_YDS", "TOTAL", "KC TEAM_TOTAL", "Shakir REC_YDS", "KC ML",
+			},
 		},
 		{
 			name:  "fair price tag",
 			query: board.ExploreQuery{PriceTags: []analyzer.PriceTag{analyzer.PriceTagFair}},
-			want:  []string{"KC TEAM_TOTAL"},
+			want:  []string{},
 		},
 		{
 			name:  "price tag range accepts slugs and blanks",
 			query: board.ExploreQuery{PriceTags: []analyzer.PriceTag{"good", " fair ", " rip_off ", ""}},
 			want: []string{
-				"BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL",
-				"Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Hollins REC_YDS", "Shakir REC_YDS",
+				"BUF SPREAD", "Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS",
+				"Hollins REC_YDS", "TOTAL", "KC TEAM_TOTAL", "Shakir REC_YDS", "KC ML",
 			},
 		},
 		{
 			name:  "window keeps one kickoff window",
 			query: board.ExploreQuery{Window: board.WindowSundayLate},
-			want:  []string{"KC ML", "KC TEAM_TOTAL", "Worthy REC_YDS", "Ghost REC_YDS"},
+			want:  []string{"Worthy REC_YDS", "KC TEAM_TOTAL", "KC ML", "Ghost REC_YDS"},
 		},
 		{
 			name:  "unknown category and window never empty the list",
 			query: board.ExploreQuery{Category: "bogus", Window: "bogus"},
 			want: []string{
-				"BUF SPREAD", "TOTAL", "KC ML", "KC TEAM_TOTAL", "Allen PASS_YDS", "Worthy REC_YDS",
-				"Cook RUSH_YDS", "Hollins REC_YDS", "Shakir REC_YDS", "Ghost REC_YDS",
+				"BUF SPREAD", "Allen PASS_YDS", "Worthy REC_YDS", "Cook RUSH_YDS", "Hollins REC_YDS",
+				"TOTAL", "KC TEAM_TOTAL", "Shakir REC_YDS", "KC ML", "Ghost REC_YDS",
 			},
 		},
 		{
@@ -332,9 +335,9 @@ func TestExploreFacetCounts(t *testing.T) {
 			board.CategoryDefense:    0,
 		}, got.CategoryCounts)
 		assert.Equal(t, map[analyzer.PriceTag]int{
-			analyzer.PriceTagGood:   3,
-			analyzer.PriceTagFair:   1,
-			analyzer.PriceTagRipOff: 5,
+			analyzer.PriceTagGood:   9,
+			analyzer.PriceTagFair:   0,
+			analyzer.PriceTagRipOff: 0,
 		}, got.PriceTagCounts)
 	})
 
@@ -347,9 +350,9 @@ func TestExploreFacetCounts(t *testing.T) {
 		assert.Equal(t, unfiltered.CategoryCounts, byCategory.CategoryCounts,
 			"category chips still show every bet type while one is selected")
 		assert.Equal(t, map[analyzer.PriceTag]int{
-			analyzer.PriceTagGood:   0,
+			analyzer.PriceTagGood:   3,
 			analyzer.PriceTagFair:   0,
-			analyzer.PriceTagRipOff: 3,
+			analyzer.PriceTagRipOff: 0,
 		}, byCategory.PriceTagCounts,
 			"price-tag chips narrow to the receiving rows")
 	})
@@ -360,17 +363,17 @@ func TestExploreFacetCounts(t *testing.T) {
 			PriceTags: []analyzer.PriceTag{analyzer.PriceTagGood},
 		})
 		assert.Equal(t, map[analyzer.PriceTag]int{
-			analyzer.PriceTagGood:   3,
-			analyzer.PriceTagFair:   1,
-			analyzer.PriceTagRipOff: 5,
+			analyzer.PriceTagGood:   9,
+			analyzer.PriceTagFair:   0,
+			analyzer.PriceTagRipOff: 0,
 		}, got.PriceTagCounts,
 			"price-tag chips still show every tag while one is selected")
 		assert.Equal(t, map[board.Category]int{
 			board.CategoryLines:      3,
-			board.CategoryTeamTotals: 0,
-			board.CategoryPassing:    0,
-			board.CategoryRushing:    0,
-			board.CategoryReceiving:  0,
+			board.CategoryTeamTotals: 1,
+			board.CategoryPassing:    1,
+			board.CategoryRushing:    1,
+			board.CategoryReceiving:  3,
 			board.CategoryTDs:        0,
 			board.CategoryKicking:    0,
 			board.CategoryDefense:    0,
@@ -383,9 +386,9 @@ func TestExploreFacetCounts(t *testing.T) {
 			Window: board.WindowSundayLate,
 		})
 		assert.Equal(t, map[analyzer.PriceTag]int{
-			analyzer.PriceTagGood:   1,
-			analyzer.PriceTagFair:   1,
-			analyzer.PriceTagRipOff: 1,
+			analyzer.PriceTagGood:   3,
+			analyzer.PriceTagFair:   0,
+			analyzer.PriceTagRipOff: 0,
 		}, got.PriceTagCounts)
 		assert.Equal(t, map[board.Category]int{
 			board.CategoryLines:      1,
@@ -428,14 +431,14 @@ func TestExploreSorts(t *testing.T) {
 			sort: board.ExploreSortGrade,
 			want: []string{
 				"BUF SPREAD",
-				"TOTAL",
-				"KC ML",
-				"KC TEAM_TOTAL",
 				"Allen PASS_YDS",
 				"Worthy REC_YDS",
 				"Cook RUSH_YDS",
 				"Hollins REC_YDS",
+				"TOTAL",
+				"KC TEAM_TOTAL",
 				"Shakir REC_YDS",
+				"KC ML",
 				"Ghost REC_YDS",
 			},
 		},
@@ -578,18 +581,18 @@ func TestExploreScoresRows(t *testing.T) {
 	}
 
 	allen := byText["Allen PASS_YDS"]
-	assert.Equal(t, analyzer.PriceTagRipOff, allen.Report.Value.Tag)
+	assert.Equal(t, analyzer.PriceTagGood, allen.Report.Value.Tag)
 	assert.Positive(t, allen.Report.Value.Score)
-	assert.Equal(t, "Hold drag", allen.Reason)
+	assert.Equal(t, "Balanced profile", allen.Reason)
 	assert.Equal(t, "62%", allen.Report.Hit.Percent, "the sharp benchmark sets the chance")
 
 	shakir := byText["Shakir REC_YDS"]
-	assert.Equal(t, analyzer.PriceTagRipOff, shakir.Report.Value.Tag)
+	assert.Equal(t, analyzer.PriceTagGood, shakir.Report.Value.Tag)
 	assert.Equal(t, "54%", shakir.Report.Hit.Percent, "the seam resolves the benchmark chance")
 
 	hollins := byText["Hollins REC_YDS"]
-	assert.Equal(t, analyzer.PriceTagRipOff, hollins.Report.Value.Tag)
-	assert.Equal(t, "Hold drag", hollins.Reason, "the largest-magnitude factor wins")
+	assert.Equal(t, analyzer.PriceTagGood, hollins.Report.Value.Tag)
+	assert.Equal(t, "Balanced profile", hollins.Reason, "estimated hold no longer moves the score")
 
 	ghost := byText["Ghost REC_YDS"]
 	assert.Empty(t, ghost.Report.Value.Tag, "a row whose game is missing cannot be graded")

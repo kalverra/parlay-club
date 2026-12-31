@@ -3957,7 +3957,7 @@ func TestSlipSlumpNudge(t *testing.T) {
 				Side:       new("OVER"),
 				Line:       new(line),
 				Selection:  "Josh Allen Over 250.5 Pass Yds",
-				Odds:       -350,
+				Odds:       -450,
 			})
 			require.NoError(t, err)
 			require.NoError(t, fixture.store.SetLegResult(t.Context(), leg.ID, parlay.Lost, "auto"))

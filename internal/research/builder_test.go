@@ -180,7 +180,7 @@ func TestBuildBestFitsRanksCrossGameAndStrictEVFirst(t *testing.T) {
 
 	// Cross-game non-+EV ranks ahead of same-game +EV.
 	assert.Equal(t, "g3", res.Cards[1].Row.GameID)
-	assert.Equal(t, market.Spread, res.Cards[1].Row.Market)
+	assert.Equal(t, market.AnytimeTD, res.Cards[1].Row.Market)
 	assert.False(t, res.Cards[1].Price.PositiveEV)
 	assert.NotEqual(t, "+EV", res.Cards[1].Price.PriceLabel)
 

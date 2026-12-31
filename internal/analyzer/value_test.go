@@ -205,9 +205,9 @@ func TestGradeLegValueTable(t *testing.T) {
 				Side: "YES", Odds: 300,
 			},
 			game:      analyzer.Game{},
-			wantScore: 76,
-			wantTag:   analyzer.PriceTagRipOff,
-			wantCodes: []string{"hold_drag", "price_thin"},
+			wantScore: 90,
+			wantTag:   analyzer.PriceTagGood,
+			wantCodes: []string{"hold_drag_est", "price_thin"},
 		},
 		{
 			name: "two books gives the thin price info row",
@@ -620,6 +620,60 @@ func TestValueFactsFallsBackToInfoRow(t *testing.T) {
 	assert.Contains(t, facts[0].Detail, "2 books")
 }
 
+func TestValueFactsKeepsBothInfoRows(t *testing.T) {
+	t.Parallel()
+
+	leg := analyzer.Leg{
+		ID: 1, Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+		Side: "OVER", Line: new(265.5), Odds: -110,
+	}
+	report := analyzer.GradeLeg(leg, analyzer.Game{}, true)
+
+	facts := report.Value.Facts()
+	require.Len(t, facts, 2)
+	assert.Equal(t, "hold_drag_est", facts[0].Code)
+	assert.Zero(t, facts[0].Impact)
+	assert.Equal(t, "price_thin", facts[1].Code)
+	assert.Zero(t, facts[1].Impact)
+}
+
+func TestValueFactsPutsMovingRowsBeforeInfoRows(t *testing.T) {
+	t.Parallel()
+
+	line := -3.5
+	leg := analyzer.Leg{
+		ID: 1, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: &line, Odds: -110,
+	}
+	game := withQuote(leg, parlay.ImpliedProb(-110), 0.045, 2)
+	report := analyzer.GradeLeg(leg, game, true)
+	require.NotEmpty(t, report.Value.Rows)
+
+	facts := report.Value.Facts()
+	require.Len(t, facts, 2)
+	assert.Equal(t, "key_bad_hook", facts[0].Code)
+	assert.Equal(t, -4, facts[0].Impact)
+	assert.Equal(t, "price_thin", facts[1].Code)
+	assert.Zero(t, facts[1].Impact)
+}
+
+func TestValueFactsCapsAtThree(t *testing.T) {
+	t.Parallel()
+
+	line := -3.5
+	leg := analyzer.Leg{
+		ID: 1, Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: &line, Odds: -500,
+	}
+	game := withQuote(leg, parlay.ImpliedProb(-500), 0.15, 2)
+	report := analyzer.GradeLeg(leg, game, true)
+	require.Len(t, report.Value.Rows, 4)
+
+	facts := report.Value.Facts()
+	require.Len(t, facts, 3)
+	for _, fact := range facts {
+		assert.NotZero(t, fact.Impact, "moving rows must fill all three slots")
+	}
+}
+
 func TestPriceTagHelpersAndBoundaries(t *testing.T) {
 	t.Parallel()
 
@@ -736,23 +790,64 @@ func TestBaselineHoldForExpandedMarkets(t *testing.T) {
 	line := 1.5
 	cases := []struct {
 		market     string
-		wantImpact int
 		wantDetail string
 	}{
-		{"PASS_COMP", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
-		{"PASS_ATT", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
-		{"PASS_RUSH_YDS", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
-		{"LONGEST_RUSH", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
-		{"TARGETS", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
-		{"LONGEST_REC", -6, "Typical hold here is about 8.0% (est.), above the 5% line."},
-		{"PASS_INT", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"RUSH_TDS", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"REC_TDS", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"FG_MADE", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"XP_MADE", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"SACKS", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"SOLO_TACKLES", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
-		{"TACKLES_ASSISTS", -8, "Typical hold here is about 9.0% (est.), above the 5% line."},
+		{
+			"PASS_COMP",
+			"Typical hold here is about 8.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"PASS_ATT",
+			"Typical hold here is about 8.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"PASS_RUSH_YDS",
+			"Typical hold here is about 8.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"LONGEST_RUSH",
+			"Typical hold here is about 8.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"TARGETS",
+			"Typical hold here is about 8.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"LONGEST_REC",
+			"Typical hold here is about 8.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"PASS_INT",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"RUSH_TDS",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"REC_TDS",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"FG_MADE",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"XP_MADE",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"SACKS",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"SOLO_TACKLES",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
+		{
+			"TACKLES_ASSISTS",
+			"Typical hold here is about 9.0% (est.), above the 5% line. That is a guess and does not move the tag.",
+		},
 	}
 
 	for _, tc := range cases {
@@ -764,9 +859,12 @@ func TestBaselineHoldForExpandedMarkets(t *testing.T) {
 			}
 			report := analyzer.GradeLeg(leg, analyzer.Game{}, true)
 			require.NotEmpty(t, report.Value.Rows)
-			assert.Equal(t, "hold_drag", report.Value.Rows[0].Code)
-			assert.Equal(t, tc.wantImpact, report.Value.Rows[0].Impact)
+			assert.Equal(t, "hold_drag_est", report.Value.Rows[0].Code)
+			assert.Zero(t, report.Value.Rows[0].Impact)
 			assert.Equal(t, tc.wantDetail, report.Value.Rows[0].Detail)
+			assert.Equal(t, 90, report.Value.Score, "estimated hold must not move the score")
+			assert.Equal(t, 90+report.Value.Rows[0].Impact, report.Value.Score,
+				"score must stay 90 plus row impacts")
 		})
 	}
 }
