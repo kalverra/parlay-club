@@ -29,9 +29,8 @@ const MAX_WRAPPED_ROW_HEIGHT = 80;
 const MAX_FIRST_CARD_OFFSET = 128;
 const MIN_PICK_CELL_HEIGHT = 44;
 
-// The first market card is measured from the top of #pick-detail. The pick
-// page renders its slip title and boost bar above #pick-detail, and the phone
-// detail chrome (sticky game header + market tabs) is what owns this budget.
+// The first market card is measured from the top of #pick-detail, where the
+// phone detail chrome (sticky game header + market tabs) owns this budget.
 const PICK_DETAIL_BUDGET_NOTE =
   "first market card offset is measured from #pick-detail's top";
 

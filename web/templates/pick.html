@@ -5,53 +5,16 @@
   {{if .FromBuild}}data-build-mode="1"{{end}}
   {{if .LiveURL}}data-live-url="{{.LiveURL}}"{{end}}
 >
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <div class="flex min-w-0 items-center gap-2">
-      <h1 class="min-w-0 truncate font-display text-lg font-semibold">{{.SlipName}}</h1>
-      {{if .IsDraft}}
-        <span
-          class="ui-badge shrink-0 uppercase tracking-wide"
-          data-draft-badge
-        >Draft</span>
-      {{end}}
-      {{if .LiveURL}}
-        <span
-          class="ui-badge ui-badge--pill shrink-0 border-positive bg-positive-soft tracking-wide text-positive-ink"
-          data-live-status
-          data-live-label="Auto-updating"
-          aria-live="polite"
-        >Auto-updating</span>
-        <button
-          data-track="live-resume"
-          type="button"
-          class="ui-btn ui-btn--secondary ui-btn--sm hidden shrink-0"
-          data-live-resume
-          hidden
-        >Paused &middot; Resume</button>
-      {{end}}
-    </div>
-    {{if and .FromBuild .SlipOptions}}
-      <div class="flex min-w-0 shrink-0 items-center gap-1.5" data-build-slip-switcher>
-        <label for="build-slip-select" class="sr-only">Target slip</label>
-        <select
-          id="build-slip-select"
-          data-track="build-switch-slip"
-          data-build-slip-select
-          class="max-w-44 rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-xs text-ink"
-        >
-          {{range .SlipOptions}}
-            <option value="{{.Href}}"{{if .Selected}} selected{{end}}>
-              {{.Name}} ({{if .IsDraft}}{{.PickCount}} legs{{else}}{{.PickCount}}/{{.Limit}}{{end}})
-            </option>
-          {{end}}
-        </select>
-        <a
-          href="/build?draft=1"
-          class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
-        >+ New draft</a>
-      </div>
-    {{end}}
-  </div>
+  <h1 class="sr-only">{{.SlipName}}</h1>
+  {{if .LiveURL}}
+    <button
+      data-track="live-resume"
+      type="button"
+      class="ui-btn ui-btn--secondary ui-btn--sm hidden shrink-0"
+      data-live-resume
+      hidden
+    >Paused &middot; Resume</button>
+  {{end}}
 
   {{if .IsVersus}}
     <div
@@ -68,8 +31,6 @@
   {{end}}
 
   {{if .SlipID}}
-    {{template "pick-boost-bar" .Boost}}
-
     <div class="min-h-0 lg:flex-1">{{template "pick-body" .Body}}</div>
 
     {{template "pick-dock" .Dock}}
@@ -83,19 +44,32 @@
 
     <dialog id="pick-tray-sheet" class="leg-sheet" aria-label="Your picks">
       <div
-        class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl"
+        class="max-h-[85dvh] overflow-y-auto rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl"
       >
         <div class="flex items-center justify-between gap-3">
-          <h2 class="font-display text-lg font-semibold" tabindex="-1" data-modal-focus>Your slip</h2>
+          <div class="flex min-w-0 items-center gap-2">
+            <h2 class="min-w-0 truncate font-display text-lg font-semibold" tabindex="-1" data-modal-focus>{{.SlipName}}</h2>
+            {{if .IsDraft}}
+              <span
+                class="ui-badge shrink-0 uppercase tracking-wide"
+                data-draft-badge
+              >Draft</span>
+            {{end}}
+          </div>
           <button
             data-track="close-dock"
             type="button"
-            class="ui-btn ui-btn--secondary ui-btn--sm"
+            class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
             data-close-dock
           >
             Close
           </button>
         </div>
+        {{if .Boost.Show}}
+          <div class="mt-3">
+            {{template "pick-boost-bar" .Boost}}
+          </div>
+        {{end}}
         <div id="pick-tray-body" class="mt-3"></div>
       </div>
     </dialog>

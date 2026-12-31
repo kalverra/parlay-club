@@ -9,8 +9,7 @@ import (
 
 // build serves GET /build. It resolves the viewer's target slip and renders
 // the same game-first pick shell as GET /slips/{id}/pick, with Build as the
-// active tab and a compact target-slip switcher in the header. It reads cached
-// rows only and never kicks a paid odds sync.
+// active tab. It reads cached rows only and never kicks a paid odds sync.
 func (h *researchHandlers) build(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	sh := &slipHandlers{deps: h.deps}
@@ -20,17 +19,14 @@ func (h *researchHandlers) build(w http.ResponseWriter, r *http.Request) {
 	page.Search = searchContextForRequest(r, 0, true)
 	now := h.deps.now()
 
-	var (
-		target  *slips.View
-		options []BuildSlipOption
-	)
+	var target *slips.View
 	if h.deps.Store != nil {
 		week, err := h.deps.Store.LatestWeek(ctx)
 		if err == nil {
 			page.WeekLabel = weekLabel(week)
 			requestedSlipID := parsePositiveInt64(r.URL.Query().Get("slip_id"))
 			forceNewDraft := parseBoolFormValue(r.URL.Query().Get("draft"))
-			resolved, resolvedOptions, resolveErr := h.resolveBuildPickTarget(
+			resolved, resolveErr := h.resolveBuildPickTarget(
 				ctx,
 				week.ID,
 				requestedSlipID,
@@ -42,7 +38,6 @@ func (h *researchHandlers) build(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			target = resolved
-			options = resolvedOptions
 		}
 	}
 
@@ -70,7 +65,6 @@ func (h *researchHandlers) build(w http.ResponseWriter, r *http.Request) {
 		data.Boost.Open = true
 	}
 	data.FromBuild = true
-	data.SlipOptions = options
 	page.Search = searchContextForRequest(r, slip.ID, true)
 	data.Page = page
 	sh.renderPageCtx(ctx, w, "pick", data)
@@ -86,27 +80,27 @@ func (h *researchHandlers) resolveBuildPickTarget(
 	weekID int64,
 	requestedSlipID int64,
 	forceNewDraft bool,
-) (*slips.View, []BuildSlipOption, error) {
+) (*slips.View, error) {
 	if h.deps.Store == nil || h.deps.UserFrom == nil || h.deps.GroupFrom == nil {
-		return nil, nil, nil
+		return nil, nil
 	}
 	user, ok := h.deps.UserFrom(ctx)
 	if !ok {
-		return nil, nil, nil
+		return nil, nil
 	}
 	group, ok := h.deps.GroupFrom(ctx)
 	if !ok {
-		return nil, nil, nil
+		return nil, nil
 	}
 	now := h.deps.now()
 
 	editableViews, err := loadEditableOpenViews(ctx, h.deps.Store, group.ID, weekID, user.ID, now, nil)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	draftView, err := loadDraftSlipView(ctx, h.deps.Store, group.ID, weekID, user.ID, now, forceNewDraft)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	target := h.pickBuildTarget(
@@ -123,12 +117,12 @@ func (h *researchHandlers) resolveBuildPickTarget(
 	if target == nil {
 		draftView, err = loadDraftSlipView(ctx, h.deps.Store, group.ID, weekID, user.ID, now, true)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		target = draftView
 	}
 	if target == nil {
-		return nil, nil, nil
+		return nil, nil
 	}
-	return target, buildSlipOptions(editableViews, draftView, *target), nil
+	return target, nil
 }

@@ -65,6 +65,7 @@ type FeaturedLegLineView struct {
 	IsAlt       bool
 	Text        string
 	Matchup     string
+	TeamLogo    string
 	PriceChance PriceChanceView
 }
 
@@ -370,9 +371,10 @@ func featuredQuickPickViews(
 	from string,
 ) []FeaturedQuickPickView {
 	matchups := featuredMatchups(games)
+	logos := featuredTeamLogos(games)
 	views := make([]FeaturedQuickPickView, 0, len(bases))
 	for _, base := range bases {
-		legs := featuredLegsFromHighlights(base.Legs, matchups)
+		legs := featuredLegsFromHighlights(base.Legs, matchups, logos)
 		if len(legs) == 0 {
 			continue
 		}
@@ -399,7 +401,11 @@ func featuredQuickPickViews(
 	return views
 }
 
-func featuredLegsFromHighlights(highlights []board.LegHighlight, matchups map[string]string) []FeaturedLegLineView {
+func featuredLegsFromHighlights(
+	highlights []board.LegHighlight,
+	matchups map[string]string,
+	logos map[string]string,
+) []FeaturedLegLineView {
 	legs := make([]FeaturedLegLineView, 0, len(highlights))
 	for _, leg := range highlights {
 		line := ""
@@ -422,10 +428,28 @@ func featuredLegsFromHighlights(highlights []board.LegHighlight, matchups map[st
 			IsAlt:       leg.Row.IsAlt,
 			Text:        leg.Row.Text,
 			Matchup:     matchup,
+			TeamLogo:    logos[leg.Row.Team],
 			PriceChance: newPriceChanceView(leg.Row.Odds, leg.Report.Hit),
 		})
 	}
 	return legs
+}
+
+func featuredTeamLogos(games []db.Game) map[string]string {
+	logos := make(map[string]string, len(games)*2)
+	for _, game := range games {
+		if game.AwayTeam != "" && logos[game.AwayTeam] == "" {
+			if url := db.StringValue(game.AwayLogo); url != "" {
+				logos[game.AwayTeam] = url
+			}
+		}
+		if game.HomeTeam != "" && logos[game.HomeTeam] == "" {
+			if url := db.StringValue(game.HomeLogo); url != "" {
+				logos[game.HomeTeam] = url
+			}
+		}
+	}
+	return logos
 }
 
 func featuredMatchups(games []db.Game) map[string]string {
@@ -463,6 +487,7 @@ func featuredFinishCard(input featuredShelfInput, risk board.RiskMode) *Featured
 	if auto == nil || len(auto.Legs) == 0 {
 		return nil
 	}
+	logos := featuredTeamLogos(input.Games)
 	legs := make([]FeaturedLegLineView, 0, len(auto.Legs))
 	for _, leg := range auto.Legs {
 		legs = append(legs, FeaturedLegLineView{
@@ -477,6 +502,7 @@ func featuredFinishCard(input featuredShelfInput, risk board.RiskMode) *Featured
 			IsAlt:       leg.IsAlt,
 			Text:        leg.Selection,
 			Matchup:     leg.Matchup,
+			TeamLogo:    logos[leg.Team],
 			PriceChance: leg.PriceChance,
 		})
 	}
@@ -607,7 +633,7 @@ func featuredGameStackCard(input featuredShelfInput, loader featuredStarterLoade
 			continue
 		}
 		matchups := featuredMatchups(input.Games)
-		legs := featuredLegsFromHighlights(base.Legs, matchups)
+		legs := featuredLegsFromHighlights(base.Legs, matchups, featuredTeamLogos(input.Games))
 		if len(legs) < 2 {
 			continue
 		}

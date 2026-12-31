@@ -37,10 +37,8 @@ type PickPage struct {
 	Boost         PickBoostBarView
 	Body          PickBodyView
 	Dock          PickDockView
-	// FromBuild marks the unified /build entry point and mounts the compact
-	// target-slip switcher in the header.
-	FromBuild   bool
-	SlipOptions []BuildSlipOption
+	// FromBuild marks the unified /build entry point.
+	FromBuild bool
 }
 
 // PickBodyView is the #pick-body partial: the slate and, when a game is open,

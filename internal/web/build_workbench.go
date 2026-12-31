@@ -2,7 +2,6 @@ package web
 
 import (
 	"context"
-	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -10,17 +9,6 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
-
-// BuildSlipOption is one selectable editable slip in the workbench picker.
-type BuildSlipOption struct {
-	SlipID    int64
-	Name      string
-	IsDraft   bool
-	PickCount int
-	Limit     int
-	Selected  bool
-	Href      string
-}
 
 func loadEditableOpenViews(
 	ctx context.Context,
@@ -165,69 +153,6 @@ func (h *researchHandlers) loadRequestedSlipView(
 		return nil
 	}
 	return &rv
-}
-
-func buildSlipOptions(editable []slips.View, draft *slips.View, active slips.View) []BuildSlipOption {
-	activeID := active.Slip.ID
-	capLen := len(editable) + 1
-	if draft != nil {
-		capLen++
-	}
-	options := make([]BuildSlipOption, 0, capLen)
-	foundActive := false
-	for _, v := range editable {
-		selected := v.Slip.ID == activeID
-		if selected {
-			foundActive = true
-		}
-		options = append(options, BuildSlipOption{
-			SlipID:    v.Slip.ID,
-			Name:      v.Slip.Name,
-			IsDraft:   false,
-			PickCount: len(v.Mine),
-			Limit:     pickLegLimit(v.Slip),
-			Selected:  selected,
-			Href:      buildSlipSwitchHref(v.Slip.ID),
-		})
-	}
-	if draft != nil {
-		selected := draft.Slip.ID == activeID
-		if selected {
-			foundActive = true
-		}
-		options = append(options, BuildSlipOption{
-			SlipID:    draft.Slip.ID,
-			Name:      "Draft slip",
-			IsDraft:   true,
-			PickCount: len(draft.Mine),
-			Limit:     pickLegLimit(draft.Slip),
-			Selected:  selected,
-			Href:      buildSlipSwitchHref(draft.Slip.ID),
-		})
-	}
-	if !foundActive && activeID > 0 {
-		isDraft := active.Slip.Status == db.SlipDraft
-		name := active.Slip.Name
-		if isDraft {
-			name = "Draft slip"
-		}
-		options = append(options, BuildSlipOption{
-			SlipID:    activeID,
-			Name:      name,
-			IsDraft:   isDraft,
-			PickCount: len(active.Mine),
-			Limit:     pickLegLimit(active.Slip),
-			Selected:  true,
-			Href:      buildSlipSwitchHref(activeID),
-		})
-	}
-	return options
-}
-
-func buildSlipSwitchHref(slipID int64) string {
-	u := url.Values{}
-	u.Set("slip_id", strconv.FormatInt(slipID, 10))
-	return "/build?" + u.Encode()
 }
 
 func parsePositiveInt64(raw string) int64 {

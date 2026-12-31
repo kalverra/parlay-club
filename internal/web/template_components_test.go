@@ -261,7 +261,6 @@ func TestTemplatesUseSharedStatusBadgesAndButtons(t *testing.T) {
 			file: "pick.html",
 			wants: []string{
 				`class="ui-badge shrink-0 uppercase tracking-wide"`,
-				`class="ui-badge ui-badge--pill shrink-0 border-positive bg-positive-soft tracking-wide text-positive-ink"`,
 				`class="ui-btn ui-btn--secondary ui-btn--sm hidden shrink-0"`,
 				`class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"`,
 			},

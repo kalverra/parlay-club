@@ -432,8 +432,7 @@ func TestPickBoardShowsChipsSortsAndDock(t *testing.T) {
 
 	assert.Contains(t, body, fmt.Sprintf(`data-live-url="/slips/%d/events?mode=pick"`, fixture.slip.ID))
 	assert.Equal(t, 1, strings.Count(body, "data-live-url"), "the board holds one stream open")
-	assert.Contains(t, body, "data-live-status", "the board shows the stream's state")
-	assert.Contains(t, body, `data-live-label="Auto-updating"`)
+	assert.NotContains(t, body, "data-live-status", "steady-state auto-updating pill stays hidden on the pick board")
 	assert.Contains(t, body, "data-live-resume", "a paused stream offers a way back")
 	assert.Contains(t, body, "Paused · Resume")
 	assert.NotContains(t, body, `aria-current="page"`, "the pick board has no tab bar")
@@ -484,7 +483,7 @@ func TestPickBoardShowsChipsSortsAndDock(t *testing.T) {
 	assert.NotContains(t, body, "0 of 2", "the bar no longer prints the old count text")
 	assert.Contains(t, body, `hx-target="#pick-tray-body"`, "the dock opens the tray sheet")
 	assert.Contains(t, body, `id="pick-tray-sheet"`)
-	assert.Contains(t, body, `tabindex="-1" data-modal-focus>Your slip</h2>`,
+	assert.Contains(t, body, fmt.Sprintf(`tabindex="-1" data-modal-focus>%s</h2>`, fixture.slip.Name),
 		"the slip sheet focuses its heading instead of a text field that opens the phone keyboard")
 	assert.Contains(t, body, `data-close-dock`)
 	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/tray"`, fixture.slip.ID))
@@ -2241,7 +2240,7 @@ func TestPickControlsMeetTheTouchTarget(t *testing.T) {
 		"ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface text-ink hover:bg-surface-2",
 		"the market tabs use the compact hit-area primitive",
 	)
-	assert.Contains(t, body, "ui-chip ui-chip--compact shrink-0 border-chrome-border bg-chrome",
+	assert.Contains(t, body, "ui-chip ui-chip--compact cursor-pointer list-none px-1.5 border-chrome-border bg-chrome",
 		"the header actions use the compact hit-area primitive")
 	assert.Contains(t, body, "inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5",
 		"the detail filter chips keep the 44px tap floor")

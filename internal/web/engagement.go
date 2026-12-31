@@ -54,7 +54,6 @@ var engagementTapNames = map[string]bool{
 	"boost-preset":               true,
 	"book-preset":                true,
 	"bug-close":                  true,
-	"build-switch-slip":          true,
 	"cancel-pickem-slip":         true,
 	"chart-toggle-leg":           true,
 	"clear-reasoning":            true,

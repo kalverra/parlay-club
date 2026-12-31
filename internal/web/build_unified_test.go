@@ -50,15 +50,12 @@ func TestBuildRouteRendersUnifiedPickShellWithTargetSwitcher(t *testing.T) {
 	assert.Contains(t, body, fmt.Sprintf(`data-slip-id="%d"`, fixture.slip.ID))
 	assert.Contains(t, body, `data-build-mode="1"`)
 
-	// Build bottom tab is active and the bottom-tab entry has no back arrow.
+	// Build bottom tab is active and the bottom-tab entry has no back arrow or top switcher.
 	assert.Regexp(t, `(?s)<a\s+href="/build"[^>]*aria-current="page"[^>]*>.*?Build</a`, body)
 	assert.NotContains(t, body, `data-back`, "main Build entry has no back arrow")
-	assert.Contains(t, body, `id="build-slip-select"`)
-	assert.Contains(t, body, `data-track="build-switch-slip"`)
-	assert.Contains(t, body, fmt.Sprintf(`value="/build?slip_id=%d" selected`, fixture.slip.ID))
-	assert.Contains(t, body, fmt.Sprintf(`value="/build?slip_id=%d"`, other.ID))
-	assert.Contains(t, body, `href="/build?draft=1"`)
-	assert.Contains(t, body, "+ New draft")
+	assert.NotContains(t, body, `data-build-slip-switcher`)
+	assert.NotContains(t, body, `id="build-slip-select"`)
+	assert.NotContains(t, body, "+ New draft")
 	assert.Contains(t, body, "Week 9")
 
 	// The focused pick board keeps its own back chrome without the switcher.
@@ -76,17 +73,18 @@ func TestBuildRouteRendersUnifiedPickShellWithTargetSwitcher(t *testing.T) {
 	require.Equal(t, http.StatusOK, switched.Code, switched.Body.String())
 	assert.Contains(t, switched.Body.String(), fmt.Sprintf(`data-slip-id="%d"`, other.ID))
 	assert.Contains(t, switched.Body.String(), "Club Main")
-	assert.Contains(t, switched.Body.String(), fmt.Sprintf(`value="/build?slip_id=%d" selected`, other.ID))
 
 	// An open game yields the same detail markup on both entry points.
 	buildGame := buildPage(t, fixture.handler, fmt.Sprintf("slip_id=%d&game=%s", fixture.slip.ID, game.ID))
 	require.Equal(t, http.StatusOK, buildGame.Code, buildGame.Body.String())
 	assert.Contains(t, buildGame.Body.String(), `id="pick-detail"`)
 	assert.Contains(t, buildGame.Body.String(), fmt.Sprintf(`data-game="%s"`, game.ID))
+	assert.NotContains(t, buildGame.Body.String(), `title="Research this game"`)
 	focusedGame := pickBoard(t, fixture, "game="+game.ID)
 	require.Equal(t, http.StatusOK, focusedGame.Code, focusedGame.Body.String())
 	assert.Contains(t, focusedGame.Body.String(), `id="pick-detail"`)
 	assert.Contains(t, focusedGame.Body.String(), fmt.Sprintf(`data-game="%s"`, game.ID))
+	assert.NotContains(t, focusedGame.Body.String(), `title="Research this game"`)
 
 	// ?draft=1 creates and selects the viewer's Draft slip even with an open slip.
 	draftRec := buildPage(t, fixture.handler, "draft=1")
@@ -97,7 +95,6 @@ func TestBuildRouteRendersUnifiedPickShellWithTargetSwitcher(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Contains(t, draftRec.Body.String(), fmt.Sprintf(`data-slip-id="%d"`, draft.ID))
-	assert.Contains(t, draftRec.Body.String(), fmt.Sprintf(`value="/build?slip_id=%d" selected`, draft.ID))
 	assert.Contains(t, draftRec.Body.String(), "Build a slip")
 }
 
@@ -121,8 +118,6 @@ func TestBuildRouteDraftFallbackCreatesAndReusesDraft(t *testing.T) {
 	assert.Contains(t, body, fmt.Sprintf(`data-slip-id="%d"`, draft.ID))
 	assert.Contains(t, body, `data-draft-badge`)
 	assert.Contains(t, body, "Build a slip")
-	assert.Contains(t, body, "Draft slip")
-	assert.Contains(t, body, fmt.Sprintf(`value="/build?slip_id=%d" selected`, draft.ID))
 	assert.Contains(t, body, `id="pick-body"`)
 
 	again := buildPage(t, fixture.handler, "")
@@ -134,7 +129,6 @@ func TestBuildRouteDraftFallbackCreatesAndReusesDraft(t *testing.T) {
 	empty := buildPage(t, emptyFixture.handler, "")
 	require.Equal(t, http.StatusOK, empty.Code, empty.Body.String())
 	assert.Contains(t, empty.Body.String(), `id="pick-body"`)
-	assert.Contains(t, empty.Body.String(), `id="build-slip-select"`)
 	assert.Contains(t, empty.Body.String(), "No games are stored for this week yet.")
 }
 
@@ -213,7 +207,6 @@ func TestBuildRoutePreservesBuildURLOnHTMXPushesAndReload(t *testing.T) {
 	require.Equal(t, http.StatusOK, reloadRec.Code, reloadRec.Body.String())
 	reloadBody := reloadRec.Body.String()
 	assert.Contains(t, reloadBody, `data-build-mode="1"`)
-	assert.Contains(t, reloadBody, `id="build-slip-select"`)
 	assert.Contains(t, reloadBody, `id="pick-detail"`)
 	assert.Contains(t, reloadBody, fmt.Sprintf(`data-game="%s"`, game.ID))
 	assert.Contains(t, reloadBody, `name="sig" value="good_price"`)
@@ -259,7 +252,6 @@ func TestBuildRouteMakesZeroCreditCallsAndRendersBoostGoals(t *testing.T) {
 	body := rec.Body.String()
 	assert.Equal(t, 0, refresher.totalCalls(), "GET /build must read cached rows only")
 	assert.Contains(t, body, `id="pick-body"`)
-	assert.Contains(t, body, `id="build-slip-select"`)
 	assert.Contains(t, body, `id="pick-boost-bar"`)
 	assert.Contains(t, body, `data-boost-goal-bar`)
 	assert.Contains(t, body, "Profit boost")

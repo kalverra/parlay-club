@@ -44,8 +44,8 @@ floor preset beside the wider phones.
 ## Vertical and horizontal budgets
 
 - **First item:** on the game pick view, the first market card starts within about `120px` of the top of `#pick-detail`
-  (the pick-page slip title and boost bar sit above it); the phone audit allows minor font and subpixel variance up to
-  `128px`. Core screens start their first primary item within about `120px` of the top of the viewport.
+  (the phone audit allows minor font and subpixel variance up to `128px`). Core screens start their first primary item
+  within about `120px` of the top of the viewport.
 - **Repeated rows:** a pick-board row or repeated list row stays `<= 64px` tall at `412 × 915` and `448 × 997`, and
   `<= 80px` when a long player or team name wraps at `360 × 800`.
 - **Pick cells:** every pick cell stays at least `44px` tall, typically `48px` for the two-line phone cell.
@@ -147,7 +147,9 @@ chance and Price tag scoring, split-line pricing, and Versus privacy rules are n
 Within `#pick-detail`, the first market card starts within about `120px` of the detail top at `412 × 915`:
 
 - The sticky game header is one compact row (`40–44px`) with the back link, team logos and matchup, kickoff time, and
-  compact action triggers (`Filters`, `Refresh`, `Research`). It sits at `top-12 sm:top-14`.
+  the compact `Filters` trigger (which also holds `Refresh odds`). It sits at `top-12 sm:top-14`.
+- The slip title, draft badge, and profit boost controls live inside the bottom slip tray (`#pick-tray-sheet`), and the
+  live-stream control only appears when paused (`Paused · Resume`), keeping the top of Build view clear.
 - The collapsed `Filters` disclosure trigger lives in the header and tabs bar (keeping `data-keep-open="detail-filters"`
   and `data-detail-filters`), instead of spending a separate `46px` row above the board.
 - The category tab strip uses `.ui-chip--compact`, keeping `44px` hit areas while trimming visual height.

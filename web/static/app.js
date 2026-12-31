@@ -7303,9 +7303,11 @@ document.addEventListener("htmx:beforeOnLoad", (event) => {
   }
 });
 
-document.addEventListener("change", (event) => {
-  const select = event.target.closest("[data-build-slip-select]");
-  if (select && select.value) {
-    window.location.assign(select.value);
+document.addEventListener("DOMContentLoaded", () => {
+  if (document.querySelector("#pick-tray-sheet #pick-boost-bar details[open]")) {
+    const trigger = document.querySelector('#pick-dock [data-track="open-tray"]');
+    if (trigger) {
+      trigger.click();
+    }
   }
 });
