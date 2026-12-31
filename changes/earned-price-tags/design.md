@@ -266,3 +266,7 @@ Risk: low (nothing ships from this phase, and a mistake is a wrong number in a h
       per-tag decided legs and ROI, Parlay letter mix, and `Good Price` policy sample counts into the phase handoff;
       name any follow-up the numbers call for (Parlay letter bands, a shelf that stopped filling) without implementing
       it.
+
+## Reviews
+
+- [x] Final review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

@@ -325,7 +325,7 @@ func selectBalancedPool(scored []LegHighlight, targetCount int, fitRanked bool) 
 			filterByTagAndProb(scored, analyzer.PriceTagFair, func(float64) bool { return true })...,
 		)
 	}
-	slices.SortStableFunc(pool, compareLegHighlights)
+	slices.SortStableFunc(pool, compareTaggedLegHighlights)
 	return pool
 }
 
@@ -373,7 +373,7 @@ func selectLongshotPool(scored []LegHighlight, targetCount int) []LegHighlight {
 		}
 		pool = append(pool, fair...)
 	}
-	slices.SortStableFunc(pool, compareLegHighlights)
+	slices.SortStableFunc(pool, compareTaggedLegHighlights)
 	return pool
 }
 
@@ -396,6 +396,15 @@ func compareSafeLegHighlights(a, b LegHighlight) int {
 		return c
 	}
 	if c := cmp.Compare(b.Report.Hit.Prob, a.Report.Hit.Prob); c != 0 {
+		return c
+	}
+	return compareLegHighlights(a, b)
+}
+
+// compareTaggedLegHighlights ranks Good Price ahead of Fair Price before the
+// score, so a widened shelf never lets an unmeasured 90 outrank an earned 88.
+func compareTaggedLegHighlights(a, b LegHighlight) int {
+	if c := cmp.Compare(priceTagRank(a.Report.Value.Tag), priceTagRank(b.Report.Value.Tag)); c != 0 {
 		return c
 	}
 	return compareLegHighlights(a, b)
@@ -538,7 +547,7 @@ func selectTopFitLegs(
 }
 
 func compareFitLegs(mode RiskMode, multiGame bool) func(a, b LegHighlight) int {
-	base := compareLegHighlights
+	base := compareTaggedLegHighlights
 	if mode == RiskSafe {
 		base = compareSafeLegHighlights
 	}

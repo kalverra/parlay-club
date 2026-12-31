@@ -917,6 +917,89 @@ func TestSelectHighlightsFillsFromFairPriceNeverRipOff(t *testing.T) {
 	})
 }
 
+func TestSelectHighlightsRankGoodPriceAheadOfScore90FairInWidenedPools(t *testing.T) {
+	t.Parallel()
+
+	games := map[string]analyzer.Game{
+		"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
+		"g2": {ID: "g2", Home: "KC", Away: "LV"},
+		"g3": {ID: "g3", Home: "PHI", Away: "DAL"},
+		"g4": {ID: "g4", Home: "SF", Away: "SEA"},
+	}
+	// Earned Good Price at 88: +250 implies 28.6%. A 30% median gives a
+	// price_good +2 row, and a 7% measured hold gives hold_drag -4.
+	goodQuote := analyzer.MarketQuote{MedianImplied: 0.30, HoldPct: 0.07, BookCount: 4}
+	g1 := games["g1"]
+	g1.Quotes = map[analyzer.SharpLineKey]analyzer.MarketQuote{
+		{
+			MarketType: "ANYTIME_TD",
+			Team:       "BUF",
+			PlayerName: db.NormalizePlayerName("Good One"),
+			Side:       "OVER",
+			HasLine:    true,
+			LineScaled: int64(math.Round(0.5 * 1e6)),
+		}: goodQuote,
+	}
+	games["g1"] = g1
+	rows := []board.Row{
+		{
+			GameID: "g1", Market: "ANYTIME_TD", Team: "BUF", PlayerID: "good", PlayerName: "Good One",
+			Side: "OVER", Line: new(0.5), Odds: 250, Text: "Good One",
+		},
+		{
+			GameID: "g2", Market: "ANYTIME_TD", Team: "KC", PlayerID: "fair1", PlayerName: "Fair One",
+			Side: "OVER", Line: new(0.5), Odds: 250, Text: "Fair One",
+		},
+		{
+			GameID: "g3", Market: "ANYTIME_TD", Team: "PHI", PlayerID: "fair2", PlayerName: "Fair Two",
+			Side: "OVER", Line: new(0.5), Odds: 250, Text: "Fair Two",
+		},
+		{
+			GameID: "g1", Market: "ANYTIME_TD", Team: "BUF", PlayerID: "fair3", PlayerName: "Fair Three",
+			Side: "OVER", Line: new(0.5), Odds: 250, Text: "Fair Three",
+		},
+	}
+
+	check := func(t *testing.T, got board.HighlightSet) {
+		t.Helper()
+		require.NotEmpty(t, got.Legs)
+		assert.Equal(t, "Good One", got.Legs[0].Row.Text)
+		assert.Equal(t, analyzer.PriceTagGood, got.Legs[0].Report.Value.Tag)
+		assert.Equal(t, 88, got.Legs[0].Report.Value.Score)
+		for _, leg := range got.Legs[1:] {
+			assert.Equal(t, analyzer.PriceTagFair, leg.Report.Value.Tag)
+			assert.Equal(t, 90, leg.Report.Value.Score)
+		}
+	}
+
+	t.Run("balanced", func(t *testing.T) {
+		t.Parallel()
+		got := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs: 3, MaxParlays: -1, RiskMode: board.RiskBalanced,
+		})
+		check(t, got)
+	})
+	t.Run("longshot", func(t *testing.T) {
+		t.Parallel()
+		got := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs: 3, MaxParlays: -1, RiskMode: board.RiskLongshot,
+		})
+		check(t, got)
+	})
+	t.Run("fit path", func(t *testing.T) {
+		t.Parallel()
+		slipLeg := analyzer.Leg{
+			ID: 1, Owner: "Ada", GameID: "g4", Market: "PASS_YDS", Team: "SF",
+			PlayerID: "qb4", PlayerName: "Slip Passer", Side: "OVER", Line: new(250.5), Odds: -110,
+		}
+		got := board.SelectHighlights(rows, games, nil, board.HighlightOptions{
+			MaxLegs: 3, MaxParlays: -1, RiskMode: board.RiskBalanced,
+			SlipLegs: []analyzer.Leg{slipLeg},
+		})
+		check(t, got)
+	})
+}
+
 func TestSelectHighlightsBoostConstraints(t *testing.T) {
 	t.Parallel()
 
