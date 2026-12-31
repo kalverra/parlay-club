@@ -219,20 +219,21 @@ func (r *Renderer) template(name string) (*template.Template, error) {
 // templateFuncs are the helpers every template set shares.
 func templateFuncs() template.FuncMap {
 	return template.FuncMap{
-		"asset":              AssetURL,
-		"dict":               templateDict,
-		"list":               func(values ...string) []string { return values },
-		"inc":                func(value int) int { return value + 1 },
-		"resultClass":        resultClass,
-		"resultLabel":        resultLabel,
-		"pickRowKey":         pickRowKey,
-		"withoutChance":      func(v PriceChanceView) PriceChanceView { return v.withoutChance() },
-		"explainChance":      func(v PriceChanceView, kind, from string) PriceChanceView { return v.withChanceExplain(kind, from) },
-		"explainHitChance":   explainHitChance,
-		"termTip":            termTip,
-		"termTipContext":     termTipContext,
-		"annotateTerms":      annotateTerms,
-		"annotateTermsDrill": annotateTermsDrill,
+		"asset":                   AssetURL,
+		"dict":                    templateDict,
+		"list":                    func(values ...string) []string { return values },
+		"inc":                     func(value int) int { return value + 1 },
+		"resultClass":             resultClass,
+		"resultLabel":             resultLabel,
+		"pickRowKey":              pickRowKey,
+		"withoutChance":           func(v PriceChanceView) PriceChanceView { return v.withoutChance() },
+		"explainChance":           func(v PriceChanceView, kind, from string) PriceChanceView { return v.withChanceExplain(kind, from) },
+		"explainHitChance":        explainHitChance,
+		"explainHitChanceReceipt": explainHitChanceReceipt,
+		"termTip":                 termTip,
+		"termTipContext":          termTipContext,
+		"annotateTerms":           annotateTerms,
+		"annotateTermsDrill":      annotateTermsDrill,
 	}
 }
 

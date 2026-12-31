@@ -193,3 +193,78 @@ func TestHitChancePillExplainCarriesPillChromeAndKind(t *testing.T) {
 	assert.Contains(t, string(implied), `data-term-drill-context="leg-implied"`)
 	assert.Contains(t, string(implied), `>52% implied</a>`)
 }
+
+func TestHitChanceReceiptAddsLeadAndCalibrationLinks(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+
+	review := LegReviewView{
+		From: "/slips/7",
+		Hit: HitChanceView{
+			Has:             true,
+			Percent:         "52%",
+			Band:            2,
+			Summary:         "The fair odds and vig set the chance.",
+			SourceLabel:     "Fair odds from two books",
+			PayoutShareText: "This leg supplies 35% of the ticket's payout.",
+			PayoutMultText:  "This leg pays 2.0x.",
+		},
+	}
+	raw, err := renderer.RenderPartial("leg-review-pills", review)
+	require.NoError(t, err)
+	body := string(raw)
+
+	assert.Contains(t, body, `data-chance-receipt`)
+	assert.NotContains(t, body, `data-chance-explain`, "a receipt lead is a drill link, not a free badge trigger")
+	assert.Contains(t, body, "Fair odds from two books")
+	assert.Contains(t, body, `data-payout-share`)
+	assert.Contains(t, body, "This leg supplies 35% of the ticket&#39;s payout.")
+	assert.Contains(t, body, `data-payout-mult`)
+	assert.Contains(t, body, "This leg pays 2.0x.")
+	assert.Contains(t, body, `data-term-drill="hit-chance"`)
+	assert.Contains(t, body, `data-term-drill-context="leg"`)
+	assert.Contains(t, body, `data-term-drill-link="See how accurate these chances are"`)
+	assert.Contains(t, body, `data-term-drill-href="/docs/market-eval"`)
+	assert.Contains(t, body, `href="/docs/glossary?from=%2Fslips%2F7#term-hit-chance"`)
+	assert.Contains(t, body, `>What hit chance means</a>`)
+	assert.Contains(t, body, `href="/docs/market-eval?from=%2Fslips%2F7"`)
+	assert.Contains(t, body, `>See how accurate these chances are</a>`)
+
+	review.Hit.Implied = true
+	impliedRaw, err := renderer.RenderPartial("leg-review-pills", review)
+	require.NoError(t, err)
+	impliedBody := string(impliedRaw)
+	assert.Contains(t, impliedBody, `data-term-drill-context="leg-implied"`)
+	assert.Contains(t, impliedBody, "52% implied")
+	assert.Contains(t, impliedBody, `href="/docs/market-eval?from=%2Fslips%2F7"`)
+
+	noFromRaw, err := renderer.RenderPartial("leg-review-pills", LegReviewView{
+		Hit: HitChanceView{Has: true, Percent: "52%", Band: 2},
+	})
+	require.NoError(t, err)
+	noFromBody := string(noFromRaw)
+	assert.Contains(t, noFromBody, `data-chance-receipt`)
+	assert.Contains(t, noFromBody, `href="/docs/glossary#term-hit-chance"`)
+	assert.Contains(t, noFromBody, `href="/docs/market-eval">See how accurate these chances are</a>`)
+	assert.NotContains(t, noFromBody, "?from=")
+
+	emptyRaw, err := renderer.RenderPartial("leg-review-pills", LegReviewView{
+		Hit: HitChanceView{Has: true, Percent: "", Band: 2},
+	})
+	require.NoError(t, err)
+	emptyBody := string(emptyRaw)
+	assert.Contains(t, emptyBody, `data-chance-receipt`)
+	assert.NotContains(t, emptyBody, `data-term-drill="hit-chance"`)
+	assert.NotContains(t, emptyBody, "See how accurate these chances are")
+}
+
+func TestChanceExplainLinkHrefKeepsFragmentAfterReturnPath(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, "/docs/market-eval?from=%2Fslips%2F7", chanceExplainLinkHref("/docs/market-eval", "/slips/7"))
+	assert.Equal(t, "/docs?from=%2Fslips%2F7#sys-live", chanceExplainLinkHref("/docs#sys-live", "/slips/7"))
+	assert.Equal(t, "/docs/market-eval", chanceExplainLinkHref("/docs/market-eval", "https://evil.example/phish"))
+	assert.Empty(t, chanceExplainLinkHref("", "/slips/7"))
+}

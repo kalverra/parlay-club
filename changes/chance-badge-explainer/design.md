@@ -235,7 +235,7 @@ wrong placement)
 
 - [x] Add the explain-trigger partial and the kind table, wrap the chance span at free `price-chance` and
   `hit-chance-pill` sites with the right kind, and leave every site inside an acting control untouched.
-- [ ] Add the lead drill link and the calibration link inside `data-chance-receipt`, keeping source label, payout share,
+- [x] Add the lead drill link and the calibration link inside `data-chance-receipt`, keeping source label, payout share,
       and payout multiple.
 - [ ] Add the page-render guard over the fixture list with a per-surface presence assertion, and update the docs
   paragraphs in `docs/concepts/analyzer.md` and `docs/reference/routes.md` that describe what a chance badge does.

@@ -2,12 +2,16 @@ package web
 
 import (
 	"fmt"
+	"net/url"
 	"strings"
 )
 
 // chanceExplainLinkLabel is the one calibration link every chance badge card
 // carries, so the wording stays consistent across surfaces.
 const chanceExplainLinkLabel = "See how accurate these chances are"
+
+// chanceReceiptLeadLabel names the lead drill link inside a Hit chance receipt.
+const chanceReceiptLeadLabel = "What hit chance means"
 
 // chanceExplainKindDef maps one badge kind to its glossary entry, context note,
 // and evidence link. Kinds are named for the badge's situation rather than for
@@ -116,6 +120,57 @@ func explainHitChance(hit HitChanceView, from string) ChanceExplainView {
 		ChancePill: hit.Band,
 		LegReview:  true,
 	}
+}
+
+// ChanceReceiptView is the lead drill link and calibration link inside a Hit
+// chance receipt.
+type ChanceReceiptView struct {
+	Show        bool
+	LeadLabel   string
+	LeadHref    string
+	Slug        string
+	Context     string
+	LinkLabel   string
+	LinkHref    string
+	FurtherHref string
+}
+
+// explainHitChanceReceipt resolves a receipt's two links through the same kind
+// table the free badge triggers use.
+func explainHitChanceReceipt(hit HitChanceView, from string) ChanceReceiptView {
+	r := explainHitChance(hit, from).Resolved()
+	if !r.Show {
+		return ChanceReceiptView{}
+	}
+	return ChanceReceiptView{
+		Show:        true,
+		LeadLabel:   chanceReceiptLeadLabel,
+		LeadHref:    r.Href,
+		Slug:        r.Slug,
+		Context:     r.Context,
+		LinkLabel:   r.LinkLabel,
+		LinkHref:    r.LinkHref,
+		FurtherHref: chanceExplainLinkHref(r.LinkHref, from),
+	}
+}
+
+// chanceExplainLinkHref forwards a safe return path onto a docs link, placing
+// the query before any fragment so /docs#sys-live still lands on its section.
+func chanceExplainLinkHref(href, from string) string {
+	safe := safeReturnPath(from)
+	if href == "" || safe == "" {
+		return href
+	}
+	base, fragment, hasFragment := strings.Cut(href, "#")
+	separator := "?"
+	if strings.Contains(base, "?") {
+		separator = "&"
+	}
+	base += separator + "from=" + url.QueryEscape(safe)
+	if hasFragment {
+		return base + "#" + fragment
+	}
+	return base
 }
 
 // ExplainView renders the chance side of a PriceChanceView, either as a plain

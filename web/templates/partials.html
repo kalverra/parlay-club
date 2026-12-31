@@ -308,6 +308,7 @@
 {{if or .Hit.Has .Value.Has}}
 <div class="flex max-w-full flex-wrap items-start gap-1.5" data-leg-review>
   {{if .Hit.Has}}
+    {{$receipt := explainHitChanceReceipt .Hit .From}}
     <details class="relative max-w-full" data-chance-pill="{{.Hit.Band}}">
       <summary
         class="ui-badge ui-badge--pill chance-{{.Hit.Band}} cursor-pointer list-none"
@@ -316,6 +317,17 @@
         {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}
       </summary>
       <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-chance-receipt>
+        {{if $receipt.Show}}
+          <p class="font-medium text-ink">
+            <a
+              href="{{$receipt.LeadHref}}"
+              data-term-drill="{{$receipt.Slug}}"
+              {{if $receipt.Context}}data-term-drill-context="{{$receipt.Context}}"{{end}}
+              data-term-drill-link="{{$receipt.LinkLabel}}"
+              data-term-drill-href="{{$receipt.LinkHref}}"
+            >{{$receipt.LeadLabel}}</a>
+          </p>
+        {{end}}
         <p class="flex items-center gap-1 font-semibold text-ink">
           Chance to hit {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}
           {{template "help-bubble" (dict "Href" "/docs/grading#hit-chance" "Label" "How hit chance works")}}
@@ -324,6 +336,9 @@
         {{if .Hit.Summary}}<p class="mt-1 text-ink-muted">{{annotateTermsDrill .Hit.Summary .From}}</p>{{end}}
         {{if .Hit.PayoutShareText}}<p class="mt-1 text-ink-muted" data-payout-share>{{.Hit.PayoutShareText}}</p>{{end}}
         {{if .Hit.PayoutMultText}}<p class="mt-0.5 text-ink-muted" data-payout-mult>{{.Hit.PayoutMultText}}</p>{{end}}
+        {{if $receipt.Show}}
+          <p class="mt-1"><a href="{{$receipt.FurtherHref}}">{{$receipt.LinkLabel}}</a></p>
+        {{end}}
       </div>
     </details>
   {{end}}
