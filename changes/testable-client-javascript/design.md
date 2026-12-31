@@ -409,7 +409,7 @@ Complexity: medium (one registry fetch, a drill stack, popover clamping, and two
 Risk: medium (clamping and ordering regressions are visible on research and slip screens, and the ordering is only
 checked by behavior tests)
 
-- [ ] Move the term registry guard, drill stack, popover positioning, strip overflow, and play-marker popovers into
+- [x] Move the term registry guard, drill stack, popover positioning, strip overflow, and play-marker popovers into
       `features/terms.ts`, `features/strips.ts`, and `features/play-popovers.ts`, with unit tests for the registry guard
       and clamp math.
 - [ ] Add behavior tests for drill in, back, dismiss, clamp inside the viewport, and strip fade after a swap, then

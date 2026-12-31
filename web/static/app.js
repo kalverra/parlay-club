@@ -87,6 +87,199 @@
     };
   }
 
+  // web/client/features/play-popovers.ts
+  var playPopoverMargin = 12;
+  function playPopoverShift(input) {
+    const margin = input.margin ?? playPopoverMargin;
+    let minLeft = margin;
+    let maxRight = input.viewportWidth - margin;
+    if (input.bounds && input.bounds.width >= input.rect.width) {
+      minLeft = Math.max(minLeft, input.bounds.left);
+      maxRight = Math.min(maxRight, input.bounds.right);
+    }
+    if (input.rect.left < minLeft) {
+      return minLeft - input.rect.left;
+    }
+    if (input.rect.right > maxRight) {
+      return maxRight - input.rect.right;
+    }
+    return 0;
+  }
+  var activePlayPopoverWrap = null;
+  var activePlayPopoverPinned = false;
+  function playPopoverParts(wrap) {
+    if (!wrap) {
+      return null;
+    }
+    const marker = wrap.querySelector("[data-play-marker]");
+    const popover = wrap.querySelector("[data-play-popover]");
+    if (!marker || !popover) {
+      return null;
+    }
+    return { wrap, marker, popover };
+  }
+  function clampPlayPopover(wrap, popover) {
+    popover.style.marginLeft = "";
+    const rect = popover.getBoundingClientRect();
+    if (!rect.width) {
+      return;
+    }
+    const boundsEl = wrap.closest("[data-game-progress]") || wrap.closest("article, section");
+    const boundsRect = boundsEl ? boundsEl.getBoundingClientRect() : null;
+    const bounds = boundsRect && boundsRect.width >= rect.width ? { left: boundsRect.left, right: boundsRect.right, width: boundsRect.width } : null;
+    const shift = playPopoverShift({
+      rect: { left: rect.left, right: rect.right, width: rect.width },
+      bounds,
+      viewportWidth: window.innerWidth
+    });
+    if (shift !== 0) {
+      popover.style.marginLeft = `${Math.round(shift)}px`;
+    }
+  }
+  function closePlayPopover(wrap = activePlayPopoverWrap) {
+    if (!wrap) {
+      activePlayPopoverWrap = null;
+      activePlayPopoverPinned = false;
+      return;
+    }
+    const parts = playPopoverParts(wrap);
+    if (parts) {
+      parts.popover.classList.add("hidden");
+      parts.popover.style.marginLeft = "";
+      parts.marker.setAttribute("aria-expanded", "false");
+      parts.wrap.removeAttribute("data-play-open");
+    }
+    if (activePlayPopoverWrap === wrap) {
+      activePlayPopoverWrap = null;
+      activePlayPopoverPinned = false;
+    }
+  }
+  function openPlayPopover(wrap, { pinned = false } = {}) {
+    const parts = playPopoverParts(wrap);
+    if (!parts) {
+      return;
+    }
+    if (activePlayPopoverWrap && activePlayPopoverWrap !== wrap) {
+      closePlayPopover(activePlayPopoverWrap);
+    }
+    activePlayPopoverWrap = wrap;
+    activePlayPopoverPinned = pinned;
+    parts.wrap.setAttribute("data-play-open", "true");
+    parts.marker.setAttribute("aria-expanded", "true");
+    parts.popover.classList.remove("hidden");
+    clampPlayPopover(parts.wrap, parts.popover);
+  }
+  function initPlayPopovers(ctx2) {
+    document.addEventListener("pointerover", (event) => {
+      if (event.pointerType !== "mouse") {
+        return;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      const wrap = target ? target.closest("[data-play-marker-wrap]") : null;
+      if (!wrap) {
+        return;
+      }
+      const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+      if (related && wrap.contains(related)) {
+        return;
+      }
+      if (activePlayPopoverWrap === wrap && activePlayPopoverPinned) {
+        return;
+      }
+      openPlayPopover(wrap, { pinned: false });
+    });
+    document.addEventListener("pointerout", (event) => {
+      if (event.pointerType !== "mouse") {
+        return;
+      }
+      const target = event.target instanceof Element ? event.target : null;
+      const wrap = target ? target.closest("[data-play-marker-wrap]") : null;
+      if (!wrap || activePlayPopoverWrap !== wrap || activePlayPopoverPinned) {
+        return;
+      }
+      const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+      if (related && wrap.contains(related)) {
+        return;
+      }
+      closePlayPopover(wrap);
+    });
+    document.addEventListener("focusin", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const marker = target ? target.closest("[data-play-marker]") : null;
+      const wrap = marker ? marker.closest("[data-play-marker-wrap]") : null;
+      if (!wrap) {
+        return;
+      }
+      if (activePlayPopoverWrap === wrap && activePlayPopoverPinned) {
+        return;
+      }
+      openPlayPopover(wrap, { pinned: false });
+    });
+    document.addEventListener("focusout", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const wrap = target ? target.closest("[data-play-marker-wrap]") : null;
+      if (!wrap || activePlayPopoverWrap !== wrap || activePlayPopoverPinned) {
+        return;
+      }
+      const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+      if (related && wrap.contains(related)) {
+        return;
+      }
+      closePlayPopover(wrap);
+    });
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const marker = target ? target.closest("[data-play-marker]") : null;
+      if (!marker) {
+        return;
+      }
+      const wrap = marker.closest("[data-play-marker-wrap]");
+      if (!wrap) {
+        return;
+      }
+      if (activePlayPopoverWrap === wrap && activePlayPopoverPinned) {
+        closePlayPopover(wrap);
+      } else {
+        openPlayPopover(wrap, { pinned: true });
+      }
+    });
+    document.addEventListener("pointerdown", (event) => {
+      if (!activePlayPopoverWrap) {
+        return;
+      }
+      const target = event.target instanceof Node ? event.target : null;
+      if (!target || !activePlayPopoverWrap.contains(target)) {
+        closePlayPopover(activePlayPopoverWrap);
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !activePlayPopoverWrap) {
+        return;
+      }
+      const wrap = activePlayPopoverWrap;
+      closePlayPopover(wrap);
+      const parts = playPopoverParts(wrap);
+      if (parts && document.activeElement && wrap.contains(document.activeElement)) {
+        parts.marker.focus();
+      }
+    });
+    ctx2.bus.on("htmx:beforeSwap", () => {
+      if (activePlayPopoverWrap) {
+        closePlayPopover(activePlayPopoverWrap);
+      }
+    });
+    window.addEventListener("resize", () => {
+      if (!activePlayPopoverWrap || !activePlayPopoverWrap.isConnected) {
+        closePlayPopover();
+        return;
+      }
+      const parts = playPopoverParts(activePlayPopoverWrap);
+      if (parts && !parts.popover.classList.contains("hidden")) {
+        clampPlayPopover(parts.wrap, parts.popover);
+      }
+    });
+  }
+
   // web/client/core/dom.ts
   function isConnectedElement(value) {
     return typeof value === "object" && value !== null && "nodeType" in value && value.nodeType === 1 && "isConnected" in value && value.isConnected === true;
@@ -600,6 +793,724 @@
     );
   }
 
+  // web/client/features/strips.ts
+  function stripIsScrollable(clientWidth, scrollWidth) {
+    return clientWidth > 0 && scrollWidth > clientWidth + 1;
+  }
+  function syncStripOverflow(root) {
+    const strips = [];
+    if (root instanceof Element && root.matches(".ui-strip")) {
+      strips.push(root);
+    }
+    if (root && typeof root.querySelectorAll === "function") {
+      strips.push(...root.querySelectorAll(".ui-strip"));
+    }
+    for (const strip of strips) {
+      if (stripIsScrollable(strip.clientWidth, strip.scrollWidth)) {
+        strip.setAttribute("data-strip-scrollable", "");
+        revealActiveStripItem(strip);
+      } else {
+        strip.removeAttribute("data-strip-scrollable");
+      }
+    }
+  }
+  function revealActiveStripItem(strip) {
+    const active = strip.querySelector('[aria-current="true"], [aria-selected="true"], .is-active');
+    if (!active) {
+      return;
+    }
+    const stripRect = strip.getBoundingClientRect();
+    const activeRect = active.getBoundingClientRect();
+    if (activeRect.left >= stripRect.left && activeRect.right <= stripRect.right) {
+      return;
+    }
+    const delta = activeRect.left + activeRect.width / 2 - (stripRect.left + stripRect.width / 2);
+    strip.scrollLeft += delta;
+  }
+  function initStrips(ctx2) {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => {
+        syncStripOverflow(document);
+      });
+    } else {
+      syncStripOverflow(document);
+    }
+    ctx2.bus.on("htmx:afterSwap", (event) => {
+      const swapRoot = swappedRoot(event);
+      syncStripOverflow(swapRoot);
+    });
+    ctx2.bus.on("htmx:oobAfterSwap", () => {
+      syncStripOverflow(document);
+    });
+    ctx2.bus.on("htmx:afterSettle", () => {
+      syncStripOverflow(document);
+    });
+    document.addEventListener(
+      "toggle",
+      (event) => {
+        if (event.target instanceof HTMLDetailsElement) {
+          syncStripOverflow(event.target);
+        }
+      },
+      true
+    );
+    window.addEventListener("resize", () => {
+      syncStripOverflow(document);
+    });
+  }
+
+  // web/client/features/terms.ts
+  var termTipViewportMargin = 8;
+  var termTipGap = 6;
+  var termRegistryURL = "/docs/terms.json";
+  var termRegistryPromise = null;
+  var termTipStacks = /* @__PURE__ */ new WeakMap();
+  var termTipAnchors = /* @__PURE__ */ new WeakMap();
+  function isStringRecord(value) {
+    return isRecord(value) && Object.values(value).every((entry) => typeof entry === "string");
+  }
+  function isTermRegistryEntry(value) {
+    if (!isRecord(value)) {
+      return false;
+    }
+    if (value.term !== void 0 && typeof value.term !== "string") {
+      return false;
+    }
+    if (value.summaryHtml !== void 0 && typeof value.summaryHtml !== "string") {
+      return false;
+    }
+    if (value.exampleHtml !== void 0 && typeof value.exampleHtml !== "string") {
+      return false;
+    }
+    if (value.href !== void 0 && typeof value.href !== "string") {
+      return false;
+    }
+    if (value.contexts !== void 0 && !isStringRecord(value.contexts)) {
+      return false;
+    }
+    return true;
+  }
+  function isTermRegistry(value) {
+    return isRecord(value) && Object.values(value).every((entry) => isTermRegistryEntry(entry));
+  }
+  function loadTermRegistry() {
+    if (!termRegistryPromise) {
+      termRegistryPromise = fetch(termRegistryURL, { credentials: "same-origin" }).then((response) => {
+        if (!response.ok) {
+          throw new Error(`Could not load term explainers (${response.status}).`);
+        }
+        return response.json().then((data) => {
+          if (!isTermRegistry(data)) {
+            throw new Error("Could not load term explainers (invalid registry).");
+          }
+          return data;
+        });
+      }).catch((error) => {
+        termRegistryPromise = null;
+        throw error;
+      });
+    }
+    return termRegistryPromise;
+  }
+  function termTipBodyFor(details) {
+    return details ? details.querySelector("[data-term-tip-body]") : null;
+  }
+  function showTermTipBody(details) {
+    const body = termTipBodyFor(details);
+    if (!body || typeof body.showPopover !== "function") {
+      return;
+    }
+    try {
+      if (!body.matches(":popover-open")) {
+        body.showPopover();
+      }
+    } catch {
+    }
+  }
+  function hideTermTipBody(details) {
+    const body = termTipBodyFor(details);
+    if (!body || typeof body.hidePopover !== "function") {
+      return;
+    }
+    try {
+      if (body.matches(":popover-open")) {
+        body.hidePopover();
+      }
+    } catch {
+    }
+  }
+  function termTipGlossaryLink(body) {
+    if (!body) {
+      return null;
+    }
+    for (const child of body.children) {
+      if (child instanceof HTMLAnchorElement && !child.hasAttribute("data-term-drill") && !child.hasAttribute("data-term-tip-link")) {
+        return child;
+      }
+    }
+    return null;
+  }
+  function termCurrentPath() {
+    return window.location.pathname + window.location.search;
+  }
+  function termHrefWithFrom(href) {
+    if (!href) {
+      return href;
+    }
+    let url;
+    try {
+      url = new URL(href, window.location.origin);
+    } catch {
+      return href;
+    }
+    if (url.origin !== window.location.origin || url.pathname !== "/docs" && !url.pathname.startsWith("/docs/")) {
+      return href;
+    }
+    if (!url.searchParams.has("from")) {
+      const from = termCurrentPath();
+      if (from) {
+        url.searchParams.set("from", from);
+      }
+    }
+    return `${url.pathname}${url.search}${url.hash}`;
+  }
+  function rewriteTermHrefs(root) {
+    if (!root) {
+      return;
+    }
+    for (const link of root.querySelectorAll("a[href]")) {
+      const href = link.getAttribute("href") || "";
+      const next = termHrefWithFrom(href);
+      if (next && next !== href) {
+        link.setAttribute("href", next);
+      }
+    }
+  }
+  function snapshotTermTip(details) {
+    const body = termTipBodyFor(details);
+    if (!body) {
+      return null;
+    }
+    const title = body.querySelector("[data-term-tip-title]");
+    const context = body.querySelector("[data-term-tip-context]");
+    const summary = body.querySelector("[data-term-tip-summary]");
+    const example = body.querySelector("[data-term-tip-example]");
+    const glossary = termTipGlossaryLink(body);
+    const links = Array.from(body.querySelectorAll("[data-term-tip-link]")).map((link) => ({
+      label: link.textContent || "",
+      href: link.getAttribute("href") || ""
+    })).filter((link) => link.label && link.href);
+    return {
+      slug: details.getAttribute("data-term-tip") || "",
+      title: title ? title.textContent : "",
+      contextHtml: context ? context.innerHTML : null,
+      summaryHtml: summary ? summary.innerHTML : "",
+      exampleHtml: example ? example.innerHTML : null,
+      href: glossary ? glossary.getAttribute("href") || "" : "",
+      links
+    };
+  }
+  function termTipContextHtml(entry, contextKey) {
+    if (!entry || !contextKey || !entry.contexts || !Object.prototype.hasOwnProperty.call(entry.contexts, contextKey)) {
+      return null;
+    }
+    const value = entry.contexts[contextKey];
+    return value || null;
+  }
+  function termTipStateFromEntry(slug, entry, contextKey = "") {
+    return {
+      slug,
+      title: entry.term || slug,
+      contextHtml: termTipContextHtml(entry, contextKey),
+      summaryHtml: entry.summaryHtml || "",
+      exampleHtml: entry.exampleHtml || "",
+      href: entry.href || `/docs/glossary#term-${slug}`,
+      links: []
+    };
+  }
+  function ensureTermTipCard(details) {
+    let stack = termTipStacks.get(details);
+    if (!stack) {
+      const root = snapshotTermTip(details);
+      if (!root) {
+        return null;
+      }
+      stack = [root];
+      termTipStacks.set(details, stack);
+    }
+    return stack;
+  }
+  function renderTermTipState(details, state, stack) {
+    const body = termTipBodyFor(details);
+    if (!body || !state) {
+      return;
+    }
+    const title = body.querySelector("[data-term-tip-title]");
+    if (title) {
+      title.textContent = state.title;
+    }
+    const back = body.querySelector("[data-term-tip-back]");
+    if (back) {
+      const parent = stack.length > 1 ? stack[stack.length - 2] : null;
+      back.hidden = !parent;
+      back.textContent = parent ? `\u2190 ${parent.title}` : "\u2190";
+      back.setAttribute("aria-label", parent ? `Back to ${parent.title}` : "Back");
+    }
+    let summary = body.querySelector("[data-term-tip-summary]");
+    if (!summary) {
+      summary = document.createElement("span");
+      summary.setAttribute("data-term-tip-summary", "");
+      body.insertBefore(summary, termTipGlossaryLink(body));
+    }
+    let context = body.querySelector("[data-term-tip-context]");
+    if (state.contextHtml) {
+      if (!context) {
+        context = document.createElement("span");
+        context.setAttribute("data-term-tip-context", "");
+        body.insertBefore(context, summary);
+      }
+      context.innerHTML = state.contextHtml;
+      rewriteTermHrefs(context);
+    } else if (context) {
+      context.remove();
+    }
+    summary.innerHTML = state.summaryHtml;
+    rewriteTermHrefs(summary);
+    let example = body.querySelector("[data-term-tip-example]");
+    if (state.exampleHtml) {
+      if (!example) {
+        example = document.createElement("span");
+        example.setAttribute("data-term-tip-example", "");
+        body.insertBefore(example, termTipGlossaryLink(body));
+      }
+      example.innerHTML = state.exampleHtml;
+      rewriteTermHrefs(example);
+    } else if (example) {
+      example.remove();
+    }
+    for (const oldLink of body.querySelectorAll("[data-term-tip-link]")) {
+      oldLink.remove();
+    }
+    const glossary = termTipGlossaryLink(body);
+    if (state.links) {
+      for (const item of state.links) {
+        if (!item || !item.label || !item.href) {
+          continue;
+        }
+        const link = document.createElement("a");
+        link.setAttribute("data-term-tip-link", "");
+        link.textContent = item.label;
+        link.setAttribute("href", item.href);
+        body.insertBefore(link, glossary);
+      }
+    }
+    if (glossary && state.href) {
+      glossary.setAttribute("href", termHrefWithFrom(state.href));
+    }
+    rewriteTermHrefs(body);
+  }
+  function applyTermTipVisitedGuard(details, stack) {
+    const body = termTipBodyFor(details);
+    if (!body) {
+      return;
+    }
+    const visited = new Set(stack.map((item) => item.slug));
+    for (const link of body.querySelectorAll("[data-term-drill]")) {
+      const slug = link.getAttribute("data-term-drill") || "";
+      if (!visited.has(slug)) {
+        continue;
+      }
+      const span = document.createElement("span");
+      span.textContent = link.textContent;
+      link.replaceWith(span);
+    }
+  }
+  function resetTermTipCard(details) {
+    if (!details) {
+      return;
+    }
+    const stack = termTipStacks.get(details);
+    if (stack && stack.length > 0) {
+      const root = stack[0];
+      renderTermTipState(details, root, [root]);
+      applyTermTipVisitedGuard(details, [root]);
+    }
+    termTipStacks.delete(details);
+  }
+  function closeTermTip(details) {
+    if (!details) {
+      return;
+    }
+    const hadFocus = details.contains(document.activeElement);
+    const floating = details.hasAttribute("data-term-tip-floating");
+    const anchor = floating ? termTipAnchors.get(details) : null;
+    const detailsEl = details;
+    if (detailsEl.open) {
+      detailsEl.open = false;
+    }
+    resetTermTipCard(details);
+    resetTermTipBody(details);
+    if (floating) {
+      termTipAnchors.delete(details);
+      details.remove();
+    }
+    if (hadFocus) {
+      if (floating && anchor instanceof HTMLElement) {
+        anchor.focus({ preventScroll: true });
+        return;
+      }
+      const summary = details.querySelector("summary");
+      if (summary) {
+        summary.focus({ preventScroll: true });
+      }
+    }
+  }
+  function pushTermTipState(stack, state) {
+    if (stack.some((item) => item.slug === state.slug)) {
+      return false;
+    }
+    stack.push(state);
+    return true;
+  }
+  function popTermTipState(stack) {
+    if (stack.length <= 1) {
+      return null;
+    }
+    stack.pop();
+    return stack[stack.length - 1] ?? null;
+  }
+  function backTermTip(details) {
+    const stack = termTipStacks.get(details);
+    if (!stack) {
+      return;
+    }
+    const state = popTermTipState(stack);
+    if (!state) {
+      return;
+    }
+    const active = document.activeElement;
+    const focusWasInCard = active instanceof Element && details.contains(active);
+    renderTermTipState(details, state, stack);
+    applyTermTipVisitedGuard(details, stack);
+    positionTermTipBody(details);
+    if (focusWasInCard) {
+      const current = document.activeElement;
+      const focusLost = !(current instanceof Element) || !details.contains(current) || current instanceof HTMLElement && current.hidden;
+      if (focusLost) {
+        const title = details.querySelector("[data-term-tip-title]");
+        if (title instanceof HTMLElement) {
+          title.setAttribute("tabindex", "-1");
+          title.focus();
+        }
+      }
+    }
+  }
+  async function drillTermTip(details, link) {
+    const slug = link.getAttribute("data-term-drill") || "";
+    if (!slug || slug === details.getAttribute("data-term-tip")) {
+      return;
+    }
+    const stack = ensureTermTipCard(details);
+    if (!stack || stack.some((item) => item.slug === slug)) {
+      return;
+    }
+    const href = termHrefWithFrom(link.getAttribute("href") || "");
+    let registry;
+    try {
+      registry = await loadTermRegistry();
+    } catch {
+      if (href) {
+        window.location.assign(href);
+      }
+      return;
+    }
+    const entry = registry ? registry[slug] : null;
+    if (!entry) {
+      if (href) {
+        window.location.assign(href);
+      }
+      return;
+    }
+    const currentStack = termTipStacks.get(details);
+    if (!details.isConnected || !details.open || currentStack !== stack) {
+      return;
+    }
+    if (currentStack.some((item) => item.slug === slug)) {
+      return;
+    }
+    const state = termTipStateFromEntry(slug, entry);
+    if (!pushTermTipState(currentStack, state)) {
+      return;
+    }
+    const active = document.activeElement;
+    const focusWasInCard = active instanceof Element && details.contains(active);
+    renderTermTipState(details, state, currentStack);
+    applyTermTipVisitedGuard(details, currentStack);
+    positionTermTipBody(details);
+    if (focusWasInCard && !details.contains(document.activeElement)) {
+      const backButton = details.querySelector("[data-term-tip-back]");
+      if (backButton instanceof HTMLElement && !backButton.hidden) {
+        backButton.focus();
+      } else {
+        const title = details.querySelector("[data-term-tip-title]");
+        if (title instanceof HTMLElement) {
+          title.setAttribute("tabindex", "-1");
+          title.focus();
+        }
+      }
+    }
+  }
+  function createStandaloneTermTip(slug, entry, anchor) {
+    const details = document.createElement("details");
+    details.setAttribute("data-term-tip", slug);
+    details.setAttribute("data-term-tip-floating", "");
+    details.innerHTML = `<summary hidden></summary><span data-term-tip-body popover="manual"><span data-term-tip-header><button type="button" data-term-tip-back data-track="term-back" aria-label="Back" hidden>&larr;</button><span data-term-tip-title></span><button type="button" data-term-tip-close data-track="term-close" aria-label="Close">&times;</button></span><span data-term-tip-summary></span><span data-term-tip-example></span><a href="">Full glossary &rarr;</a></span>`;
+    const body = termTipBodyFor(details);
+    const title = details.querySelector("[data-term-tip-title]");
+    if (title) {
+      title.textContent = entry.term || slug;
+    }
+    const summary = details.querySelector("[data-term-tip-summary]");
+    if (summary) {
+      summary.innerHTML = entry.summaryHtml || "";
+    }
+    const example = details.querySelector("[data-term-tip-example]");
+    if (example) {
+      if (entry.exampleHtml) {
+        example.innerHTML = entry.exampleHtml;
+      } else {
+        example.remove();
+      }
+    }
+    const glossary = termTipGlossaryLink(body);
+    if (glossary) {
+      glossary.setAttribute("href", entry.href || `/docs/glossary#term-${slug}`);
+    }
+    termTipAnchors.set(details, anchor);
+    return details;
+  }
+  async function openStandaloneTermTip(link) {
+    const slug = link.getAttribute("data-term-drill") || "";
+    const href = termHrefWithFrom(link.getAttribute("href") || "");
+    const contextKey = link.getAttribute("data-term-drill-context") || "";
+    const extraLabel = link.getAttribute("data-term-drill-link") || "";
+    const extraHref = link.getAttribute("data-term-drill-href") || "";
+    if (!slug) {
+      if (href) {
+        window.location.assign(href);
+      }
+      return;
+    }
+    let registry;
+    try {
+      registry = await loadTermRegistry();
+    } catch {
+      if (href) {
+        window.location.assign(href);
+      }
+      return;
+    }
+    const entry = registry ? registry[slug] : null;
+    if (!entry) {
+      if (href) {
+        window.location.assign(href);
+      }
+      return;
+    }
+    if (!link.isConnected) {
+      return;
+    }
+    for (const other of document.querySelectorAll("details[data-term-tip][open]")) {
+      closeTermTip(other);
+    }
+    const details = createStandaloneTermTip(slug, entry, link);
+    const root = termTipStateFromEntry(slug, entry, contextKey);
+    if (extraLabel && extraHref) {
+      root.links = [{ label: extraLabel, href: extraHref }];
+    }
+    const stack = [root];
+    termTipStacks.set(details, stack);
+    document.body.appendChild(details);
+    details.open = true;
+    renderTermTipState(details, root, stack);
+    applyTermTipVisitedGuard(details, stack);
+    showTermTipBody(details);
+    positionTermTipBody(details);
+  }
+  function clampTermTipPosition(input) {
+    const margin = input.margin ?? termTipViewportMargin;
+    const gap = input.gap ?? termTipGap;
+    if (!input.popWidth) {
+      return null;
+    }
+    const minLeft = margin;
+    const maxLeft = Math.max(minLeft, input.viewportWidth - input.popWidth - margin);
+    const left = Math.min(Math.max(input.trigger.left, minLeft), maxLeft);
+    const spaceBelow = input.viewportHeight - input.trigger.bottom - gap - margin;
+    const spaceAbove = input.trigger.top - gap - margin;
+    let top = input.trigger.bottom + gap;
+    if (input.popHeight > spaceBelow && spaceAbove > spaceBelow) {
+      top = Math.max(margin, input.trigger.top - input.popHeight - gap);
+    } else {
+      top = Math.min(top, Math.max(margin, input.viewportHeight - input.popHeight - margin));
+    }
+    return { left, top };
+  }
+  function positionTermTipBody(details) {
+    const summary = details ? details.querySelector("summary") : null;
+    const body = details ? details.querySelector("[data-term-tip-body]") : null;
+    const anchor = details ? termTipAnchors.get(details) || summary : null;
+    if (!anchor || !body) {
+      return;
+    }
+    const triggerRect = anchor.getBoundingClientRect();
+    const position = clampTermTipPosition({
+      trigger: { left: triggerRect.left, top: triggerRect.top, bottom: triggerRect.bottom },
+      popWidth: body.offsetWidth,
+      popHeight: body.offsetHeight,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight
+    });
+    if (!position) {
+      return;
+    }
+    const left = position.left;
+    const top = position.top;
+    body.style.left = `${Math.round(left)}px`;
+    body.style.top = `${Math.round(top)}px`;
+  }
+  function resetTermTipBody(details) {
+    hideTermTipBody(details);
+    const body = details ? details.querySelector("[data-term-tip-body]") : null;
+    if (body) {
+      body.style.left = "";
+      body.style.top = "";
+    }
+  }
+  function clampOpenTermTips() {
+    for (const details of document.querySelectorAll("details[data-term-tip][open]")) {
+      positionTermTipBody(details);
+    }
+  }
+  function closeOffscreenTermTips() {
+    for (const details of document.querySelectorAll("details[data-term-tip][open]")) {
+      const anchor = termTipAnchors.get(details) || details.querySelector("summary");
+      if (!anchor) {
+        continue;
+      }
+      const rect = anchor.getBoundingClientRect();
+      if (rect.bottom < 0 || rect.top > window.innerHeight) {
+        closeTermTip(details);
+      }
+    }
+  }
+  function initTerms(ctx2) {
+    document.addEventListener(
+      "toggle",
+      (event) => {
+        if (event.target instanceof HTMLDetailsElement) {
+          if (event.target.matches("details[data-term-tip]")) {
+            if (event.target.open) {
+              for (const other of document.querySelectorAll("details[data-term-tip][open]")) {
+                if (other !== event.target) {
+                  closeTermTip(other);
+                }
+              }
+              const stack = ensureTermTipCard(event.target);
+              if (stack) {
+                renderTermTipState(event.target, stack[0], stack);
+                applyTermTipVisitedGuard(event.target, stack);
+              }
+              showTermTipBody(event.target);
+              positionTermTipBody(event.target);
+            } else {
+              resetTermTipCard(event.target);
+              resetTermTipBody(event.target);
+              if (event.target.matches("[data-term-tip-floating]")) {
+                termTipAnchors.delete(event.target);
+                event.target.remove();
+              }
+            }
+          }
+        }
+      },
+      true
+    );
+    document.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        return;
+      }
+      for (const tip of document.querySelectorAll("details[data-term-tip][open]")) {
+        if (!tip.contains(target)) {
+          closeTermTip(tip);
+        }
+      }
+      const details = target.closest("details[data-term-tip]");
+      const drill = target.closest("[data-term-drill]");
+      if (!details) {
+        if (!drill) {
+          return;
+        }
+        if (drill.parentElement && drill.parentElement.closest("button, a[href], summary, label, input, select, textarea, details[data-term-tip]")) {
+          event.preventDefault();
+          return;
+        }
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+          return;
+        }
+        event.preventDefault();
+        void openStandaloneTermTip(drill);
+        return;
+      }
+      if (target.closest("[data-term-tip-close]")) {
+        event.preventDefault();
+        closeTermTip(details);
+        return;
+      }
+      const back = target.closest("[data-term-tip-back]");
+      if (back) {
+        event.preventDefault();
+        backTermTip(details);
+        return;
+      }
+      if (!drill || !details.contains(drill)) {
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
+        return;
+      }
+      event.preventDefault();
+      void drillTermTip(details, drill);
+    });
+    ctx2.bus.on("htmx:beforeSwap", () => {
+      for (const tip of document.querySelectorAll("details[data-term-tip][data-term-tip-floating]")) {
+        closeTermTip(tip);
+      }
+    });
+    window.addEventListener(
+      "scroll",
+      () => {
+        clampOpenTermTips();
+        closeOffscreenTermTips();
+      },
+      { passive: true, capture: true }
+    );
+    window.addEventListener("resize", () => {
+      clampOpenTermTips();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        for (const popover of document.querySelectorAll("details[data-help-popover][open]")) {
+          popover.open = false;
+        }
+        for (const tip of document.querySelectorAll("details[data-term-tip][open]")) {
+          closeTermTip(tip);
+        }
+      }
+    });
+  }
+
   // web/client/core/request-kind.ts
   var userRequestTriggers = /* @__PURE__ */ new Set([
     "click",
@@ -932,7 +1843,6 @@
       restoreSlipChartOverlays(document);
       restoreTrayPayoutStake(swapRoot);
       initResearchCharts(swapRoot);
-      syncStripOverflow(swapRoot);
       const sheetTrigger = modalTriggerOutsideSearch(modalRequestTrigger(event));
       const targetID = target instanceof Element ? target.id : "";
       if (targetID === "leg-sheet-body") {
@@ -960,621 +1870,7 @@
       handleConfirmPulseSwap(event);
       syncPickDockPulse(swappedRoot(event));
       observeDockReserve();
-      syncStripOverflow(document);
     });
-    document.addEventListener("htmx:afterSettle", () => {
-      syncStripOverflow(document);
-    });
-    const termTipViewportMargin = 8;
-    const termTipGap = 6;
-    const termRegistryURL = "/docs/terms.json";
-    let termRegistryPromise = null;
-    const termTipStacks = /* @__PURE__ */ new WeakMap();
-    const termTipAnchors = /* @__PURE__ */ new WeakMap();
-    function loadTermRegistry() {
-      if (!termRegistryPromise) {
-        termRegistryPromise = fetch(termRegistryURL, { credentials: "same-origin" }).then((response) => {
-          if (!response.ok) {
-            throw new Error(`Could not load term explainers (${response.status}).`);
-          }
-          return response.json();
-        }).catch((error) => {
-          termRegistryPromise = null;
-          throw error;
-        });
-      }
-      return termRegistryPromise;
-    }
-    function termTipBodyFor(details) {
-      return details ? details.querySelector("[data-term-tip-body]") : null;
-    }
-    function showTermTipBody(details) {
-      const body = termTipBodyFor(details);
-      if (!body || typeof body.showPopover !== "function") {
-        return;
-      }
-      try {
-        if (!body.matches(":popover-open")) {
-          body.showPopover();
-        }
-      } catch {
-      }
-    }
-    function hideTermTipBody(details) {
-      const body = termTipBodyFor(details);
-      if (!body || typeof body.hidePopover !== "function") {
-        return;
-      }
-      try {
-        if (body.matches(":popover-open")) {
-          body.hidePopover();
-        }
-      } catch {
-      }
-    }
-    function termTipGlossaryLink(body) {
-      if (!body) {
-        return null;
-      }
-      for (const child of body.children) {
-        if (child instanceof HTMLAnchorElement && !child.hasAttribute("data-term-drill") && !child.hasAttribute("data-term-tip-link")) {
-          return child;
-        }
-      }
-      return null;
-    }
-    function termCurrentPath() {
-      return window.location.pathname + window.location.search;
-    }
-    function termHrefWithFrom(href) {
-      if (!href) {
-        return href;
-      }
-      let url;
-      try {
-        url = new URL(href, window.location.origin);
-      } catch {
-        return href;
-      }
-      if (url.origin !== window.location.origin || url.pathname !== "/docs" && !url.pathname.startsWith("/docs/")) {
-        return href;
-      }
-      if (!url.searchParams.has("from")) {
-        const from = termCurrentPath();
-        if (from) {
-          url.searchParams.set("from", from);
-        }
-      }
-      return `${url.pathname}${url.search}${url.hash}`;
-    }
-    function rewriteTermHrefs(root) {
-      if (!root) {
-        return;
-      }
-      for (const link of root.querySelectorAll("a[href]")) {
-        const href = link.getAttribute("href") || "";
-        const next = termHrefWithFrom(href);
-        if (next && next !== href) {
-          link.setAttribute("href", next);
-        }
-      }
-    }
-    function snapshotTermTip(details) {
-      const body = termTipBodyFor(details);
-      if (!body) {
-        return null;
-      }
-      const title = body.querySelector("[data-term-tip-title]");
-      const context = body.querySelector("[data-term-tip-context]");
-      const summary = body.querySelector("[data-term-tip-summary]");
-      const example = body.querySelector("[data-term-tip-example]");
-      const glossary = termTipGlossaryLink(body);
-      const links = Array.from(body.querySelectorAll("[data-term-tip-link]")).map((link) => ({
-        label: link.textContent || "",
-        href: link.getAttribute("href") || ""
-      })).filter((link) => link.label && link.href);
-      return {
-        slug: details.getAttribute("data-term-tip") || "",
-        title: title ? title.textContent : "",
-        contextHtml: context ? context.innerHTML : null,
-        summaryHtml: summary ? summary.innerHTML : "",
-        exampleHtml: example ? example.innerHTML : null,
-        href: glossary ? glossary.getAttribute("href") || "" : "",
-        links
-      };
-    }
-    function termTipContextHtml(entry, contextKey) {
-      if (!entry || !contextKey || !entry.contexts) {
-        return null;
-      }
-      return entry.contexts[contextKey] || null;
-    }
-    function termTipStateFromEntry(slug, entry, contextKey = "") {
-      return {
-        slug,
-        title: entry.term || slug,
-        contextHtml: termTipContextHtml(entry, contextKey),
-        summaryHtml: entry.summaryHtml || "",
-        exampleHtml: entry.exampleHtml || "",
-        href: entry.href || `/docs/glossary#term-${slug}`,
-        links: []
-      };
-    }
-    function ensureTermTipCard(details) {
-      let stack = termTipStacks.get(details);
-      if (!stack) {
-        const root = snapshotTermTip(details);
-        if (!root) {
-          return null;
-        }
-        stack = [root];
-        termTipStacks.set(details, stack);
-      }
-      return stack;
-    }
-    function renderTermTipState(details, state, stack) {
-      const body = termTipBodyFor(details);
-      if (!body || !state) {
-        return;
-      }
-      const title = body.querySelector("[data-term-tip-title]");
-      if (title) {
-        title.textContent = state.title;
-      }
-      const back = body.querySelector("[data-term-tip-back]");
-      if (back) {
-        const parent = stack.length > 1 ? stack[stack.length - 2] : null;
-        back.hidden = !parent;
-        back.textContent = parent ? `\u2190 ${parent.title}` : "\u2190";
-        back.setAttribute("aria-label", parent ? `Back to ${parent.title}` : "Back");
-      }
-      let summary = body.querySelector("[data-term-tip-summary]");
-      if (!summary) {
-        summary = document.createElement("span");
-        summary.setAttribute("data-term-tip-summary", "");
-        body.insertBefore(summary, termTipGlossaryLink(body));
-      }
-      let context = body.querySelector("[data-term-tip-context]");
-      if (state.contextHtml) {
-        if (!context) {
-          context = document.createElement("span");
-          context.setAttribute("data-term-tip-context", "");
-          body.insertBefore(context, summary);
-        }
-        context.innerHTML = state.contextHtml;
-        rewriteTermHrefs(context);
-      } else if (context) {
-        context.remove();
-      }
-      summary.innerHTML = state.summaryHtml;
-      rewriteTermHrefs(summary);
-      let example = body.querySelector("[data-term-tip-example]");
-      if (state.exampleHtml) {
-        if (!example) {
-          example = document.createElement("span");
-          example.setAttribute("data-term-tip-example", "");
-          body.insertBefore(example, termTipGlossaryLink(body));
-        }
-        example.innerHTML = state.exampleHtml;
-        rewriteTermHrefs(example);
-      } else if (example) {
-        example.remove();
-      }
-      for (const oldLink of body.querySelectorAll("[data-term-tip-link]")) {
-        oldLink.remove();
-      }
-      const glossary = termTipGlossaryLink(body);
-      if (state.links) {
-        for (const item of state.links) {
-          if (!item || !item.label || !item.href) {
-            continue;
-          }
-          const link = document.createElement("a");
-          link.setAttribute("data-term-tip-link", "");
-          link.textContent = item.label;
-          link.setAttribute("href", item.href);
-          body.insertBefore(link, glossary);
-        }
-      }
-      if (glossary && state.href) {
-        glossary.setAttribute("href", termHrefWithFrom(state.href));
-      }
-      rewriteTermHrefs(body);
-    }
-    function applyTermTipVisitedGuard(details, stack) {
-      const body = termTipBodyFor(details);
-      if (!body) {
-        return;
-      }
-      const visited = new Set(stack.map((item) => item.slug));
-      for (const link of body.querySelectorAll("[data-term-drill]")) {
-        const slug = link.getAttribute("data-term-drill") || "";
-        if (!visited.has(slug)) {
-          continue;
-        }
-        const span = document.createElement("span");
-        span.textContent = link.textContent;
-        link.replaceWith(span);
-      }
-    }
-    function resetTermTipCard(details) {
-      if (!details) {
-        return;
-      }
-      const stack = termTipStacks.get(details);
-      if (stack && stack.length > 0) {
-        const root = stack[0];
-        renderTermTipState(details, root, [root]);
-        applyTermTipVisitedGuard(details, [root]);
-      }
-      termTipStacks.delete(details);
-    }
-    function closeTermTip(details) {
-      if (!details) {
-        return;
-      }
-      const hadFocus = details.contains(document.activeElement);
-      const floating = details.hasAttribute("data-term-tip-floating");
-      const anchor = floating ? termTipAnchors.get(details) : null;
-      const detailsEl = details;
-      if (detailsEl.open) {
-        detailsEl.open = false;
-      }
-      resetTermTipCard(details);
-      resetTermTipBody(details);
-      if (floating) {
-        termTipAnchors.delete(details);
-        details.remove();
-      }
-      if (hadFocus) {
-        if (floating && anchor instanceof HTMLElement) {
-          anchor.focus({ preventScroll: true });
-          return;
-        }
-        const summary = details.querySelector("summary");
-        if (summary) {
-          summary.focus({ preventScroll: true });
-        }
-      }
-    }
-    function backTermTip(details) {
-      const stack = termTipStacks.get(details);
-      if (!stack || stack.length <= 1) {
-        return;
-      }
-      const active = document.activeElement;
-      const focusWasInCard = active instanceof Element && details.contains(active);
-      stack.pop();
-      const state = stack[stack.length - 1];
-      renderTermTipState(details, state, stack);
-      applyTermTipVisitedGuard(details, stack);
-      positionTermTipBody(details);
-      if (focusWasInCard) {
-        const current = document.activeElement;
-        const focusLost = !(current instanceof Element) || !details.contains(current) || current instanceof HTMLElement && current.hidden;
-        if (focusLost) {
-          const title = details.querySelector("[data-term-tip-title]");
-          if (title instanceof HTMLElement) {
-            title.setAttribute("tabindex", "-1");
-            title.focus();
-          }
-        }
-      }
-    }
-    async function drillTermTip(details, link) {
-      const slug = link.getAttribute("data-term-drill") || "";
-      if (!slug || slug === details.getAttribute("data-term-tip")) {
-        return;
-      }
-      const stack = ensureTermTipCard(details);
-      if (!stack || stack.some((item) => item.slug === slug)) {
-        return;
-      }
-      const href = termHrefWithFrom(link.getAttribute("href") || "");
-      let registry;
-      try {
-        registry = await loadTermRegistry();
-      } catch {
-        if (href) {
-          window.location.assign(href);
-        }
-        return;
-      }
-      const entry = registry ? registry[slug] : null;
-      if (!entry) {
-        if (href) {
-          window.location.assign(href);
-        }
-        return;
-      }
-      const currentStack = termTipStacks.get(details);
-      if (!details.isConnected || !details.open || currentStack !== stack) {
-        return;
-      }
-      if (currentStack.some((item) => item.slug === slug)) {
-        return;
-      }
-      const state = termTipStateFromEntry(slug, entry);
-      currentStack.push(state);
-      const active = document.activeElement;
-      const focusWasInCard = active instanceof Element && details.contains(active);
-      renderTermTipState(details, state, currentStack);
-      applyTermTipVisitedGuard(details, currentStack);
-      positionTermTipBody(details);
-      if (focusWasInCard && !details.contains(document.activeElement)) {
-        const backButton = details.querySelector("[data-term-tip-back]");
-        if (backButton instanceof HTMLElement && !backButton.hidden) {
-          backButton.focus();
-        } else {
-          const title = details.querySelector("[data-term-tip-title]");
-          if (title instanceof HTMLElement) {
-            title.setAttribute("tabindex", "-1");
-            title.focus();
-          }
-        }
-      }
-    }
-    function createStandaloneTermTip(slug, entry, anchor) {
-      const details = document.createElement("details");
-      details.setAttribute("data-term-tip", slug);
-      details.setAttribute("data-term-tip-floating", "");
-      details.innerHTML = `<summary hidden></summary><span data-term-tip-body popover="manual"><span data-term-tip-header><button type="button" data-term-tip-back data-track="term-back" aria-label="Back" hidden>&larr;</button><span data-term-tip-title></span><button type="button" data-term-tip-close data-track="term-close" aria-label="Close">&times;</button></span><span data-term-tip-summary></span><span data-term-tip-example></span><a href="">Full glossary &rarr;</a></span>`;
-      const body = termTipBodyFor(details);
-      const title = details.querySelector("[data-term-tip-title]");
-      if (title) {
-        title.textContent = entry.term || slug;
-      }
-      const summary = details.querySelector("[data-term-tip-summary]");
-      if (summary) {
-        summary.innerHTML = entry.summaryHtml || "";
-      }
-      const example = details.querySelector("[data-term-tip-example]");
-      if (example) {
-        if (entry.exampleHtml) {
-          example.innerHTML = entry.exampleHtml;
-        } else {
-          example.remove();
-        }
-      }
-      const glossary = termTipGlossaryLink(body);
-      if (glossary) {
-        glossary.setAttribute("href", entry.href || `/docs/glossary#term-${slug}`);
-      }
-      termTipAnchors.set(details, anchor);
-      return details;
-    }
-    async function openStandaloneTermTip(link) {
-      const slug = link.getAttribute("data-term-drill") || "";
-      const href = termHrefWithFrom(link.getAttribute("href") || "");
-      const contextKey = link.getAttribute("data-term-drill-context") || "";
-      const extraLabel = link.getAttribute("data-term-drill-link") || "";
-      const extraHref = link.getAttribute("data-term-drill-href") || "";
-      if (!slug) {
-        if (href) {
-          window.location.assign(href);
-        }
-        return;
-      }
-      let registry;
-      try {
-        registry = await loadTermRegistry();
-      } catch {
-        if (href) {
-          window.location.assign(href);
-        }
-        return;
-      }
-      const entry = registry ? registry[slug] : null;
-      if (!entry) {
-        if (href) {
-          window.location.assign(href);
-        }
-        return;
-      }
-      if (!link.isConnected) {
-        return;
-      }
-      for (const other of document.querySelectorAll("details[data-term-tip][open]")) {
-        closeTermTip(other);
-      }
-      const details = createStandaloneTermTip(slug, entry, link);
-      const root = termTipStateFromEntry(slug, entry, contextKey);
-      if (extraLabel && extraHref) {
-        root.links = [{ label: extraLabel, href: extraHref }];
-      }
-      const stack = [root];
-      termTipStacks.set(details, stack);
-      document.body.appendChild(details);
-      details.open = true;
-      renderTermTipState(details, root, stack);
-      applyTermTipVisitedGuard(details, stack);
-      showTermTipBody(details);
-      positionTermTipBody(details);
-    }
-    function positionTermTipBody(details) {
-      const summary = details ? details.querySelector("summary") : null;
-      const body = details ? details.querySelector("[data-term-tip-body]") : null;
-      const anchor = details ? termTipAnchors.get(details) || summary : null;
-      if (!anchor || !body) {
-        return;
-      }
-      const triggerRect = anchor.getBoundingClientRect();
-      const popWidth = body.offsetWidth;
-      const popHeight = body.offsetHeight;
-      if (!popWidth) {
-        return;
-      }
-      const minLeft = termTipViewportMargin;
-      const maxLeft = Math.max(minLeft, window.innerWidth - popWidth - termTipViewportMargin);
-      const left = Math.min(Math.max(triggerRect.left, minLeft), maxLeft);
-      const spaceBelow = window.innerHeight - triggerRect.bottom - termTipGap - termTipViewportMargin;
-      const spaceAbove = triggerRect.top - termTipGap - termTipViewportMargin;
-      let top = triggerRect.bottom + termTipGap;
-      if (popHeight > spaceBelow && spaceAbove > spaceBelow) {
-        top = Math.max(termTipViewportMargin, triggerRect.top - popHeight - termTipGap);
-      } else {
-        top = Math.min(top, Math.max(termTipViewportMargin, window.innerHeight - popHeight - termTipViewportMargin));
-      }
-      body.style.left = `${Math.round(left)}px`;
-      body.style.top = `${Math.round(top)}px`;
-    }
-    function resetTermTipBody(details) {
-      hideTermTipBody(details);
-      const body = details ? details.querySelector("[data-term-tip-body]") : null;
-      if (body) {
-        body.style.left = "";
-        body.style.top = "";
-      }
-    }
-    function clampOpenTermTips() {
-      for (const details of document.querySelectorAll("details[data-term-tip][open]")) {
-        positionTermTipBody(details);
-      }
-    }
-    document.addEventListener(
-      "toggle",
-      (event) => {
-        if (event.target instanceof HTMLDetailsElement) {
-          syncStripOverflow(event.target);
-          if (event.target.matches("details[data-term-tip]")) {
-            if (event.target.open) {
-              for (const other of document.querySelectorAll("details[data-term-tip][open]")) {
-                if (other !== event.target) {
-                  closeTermTip(other);
-                }
-              }
-              const stack = ensureTermTipCard(event.target);
-              if (stack) {
-                renderTermTipState(event.target, stack[0], stack);
-                applyTermTipVisitedGuard(event.target, stack);
-              }
-              showTermTipBody(event.target);
-              positionTermTipBody(event.target);
-            } else {
-              resetTermTipCard(event.target);
-              resetTermTipBody(event.target);
-              if (event.target.matches("[data-term-tip-floating]")) {
-                termTipAnchors.delete(event.target);
-                event.target.remove();
-              }
-            }
-          }
-        }
-      },
-      true
-    );
-    document.addEventListener("click", (event) => {
-      const target = event.target;
-      if (!(target instanceof Element)) {
-        return;
-      }
-      for (const tip of document.querySelectorAll("details[data-term-tip][open]")) {
-        if (!tip.contains(target)) {
-          closeTermTip(tip);
-        }
-      }
-      const details = target.closest("details[data-term-tip]");
-      const drill = target.closest("[data-term-drill]");
-      if (!details) {
-        if (!drill) {
-          return;
-        }
-        if (drill.parentElement && drill.parentElement.closest("button, a[href], summary, label, input, select, textarea, details[data-term-tip]")) {
-          event.preventDefault();
-          return;
-        }
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
-          return;
-        }
-        event.preventDefault();
-        void openStandaloneTermTip(drill);
-        return;
-      }
-      if (target.closest("[data-term-tip-close]")) {
-        event.preventDefault();
-        closeTermTip(details);
-        return;
-      }
-      const back = target.closest("[data-term-tip-back]");
-      if (back) {
-        event.preventDefault();
-        backTermTip(details);
-        return;
-      }
-      if (!drill || !details.contains(drill)) {
-        return;
-      }
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
-        return;
-      }
-      event.preventDefault();
-      void drillTermTip(details, drill);
-    });
-    function closeOffscreenTermTips() {
-      for (const details of document.querySelectorAll("details[data-term-tip][open]")) {
-        const anchor = termTipAnchors.get(details) || details.querySelector("summary");
-        if (!anchor) {
-          continue;
-        }
-        const rect = anchor.getBoundingClientRect();
-        if (rect.bottom < 0 || rect.top > window.innerHeight) {
-          closeTermTip(details);
-        }
-      }
-    }
-    document.addEventListener("htmx:beforeSwap", () => {
-      for (const tip of document.querySelectorAll("details[data-term-tip][data-term-tip-floating]")) {
-        closeTermTip(tip);
-      }
-    });
-    window.addEventListener(
-      "scroll",
-      () => {
-        clampOpenTermTips();
-        closeOffscreenTermTips();
-      },
-      { passive: true, capture: true }
-    );
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") {
-        for (const popover of document.querySelectorAll("details[data-help-popover][open]")) {
-          popover.open = false;
-        }
-        for (const tip of document.querySelectorAll("details[data-term-tip][open]")) {
-          closeTermTip(tip);
-        }
-      }
-    });
-    function syncStripOverflow(root) {
-      const strips = [];
-      if (root instanceof Element && root.matches(".ui-strip")) {
-        strips.push(root);
-      }
-      if (root && typeof root.querySelectorAll === "function") {
-        strips.push(...root.querySelectorAll(".ui-strip"));
-      }
-      for (const strip of strips) {
-        if (strip.clientWidth > 0 && strip.scrollWidth > strip.clientWidth + 1) {
-          strip.setAttribute("data-strip-scrollable", "");
-          revealActiveStripItem(strip);
-        } else {
-          strip.removeAttribute("data-strip-scrollable");
-        }
-      }
-    }
-    function revealActiveStripItem(strip) {
-      const active = strip.querySelector('[aria-current="true"], [aria-selected="true"], .is-active');
-      if (!active) {
-        return;
-      }
-      const stripRect = strip.getBoundingClientRect();
-      const activeRect = active.getBoundingClientRect();
-      if (activeRect.left >= stripRect.left && activeRect.right <= stripRect.right) {
-        return;
-      }
-      const delta = activeRect.left + activeRect.width / 2 - (stripRect.left + stripRect.width / 2);
-      strip.scrollLeft += delta;
-    }
     let dockReserveObserver = null;
     let observedDockBar = null;
     let observedDockTabBar = null;
@@ -1625,8 +1921,6 @@
       measureDockReserve();
     }
     window.addEventListener("resize", () => {
-      syncStripOverflow(document);
-      clampOpenTermTips();
       observeDockReserve();
     });
     const confirmPulseClass = "ui-confirm-pulse";
@@ -1641,7 +1935,6 @@
         restoreTrayPayoutStake(document);
         initResearchCharts(document);
         applyLiveFilterAlive(document.getElementById("live-panel"));
-        syncStripOverflow(document);
         syncPickDockPulse(document);
         observeDockReserve();
       });
@@ -1650,7 +1943,6 @@
       restoreTrayPayoutStake(document);
       initResearchCharts(document);
       applyLiveFilterAlive(document.getElementById("live-panel"));
-      syncStripOverflow(document);
       syncPickDockPulse(document);
       observeDockReserve();
     }
@@ -3650,185 +3942,6 @@
       const isOpen = toggle.getAttribute("aria-expanded") === "true";
       toggle.setAttribute("aria-expanded", isOpen ? "false" : "true");
       drawer.hidden = isOpen;
-    });
-    let activePlayPopoverWrap = null;
-    let activePlayPopoverPinned = false;
-    function playPopoverParts(wrap) {
-      if (!wrap) {
-        return null;
-      }
-      const marker = wrap.querySelector("[data-play-marker]");
-      const popover = wrap.querySelector("[data-play-popover]");
-      if (!marker || !popover) {
-        return null;
-      }
-      return { wrap, marker, popover };
-    }
-    function clampPlayPopover(wrap, popover) {
-      popover.style.marginLeft = "";
-      const rect = popover.getBoundingClientRect();
-      if (!rect.width) {
-        return;
-      }
-      const margin = 12;
-      const boundsEl = wrap.closest("[data-game-progress]") || wrap.closest("article, section");
-      const boundsRect = boundsEl ? boundsEl.getBoundingClientRect() : null;
-      let minLeft = margin;
-      let maxRight = window.innerWidth - margin;
-      if (boundsRect && boundsRect.width >= rect.width) {
-        minLeft = Math.max(minLeft, boundsRect.left);
-        maxRight = Math.min(maxRight, boundsRect.right);
-      }
-      let shift = 0;
-      if (rect.left < minLeft) {
-        shift = minLeft - rect.left;
-      } else if (rect.right > maxRight) {
-        shift = maxRight - rect.right;
-      }
-      if (shift !== 0) {
-        popover.style.marginLeft = `${Math.round(shift)}px`;
-      }
-    }
-    function closePlayPopover(wrap = activePlayPopoverWrap) {
-      if (!wrap) {
-        activePlayPopoverWrap = null;
-        activePlayPopoverPinned = false;
-        return;
-      }
-      const parts = playPopoverParts(wrap);
-      if (parts) {
-        parts.popover.classList.add("hidden");
-        parts.popover.style.marginLeft = "";
-        parts.marker.setAttribute("aria-expanded", "false");
-        parts.wrap.removeAttribute("data-play-open");
-      }
-      if (activePlayPopoverWrap === wrap) {
-        activePlayPopoverWrap = null;
-        activePlayPopoverPinned = false;
-      }
-    }
-    function openPlayPopover(wrap, { pinned = false } = {}) {
-      const parts = playPopoverParts(wrap);
-      if (!parts) {
-        return;
-      }
-      if (activePlayPopoverWrap && activePlayPopoverWrap !== wrap) {
-        closePlayPopover(activePlayPopoverWrap);
-      }
-      activePlayPopoverWrap = wrap;
-      activePlayPopoverPinned = pinned;
-      parts.wrap.setAttribute("data-play-open", "true");
-      parts.marker.setAttribute("aria-expanded", "true");
-      parts.popover.classList.remove("hidden");
-      clampPlayPopover(parts.wrap, parts.popover);
-    }
-    document.addEventListener("pointerover", (event) => {
-      if (event.pointerType !== "mouse") {
-        return;
-      }
-      const target = event.target instanceof Element ? event.target : null;
-      const wrap = target ? target.closest("[data-play-marker-wrap]") : null;
-      if (!wrap) {
-        return;
-      }
-      const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-      if (related && wrap.contains(related)) {
-        return;
-      }
-      if (activePlayPopoverWrap === wrap && activePlayPopoverPinned) {
-        return;
-      }
-      openPlayPopover(wrap, { pinned: false });
-    });
-    document.addEventListener("pointerout", (event) => {
-      if (event.pointerType !== "mouse") {
-        return;
-      }
-      const target = event.target instanceof Element ? event.target : null;
-      const wrap = target ? target.closest("[data-play-marker-wrap]") : null;
-      if (!wrap || activePlayPopoverWrap !== wrap || activePlayPopoverPinned) {
-        return;
-      }
-      const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-      if (related && wrap.contains(related)) {
-        return;
-      }
-      closePlayPopover(wrap);
-    });
-    document.addEventListener("focusin", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      const marker = target ? target.closest("[data-play-marker]") : null;
-      const wrap = marker ? marker.closest("[data-play-marker-wrap]") : null;
-      if (!wrap) {
-        return;
-      }
-      if (activePlayPopoverWrap === wrap && activePlayPopoverPinned) {
-        return;
-      }
-      openPlayPopover(wrap, { pinned: false });
-    });
-    document.addEventListener("focusout", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      const wrap = target ? target.closest("[data-play-marker-wrap]") : null;
-      if (!wrap || activePlayPopoverWrap !== wrap || activePlayPopoverPinned) {
-        return;
-      }
-      const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-      if (related && wrap.contains(related)) {
-        return;
-      }
-      closePlayPopover(wrap);
-    });
-    document.addEventListener("click", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      const marker = target ? target.closest("[data-play-marker]") : null;
-      if (!marker) {
-        return;
-      }
-      const wrap = marker.closest("[data-play-marker-wrap]");
-      if (!wrap) {
-        return;
-      }
-      if (activePlayPopoverWrap === wrap && activePlayPopoverPinned) {
-        closePlayPopover(wrap);
-      } else {
-        openPlayPopover(wrap, { pinned: true });
-      }
-    });
-    document.addEventListener("pointerdown", (event) => {
-      if (!activePlayPopoverWrap) {
-        return;
-      }
-      const target = event.target instanceof Node ? event.target : null;
-      if (!target || !activePlayPopoverWrap.contains(target)) {
-        closePlayPopover(activePlayPopoverWrap);
-      }
-    });
-    document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || !activePlayPopoverWrap) {
-        return;
-      }
-      const wrap = activePlayPopoverWrap;
-      closePlayPopover(wrap);
-      const parts = playPopoverParts(wrap);
-      if (parts && document.activeElement && wrap.contains(document.activeElement)) {
-        parts.marker.focus();
-      }
-    });
-    document.addEventListener("htmx:beforeSwap", () => {
-      if (activePlayPopoverWrap) {
-        closePlayPopover(activePlayPopoverWrap);
-      }
-    });
-    window.addEventListener("resize", () => {
-      if (!activePlayPopoverWrap || !activePlayPopoverWrap.isConnected) {
-        closePlayPopover();
-        return;
-      }
-      const parts = playPopoverParts(activePlayPopoverWrap);
-      if (parts && !parts.popover.classList.contains("hidden")) {
-        clampPlayPopover(parts.wrap, parts.popover);
-      }
     });
     const pendingOptimisticPicks = /* @__PURE__ */ new Map();
     const optimisticLegFieldNames = ["game_id", "market_type", "team", "side", "player_name", "line"];
@@ -6425,5 +6538,8 @@
   // web/client/main.ts
   var ctx = { bus: createLifecycleBus() };
   initSheets(ctx);
+  initStrips(ctx);
+  initTerms(ctx);
+  initPlayPopovers(ctx);
   initLegacy();
 })();

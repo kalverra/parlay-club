@@ -510,7 +510,7 @@ func TestAppJSSyncsOverflowingStrips(t *testing.T) {
 		`strip.removeAttribute("data-strip-scrollable")`,
 		"syncStripOverflow(document);",
 		"syncStripOverflow(swapRoot);",
-		`document.addEventListener("htmx:afterSettle", () => {`,
+		`ctx.bus.on("htmx:afterSettle", () => {`,
 	} {
 		assert.Contains(t, script, want)
 	}
@@ -523,13 +523,13 @@ func TestAppJSSyncsOverflowingStrips(t *testing.T) {
 	)
 	assert.Regexp(
 		t,
-		`(?s)document\.addEventListener\("htmx:afterSwap", \(event: HtmxEvent\) => \{.*?syncStripOverflow\(swapRoot\);`,
+		`(?s)ctx\.bus\.on\("htmx:afterSwap", \(event\) => \{.*?syncStripOverflow\(swapRoot\);`,
 		script,
 		"strip overflow syncing should run after swaps",
 	)
 	assert.Regexp(
 		t,
-		`(?s)document\.addEventListener\("htmx:oobAfterSwap", \(event: HtmxEvent\) => \{.*?syncStripOverflow\(document\);`,
+		`(?s)ctx\.bus\.on\("htmx:oobAfterSwap", \(\) => \{.*?syncStripOverflow\(document\);`,
 		script,
 		"strip overflow syncing should run after out-of-band swaps",
 	)
@@ -657,7 +657,7 @@ func TestAppJSDrillsInAndDismissesTermTips(t *testing.T) {
 		"function loadTermRegistry()",
 		"if (!termRegistryPromise)",
 		"fetch(termRegistryURL, { credentials: \"same-origin\" })",
-		"return response.json() as Promise<TermRegistry>;",
+		"if (!isTermRegistry(data)) {",
 		"const termTipStacks = new WeakMap<Element, TermTipState[]>()",
 		"function snapshotTermTip(details: Element): TermTipState | null {",
 		`function termTipStateFromEntry(slug: string, entry: TermRegistryEntry, contextKey`,
@@ -759,8 +759,8 @@ func TestAppJSStandaloneTermTipUsesContextAndExtraLink(t *testing.T) {
 
 	start := strings.Index(script, "// Inline term explainers")
 	require.NotEqual(t, -1, start, "the inline term explainer block exists")
-	end := strings.Index(script[start:], "// Edge-fade cues")
-	require.NotEqual(t, -1, end, "the term explainer block closes before strip overflow")
+	end := strings.Index(script[start:], "// Transitional home for the browser client script.")
+	require.NotEqual(t, -1, end, "the term explainer block closes before the legacy script")
 	termTips := script[start : start+end]
 
 	for _, want := range []string{
@@ -773,7 +773,7 @@ func TestAppJSStandaloneTermTipUsesContextAndExtraLink(t *testing.T) {
 		"rewriteTermHrefs(body);",
 		`url.pathname !== "/docs"`,
 		"context.innerHTML = state.contextHtml;",
-		`document.addEventListener("htmx:beforeSwap", () => {`,
+		`ctx.bus.on("htmx:beforeSwap", () => {`,
 		`details[data-term-tip][data-term-tip-floating]`,
 		"closeTermTip(tip);",
 	} {
