@@ -270,7 +270,7 @@
           <div class="space-y-2">
             <h3 class="text-sm font-semibold">By Price tag</h3>
 
-            <div class="space-y-2.5 sm:hidden">
+            <div class="ui-card ui-row-list overflow-hidden sm:hidden">
               {{range .Transparency.PriceTags}}
                 <div class="ui-row-item space-y-1.5">
                   <div class="flex items-center justify-between gap-2">
@@ -486,7 +486,7 @@
             {{range .Versus.Slips}}
               <a
                 href="/slips/{{.SlipID}}"
-                class="flex items-start gap-3 px-3.5 py-3 transition hover:bg-surface-2"
+                class="ui-row-item flex items-start gap-2.5 transition hover:bg-surface-2 sm:gap-3"
                 data-match-log-row
                 data-mode="{{.Mode.Key}}"
               >
