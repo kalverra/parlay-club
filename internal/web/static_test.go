@@ -215,7 +215,7 @@ func TestAppJSHonorsTheLiveStateFrame(t *testing.T) {
 		`addEventListener("live-state"`,
 		"JSON.parse",
 		"liveServerLive",
-		"|| liveServerLive)",
+		"shouldArmLiveIdleTimer(liveURL, document.hidden, liveIdlePaused, liveServerLive)",
 		"data-live-label",
 		`querySelectorAll<HTMLElement>("[data-live-status]")`,
 		`querySelectorAll<HTMLElement>("[data-live-resume]")`,
@@ -233,10 +233,13 @@ func TestAppJSReappliesLiveStatusAfterSwaps(t *testing.T) {
 
 	script := clientSource(t)
 
-	start := strings.Index(script, `document.addEventListener("htmx:afterSwap"`)
-	require.NotEqual(t, -1, start, "the swap handler exists")
-	rest := script[start:]
-	end := strings.Index(rest, `document.addEventListener("htmx:oobAfterSwap"`)
+	start := strings.Index(script, "export function initLiveStream")
+	require.NotEqual(t, -1, start, "the live stream module exists")
+	stream := script[start:]
+	after := strings.Index(stream, `ctx.bus.on("htmx:afterSwap"`)
+	require.NotEqual(t, -1, after, "the swap handler exists")
+	rest := stream[after:]
+	end := strings.Index(rest, `ctx.bus.on("htmx:oobAfterSwap"`)
 	require.NotEqual(t, -1, end, "the out-of-band handler closes the swap handler")
 
 	assert.Contains(t, rest[:end], "renderLiveStatus()", "a swapped partial gets the live state back")
@@ -286,12 +289,11 @@ func TestAppJSFlashesChangedLiveValues(t *testing.T) {
 		assert.Contains(t, script, want)
 	}
 
-	before := strings.Index(script, `document.addEventListener("htmx:beforeSwap"`)
+	before := strings.Index(script, `ctx.bus.on("htmx:beforeSwap"`)
 	require.NotEqual(t, -1, before, "the swap handler snapshots old values")
-	assert.Contains(t, script[before:], "rememberLiveValues(")
-
-	after := strings.Index(script, `document.addEventListener("htmx:afterSwap"`)
+	after := strings.Index(script, `ctx.bus.on("htmx:afterSwap"`)
 	require.NotEqual(t, -1, after, "the swap handler flashes new values")
+	assert.Contains(t, script[before:after], "rememberLiveValues(")
 	assert.Contains(t, script[after:], "flashLiveChanges(")
 }
 
@@ -1116,11 +1118,11 @@ func TestAppJSPreservesLivePanelStateAcrossSwaps(t *testing.T) {
 	for _, want := range []string{
 		`liveFilterAliveStorageKey = "pc_live_filter_alive"`,
 		"liveSlipOpenOverrides = new Map<string, boolean>()",
-		"sessionStorage.getItem(liveFilterAliveStorageKey)",
-		"sessionStorage.setItem(liveFilterAliveStorageKey",
-		"function snapshotLivePanelState(target: Element | null): void {",
-		"function applyLiveFilterAlive(panel: HTMLElement | null): void {",
-		"function restoreLivePanelState(target: Element | null, swapRoot: Element | Document | null): void {",
+		"readSessionFlag(liveFilterAliveStorageKey",
+		"writeSessionFlag(liveFilterAliveStorageKey",
+		"export function snapshotLivePanelState(",
+		"export function applyLiveFilterAlive(panelState: LivePanelState, panel: HTMLElement | null): void {",
+		"export function restoreLivePanelState(",
 		`"details[data-live-slip-card] > summary"`,
 		`if (!summary || target.closest("a"))`,
 		`liveSlipOpenOverrides.set(slipID, !card.hasAttribute("open"))`,
@@ -1137,17 +1139,19 @@ func TestAppJSPreservesLivePanelStateAcrossSwaps(t *testing.T) {
 		assert.Contains(t, script, want)
 	}
 
-	before := strings.Index(script, `document.addEventListener("htmx:beforeSwap"`)
+	start := strings.Index(script, "// Keep /live UI state")
+	require.NotEqual(t, -1, start)
+	end := strings.Index(script[start:], "// Live updates.")
+	require.NotEqual(t, -1, end)
+	panel := script[start : start+end]
+	before := strings.Index(panel, `ctx.bus.on("htmx:beforeSwap"`)
 	require.NotEqual(t, -1, before)
-	after := strings.Index(script, `document.addEventListener("htmx:afterSwap"`)
+	after := strings.Index(panel, `ctx.bus.on("htmx:afterSwap"`)
 	require.NotEqual(t, -1, after)
-	assert.Contains(t, script[before:after], "snapshotLivePanelState(target)")
-
-	oob := strings.Index(script[after:], `document.addEventListener("htmx:oobAfterSwap"`)
-	require.NotEqual(t, -1, oob)
+	assert.Contains(t, panel[before:after], "snapshotLivePanelState(state, detail.target || null)")
 	assert.Contains(
 		t,
-		script[after:after+oob],
-		"restoreLivePanelState(target instanceof Element ? target : null, swapRoot)",
+		panel[after:],
+		"restoreLivePanelState(state, detail.target instanceof Element ? detail.target : null, swappedRoot(event))",
 	)
 }

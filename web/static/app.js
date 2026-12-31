@@ -1,5 +1,15 @@
 (() => {
   // web/client/core/storage.ts
+  function defaultStorage(kind) {
+    try {
+      if (kind === "session") {
+        return typeof sessionStorage === "undefined" ? null : sessionStorage;
+      }
+      return typeof localStorage === "undefined" ? null : localStorage;
+    } catch {
+      return null;
+    }
+  }
   function isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
   }
@@ -12,6 +22,33 @@
     } catch {
       return void 0;
     }
+  }
+  function readSessionString(key, fallback = null, storage = defaultStorage("session")) {
+    if (!storage) {
+      return fallback;
+    }
+    try {
+      const value = storage.getItem(key);
+      return value === null ? fallback : value;
+    } catch {
+      return fallback;
+    }
+  }
+  function writeSessionString(key, value, storage = defaultStorage("session")) {
+    if (!storage) {
+      return;
+    }
+    try {
+      storage.setItem(key, value);
+    } catch {
+    }
+  }
+  function readSessionFlag(key, fallback = false, storage = defaultStorage("session")) {
+    const raw = readSessionString(key, null, storage);
+    return raw === null ? fallback : raw === "1";
+  }
+  function writeSessionFlag(key, value, storage = defaultStorage("session")) {
+    writeSessionString(key, value ? "1" : "0", storage);
   }
   function defaultDocument() {
     return typeof document === "undefined" ? null : document;
@@ -85,6 +122,553 @@
         return () => root.removeEventListener(name, listener);
       }
     };
+  }
+  function emitClientEvent(target, name, detail) {
+    if (!target || typeof window === "undefined" || !window.htmx) {
+      return false;
+    }
+    window.htmx.trigger(target, name, detail);
+    return true;
+  }
+
+  // web/client/features/live-flash.ts
+  function createLiveFlashState() {
+    return { snapshots: [] };
+  }
+  var liveFlashClass = "live-flash";
+  var liveSnapshotTTLMs = 10 * 1e3;
+  function snapshotLiveValues(root) {
+    const values = /* @__PURE__ */ new Map();
+    if (!root || !root.querySelectorAll) {
+      return values;
+    }
+    for (const element of root.querySelectorAll("[data-live-key]")) {
+      const key = element.getAttribute("data-live-key");
+      if (key && !values.has(key)) {
+        values.set(key, element.textContent.trim());
+      }
+    }
+    return values;
+  }
+  function rememberLiveValues(state, target, now = Date.now()) {
+    if (!target || !target.querySelectorAll) {
+      return;
+    }
+    state.snapshots.push({
+      id: target.id || "",
+      at: now,
+      values: snapshotLiveValues(target)
+    });
+  }
+  function takeLiveValues(state, root, now = Date.now()) {
+    state.snapshots = state.snapshots.filter((snapshot) => now - snapshot.at < liveSnapshotTTLMs);
+    const id = root instanceof Element && root.id ? root.id : "";
+    for (let i = state.snapshots.length - 1; i >= 0; i -= 1) {
+      if (state.snapshots[i].id === id) {
+        return state.snapshots.splice(i, 1)[0].values;
+      }
+    }
+    return null;
+  }
+  function liveSwapRoot(detail) {
+    const elt = detail.elt;
+    if (elt && elt.nodeType === 1 && elt.isConnected) {
+      return elt;
+    }
+    const target = detail.target;
+    if (target && target.id) {
+      return document.getElementById(target.id) || target;
+    }
+    return target || document;
+  }
+  function flashLiveChanges(root, before) {
+    if (!before || !root || !root.querySelectorAll) {
+      return;
+    }
+    for (const element of root.querySelectorAll("[data-live-key]")) {
+      const key = element.getAttribute("data-live-key");
+      if (!key || !before.has(key) || before.get(key) === element.textContent.trim()) {
+        continue;
+      }
+      element.classList.add(liveFlashClass);
+      const clear = () => element.classList.remove(liveFlashClass);
+      element.addEventListener("animationend", clear, { once: true });
+      element.addEventListener("animationcancel", clear, { once: true });
+      setTimeout(clear, 1e3);
+    }
+  }
+  function initLiveFlash(ctx2) {
+    const state = createLiveFlashState();
+    ctx2.bus.on("htmx:beforeSwap", (_event, detail) => {
+      if (detail.shouldSwap !== false) {
+        rememberLiveValues(state, detail.target || null);
+      }
+    });
+    ctx2.bus.on("htmx:afterSwap", (_event, detail) => {
+      const flashRoot = liveSwapRoot(detail);
+      const liveValues = takeLiveValues(state, flashRoot);
+      flashLiveChanges(flashRoot, liveValues);
+    });
+  }
+
+  // web/client/core/dom.ts
+  function isConnectedElement(value) {
+    return typeof value === "object" && value !== null && "nodeType" in value && value.nodeType === 1 && "isConnected" in value && value.isConnected === true;
+  }
+  function elementID(value) {
+    if (typeof value !== "object" || value === null || !("id" in value)) {
+      return "";
+    }
+    return typeof value.id === "string" ? value.id : "";
+  }
+  function swappedRoot(event, doc = document) {
+    if (event && isConnectedElement(event.target)) {
+      return event.target;
+    }
+    const target = event && event.detail ? event.detail.target : null;
+    if (isConnectedElement(target)) {
+      return target;
+    }
+    const id = elementID(target);
+    if (id) {
+      return doc.getElementById(id) || doc;
+    }
+    return doc;
+  }
+  function escapeAttrValue(value) {
+    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+      return CSS.escape(value);
+    }
+    return String(value).replace(/["\\]/g, "\\$&");
+  }
+
+  // web/client/features/live-panel.ts
+  var liveFilterAliveStorageKey = "pc_live_filter_alive";
+  function readLiveFilterAlive(storage) {
+    return readSessionFlag(liveFilterAliveStorageKey, false, storage);
+  }
+  function writeLiveFilterAlive(value, storage) {
+    writeSessionFlag(liveFilterAliveStorageKey, value, storage);
+  }
+  function createLivePanelState(filterAlive) {
+    const liveSlipOpenOverrides = /* @__PURE__ */ new Map();
+    return {
+      filterAlive,
+      liveSlipOpenOverrides,
+      keptLiveLegResearchIDs: /* @__PURE__ */ new Set()
+    };
+  }
+  function toggleLiveFilterAlive(state, storage) {
+    state.filterAlive = !state.filterAlive;
+    writeLiveFilterAlive(state.filterAlive, storage);
+    return state.filterAlive;
+  }
+  function snapshotLivePanelState(state, target, panel = document.getElementById("live-panel")) {
+    if (!panel || !target || target.id !== "live-panel" && !target.contains(panel)) {
+      state.keptLiveLegResearchIDs = /* @__PURE__ */ new Set();
+      return;
+    }
+    state.keptLiveLegResearchIDs = new Set(
+      Array.from(panel.querySelectorAll("details[data-live-leg-research][open]")).map((details) => details.getAttribute("data-live-leg-research")).filter((id) => Boolean(id))
+    );
+  }
+  function applyLiveFilterAlive(panelState, panel) {
+    if (!panel) {
+      return;
+    }
+    const liveFilterAlive = panelState.filterAlive;
+    const button = panel.querySelector("[data-live-filter-alive]");
+    if (button) {
+      button.setAttribute("aria-pressed", liveFilterAlive ? "true" : "false");
+      button.classList.toggle("border-accent", liveFilterAlive);
+      button.classList.toggle("bg-accent", liveFilterAlive);
+      button.classList.toggle("text-accent-ink", liveFilterAlive);
+      button.classList.toggle("border-line-strong", !liveFilterAlive);
+      button.classList.toggle("bg-surface-2", !liveFilterAlive);
+      button.classList.toggle("text-ink-muted", !liveFilterAlive);
+    }
+    for (const card of panel.querySelectorAll("details[data-live-slip-card]")) {
+      const state = card.getAttribute("data-live-slip-state") || "";
+      const isAlive = state === "alive" || state === "upcoming";
+      card.hidden = liveFilterAlive && !isAlive;
+    }
+  }
+  function restoreLivePanelState(panelState, target, swapRoot, documentPanel = document.getElementById("live-panel")) {
+    const swapPanel = swapRoot instanceof HTMLElement && swapRoot.id === "live-panel" ? swapRoot : null;
+    const panel = swapPanel || documentPanel;
+    const isLivePanelSwap = panel && (target && (target.id === "live-panel" || target.contains && target.contains(panel)) || swapRoot && (swapRoot instanceof Element && swapRoot.id === "live-panel" || swapRoot.contains && swapRoot.contains(panel)));
+    if (!isLivePanelSwap) {
+      return;
+    }
+    const liveSlipOpenOverrides = panelState.liveSlipOpenOverrides;
+    for (const card of panel.querySelectorAll("details[data-live-slip-card]")) {
+      const slipID = card.getAttribute("data-live-slip-card");
+      if (!slipID || !liveSlipOpenOverrides.has(slipID)) {
+        continue;
+      }
+      if (liveSlipOpenOverrides.get(slipID)) {
+        card.setAttribute("open", "");
+      } else {
+        card.removeAttribute("open");
+      }
+    }
+    applyLiveFilterAlive(panelState, panel);
+    const keptLiveLegResearchIDs = panelState.keptLiveLegResearchIDs;
+    if (keptLiveLegResearchIDs.size > 0) {
+      for (const details of panel.querySelectorAll("details[data-live-leg-research]")) {
+        const legID = details.getAttribute("data-live-leg-research");
+        if (legID && keptLiveLegResearchIDs.has(legID)) {
+          details.setAttribute("open", "");
+        }
+      }
+    }
+    panelState.keptLiveLegResearchIDs.clear();
+  }
+  function initLivePanel(ctx2) {
+    const state = createLivePanelState(readLiveFilterAlive());
+    const liveSlipOpenOverrides = state.liveSlipOpenOverrides;
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) {
+        return;
+      }
+      const filterButton = target.closest("[data-live-filter-alive]");
+      if (filterButton) {
+        toggleLiveFilterAlive(state);
+        applyLiveFilterAlive(state, filterButton.closest("#live-panel") || document.getElementById("live-panel"));
+        return;
+      }
+      const summary = target.closest("details[data-live-slip-card] > summary");
+      if (!summary || target.closest("a")) {
+        return;
+      }
+      const card = summary.parentElement;
+      const slipID = card ? card.getAttribute("data-live-slip-card") : "";
+      if (slipID && card) {
+        liveSlipOpenOverrides.set(slipID, !card.hasAttribute("open"));
+      }
+    });
+    const applyFilterOnLoad = () => applyLiveFilterAlive(state, document.getElementById("live-panel"));
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", applyFilterOnLoad);
+    } else {
+      applyFilterOnLoad();
+    }
+    ctx2.bus.on("htmx:beforeSwap", (_event, detail) => {
+      snapshotLivePanelState(state, detail.target || null);
+    });
+    ctx2.bus.on("htmx:afterSwap", (event, detail) => {
+      restoreLivePanelState(state, detail.target instanceof Element ? detail.target : null, swappedRoot(event));
+    });
+  }
+
+  // web/client/features/live-stream.ts
+  function parseLiveFrame(eventName, rawData) {
+    switch (eventName) {
+      case "live-state": {
+        const parsed = typeof rawData === "string" ? parseJSON(rawData || "{}") : rawData;
+        const record = isRecord(parsed) ? parsed : {};
+        const deadlineSec = typeof record.deadlineSec === "number" && Number.isFinite(record.deadlineSec) ? record.deadlineSec : null;
+        return {
+          type: "live-state",
+          live: record.live === true,
+          deadlineSec
+        };
+      }
+      case "slip-updated":
+        return { type: "slip-updated" };
+      case "board-updated":
+        return { type: "board-updated" };
+      case "bye":
+        return { type: "bye" };
+      case "ping":
+        return { type: "ping" };
+      default:
+        return null;
+    }
+  }
+  function liveStatusText(status, label) {
+    return status === "reconnecting" ? "Reconnecting\u2026" : label || "LIVE";
+  }
+  function shouldArmLiveIdleTimer(liveURL, hidden, idlePaused, serverLive) {
+    return Boolean(liveURL) && !hidden && !idlePaused && !serverLive;
+  }
+  function kickoffWakeDelay(iso, now = Date.now()) {
+    if (!iso) {
+      return null;
+    }
+    const when = new Date(iso);
+    if (Number.isNaN(when.getTime())) {
+      return null;
+    }
+    const delay = when.getTime() + kickoffWakeDelayMs - now;
+    if (delay <= 0 || delay > kickoffWakeWindowMs) {
+      return null;
+    }
+    return delay;
+  }
+  var boardUpdateDebounceMs = 150;
+  var liveIdleTimeoutMs = 3 * 60 * 1e3;
+  var kickoffWakeWindowMs = 6 * 60 * 60 * 1e3;
+  var kickoffWakeDelayMs = 2e3;
+  var liveActivityEvents = ["pointerdown", "keydown", "scroll", "touchstart", "htmx:beforeRequest"];
+  function initLiveStream(ctx2) {
+    let liveURL = "";
+    let liveSource = null;
+    let boardUpdateTimer = null;
+    let liveIdleTimer = null;
+    let liveIdlePaused = false;
+    let liveServerLive = false;
+    let liveStatus = "connecting";
+    let kickoffTimer = null;
+    function renderLiveStatus() {
+      const paused = liveStatus === "paused";
+      for (const status of document.querySelectorAll("[data-live-status]")) {
+        status.hidden = paused;
+        status.classList.toggle("hidden", paused);
+        if (!paused) {
+          status.textContent = liveStatusText(liveStatus, status.getAttribute("data-live-label"));
+          status.setAttribute("data-live-state", liveStatus);
+        }
+      }
+      for (const button of document.querySelectorAll("[data-live-resume]")) {
+        button.hidden = !paused;
+        button.classList.toggle("hidden", !paused);
+      }
+    }
+    function setLiveStatus(status) {
+      liveStatus = status;
+      renderLiveStatus();
+    }
+    function triggerBoardUpdated() {
+      if (!window.htmx || !document.body) {
+        return;
+      }
+      if (boardUpdateTimer !== null) clearTimeout(boardUpdateTimer);
+      boardUpdateTimer = setTimeout(() => {
+        boardUpdateTimer = null;
+        emitClientEvent(document.body, "board-updated");
+      }, boardUpdateDebounceMs);
+    }
+    function clearLiveIdleTimer() {
+      if (liveIdleTimer !== null) clearTimeout(liveIdleTimer);
+      liveIdleTimer = null;
+    }
+    function resetLiveIdleTimer() {
+      clearLiveIdleTimer();
+      if (!shouldArmLiveIdleTimer(liveURL, document.hidden, liveIdlePaused, liveServerLive)) {
+        return;
+      }
+      liveIdleTimer = setTimeout(pauseLive, liveIdleTimeoutMs);
+    }
+    function clearKickoffTimer() {
+      if (kickoffTimer !== null) clearTimeout(kickoffTimer);
+      kickoffTimer = null;
+    }
+    function scheduleKickoffWake() {
+      clearKickoffTimer();
+      const root = document.querySelector("section[data-live-url]");
+      const delay = kickoffWakeDelay(root ? root.getAttribute("data-next-kickoff") : null);
+      if (delay === null) {
+        return;
+      }
+      kickoffTimer = setTimeout(() => {
+        kickoffTimer = null;
+        if (!liveURL || document.hidden) {
+          return;
+        }
+        closeLive();
+        liveIdlePaused = false;
+        openLive();
+        refreshLive();
+        resetLiveIdleTimer();
+      }, delay);
+    }
+    function swapSlipShell(root, mode) {
+      const htmx = window.htmx;
+      if (!root || !htmx) {
+        return;
+      }
+      root.setAttribute("data-live-mode", mode);
+      if (mode === "true") {
+        root.removeAttribute("data-next-kickoff");
+        clearKickoffTimer();
+      }
+      htmx.ajax("GET", window.location.pathname + window.location.search, {
+        target: "#slip-shell",
+        select: "#slip-shell",
+        swap: "outerHTML"
+      });
+    }
+    let slipPanelMutationsInFlight = 0;
+    let slipPanelSelfUpdatedUntil = 0;
+    ctx2.bus.on(
+      "htmx:beforeRequest",
+      (event, detail) => {
+        const verb = String(detail.requestConfig?.verb || "").toLowerCase();
+        const target = detail.target;
+        const elt = detail.elt;
+        if (target && target.id === "slip-panel" && verb && verb !== "get") {
+          slipPanelMutationsInFlight += 1;
+          return;
+        }
+        if (elt && elt.id === "slip-panel" && verb === "get" && detail.requestConfig?.triggeringEvent?.type === "slip-updated" && (slipPanelMutationsInFlight > 0 || Date.now() < slipPanelSelfUpdatedUntil)) {
+          event.preventDefault();
+        }
+      },
+      { target: "body" }
+    );
+    ctx2.bus.on(
+      "htmx:afterRequest",
+      (_event, detail) => {
+        const verb = String(detail.requestConfig?.verb || "").toLowerCase();
+        const target = detail.target;
+        if (target && target.id === "slip-panel" && verb && verb !== "get") {
+          slipPanelMutationsInFlight = Math.max(0, slipPanelMutationsInFlight - 1);
+          if (detail.successful) {
+            slipPanelSelfUpdatedUntil = Date.now() + 1500;
+          }
+        }
+      },
+      { target: "body" }
+    );
+    function openLive() {
+      if (!liveURL || document.hidden || liveSource) {
+        return;
+      }
+      liveIdlePaused = false;
+      setLiveStatus("connecting");
+      liveSource = new EventSource(liveURL);
+      liveSource.addEventListener("live-state", (event) => {
+        const frame = parseLiveFrame("live-state", event.data || "{}");
+        liveServerLive = frame?.type === "live-state" && frame.live;
+        if (liveServerLive) {
+          clearLiveIdleTimer();
+        } else {
+          resetLiveIdleTimer();
+          scheduleKickoffWake();
+        }
+        const reconnected = liveStatus === "reconnecting";
+        setLiveStatus("live");
+        if (reconnected) {
+          refreshLive();
+        }
+      });
+      liveSource.addEventListener("slip-updated", () => {
+        emitClientEvent(document.body, "slip-updated");
+      });
+      liveSource.addEventListener("board-updated", triggerBoardUpdated);
+      liveSource.addEventListener("error", () => {
+        setLiveStatus("reconnecting");
+      });
+      liveSource.addEventListener("bye", pauseLive);
+    }
+    function closeLive() {
+      if (!liveSource) {
+        return;
+      }
+      liveSource.close();
+      liveSource = null;
+    }
+    function pauseLive() {
+      clearLiveIdleTimer();
+      closeLive();
+      if (!liveURL) {
+        return;
+      }
+      liveIdlePaused = !document.hidden;
+      setLiveStatus("paused");
+    }
+    function refreshLive() {
+      if (!liveURL || !window.htmx || !document.body) {
+        return;
+      }
+      emitClientEvent(document.body, "slip-updated");
+      triggerBoardUpdated();
+    }
+    function resumeLive() {
+      if (!liveURL || document.hidden) {
+        return;
+      }
+      liveIdlePaused = false;
+      openLive();
+      refreshLive();
+      resetLiveIdleTimer();
+    }
+    function handleLiveActivity() {
+      if (!liveURL || document.hidden) {
+        return;
+      }
+      if (liveIdlePaused) {
+        resumeLive();
+        return;
+      }
+      resetLiveIdleTimer();
+    }
+    const liveRoot = document.querySelector("[data-live-url]");
+    if (liveRoot) {
+      liveURL = liveRoot.getAttribute("data-live-url") || "";
+      if (liveURL) {
+        openLive();
+        resetLiveIdleTimer();
+        for (const eventName of liveActivityEvents) {
+          document.addEventListener(eventName, handleLiveActivity, { capture: true, passive: true });
+        }
+      }
+    }
+    scheduleKickoffWake();
+    function refreshOnVisible() {
+      if (document.hidden) {
+        return;
+      }
+      for (const element of document.querySelectorAll("[data-refresh-on-visible]")) {
+        emitClientEvent(element, "refresh-on-visible");
+      }
+    }
+    function teardownLive() {
+      if (boardUpdateTimer !== null) clearTimeout(boardUpdateTimer);
+      boardUpdateTimer = null;
+      clearLiveIdleTimer();
+      liveIdlePaused = false;
+      closeLive();
+      if (liveURL) {
+        setLiveStatus("paused");
+      }
+    }
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target && target.closest("[data-live-resume]")) {
+        resumeLive();
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        teardownLive();
+        return;
+      }
+      resumeLive();
+      refreshOnVisible();
+    });
+    window.addEventListener("focus", () => {
+      resumeLive();
+      refreshOnVisible();
+    });
+    window.addEventListener("pagehide", teardownLive);
+    ctx2.bus.on("htmx:afterSwap", () => {
+      renderLiveStatus();
+      const livePageRoot = document.querySelector("section[data-live-mode]");
+      const livePanel = document.getElementById("slip-panel");
+      if (livePageRoot && livePanel) {
+        const pageMode = livePageRoot.getAttribute("data-live-mode");
+        const panelMode = livePanel.getAttribute("data-live-mode");
+        if (pageMode !== null && panelMode !== null && pageMode !== panelMode) {
+          swapSlipShell(livePageRoot, panelMode);
+        }
+      }
+    });
+    ctx2.bus.on("htmx:oobAfterSwap", () => {
+      renderLiveStatus();
+    });
   }
 
   // web/client/features/play-popovers.ts
@@ -278,37 +862,6 @@
         clampPlayPopover(parts.wrap, parts.popover);
       }
     });
-  }
-
-  // web/client/core/dom.ts
-  function isConnectedElement(value) {
-    return typeof value === "object" && value !== null && "nodeType" in value && value.nodeType === 1 && "isConnected" in value && value.isConnected === true;
-  }
-  function elementID(value) {
-    if (typeof value !== "object" || value === null || !("id" in value)) {
-      return "";
-    }
-    return typeof value.id === "string" ? value.id : "";
-  }
-  function swappedRoot(event, doc = document) {
-    if (event && isConnectedElement(event.target)) {
-      return event.target;
-    }
-    const target = event && event.detail ? event.detail.target : null;
-    if (isConnectedElement(target)) {
-      return target;
-    }
-    const id = elementID(target);
-    if (id) {
-      return doc.getElementById(id) || doc;
-    }
-    return doc;
-  }
-  function escapeAttrValue(value) {
-    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
-      return CSS.escape(value);
-    }
-    return String(value).replace(/["\\]/g, "\\$&");
   }
 
   // web/client/core/modal.ts
@@ -1640,177 +2193,10 @@
       keptDetailGame = null;
       keptDetailOpenKeys = /* @__PURE__ */ new Set();
     }
-    const liveFilterAliveStorageKey = "pc_live_filter_alive";
-    const liveSlipOpenOverrides = /* @__PURE__ */ new Map();
-    let liveFilterAlive = readLiveFilterAlive();
-    let keptLiveLegResearchIDs = /* @__PURE__ */ new Set();
-    function readLiveFilterAlive() {
-      try {
-        return sessionStorage.getItem(liveFilterAliveStorageKey) === "1";
-      } catch {
-        return false;
-      }
-    }
-    function writeLiveFilterAlive(value) {
-      try {
-        sessionStorage.setItem(liveFilterAliveStorageKey, value ? "1" : "0");
-      } catch {
-      }
-    }
-    function snapshotLivePanelState(target) {
-      const panel = document.getElementById("live-panel");
-      if (!panel || !target || target.id !== "live-panel" && !target.contains(panel)) {
-        keptLiveLegResearchIDs = /* @__PURE__ */ new Set();
-        return;
-      }
-      keptLiveLegResearchIDs = new Set(
-        Array.from(panel.querySelectorAll("details[data-live-leg-research][open]")).map((details) => details.getAttribute("data-live-leg-research")).filter((id) => Boolean(id))
-      );
-    }
-    function applyLiveFilterAlive(panel) {
-      if (!panel) {
-        return;
-      }
-      const button = panel.querySelector("[data-live-filter-alive]");
-      if (button) {
-        button.setAttribute("aria-pressed", liveFilterAlive ? "true" : "false");
-        button.classList.toggle("border-accent", liveFilterAlive);
-        button.classList.toggle("bg-accent", liveFilterAlive);
-        button.classList.toggle("text-accent-ink", liveFilterAlive);
-        button.classList.toggle("border-line-strong", !liveFilterAlive);
-        button.classList.toggle("bg-surface-2", !liveFilterAlive);
-        button.classList.toggle("text-ink-muted", !liveFilterAlive);
-      }
-      for (const card of panel.querySelectorAll("details[data-live-slip-card]")) {
-        const state = card.getAttribute("data-live-slip-state") || "";
-        const isAlive = state === "alive" || state === "upcoming";
-        card.hidden = liveFilterAlive && !isAlive;
-      }
-    }
-    function restoreLivePanelState(target, swapRoot) {
-      const swapPanel = swapRoot instanceof HTMLElement && swapRoot.id === "live-panel" ? swapRoot : null;
-      const panel = swapPanel || document.getElementById("live-panel");
-      const isLivePanelSwap = panel && (target && (target.id === "live-panel" || target.contains && target.contains(panel)) || swapRoot && (swapRoot instanceof Element && swapRoot.id === "live-panel" || swapRoot.contains && swapRoot.contains(panel)));
-      if (!isLivePanelSwap) {
-        return;
-      }
-      for (const card of panel.querySelectorAll("details[data-live-slip-card]")) {
-        const slipID = card.getAttribute("data-live-slip-card");
-        if (!slipID || !liveSlipOpenOverrides.has(slipID)) {
-          continue;
-        }
-        if (liveSlipOpenOverrides.get(slipID)) {
-          card.setAttribute("open", "");
-        } else {
-          card.removeAttribute("open");
-        }
-      }
-      applyLiveFilterAlive(panel);
-      if (keptLiveLegResearchIDs.size > 0) {
-        for (const details of panel.querySelectorAll("details[data-live-leg-research]")) {
-          const legID = details.getAttribute("data-live-leg-research");
-          if (legID && keptLiveLegResearchIDs.has(legID)) {
-            details.setAttribute("open", "");
-          }
-        }
-      }
-      keptLiveLegResearchIDs.clear();
-    }
-    document.addEventListener("click", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target) {
-        return;
-      }
-      const filterButton = target.closest("[data-live-filter-alive]");
-      if (filterButton) {
-        liveFilterAlive = !liveFilterAlive;
-        writeLiveFilterAlive(liveFilterAlive);
-        applyLiveFilterAlive(filterButton.closest("#live-panel") || document.getElementById("live-panel"));
-        return;
-      }
-      const summary = target.closest("details[data-live-slip-card] > summary");
-      if (!summary || target.closest("a")) {
-        return;
-      }
-      const card = summary.parentElement;
-      const slipID = card ? card.getAttribute("data-live-slip-card") : "";
-      if (slipID && card) {
-        liveSlipOpenOverrides.set(slipID, !card.hasAttribute("open"));
-      }
-    });
-    const liveFlashClass = "live-flash";
-    const liveSnapshotTTLMs = 10 * 1e3;
-    let liveSwapSnapshots = [];
-    function snapshotLiveValues(root) {
-      const values = /* @__PURE__ */ new Map();
-      if (!root || !root.querySelectorAll) {
-        return values;
-      }
-      for (const element of root.querySelectorAll("[data-live-key]")) {
-        const key = element.getAttribute("data-live-key");
-        if (key && !values.has(key)) {
-          values.set(key, element.textContent.trim());
-        }
-      }
-      return values;
-    }
-    function rememberLiveValues(target) {
-      if (!target || !target.querySelectorAll) {
-        return;
-      }
-      liveSwapSnapshots.push({
-        id: target.id || "",
-        at: Date.now(),
-        values: snapshotLiveValues(target)
-      });
-    }
-    function takeLiveValues(root) {
-      const now = Date.now();
-      liveSwapSnapshots = liveSwapSnapshots.filter((snapshot) => now - snapshot.at < liveSnapshotTTLMs);
-      const id = root instanceof Element && root.id ? root.id : "";
-      for (let i = liveSwapSnapshots.length - 1; i >= 0; i -= 1) {
-        if (liveSwapSnapshots[i].id === id) {
-          return liveSwapSnapshots.splice(i, 1)[0].values;
-        }
-      }
-      return null;
-    }
-    function liveSwapRoot(event) {
-      const detail = event && event.detail || {};
-      const elt = detail.elt;
-      if (elt && elt.nodeType === 1 && elt.isConnected) {
-        return elt;
-      }
-      const target = detail.target;
-      if (target && target.id) {
-        return document.getElementById(target.id) || target;
-      }
-      return target || document;
-    }
-    function flashLiveChanges(root, before) {
-      if (!before || !root || !root.querySelectorAll) {
-        return;
-      }
-      for (const element of root.querySelectorAll("[data-live-key]")) {
-        const key = element.getAttribute("data-live-key");
-        if (!key || !before.has(key) || before.get(key) === element.textContent.trim()) {
-          continue;
-        }
-        element.classList.add(liveFlashClass);
-        const clear = () => element.classList.remove(liveFlashClass);
-        element.addEventListener("animationend", clear, { once: true });
-        element.addEventListener("animationcancel", clear, { once: true });
-        setTimeout(clear, 1e3);
-      }
-    }
     document.addEventListener("htmx:beforeSwap", (event) => {
       const target = event.detail && event.detail.target || null;
       snapshotScrollState(target);
       snapshotPickDetailOpenState(target);
-      snapshotLivePanelState(target);
-      if (!event.detail || event.detail.shouldSwap !== false) {
-        rememberLiveValues(event.detail && event.detail.target ? event.detail.target : null);
-      }
       if (event.detail?.xhr?.status === 422 && event.detail?.target?.id === "pick-tray") {
         event.detail.shouldSwap = true;
         event.detail.isError = false;
@@ -1819,27 +2205,12 @@
     document.addEventListener("htmx:afterSwap", (event) => {
       const target = event.detail && event.detail.target || document;
       const swapRoot = swappedRoot(event);
-      const flashRoot = liveSwapRoot(event);
-      const liveValues = takeLiveValues(flashRoot);
       formatTimes(swapRoot);
-      renderLiveStatus();
       handleConfirmPulseSwap(event);
       syncPickDockPulse(swapRoot);
       observeDockReserve();
-      const livePageRoot = document.querySelector("section[data-live-mode]");
-      const livePanel = document.getElementById("slip-panel");
-      if (livePageRoot && livePanel) {
-        const pageMode = livePageRoot.getAttribute("data-live-mode");
-        const panelMode = livePanel.getAttribute("data-live-mode");
-        if (pageMode !== null && panelMode !== null && pageMode !== panelMode) {
-          swapSlipShell(livePageRoot, panelMode);
-          return;
-        }
-      }
-      flashLiveChanges(flashRoot, liveValues);
       restoreScrollState(target instanceof Element ? target : null);
       restorePickDetailOpenState();
-      restoreLivePanelState(target instanceof Element ? target : null, swapRoot);
       restoreSlipChartOverlays(document);
       restoreTrayPayoutStake(swapRoot);
       initResearchCharts(swapRoot);
@@ -1866,7 +2237,6 @@
     });
     document.addEventListener("htmx:oobAfterSwap", (event) => {
       formatTimes(swappedRoot(event));
-      renderLiveStatus();
       handleConfirmPulseSwap(event);
       syncPickDockPulse(swappedRoot(event));
       observeDockReserve();
@@ -1934,7 +2304,6 @@
         formatTimes(document);
         restoreTrayPayoutStake(document);
         initResearchCharts(document);
-        applyLiveFilterAlive(document.getElementById("live-panel"));
         syncPickDockPulse(document);
         observeDockReserve();
       });
@@ -1942,7 +2311,6 @@
       formatTimes(document);
       restoreTrayPayoutStake(document);
       initResearchCharts(document);
-      applyLiveFilterAlive(document.getElementById("live-panel"));
       syncPickDockPulse(document);
       observeDockReserve();
     }
@@ -2540,10 +2908,6 @@
       if (!target) {
         return;
       }
-      if (target.closest("[data-live-resume]")) {
-        resumeLive();
-        return;
-      }
       const copyButton = target.closest("[data-copy-target]");
       if (copyButton) {
         void copyInvite(copyButton);
@@ -2849,9 +3213,9 @@
         universalSearchInput.value = "";
         if (universalSearchResults) {
           const baseURL = universalSearchInput.getAttribute("hx-get") || universalSearchResults.getAttribute("data-search-results-url") || "";
-          const liveURL2 = universalSearchURLWithLiveBoost(baseURL);
-          if (liveURL2) {
-            universalSearchResults.setAttribute("data-search-results-url", liveURL2);
+          const liveURL = universalSearchURLWithLiveBoost(baseURL);
+          if (liveURL) {
+            universalSearchResults.setAttribute("data-search-results-url", liveURL);
           }
         }
       }
@@ -2911,11 +3275,11 @@
         if (!event.detail) {
           return;
         }
-        const liveURL2 = universalSearchURLWithLiveBoost(event.detail.path || "");
-        if (liveURL2) {
-          event.detail.path = liveURL2;
+        const liveURL = universalSearchURLWithLiveBoost(event.detail.path || "");
+        if (liveURL) {
+          event.detail.path = liveURL;
           if (universalSearchResults) {
-            universalSearchResults.setAttribute("data-search-results-url", liveURL2);
+            universalSearchResults.setAttribute("data-search-results-url", liveURL);
           }
         }
       });
@@ -3275,256 +3639,6 @@
       if (toastTimer !== null) clearTimeout(toastTimer);
       toastTimer = setTimeout(() => toast.remove(), 4e3);
     }
-    let liveURL = "";
-    let liveSource = null;
-    let boardUpdateTimer = null;
-    let liveIdleTimer = null;
-    let liveIdlePaused = false;
-    let liveServerLive = false;
-    let liveStatus = "connecting";
-    let kickoffTimer = null;
-    const boardUpdateDebounceMs = 150;
-    const liveIdleTimeoutMs = 3 * 60 * 1e3;
-    const kickoffWakeWindowMs = 6 * 60 * 60 * 1e3;
-    const kickoffWakeDelayMs = 2e3;
-    const liveActivityEvents = ["pointerdown", "keydown", "scroll", "touchstart", "htmx:beforeRequest"];
-    function renderLiveStatus() {
-      const paused = liveStatus === "paused";
-      for (const status of document.querySelectorAll("[data-live-status]")) {
-        status.hidden = paused;
-        status.classList.toggle("hidden", paused);
-        if (!paused) {
-          status.textContent = liveStatus === "reconnecting" ? "Reconnecting\u2026" : status.getAttribute("data-live-label") || "LIVE";
-          status.setAttribute("data-live-state", liveStatus);
-        }
-      }
-      for (const button of document.querySelectorAll("[data-live-resume]")) {
-        button.hidden = !paused;
-        button.classList.toggle("hidden", !paused);
-      }
-    }
-    function setLiveStatus(status) {
-      liveStatus = status;
-      renderLiveStatus();
-    }
-    function triggerBoardUpdated() {
-      if (!window.htmx || !document.body) {
-        return;
-      }
-      if (boardUpdateTimer !== null) clearTimeout(boardUpdateTimer);
-      boardUpdateTimer = setTimeout(() => {
-        boardUpdateTimer = null;
-        window.htmx?.trigger(document.body, "board-updated");
-      }, boardUpdateDebounceMs);
-    }
-    function clearLiveIdleTimer() {
-      if (liveIdleTimer !== null) clearTimeout(liveIdleTimer);
-      liveIdleTimer = null;
-    }
-    function resetLiveIdleTimer() {
-      clearLiveIdleTimer();
-      if (!liveURL || document.hidden || liveIdlePaused || liveServerLive) {
-        return;
-      }
-      liveIdleTimer = setTimeout(pauseLive, liveIdleTimeoutMs);
-    }
-    function clearKickoffTimer() {
-      if (kickoffTimer !== null) clearTimeout(kickoffTimer);
-      kickoffTimer = null;
-    }
-    function scheduleKickoffWake() {
-      clearKickoffTimer();
-      const root = document.querySelector("section[data-live-url]");
-      const iso = root ? root.getAttribute("data-next-kickoff") : "";
-      if (!iso) {
-        return;
-      }
-      const when = new Date(iso);
-      if (Number.isNaN(when.getTime())) {
-        return;
-      }
-      const delay = when.getTime() + kickoffWakeDelayMs - Date.now();
-      if (delay <= 0 || delay > kickoffWakeWindowMs) {
-        return;
-      }
-      kickoffTimer = setTimeout(() => {
-        kickoffTimer = null;
-        if (!liveURL || document.hidden) {
-          return;
-        }
-        closeLive();
-        liveIdlePaused = false;
-        openLive();
-        refreshLive();
-        resetLiveIdleTimer();
-      }, delay);
-    }
-    function swapSlipShell(root, mode) {
-      if (!root || !window.htmx) {
-        return;
-      }
-      root.setAttribute("data-live-mode", mode);
-      if (mode === "true") {
-        root.removeAttribute("data-next-kickoff");
-        clearKickoffTimer();
-      }
-      window.htmx.ajax("GET", window.location.pathname + window.location.search, {
-        target: "#slip-shell",
-        select: "#slip-shell",
-        swap: "outerHTML"
-      });
-    }
-    let slipPanelMutationsInFlight = 0;
-    let slipPanelSelfUpdatedUntil = 0;
-    document.body.addEventListener("htmx:beforeRequest", (event) => {
-      const detail = event.detail || {};
-      const verb = String(detail.requestConfig?.verb || "").toLowerCase();
-      const target = detail.target;
-      const elt = detail.elt;
-      if (target && target.id === "slip-panel" && verb && verb !== "get") {
-        slipPanelMutationsInFlight += 1;
-        return;
-      }
-      if (elt && elt.id === "slip-panel" && verb === "get" && detail.requestConfig?.triggeringEvent?.type === "slip-updated" && (slipPanelMutationsInFlight > 0 || Date.now() < slipPanelSelfUpdatedUntil)) {
-        event.preventDefault();
-      }
-    });
-    document.body.addEventListener("htmx:afterRequest", (event) => {
-      const detail = event.detail || {};
-      const verb = String(detail.requestConfig?.verb || "").toLowerCase();
-      const target = detail.target;
-      if (target && target.id === "slip-panel" && verb && verb !== "get") {
-        slipPanelMutationsInFlight = Math.max(0, slipPanelMutationsInFlight - 1);
-        if (detail.successful) {
-          slipPanelSelfUpdatedUntil = Date.now() + 1500;
-        }
-      }
-    });
-    function openLive() {
-      if (!liveURL || document.hidden || liveSource) {
-        return;
-      }
-      liveIdlePaused = false;
-      setLiveStatus("connecting");
-      liveSource = new EventSource(liveURL);
-      liveSource.addEventListener("live-state", (event) => {
-        let state;
-        try {
-          const data = event.data || "{}";
-          const parsed = parseJSON(data);
-          state = isRecord(parsed) ? { live: parsed.live } : {};
-        } catch {
-          state = {};
-        }
-        liveServerLive = state.live === true;
-        if (liveServerLive) {
-          clearLiveIdleTimer();
-        } else {
-          resetLiveIdleTimer();
-          scheduleKickoffWake();
-        }
-        const reconnected = liveStatus === "reconnecting";
-        setLiveStatus("live");
-        if (reconnected) {
-          refreshLive();
-        }
-      });
-      liveSource.addEventListener("slip-updated", () => {
-        window.htmx?.trigger(document.body, "slip-updated");
-      });
-      liveSource.addEventListener("board-updated", triggerBoardUpdated);
-      liveSource.addEventListener("error", () => {
-        setLiveStatus("reconnecting");
-      });
-      liveSource.addEventListener("bye", pauseLive);
-    }
-    function closeLive() {
-      if (!liveSource) {
-        return;
-      }
-      liveSource.close();
-      liveSource = null;
-    }
-    function pauseLive() {
-      clearLiveIdleTimer();
-      closeLive();
-      if (!liveURL) {
-        return;
-      }
-      liveIdlePaused = !document.hidden;
-      setLiveStatus("paused");
-    }
-    function refreshLive() {
-      if (!liveURL || !window.htmx || !document.body) {
-        return;
-      }
-      window.htmx?.trigger(document.body, "slip-updated");
-      triggerBoardUpdated();
-    }
-    function resumeLive() {
-      if (!liveURL || document.hidden) {
-        return;
-      }
-      liveIdlePaused = false;
-      openLive();
-      refreshLive();
-      resetLiveIdleTimer();
-    }
-    function handleLiveActivity() {
-      if (!liveURL || document.hidden) {
-        return;
-      }
-      if (liveIdlePaused) {
-        resumeLive();
-        return;
-      }
-      resetLiveIdleTimer();
-    }
-    const liveRoot = document.querySelector("[data-live-url]");
-    if (liveRoot) {
-      liveURL = liveRoot.getAttribute("data-live-url") || "";
-      if (liveURL) {
-        openLive();
-        resetLiveIdleTimer();
-        for (const eventName of liveActivityEvents) {
-          document.addEventListener(eventName, handleLiveActivity, { capture: true, passive: true });
-        }
-      }
-    }
-    scheduleKickoffWake();
-    function refreshOnVisible() {
-      if (document.hidden) {
-        return;
-      }
-      for (const element of document.querySelectorAll("[data-refresh-on-visible]")) {
-        if (window.htmx) {
-          window.htmx.trigger(element, "refresh-on-visible");
-        }
-      }
-    }
-    function teardownLive() {
-      if (boardUpdateTimer !== null) clearTimeout(boardUpdateTimer);
-      boardUpdateTimer = null;
-      clearLiveIdleTimer();
-      liveIdlePaused = false;
-      closeLive();
-      if (liveURL) {
-        setLiveStatus("paused");
-      }
-    }
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) {
-        teardownLive();
-        return;
-      }
-      resumeLive();
-      refreshOnVisible();
-    });
-    window.addEventListener("focus", () => {
-      resumeLive();
-      refreshOnVisible();
-    });
-    window.addEventListener("pagehide", teardownLive);
     let html2canvasPromise = null;
     function loadHtml2Canvas() {
       if (typeof window.html2canvas === "function") {
@@ -6539,6 +6653,9 @@
   var ctx = { bus: createLifecycleBus() };
   initSheets(ctx);
   initLegacy();
+  initLivePanel(ctx);
+  initLiveFlash(ctx);
+  initLiveStream(ctx);
   initStrips(ctx);
   initTerms(ctx);
   initPlayPopovers(ctx);

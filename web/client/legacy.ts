@@ -155,12 +155,6 @@ interface PushPromptElement extends HTMLElement {
   _refreshPushPrompt?: () => Promise<void>;
 }
 
-interface LiveSwapSnapshot {
-  id: string;
-  at: number;
-  values: Map<string, string> | null;
-}
-
 interface ClientTimingNavigationStart {
   tap: number;
   route: string;
@@ -292,224 +286,10 @@ export function initLegacy(): void {
     keptDetailOpenKeys = new Set();
   }
 
-  // Keep /live UI state across #live-panel HTMX/SSE swaps:
-  // - Manual slip expand/collapse overrides (only recorded when the user clicks a
-  //   slip's <summary>), so newly busted slips the user never opened still
-  //   auto-collapse on their own.
-  // - "Alive only" filter toggle persisted in sessionStorage.
-  // - Open per-leg research <details> panels that are still rendered after swap.
-  const liveFilterAliveStorageKey = "pc_live_filter_alive";
-  const liveSlipOpenOverrides = new Map<string, boolean>();
-  let liveFilterAlive = readLiveFilterAlive();
-  let keptLiveLegResearchIDs = new Set<string>();
-
-  function readLiveFilterAlive() {
-    try {
-      return sessionStorage.getItem(liveFilterAliveStorageKey) === "1";
-    } catch {
-      return false;
-    }
-  }
-
-  function writeLiveFilterAlive(value: boolean): void {
-    try {
-      sessionStorage.setItem(liveFilterAliveStorageKey, value ? "1" : "0");
-    } catch {
-      // Ignore storage errors in restricted contexts.
-    }
-  }
-
-  function snapshotLivePanelState(target: Element | null): void {
-    const panel = document.getElementById("live-panel");
-    if (!panel || !target || (target.id !== "live-panel" && !target.contains(panel))) {
-      keptLiveLegResearchIDs = new Set();
-      return;
-    }
-
-    keptLiveLegResearchIDs = new Set(
-      Array.from(panel.querySelectorAll("details[data-live-leg-research][open]"))
-        .map((details) => details.getAttribute("data-live-leg-research"))
-        .filter((id): id is string => Boolean(id)),
-    );
-  }
-
-  function applyLiveFilterAlive(panel: HTMLElement | null): void {
-    if (!panel) {
-      return;
-    }
-
-    const button = panel.querySelector("[data-live-filter-alive]");
-    if (button) {
-      button.setAttribute("aria-pressed", liveFilterAlive ? "true" : "false");
-      button.classList.toggle("border-accent", liveFilterAlive);
-      button.classList.toggle("bg-accent", liveFilterAlive);
-      button.classList.toggle("text-accent-ink", liveFilterAlive);
-      button.classList.toggle("border-line-strong", !liveFilterAlive);
-      button.classList.toggle("bg-surface-2", !liveFilterAlive);
-      button.classList.toggle("text-ink-muted", !liveFilterAlive);
-    }
-
-    for (const card of panel.querySelectorAll<HTMLElement>("details[data-live-slip-card]")) {
-      const state = card.getAttribute("data-live-slip-state") || "";
-      const isAlive = state === "alive" || state === "upcoming";
-      card.hidden = liveFilterAlive && !isAlive;
-    }
-  }
-
-  function restoreLivePanelState(target: Element | null, swapRoot: Element | Document | null): void {
-    const swapPanel = swapRoot instanceof HTMLElement && swapRoot.id === "live-panel" ? swapRoot : null;
-    const panel: HTMLElement | null = swapPanel || document.getElementById("live-panel");
-    const isLivePanelSwap =
-      panel &&
-      ((target && (target.id === "live-panel" || (target.contains && target.contains(panel)))) ||
-        (swapRoot &&
-          ((swapRoot instanceof Element && swapRoot.id === "live-panel") ||
-            (swapRoot.contains && swapRoot.contains(panel)))));
-    if (!isLivePanelSwap) {
-      return;
-    }
-
-    for (const card of panel.querySelectorAll<HTMLElement>("details[data-live-slip-card]")) {
-      const slipID = card.getAttribute("data-live-slip-card");
-      if (!slipID || !liveSlipOpenOverrides.has(slipID)) {
-        continue;
-      }
-      if (liveSlipOpenOverrides.get(slipID)) {
-        card.setAttribute("open", "");
-      } else {
-        card.removeAttribute("open");
-      }
-    }
-
-    applyLiveFilterAlive(panel);
-
-    if (keptLiveLegResearchIDs.size > 0) {
-      for (const details of panel.querySelectorAll<HTMLElement>("details[data-live-leg-research]")) {
-        const legID = details.getAttribute("data-live-leg-research");
-        if (legID && keptLiveLegResearchIDs.has(legID)) {
-          details.setAttribute("open", "");
-        }
-      }
-    }
-    keptLiveLegResearchIDs.clear();
-  }
-
-  document.addEventListener("click", (event) => {
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target) {
-      return;
-    }
-
-    const filterButton = target.closest("[data-live-filter-alive]");
-    if (filterButton) {
-      liveFilterAlive = !liveFilterAlive;
-      writeLiveFilterAlive(liveFilterAlive);
-      applyLiveFilterAlive(filterButton.closest("#live-panel") || document.getElementById("live-panel"));
-      return;
-    }
-
-    const summary = target.closest("details[data-live-slip-card] > summary");
-    if (!summary || target.closest("a")) {
-      return;
-    }
-    const card = summary.parentElement;
-    const slipID = card ? card.getAttribute("data-live-slip-card") : "";
-    if (slipID && card) {
-      liveSlipOpenOverrides.set(slipID, !card.hasAttribute("open"));
-    }
-  });
-
-  // Live value flashes. Before a swap, remember the text of every [data-live-key]
-  // in the target. After the swap, briefly flash only the keys that existed
-  // before and changed. A key that turns up for the first time (a new game or
-  // filter) never flashes, so navigation stays quiet.
-  const liveFlashClass = "live-flash";
-  const liveSnapshotTTLMs = 10 * 1000;
-  let liveSwapSnapshots: LiveSwapSnapshot[] = [];
-
-  function snapshotLiveValues(root: Element | Document | null | undefined): Map<string, string> | null {
-    const values = new Map<string, string>();
-    if (!root || !root.querySelectorAll) {
-      return values;
-    }
-
-    for (const element of root.querySelectorAll<HTMLElement>("[data-live-key]")) {
-      const key = element.getAttribute("data-live-key");
-      if (key && !values.has(key)) {
-        values.set(key, element.textContent.trim());
-      }
-    }
-    return values;
-  }
-
-  function rememberLiveValues(target: Element | null): void {
-    if (!target || !target.querySelectorAll) {
-      return;
-    }
-
-    liveSwapSnapshots.push({
-      id: target.id || "",
-      at: Date.now(),
-      values: snapshotLiveValues(target),
-    });
-  }
-
-  function takeLiveValues(root: Element | Document | null): Map<string, string> | null {
-    const now = Date.now();
-    liveSwapSnapshots = liveSwapSnapshots.filter((snapshot) => now - snapshot.at < liveSnapshotTTLMs);
-
-    const id = root instanceof Element && root.id ? root.id : "";
-    for (let i = liveSwapSnapshots.length - 1; i >= 0; i -= 1) {
-      if (liveSwapSnapshots[i].id === id) {
-        return liveSwapSnapshots.splice(i, 1)[0].values;
-      }
-    }
-    return null;
-  }
-
-  function liveSwapRoot(event: HtmxEvent): Element | Document {
-    const detail = (event && event.detail) || {};
-    const elt = detail.elt;
-    if (elt && elt.nodeType === 1 && elt.isConnected) {
-      return elt;
-    }
-    const target = detail.target;
-    if (target && target.id) {
-      return document.getElementById(target.id) || target;
-    }
-    return target || document;
-  }
-
-  function flashLiveChanges(root: Element | Document | null, before: Map<string, string> | null): void {
-    if (!before || !root || !root.querySelectorAll) {
-      return;
-    }
-
-    for (const element of root.querySelectorAll<HTMLElement>("[data-live-key]")) {
-      const key = element.getAttribute("data-live-key");
-      if (!key || !before.has(key) || before.get(key) === element.textContent.trim()) {
-        continue;
-      }
-
-      element.classList.add(liveFlashClass);
-      const clear = () => element.classList.remove(liveFlashClass);
-      element.addEventListener("animationend", clear, { once: true });
-      element.addEventListener("animationcancel", clear, { once: true });
-      // A reduced-motion rule turns the animation off, so animationend may
-      // never fire. Clear the class on a timer either way.
-      setTimeout(clear, 1000);
-    }
-  }
-
   document.addEventListener("htmx:beforeSwap", (event: HtmxEvent) => {
     const target = (event.detail && event.detail.target) || null;
     snapshotScrollState(target);
     snapshotPickDetailOpenState(target);
-    snapshotLivePanelState(target);
-
-    if (!event.detail || event.detail.shouldSwap !== false) {
-      rememberLiveValues(event.detail && event.detail.target ? event.detail.target : null);
-    }
 
     if (event.detail?.xhr?.status === 422 && event.detail?.target?.id === "pick-tray") {
       event.detail.shouldSwap = true;
@@ -522,30 +302,13 @@ export function initLegacy(): void {
   document.addEventListener("htmx:afterSwap", (event: HtmxEvent) => {
     const target: Element | Document = (event.detail && event.detail.target) || document;
     const swapRoot = swappedRoot(event);
-    const flashRoot = liveSwapRoot(event);
-    const liveValues = takeLiveValues(flashRoot);
     formatTimes(swapRoot);
-    renderLiveStatus();
     handleConfirmPulseSwap(event);
     syncPickDockPulse(swapRoot);
     observeDockReserve();
 
-    const livePageRoot = document.querySelector("section[data-live-mode]");
-    const livePanel = document.getElementById("slip-panel");
-    if (livePageRoot && livePanel) {
-      const pageMode = livePageRoot.getAttribute("data-live-mode");
-      const panelMode = livePanel.getAttribute("data-live-mode");
-      if (pageMode !== null && panelMode !== null && pageMode !== panelMode) {
-        swapSlipShell(livePageRoot, panelMode);
-        return;
-      }
-    }
-
-    flashLiveChanges(flashRoot, liveValues);
-
     restoreScrollState(target instanceof Element ? target : null);
     restorePickDetailOpenState();
-    restoreLivePanelState(target instanceof Element ? target : null, swapRoot);
     restoreSlipChartOverlays(document);
     restoreTrayPayoutStake(swapRoot);
     initResearchCharts(swapRoot);
@@ -574,7 +337,6 @@ export function initLegacy(): void {
 
   document.addEventListener("htmx:oobAfterSwap", (event: HtmxEvent) => {
     formatTimes(swappedRoot(event));
-    renderLiveStatus();
     handleConfirmPulseSwap(event);
     syncPickDockPulse(swappedRoot(event));
     observeDockReserve();
@@ -654,7 +416,6 @@ export function initLegacy(): void {
       formatTimes(document);
       restoreTrayPayoutStake(document);
       initResearchCharts(document);
-      applyLiveFilterAlive(document.getElementById("live-panel"));
       syncPickDockPulse(document);
       observeDockReserve();
     });
@@ -662,7 +423,6 @@ export function initLegacy(): void {
     formatTimes(document);
     restoreTrayPayoutStake(document);
     initResearchCharts(document);
-    applyLiveFilterAlive(document.getElementById("live-panel"));
     syncPickDockPulse(document);
     observeDockReserve();
   }
@@ -1389,10 +1149,6 @@ export function initLegacy(): void {
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
     if (!target) {
-      return;
-    }
-    if (target.closest("[data-live-resume]")) {
-      resumeLive();
       return;
     }
     const copyButton = target.closest("[data-copy-target]");
@@ -2248,343 +2004,6 @@ export function initLegacy(): void {
     if (toastTimer !== null) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toast.remove(), 4000);
   }
-
-  // Live updates. The slip page marks its body with data-live-url. One
-  // EventSource per page carries only signals, so the page refetches the
-  // partials it shows. The server opens every stream with a live-state frame so
-  // the client knows which deadline the server chose, says bye at that deadline,
-  // and the client closes the stream when hidden, unloaded, or idle on a page the
-  // server does not consider live. It reopens and refreshes on interaction,
-  // focus, or return to visibility.
-  let liveURL = "";
-  let liveSource: EventSource | null = null;
-  let boardUpdateTimer: ReturnType<typeof setTimeout> | null = null;
-  let liveIdleTimer: ReturnType<typeof setTimeout> | null = null;
-  let liveIdlePaused = false;
-  let liveServerLive = false;
-  let liveStatus = "connecting";
-  let kickoffTimer: ReturnType<typeof setTimeout> | null = null;
-  const boardUpdateDebounceMs = 150;
-  const liveIdleTimeoutMs = 3 * 60 * 1000;
-  // Wake the stream just after kickoff so the server starts its live window and
-  // 25s tick. A far-off kickoff stays on the normal page-level stream.
-  const kickoffWakeWindowMs = 6 * 60 * 60 * 1000;
-  const kickoffWakeDelayMs = 2000;
-  const liveActivityEvents = ["pointerdown", "keydown", "scroll", "touchstart", "htmx:beforeRequest"];
-
-  // renderLiveStatus puts the current connection state on the status control the
-  // slip header and pick board render. A paused stream swaps its badge for the
-  // resume button. Swapped partials arrive in their default state, so this runs
-  // again after every swap to keep the badge honest.
-  function renderLiveStatus() {
-    const paused = liveStatus === "paused";
-    for (const status of document.querySelectorAll<HTMLElement>("[data-live-status]")) {
-      status.hidden = paused;
-      status.classList.toggle("hidden", paused);
-      if (!paused) {
-        status.textContent =
-          liveStatus === "reconnecting" ? "Reconnecting…" : status.getAttribute("data-live-label") || "LIVE";
-        status.setAttribute("data-live-state", liveStatus);
-      }
-    }
-    for (const button of document.querySelectorAll<HTMLElement>("[data-live-resume]")) {
-      button.hidden = !paused;
-      button.classList.toggle("hidden", !paused);
-    }
-  }
-
-  function setLiveStatus(status: string): void {
-    liveStatus = status;
-    renderLiveStatus();
-  }
-
-  function triggerBoardUpdated() {
-    if (!window.htmx || !document.body) {
-      return;
-    }
-
-    if (boardUpdateTimer !== null) clearTimeout(boardUpdateTimer);
-    boardUpdateTimer = setTimeout(() => {
-      boardUpdateTimer = null;
-      window.htmx?.trigger(document.body, "board-updated");
-    }, boardUpdateDebounceMs);
-  }
-
-  function clearLiveIdleTimer() {
-    if (liveIdleTimer !== null) clearTimeout(liveIdleTimer);
-    liveIdleTimer = null;
-  }
-
-  function resetLiveIdleTimer() {
-    clearLiveIdleTimer();
-    // A live window belongs to the server's 15-minute deadline. Arming a 3-minute
-    // client timer here would freeze a game that is still on.
-    if (!liveURL || document.hidden || liveIdlePaused || liveServerLive) {
-      return;
-    }
-
-    liveIdleTimer = setTimeout(pauseLive, liveIdleTimeoutMs);
-  }
-
-  function clearKickoffTimer() {
-    if (kickoffTimer !== null) clearTimeout(kickoffTimer);
-    kickoffTimer = null;
-  }
-
-  // scheduleKickoffWake arms one wake-up for the slip's next kickoff. The server
-  // decides the stream's live window when it connects, so a locked slip must
-  // reconnect at kickoff; a panel-only refresh would leave the stream on its idle
-  // deadline.
-  function scheduleKickoffWake() {
-    clearKickoffTimer();
-    const root = document.querySelector("section[data-live-url]");
-    const iso = root ? root.getAttribute("data-next-kickoff") : "";
-    if (!iso) {
-      return;
-    }
-
-    const when = new Date(iso);
-    if (Number.isNaN(when.getTime())) {
-      return;
-    }
-    const delay = when.getTime() + kickoffWakeDelayMs - Date.now();
-    if (delay <= 0 || delay > kickoffWakeWindowMs) {
-      return;
-    }
-
-    kickoffTimer = setTimeout(() => {
-      kickoffTimer = null;
-      if (!liveURL || document.hidden) {
-        return;
-      }
-      // The idle stream's live window was chosen before kickoff, so close and
-      // reopen it. The server then turns on KickLive's 25s tick.
-      closeLive();
-      liveIdlePaused = false;
-      openLive();
-      refreshLive();
-      resetLiveIdleTimer();
-    }, delay);
-  }
-
-  // swapSlipShell replaces the slip body in place when a panel swap reports a new
-  // live mode. Keeping the page alive keeps the EventSource and its cadence
-  // connected, unlike a full reload.
-  function swapSlipShell(root: Element | null, mode: string): void {
-    if (!root || !window.htmx) {
-      return;
-    }
-    root.setAttribute("data-live-mode", mode);
-    if (mode === "true") {
-      root.removeAttribute("data-next-kickoff");
-      clearKickoffTimer();
-    }
-    window.htmx.ajax("GET", window.location.pathname + window.location.search, {
-      target: "#slip-shell",
-      select: "#slip-shell",
-      swap: "outerHTML",
-    });
-  }
-
-  // Suppress the redundant GET /slips/{id}/panel triggered by our own SSE
-  // slip-updated echo while a #slip-panel mutation (like deleting a leg) is in
-  // flight or just finished swapping. Other partials (export, payout, activity)
-  // still receive slip-updated normally.
-  let slipPanelMutationsInFlight = 0;
-  let slipPanelSelfUpdatedUntil = 0;
-
-  document.body.addEventListener("htmx:beforeRequest", (event: HtmxEvent) => {
-    const detail = event.detail || {};
-    const verb = String(detail.requestConfig?.verb || "").toLowerCase();
-    const target = detail.target;
-    const elt = detail.elt;
-    if (target && target.id === "slip-panel" && verb && verb !== "get") {
-      slipPanelMutationsInFlight += 1;
-      return;
-    }
-    if (
-      elt &&
-      elt.id === "slip-panel" &&
-      verb === "get" &&
-      detail.requestConfig?.triggeringEvent?.type === "slip-updated" &&
-      (slipPanelMutationsInFlight > 0 || Date.now() < slipPanelSelfUpdatedUntil)
-    ) {
-      event.preventDefault();
-    }
-  });
-
-  document.body.addEventListener("htmx:afterRequest", (event: HtmxEvent) => {
-    const detail = event.detail || {};
-    const verb = String(detail.requestConfig?.verb || "").toLowerCase();
-    const target = detail.target;
-    if (target && target.id === "slip-panel" && verb && verb !== "get") {
-      slipPanelMutationsInFlight = Math.max(0, slipPanelMutationsInFlight - 1);
-      if (detail.successful) {
-        slipPanelSelfUpdatedUntil = Date.now() + 1500;
-      }
-    }
-  });
-
-  function openLive() {
-    if (!liveURL || document.hidden || liveSource) {
-      return;
-    }
-
-    liveIdlePaused = false;
-    setLiveStatus("connecting");
-    liveSource = new EventSource(liveURL);
-
-    liveSource.addEventListener("live-state", (event) => {
-      let state: { live?: unknown };
-      try {
-        const data = (event as MessageEvent<string>).data || "{}";
-        const parsed = parseJSON(data);
-        state = isRecord(parsed) ? { live: parsed.live } : {};
-      } catch {
-        state = {};
-      }
-      liveServerLive = state.live === true;
-      if (liveServerLive) {
-        clearLiveIdleTimer();
-      } else {
-        resetLiveIdleTimer();
-        // Recheck on every handshake so a page opened hours early still arms the
-        // wake-up once kickoff is close.
-        scheduleKickoffWake();
-      }
-      const reconnected = liveStatus === "reconnecting";
-      setLiveStatus("live");
-      if (reconnected) {
-        refreshLive();
-      }
-    });
-
-    liveSource.addEventListener("slip-updated", () => {
-      window.htmx?.trigger(document.body, "slip-updated");
-    });
-
-    liveSource.addEventListener("board-updated", triggerBoardUpdated);
-
-    liveSource.addEventListener("error", () => {
-      // EventSource retries on its own. Show the wait and let the next live-state
-      // frame settle the badge.
-      setLiveStatus("reconnecting");
-    });
-
-    liveSource.addEventListener("bye", pauseLive);
-  }
-
-  function closeLive() {
-    if (!liveSource) {
-      return;
-    }
-
-    liveSource.close();
-    liveSource = null;
-  }
-
-  function pauseLive() {
-    clearLiveIdleTimer();
-    closeLive();
-    if (!liveURL) {
-      return;
-    }
-    // A visible tab stays paused until resume. A hidden tab resumes by itself
-    // when it becomes visible again, so the paused badge never shows there.
-    liveIdlePaused = !document.hidden;
-    setLiveStatus("paused");
-  }
-
-  // A reopen may have missed events while the tab was hidden, idle-paused, or
-  // past its server deadline, so refetch both partials.
-  function refreshLive() {
-    if (!liveURL || !window.htmx || !document.body) {
-      return;
-    }
-
-    window.htmx?.trigger(document.body, "slip-updated");
-    triggerBoardUpdated();
-  }
-
-  function resumeLive() {
-    if (!liveURL || document.hidden) {
-      return;
-    }
-
-    liveIdlePaused = false;
-    openLive();
-    refreshLive();
-    resetLiveIdleTimer();
-  }
-
-  function handleLiveActivity() {
-    if (!liveURL || document.hidden) {
-      return;
-    }
-
-    if (liveIdlePaused) {
-      resumeLive();
-      return;
-    }
-
-    resetLiveIdleTimer();
-  }
-
-  const liveRoot = document.querySelector("[data-live-url]");
-  if (liveRoot) {
-    liveURL = liveRoot.getAttribute("data-live-url") || "";
-    if (liveURL) {
-      openLive();
-      resetLiveIdleTimer();
-      for (const eventName of liveActivityEvents) {
-        document.addEventListener(eventName, handleLiveActivity, { capture: true, passive: true });
-      }
-    }
-  }
-  scheduleKickoffWake();
-
-  // A glance page like the group list carries data-refresh-on-visible instead of
-  // a live stream, so it costs nothing while hidden. Refetch it when the tab
-  // comes back into view.
-  function refreshOnVisible() {
-    if (document.hidden) {
-      return;
-    }
-
-    for (const element of document.querySelectorAll<HTMLElement>("[data-refresh-on-visible]")) {
-      if (window.htmx) {
-        window.htmx.trigger(element, "refresh-on-visible");
-      }
-    }
-  }
-
-  function teardownLive() {
-    if (boardUpdateTimer !== null) clearTimeout(boardUpdateTimer);
-    boardUpdateTimer = null;
-    clearLiveIdleTimer();
-    liveIdlePaused = false;
-    closeLive();
-    if (liveURL) {
-      setLiveStatus("paused");
-    }
-  }
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      teardownLive();
-      return;
-    }
-
-    resumeLive();
-    refreshOnVisible();
-  });
-
-  window.addEventListener("focus", () => {
-    resumeLive();
-    refreshOnVisible();
-  });
-
-  window.addEventListener("pagehide", teardownLive);
 
   let html2canvasPromise: Promise<
     ((element: Element, options?: Record<string, unknown>) => Promise<HTMLCanvasElement>) | null
