@@ -5,8 +5,8 @@ type: guide
 summary: Start the app with hot reload, preview holiday themes, run the offline Sunday sandbox or a prod clone, review one phone screen, and set up the git hooks.
 tags: [development, mise, air, tailwind, server, sandbox, clone, offline, holiday, theme, preview, phone-review]
 budget:
-  max_lines: 390
-  reason: The guide is the one place that names every way to run the app locally (hot reload, the Sunday sandbox, phone review, the phone view, and the prod clone), and each needs its own short section.
+  max_lines: 410
+  reason: The guide is the one place that names every way to run the app locally (hot reload, the Sunday sandbox, phone review, the phone view, the prod clone, and the client build and gates), and each needs its own short section.
 ---
 
 # Local development
@@ -205,14 +205,16 @@ reads it read-only. See [Prod clone](../reference/prod-clone.md) for what stays 
 
 ### What reloads
 
-Air reads `.air.toml` and watches Go files, templates, and static JS and CSS. Before every build it runs
-`go generate ./...`, then builds ./tmp/server and restarts it.
+Air reads `.air.toml` and watches Go files, templates, and static JS and CSS. Before every build it regenerates the
+Tailwind CSS, then builds ./tmp/server and restarts it.
 
 - **Go edit:** rebuild and restart, and the new behavior serves.
 - **Template edit:** the CSS regenerates, the server restarts, and the page shows the change on reload. Templates also
   come from disk in dev, so the next request always sees the current file.
 - **Static edit:** a change to `web/static/app.js`, HTMX, or the CSS input restarts the server so the embedded copy is
   fresh. Asset URLs carry a content hash, so the new URL busts the browser cache.
+- **Client edit:** `web/client/` is not watched. Run `mise run client-build` or `go generate ./...`, which rewrites
+  `web/static/app.js` and triggers the restart.
 - **Generated output:** `web/static/app.css` is rewritten by the pre-build, so it stays out of the watcher. So do
   `data/`, `tmp/`, `docs/`, `changes/`, `plan/`, Markdown files, and test files.
 
@@ -235,14 +237,20 @@ Ctrl-C stops air and the server together, and removes `tmp/`. The server's norma
 mise run setup
 ```
 
-That runs `lefthook install` and `npm ci`. The hooks format and lint the TypeScript scripts and client files on commit,
-then run the short tests and the tooling and client typechecks and unit tests on push. Hooks are a per-clone choice, so
-`setup` is separate from `dev`.
+That runs `lefthook install` and `npm ci`. On commit, hooks format, lint, and rebuild staged client files and re-stage
+the results, beside the Go fixers and the security, spelling, shell, workflow, and Docker checks. On push, they run
+`go test -short ./...` and the tooling and client typecheck, lint, and unit-test tasks. Hooks need the npm dependencies,
+so run `setup` (or `mise run client-install`) before your first commit in a clone.
 
-Check scripts with `mise run tooling-typecheck`, `mise run tooling-lint`, `mise run tooling-format`, and
-`mise run tooling-test`; check the browser client with the matching `mise run client-*` tasks. `mise run client-build`
-bundles the client into `web/static/app.js`, and `mise run client-behavior` runs its headless Chrome behavior suite.
-`tooling-install` and `client-install` refresh the exact dev dependencies from `package-lock.json`.
+`mise run tooling-typecheck`, `tooling-lint`, `tooling-format`, and `tooling-test` check `scripts/`; the matching
+`client-*` tasks check `web/client/`. `mise run client-build` bundles the client into `web/static/app.js`, and
+`mise run client-behavior` runs the headless Chrome behavior suite. `tooling-install` and `client-install` refresh the
+exact dev dependencies from `package-lock.json`.
+
+CI runs the client typecheck, lint, format check, unit tests, and build in a `client` job, then fails if the rebuilt
+`web/static/app.js` differs from the committed file. Its `lint` job installs Node and runs `npm ci` before
+`go generate ./...`. Headless Chrome jobs (`client-behavior` and `phone-audit`) stay local and are not in CI or the
+hooks.
 
 ## Run without hot reload
 
@@ -252,27 +260,29 @@ go run ./cmd/server
 
 This starts the same server with no watcher. It is the right path when you only need the app running, or when air is in
 the way. Template edits still show up on the next request, because dev reads `web/templates/` from disk. Go and static
-edits need a restart. After a template change, run `go generate ./...` by hand to refresh `web/static/app.css`.
+edits need a restart. After a template change, run `go generate ./...` by hand to refresh the generated CSS and client
+bundle.
 
-## Build the CSS
+## Build the CSS and client
 
-Templates use Tailwind classes. `mise run dev` runs `go generate ./...` before every build, so the dev loop handles it.
-Outside the loop, after you add or change a class in `web/templates/`, run:
+Templates use Tailwind classes and the browser script is TypeScript under `web/client/`. Both outputs are committed:
+`go generate ./...` runs the pinned Tailwind CLI, the icon generator, and esbuild, rewriting `web/static/app.css` and
+`web/static/app.js`. Air regenerates only the CSS before its builds, so run `go generate ./...` (or
+`mise run client-build` for the client alone) after changing templates or client. The repo's checks expect `go generate`
+to leave no diff, so commit the outputs with your change.
 
 ```sh
-go generate ./...
+go generate ./...                 # CSS, icons, and client bundle
+mise run client-build             # client bundle only
 ```
 
-That runs the pinned Tailwind CLI and rewrites `web/static/app.css`. The file is committed, and the repo's checks expect
-`go generate` to leave no diff, so commit it with your template change.
+`mise run client-build` bundles `web/client/main.ts` into the minified `web/static/app.js`; never edit that file by
+hand. HTMX ships as written.
 
 Stylesheet sources live under `web/tailwind/`. `input.css` is the entry file and imports focused files in a load-bearing
 order: `fonts.css`, `tokens.css`, `themes.css`, `density.css`, the `components/` files, `motion.css`, and the
 `overrides/` files. Edit the focused file that owns the rule, and keep the import order in `input.css` intact because it
 controls cascade order.
-
-`web/static/app.js` is built from `web/client/` by esbuild; HTMX ships as written. Run `mise run client-build` or
-`go generate ./...` after editing the client.
 
 ## Sign-in
 
@@ -396,6 +406,8 @@ mise run client-typecheck
 mise run client-lint
 mise run client-format
 mise run client-test
+mise run client-build
+mise run client-behavior   # headless Chrome, not in CI or the hooks
 ```
 
 Every screen loads: after signing in, a person in one group lands on that group's week, which shows the create-slip form

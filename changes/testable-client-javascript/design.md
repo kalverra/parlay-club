@@ -491,7 +491,7 @@ saying the script ships as written)
 
 - [x] Delete `legacy.ts`, minify the bundle with no sourcemap, remove the source-reading test helper and any Go test
       that still reads client source, and point the text-size floor scan at `web/client` and the templates.
-- [ ] Update `docs/guides/local-dev.md` and `CONTRIBUTING.md` to describe the client build, the tasks, and the gates,
+- [x] Update `docs/guides/local-dev.md` and `CONTRIBUTING.md` to describe the client build, the tasks, and the gates,
       and record the final typecheck, unit-test, lint, audit, and behavior-suite timings in the handoff.
 
 ## Reviews

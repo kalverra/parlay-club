@@ -44,6 +44,19 @@ switch between people.
 [local development guide](docs/guides/local-dev.md) covers the rest: sandbox controls, Google sign-in, the database, and
 profiling.
 
+## Client and gates
+
+The page script is TypeScript under `web/client/`, bundled by esbuild into the committed `web/static/app.js`. Do not
+edit `app.js` by hand. Run `mise run client-build` after a client edit, or `go generate ./...` to rebuild the CSS,
+icons, and client together. Unit tests run directly under Node 24's type stripping; `mise run client-behavior` and
+`mise run phone-audit` drive headless Chrome locally.
+
+Hooks and CI catch drift. On commit, hooks run Prettier, ESLint, and `client-build` on staged client files and re-stage
+the results, beside the Go generators and linters. On push, they run `go test -short ./...` plus the tooling and client
+typecheck, lint, and unit-test tasks. CI's `client` job runs typecheck, lint, format check, unit tests, and the build,
+and fails if the committed `web/static/app.js` differs from the rebuilt file; its `lint` job installs Node and runs
+`npm ci` before `go generate ./...`. `mise run setup` installs the npm dependencies those hooks and tasks need.
+
 ## Before you change something
 
 - **Check it on a phone first.** Build every screen at phone width, then widen it.
