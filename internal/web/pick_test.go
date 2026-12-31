@@ -2233,13 +2233,19 @@ func TestPickControlsMeetTheTouchTarget(t *testing.T) {
 
 	body := html.UnescapeString(pickBoard(t, fixture, "game="+game.ID+"&cat=passing").Body.String())
 
-	assert.Contains(t, body, "inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 py-0.5",
-		"the window chips meet the 44px tap floor")
-	assert.Contains(t, body, "inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5",
-		"the compact tab chips meet the 44px tap floor")
+	assert.Contains(t, body, "ui-chip ui-chip--compact border-line-strong bg-surface text-ink hover:bg-surface-2",
+		"the signal and window chips use the compact hit-area primitive")
+	assert.Contains(
+		t,
+		body,
+		"ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface text-ink hover:bg-surface-2",
+		"the market tabs use the compact hit-area primitive",
+	)
+	assert.Contains(t, body, "ui-chip ui-chip--compact shrink-0 border-chrome-border bg-chrome",
+		"the header actions use the compact hit-area primitive")
 	assert.Contains(t, body, "inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5",
-		"the compact sort chips meet the 44px tap floor")
-	assert.Contains(t, body, "inline-flex min-h-11 shrink-0 items-center rounded-md border",
+		"the detail filter chips keep the 44px tap floor")
+	assert.Contains(t, body, "flex h-11 w-11 shrink-0 items-center justify-center rounded-md border",
 		"the back link meets the 44px tap floor")
 	assert.Contains(t, body, `class="ui-dock-bar"`,
 		"the whole dock bar is one button")

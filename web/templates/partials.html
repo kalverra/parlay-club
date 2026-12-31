@@ -4770,7 +4770,7 @@
   hx-swap="outerHTML"
   aria-label="Game slate"
 >
-  <div class="space-y-3">
+  <div class="space-y-2 sm:space-y-3">
     {{if .WeekShelf}}
       <div id="pick-slate-shelf" class="lg:hidden" data-week-shelf-slot>
         {{template "featured-shelf" .WeekShelf}}
@@ -4778,10 +4778,146 @@
     {{end}}
     {{template "pick-state" (dict "Fields" .StateFields "OOB" false)}}
 
-    <div class="space-y-1.5">{{if .Signals}}<div class="ui-strip no-scrollbar -mx-1 overflow-x-auto" role="group" aria-label="Signal filters" data-signal-filters><div class="flex w-max shrink-0 items-center gap-1 px-1"><span class="mr-0.5 text-2xs font-semibold uppercase tracking-wide text-page-muted">Signals</span>{{range .Signals}}<a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" data-signal-chip="{{.Value}}" {{if .Active}}aria-current="true"{{end}} class="inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}">{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a>{{end}}</div></div>{{end}}<div class="flex items-center justify-between gap-2"><div class="ui-strip no-scrollbar -mx-1 min-w-0 flex-1 overflow-x-auto"><div class="flex w-max shrink-0 items-center gap-1 px-1">{{range .Windows}}<a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" class="inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}">{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a>{{end}}</div></div>{{if .CanRefresh}}<button data-track="refresh-odds" type="button" hx-post="/slips/{{.SlipID}}/pick/refresh" hx-include="#pick-state" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-disabled-elt="this" class="inline-flex min-h-11 shrink-0 items-center rounded-md border border-line-strong bg-surface px-2.5 py-0.5 text-xs font-medium text-ink hover:bg-surface-2 disabled:opacity-50">Refresh odds</button>{{end}}</div></div>
+    <div class="space-y-1">
+      {{if .Signals}}
+        <div
+          class="ui-strip no-scrollbar -mx-1 overflow-x-auto"
+          role="group" aria-label="Signal filters" data-signal-filters
+        >
+          <div class="flex w-max shrink-0 items-center gap-1 px-1">
+            <span class="mr-0.5 text-2xs font-semibold uppercase tracking-wide text-page-muted">Signals</span>
+            {{range .Signals}}
+              <a
+                href="{{.PushURL}}"
+                hx-get="{{.Href}}"
+                hx-target="#pick-body"
+                hx-indicator="#pick-body"
+                hx-swap="outerHTML"
+                hx-push-url="{{.PushURL}}"
+                data-signal-chip="{{.Value}}"
+                {{if .Active}}aria-current="true"{{end}}
+                class="ui-chip ui-chip--compact {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
+                >{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a
+              >
+            {{end}}
+          </div>
+        </div>
+      {{end}}
+      <div class="flex items-center justify-between gap-2">
+        <div class="ui-strip no-scrollbar -mx-1 min-w-0 flex-1 overflow-x-auto">
+          <div class="flex w-max shrink-0 items-center gap-1 px-1">
+            {{range .Windows}}
+              <a
+                href="{{.PushURL}}"
+                hx-get="{{.Href}}"
+                hx-target="#pick-body"
+                hx-indicator="#pick-body"
+                hx-swap="outerHTML"
+                hx-push-url="{{.PushURL}}"
+                class="ui-chip ui-chip--compact {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
+                >{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
+              >
+            {{end}}
+          </div>
+        </div>
+        {{if .CanRefresh}}
+          <button
+            data-track="refresh-odds"
+            type="button"
+            hx-post="/slips/{{.SlipID}}/pick/refresh"
+            hx-include="#pick-state"
+            hx-target="#pick-body"
+            hx-indicator="#pick-body"
+            hx-swap="outerHTML"
+            hx-disabled-elt="this"
+            class="ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface text-ink hover:bg-surface-2 disabled:opacity-50"
+          >Refresh odds</button>
+        {{end}}
+      </div>
+    </div>
 
     {{range .Cards}}
-      <div class="ui-card transition {{if .Active}}ring-2 ring-accent bg-surface-2{{else}}hover:border-line-strong hover:bg-surface-2{{end}}"><a href="{{.PushURL}}" hx-get="{{.Href}}" hx-target="#pick-body" hx-indicator="#pick-body" hx-swap="outerHTML" hx-push-url="{{.PushURL}}" {{if .Active}}aria-current="true"{{end}} class="block p-3"><div class="flex items-center justify-between gap-2"><div class="flex min-w-0 items-center gap-2">{{template "team-logo" (dict "URL" .AwayLogo "Size" "h-6 w-6")}}<p class="truncate font-semibold text-ink">{{.Matchup}}</p>{{template "team-logo" (dict "URL" .HomeLogo "Size" "h-6 w-6")}}</div>{{if .HasProps}}<span class="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink">{{.Props}} prop{{if ne .Props 1}}s{{end}} &rsaquo;</span>{{end}}</div><p class="mt-1 text-xs text-ink-muted">{{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}{{if .Venue}} &middot; {{.Venue}}{{end}}{{if .Weather}} &middot; <span data-game-weather>{{.Weather}}</span>{{end}}</p>{{if or .Spread .Total .Moneyline}}<dl class="mt-2.5 space-y-1 border-t border-line/70 pt-2 text-xs">{{if .Spread}}<div class="flex items-baseline justify-between gap-2"><dt class="shrink-0 text-ink-subtle">Spread</dt><dd class="flex min-w-0 flex-wrap items-center justify-end gap-1.5 font-mono text-ink"><span>{{.Spread}}</span>{{if .SpreadSplit}}{{template "split-line-badge" .SpreadSplit}}{{end}}</dd></div>{{end}}{{if .Total}}<div class="flex items-baseline justify-between gap-2"><dt class="shrink-0 text-ink-subtle">Total</dt><dd class="flex min-w-0 flex-wrap items-center justify-end gap-1.5 font-mono text-ink"><span>{{.Total}}</span>{{if .TotalSplit}}{{template "split-line-badge" .TotalSplit}}{{end}}</dd></div>{{end}}{{if .Moneyline}}<div class="flex items-baseline justify-between gap-2"><dt class="shrink-0 text-ink-subtle">Moneyline</dt><dd class="font-mono text-ink">{{.Moneyline}}</dd></div>{{end}}</dl>{{end}}{{if or .GradeBadges .TopPlayersSummary}}<div class="mt-2 space-y-1.5 border-t border-line/70 pt-2">{{if .GradeBadges}}<div class="flex flex-wrap gap-1" data-game-grade-distribution>{{range .GradeBadges}}<span class="whitespace-nowrap rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.Class}}" title="{{.AriaLabel}}" aria-label="{{.AriaLabel}}" {{if eq .Slug "good"}}data-game-good-price-count{{end}}>{{.Count}} {{.ShortTag}}</span>{{end}}</div>{{end}}{{if .TopPlayersSummary}}<p class="truncate text-xs text-ink-muted" data-game-top-players>Top props: <span class="text-ink">{{.TopPlayersSummary}}</span></p>{{end}}</div>{{end}}</a>{{if .Unloaded}}<div class="flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-3 py-1.5"><p class="min-w-0 text-xs text-ink-muted">Props not loaded yet</p><button data-track="load-props" type="button" class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90" hx-get="/games/{{.ID}}/props?slip={{.SlipID}}" hx-swap="outerHTML" hx-disabled-elt="this">Load them</button></div>{{end}}</div>
+      <div class="ui-card transition {{if .Active}}ring-2 ring-accent bg-surface-2{{else}}hover:border-line-strong hover:bg-surface-2{{end}}">
+        <a
+          href="{{.PushURL}}"
+          hx-get="{{.Href}}"
+          hx-target="#pick-body"
+          hx-indicator="#pick-body"
+          hx-swap="outerHTML"
+          hx-push-url="{{.PushURL}}"
+          {{if .Active}}aria-current="true"{{end}}
+          class="ui-card-pad block"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex min-w-0 items-center gap-1.5">
+              {{template "team-logo" (dict "URL" .AwayLogo "Size" "h-5 w-5")}}
+              <p class="ui-identity-wrap font-semibold leading-tight text-ink">{{.Matchup}}</p>
+              {{template "team-logo" (dict "URL" .HomeLogo "Size" "h-5 w-5")}}
+            </div>
+            {{if .HasProps}}<span class="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink">{{.Props}} prop{{if ne .Props 1}}s{{end}} &rsaquo;</span>{{end}}
+          </div>
+          <p class="mt-0.5 flex flex-wrap items-center gap-x-1 text-2xs text-ink-muted">
+            {{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}
+            {{if .Venue}}<span>&middot; {{.Venue}}</span>{{end}}
+            {{if .Weather}}<span>&middot; <span data-game-weather>{{.Weather}}</span></span>{{end}}
+          </p>
+          {{if or .Spread .Total .Moneyline}}
+            <dl class="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-t border-line/70 pt-1.5 text-xs">
+              {{if .Spread}}
+                <div class="inline-flex min-w-0 items-baseline gap-1">
+                  <dt class="shrink-0 text-ink-subtle">Spread</dt>
+                  <dd class="flex min-w-0 flex-wrap items-center gap-1 font-mono text-ink">
+                    <span>{{.Spread}}</span>
+                    {{if .SpreadSplit}}{{template "split-line-badge" .SpreadSplit}}{{end}}
+                  </dd>
+                </div>
+              {{end}}
+              {{if .Total}}
+                <div class="inline-flex min-w-0 items-baseline gap-1">
+                  <dt class="shrink-0 text-ink-subtle">Total</dt>
+                  <dd class="flex min-w-0 flex-wrap items-center gap-1 font-mono text-ink">
+                    <span>{{.Total}}</span>
+                    {{if .TotalSplit}}{{template "split-line-badge" .TotalSplit}}{{end}}
+                  </dd>
+                </div>
+              {{end}}
+              {{if .Moneyline}}
+                <div class="inline-flex min-w-0 items-baseline gap-1">
+                  <dt class="shrink-0 text-ink-subtle">Moneyline</dt>
+                  <dd class="font-mono text-ink">{{.Moneyline}}</dd>
+                </div>
+              {{end}}
+            </dl>
+          {{end}}
+          {{if or .GradeBadges .TopPlayersSummary}}
+            <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line/70 pt-1.5">
+              {{if .GradeBadges}}
+                <div class="flex flex-wrap gap-1" data-game-grade-distribution>
+                  {{range .GradeBadges}}
+                    <span class="whitespace-nowrap rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.Class}}" title="{{.AriaLabel}}" aria-label="{{.AriaLabel}}" {{if eq .Slug "good"}}data-game-good-price-count{{end}}>{{.Count}} {{.ShortTag}}</span>
+                  {{end}}
+                </div>
+              {{end}}
+              {{if .TopPlayersSummary}}
+                <p class="ui-identity-wrap text-2xs text-ink-muted" data-game-top-players>Top props: <span class="text-ink">{{.TopPlayersSummary}}</span></p>
+              {{end}}
+            </div>
+          {{end}}
+        </a>
+        {{if .Unloaded}}
+          <div class="flex items-center justify-between gap-3 border-t border-line bg-surface-2 px-2.5 py-1.5">
+            <p class="min-w-0 text-xs text-ink-muted">Props not loaded yet</p>
+            <button
+              data-track="load-props"
+              type="button"
+              class="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+              hx-get="/games/{{.ID}}/props?slip={{.SlipID}}"
+              hx-swap="outerHTML"
+              hx-disabled-elt="this"
+            >Load them</button>
+          </div>
+        {{end}}
+      </div>
     {{end}}
 
     {{if .NoGames}}
@@ -4832,26 +4968,112 @@
   aria-label="Game picks"
 >
   {{template "featured-shelf" .Shelf}}
-  <div class="sticky top-14 z-10 -mx-1 border-b border-chrome-border bg-page/95 px-1 pb-2 pt-1 text-page-ink backdrop-blur lg:top-0">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div class="flex min-w-0 items-center gap-2">
-        <a
-          href="{{.BackPushURL}}"
-          hx-get="{{.BackHref}}"
-          hx-target="#pick-body"
-          hx-indicator="#pick-body"
-          hx-swap="outerHTML"
-          hx-push-url="{{.BackPushURL}}"
-          class="inline-flex min-h-11 shrink-0 items-center rounded-md border border-chrome-border bg-chrome px-2 py-1 text-xs font-medium text-chrome-ink hover:bg-chrome-border/40"
-          >&larr; Games</a
-        >
-        <div class="flex min-w-0 items-center gap-1.5">
-          {{template "team-logo" (dict "URL" .AwayLogo "Size" "h-5 w-5")}}
-          <h2 class="min-w-0 truncate font-display text-base font-semibold">{{.Matchup}}</h2>
-          {{template "team-logo" (dict "URL" .HomeLogo "Size" "h-5 w-5")}}
+  <div class="sticky top-12 z-10 -mx-1 border-b border-chrome-border bg-page/95 px-1 pb-1 pt-0.5 text-page-ink backdrop-blur sm:top-14 lg:top-0">
+    <div class="flex min-h-11 items-center gap-1.5">
+      <a
+        href="{{.BackPushURL}}"
+        hx-get="{{.BackHref}}"
+        hx-target="#pick-body"
+        hx-indicator="#pick-body"
+        hx-swap="outerHTML"
+        hx-push-url="{{.BackPushURL}}"
+        class="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-chrome-border bg-chrome text-sm font-medium text-chrome-ink hover:bg-chrome-border/40"
+        title="Back to games"
+        aria-label="Back to games"
+        ><span aria-hidden="true">&larr;</span><span class="sr-only">Games</span></a
+      >
+      <div class="flex min-w-0 flex-1 flex-col justify-center">
+        <div class="flex min-w-0 items-center gap-1">
+          {{template "team-logo" (dict "URL" .AwayLogo "Size" "h-4 w-4")}}
+          <h2 class="ui-identity-wrap font-display text-sm font-semibold leading-tight">{{.Matchup}}</h2>
+          {{template "team-logo" (dict "URL" .HomeLogo "Size" "h-4 w-4")}}
         </div>
+        {{if or .KickoffISO .Venue}}
+          <p class="truncate text-2xs leading-tight text-page-muted">
+            {{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}{{if .Venue}} &middot; {{.Venue}}{{end}}
+          </p>
+        {{end}}
       </div>
-      <div class="flex items-center gap-2">
+      <div class="flex shrink-0 items-center gap-1">
+        <details
+          class="group/detail-filters {{if .FiltersActive}}text-page-ink{{else}}text-page-muted{{end}}"
+          data-keep-open="detail-filters"
+          data-detail-filters
+          {{if .FiltersActive}}data-filters-active{{end}}
+        >
+          <summary
+            class="ui-chip ui-chip--compact cursor-pointer list-none px-1.5 {{if .FiltersActive}}border-accent bg-accent-soft text-page-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}} [&::-webkit-details-marker]:hidden"
+          >
+            <span>Filters</span>
+            {{if .FiltersActive}}<span class="inline-block h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true"></span>{{end}}
+            <span class="ui-disclosure-chevron text-page-muted" aria-hidden="true">&#9662;</span>
+          </summary>
+          <div class="ui-disclosure-body absolute inset-x-0 top-full z-30 mt-1 max-h-[60vh] space-y-1.5 overflow-y-auto rounded-lg border border-line bg-surface p-2 text-page-ink shadow-xl">
+            {{if .FiltersSummary}}<p class="truncate px-1 text-2xs font-medium text-page-muted" data-detail-filters-summary>{{.FiltersSummary}}</p>{{end}}
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                {{if .Teams}}
+                  <div class="flex items-center gap-1" role="group" aria-label="Team">
+                    <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Team</span>
+                    {{range .Teams}}
+                      <a
+                        href="{{.PushURL}}"
+                        hx-get="{{.Href}}"
+                        hx-target="#pick-detail"
+                        hx-indicator="#pick-detail"
+                        hx-swap="outerHTML"
+                        hx-push-url="{{.PushURL}}"
+                        {{if .Active}}aria-current="true"{{end}}
+                        class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
+                        >{{.Label}}</a
+                      >
+                    {{end}}
+                  </div>
+                {{end}}
+
+                <div class="flex items-center gap-1" role="group" aria-label="Group by">
+                  <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Group</span>
+                  {{range .Groups}}
+                    <a
+                      href="{{.PushURL}}"
+                      hx-get="{{.Href}}"
+                      hx-target="#pick-detail"
+                      hx-indicator="#pick-detail"
+                      hx-swap="outerHTML"
+                      hx-push-url="{{.PushURL}}"
+                      {{if .Active}}aria-current="true"{{end}}
+                      class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
+                      >{{.Label}}</a
+                    >
+                  {{end}}
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Sort">
+                  <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Sort</span>
+                  {{range .Sorts}}
+                    <a
+                      href="{{.PushURL}}"
+                      hx-get="{{.Href}}"
+                      hx-target="#pick-detail"
+                      hx-indicator="#pick-detail"
+                      hx-swap="outerHTML"
+                      hx-push-url="{{.PushURL}}"
+                      {{if .Active}}aria-current="true"{{end}}
+                      class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
+                      >{{.Label}}</a
+                    >
+                  {{end}}
+                </div>
+                <div class="flex items-center gap-2 text-2xs font-medium text-page-muted" aria-label="Price color key">
+                  <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-grade-clean bg-grade-clean-soft" aria-hidden="true"></span>Good</span>
+                  <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-danger bg-danger-soft" aria-hidden="true"></span>Rip Off</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
         {{if .CanRefresh}}
           <button
             data-track="refresh-odds"
@@ -4862,23 +5084,21 @@
             hx-indicator="#pick-body"
             hx-swap="outerHTML"
             hx-disabled-elt="this"
-            class="inline-flex min-h-11 shrink-0 items-center rounded-md border border-chrome-border bg-chrome px-2 py-1 text-xs font-medium text-chrome-ink hover:bg-chrome-border/40 disabled:opacity-50"
+            class="ui-chip ui-chip--compact shrink-0 border-chrome-border bg-chrome px-1.5 text-chrome-ink hover:bg-chrome-border/40 disabled:opacity-50"
           >
-            Refresh odds
+            Refresh
           </button>
         {{end}}
         <a
           href="/build/games/{{.GameID}}"
-          class="inline-flex min-h-11 items-center text-xs font-medium text-page-ink underline decoration-accent decoration-2 underline-offset-2 hover:opacity-80"
-          >Research &rarr;</a
+          class="ui-chip ui-chip--compact shrink-0 border-chrome-border bg-chrome px-1.5 text-chrome-ink hover:bg-chrome-border/40"
+          title="Research this game"
+          >Research</a
         >
       </div>
     </div>
-    <p class="mt-0.5 text-2xs text-page-muted">
-      {{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}{{if .Venue}} &middot; {{.Venue}}{{end}}
-    </p>
     {{if .SignalLabel}}
-      <div class="mt-1.5 flex flex-wrap items-center gap-2" data-active-signal="{{.Signal}}">
+      <div class="mt-1 flex flex-wrap items-center gap-2" data-active-signal="{{.Signal}}">
         <a
           href="{{.SignalClearPushURL}}"
           hx-get="{{.SignalClearHref}}"
@@ -4887,7 +5107,7 @@
           hx-swap="outerHTML"
           hx-push-url="{{.SignalClearPushURL}}"
           data-clear-signal
-          class="inline-flex min-h-11 items-center gap-1 rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-2xs font-semibold text-ink hover:opacity-90"
+          class="ui-chip ui-chip--compact border-accent bg-accent-soft text-ink hover:opacity-90"
         >
           <span>{{.SignalLabel}}</span>
           <span class="font-medium">Show all lines &times;</span>
@@ -4895,7 +5115,7 @@
       </div>
     {{end}}
     {{if and .IsVersus (eq .ChanceRule "per_leg") .HideIneligibleHref}}
-      <div class="mt-1.5 flex flex-wrap items-center gap-2" data-versus-detail-filter>
+      <div class="mt-1 flex flex-wrap items-center gap-2" data-versus-detail-filter>
         <a
           href="{{.HideIneligiblePushURL}}"
           hx-get="{{.HideIneligibleHref}}"
@@ -4904,7 +5124,7 @@
           hx-push-url="{{.HideIneligiblePushURL}}"
           data-hide-ineligible-toggle
           aria-pressed="{{if .HideIneligible}}true{{else}}false{{end}}"
-          class="inline-flex min-h-11 items-center gap-1 rounded-full border px-2.5 py-0.5 text-2xs font-medium transition {{if .HideIneligible}}border-accent bg-accent text-accent-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
+          class="ui-chip ui-chip--compact {{if .HideIneligible}}border-accent bg-accent text-accent-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}}"
         >
           {{if .HideIneligible}}Showing eligible only &times;{{else}}Hide ineligible{{end}}
         </a>
@@ -4912,7 +5132,7 @@
       </div>
     {{end}}
 
-    <nav class="ui-strip no-scrollbar -mx-1 mt-1.5 overflow-x-auto" aria-label="Markets">
+    <nav class="ui-strip no-scrollbar -mx-1 mt-1 overflow-x-auto" aria-label="Markets">
       <div class="flex w-max shrink-0 items-center gap-1 px-1">
         {{range .Tabs}}
           <a
@@ -4923,90 +5143,13 @@
             hx-swap="outerHTML"
             hx-push-url="{{.PushURL}}"
             {{if .Active}}aria-current="true"{{end}}
-            class="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium {{if .Active}}border border-line bg-accent text-accent-ink{{else}}border border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
+            class="ui-chip ui-chip--compact shrink-0 {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
             >{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
           >
         {{end}}
       </div>
     </nav>
   </div>
-
-  <details
-    class="group/detail-filters rounded-lg border {{if .FiltersActive}}border-accent bg-accent-soft/40{{else}}border-line bg-surface/60{{end}}"
-    data-keep-open="detail-filters"
-    data-detail-filters
-    {{if .FiltersActive}}data-filters-active{{end}}
-  >
-    <summary class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-0.5 text-2xs font-semibold {{if .FiltersActive}}text-page-ink{{else}}text-page-muted{{end}} hover:text-page-ink [&::-webkit-details-marker]:hidden">
-      <span class="inline-flex min-w-0 items-center gap-1.5">
-        <span class="uppercase tracking-wide">Filters</span>
-        {{if .FiltersSummary}}<span class="truncate" data-detail-filters-summary>&middot; {{.FiltersSummary}}</span>{{end}}
-      </span>
-      <span class="ui-disclosure-chevron shrink-0 text-page-muted" aria-hidden="true">&#9662;</span>
-    </summary>
-    <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line/70 px-2.5 py-1.5">
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {{if .Teams}}
-          <div class="flex items-center gap-1" role="group" aria-label="Team">
-            <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Team</span>
-            {{range .Teams}}
-              <a
-                href="{{.PushURL}}"
-                hx-get="{{.Href}}"
-                hx-target="#pick-detail"
-                hx-indicator="#pick-detail"
-                hx-swap="outerHTML"
-                hx-push-url="{{.PushURL}}"
-                {{if .Active}}aria-current="true"{{end}}
-                class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
-                >{{.Label}}</a
-              >
-            {{end}}
-          </div>
-        {{end}}
-
-        <div class="flex items-center gap-1" role="group" aria-label="Group by">
-          <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Group</span>
-          {{range .Groups}}
-            <a
-              href="{{.PushURL}}"
-              hx-get="{{.Href}}"
-              hx-target="#pick-detail"
-              hx-indicator="#pick-detail"
-              hx-swap="outerHTML"
-              hx-push-url="{{.PushURL}}"
-              {{if .Active}}aria-current="true"{{end}}
-              class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
-              >{{.Label}}</a
-            >
-          {{end}}
-        </div>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Sort">
-          <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Sort</span>
-          {{range .Sorts}}
-            <a
-              href="{{.PushURL}}"
-              hx-get="{{.Href}}"
-              hx-target="#pick-detail"
-              hx-indicator="#pick-detail"
-              hx-swap="outerHTML"
-              hx-push-url="{{.PushURL}}"
-              {{if .Active}}aria-current="true"{{end}}
-              class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
-              >{{.Label}}</a
-            >
-          {{end}}
-        </div>
-        <div class="flex items-center gap-2 text-2xs font-medium text-page-muted" aria-label="Price color key">
-          <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-grade-clean bg-grade-clean-soft" aria-hidden="true"></span>Good</span>
-          <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-danger bg-danger-soft" aria-hidden="true"></span>Rip Off</span>
-        </div>
-      </div>
-    </div>
-  </details>
 
   {{if .Unloaded}}
     <div class="ui-card flex items-center justify-between gap-3 p-3">

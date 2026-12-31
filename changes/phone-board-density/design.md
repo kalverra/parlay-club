@@ -321,7 +321,7 @@ partially caught by Go HTML tests)
       (`split-line-inline`): full-name wrapping identity column (portrait hidden `< 640px`), labeled `DK`/`FD`
       split-line text inline with position/team, and two-line `96×48px` pick cells keeping `>= 44px` touch targets, Hit
       chance beside price, and locked/graded parity, updating pick-board tests in `internal/web/`.
-- [ ] Compress `pick-detail` sticky chrome (`top-12 sm:top-14`, single-row header, `.ui-chip--compact` market tabs, and
+- [x] Compress `pick-detail` sticky chrome (`top-12 sm:top-14`, single-row header, `.ui-chip--compact` market tabs, and
       header-integrated `Filters` disclosure keeping `data-keep-open="detail-filters"`) so the first market card starts
       within `~120px` at `412px`, and tighten `pick-slate` game cards and signal/window chip strips while staying under
       the `150 KB` HTML ceiling.
