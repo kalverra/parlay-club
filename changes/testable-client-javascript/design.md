@@ -496,4 +496,4 @@ saying the script ships as written)
 
 ## Reviews
 
-- [ ] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

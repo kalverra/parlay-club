@@ -3,8 +3,8 @@
 ## Done
 
 - Guarded the CI `client` job's build and drift steps with `test ! -f web/client/main.ts ||`, matching the pre-commit
-  fixer, so the pipeline stays green until Phase 2 adds `main.ts`, and noted the guard's removal in Phase 2's design
-  task.
+  fixer, so the pipeline stays green until Phase 2 adds `main.ts`; the removal is tracked in this note's
+  "Next-phase notes".
 - Added a non-test `web/client/**/*.ts` ESLint override that bans the Node globals `process`, `Buffer`, and `require`
   plus `node:*` imports, so browser sources cannot rely on Node types that `@types/node` exposes.
 - Exercised the new gates through `good-vibes verify`: `client-deps` passed in 1.1s, `client-typecheck` in 700ms, and
@@ -14,8 +14,8 @@
 
 ## Deviations
 
-- Recorded the CI guard removal as a sentence inside the existing Phase 2 `main.ts` task instead of a new TODO bullet,
-  to avoid starting or rewording a task.
+- Left `design.md` unchanged because tasks must not be reworded; the temporary CI and hook guard removal is tracked
+  only in this note's "Next-phase notes", which names both guard sites.
 
 ## Open issues
 
