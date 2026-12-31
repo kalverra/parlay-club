@@ -11,6 +11,7 @@ import {
   parseAction,
   parsePageMeasurement,
   parseSandboxInfo,
+  selectState,
   type CDPMessage,
 } from "./phone-harness.ts";
 
@@ -432,4 +433,432 @@ void test("parseAction returns a discriminated action or throws", () => {
   assert.deepEqual(parseAction("scroll:bottom"), { kind: "scroll", target: "bottom" });
   assert.throws(() => parseAction("scroll"), /expected kind:target/);
   assert.throws(() => parseAction("hover:#filters"), /unknown action kind: hover/);
+});
+
+interface FakeSandboxCall {
+  method: string;
+  path: string;
+  hxRequest: string;
+  form: Record<string, string>;
+}
+
+interface FakeSandbox {
+  base: string;
+  calls: FakeSandboxCall[];
+  close(): Promise<void>;
+}
+
+const FAKE_PERSONAS = new Set(["ada", "dex"]);
+
+function fakeDefaultScope(persona: string): string {
+  return persona === "dex" ? "me" : "sunday-sandbox";
+}
+
+function fakeGroupID(persona: string, scope: string, generation: number): number {
+  if (scope === "sunday-sandbox") {
+    return 100 + generation;
+  }
+  if (persona === "dex") {
+    return 300 + generation;
+  }
+  return 200 + generation;
+}
+
+function fakeSession(persona: string, generation: number): string {
+  return `session-${persona}-${generation}`;
+}
+
+function fakePersonaFromSession(value: string | undefined): string | null {
+  const match = value?.match(/^session-(.+)-(\d+)$/);
+  if (!match) {
+    return null;
+  }
+  const persona = match[1];
+  return FAKE_PERSONAS.has(persona) ? persona : null;
+}
+
+function fakeCookies(request: IncomingMessage): Map<string, string> {
+  const cookies = new Map<string, string>();
+  const header = request.headers.cookie ?? "";
+  for (const part of header.split(";")) {
+    const pair = part.trim();
+    const separator = pair.indexOf("=");
+    if (separator > 0) {
+      cookies.set(pair.slice(0, separator), pair.slice(separator + 1));
+    }
+  }
+  return cookies;
+}
+
+function fakeScenario(
+  id: string,
+  stage: string,
+  persona: string,
+  group: string,
+  groupId: number,
+  groupName: string,
+  path: string,
+): Record<string, unknown> {
+  return {
+    id,
+    stage,
+    persona,
+    group,
+    groupId,
+    groupName,
+    target: id,
+    path,
+    blocks: [],
+    actions: [],
+    provenance: "derived",
+    note: "",
+  };
+}
+
+async function requestBody(request: IncomingMessage): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) {
+    chunks.push(Buffer.from(chunk as Uint8Array));
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function startFakeSandbox(
+  options: {
+    stage?: string;
+    ignorePersonaSwitch?: boolean;
+    ignoreGroupSwitch?: boolean;
+  } = {},
+): Promise<FakeSandbox> {
+  const state = {
+    stage: options.stage ?? "morning",
+    generation: 0,
+    ignorePersonaSwitch: options.ignorePersonaSwitch ?? false,
+    ignoreGroupSwitch: options.ignoreGroupSwitch ?? false,
+  };
+  const calls: FakeSandboxCall[] = [];
+
+  async function handleRequest(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const pathname = request.url ?? "/";
+    const method = request.method ?? "GET";
+    const hxRequest = String(request.headers["hx-request"] ?? "");
+    const cookies = fakeCookies(request);
+    const persona = fakePersonaFromSession(cookies.get("pc_session"));
+
+    if (method === "GET" && pathname === "/dev/sandbox/info") {
+      if (!persona) {
+        response.statusCode = 401;
+        response.end("unauthorized");
+        return;
+      }
+      const groupId = Number.parseInt(cookies.get("pc_group") ?? "", 10);
+      const groupName = fakeGroupName(persona, groupId, state.generation);
+      const scenarios = [
+        fakeScenario(
+          "week-shared",
+          "morning",
+          "ada",
+          "sunday-sandbox",
+          fakeGroupID("ada", "sunday-sandbox", state.generation),
+          "Sunday Sandbox",
+          `/groups/${fakeGroupID("ada", "sunday-sandbox", state.generation)}/week`,
+        ),
+        fakeScenario(
+          "week-solo",
+          "morning",
+          "ada",
+          "me",
+          fakeGroupID("ada", "me", state.generation),
+          "Me",
+          `/groups/${fakeGroupID("ada", "me", state.generation)}/week`,
+        ),
+        fakeScenario(
+          "week-outsider",
+          "morning",
+          "dex",
+          "me",
+          fakeGroupID("dex", "me", state.generation),
+          "Me",
+          `/groups/${fakeGroupID("dex", "me", state.generation)}/week`,
+        ),
+        fakeScenario("share-signed-out", "morning", "", "", 0, "", "/s/token"),
+      ];
+      const body = {
+        mode: "sandbox",
+        stage: state.stage,
+        clock: "2026-11-08T13:00:00Z",
+        personas: [
+          { id: "ada", email: "ada@sandbox.test", name: "Ada" },
+          { id: "dex", email: "dex@sandbox.test", name: "Dex" },
+        ],
+        build: { revision: "abc123", modified: false, goVersion: "go1.27.5" },
+        fixtures: {},
+        scenarios,
+        active: { persona, groupId, groupName },
+      };
+      response.setHeader("Content-Type", "application/json");
+      response.end(JSON.stringify(body));
+      return;
+    }
+
+    if (method !== "POST") {
+      response.statusCode = 404;
+      response.end("not found");
+      return;
+    }
+    const body = await requestBody(request);
+    const form = Object.fromEntries(new URLSearchParams(body));
+    calls.push({ method, path: pathname, hxRequest, form });
+    if (hxRequest !== "true") {
+      response.statusCode = 403;
+      response.end("forbidden");
+      return;
+    }
+
+    if (pathname === "/dev/sandbox/stage") {
+      const stage = form.stage;
+      if (!stage) {
+        response.statusCode = 422;
+        response.end("missing stage");
+        return;
+      }
+      state.stage = stage;
+      state.generation += 1;
+      const activePersona = persona ?? "ada";
+      response.setHeader("Set-Cookie", [
+        `pc_session=${fakeSession(activePersona, state.generation)}; Path=/`,
+        `pc_group=${fakeGroupID(activePersona, fakeDefaultScope(activePersona), state.generation)}; Path=/`,
+      ]);
+      response.end("ok");
+      return;
+    }
+    if (pathname === "/dev/sandbox/persona") {
+      const nextPersona = form.persona ?? "";
+      if (!FAKE_PERSONAS.has(nextPersona)) {
+        response.statusCode = 422;
+        response.end("unknown persona");
+        return;
+      }
+      if (!state.ignorePersonaSwitch) {
+        response.setHeader("Set-Cookie", [
+          `pc_session=${fakeSession(nextPersona, state.generation)}; Path=/`,
+          `pc_group=${fakeGroupID(nextPersona, fakeDefaultScope(nextPersona), state.generation)}; Path=/`,
+        ]);
+      }
+      response.end("ok");
+      return;
+    }
+    if (pathname === "/groups/switch") {
+      const nextGroupId = Number.parseInt(form.group_id ?? "", 10);
+      const activePersona = persona ?? "";
+      const validShared =
+        activePersona !== "dex" && nextGroupId === fakeGroupID(activePersona, "sunday-sandbox", state.generation);
+      const validMe = nextGroupId === fakeGroupID(activePersona, "me", state.generation);
+      if (!validShared && !validMe) {
+        response.statusCode = 404;
+        response.end("not found");
+        return;
+      }
+      if (!state.ignoreGroupSwitch) {
+        response.setHeader("Set-Cookie", `pc_group=${nextGroupId}; Path=/`);
+      }
+      response.setHeader("Hx-Redirect", "/groups");
+      response.end("ok");
+      return;
+    }
+    response.statusCode = 404;
+    response.end("not found");
+  }
+
+  const server = createServer((request, response) => {
+    void handleRequest(request, response).catch(() => {
+      response.statusCode = 500;
+      response.end("error");
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      resolve();
+    });
+  });
+  const address = server.address();
+  if (!address || typeof address === "string") {
+    throw new Error("fake sandbox has no port");
+  }
+  return {
+    base: `http://127.0.0.1:${address.port}`,
+    calls,
+    close: () =>
+      new Promise<void>((resolve, reject) => {
+        server.close((error) => {
+          if (error) {
+            reject(error);
+            return;
+          }
+          resolve();
+        });
+      }),
+  };
+}
+
+function fakeGroupName(persona: string, groupId: number, generation: number): string {
+  if (persona !== "dex" && groupId === fakeGroupID(persona, "sunday-sandbox", generation)) {
+    return "Sunday Sandbox";
+  }
+  if (groupId === fakeGroupID(persona, "me", generation)) {
+    return "Me";
+  }
+  return "Unknown";
+}
+
+function fakeClient(sandbox: FakeSandbox, persona = "ada", generation = 0, scope = "sunday-sandbox"): CookieClient {
+  const client = new CookieClient(sandbox.base);
+  client.cookies.set("pc_session", fakeSession(persona, generation));
+  client.cookies.set("pc_group", String(fakeGroupID(persona, scope, generation)));
+  return client;
+}
+
+void test("selectState switches stage, persona, and group with reissued cookies", async () => {
+  const sandbox = await startFakeSandbox();
+  try {
+    const client = fakeClient(sandbox);
+    const stageOnly = await selectState(client, { stage: "early-loss", persona: "ada", group: "sunday-sandbox" });
+    assert.equal(stageOnly.info.stage, "early-loss");
+    assert.equal(stageOnly.stage, "early-loss");
+    assert.equal(stageOnly.persona, "ada");
+    assert.equal(stageOnly.group, "sunday-sandbox");
+    assert.equal(stageOnly.groupId, 101);
+    assert.equal(stageOnly.groupName, "Sunday Sandbox");
+    assert.equal(stageOnly.client, client);
+    assert.equal(stageOnly.cookies.get("pc_session"), "session-ada-1");
+    assert.equal(stageOnly.cookies.get("pc_group"), "101");
+    assert.equal(client.cookies.get("pc_session"), "session-ada-1");
+    assert.deepEqual(
+      sandbox.calls.map((call) => [call.path, call.hxRequest, call.form]),
+      [["/dev/sandbox/stage", "true", { stage: "early-loss" }]],
+    );
+
+    // A persona switch reissues session and group; resolving Dex's own Me id
+    // means no group switch is needed.
+    const personaOnly = await selectState(client, { stage: "early-loss", persona: "dex", group: "me" });
+    assert.equal(personaOnly.persona, "dex");
+    assert.equal(personaOnly.groupId, 301);
+    assert.equal(personaOnly.groupName, "Me");
+    assert.equal(personaOnly.cookies.get("pc_session"), "session-dex-1");
+    assert.equal(personaOnly.cookies.get("pc_group"), "301");
+    assert.deepEqual(
+      sandbox.calls.slice(1).map((call) => [call.path, call.hxRequest, call.form]),
+      [["/dev/sandbox/persona", "true", { persona: "dex" }]],
+    );
+
+    await selectState(client, { stage: "early-loss", persona: "ada", group: "sunday-sandbox" });
+    const groupSwitch = await selectState(client, { stage: "early-loss", persona: "ada", group: "me" });
+    assert.equal(groupSwitch.groupId, 201);
+    assert.equal(groupSwitch.groupName, "Me");
+    assert.equal(groupSwitch.cookies.get("pc_group"), "201");
+    assert.equal(client.cookies.get("pc_group"), "201");
+    assert.deepEqual(
+      sandbox.calls.slice(2).map((call) => [call.path, call.form]),
+      [
+        ["/dev/sandbox/persona", { persona: "ada" }],
+        ["/groups/switch", { group_id: "201" }],
+      ],
+    );
+  } finally {
+    await sandbox.close();
+  }
+});
+
+void test("selectState skips unchanged switches and corrects a drifted active group", async () => {
+  const sandbox = await startFakeSandbox();
+  try {
+    const client = fakeClient(sandbox);
+    const steady = await selectState(client, { stage: "morning", persona: "ada", group: "sunday-sandbox" });
+    assert.equal(steady.groupId, 100);
+    assert.equal(steady.cookies.get("pc_session"), "session-ada-0");
+    assert.equal(steady.cookies.get("pc_group"), "100");
+    assert.equal(sandbox.calls.length, 0);
+
+    // Simulate the sign-in fallback that leaves the solo group active even
+    // though the caller is Ada in the shared morning state.
+    client.cookies.set("pc_group", "200");
+    const corrected = await selectState(client, { stage: "morning", persona: "ada", group: "sunday-sandbox" });
+    assert.equal(corrected.groupId, 100);
+    assert.equal(corrected.cookies.get("pc_group"), "100");
+    assert.deepEqual(
+      sandbox.calls.map((call) => [call.path, call.form]),
+      [["/groups/switch", { group_id: "100" }]],
+    );
+  } finally {
+    await sandbox.close();
+  }
+});
+
+void test("selectState fails when active state does not match the target", async () => {
+  const badGroup = await startFakeSandbox({ ignoreGroupSwitch: true });
+  try {
+    const client = fakeClient(badGroup);
+    await assert.rejects(
+      selectState(client, { stage: "morning", persona: "ada", group: "me" }),
+      /active state is persona "ada" group 100 \(Sunday Sandbox\), expected persona "ada" group 200 \(Me\)/,
+    );
+  } finally {
+    await badGroup.close();
+  }
+
+  const badPersona = await startFakeSandbox({ ignorePersonaSwitch: true });
+  try {
+    const client = fakeClient(badPersona);
+    await assert.rejects(
+      selectState(client, { stage: "morning", persona: "dex", group: "me" }),
+      /active persona is "ada" after switching to "dex"/,
+    );
+  } finally {
+    await badPersona.close();
+  }
+});
+
+void test("selectState returns no cookies for signed-out targets and keeps the jar", async () => {
+  const sandbox = await startFakeSandbox();
+  try {
+    const client = fakeClient(sandbox);
+    const signedOut = await selectState(client, { stage: "morning", persona: "", group: "" });
+    assert.equal(signedOut.persona, "");
+    assert.equal(signedOut.group, "");
+    assert.equal(signedOut.groupId, 0);
+    assert.equal(signedOut.groupName, "");
+    assert.equal(signedOut.cookies.size, 0);
+    assert.equal(signedOut.client, client);
+    assert.equal(client.cookies.get("pc_session"), "session-ada-0");
+    assert.equal(sandbox.calls.length, 0);
+
+    const nextStage = await selectState(client, { stage: "early-loss", persona: "", group: "" });
+    assert.equal(nextStage.info.stage, "early-loss");
+    assert.equal(nextStage.cookies.size, 0);
+    assert.equal(client.cookies.get("pc_session"), "session-ada-1");
+    assert.deepEqual(
+      sandbox.calls.map((call) => [call.path, call.form]),
+      [["/dev/sandbox/stage", { stage: "early-loss" }]],
+    );
+  } finally {
+    await sandbox.close();
+  }
+});
+
+void test("selectState rejects incomplete targets and unknown group scopes", async () => {
+  const sandbox = await startFakeSandbox();
+  try {
+    const client = fakeClient(sandbox);
+    await assert.rejects(selectState(client, { stage: "", persona: "ada", group: "me" }), /requires a stage/);
+    await assert.rejects(selectState(client, { stage: "morning", persona: "", group: "me" }), /requires a persona/);
+    await assert.rejects(selectState(client, { stage: "morning", persona: "ada", group: "" }), /requires a group/);
+    await assert.rejects(
+      selectState(client, { stage: "morning", persona: "ada", group: "galaxy" }),
+      /no resolved scenario for persona "ada" in group "galaxy"/,
+    );
+    assert.equal(sandbox.calls.length, 0);
+  } finally {
+    await sandbox.close();
+  }
 });

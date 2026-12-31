@@ -519,7 +519,7 @@ path that currently refuses every stage but morning)
 Risk: medium (a wrong cookie or group produces a screenshot that wears the wrong state's name, and the audit does not
 run in CI to catch it)
 
-- [ ] Add `selectState` to `scripts/phone-harness.ts` with the stage post, the persona post, the group switch, the
+- [x] Add `selectState` to `scripts/phone-harness.ts` with the stage post, the persona post, the group switch, the
       `Hx-Request` header, cookie reissue, and validation of `active` against the scenario's persona and group id.
 - [ ] Add `--scenario`, `--stage`, `--persona`, and `--group` to `scripts/phone-review.ts`, print scenario, stage,
       persona, group, and group id in the JSON and the summary, refuse an override with `--scenario`, and let `--reuse`

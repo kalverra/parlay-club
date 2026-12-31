@@ -640,6 +640,159 @@ export async function signIn(
   return client;
 }
 
+// StateTarget names the sandbox state a review wants to inspect. An empty
+// persona and group mean a signed-out page, which still reads the catalog while
+// signed in.
+export interface StateTarget {
+  stage: string;
+  persona: string;
+  group: string;
+}
+
+export interface SelectedState {
+  client: CookieClient;
+  cookies: Map<string, string>;
+  info: SandboxInfo;
+  stage: string;
+  persona: string;
+  group: string;
+  groupId: number;
+  groupName: string;
+}
+
+async function readSandboxInfo(client: CookieClient): Promise<SandboxInfo> {
+  const response = await client.request("/dev/sandbox/info");
+  const body = await response.text();
+  if (!response.ok) {
+    throw new Error(`GET /dev/sandbox/info returned ${response.status}: ${body.slice(0, 200)}`);
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body) as unknown;
+  } catch {
+    throw new Error("GET /dev/sandbox/info was not JSON");
+  }
+  return parseSandboxInfo(parsed);
+}
+
+async function postSandboxForm(client: CookieClient, pathname: string, fields: Record<string, string>): Promise<void> {
+  const response = await client.request(pathname, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      "Hx-Request": "true",
+    },
+    body: new URLSearchParams(fields).toString(),
+  });
+  const body = await response.text();
+  if (!response.ok) {
+    throw new Error(`POST ${pathname} returned ${response.status}: ${body.slice(0, 200)}`);
+  }
+}
+
+interface ResolvedStateGroup {
+  groupId: number;
+  groupName: string;
+}
+
+function resolveStateGroup(info: SandboxInfo, persona: string, group: string): ResolvedStateGroup {
+  const matching = (candidate: SandboxScenario): boolean => candidate.group === group && candidate.groupId > 0;
+  let matches = info.scenarios.filter((scenario) => scenario.persona === persona && matching(scenario));
+  if (matches.length === 0 && group === "sunday-sandbox") {
+    // Shared personas such as Ben and Cleo use the same shared group as Ada
+    // even though the catalog only declares Ada in it.
+    matches = info.scenarios.filter(matching);
+  }
+  const [first] = matches;
+  if (!first) {
+    throw new Error(`selectState: no resolved scenario for persona "${persona}" in group "${group}"`);
+  }
+  for (const match of matches) {
+    if (match.groupId !== first.groupId) {
+      throw new Error(
+        `selectState: persona "${persona}" group "${group}" resolves to conflicting ids ` +
+          `${first.groupId} and ${match.groupId}`,
+      );
+    }
+  }
+  return { groupId: first.groupId, groupName: first.groupName };
+}
+
+// selectState moves one CookieClient to the requested stage, persona, and
+// group using the sandbox's own controls, re-reading the info route after each
+// change so reissued cookies land in the jar. It validates the active persona
+// and group id from the info route and returns the cookie snapshot a page open
+// should push into Chrome; signed-out targets return no cookies while leaving
+// the jar intact for the next catalog read.
+export async function selectState(client: CookieClient, target: StateTarget): Promise<SelectedState> {
+  const { stage, persona, group } = target;
+  if (!stage) {
+    throw new Error("selectState requires a stage");
+  }
+  if (!persona && group) {
+    throw new Error(`selectState: group "${group}" requires a persona`);
+  }
+  if (persona && !group) {
+    throw new Error(`selectState: persona "${persona}" requires a group`);
+  }
+
+  let info = await readSandboxInfo(client);
+  if (info.stage !== stage) {
+    await postSandboxForm(client, "/dev/sandbox/stage", { stage });
+    info = await readSandboxInfo(client);
+  }
+  if (info.stage !== stage) {
+    throw new Error(`selectState: sandbox stage is "${info.stage}" after switching to "${stage}"`);
+  }
+
+  if (!persona) {
+    return {
+      client,
+      cookies: new Map(),
+      info,
+      stage,
+      persona: "",
+      group: "",
+      groupId: 0,
+      groupName: "",
+    };
+  }
+
+  if (info.active.persona !== persona) {
+    await postSandboxForm(client, "/dev/sandbox/persona", { persona });
+    info = await readSandboxInfo(client);
+  }
+  if (info.active.persona !== persona) {
+    throw new Error(
+      `selectState: active persona is "${info.active.persona || "(none)"}" after switching to "${persona}"`,
+    );
+  }
+
+  const resolved = resolveStateGroup(info, persona, group);
+  if (info.active.groupId !== resolved.groupId) {
+    await postSandboxForm(client, "/groups/switch", { group_id: String(resolved.groupId) });
+    info = await readSandboxInfo(client);
+  }
+  if (info.active.persona !== persona || info.active.groupId !== resolved.groupId) {
+    throw new Error(
+      `selectState: active state is persona "${info.active.persona || "(none)"}" ` +
+        `group ${info.active.groupId} (${info.active.groupName || "unnamed"}), ` +
+        `expected persona "${persona}" group ${resolved.groupId} (${resolved.groupName})`,
+    );
+  }
+
+  return {
+    client,
+    cookies: new Map(client.cookies),
+    info,
+    stage,
+    persona,
+    group,
+    groupId: resolved.groupId,
+    groupName: info.active.groupName || resolved.groupName,
+  };
+}
+
 export class CDP {
   ws: WebSocket;
   nextID: number;
