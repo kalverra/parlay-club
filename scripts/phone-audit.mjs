@@ -86,6 +86,17 @@ async function discoverRoutes(base) {
     { name: "Profile", path: "/me" },
     { name: "Share", path: sharePath },
   ];
+
+  const infoBody = await client.text("/dev/sandbox/info");
+  const info = JSON.parse(infoBody);
+  const fixtures = info.fixtures || {};
+  for (const name of Object.keys(fixtures).sort()) {
+    routes.push({
+      name: `Research (${name})`,
+      path: fixtures[name].path,
+      blocks: ["research"],
+    });
+  }
   return { routes, cookies: client.cookies };
 }
 

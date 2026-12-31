@@ -51,6 +51,7 @@ const MAX_WRAPPED_ROW_HEIGHT = 80;
 const MAX_FIRST_CARD_OFFSET = 128;
 const MAX_SIGNAL_FIRST_ROW_TOP = 128;
 const MIN_PICK_CELL_HEIGHT = 44;
+const MIN_TEXT_SIZE = 11;
 const DEFAULT_CDP_TIMEOUT_MS = 30000;
 
 // The first market card is measured from the top of #pick-detail, where the
@@ -745,6 +746,94 @@ const PICK_BOARD_BLOCK = `
         };
       }`;
 
+const RESEARCH_BLOCK = `
+      const sheet = document.querySelector("#research-player");
+      if (!sheet) {
+        result.research = null;
+      } else {
+        const chartCard = sheet.querySelector("[data-player-chart-card]");
+        const chartScroll = sheet.querySelector("[data-player-chart-scroll]");
+        const bars = [...sheet.querySelectorAll("[data-bar-inspect]")];
+        const correlated = [...sheet.querySelectorAll("[data-correlated-stat]")];
+        const strip = sheet.querySelector('nav.ui-strip[aria-label="Markets"]');
+        const chips = strip ? [...strip.querySelectorAll(".ui-chip")] : [];
+        const opp = sheet.querySelector("[data-opp-defense-chart]");
+        const names = [...sheet.querySelectorAll(".ui-identity-wrap")].filter(visible);
+        let minFontSize = null;
+        let minFontText = "";
+        const walker = document.createTreeWalker(sheet, NodeFilter.SHOW_TEXT);
+        let node;
+        while ((node = walker.nextNode())) {
+          const text = (node.textContent || "").trim();
+          if (!text) {
+            continue;
+          }
+          const parent = node.parentElement;
+          if (!parent || !visible(parent)) {
+            continue;
+          }
+          const size = Number.parseFloat(getComputedStyle(parent).fontSize);
+          if (!Number.isFinite(size)) {
+            continue;
+          }
+          if (minFontSize === null || size < minFontSize) {
+            minFontSize = size;
+            minFontText = text.replace(/\\s+/g, " ").slice(0, 48);
+          }
+        }
+        const beatOwnLine = sheet.querySelector("[data-beat-own-line]");
+        result.research = {
+          present: true,
+          chart: chartCard ? {
+            top: chartCard.getBoundingClientRect().top + window.scrollY,
+            dense: chartCard.hasAttribute("data-chart-dense"),
+            hideResults: chartCard.hasAttribute("data-chart-hide-results"),
+            scroll: chartScroll ? {
+              clientWidth: chartScroll.clientWidth,
+              scrollWidth: chartScroll.scrollWidth,
+              overflowX: getComputedStyle(chartScroll).overflowX,
+            } : null,
+          } : null,
+          bars: bars.map((bar) => {
+            const rect = bar.getBoundingClientRect();
+            return { width: rect.width, height: rect.height };
+          }),
+          ownLineTicks: sheet.querySelectorAll("[data-own-line-tick]").length,
+          weather: [...sheet.querySelectorAll("[data-bar-weather]")].map((el) =>
+            (el.getAttribute("data-bar-weather") || "").trim()
+          ),
+          correlated: correlated.map((row) => ({
+            key: row.getAttribute("data-correlated-stat") || "",
+            height: row.getBoundingClientRect().height,
+          })),
+          marketStrip: strip ? {
+            clientWidth: strip.clientWidth,
+            scrollWidth: strip.scrollWidth,
+            scrollable: strip.hasAttribute("data-strip-scrollable"),
+            overflowX: getComputedStyle(strip).overflowX,
+            chipCount: chips.length,
+            chipHeights: chips.map((chip) => chip.getBoundingClientRect().height),
+            hasActive: strip.querySelector('[aria-current="true"]') !== null,
+          } : null,
+          beatOwnLine: beatOwnLine
+            ? (beatOwnLine.innerText || "").trim().replace(/\\s+/g, " ")
+            : null,
+          oppDefense: opp ? {
+            present: true,
+            bars: opp.querySelectorAll(".rounded-t-md").length,
+          } : null,
+          clippedNames: names
+            .filter((name) => name.clientWidth > 0 && name.scrollWidth > name.clientWidth + 1)
+            .map((name) => ({
+              text: (name.textContent || "").trim().replace(/\\s+/g, " ").slice(0, 64),
+              clientWidth: name.clientWidth,
+              scrollWidth: name.scrollWidth,
+            })),
+          minFontSize,
+          minFontText,
+        };
+      }`;
+
 // Keep this as a template string, not a serialized function: the inner
 // regexes above rely on this file's double escaping.
 const PAGE_EXPRESSION = `(async () => {
@@ -767,7 +856,7 @@ const PAGE_EXPRESSION = `(async () => {
     return result;
   })()`;
 
-const MEASUREMENT_BLOCKS = new Set(["pickBoard", "signals"]);
+const MEASUREMENT_BLOCKS = new Set(["pickBoard", "signals", "research"]);
 
 function measureExpression(blocks = []) {
   const wanted = new Set(blocks);
@@ -782,6 +871,9 @@ function measureExpression(blocks = []) {
   }
   if (wanted.has("pickBoard")) {
     code.push(PICK_BOARD_BLOCK);
+  }
+  if (wanted.has("research")) {
+    code.push(RESEARCH_BLOCK);
   }
   return PAGE_EXPRESSION.replace("__BLOCKS__", () => code.join("\n"));
 }
@@ -811,9 +903,10 @@ export function validate({ route, viewport, theme, measurement, failures }) {
   for (const block of blocks) {
     const value = measurement[block];
     if (value == null) {
-      // signals and pickBoard report their own missing-block failures below;
-      // a generic message here would duplicate them and change audit output.
-      if (block !== "signals" && block !== "pickBoard") {
+      // signals, pickBoard, and research report their own missing-block
+      // failures below; a generic message here would duplicate them and change
+      // audit output.
+      if (block !== "signals" && block !== "pickBoard" && block !== "research") {
         failures.push(`${where}: declared measurement block "${block}" is missing`);
       }
     } else if (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) {
@@ -844,55 +937,127 @@ export function validate({ route, viewport, theme, measurement, failures }) {
     }
   }
 
-  if (!blocks.includes("pickBoard")) {
+  if (blocks.includes("pickBoard")) {
+    const board = measurement.pickBoard;
+    if (!board || board.missingDetail) {
+      failures.push(`${where}: #pick-detail is missing on the pick detail route`);
+    } else {
+      if (!board.firstCard) {
+        failures.push(`${where}: no visible market card found in #pick-detail`);
+      } else if (board.firstCard.relativeTop > MAX_FIRST_CARD_OFFSET) {
+        failures.push(
+          `${where}: ${PICK_DETAIL_BUDGET_NOTE}: ` +
+            `${board.firstCard.relativeTop.toFixed(1)}px > ${MAX_FIRST_CARD_OFFSET}px ` +
+            `(${board.firstCard.key || "first section"})`,
+        );
+      }
+
+      const rowLimitValue = rowLimit(viewport.width);
+      if (board.rows.length === 0) {
+        failures.push(`${where}: no visible pick-board rows found`);
+      }
+      for (const row of board.rows) {
+        if (row.height > rowLimitValue + 0.01) {
+          failures.push(
+            `${where}: pick row ${row.id || "(unnamed)"} is ${row.height.toFixed(1)}px tall ` +
+              `(limit ${rowLimitValue}px)`,
+          );
+        }
+      }
+      if (board.cells.length === 0) {
+        failures.push(`${where}: no visible pick cells found`);
+      }
+      for (const cell of board.cells) {
+        if (cell.height + 0.01 < MIN_PICK_CELL_HEIGHT) {
+          failures.push(
+            `${where}: pick cell "${cell.text}" is ${cell.height.toFixed(1)}px tall ` +
+              `(minimum ${MIN_PICK_CELL_HEIGHT}px)`,
+          );
+        }
+      }
+      for (const name of board.clippedNames) {
+        failures.push(
+          `${where}: clipped primary name "${name.text}" ` +
+            `(scrollWidth ${name.scrollWidth} > clientWidth ${name.clientWidth})`,
+        );
+      }
+      for (const name of board.truncatedNames) {
+        failures.push(`${where}: primary pick-board identity uses truncate: "${name}"`);
+      }
+    }
+  }
+
+  if (!blocks.includes("research")) {
     return;
   }
-  const board = measurement.pickBoard;
-  if (!board || board.missingDetail) {
-    failures.push(`${where}: #pick-detail is missing on the pick detail route`);
+  const research = measurement.research;
+  if (!research || !research.present) {
+    failures.push(`${where}: #research-player is missing on the research route`);
     return;
   }
-  if (!board.firstCard) {
-    failures.push(`${where}: no visible market card found in #pick-detail`);
-  } else if (board.firstCard.relativeTop > MAX_FIRST_CARD_OFFSET) {
-    failures.push(
-      `${where}: ${PICK_DETAIL_BUDGET_NOTE}: ` +
-        `${board.firstCard.relativeTop.toFixed(1)}px > ${MAX_FIRST_CARD_OFFSET}px ` +
-        `(${board.firstCard.key || "first section"})`,
+
+  const researchRowLimit = rowLimit(viewport.width);
+  const scrollContainer = (label, box, overflowX) => {
+    if (box.scrollWidth <= box.clientWidth + 1) {
+      return;
+    }
+    if (overflowX !== "auto" && overflowX !== "scroll") {
+      failures.push(
+        `${where}: ${label} overflows by ${Math.round(box.scrollWidth - box.clientWidth)}px ` +
+          `without its own scroll container (overflow-x: ${overflowX})`,
+      );
+    }
+  };
+
+  if (!research.chart) {
+    failures.push(`${where}: [data-player-chart-card] is missing on the research route`);
+  } else if (!research.chart.scroll) {
+    failures.push(`${where}: [data-player-chart-scroll] is missing on the research route`);
+  } else {
+    scrollContainer(
+      "player chart",
+      research.chart.scroll,
+      research.chart.scroll.overflowX,
     );
   }
 
-  const rowLimitValue = rowLimit(viewport.width);
-  if (board.rows.length === 0) {
-    failures.push(`${where}: no visible pick-board rows found`);
+  const strip = research.marketStrip;
+  if (!strip) {
+    failures.push(`${where}: market strip is missing on the research route`);
+  } else {
+    scrollContainer("market strip", strip, strip.overflowX);
+    if (strip.scrollWidth > strip.clientWidth + 1 && !strip.scrollable) {
+      failures.push(`${where}: scrolling market strip is missing data-strip-scrollable`);
+    }
+    for (const height of strip.chipHeights) {
+      if (height > researchRowLimit + 0.01) {
+        failures.push(
+          `${where}: market chip is ${height.toFixed(1)}px tall ` +
+            `(limit ${researchRowLimit}px)`,
+        );
+      }
+    }
   }
-  for (const row of board.rows) {
-    if (row.height > rowLimitValue + 0.01) {
+
+  for (const row of research.correlated) {
+    if (row.height > researchRowLimit + 0.01) {
       failures.push(
-        `${where}: pick row ${row.id || "(unnamed)"} is ${row.height.toFixed(1)}px tall ` +
-          `(limit ${rowLimitValue}px)`,
+        `${where}: correlated row "${row.key || "(unnamed)"}" is ${row.height.toFixed(1)}px tall ` +
+          `(limit ${researchRowLimit}px)`,
       );
     }
   }
-  if (board.cells.length === 0) {
-    failures.push(`${where}: no visible pick cells found`);
-  }
-  for (const cell of board.cells) {
-    if (cell.height + 0.01 < MIN_PICK_CELL_HEIGHT) {
-      failures.push(
-        `${where}: pick cell "${cell.text}" is ${cell.height.toFixed(1)}px tall ` +
-          `(minimum ${MIN_PICK_CELL_HEIGHT}px)`,
-      );
-    }
-  }
-  for (const name of board.clippedNames) {
+  for (const name of research.clippedNames) {
     failures.push(
-      `${where}: clipped primary name "${name.text}" ` +
+      `${where}: clipped research identity "${name.text}" ` +
         `(scrollWidth ${name.scrollWidth} > clientWidth ${name.clientWidth})`,
     );
   }
-  for (const name of board.truncatedNames) {
-    failures.push(`${where}: primary pick-board identity uses truncate: "${name}"`);
+  if (research.minFontSize != null && research.minFontSize + 0.01 < MIN_TEXT_SIZE) {
+    failures.push(
+      `${where}: research text "${research.minFontText}" is ${research.minFontSize.toFixed(1)}px ` +
+        `(minimum ${MIN_TEXT_SIZE}px)`,
+    );
   }
 }
 

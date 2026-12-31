@@ -397,7 +397,7 @@ view meets today)
 Risk: medium (the audit is the gate and is not in CI, so a wrong selector either passes vacuously or blocks a valid
 layout)
 
-- [ ] Add the `research` measurement block to `scripts/phone-harness.mjs` and two audit routes taken from
+- [x] Add the `research` measurement block to `scripts/phone-harness.mjs` and two audit routes taken from
       `/dev/sandbox/info`, encode the checks listed in Approach for rules the crowded layout satisfies today, record any
       rule it violates as a follow-up in the handoff instead of a check, and update the Enforcement section of
       `docs/concepts/phone-ui.md` to name the research routes and the row budgets they hold.
