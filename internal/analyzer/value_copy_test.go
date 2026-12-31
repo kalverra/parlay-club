@@ -40,6 +40,8 @@ func TestValueCopyNeverLectures(t *testing.T) {
 		assert.NotEmpty(t, verdict, "tag %q", tag)
 		assertValueCopy(t, "fallback verdict", verdict)
 	}
+	assert.NotEmpty(t, valueFairUnmeasuredVerdict)
+	assertValueCopy(t, "fair unmeasured verdict", valueFairUnmeasuredVerdict)
 
 	fixtures := []struct {
 		name string
@@ -106,5 +108,63 @@ func TestValueCopyNeverLectures(t *testing.T) {
 			assertValueCopy(t, fixture.name+" "+row.Code+" label", row.Label)
 			assertValueCopy(t, fixture.name+" "+row.Code+" detail", row.Detail)
 		}
+	}
+}
+
+func TestValuePriceTagEvidenceRule(t *testing.T) {
+	t.Parallel()
+
+	positive := []Explanation{{Code: explanationPriceGood, Impact: 2}}
+	cases := []struct {
+		name  string
+		score int
+		rows  []Explanation
+		want  PriceTag
+	}{
+		{name: "positive row at 88 is Good Price", score: 88, rows: positive, want: PriceTagGood},
+		{name: "positive row at 87 is Fair Price", score: 87, rows: positive, want: PriceTagFair},
+		{name: "no rows is Fair Price", score: 90, want: PriceTagFair},
+		{
+			name:  "estimated hold alone never moves the tag",
+			score: 90,
+			rows:  []Explanation{{Code: explanationHoldDragEst, Impact: 0}},
+			want:  PriceTagFair,
+		},
+		{
+			name:  "measured hold two points over is Fair Price",
+			score: 86,
+			rows:  []Explanation{{Code: explanationHoldDrag, Impact: -4}},
+			want:  PriceTagFair,
+		},
+		{
+			name:  "measured hold three points over is Rip Off",
+			score: 84,
+			rows:  []Explanation{{Code: explanationHoldDrag, Impact: -6}},
+			want:  PriceTagRipOff,
+		},
+		{
+			name:  "two non-material negatives are Rip Off",
+			score: 84,
+			rows: []Explanation{
+				{Code: explanationKeyBad, Impact: -4},
+				{Code: explanationPriceShort, Impact: -2},
+			},
+			want: PriceTagRipOff,
+		},
+		{
+			name:  "material negative beats a positive row",
+			score: 87,
+			rows: []Explanation{
+				{Code: explanationKeyGood, Impact: 3},
+				{Code: explanationHoldDrag, Impact: -6},
+			},
+			want: PriceTagRipOff,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, valuePriceTag(tc.score, tc.rows))
+		})
 	}
 }

@@ -13,8 +13,8 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 )
 
-// addAQuote gives a selection a market quote one point better than its price,
-// which lifts an ordinary prop to an A Value grade.
+// addAQuote gives a selection a market quote clearly better than its price,
+// which lifts an ordinary prop to a Good Price.
 func addAQuote(games map[string]analyzer.Game, gameID, market, team, player string, line float64) {
 	game := games[gameID]
 	if game.Quotes == nil {
@@ -27,7 +27,7 @@ func addAQuote(games map[string]analyzer.Game, gameID, market, team, player stri
 		Side:       "OVER",
 		HasLine:    true,
 		LineScaled: int64(math.Round(line * 1e6)),
-	}] = analyzer.MarketQuote{MedianImplied: 0.54, HoldPct: 0.04, BookCount: 4}
+	}] = analyzer.MarketQuote{MedianImplied: 0.56, HoldPct: 0.04, BookCount: 4}
 	games[gameID] = game
 }
 
@@ -231,6 +231,8 @@ func fitFixture() (map[string]analyzer.Game, []board.Row) {
 	}
 	addAQuote(games, "g1", "PASS_YDS", "BUF", "Josh Allen", 255.5)
 	addAQuote(games, "g1", "REC_YDS", "BUF", "Khalil Shakir", 68.5)
+	addQuoteWithImplied(games, "g1", "SPREAD", "BUF", "", -10.5, 0.54)
+	addQuoteWithImplied(games, "g2", "SPREAD", "KC", "", -3.0, 0.54)
 	rows := []board.Row{
 		{
 			GameID: "g1", Market: "PASS_YDS", Team: "BUF", PlayerID: "allen", PlayerName: "Josh Allen",
@@ -256,6 +258,7 @@ func TestSelectHighlightsParlayCombos(t *testing.T) {
 			"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
 		}
 		addAQuote(games, "g1", "PASS_YDS", "BUF", "Josh Allen", 255.5)
+		addQuoteWithImplied(games, "g1", "SPREAD", "BUF", "", -10.5, 0.54)
 		rows := []board.Row{
 			{GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-10.5), Odds: -110},
 			{
@@ -561,11 +564,15 @@ func addQuoteWithImplied(
 	if game.Quotes == nil {
 		game.Quotes = make(map[analyzer.SharpLineKey]analyzer.MarketQuote)
 	}
+	side := "OVER"
+	if market == "SPREAD" || market == "ML" {
+		side = "TEAM"
+	}
 	game.Quotes[analyzer.SharpLineKey{
 		MarketType: market,
 		Team:       team,
 		PlayerName: db.NormalizePlayerName(player),
-		Side:       "OVER",
+		Side:       side,
 		HasLine:    true,
 		LineScaled: int64(math.Round(line * 1e6)),
 	}] = analyzer.MarketQuote{MedianImplied: medianImplied, HoldPct: 0.04, BookCount: 4}
@@ -671,7 +678,7 @@ func TestSelectHighlightsRiskModes(t *testing.T) {
 			"g2": {ID: "g2", Home: "KC", Away: "LV"},
 		}
 		addQuoteWithImplied(games, "g1", "REC_YDS", "BUF", "Khalil Shakir", 48.5, 0.51)
-		addQuoteWithImplied(games, "g2", "RUSH_YDS", "KC", "Isiah Pacheco", 55.5, 0.59)
+		addQuoteWithImplied(games, "g2", "RUSH_YDS", "KC", "Isiah Pacheco", 55.5, 0.60)
 
 		rows := []board.Row{
 			{

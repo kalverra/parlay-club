@@ -3516,6 +3516,10 @@ func TestSlipHighlightsRiskModes(t *testing.T) {
 			FetchedAt:  now,
 		},
 		{GameID: game1.ID, Book: "draftkings", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 144, FetchedAt: now},
+		{GameID: game1.ID, Book: "betmgm", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -175, FetchedAt: now},
+		{GameID: game1.ID, Book: "betmgm", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 134, FetchedAt: now},
+		{GameID: game1.ID, Book: "pinnacle", MarketType: "ML", Team: "BUF", Side: "TEAM", Price: -175, FetchedAt: now},
+		{GameID: game1.ID, Book: "pinnacle", MarketType: "ML", Team: "MIA", Side: "TEAM", Price: 134, FetchedAt: now},
 		// Game 2: heavy chalk Rip Off (-450) and a Good Price longshot (+230 on TD).
 		{GameID: game2.ID, Book: "fanduel", MarketType: "ML", Team: "KC", Side: "TEAM", Price: -450, FetchedAt: now},
 		{GameID: game2.ID, Book: "fanduel", MarketType: "ML", Team: "DEN", Side: "TEAM", Price: 340, FetchedAt: now},
@@ -3628,6 +3632,10 @@ func TestSlipHighlightsTargetLegsOptimizer(t *testing.T) {
 		require.NoError(t, err)
 
 		for _, book := range []string{"draftkings", "fanduel", "betmgm"} {
+			homePrice, awayPrice, totalPrice := -160, 129, -113
+			if book == "fanduel" {
+				homePrice, awayPrice, totalPrice = -145, 135, -108
+			}
 			odds = append(
 				odds,
 				db.Odds{
@@ -3636,7 +3644,7 @@ func TestSlipHighlightsTargetLegsOptimizer(t *testing.T) {
 					MarketType: "ML",
 					Team:       g.home,
 					Side:       "TEAM",
-					Price:      -145,
+					Price:      homePrice,
 					FetchedAt:  now,
 				},
 				db.Odds{
@@ -3645,7 +3653,7 @@ func TestSlipHighlightsTargetLegsOptimizer(t *testing.T) {
 					MarketType: "ML",
 					Team:       g.away,
 					Side:       "TEAM",
-					Price:      135,
+					Price:      awayPrice,
 					FetchedAt:  now,
 				},
 				db.Odds{
@@ -3654,7 +3662,7 @@ func TestSlipHighlightsTargetLegsOptimizer(t *testing.T) {
 					MarketType: "TOTAL",
 					Side:       "OVER",
 					Line:       &totalLine,
-					Price:      -108,
+					Price:      totalPrice,
 					FetchedAt:  now,
 				},
 				db.Odds{
@@ -3663,7 +3671,7 @@ func TestSlipHighlightsTargetLegsOptimizer(t *testing.T) {
 					MarketType: "TOTAL",
 					Side:       "UNDER",
 					Line:       &totalLine,
-					Price:      -108,
+					Price:      totalPrice,
 					FetchedAt:  now,
 				},
 			)

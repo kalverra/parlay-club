@@ -52,7 +52,7 @@ func TestSignalsScreenTabsCountsFiltersAndReasons(t *testing.T) {
 	assert.Contains(t, evTab, `aria-current="true"`)
 	assert.Equal(t, "+EV 1", visibleText(evTab))
 	goodTab := anchorContaining(t, body, `data-signal-tab="good_price"`)
-	assert.Equal(t, "Good Price 4", visibleText(goodTab))
+	assert.Equal(t, "Good Price 3", visibleText(goodTab))
 	promisingTab := anchorContaining(t, body, `data-signal-tab="promising"`)
 	assert.Equal(t, "Promising Picks 1", visibleText(promisingTab))
 	assert.Contains(t, body, `data-term-tip="ev"`)
@@ -68,7 +68,7 @@ func TestSignalsScreenTabsCountsFiltersAndReasons(t *testing.T) {
 	goodRec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price")
 	require.Equal(t, http.StatusOK, goodRec.Code, goodRec.Body.String())
 	goodBody := html.UnescapeString(goodRec.Body.String())
-	assert.Equal(t, 4, strings.Count(goodBody, "data-signal-row"))
+	assert.Equal(t, 3, strings.Count(goodBody, "data-signal-row"))
 	assert.Contains(t, anchorContaining(t, goodBody, `data-signal-tab="good_price"`), `aria-current="true"`)
 	assert.Contains(t, goodBody, `data-term-tip="good-price"`)
 	assert.Contains(t, goodBody, "Worth a closer look. Good prices still lose often.")
@@ -206,7 +206,7 @@ func TestSignalsShowMoreLoadsNextBatch(t *testing.T) {
 			UpdatedAt: time.Now().UTC(),
 		})
 		require.NoError(t, err)
-		addSpreadOdds(t, fixture.store, game.ID, "BUF")
+		addGoodPriceSpreadOdds(t, fixture.store, game.ID, "BUF")
 	}
 
 	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price")
@@ -345,7 +345,7 @@ func TestSignalsVersusRowsMarkOutsideRules(t *testing.T) {
 	assert.Contains(t, strictBody, `data-outside-rules`)
 	assert.NotContains(t, strictBody, `name="from" value="signals"`,
 		"an out-of-range row lists with the badge instead of + Add")
-	assert.Equal(t, 4, strings.Count(strictBody, "data-signal-row"),
+	assert.Equal(t, 3, strings.Count(strictBody, "data-signal-row"),
 		"out-of-range legs still list so counts hold")
 
 	loose, err := fixture.store.CreateSlipWithOptions(

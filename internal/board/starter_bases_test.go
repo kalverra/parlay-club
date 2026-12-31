@@ -145,7 +145,7 @@ func TestBuildStarterBasesPriceShopperTDHoldFilter(t *testing.T) {
 		}
 		addQuoteWithImplied(games, "g1", "REC_YDS", "BUF", "Khalil Shakir", 48.5, 0.54)
 		addQuoteWithImplied(games, "g2", "REC_YDS", "KC", "Xavier Worthy", 42.5, 0.54)
-		addStarterTDQuote(games, "g3", "PHI", "Saquon Barkley", 0.29)
+		addStarterTDQuote(games, "g3", "PHI", "Saquon Barkley", 0.30)
 		rows := []board.Row{
 			{
 				GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerID: "wr1", PlayerName: "Khalil Shakir",
@@ -427,7 +427,7 @@ func TestBuildStarterBasesHonestLongshot(t *testing.T) {
 		"g5": {ID: "g5", Home: "DET", Away: "GB"},
 	}
 	for _, gid := range []string{"g1", "g2", "g3"} {
-		addStarterTDQuote(games, gid, games[gid].Home, gid+" TD", 0.29)
+		addStarterTDQuote(games, gid, games[gid].Home, gid+" TD", 0.30)
 	}
 	addQuoteWithImplied(games, "g4", "REC_YDS", "SF", "Good WR 1", 48.5, 0.54)
 	addQuoteWithImplied(games, "g5", "REC_YDS", "DET", "Good WR 2", 48.5, 0.54)
@@ -479,8 +479,8 @@ func TestBuildStarterBasesDeduplicatesAndCaps(t *testing.T) {
 	addQuoteWithImplied(games, "g1", "REC_YDS", "CIN", "Ja'Marr Chase", 42.5, 0.54)
 	addQuoteWithImplied(games, "g2", "REC_YDS", "KC", "Xavier Worthy", 42.5, 0.54)
 	addQuoteWithImplied(games, "g3", "REC_YDS", "PHI", "A.J. Brown", 42.5, 0.54)
-	addStarterTDQuote(games, "g1", "CIN", "Chase TD", 0.29)
-	addStarterTDQuote(games, "g2", "KC", "Worthy TD", 0.29)
+	addStarterTDQuote(games, "g1", "CIN", "Chase TD", 0.30)
+	addStarterTDQuote(games, "g2", "KC", "Worthy TD", 0.30)
 	rows := []board.Row{
 		{GameID: "g1", Market: "SPREAD", Team: "CIN", Side: "TEAM", Line: new(-2.5), Odds: -110, Text: "CIN -2.5"},
 		{GameID: "g2", Market: "SPREAD", Team: "KC", Side: "TEAM", Line: new(-3.0), Odds: -110, Text: "KC -3"},
@@ -619,8 +619,8 @@ func TestBuildStarterBasesVersusBounds(t *testing.T) {
 		"g3": {ID: "g3", Home: "PHI", Away: "DAL"},
 	}
 	for _, gid := range []string{"g1", "g2", "g3"} {
-		addQuoteWithImplied(games, gid, "REC_YDS", games[gid].Home, gid+" safe", 48.5, 0.64)
-		addQuoteWithImplied(games, gid, "RECEPTIONS", games[gid].Home, gid+" bal", 5.5, 0.53)
+		addQuoteWithImplied(games, gid, "REC_YDS", games[gid].Home, gid+" safe", 48.5, 0.66)
+		addQuoteWithImplied(games, gid, "RECEPTIONS", games[gid].Home, gid+" bal", 5.5, 0.54)
 		addStarterTDQuote(games, gid, games[gid].Home, gid+" long", 0.54)
 	}
 	rows := make([]board.Row, 0, 9)

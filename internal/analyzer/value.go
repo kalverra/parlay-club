@@ -10,12 +10,14 @@ import (
 )
 
 const (
-	valueBaseScore   = 90
-	valueHoldFreePct = 5.0
-	valueHoldCap     = -25
-	valueMinBooks    = 3
-	valuePointSlack  = 1e-6
-	valueFactsMax    = 3
+	valueBaseScore        = 90
+	valueHoldFreePct      = 5.0
+	valueHoldCap          = -25
+	valueMinBooks         = 3
+	valuePointSlack       = 1e-6
+	valueFactsMax         = 3
+	valueGoodMinScore     = 88
+	valueRipOffHoldPoints = 3
 )
 
 // Explanation is one scoring row. Receipts render these as-is.
@@ -313,7 +315,7 @@ func gradeValue(leg Leg, game Game) ValueGrade {
 	for _, row := range rows {
 		score += row.Impact
 	}
-	tag := valuePriceTag(score)
+	tag := valuePriceTag(score, rows)
 	value := ValueGrade{
 		Tag:   tag,
 		Score: score,
@@ -535,15 +537,40 @@ func formatValuePoints(points float64) string {
 	return fmt.Sprintf("%.1f", points)
 }
 
-func valuePriceTag(score int) PriceTag {
-	switch {
-	case score >= 88:
-		return PriceTagGood
-	case score >= 85:
-		return PriceTagFair
-	default:
-		return PriceTagRipOff
+func valuePriceTag(score int, rows []Explanation) PriceTag {
+	positive, negatives, material := false, 0, false
+	for _, row := range rows {
+		switch row.Code {
+		case explanationPriceBest, explanationPriceGood, explanationKeyGood:
+			positive = true
+		case explanationChalkTax, explanationPricePoor:
+			material, negatives = true, negatives+1
+		case explanationKeyBad, explanationPriceShort:
+			negatives++
+		case explanationHoldDrag:
+			negatives++
+			if holdPoints(row) >= valueRipOffHoldPoints {
+				material = true
+			}
+		}
 	}
+	switch {
+	case material || negatives >= 2:
+		return PriceTagRipOff
+	case positive && score >= valueGoodMinScore:
+		return PriceTagGood
+	default:
+		return PriceTagFair
+	}
+}
+
+// holdPoints reads the measured hold row's points over the free line from its
+// impact so the materiality threshold and the row's scoring cannot disagree.
+func holdPoints(row Explanation) int {
+	if row.Impact >= 0 {
+		return 0
+	}
+	return -row.Impact / 2
 }
 
 type valueVerdictKey struct {
@@ -569,16 +596,22 @@ var valueVerdicts = map[valueVerdictKey]string{
 	{PriceTagRipOff, explanationKeyBad}:     "Bad hook on top of a bad price.",
 }
 
+const valueFairUnmeasuredVerdict = "No market read yet. Nothing was measured against this price."
+
 var valueVerdictFallbacks = map[PriceTag]string{
 	PriceTagGood:   "Priced right. Nothing to fix.",
-	PriceTagFair:   "Fair price. Fair fight.",
+	PriceTagFair:   "Fair price. Nothing measured wrong.",
 	PriceTagRipOff: "The price is the problem. Fix it or move on.",
 }
 
 func valueVerdict(tag PriceTag, rows []Explanation) string {
 	code := ""
 	best := 0
+	priceThin := false
 	for _, row := range rows {
+		if row.Code == explanationPriceThin {
+			priceThin = true
+		}
 		magnitude := absValueImpact(row.Impact)
 		if magnitude > best {
 			best = magnitude
@@ -587,6 +620,9 @@ func valueVerdict(tag PriceTag, rows []Explanation) string {
 	}
 	if verdict, ok := valueVerdicts[valueVerdictKey{tag: tag, code: code}]; ok {
 		return verdict
+	}
+	if tag == PriceTagFair && best == 0 && priceThin {
+		return valueFairUnmeasuredVerdict
 	}
 	return valueVerdictFallbacks[tag]
 }

@@ -149,6 +149,38 @@ func addSpreadOdds(t *testing.T, store *db.Store, gameID, team string) {
 	require.NoError(t, err)
 }
 
+// addGoodPriceSpreadOdds adds a spread whose FanDuel price beats the median
+// across four books, giving the row a positive measured price row.
+func addGoodPriceSpreadOdds(t *testing.T, store *db.Store, gameID, team string) {
+	t.Helper()
+
+	addSpreadOdds(t, store, gameID, team)
+	fetched := time.Date(2026, time.November, 7, 15, 42, 0, 0, time.UTC)
+	_, err := store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     gameID,
+			Book:       "betmgm",
+			MarketType: "SPREAD",
+			Team:       team,
+			Side:       "TEAM",
+			Line:       new(-3.0),
+			Price:      -125,
+			FetchedAt:  fetched,
+		},
+		{
+			GameID:     gameID,
+			Book:       "pinnacle",
+			MarketType: "SPREAD",
+			Team:       team,
+			Side:       "TEAM",
+			Line:       new(-3.0),
+			Price:      -130,
+			FetchedAt:  fetched,
+		},
+	})
+	require.NoError(t, err)
+}
+
 // seedSignalBoard builds two games where every signal filter has one match:
 // Fanduel's BUF moneyline is +EV and a Good Price against Pinnacle, Khalil
 // Shakir has a favorable receiving-yards trend, and CIN/CLE has no signals.
@@ -206,6 +238,10 @@ func seedSignalBoard(t *testing.T, fixture *slipFixture) (db.Game, db.Game) {
 		row(game.ID, "fanduel", "REC_YDS", "BUF", "Khalil Shakir", "UNDER", new(50.5), -110),
 		row(game.ID, "draftkings", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110),
 		row(game.ID, "fanduel", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110),
+		row(game.ID, "betmgm", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -135),
+		row(game.ID, "pinnacle", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -140),
+		row(game.ID, "betmgm", "REC_YDS", "BUF", "Khalil Shakir", "OVER", new(50.5), -135),
+		row(game.ID, "pinnacle", "REC_YDS", "BUF", "Khalil Shakir", "OVER", new(50.5), -140),
 		row(other.ID, "draftkings", "SPREAD", "CIN", "", "TEAM", new(3.0), -110),
 		row(other.ID, "draftkings", "SPREAD", "CLE", "", "TEAM", new(-3.0), -110),
 		row(other.ID, "betmgm", "SPREAD", "CIN", "", "TEAM", new(3.0), -110),
@@ -571,7 +607,7 @@ func TestPickSignalChipsLinkToSignalsScreen(t *testing.T) {
 	assert.NotContains(t, evChip, `aria-current="true"`)
 
 	goodChip := anchorContaining(t, naturalBody, `data-signal-chip="good_price"`)
-	assert.Equal(t, "Good Price 4", visibleText(goodChip))
+	assert.Equal(t, "Good Price 3", visibleText(goodChip))
 	assert.Contains(t, goodChip, fmt.Sprintf(`href="/slips/%d/pick/signals?sig=good_price"`, fixture.slip.ID))
 	assert.NotContains(t, goodChip, "hx-get")
 

@@ -234,7 +234,7 @@ not the archive payout effect).
       detail that says the number is a guess and does not move the tag); leave `baselineHold` and `LegHold` alone; make
       `Facts()` return moving rows first and then informational rows, capped at three, so a leg can show both "no market
       read" and "hold is a guess"; update the analyzer tests for rows, impacts, the score invariant, and `Facts()`.
-- [ ] Replace the cutpoint function with the evidence decision (`valueGoodMinScore`, `valueRipOffHoldPoints`, `Rip Off`
+- [x] Replace the cutpoint function with the evidence decision (`valueGoodMinScore`, `valueRipOffHoldPoints`, `Rip Off`
       checked first), rework `valueVerdicts` and the fallbacks so a nothing-measured `Fair Price` says so, update
       `Catalog()` with both hold rows and the new section rule, and update the analyzer copy tests.
 - [ ] Docs: rewrite the Price tag section of `docs/reference/analyzer-rules.md` and `docs/concepts/analyzer.md`, rewrite

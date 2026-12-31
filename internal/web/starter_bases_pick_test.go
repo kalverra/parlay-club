@@ -274,7 +274,7 @@ func TestPickGameDetailFallsBackWhenStarterShelfEmpty(t *testing.T) {
 
 	fixture := newSlipFixture(t, 2)
 	game := addGame(t, fixture, gameKickoff())
-	addSpreadOdds(t, fixture.store, game.ID, "BUF")
+	addGoodPriceSpreadOdds(t, fixture.store, game.ID, "BUF")
 
 	detail := pickDetail(t, fixture, "game="+game.ID)
 	require.Equal(t, http.StatusOK, detail.Code, detail.Body.String())
