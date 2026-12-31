@@ -423,28 +423,33 @@ FanDuel so every pickable line is exportable on both books. Rather than averagin
 populates `DK` and `FD` quotes and sets `LinesDiffer` when their lines differ, using the viewer's `homeBook` (DraftKings
 or FanDuel, defaulting to FanDuel when unset) for the primary line and price. When `LinesDiffer` is true, slate cards,
 the pick tray, slip legs, Grade-view picks, and `Good Price` highlights render an explicit DK vs. FD split-line badge
-ordered with the viewer's `homeBook` first, each book price beside its implied chance. The badge names each book with
-its logo and prints the compact price pair (percent beside price, with the `implied` wording kept in the tooltip and the
-aria label) so one book stays on one line even in a narrow column. Pick-board rows stay lighter: each Over/Under button
-carries the viewer's chosen (home) book's line beside its price, and the name column marks the other book with its logo
-and line, with the full comparison in that note's tooltip. A game that has kicked off is left out and counted. Each row
-carries its game, market, team, player, the roster athlete ID and position, side, line, price, display text, a category,
-and a kickoff window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`, `Drifted`, `BoardDriftNote`,
-`TrayDriftNote`) when bound to a viewer leg.
+ordered with the viewer's `homeBook` first. The tray, legs, Grade-view picks, and highlights print each book price
+beside its implied chance: the badge names each book with its logo and shows the compact price pair (percent beside
+price, with the `implied` wording kept in the tooltip and the aria label) so one book stays on one line even in a narrow
+column. A slate card's badge keeps the logos and lines only, with no price or chance. Pick-board rows stay lighter: each
+Over/Under button carries the viewer's chosen (home) book's line beside its price, and the name column marks the other
+book with its logo and line, with the full comparison in that note's tooltip. A game that has kicked off is left out and
+counted. Each row carries its game, market, team, player, the roster athlete ID and position, side, line, price, display
+text, a category, and a kickoff window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`, `Drifted`,
+`BoardDriftNote`, `TrayDriftNote`) when bound to a viewer leg.
 
 `board.BuildSlate` (using `board.Slates`) shapes those rows into one card per game still ahead. It filters by the
 kickoff window, orders cards by kickoff, resolves the open game, counts rows per kickoff window, flags games with lines
-but no loaded props (`Unloaded`), and derives each card's spread, total, moneyline, and slate empty-state flags. A game
-with no stored odds still gets a card, with no lines and no props. The prop count is every row outside the lines
+but no loaded props (`Unloaded`), and derives each card's spread, total, signal counts, and slate empty-state flags. A
+game with no stored odds still gets a card, with no lines and no props. The prop count is every row outside the lines
 category, so team totals count as props.
 
 The slate leads with the kickoff-window chips. Window chips filter by Eastern-time kickoff (Thursday, Sunday morning
 before noon, Sunday early before 4, Sunday late before 7, Sunday night, Monday); a Thursday- or Monday-night game that
 lands on the next day in UTC still reads by its local Eastern day. A chip shows how many rows it covers and appears only
-when it has rows. Each card shows paired away and home team logos beside the matchup, venue, kickoff, spread, total,
-moneyline, Price tag count badges (`Good Price`, `Fair Price`, `Rip Off`) for unpicked gradable legs, and either
-"Explore N props" or "No props yet", and the open game is highlighted. Cards are links: a plain `href` to the full page
-and an `hx-get` that swaps `#pick-body` and pushes the full page URL.
+when it has rows. Each card shows paired away and home team logos beside the matchup and kickoff, then venue and
+weather, then the spread and total as lines with no prices (with the lines-only DK/FD badge when the books differ), and
+the prop count as text when props are loaded; the open game is highlighted. Cards are links: a plain `href` to the full
+page and an `hx-get` that swaps `#pick-body` and pushes the full page URL. Beside the card link sits a sibling footer
+with that game's non-zero `+EV` and `Promising Picks` counts, each its own plain link to the Signals screen with `sig`
+and `gm` set that keeps the board's window, risk, build, and boost state; a zero count renders nothing and `Good Price`
+never appears on a card. No card shows a moneyline, a price in parentheses, a price-chance pair, a Price tag count, or a
+top-props line.
 
 The pick board leads the week view with one compact, horizontally scrollable `featured-shelf` carousel with a `Hide` /
 `Show` toggle. On an editable slip where the viewer has no legs and 2+ open slots remain, the shelf shows up to 4

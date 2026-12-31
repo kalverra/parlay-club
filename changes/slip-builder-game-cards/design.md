@@ -230,7 +230,7 @@ handler tests, the overflow audit, and a manual pass rather than by types)
 - [x] Add the signal row: build each card's non-zero `+EV` and `Promising Picks` links through `signalsState` with that
       game selected, render them beside the card anchor instead of inside it, and cover the hrefs, counts, zero-count
       omission, no `good_price` chip, the count matching the Signals list, and the no-nested-anchor guard in tests.
-- [ ] Update the slate card paragraphs in `docs/concepts/slips.md` and `docs/reference/routes.md`.
+- [x] Update the slate card paragraphs in `docs/concepts/slips.md` and `docs/reference/routes.md`.
 
 ### Phase 2: Trim the price-tag explainer's game-card coverage
 
