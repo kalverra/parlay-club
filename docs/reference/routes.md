@@ -423,10 +423,11 @@ out-of-band syncs the standalone hidden `#pick-state` block in the slate. Pick f
 `GET /slips/{id}/pick/detail` answers with `#pick-detail`: the open game's header, category chips, `Group by` and sort
 chips, and collapsible `<details data-section=... data-keep-open=...>` sections (`Lines` or `Players` in
 `Category`/`Player` modes, or `Good Price`, `Fair Price`, `Rip Off`, and `Ungraded` in `Grade` mode; the top two start
-open, or all when narrowed to a category). Paired `OVER`/`UNDER` rows hoist the shared or split line into the row header
-above compact `Over`/`Under` buttons. `board.ScoreRows` scores every gradable row from cached SQLite signals (even at
-`remainingSlots == 0`) so option rows render sibling Price tag `<details>` popovers and a `Research ▾` `<details>`
-disclosure (`bet-research-control`, outside the pick `<form>`) that lazy-loads `GET /build/bet/preview` on first tap
+open, or all when narrowed to a category). Paired `OVER`/`UNDER` buttons each carry the priced book's line (`O 245.5`,
+`U 245.5`) above the chance pill and price, and the name column marks the other book with its logo and line when the
+books differ. `board.ScoreRows` scores every gradable row from cached SQLite signals (even at `remainingSlots == 0`) so
+option rows render sibling Price tag `<details>` popovers and a `Research ▾` `<details>` disclosure
+(`bet-research-control`, outside the pick `<form>`) that lazy-loads `GET /build/bet/preview` on first tap
 (`open:basis-full` on phone, falling back to `Research ->` when `ResearchPreviewURL` is empty). Without an open game the
 route renders the "Pick a game" placeholder, not the slate.
 

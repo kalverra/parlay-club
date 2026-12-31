@@ -201,7 +201,7 @@ func TestPickBoardPrimaryIdentitiesWrapInsteadOfTruncating(t *testing.T) {
 
 	lineGroup := templateSourceSection(t, partials, `{{define "pick-line-group"}}`, `{{define "pick-ou-cell-body"}}`)
 	assert.Contains(t, lineGroup, "ui-identity-wrap")
-	assert.Contains(t, lineGroup, `{{template "split-line-inline" $splitLine}}`)
+	assert.Contains(t, lineGroup, `{{template "split-line-other-book" $splitLine}}`)
 	assert.NotContains(t, lineGroup, "truncate", "primary pick-board identities must wrap, not clip")
 
 	detail := templateSourceSection(t, partials, `{{define "pick-detail"}}`, `{{define "pick-line-group"}}`)
@@ -213,13 +213,15 @@ func TestPickBoardPrimaryIdentitiesWrapInsteadOfTruncating(t *testing.T) {
 	rawMedia, err := fs.ReadFile(assets.Templates, "templates/media.html")
 	require.NoError(t, err)
 	media := string(rawMedia)
-	inlineStart := strings.Index(media, `{{- define "split-line-inline" -}}`)
-	require.NotEqual(t, -1, inlineStart, "missing split-line-inline partial")
+	inlineStart := strings.Index(media, `{{- define "split-line-other-book" -}}`)
+	require.NotEqual(t, -1, inlineStart, "missing split-line-other-book partial")
 	inline := media[inlineStart:]
 	assert.Contains(t, inline, "data-split-line")
 	assert.Contains(t, inline, "data-split-line-book")
-	assert.Contains(t, inline, "{{$item.Code}}")
-	assert.NotContains(t, inline, "book-logo", "split lines stay labeled text on phone rows")
+	assert.Contains(t, inline, "{{.Code}}")
+	assert.Contains(t, inline, "with .Alternate", "the note names only the book the row does not price")
+	assert.Contains(t, inline, `{{- template "book-logo-sm" .Book -}}`, "the note marks the other book with its logo")
+	assert.Contains(t, inline, `class="sr-only"`, "the note still names the book for assistive tech")
 }
 
 // TestStaticCSSDefinesPhonePickRowGeometry pins the compact phone row grid and

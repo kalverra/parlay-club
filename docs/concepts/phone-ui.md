@@ -129,11 +129,13 @@ On the pick board:
 
 - The identity column gets `minmax(0, 1fr)` of the row, with the player portrait hidden below `640px` and restored at
   `sm:` so phones spend the width on the name.
-- The metadata subline beside position and team carries labeled split-book text from the `split-line-inline` partial in
-  `web/templates/media.html`: `DK 232.5 · FD 234.5`, home book first, in `font-mono text-2xs tabular-nums`. A shared
-  single line renders concisely (`232.5`) instead of a bare logo box, so split-book values read without hover or a tap.
-- Each two-line pick cell shows the side or line on line one (`O 232.5`, `Over`, `Chiefs -3.5`, `Yes`) and the compact
-  Hit chance pill beside the price on line two, with `>= 12px` text. Locked and graded rows keep the same shape.
+- The metadata subline beside position and team marks only the book the row does not price, from the
+  `split-line-other-book` partial in `web/templates/media.html`: the book's `14px` logo (`book-logo-sm`) beside its line
+  in `font-mono text-2xs tabular-nums`, with the book code kept for assistive tech and the full `DK 232.5 · FD 234.5`
+  comparison in its tooltip. It reads without hover or a tap and never repeats the priced line.
+- Each two-line pick cell shows the side and its line on line one (`O 232.5`, `U 232.5`, `Chiefs -3.5`, `Yes`) and the
+  compact Hit chance pill beside the price on line two, with `>= 12px` text. Over/Under buttons always carry the priced
+  book's line, so a shared line needs no place in the name column. Locked and graded rows keep the same shape.
 
 Pick-board interactivity stays unchanged: `.pick-line-group` (`closest .pick-line-group`), `data-live-key`,
 `data-chance-pill`, `data-value-pill`, `data-split-line`, `data-split-line-book`, `data-keep-open="detail-filters"`, the

@@ -70,6 +70,14 @@
 {{- end -}}
 {{- end -}}
 
+{{- define "book-logo-sm" -}}
+{{- if eq . "fanduel" -}}
+<img src="{{asset "logo-fanduel.png"}}" alt="" width="14" height="14" class="h-3.5 w-3.5 shrink-0 rounded-sm" data-book-logo="fanduel">
+{{- else if eq . "draftkings" -}}
+<img src="{{asset "logo-draftkings.png"}}" alt="" width="14" height="14" class="h-3.5 w-3.5 shrink-0 rounded-sm" data-book-logo="draftkings">
+{{- end -}}
+{{- end -}}
+
 {{- define "split-line-badge" -}}
 {{- if . -}}
 {{- $parts := . -}}
@@ -94,20 +102,17 @@
 </span>
 {{- end -}}
 {{- end -}}
-{{- define "split-line-inline" -}}
-{{- if . -}}
+{{- define "split-line-other-book" -}}
+{{- with .Alternate -}}
 <span
-  class="inline-flex min-w-0 flex-wrap items-center gap-x-0.5 gap-y-0.5 font-mono text-2xs font-medium leading-tight tabular-nums text-ink-muted"
-  title="{{.Raw}}"
+  class="inline-flex min-w-0 items-center gap-1 whitespace-nowrap font-mono text-2xs font-medium leading-tight tabular-nums text-ink-muted"
+  title="{{$.Raw}}"
   data-split-line
+  data-split-line-book="{{.Book}}"
 >
-  {{- range $i, $item := .Items -}}
-    {{- if $i -}}<span aria-hidden="true">&middot;</span>{{- end -}}
-    <span class="inline-flex items-center gap-0.5 whitespace-nowrap" data-split-line-book="{{$item.Book}}">
-      <span class="font-semibold text-ink-muted">{{$item.Code}}</span>
-      {{- if $item.Line -}}<span class="text-ink">{{$item.Line}}</span>{{- end -}}
-    </span>
-  {{- end -}}
+  {{- template "book-logo-sm" .Book -}}
+  <span class="sr-only">{{.Code}} </span>
+  {{- if .Line -}}<span class="text-ink">{{.Line}}</span>{{- end -}}
 </span>
 {{- end -}}
 {{- end -}}

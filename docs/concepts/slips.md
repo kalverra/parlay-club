@@ -427,15 +427,15 @@ player's primary row, with a picked-alt bar that stays visible when the drawer i
 FanDuel so every pickable line is exportable on both books. Rather than averaging differing lines into a median, it
 populates `DK` and `FD` quotes and sets `LinesDiffer` when their lines differ, using the viewer's `homeBook` (DraftKings
 or FanDuel, defaulting to FanDuel when unset) for the primary line and price. When `LinesDiffer` is true, slate cards,
-option buttons, the pick tray, slip legs, and `Good Price` highlights render an explicit DK vs. FD split-line badge
+the pick tray, slip legs, Grade-view picks, and `Good Price` highlights render an explicit DK vs. FD split-line badge
 ordered with the viewer's `homeBook` first, each book price beside its implied chance. The badge names each book with
 its logo and prints the compact price pair (percent beside price, with the `implied` wording kept in the tooltip and the
-aria label) so one book stays on one line even in a narrow column. On the board the buttons already carry the primary
-book's line and price, so each button gets one quiet line under it with the other book's price for that side. The other
-book's logo and line appear once, on the first button, and a line repeats only when the two sides' lines differ. A game
-that has kicked off is left out and counted. Each row carries its game, market, team, player, the roster athlete ID and
-position, side, line, price, display text, a category, and a kickoff window, plus picked-leg drift fields (`PickedLine`,
-`PickedOdds`, `Drifted`, `BoardDriftNote`, `TrayDriftNote`) when bound to a viewer leg.
+aria label) so one book stays on one line even in a narrow column. Pick-board rows stay lighter: each Over/Under button
+carries the viewer's chosen (home) book's line beside its price, and the name column marks the other book with its logo
+and line, with the full comparison in that note's tooltip. A game that has kicked off is left out and counted. Each row
+carries its game, market, team, player, the roster athlete ID and position, side, line, price, display text, a category,
+and a kickoff window, plus picked-leg drift fields (`PickedLine`, `PickedOdds`, `Drifted`, `BoardDriftNote`,
+`TrayDriftNote`) when bound to a viewer leg.
 
 `board.BuildSlate` (using `board.Slates`) shapes those rows into one card per game still ahead. It filters by the
 kickoff window, orders cards by kickoff, resolves the open game, counts rows per kickoff window, flags games with lines
@@ -481,9 +481,9 @@ sacks, solo tackles, and tackles+assists. An unknown, kicked-off, or hidden game
 **Group by** (`?group=`) controls how the detail sections are built:
 
 - **Category (default):** Collapsible sections per non-empty category (Lines shows game lines then team totals; prop
-  categories cluster by player with portrait, position, team). Paired Over/Under rows hoist the shared line once in the
-  row header above compact Over and Under buttons, and the other book's line and price under those buttons, one price
-  per side with the logo shown once.
+  categories cluster by player with portrait, position, team). Paired Over/Under buttons each carry the priced book's
+  line on their first row (`O 245.5`, `U 245.5`) above the chance pill and price, and the name column marks the other
+  book with its logo and line. A shared line lives in the buttons alone.
 - **Player:** Combines all prop markets for each player onto one collapsible card, with a Game lines section.
 - **Grade:** Buckets individual options into collapsible `Good Price`, `Fair Price`, `Rip Off`, and `Ungraded` sections
   (omitting empty buckets) sorted by score so Over and Under can land in different tiers.

@@ -5436,15 +5436,14 @@
           {{else}}
             <span class="ui-identity-wrap max-w-full text-xs font-semibold leading-tight text-ink sm:text-sm">{{.PlayerName}}</span>
           {{end}}
-          {{if or .Position .Team $splitLine .SharedLine .Movement}}
-            <div class="flex min-w-0 flex-wrap items-center gap-x-0.5 text-2xs leading-tight text-ink-muted">
+          {{if or .Position .Team $splitLine .Movement}}
+            <div class="flex min-w-0 flex-wrap items-center gap-x-1 text-2xs leading-tight text-ink-muted">
               {{if or .Position .Team}}
                 <span class="ui-identity-wrap">{{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}</span>
               {{end}}
               {{if $splitLine}}
-                {{template "split-line-inline" $splitLine}}
-              {{else if .SharedLine}}
-                <span class="font-mono text-2xs font-semibold tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>
+                {{if and (or .Position .Team) $splitLine.Alternate}}<span aria-hidden="true">&middot;</span>{{end}}
+                {{template "split-line-other-book" $splitLine}}
               {{end}}
               {{if .Movement}}
                 {{template "line-movement" .Movement}}
@@ -5457,7 +5456,7 @@
       {{$sharedLine := .SharedLine}}
       {{range .Options}}
         <div class="pick-row min-w-0">
-          {{template "pick-ticket-cell" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine "MarketBtn" true "CompactOU" true)}}
+          {{template "pick-ticket-cell" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine "MarketBtn" true)}}
           {{if and .Movement (not .PickID)}}
             <div class="mt-1">{{template "line-movement" .Movement}}</div>
           {{end}}
@@ -5527,12 +5526,10 @@
             class="inline-flex w-fit text-2xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
           >Research</a>
         {{end}}
-        {{if or $splitLine .SharedLine .Movement}}
-          <div class="flex min-w-0 flex-wrap items-center gap-x-0.5 text-2xs leading-tight text-ink-muted">
+        {{if or $splitLine .Movement}}
+          <div class="flex min-w-0 flex-wrap items-center gap-x-1 text-2xs leading-tight text-ink-muted">
             {{if $splitLine}}
-              {{template "split-line-inline" $splitLine}}
-            {{else if .SharedLine}}
-              <span class="font-mono text-2xs font-semibold tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>
+              {{template "split-line-other-book" $splitLine}}
             {{end}}
             {{if .Movement}}
               {{template "line-movement" .Movement}}
@@ -5545,7 +5542,7 @@
       {{range .Options}}
         <div class="pick-row min-w-0">
           {{if $isOU}}
-            {{template "pick-ou-option" (dict "Option" . "SharedLine" $sharedLine "CompactOU" true)}}
+            {{template "pick-ou-option" (dict "Option" . "SharedLine" $sharedLine)}}
           {{else}}
             {{template "pick-ticket-cell" (dict "Option" .)}}
           {{end}}
@@ -5627,14 +5624,9 @@
 {{define "pick-ou-cell-body"}}
   {{$opt := .Option}}
   {{$sharedLine := .SharedLine}}
-  {{$compactOU := .CompactOU}}
   {{with $opt}}
     <span class="flex w-full items-center justify-center gap-1 text-xs font-medium leading-tight text-ink">
-      {{if $compactOU}}
-        <span data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}</span>
-      {{else}}
-        <span class="tabular-nums" data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}O{{else}}U{{end}}{{if .Line}} {{.Line}}{{else if $sharedLine}} {{$sharedLine}}{{end}}</span>
-      {{end}}
+      <span class="tabular-nums" data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}O{{else}}U{{end}}{{if .Line}} {{.Line}}{{else if $sharedLine}} {{$sharedLine}}{{end}}</span>
       {{if .PickID}}<span class="shrink-0 text-2xs font-bold" aria-hidden="true">&#10003;</span>{{end}}
     </span>
     <span class="flex w-full flex-nowrap items-center justify-center gap-1 text-xs leading-tight">
@@ -5660,24 +5652,19 @@
 {{end}}
 
 {{define "pick-ou-option"}}
-  {{template "pick-ticket-cell" (dict "Option" .Option "IsOU" true "SharedLine" .SharedLine "CompactOU" .CompactOU)}}
+  {{template "pick-ticket-cell" (dict "Option" .Option "IsOU" true "SharedLine" .SharedLine)}}
 {{end}}
 
 {{define "pick-market-btn-body"}}
   {{$opt := .Option}}
   {{$isOU := .IsOU}}
   {{$sharedLine := .SharedLine}}
-  {{$compactOU := .CompactOU}}
   {{with $opt}}
     {{- $lineVal := .Line -}}
     {{- if and (not $lineVal) $sharedLine -}}{{- $lineVal = $sharedLine -}}{{- end -}}
     <span class="flex w-full items-center justify-center gap-1 text-xs font-medium leading-tight text-ink">
       {{if $isOU}}
-        {{if $compactOU}}
-          <span data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}</span>
-        {{else}}
-          <span class="tabular-nums" data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}O{{else}}U{{end}}{{if $lineVal}} {{$lineVal}}{{end}}</span>
-        {{end}}
+        <span class="tabular-nums" data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}O{{else}}U{{end}}{{if $lineVal}} {{$lineVal}}{{end}}</span>
       {{else}}
         <span class="ui-identity-wrap text-center" data-live-key="{{pickRowKey .}}:line">{{if and (eq .Side "YES") (not .IsAlt)}}Yes{{else}}{{.Text}}{{end}}</span>
       {{end}}
@@ -5707,7 +5694,6 @@
   {{$sharedLine := .SharedLine}}
   {{$flushLeft := .FlushLeft}}
   {{$marketBtn := .MarketBtn}}
-  {{$compactOU := .CompactOU}}
   {{with $opt}}
   {{- $from := "board" -}}
   {{- if .FromDetail -}}
@@ -5740,6 +5726,9 @@
   {{- $sideLabel := .Text -}}
   {{- if $isOU -}}
     {{- if eq .Side "OVER" -}}{{- $sideLabel = "Over" -}}{{- else -}}{{- $sideLabel = "Under" -}}{{- end -}}
+    {{- $sideLine := .Line -}}
+    {{- if and (not $sideLine) $sharedLine -}}{{- $sideLine = $sharedLine -}}{{- end -}}
+    {{- if $sideLine -}}{{- $sideLabel = printf "%s %s" $sideLabel $sideLine -}}{{- end -}}
   {{- end -}}
   {{if .PickID}}
     <form
@@ -5756,7 +5745,7 @@
         aria-pressed="true"
         title="Remove {{$sideLabel}}"
       >
-        {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine "CompactOU" $compactOU)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine "CompactOU" $compactOU)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
+        {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
         {{template "pick-cell-meter" .}}
       </button>
     </form>
@@ -5769,7 +5758,7 @@
       data-outside-rules
       title="Outside Versus rules"
     >
-      {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine "CompactOU" $compactOU)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine "CompactOU" $compactOU)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
+      {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
       <span class="mt-0.5 inline-flex items-center rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.2 text-2xs font-semibold uppercase tracking-wide text-ink-muted" data-outside-rules-badge>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
       {{template "pick-cell-meter" .}}
     </button>
@@ -5797,7 +5786,7 @@
         class="{{$btnClass}}"
         title="Switch to {{$sideLabel}}"
       >
-        {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine "CompactOU" $compactOU)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine "CompactOU" $compactOU)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
+        {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
         {{template "pick-cell-meter" .}}
       </button>
     </form>
@@ -5811,7 +5800,7 @@
       hx-swap="innerHTML"
       title="Swap into slip"
     >
-      {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine "CompactOU" $compactOU)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine "CompactOU" $compactOU)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
+      {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
       {{template "pick-cell-meter" .}}
     </button>
   {{else}}
@@ -5838,7 +5827,7 @@
         type="submit"
         class="{{$btnClass}}"
       >
-        {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine "CompactOU" $compactOU)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine "CompactOU" $compactOU)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
+        {{if $marketBtn}}{{template "pick-market-btn-body" (dict "Option" . "IsOU" $isOU "SharedLine" $sharedLine)}}{{else if $isOU}}{{template "pick-ou-cell-body" (dict "Option" . "SharedLine" $sharedLine)}}{{else}}{{template "pick-cell-body" (dict "Option" . "FlushLeft" $flushLeft)}}{{end}}
         {{template "pick-cell-meter" .}}
       </button>
     </form>

@@ -3693,8 +3693,9 @@ func TestPickBoardCollapsesPlayerPropRowsAndSwapsAcrossLines(t *testing.T) {
 		"all books and name spellings collapse into one pick-line-group row")
 	assert.Contains(t, body, "Rushing Yards O/U")
 	assert.Contains(t, body, "72.5")
-	assert.Contains(t, body, ">Over<")
-	assert.Contains(t, body, ">Under<")
+	assert.Contains(t, body, ">O 72.5</span>", "the Over button carries the priced line")
+	assert.Contains(t, body, ">U 72.5</span>", "the Under button carries the priced line")
+	assert.Contains(t, body, `data-split-line-book="draftkings"`, "the name column names the other book's line")
 
 	// Pick Over 72.5, then switch to Under 75.5 on the same player prop:
 	// sameBoardLine treats them as the same line so HTMX refreshes only that row.
@@ -3753,7 +3754,7 @@ func TestPickBoardCollapsesPlayerPropRowsAndSwapsAcrossLines(t *testing.T) {
 	swapBody := html.UnescapeString(swapRec.Body.String())
 	assert.Contains(t, swapBody, `id="pick-line-`)
 	assert.Contains(t, swapBody, "72.5")
-	assert.Contains(t, swapBody, `title="Switch to Over"`)
+	assert.Contains(t, swapBody, `title="Switch to Over 72.5"`)
 	assert.Contains(t, swapBody, `aria-pressed="true"`)
 	assert.Contains(t, swapBody, `hx-delete="/legs/`)
 }
@@ -5026,12 +5027,14 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	assert.Contains(t, slateDK, "/static/logo-fanduel.png?v=")
 	assert.NotContains(t, slateDK, "O/U DK")
 
+	// The buttons carry the priced book's line; the name column names only the other book.
 	detailDK := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=receiving", fixture.slip.ID, game.ID))
-	assert.Contains(t, visibleText(detailDK), "DK 68.5 · FD 66.5")
+	assert.Contains(t, visibleText(detailDK), "FD 66.5 O 68.5")
 	assert.Contains(t, detailDK, `data-price-chance`)
-	assert.Contains(t, detailDK, `data-split-line-book="draftkings"`)
 	assert.Contains(t, detailDK, `data-split-line-book="fanduel"`)
-	assert.NotContains(t, detailDK, `data-book-logo`, "pick rows label split books as text, not logos")
+	assert.NotContains(t, detailDK, `data-split-line-book="draftkings"`, "the name column names only the other book")
+	assert.Contains(t, detailDK, `data-book-logo="fanduel"`, "the name column marks the other book with its logo")
+	assert.NotContains(t, detailDK, `data-book-logo="draftkings"`, "the priced book needs no logo on the row")
 	assert.NotContains(t, detailDK, "implied")
 	assert.Contains(t, detailDK, `data-chance-pill="2"`)
 	assert.Contains(t, detailDK, "ui-badge ui-badge--pill chance-2")
@@ -5055,7 +5058,9 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	assert.Contains(t, slateFD, "data-price-chance")
 
 	detailFD := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=receiving", fixture.slip.ID, game.ID))
-	assert.Contains(t, visibleText(detailFD), "FD 66.5 · DK 68.5")
+	assert.Contains(t, visibleText(detailFD), "DK 68.5 O 66.5")
+	assert.Contains(t, detailFD, `data-split-line-book="draftkings"`)
+	assert.NotContains(t, detailFD, `data-split-line-book="fanduel"`, "the name column names only the other book")
 
 	trayFD := get(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID))
 	assert.Contains(t, visibleText(trayFD), "FD 66.5 50% -115 DK 68.5 50% -111")
@@ -5535,7 +5540,7 @@ func TestPickDetailSectionsCollapseByDefaultAndIgnoreLegacySearch(t *testing.T) 
 	assert.Contains(t, legacyBody, "Josh Allen")
 }
 
-func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
+func TestPickBoardOULineInButtonsWithOtherBookNote(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 1)
@@ -5590,18 +5595,18 @@ func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	// 1. Unpicked state: FanDuel-style market card with compact O/U buttons and the other book's line inside each.
+	// 1. Unpicked state: O/U buttons carry the priced book's line, and the name column names only the other book.
 	unpicked := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=passing").Body.String())
 	assert.Contains(t, unpicked, "Passing Yards O/U")
-	assert.Contains(t, unpicked, "245.5")
-	assert.Equal(t, 1, strings.Count(visibleText(unpicked), "DK 245.5 · FD 242.5"),
-		"split line is hoisted once in the line slot, not duplicated in both buttons")
+	assert.Equal(t, 1, strings.Count(visibleText(unpicked), "DK 245.5"),
+		"the other book's line is named once in the name column, not duplicated in both buttons")
 	assert.Contains(t, unpicked, `data-split-line-book="draftkings"`)
-	assert.Contains(t, unpicked, `data-split-line-book="fanduel"`)
-	assert.NotContains(t, unpicked, `data-book-logo`, "pick rows label split books as text, not logos")
+	assert.NotContains(t, unpicked, `data-split-line-book="fanduel"`, "the priced book's line lives in the buttons")
+	assert.Contains(t, unpicked, `data-book-logo="draftkings"`, "the name column marks the other book with its logo")
+	assert.NotContains(t, unpicked, `data-book-logo="fanduel"`, "the priced book needs no logo on the row")
 	assert.Contains(t, unpicked, `data-price-chance`)
-	assert.Contains(t, unpicked, ">Over</span>")
-	assert.Contains(t, unpicked, ">Under</span>")
+	assert.Contains(t, unpicked, ">O 242.5</span>", "the Over button carries the priced line")
+	assert.Contains(t, unpicked, ">U 242.5</span>", "the Under button carries the priced line")
 	assert.Contains(t, unpicked, `hx-post="/slips/`)
 	assert.Contains(t, unpicked, `hx-target="#pick-detail"`)
 	assert.NotContains(t, unpicked, "tap to add")
@@ -5637,7 +5642,7 @@ func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
 	assert.Contains(t, pickedRow, `aria-pressed="true"`)
 	assert.Contains(t, pickedRow, "✓")
 	assert.Contains(t, pickedRow, `hx-put="/legs/`)
-	assert.Contains(t, pickedRow, `title="Switch to Under"`)
+	assert.Contains(t, pickedRow, `title="Switch to Under 242.5"`)
 	assert.Contains(t, pickedRow, `hx-target="closest .pick-line-group"`)
 	assert.NotContains(t, pickedRow, "tap to remove")
 	assert.NotContains(t, pickedRow, "tap to switch")
@@ -5940,6 +5945,7 @@ func TestPickRowPhoneLayoutWrapsIdentityLabelsSplitLinesAndKeepsChanceBesidePric
 			{Book: "draftkings", Code: "DK", Line: "232.5"},
 			{Book: "fanduel", Code: "FD", Line: "234.5"},
 		},
+		Alternate: &webui.SplitLineItem{Book: "fanduel", Code: "FD", Line: "234.5"},
 	}
 	rendered, err := renderer.RenderPartial("pick-line-group", webui.PickLineGroupView{
 		ID:         "phone-row",
@@ -5997,13 +6003,14 @@ func TestPickRowPhoneLayoutWrapsIdentityLabelsSplitLinesAndKeepsChanceBesidePric
 	assert.Contains(t, out, `class="ui-identity-wrap">WR &middot; BUF`)
 	assert.NotContains(t, out, "truncate", "pick rows do not clip primary identities")
 	assert.Contains(t, out, `data-split-line`)
-	assert.Contains(t, out, `data-split-line-book="draftkings"`)
 	assert.Contains(t, out, `data-split-line-book="fanduel"`)
-	assert.NotContains(t, out, `data-book-logo`, "split lines use labeled text, not logos")
-	assert.Contains(t, visibleText(out), "DK 232.5 · FD 234.5")
+	assert.NotContains(t, out, `data-split-line-book="draftkings"`, "the name column names only the other book")
+	assert.Contains(t, out, `data-book-logo="fanduel"`, "the name column marks the other book with its logo")
+	assert.NotContains(t, out, `data-book-logo="draftkings"`, "the priced book needs no logo on the row")
+	assert.Contains(t, visibleText(out), "WR · BUF · FD 234.5")
 	assert.Contains(t, out, `class="ui-market-ou-grid"`)
 
-	// Pick cells stay two lines: side above the chance pill beside the price.
+	// Pick cells stay two lines: side and line above the chance pill beside the price.
 	assert.Contains(t, out, `class="flex w-full flex-nowrap items-center justify-center gap-1 text-xs leading-tight"`)
 	assert.Contains(
 		t,
@@ -6012,8 +6019,8 @@ func TestPickRowPhoneLayoutWrapsIdentityLabelsSplitLinesAndKeepsChanceBesidePric
 	)
 	assert.Contains(t, out, `data-chance-pill="2"`)
 	assert.Contains(t, out, `data-price-chance`)
-	assert.Contains(t, out, `>Over</span>`)
-	assert.Contains(t, out, `>Under</span>`)
+	assert.Contains(t, out, `>O 232.5</span>`)
+	assert.Contains(t, out, `>U 234.5</span>`)
 	assert.Contains(t, out, `>52%</span>`, "the compact pill shows the percent beside the price")
 	assert.Contains(t, out, `aria-label="52% implied"`, "raw-price chances stay labeled implied for assistive tech")
 	assert.Contains(t, out, `title="Chance to hit 52% implied"`)
@@ -6035,9 +6042,14 @@ func TestPickRowPhoneLayoutWrapsIdentityLabelsSplitLinesAndKeepsChanceBesidePric
 	})
 	require.NoError(t, err)
 	sharedOut := string(shared)
-	assert.Contains(t, sharedOut, `data-live-key="pick-line:shared-row"`,
-		"the shared line keeps its live-update hook on the metadata line")
-	assert.Contains(t, sharedOut, `>232.5</span>`, "a shared line prints once concisely on the metadata line")
+	assert.Contains(t, sharedOut, `>O 232.5</span>`, "the Over button carries the shared line")
+	assert.Contains(t, sharedOut, `>U 232.5</span>`, "the Under button carries the shared line")
+	assert.Equal(
+		t,
+		2,
+		strings.Count(visibleText(sharedOut), "232.5"),
+		"a shared line prints once per button, not in the name column",
+	)
 	assert.NotContains(t, sharedOut, `data-split-line`, "a shared line is not a split line")
 }
 
@@ -6070,12 +6082,18 @@ func TestPickBoardLockedAndGradedRowsKeepCompactCellGrammar(t *testing.T) {
 	assertCompact("graded")
 }
 
-func TestSplitLineRowsUseCompactLabeledTextAndDeViggedChances(t *testing.T) {
+func TestSplitLineRowsNameOnlyTheOtherBookAndKeepLineInButtons(t *testing.T) {
 	t.Parallel()
 
 	renderer, err := sharedTestRenderer()
 	require.NoError(t, err)
 
+	other := webui.SplitLineItem{
+		Book:        "fanduel",
+		Code:        "FD",
+		Line:        "66.5",
+		PriceChance: webui.PriceChanceView{Price: "-115", Chance: "51%"},
+	}
 	parts := &webui.SplitLineParts{
 		Raw: "DK 68.5 · 50% chance at -110 · FD 66.5 · 51% chance at -115",
 		Items: []webui.SplitLineItem{
@@ -6085,13 +6103,9 @@ func TestSplitLineRowsUseCompactLabeledTextAndDeViggedChances(t *testing.T) {
 				Line:        "68.5",
 				PriceChance: webui.PriceChanceView{Price: "-110", Chance: "50%"},
 			},
-			{
-				Book:        "fanduel",
-				Code:        "FD",
-				Line:        "66.5",
-				PriceChance: webui.PriceChanceView{Price: "-115", Chance: "51%"},
-			},
+			other,
 		},
+		Alternate: &other,
 	}
 	rendered, err := renderer.RenderPartial("pick-line-group", webui.PickLineGroupView{
 		ID:         "split-group",
@@ -6105,13 +6119,28 @@ func TestSplitLineRowsUseCompactLabeledTextAndDeViggedChances(t *testing.T) {
 	})
 	require.NoError(t, err)
 	out := string(rendered)
-	assert.Contains(t, out, `data-split-line-book="draftkings"`)
 	assert.Contains(t, out, `data-split-line-book="fanduel"`)
-	assert.NotContains(t, out, `data-book-logo`, "compact split lines use labeled text, not logos")
+	assert.NotContains(
+		t,
+		out,
+		`data-split-line-book="draftkings"`,
+		"the priced book's line lives in the buttons, not the name column",
+	)
+	assert.Contains(t, out, `data-book-logo="fanduel"`, "the name column marks the other book with its logo")
+	assert.NotContains(t, out, `data-book-logo="draftkings"`, "the priced book needs no logo on the row")
 	assert.Contains(t, out, `data-price-chance`)
 	assert.NotContains(t, out, "ui-badge ui-badge--pill", "compact split-line row omits bulky chance pills")
 	assert.NotContains(t, out, "implied")
-	assert.Contains(t, visibleText(out), "DK 68.5 · FD 66.5")
+	assert.Contains(t, visibleText(out), "FD 66.5")
+	assert.NotContains(t, visibleText(out), "DK 68.5 · FD 66.5", "the name column no longer repeats both books")
+	assert.Contains(t, out, ">O 68.5</span>", "the Over button carries the priced line")
+	assert.Contains(t, out, ">U 68.5</span>", "the Under button carries the priced line")
+	assert.Contains(
+		t,
+		out,
+		`title="DK 68.5 · 50% chance at -110 · FD 66.5 · 51% chance at -115"`,
+		"the note still explains both books on hover",
+	)
 }
 
 func TestPickGameHighlightsRiskModeEndpoint(t *testing.T) {
