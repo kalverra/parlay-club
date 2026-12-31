@@ -134,9 +134,9 @@ export function openUniversalSearch(trigger: Element | null | undefined): void {
         universalSearchInput.getAttribute("hx-get") ||
         universalSearchResults.getAttribute("data-search-results-url") ||
         "";
-      const liveURL = universalSearchURLWithLiveBoost(baseURL);
-      if (liveURL) {
-        universalSearchResults.setAttribute("data-search-results-url", liveURL);
+      const boostURL = universalSearchURLWithLiveBoost(baseURL);
+      if (boostURL) {
+        universalSearchResults.setAttribute("data-search-results-url", boostURL);
       }
     }
   }
@@ -208,11 +208,11 @@ export function initSearch(ctx: ClientContext, showToast: SearchToast): void {
       if (!event.detail) {
         return;
       }
-      const liveURL = universalSearchURLWithLiveBoost(event.detail.path || "");
-      if (liveURL) {
-        event.detail.path = liveURL;
+      const boostURL = universalSearchURLWithLiveBoost(event.detail.path || "");
+      if (boostURL) {
+        event.detail.path = boostURL;
         if (universalSearchResults) {
-          universalSearchResults.setAttribute("data-search-results-url", liveURL);
+          universalSearchResults.setAttribute("data-search-results-url", boostURL);
         }
       }
     });

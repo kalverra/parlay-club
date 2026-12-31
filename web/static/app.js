@@ -1553,9 +1553,9 @@
         }
       }
     }
-    document.body.addEventListener("htmx:responseError", resetFailedDisclosure);
-    document.body.addEventListener("htmx:sendError", resetFailedDisclosure);
-    document.body.addEventListener("htmx:timeout", resetFailedDisclosure);
+    ctx2.bus.on("htmx:responseError", (event) => resetFailedDisclosure(event), { target: "body" });
+    ctx2.bus.on("htmx:sendError", (event) => resetFailedDisclosure(event), { target: "body" });
+    ctx2.bus.on("htmx:timeout", (event) => resetFailedDisclosure(event), { target: "body" });
   }
 
   // web/client/features/scroll-state.ts
@@ -1951,9 +1951,9 @@
       universalSearchInput.value = "";
       if (universalSearchResults) {
         const baseURL = universalSearchInput.getAttribute("hx-get") || universalSearchResults.getAttribute("data-search-results-url") || "";
-        const liveURL = universalSearchURLWithLiveBoost(baseURL);
-        if (liveURL) {
-          universalSearchResults.setAttribute("data-search-results-url", liveURL);
+        const boostURL = universalSearchURLWithLiveBoost(baseURL);
+        if (boostURL) {
+          universalSearchResults.setAttribute("data-search-results-url", boostURL);
         }
       }
     }
@@ -2019,11 +2019,11 @@
         if (!event.detail) {
           return;
         }
-        const liveURL = universalSearchURLWithLiveBoost(event.detail.path || "");
-        if (liveURL) {
-          event.detail.path = liveURL;
+        const boostURL = universalSearchURLWithLiveBoost(event.detail.path || "");
+        if (boostURL) {
+          event.detail.path = boostURL;
           if (universalSearchResults) {
-            universalSearchResults.setAttribute("data-search-results-url", liveURL);
+            universalSearchResults.setAttribute("data-search-results-url", boostURL);
           }
         }
       });
@@ -6786,6 +6786,7 @@
   initScrollState(ctx);
   initStakePreview(ctx, (container, stake) => legacy.syncTrayBankroll(container, stake));
   initOptimisticPicks(ctx);
+  initRecord(ctx);
   initFeedback(ctx);
   initDock(ctx);
   initLivePanel(ctx);
@@ -6795,6 +6796,5 @@
   initTerms(ctx);
   initPlayPopovers(ctx);
   initSearch(ctx, (message, tone) => legacy.showToast(message, tone));
-  initRecord(ctx);
   initTrail(ctx);
 })();

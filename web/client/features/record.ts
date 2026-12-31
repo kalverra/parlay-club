@@ -105,7 +105,7 @@ export function initRecord(ctx: ClientContext): void {
     }
   }
 
-  document.body.addEventListener("htmx:responseError", resetFailedDisclosure);
-  document.body.addEventListener("htmx:sendError", resetFailedDisclosure);
-  document.body.addEventListener("htmx:timeout", resetFailedDisclosure);
+  ctx.bus.on("htmx:responseError", (event) => resetFailedDisclosure(event), { target: "body" });
+  ctx.bus.on("htmx:sendError", (event) => resetFailedDisclosure(event), { target: "body" });
+  ctx.bus.on("htmx:timeout", (event) => resetFailedDisclosure(event), { target: "body" });
 }

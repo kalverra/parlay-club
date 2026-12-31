@@ -382,6 +382,87 @@ test("a failed data-load-once disclosure retries, then stops requesting", { time
   }
 });
 
+test("a loaded research toggle ignores repeat taps without a pending state", { timeout: 60000 }, async () => {
+  const { cdp } = chrome;
+  await openDraftPick(cdp, { game: "401873038" });
+  await waitFor(
+    cdp,
+    `(() => {
+      const toggle = document.querySelector("button[data-ticket-research-toggle][data-load-once]");
+      return toggle instanceof HTMLButtonElement
+        && (toggle.getAttribute("hx-get") || "").includes("/build/bet/preview");
+    })()`,
+    { label: "load-once research toggle" },
+  );
+  await evaluate(
+    cdp,
+    `(() => {
+      window.__researchToggle = document.querySelector("button[data-ticket-research-toggle][data-load-once]");
+      window.__researchToggle?.click();
+      return window.__researchToggle instanceof HTMLButtonElement;
+    })()`,
+  );
+  await waitFor(
+    cdp,
+    `(() => {
+      const toggle = window.__researchToggle;
+      const row = toggle?.closest(".pick-line-group, .ui-ticket-row");
+      const drawer = row?.querySelector("[data-bet-preview-drawer]");
+      return toggle instanceof HTMLButtonElement
+        && toggle.dataset.loaded === "1"
+        && toggle.getAttribute("aria-expanded") === "true"
+        && drawer instanceof HTMLElement
+        && !drawer.hidden;
+    })()`,
+    { label: "research toggle to load its preview and open" },
+  );
+
+  const network = captureNetwork(cdp);
+  try {
+    network.clear();
+    await evaluate(
+      cdp,
+      `(() => {
+        window.__researchToggle?.click();
+        return window.__researchToggle instanceof HTMLButtonElement;
+      })()`,
+    );
+    await waitFor(
+      cdp,
+      `(() => {
+        const toggle = window.__researchToggle;
+        const row = toggle?.closest(".pick-line-group, .ui-ticket-row");
+        const drawer = row?.querySelector("[data-bet-preview-drawer]");
+        return toggle instanceof HTMLButtonElement
+          && toggle.getAttribute("aria-expanded") === "false"
+          && drawer instanceof HTMLElement
+          && drawer.hidden;
+      })()`,
+      { label: "loaded research toggle to close on the next tap" },
+    );
+    await evaluate(cdp, "new Promise((resolve) => setTimeout(() => resolve(true), 250))", true);
+    const repeated = await evaluate(
+      cdp,
+      `(() => {
+        const toggle = window.__researchToggle;
+        return toggle instanceof HTMLButtonElement
+          ? {
+              pending: toggle.classList.contains("ui-tap-pending"),
+              busy: toggle.getAttribute("aria-busy"),
+            }
+          : null;
+      })()`,
+    );
+    assert.ok(repeated, "the research toggle stays in the document");
+    assert.equal(repeated.pending, false, "a repeat tap on a loaded research toggle leaves no pending class");
+    assert.equal(repeated.busy, null, "a repeat tap on a loaded research toggle leaves no aria-busy");
+    const repeatedRequests = network.requests.filter((request) => request.url.includes("/build/bet/preview")).length;
+    assert.equal(repeatedRequests, 0, "a loaded research toggle does not request the preview again");
+  } finally {
+    network.stop();
+  }
+});
+
 test("waitForSwap preserves formatted times across a shell swap", { timeout: 30000 }, async () => {
   const { cdp } = chrome;
   await openScenario(cdp);

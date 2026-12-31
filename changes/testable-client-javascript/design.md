@@ -502,3 +502,4 @@ saying the script ships as written)
 - [x] Phase 4 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
 - [x] Phase 5 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
 - [x] Phase 6 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 7 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
