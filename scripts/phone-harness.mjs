@@ -1026,8 +1026,8 @@ export function validate({ route, viewport, theme, measurement, failures }) {
     failures.push(`${where}: market strip is missing on the research route`);
   } else {
     scrollContainer("market strip", strip, strip.overflowX);
-    if (strip.scrollWidth > strip.clientWidth + 1 && !strip.scrollable) {
-      failures.push(`${where}: scrolling market strip is missing data-strip-scrollable`);
+    if (strip.chipCount === 0) {
+      failures.push(`${where}: no visible market chips found in the research market strip`);
     }
     for (const height of strip.chipHeights) {
       if (height > researchRowLimit + 0.01) {
@@ -1039,6 +1039,9 @@ export function validate({ route, viewport, theme, measurement, failures }) {
     }
   }
 
+  if (research.correlated.length === 0) {
+    failures.push(`${where}: no visible correlated rows found on the research route`);
+  }
   for (const row of research.correlated) {
     if (row.height > researchRowLimit + 0.01) {
       failures.push(

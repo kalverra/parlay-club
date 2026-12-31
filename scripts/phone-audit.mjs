@@ -2,7 +2,8 @@
 // Headless-Chrome phone audit for the shared phone-first layout contract.
 // It boots an ephemeral offline sandbox server, visits the core routes at the
 // compact, reference, and large phone viewports, and checks overflow, pick
-// board geometry, clipped primary names, and the first market card offset.
+// board geometry, clipped primary names, the first market card offset, and
+// the two showcase research fixtures' chart, strip, and row geometry.
 //
 // Usage: node scripts/phone-audit.mjs [--all-themes]
 
@@ -90,6 +91,14 @@ async function discoverRoutes(base) {
   const infoBody = await client.text("/dev/sandbox/info");
   const info = JSON.parse(infoBody);
   const fixtures = info.fixtures || {};
+  if (Object.keys(fixtures).length === 0) {
+    throw new Error("/dev/sandbox/info returned no showcase fixtures");
+  }
+  for (const name of ["research-crowded", "research-wide-markets"]) {
+    if (!fixtures[name]) {
+      throw new Error(`/dev/sandbox/info is missing the ${name} showcase fixture`);
+    }
+  }
   for (const name of Object.keys(fixtures).sort()) {
     routes.push({
       name: `Research (${name})`,
