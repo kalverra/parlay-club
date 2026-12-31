@@ -399,7 +399,7 @@ tests catch it)
 
 - [x] Move the modal lifecycle into `core/modal.ts` and every sheet owner into `features/sheets.ts`, with the load-time
       dialog captures moved into `init`, plus unit tests for the fallback-selector escaper and focus restore.
-- [ ] Add behavior tests for open, close, focus restore, request-trigger capture, and failed-tap toast on a sheet, then
+- [x] Add behavior tests for open, close, focus restore, request-trigger capture, and failed-tap toast on a sheet, then
       delete the Go tests those replace.
 
 ### Phase 4: Move term explainers, strips, and play popovers

@@ -84,16 +84,6 @@ func TestAppJSKeepsThePickSlateScroll(t *testing.T) {
 	assert.Contains(t, script, "htmx:afterSwap", "the handler restores it after the swap")
 }
 
-func TestAppJSOpensAndClosesThePickDock(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	assert.Contains(t, script, `"pick-tray-body"`, "the sheet opens once its tray lands")
-	assert.Contains(t, script, `"pick-tray-sheet"`, "the sheet shell is wired up")
-	assert.Contains(t, script, "data-close-dock", "the sheet has a close control")
-}
-
 func TestAppJSPreviewStakeSyncsTheDockAndSheet(t *testing.T) {
 	t.Parallel()
 
@@ -549,58 +539,6 @@ func TestAppJSSyncsOverflowingStrips(t *testing.T) {
 		script,
 		"disclosure toggles should re-measure strips in capture phase",
 	)
-}
-
-func TestAppJSSharesModalSheetFocusLifecycle(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		"function openModalSheet(dialog: HTMLElement | null, trigger: Element | null | undefined): void {",
-		"function closeModalSheet(dialog: HTMLElement | null | undefined): void {",
-		"function modalFocusTarget(dialog: HTMLElement | null): HtmlFocusable | null {",
-		"function restoreModalFocus(dialog: HTMLElement | null): void {",
-		"function wireModalSheetClose(dialog: HTMLElement): void {",
-		"function modalTriggerFallbackSelector(trigger: Element | null): string {",
-		`trigger.getAttribute("data-modal-return")`,
-		`dialog.querySelector<HtmlFocusable>("[data-modal-focus]")`,
-		`dialog.querySelector<HtmlFocusable>("[autofocus]")`,
-		`'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])'`,
-		`heading.setAttribute("tabindex", "-1")`,
-		`field.classList.contains("sr-only")`,
-		`field.closest(".hidden, [hidden]")`,
-		`focus({ preventScroll: true })`,
-		`dialog.addEventListener("close", () => restoreModalFocus(dialog))`,
-		"function clearSheetBodyAfterClose(dialog: HTMLElement | null, clearBody: (() => void) | null): void {",
-		"clearSheetBodyAfterClose(legSheet, clearLegSheet)",
-		"modalFallbackSelectors",
-		"document.querySelector<HtmlFocusable>(fallbackSelector)",
-		"modalRequestTriggers",
-		"modalRequestTrigger(event)",
-		"openLegSheet(sheetTrigger)",
-		"openSwapSheet(sheetTrigger)",
-		"openDockSheet(sheetTrigger)",
-		"openBetAddDialog(sheetTrigger)",
-		"openWagerDialog(sheetTrigger)",
-		"openModalSheet(legSheet, trigger)",
-		"closeModalSheet(legSheet)",
-		"openModalSheet(swapSheet, trigger)",
-		"closeModalSheet(swapSheet)",
-		"openModalSheet(dockSheet, trigger)",
-		"closeModalSheet(dockSheet)",
-		"openModalSheet(betAddDialog, trigger)",
-		"closeModalSheet(betAddDialog)",
-		"openModalSheet(wagerDialog, trigger)",
-		"closeModalSheet(wagerDialog)",
-		"openModalSheet(sandboxDrawerDialog, trigger || sandboxDrawerTrigger)",
-		"closeModalSheet(sandboxDrawerDialog)",
-	} {
-		assert.Contains(t, script, want)
-	}
-
-	assert.Equal(t, 1, strings.Count(script, ".showModal()"),
-		"openModalSheet is the one place that opens modal sheets")
 }
 
 func TestAppJSWiresUniversalSearchDialog(t *testing.T) {
@@ -1236,34 +1174,8 @@ func TestAppJSOnlySamplesUserInitiatedRequests(t *testing.T) {
 	assert.Less(t, guard, claim, "a request is dropped before it can claim a tap start")
 }
 
-func TestAppJSHandlesFailedTapsAndToastsInSheets(t *testing.T) {
+func TestTemplatesPinErrorHandlingHooks(t *testing.T) {
 	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		"export function isUserTapOrWrite(detail: HtmxEventDetail | null | undefined): boolean {",
-		`verb !== "get" && verb !== "head"`,
-		"let pageClosing = false;",
-		`window.addEventListener("pagehide", () => {`,
-		`window.addEventListener("pageshow", () => {`,
-		`source.closest("[data-own-error]")`,
-		`document.body.addEventListener("htmx:responseError"`,
-		`document.body.addEventListener("htmx:sendError"`,
-		`document.body.addEventListener("htmx:timeout"`,
-		"function failedTapMessage(kind: string): string {",
-		`"That didn't go through. Try again."`,
-		`"No connection. Check your signal and try again."`,
-		`"That took too long. Check your picks before trying again."`,
-		`document.querySelectorAll("dialog[open]")`,
-		`toast.setAttribute("role", success ? "status" : "alert")`,
-		"border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink",
-	} {
-		assert.Contains(t, script, want)
-	}
-
-	assert.NotContains(t, script, "border-rose-700 bg-rose-950",
-		"toast uses theme danger colors")
 
 	layout, err := fs.ReadFile(assets.Templates, "templates/layout.html")
 	require.NoError(t, err)

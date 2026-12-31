@@ -5,7 +5,6 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -223,13 +222,8 @@ func TestRecordBookTransparencyHiddenWhenReplayEmpty(t *testing.T) {
 	assert.NotContains(t, body, `data-transparency-section`)
 }
 
-func TestRecordBookMatchesAppJSTagExplainIDs(t *testing.T) {
+func TestRecordBookRendersTagExplainDialogIDs(t *testing.T) {
 	t.Parallel()
-
-	script := clientSource(t)
-
-	matches := regexp.MustCompile(`getElementById\("(tag-explain-[^"]+)"\)`).FindAllStringSubmatch(script, -1)
-	require.NotEmpty(t, matches)
 
 	f := newSlipFixture(t, 2)
 	rec := httptest.NewRecorder()
@@ -239,15 +233,13 @@ func TestRecordBookMatchesAppJSTagExplainIDs(t *testing.T) {
 
 	assert.Contains(t, body, `<dialog id="tag-explain-dialog" class="leg-sheet"`)
 	assert.Contains(t, body, `data-close-tag-explain`)
-	for _, match := range matches {
-		id := match[1]
-		assert.Contains(
-			t,
-			body,
-			`id="`+id+`"`,
-			"app.js references #%s which is missing from rendered /record page",
-			id,
-		)
+	for _, id := range []string{
+		"tag-explain-tone",
+		"tag-explain-title",
+		"tag-explain-body",
+		"tag-explain-rule",
+	} {
+		assert.Contains(t, body, `id="`+id+`"`, "the record page must render #%s for the tag explain sheet", id)
 	}
 }
 

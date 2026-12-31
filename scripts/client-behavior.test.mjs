@@ -42,10 +42,27 @@ const ALLOWED_TIMING_FIELDS = new Set([
 let sandbox;
 let chrome;
 let client;
-let selected;
-let scenario;
 
-async function openScenario(cdp) {
+async function openScenario(cdp, id = "slip-open") {
+  const info = await readSandboxInfo(client);
+  const declaration = info.scenarios.find((entry) => entry.id === id);
+  if (!declaration) {
+    throw new Error(`sandbox scenario catalog is missing ${id}`);
+  }
+  const selected = await selectState(client, {
+    stage: declaration.stage,
+    persona: declaration.persona,
+    group: declaration.group,
+  });
+  const scenario = selected.info.scenarios.find((entry) => entry.id === id);
+  if (!scenario) {
+    throw new Error(`resolved sandbox scenario catalog is missing ${id}`);
+  }
+  await openPage(cdp, {
+    base: sandbox.base,
+    viewport: REFERENCE_VIEWPORT,
+    cookies: selected.cookies,
+  });
   await navigate(cdp, `${sandbox.base}${scenario.path}`);
 }
 
@@ -53,25 +70,6 @@ before(async () => {
   sandbox = await startSandbox();
   chrome = await launchChrome(await findChrome());
   client = await signIn(sandbox.base);
-  const info = await readSandboxInfo(client);
-  const declaration = info.scenarios.find((entry) => entry.id === "slip-open");
-  if (!declaration) {
-    throw new Error("sandbox scenario catalog is missing slip-open");
-  }
-  selected = await selectState(client, {
-    stage: declaration.stage,
-    persona: declaration.persona,
-    group: declaration.group,
-  });
-  scenario = selected.info.scenarios.find((entry) => entry.id === "slip-open");
-  if (!scenario) {
-    throw new Error("resolved sandbox scenario catalog is missing slip-open");
-  }
-  await openPage(chrome.cdp, {
-    base: sandbox.base,
-    viewport: REFERENCE_VIEWPORT,
-    cookies: selected.cookies,
-  });
 });
 
 after(async () => {
@@ -200,4 +198,204 @@ test("captureNetwork records the bundle's client-timing beacon for a real naviga
   } finally {
     network.stop();
   }
+});
+
+test("tray sheet opens from the dock request trigger and restores focus on close", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "pick-slate");
+  await waitFor(cdp, 'document.querySelector(".ui-dock-bar") !== null', {
+    label: "pick dock trigger",
+  });
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(cdp, 'document.querySelector(".ui-dock-bar").click(); true');
+    },
+    'document.querySelector("#pick-tray-sheet")?.open === true',
+    { label: "tray sheet to open after the tray swap" },
+  );
+  const opened = await evaluate(
+    cdp,
+    `(() => {
+      const dialog = document.querySelector("#pick-tray-sheet");
+      if (!(dialog instanceof HTMLDialogElement)) {
+        return null;
+      }
+      const focus = dialog.querySelector("[data-modal-focus]");
+      const body = dialog.querySelector("#pick-tray-body");
+      return {
+        open: dialog.open,
+        hasBody: (body?.childElementCount ?? 0) > 0,
+        focusInside: focus !== null && document.activeElement === focus,
+        fallback: dialog.dataset.modalFallbackSelector || "",
+      };
+    })()`,
+  );
+  assert.ok(opened, "the tray sheet remains in the document");
+  assert.equal(opened.open, true, "the tray sheet opens in the dialog");
+  assert.equal(opened.hasBody, true, "the tray body arrives before the sheet opens");
+  assert.equal(opened.focusInside, true, "focus moves to the sheet's modal focus target");
+  assert.ok(
+    opened.fallback.startsWith("button[hx-get="),
+    `the request trigger becomes the fallback opener selector, got ${opened.fallback}`,
+  );
+
+  const closed = await evaluate(
+    cdp,
+    `(() => {
+      const button = document.querySelector("#pick-tray-sheet [data-close-dock]");
+      if (!(button instanceof HTMLElement)) {
+        return false;
+      }
+      button.click();
+      return true;
+    })()`,
+  );
+  assert.equal(closed, true, "the tray sheet exposes its close control");
+  await waitForGone(cdp, 'document.querySelector("#pick-tray-sheet")?.open === true', {
+    label: "tray sheet to close",
+  });
+  await waitFor(cdp, 'document.activeElement === document.querySelector(".ui-dock-bar")', {
+    label: "focus to return to the dock trigger",
+  });
+  await waitFor(cdp, '(document.querySelector("#pick-tray-body")?.childElementCount ?? 0) === 0', {
+    label: "closed tray body to clear",
+  });
+});
+
+test("a failed tap inside an open sheet puts the error toast inside that sheet", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "pick-slate");
+  await waitFor(cdp, 'document.querySelector(".ui-dock-bar") !== null', {
+    label: "pick dock trigger",
+  });
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(cdp, 'document.querySelector(".ui-dock-bar").click(); true');
+    },
+    'document.querySelector("#pick-tray-sheet")?.open === true',
+    { label: "tray sheet to open after the tray swap" },
+  );
+  const tapped = await evaluate(
+    cdp,
+    `(() => {
+      const dialog = document.querySelector("#pick-tray-sheet");
+      if (!(dialog instanceof HTMLDialogElement) || !dialog.open || !window.htmx) {
+        return false;
+      }
+      const button = document.createElement("button");
+      button.id = "failed-tap-probe";
+      button.type = "button";
+      button.setAttribute("hx-post", "/no-such-sheet-endpoint");
+      button.setAttribute("hx-swap", "none");
+      dialog.append(button);
+      window.htmx.process(button);
+      button.click();
+      return true;
+    })()`,
+  );
+  assert.equal(tapped, true, "the open sheet can send a failing write request");
+  await waitFor(cdp, 'document.querySelector("#pick-tray-sheet #app-toast") !== null', {
+    label: "failed-tap toast inside the open sheet",
+  });
+  const toast = await evaluate(
+    cdp,
+    `(() => {
+      const dialog = document.querySelector("#pick-tray-sheet");
+      const element = dialog?.querySelector("#app-toast");
+      if (!dialog || !element) {
+        return null;
+      }
+      return {
+        role: element.getAttribute("role"),
+        text: element.textContent,
+        danger: element.className.includes("border-danger") && element.className.includes("bg-danger-soft"),
+        outsideDialog: document.querySelector("body > #app-toast") !== null,
+      };
+    })()`,
+  );
+  assert.deepEqual(toast, {
+    role: "alert",
+    text: "That didn't go through. Try again.",
+    danger: true,
+    outsideDialog: false,
+  });
+});
+
+test("tag explain sheet opens with the chip details and restores focus on close", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "record");
+  await waitFor(
+    cdp,
+    `(() => {
+      const graded = document.querySelector("#record-graded");
+      return graded !== null
+        && !graded.hasAttribute("hx-get")
+        && document.querySelector("[data-tag-explain]") !== null;
+    })()`,
+    { label: "record tag chips after the lazy standings swap", timeoutMs: 15000 },
+  );
+  const clicked = await evaluate(
+    cdp,
+    `(() => {
+      const chip = document.querySelector("[data-tag-explain]");
+      if (!(chip instanceof HTMLElement)) {
+        return null;
+      }
+      const details = {
+        label: chip.getAttribute("data-tag-label") || "",
+        tone: chip.getAttribute("data-tag-tone") || "praise",
+        explanation: chip.getAttribute("data-tag-explanation") || "",
+        rule: chip.getAttribute("data-tag-rule") || "",
+      };
+      chip.click();
+      return details;
+    })()`,
+  );
+  assert.ok(clicked && clicked.label, "the record page renders a tag chip");
+  await waitFor(cdp, 'document.querySelector("#tag-explain-dialog")?.open === true', {
+    label: "tag explain sheet to open",
+  });
+  const rendered = await evaluate(
+    cdp,
+    `(() => ({
+      title: document.querySelector("#tag-explain-title")?.textContent || "",
+      tone: document.querySelector("#tag-explain-tone")?.textContent || "",
+      body: document.querySelector("#tag-explain-body")?.textContent || "",
+      rule: document.querySelector("#tag-explain-rule")?.textContent || "",
+      focusInside: document.querySelector("#tag-explain-dialog")?.contains(document.activeElement) === true,
+    }))()`,
+  );
+  assert.equal(rendered.title, clicked.label);
+  assert.equal(rendered.tone, clicked.tone === "insult" ? "Insult" : "Praise");
+  assert.equal(rendered.body, clicked.explanation);
+  assert.equal(rendered.rule, clicked.rule);
+  assert.equal(rendered.focusInside, true, "focus moves inside the tag explain sheet");
+
+  const closed = await evaluate(
+    cdp,
+    `(() => {
+      const button = document.querySelector("#tag-explain-dialog [data-close-tag-explain]");
+      if (!(button instanceof HTMLElement)) {
+        return false;
+      }
+      button.click();
+      return true;
+    })()`,
+  );
+  assert.equal(closed, true, "the tag explain sheet exposes its close control");
+  await waitForGone(cdp, 'document.querySelector("#tag-explain-dialog")?.open === true', {
+    label: "tag explain sheet to close",
+  });
+  await waitFor(
+    cdp,
+    `(() => {
+      const active = document.activeElement;
+      return active instanceof HTMLElement
+        && active.matches("[data-tag-explain]")
+        && active.getAttribute("data-tag-label") === ${JSON.stringify(clicked.label)};
+    })()`,
+    { label: "focus to return to the tag chip" },
+  );
 });
