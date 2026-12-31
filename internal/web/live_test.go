@@ -933,7 +933,7 @@ func TestLivePageCollapsibleSlipsSortFilterAndDimWonLegs(t *testing.T) {
 	assert.NotRegexp(t, `\sopen[\s>]`, detailsTag(versusBusted.ID))
 
 	// Summary lines and status pills.
-	assert.Contains(t, body, `data-live-slip-summary>1/2 hit · 1 busted</span>`)
+	assert.Contains(t, body, `data-live-slip-summary>1/2 hit · 1 leg lost</span>`)
 	assert.Contains(t, body, `data-live-slip-summary>1/1 hit</span>`)
 	assert.Contains(t, body, `data-live-slip-status-pill>BUSTED</span>`)
 	assert.Contains(t, body, `data-live-slip-status-pill>CASHED</span>`)

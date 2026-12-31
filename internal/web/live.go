@@ -680,7 +680,10 @@ func formatLiveSummaryLine(won, lost, pushVoid, total int) string {
 		return ""
 	}
 	if lost > 0 {
-		return fmt.Sprintf("%d/%d hit · %d busted", won, total, lost)
+		if lost == 1 {
+			return fmt.Sprintf("%d/%d hit · 1 leg lost", won, total)
+		}
+		return fmt.Sprintf("%d/%d hit · %d legs lost", won, total, lost)
 	}
 	if pushVoid > 0 && won+pushVoid == total {
 		return fmt.Sprintf("%d/%d hit · %d push", won, total, pushVoid)

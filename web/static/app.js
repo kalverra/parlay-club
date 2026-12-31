@@ -190,9 +190,11 @@ function applyLiveFilterAlive(panel) {
   if (button) {
     button.setAttribute("aria-pressed", liveFilterAlive ? "true" : "false");
     button.classList.toggle("border-accent", liveFilterAlive);
-    button.classList.toggle("bg-accent-soft", liveFilterAlive);
+    button.classList.toggle("bg-accent", liveFilterAlive);
+    button.classList.toggle("text-accent-ink", liveFilterAlive);
     button.classList.toggle("border-line-strong", !liveFilterAlive);
-    button.classList.toggle("bg-surface", !liveFilterAlive);
+    button.classList.toggle("bg-surface-2", !liveFilterAlive);
+    button.classList.toggle("text-ink-muted", !liveFilterAlive);
   }
 
   for (const card of panel.querySelectorAll("details[data-live-slip-card]")) {

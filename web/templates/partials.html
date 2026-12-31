@@ -1629,8 +1629,8 @@
       data-mode="{{.Slip.Mode.Key}}"
       {{if .Slip.Live.Show}}data-slip-live-progress data-live-state="{{.Slip.Live.State}}" data-live-hero{{end}}
     >
-      <div class="flex items-start justify-between gap-3">
-        <div class="min-w-0">
+      <div class="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+        <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
             <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight sm:text-xl">{{.Slip.Name}}</h1>
             {{if .Slip.Mode.Key}}
@@ -1657,7 +1657,7 @@
             <p class="mt-1 text-xs text-ink-muted" data-process-outcome-summary>{{.Slip.ProcessOutcome.Summary}}</p>
           {{end}}
         </div>
-        <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+        <div class="flex flex-wrap items-center gap-1.5 sm:justify-end">
           {{if .Slip.ShareURL}}
             <button
               data-track="share-open"
@@ -1802,7 +1802,9 @@
                         {{resultLabel .Result .GradedBy}}
                       </span>
                     {{end}}
-                    {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
+                    {{if not .Live}}
+                      {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
+                    {{end}}
                   </div>
                   {{template "leg-reasoning-summary" .Reasoning}}
                   {{with .Live}}
@@ -8504,7 +8506,7 @@
     {{if .LiveSlips}}
       <button
         type="button"
-        class="ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface text-ink hover:border-accent"
+        class="ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface-2 text-ink-muted hover:border-accent"
         data-live-filter-alive
         data-track="live-filter-alive"
         aria-pressed="false"
