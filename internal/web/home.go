@@ -335,7 +335,9 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 	var boostDraftHref string
 	if in.NextWeek != nil {
 		draftHref = fmt.Sprintf("/slips/draft?week=%d", in.NextWeek.ID)
-		boostDraftHref = fmt.Sprintf("/slips/draft?week=%d&boost_open=1", in.NextWeek.ID)
+		if isSolo {
+			boostDraftHref = fmt.Sprintf("/slips/draft?week=%d&boost_open=1", in.NextWeek.ID)
+		}
 	}
 
 	return GroupOverviewPage{

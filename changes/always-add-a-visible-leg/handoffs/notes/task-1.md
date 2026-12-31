@@ -16,5 +16,5 @@ The chooser (`GET /bets/add-sheet`) and its `IsSolo` draft action are still solo
 ## Next-phase notes
 
 - The shared draft target can now rely on `POST /slips/draft/legs` working in any group with the existing cap and kickoff rules.
-- `home.go` now loads the viewer's draft card and sets `DraftHref` / `BoostDraftHref` for any group with an upcoming week; shared groups show `+ Build a slip` alongside `+ New slip` in the header and `+ Start a slip` in the quiet state.
+- `home.go` now loads the viewer's draft card and sets `DraftHref` for any group with an upcoming week; `BoostDraftHref` stays solo-only. Shared groups show `+ Build a slip` alongside a compact `+ New slip` link in the header and `+ Start a slip` in the quiet state.
 - Existing shared-group test `TestDraftBatchRejectsMultiplayerGroup` became `TestDraftBatchWorksInSharedGroup`.

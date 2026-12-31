@@ -701,6 +701,7 @@ func TestWeekPageShowsBuildSlipAndResumeDraftCard(t *testing.T) {
 	assert.Contains(t, multiBody, fmt.Sprintf("/slips/draft?week=%d", fixture.week.ID))
 	assert.Contains(t, multiBody, "+ New slip")
 	assert.Contains(t, multiBody, fmt.Sprintf("/slips/new?week=%d", fixture.week.ID))
+	assert.NotContains(t, multiBody, "+ Use a profit boost")
 	assert.Contains(t, multiBody, "Draft in progress")
 	assert.Contains(t, multiBody, "Resume draft")
 	assert.NotContains(t, multiBody, "Custom / recurring")

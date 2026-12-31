@@ -1,13 +1,14 @@
 ## Done
 
-- Kept `+ New slip` in the shared-group header beside `+ Build a slip`.
-- Kept `+ Start a slip` in the shared-group quiet state beside `+ Build a slip`.
-- Extended `TestWeekPageShowsBuildSlipAndResumeDraftCard` to assert both shared-group `/slips/new` entries and the quiet state.
-- Updated the quiet-state sentence in `docs/concepts/slips.md` and the Phase 1 handoff deviations and next-phase note.
+- Let the shared-group header action container shrink (`min-w-0`) so its buttons wrap instead of overflowing at 360px.
+- Kept the profit boost shortcut solo-only and rendered `+ New slip` as a compact text link, so the shared-group title, `+ Build a slip`, and `+ New slip` share one row at 360px and 412px.
+- Added a shared-group assertion that the boost shortcut is absent and pinned the header container class in the template contract test.
+- Browser-checked the shared-group week page at 360 × 800 and 412 × 915: zero horizontal overflow and the first card starts about 116px from the top.
+- Updated the Phase 1 handoff next-phase note.
 
 ## Deviations
 
-The design asked for the hub's draft entry and card to serve shared groups, not for that entry to replace shared-group slip creation. Shared groups now keep `+ New slip` / `+ Start a slip` beside `+ Build a slip`.
+The profit boost shortcut stays solo-only, matching its documented audience, while shared groups gain the draft entry and keep their create-slip links.
 
 ## Open issues
 
@@ -15,11 +16,11 @@ None.
 
 ## Next-phase notes
 
-- The shared-group hub gives the viewer both draft entry and one-off create-slip links.
-- `week.html` uses `IsSolo` to decide whether the extra create-slip buttons render.
+- The shared-group header actions fit on one phone row without sideways scroll at 360px.
+- `BoostDraftHref` is solo-only; shared groups still receive `DraftHref`.
 
 ## Commit
 
-fix(web): keep shared-group new slip entry
+fix(web): fit shared week header on phones
 
-Shared groups should gain the draft entry without losing the one-off create-slip path. Rendering both entries keeps drafts reachable while preserving shared-group slip creation.
+Shared groups need both draft and create-slip actions without sideways scroll at the 360px floor. A shrinkable header, compact new-slip link, and solo-only boost shortcut keep the first card inside the phone budget.

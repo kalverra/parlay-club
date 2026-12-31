@@ -44,6 +44,7 @@ func TestTemplatesMeetTouchFloorAndSeparateDestructiveActions(t *testing.T) {
 		{
 			file: "week.html",
 			contains: []string{
+				`class="flex min-w-0 flex-wrap items-center justify-end gap-2"`,
 				`class="flex flex-wrap items-center justify-between gap-3 pt-1"`,
 			},
 		},
