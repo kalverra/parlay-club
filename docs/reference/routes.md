@@ -527,8 +527,8 @@ SQLite only and never kick metered odds syncs. `GET /pickem` highlights Week in 
 | `GET /build`                   | Build tab: unified game-first pick board with target-slip switcher (`?slip_id=`, `?draft=1`) | Full page (`Page.Wide = true`, `TabResearch` active); cached SQLite only |
 | `GET /build/bet/preview`       | Visual-first inline preview: thesis, mini player chart or team recent-form bars (EPA fallback), injury pills, filtered drivers, and FD vs. DK snapshot | `research-bet-preview` partial from cached SQLite tables; omits the tapped row's own price; empty note if missing/kicked off |
 | `GET /build/legs/{id}/preview` | Live-safe inline leg preview: cached L5 chart or team EPA/weather/injuries | `research-leg-preview` partial from cached SQLite tables; 404 if missing, wrong group, or hidden pre-reveal Versus leg |
-| `GET /build/bet`               | Per-bet research: cached prices, grade, collapsed drivers, and market visuals | Full page; optional `?window=l5\|l10\|season`; 404 for a selection not on the cached slate or kicked off |
-| `GET /bets/add-sheet`             | Eligible-slip chooser sheet for a bet selection (plus solo `+ Start a draft` / `+ Add to draft` action) | `bet-add-sheet` partial into `#bet-add-dialog-body`; 404 if missing game or `OTHER` |
+| `GET /build/bet`               | Per-bet research: cached prices, grade, collapsed drivers, market visuals, and ordered add targets | Full page; optional `?window=l5\|l10\|season` and `?slip_id=`; one form per eligible open slip or the viewer's own draft (`/slips/draft/legs` with `return` back to the page), or a reason line when none fit; 404 for a selection not on the cached slate or kicked off |
+| `GET /bets/add-sheet`             | Ordered add-target chooser sheet for a bet selection (eligible open slips, then the viewer's own draft in any group) | `bet-add-sheet` partial into `#bet-add-dialog-body`; lists slip targets plus `+ Start a draft` / `+ Add to draft (N picks)`, or the reason sentence with a `+ New slip` link; 404 if missing game or `OTHER` |
 | `GET /build/games/{id}`        | Game research: filtered injuries and prop player match list                | `research-game` partial for HTMX; full page with back link for plain visits |
 | `GET /build/players/{espnID}`  | Player research: game log chart, correlated trends, Shape & Usage, opponent chart | `research-player` partial for HTMX; full page with back link for plain visits; optional `?window=l5\|l10\|season`; `?embedded=1` drops the duplicate header on HTMX swaps only |
 | `GET /players/{playerID}`         | Standalone player lines page for the latest week                           | Full page (`TabResearch`); 404 if missing or off-slate |
@@ -570,32 +570,36 @@ and "Compare all N books" to that line. It returns HTTP `404` with a `"Bet not f
 kicked off, or absent from the board. An optional `window` (`l5`, `l10`, or `season`, default `l5`) sets the player
 chart window and is carried by the chart's toggle links. It renders: one unified top card combining selection, side
 badge, market, grade, price beside the hit-chance pill, a 2-column FD vs. DK snapshot (`homeBook` first) with the de-vig
-fair reference (`term-tip`) and `+ Add to slip`, and an inline collapsed all-books disclosure (`data-all-books`,
-`"Book prices (N)"`); then either the embedded player research panel or the team hero. Player research embeds
-`research-player` with `Embedded` set (no duplicate header or matchup strip, one compact injury/GP/spread/weather line
-on the chart card), game log chart first with `L5`/`L10`/`Season` toggle, per-bar own-line ticks, tap/hover bar
-highlights that mark the matching column in the context and correlated-stat rows below, correlated trend rows with SVG
-overlay toggles (Def Snap %, Air Yards, YAC, and 20+ Yd Plays/Runs), and a condensed Shape & Usage summary inside the
-chart card (an L5 range bullet, a `"Beat own line X/N"` pill when historical lines exist, the expected-vs-actual callout
-when the L5 gap clears 10%, and market-scoped NGS and box-stat tiles with sparklines: separation, time to throw,
-tight-window %, stacked box %, RYOE, aDOT, YAC over expected, Exp INTs, air yards, YAC, 20+ yards, and defensive snaps)
-with one-tap `?` tips, then the opponent-defense chart. Team research leads with head-to-head EPA matchup bars with a
-`Matchup | Overall` switch (plus the overall EPA spectrum), a Pace & Pass Rush block below the EPA chart with plays/gm,
-pass rate, sacks allowed, sacks plus QB hits, and league ranks, recent L5 scoring-margin / game-total bars with a
-`Margin | Total` switch defaulting to margin for spread/ML and total for team totals, and cached ATS/O-U pills. Team
-totals plot and label the focus team's own score in a "Team totals" panel and drop the cached combined closing-total
-pill, while game totals keep combined game points and O/U pills; tapping or hovering a margin/total bar highlights its
-game label and colored ATS/O-U line pill below; EPA matchup bars are static. A compact conditions and key injuries card
-follows; book prices stay collapsed at the bottom in a visual table with FanDuel/DraftKings logos, line, price, and
-chance. The Hit chance receipt keeps its source label, payout share, and payout multiple and adds a "What hit chance
-means" lead drill link plus a "See how accurate these chances are" calibration link; book price chance badges open the
-shared explainer card.
+fair reference (`term-tip`), and an add block from `slips.LoadAddTargets` (the requested `?slip_id=` first when
+eligible, then other open slips in the pick step, then the viewer's own draft; one form per target posting to
+`/slips/{id}/legs` or `/slips/draft/legs` with `return` set to this page, or the reason line when nothing fits), and an
+inline collapsed all-books disclosure (`data-all-books`, `"Book prices (N)"`); then either the embedded player research
+panel or the team hero. Player research embeds `research-player` with `Embedded` set (no duplicate header or matchup
+strip, one compact injury/GP/spread/weather line on the chart card), game log chart first with `L5`/`L10`/`Season`
+toggle, per-bar own-line ticks, tap/hover bar highlights that mark the matching column in the context and
+correlated-stat rows below, correlated trend rows with SVG overlay toggles (Def Snap %, Air Yards, YAC, and 20+ Yd
+Plays/Runs), and a condensed Shape & Usage summary inside the chart card (an L5 range bullet, a `"Beat own line X/N"`
+pill when historical lines exist, the expected-vs-actual callout when the L5 gap clears 10%, and market-scoped NGS and
+box-stat tiles with sparklines: separation, time to throw, tight-window %, stacked box %, RYOE, aDOT, YAC over expected,
+Exp INTs, air yards, YAC, 20+ yards, and defensive snaps) with one-tap `?` tips, then the opponent-defense chart. Team
+research leads with head-to-head EPA matchup bars with a `Matchup | Overall` switch (plus the overall EPA spectrum), a
+Pace & Pass Rush block below the EPA chart with plays/gm, pass rate, sacks allowed, sacks plus QB hits, and league
+ranks, recent L5 scoring-margin / game-total bars with a `Margin | Total` switch defaulting to margin for spread/ML and
+total for team totals, and cached ATS/O-U pills. Team totals plot and label the focus team's own score in a "Team
+totals" panel and drop the cached combined closing-total pill, while game totals keep combined game points and O/U
+pills; tapping or hovering a margin/total bar highlights its game label and colored ATS/O-U line pill below; EPA matchup
+bars are static. A compact conditions and key injuries card follows; book prices stay collapsed at the bottom in a
+visual table with FanDuel/DraftKings logos, line, price, and chance. The Hit chance receipt keeps its source label,
+payout share, and payout multiple and adds a "What hit chance means" lead drill link plus a "See how accurate these
+chances are" calibration link; book price chance badges open the shared explainer card.
 
 `GET /bets/add-sheet` reads `game_id`, `market` (or `market_type`), `side`, `team`, `player_id`, `player_name`, `line`,
 `is_alt` (forced on for 2+/3+ TD lines), `odds`, `selection`, and `return` (`safeReturnPath`, default `/build`),
 returning 404 if `game_id`, `market`, or the game is missing or `market=OTHER`. It renders `bet-add-sheet` into
-`#bet-add-dialog-body` with eligible `OPEN` slips in `StepPick` (`POST /slips/{id}/legs` with `quick=1&from=research`),
-or an empty state linking to `/slips/new?week={weekID}`.
+`#bet-add-dialog-body` from `slips.LoadAddTargets`: eligible `OPEN` slips in `StepPick` (`POST /slips/{id}/legs` with
+`quick=1&from=research`) followed by the viewer's own draft in any group (`+ Start a draft` when it does not exist yet,
+or `+ Add to draft (N picks)`, posting to `/slips/draft/legs`). When no target fits it renders the reason sentence
+(kicked off, full draft, or no open slip with room) and a `+ New slip` link to `/slips/new?week={weekID}`.
 
 `GET /build/games/{id}` reads cached injuries and rosters and renders injuries filtered to key positions (`QB`, `RB`,
 `WR`, `TE`, `LT`, `OT`, `C`, `CB`, `S`), plus sportsbook prop names against their matched athlete. HTMX requests get the

@@ -252,7 +252,7 @@ would add to the wrong slip)
 - [x] Add `slips.LoadAddTargets` with its reason codes and tests, and switch `GET /bets/add-sheet` to it: drop the
       `IsSolo` branch for the shared draft target, keep the empty state built from the reason, and cover a shared group
       with nothing open and a solo group with an existing draft.
-- [ ] Switch `GET /build/bet` to the same reader, render one form per target with the draft posting to
+- [x] Switch `GET /build/bet` to the same reader, render one form per target with the draft posting to
       `/slips/draft/legs` and `return` set to the page, render the reason line when there are no targets, and cover the
       reported path (Promising Picks row to research on a draft slip, one tap stores the leg and returns). Update the
       `/build/bet` and `/bets/add-sheet` entries in `docs/reference/routes.md`.

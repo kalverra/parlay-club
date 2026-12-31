@@ -2763,7 +2763,7 @@ func TestResearchBetAddToSlipOnlyWhenOpenSlipIsPicking(t *testing.T) {
 		assert.Equal(t, betURL, recAdd.Header().Get("Location"))
 	})
 
-	t.Run("a game outside the slip's week offers nothing", func(t *testing.T) {
+	t.Run("a game outside the slip's week offers the draft", func(t *testing.T) {
 		t.Parallel()
 		fixture := newSlipFixture(t, 2)
 		otherWeek, err := fixture.store.UpsertWeek(t.Context(), 2026, 2, 10)
@@ -2811,8 +2811,9 @@ func TestResearchBetAddToSlipOnlyWhenOpenSlipIsPicking(t *testing.T) {
 			"side":    {"TEAM"},
 			"team":    {"BUF"},
 		}
+		betURL := "/build/bet?" + values.Encode()
 		req := httptest.NewRequestWithContext(
-			t.Context(), http.MethodGet, "/build/bet?"+values.Encode(), nil,
+			t.Context(), http.MethodGet, betURL, nil,
 		)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -2820,10 +2821,15 @@ func TestResearchBetAddToSlipOnlyWhenOpenSlipIsPicking(t *testing.T) {
 
 		body := rec.Body.String()
 		assert.Contains(t, body, "BUF -3.5")
-		assert.NotContains(t, body, "Add to slip")
+		assert.Contains(t, body, "Add to slip")
+		assert.Contains(t, body, "+ Start a draft")
+		assert.Contains(t, body, `data-track="add-to-draft"`)
+		assert.Contains(t, body, `action="/slips/draft/legs"`)
+		assert.Contains(t, body, `name="return" value="`+html.EscapeString(betURL)+`"`)
+		assert.NotContains(t, body, fmt.Sprintf(`formaction="/slips/%d/legs"`, fixture.slip.ID))
 	})
 
-	t.Run("a slip that is no longer open offers nothing", func(t *testing.T) {
+	t.Run("a slip that is no longer open offers the draft", func(t *testing.T) {
 		t.Parallel()
 		fixture := newSlipFixture(t, 2)
 		game := addGame(t, fixture, gameKickoff())
@@ -2838,8 +2844,9 @@ func TestResearchBetAddToSlipOnlyWhenOpenSlipIsPicking(t *testing.T) {
 			"team":      {"BUF"},
 			"player_id": {"3918298"},
 		}
+		betURL := "/build/bet?" + values.Encode()
 		req := httptest.NewRequestWithContext(
-			t.Context(), http.MethodGet, "/build/bet?"+values.Encode(), nil,
+			t.Context(), http.MethodGet, betURL, nil,
 		)
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, req)
@@ -2847,8 +2854,11 @@ func TestResearchBetAddToSlipOnlyWhenOpenSlipIsPicking(t *testing.T) {
 
 		body := rec.Body.String()
 		assert.Contains(t, body, "Josh Allen Over 265.5 Pass Yds")
-		assert.NotContains(t, body, "Add to slip")
-		assert.NotContains(t, body, "formaction=\"/slips/")
+		assert.Contains(t, body, "Add to slip")
+		assert.Contains(t, body, "+ Start a draft")
+		assert.Contains(t, body, `action="/slips/draft/legs"`)
+		assert.Contains(t, body, `name="return" value="`+html.EscapeString(betURL)+`"`)
+		assert.NotContains(t, body, fmt.Sprintf(`formaction="/slips/%d/legs"`, fixture.slip.ID))
 	})
 }
 

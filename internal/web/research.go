@@ -85,7 +85,9 @@ type BetResearchView struct {
 	Pricing         BetPricingView
 	Player          *PlayerResearchView
 	TeamContext     *TeamBetContextView
-	AddSlips        []BetAddSlipView
+	AddTargets      []BetAddTargetView
+	AddReason       slips.AddTargetsReason
+	AddReasonText   string
 	BackHref        string
 	ReturnURL       string
 	Missing         bool
@@ -201,14 +203,6 @@ type BetBookView struct {
 	PriceChance PriceChanceView
 	Home        bool
 	Best        bool
-}
-
-// BetAddSlipView is one open slip the viewer can add this bet to.
-type BetAddSlipView struct {
-	SlipID   int64
-	SlipName string
-	PostURL  string
-	Summary  string
 }
 
 // BetAddTargetView is one ordered add target on the chooser or research page:
@@ -952,23 +946,33 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	}
 	view.TeamContext = mapTeamBetContextView(report.TeamContext)
 
-	view.AddSlips = preferBetSlip(h.betAddSlips(ctx, game), query.Get("slip_id"))
-	return view
-}
-
-// preferBetSlip narrows the offered slips to the one a link asked for, when
-// that slip is still eligible.
-func preferBetSlip(options []BetAddSlipView, raw string) []BetAddSlipView {
-	id, err := strconv.ParseInt(strings.TrimSpace(raw), 10, 64)
-	if err != nil {
-		return options
+	var requestedSlipID int64
+	if parsed, err := strconv.ParseInt(strings.TrimSpace(query.Get("slip_id")), 10, 64); err == nil && parsed > 0 {
+		requestedSlipID = parsed
 	}
-	for _, option := range options {
-		if option.SlipID == id {
-			return []BetAddSlipView{option}
+	if h.deps.Store != nil && h.deps.UserFrom != nil && h.deps.GroupFrom != nil {
+		if user, ok := h.deps.UserFrom(ctx); ok {
+			if group, ok := h.deps.GroupFrom(ctx); ok {
+				dbStart := time.Now()
+				targets, err := slips.LoadAddTargets(ctx, h.deps.Store, slips.AddTargetsRequest{
+					ViewerID:        user.ID,
+					GroupID:         group.ID,
+					Game:            game,
+					RequestedSlipID: requestedSlipID,
+					Now:             h.deps.now(),
+				})
+				AddDBTiming(ctx, time.Since(dbStart))
+				if err != nil {
+					h.deps.Logger.Error().Err(err).Str("game_id", game.ID).Msg("load add targets for bet research")
+				} else {
+					view.AddTargets = betAddTargetViews(targets.Targets)
+					view.AddReason = targets.Reason
+				}
+			}
 		}
 	}
-	return options
+	view.AddReasonText = betAddReasonText(view.AddReason)
+	return view
 }
 
 // renderBet writes the per-bet research page, answering 404 when the selection
@@ -1520,75 +1524,6 @@ func betAddReasonText(reason slips.AddTargetsReason) string {
 	default:
 		return "No open slips in your pick step have room for this game."
 	}
-}
-
-// betAddSlips lists the viewer's open slips that are still in the pick step and
-// include the bet's game.
-func (h *researchHandlers) betAddSlips(ctx context.Context, game db.Game) []BetAddSlipView {
-	if h.deps.Store == nil || h.deps.UserFrom == nil || h.deps.GroupFrom == nil {
-		return nil
-	}
-	user, ok := h.deps.UserFrom(ctx)
-	if !ok {
-		return nil
-	}
-	group, ok := h.deps.GroupFrom(ctx)
-	if !ok {
-		return nil
-	}
-	dbStart := time.Now()
-	weekSlips, err := h.deps.Store.SlipsForWeek(ctx, group.ID, game.WeekID)
-	AddDBTiming(ctx, time.Since(dbStart))
-	if err != nil {
-		return nil
-	}
-	dbStart = time.Now()
-	weekGames, err := h.deps.Store.GamesForWeek(ctx, game.WeekID)
-	AddDBTiming(ctx, time.Since(dbStart))
-	if err != nil {
-		return nil
-	}
-	now := h.deps.now()
-	candidates := make([]db.Slip, 0, len(weekSlips))
-	for _, slip := range weekSlips {
-		if slip.Status != db.SlipOpen {
-			continue
-		}
-		if len(slips.FilterGamesForSlip([]db.Game{game}, slip)) == 0 {
-			continue
-		}
-		candidates = append(candidates, slip)
-	}
-	if len(candidates) == 0 {
-		return nil
-	}
-	dbStart = time.Now()
-	loaded, err := slips.LoadViews(
-		ctx,
-		h.deps.Store,
-		candidates,
-		user.ID,
-		now,
-		map[int64][]db.Game{game.WeekID: weekGames},
-	)
-	AddDBTiming(ctx, time.Since(dbStart))
-	if err != nil {
-		return nil
-	}
-	views := make([]BetAddSlipView, 0, len(loaded))
-	for _, view := range loaded {
-		// A Versus slip closes at its first kickoff, which may be another game.
-		if view.Next.Step != slips.StepPick {
-			continue
-		}
-		views = append(views, BetAddSlipView{
-			SlipID:   view.Slip.ID,
-			SlipName: view.Slip.Name,
-			PostURL:  fmt.Sprintf("/slips/%d/legs", view.Slip.ID),
-			Summary:  fmt.Sprintf("%d/%d picked", len(view.Mine), view.Slip.LegsPerMember),
-		})
-	}
-	return views
 }
 
 // researchGameProps loads props for one targeted game on an explicit tap and

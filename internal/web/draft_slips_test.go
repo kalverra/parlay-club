@@ -2,9 +2,11 @@ package web_test
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -932,6 +934,230 @@ func TestBetAddSheetOffersSharedAndSoloDrafts(t *testing.T) {
 		assert.Contains(t, body, `data-track="add-to-draft"`)
 		assert.Contains(t, body, `/slips/draft/legs`)
 	})
+}
+
+func TestResearchBetDraftAddAndReasonStates(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, time.Now().UTC().Add(24*time.Hour))
+	seedBetResearchPlayer(t, fixture, game)
+	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+	values := url.Values{
+		"game_id":   {game.ID},
+		"market":    {"PASS_YDS"},
+		"side":      {"OVER"},
+		"team":      {"BUF"},
+		"player_id": {"3918298"},
+	}
+	betURL := "/build/bet?" + values.Encode()
+
+	// Reading the research page with no draft leaves no draft behind and
+	// offers to start one.
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, betURL, nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), "+ Start a draft")
+	_, found, err := fixture.store.DraftSlipForWeek(
+		t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID,
+	)
+	require.NoError(t, err)
+	assert.False(t, found)
+
+	// With a draft, research offers it and one tap stores the leg and returns
+	// to the same research page.
+	draft, err := fixture.store.FindOrCreateDraftSlip(
+		t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID,
+	)
+	require.NoError(t, err)
+	_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     draft.ID,
+		UserID:     fixture.user.ID,
+		GameID:     &game.ID,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	draftBetURL := betURL + "&slip_id=" + strconv.FormatInt(draft.ID, 10)
+	recDraft := httptest.NewRecorder()
+	handler.ServeHTTP(recDraft, httptest.NewRequestWithContext(t.Context(), http.MethodGet, draftBetURL, nil))
+	require.Equal(t, http.StatusOK, recDraft.Code)
+	body := recDraft.Body.String()
+	assert.Contains(t, body, "+ Add to draft (1 pick)")
+	assert.Contains(t, body, `data-track="add-to-draft"`)
+	assert.Contains(t, body, `action="/slips/draft/legs"`)
+	assert.Contains(t, body, `hx-post="/slips/draft/legs"`)
+	assert.Contains(t, body, `name="from" value="research"`)
+	assert.Contains(t, body, `name="return" value="`+html.EscapeString(draftBetURL)+`"`)
+
+	addRec := postForm(t, handler, "/slips/draft/legs", url.Values{
+		"quick":       {"1"},
+		"from":        {"research"},
+		"return":      {draftBetURL},
+		"game_id":     {game.ID},
+		"market_type": {"PASS_YDS"},
+		"team":        {"BUF"},
+		"player_name": {"Josh Allen"},
+		"player_id":   {"3918298"},
+		"side":        {"OVER"},
+		"line":        {"265.5"},
+		"odds":        {"-105"},
+	})
+	require.Equal(t, http.StatusOK, addRec.Code, addRec.Body.String())
+	assert.Equal(t, draftBetURL, addRec.Header().Get("Hx-Redirect"))
+
+	legs, err := fixture.store.LegsForSlip(t.Context(), draft.ID)
+	require.NoError(t, err)
+	require.Len(t, legs, 2)
+	var added bool
+	for _, leg := range legs {
+		if leg.MarketType == "PASS_YDS" {
+			added = true
+		}
+	}
+	assert.True(t, added, "the research page add stored the posted leg on the draft")
+
+	recDraftAgain := httptest.NewRecorder()
+	handler.ServeHTTP(recDraftAgain, httptest.NewRequestWithContext(t.Context(), http.MethodGet, draftBetURL, nil))
+	require.Equal(t, http.StatusOK, recDraftAgain.Code)
+	assert.Contains(t, recDraftAgain.Body.String(), "+ Add to draft (2 picks)")
+
+	// A full draft leaves no target and renders the reason line.
+	for i := len(legs) + 1; i <= slips.MaxDraftLegs; i++ {
+		_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     draft.ID,
+			UserID:     fixture.user.ID,
+			GameID:     &game.ID,
+			MarketType: "ML",
+			Selection:  fmt.Sprintf("Fill %d", i),
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+	}
+	recFull := httptest.NewRecorder()
+	handler.ServeHTTP(recFull, httptest.NewRequestWithContext(t.Context(), http.MethodGet, draftBetURL, nil))
+	require.Equal(t, http.StatusOK, recFull.Code)
+	fullBody := recFull.Body.String()
+	assert.Contains(t, fullBody, `data-bet-add-reason`)
+	assert.Contains(t, fullBody, "Your draft already has 20 picks.")
+	assert.NotContains(t, fullBody, `data-track="add-to-draft"`)
+	assert.NotContains(t, fullBody, `data-track="add-to-slip"`)
+}
+
+func TestResearchBetOrdersRequestedSlipThenOthersThenDraft(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, time.Now().UTC().Add(24*time.Hour))
+	seedBetResearchPlayer(t, fixture, game)
+	second, err := fixture.store.CreateSlip(
+		t.Context(),
+		fixture.group.ID,
+		fixture.week.ID,
+		nil,
+		"Second slip",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{fixture.user.ID},
+	)
+	require.NoError(t, err)
+	draft, err := fixture.store.FindOrCreateDraftSlip(
+		t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID,
+	)
+	require.NoError(t, err)
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+	values := url.Values{
+		"game_id":   {game.ID},
+		"market":    {"PASS_YDS"},
+		"side":      {"OVER"},
+		"team":      {"BUF"},
+		"player_id": {"3918298"},
+	}
+	betURL := "/build/bet?" + values.Encode()
+	getBody := func(t *testing.T, path string) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+	assertFormOrder := func(t *testing.T, body string, paths ...string) {
+		t.Helper()
+		last := -1
+		for _, path := range paths {
+			needle := fmt.Sprintf(` action="%s"`, path)
+			idx := strings.Index(body, needle)
+			require.Greater(t, idx, last, "expected %s after the previous add form", path)
+			last = idx
+		}
+	}
+
+	firstPath := fmt.Sprintf("/slips/%d/legs", fixture.slip.ID)
+	secondPath := fmt.Sprintf("/slips/%d/legs", second.ID)
+	draftPath := "/slips/draft/legs"
+	actionAt := func(body, path string) int {
+		return strings.Index(body, fmt.Sprintf(` action="%s"`, path))
+	}
+
+	body := getBody(t, betURL)
+	require.NotEqual(t, -1, actionAt(body, firstPath))
+	require.NotEqual(t, -1, actionAt(body, secondPath))
+	assert.Greater(t, actionAt(body, draftPath), actionAt(body, firstPath),
+		"the draft comes after open slips")
+	assert.Greater(t, actionAt(body, draftPath), actionAt(body, secondPath),
+		"the draft comes after open slips")
+	assert.Contains(t, body, "+ Add to draft (0 picks)")
+
+	requestedSecond := betURL + "&slip_id=" + strconv.FormatInt(second.ID, 10)
+	secondBody := getBody(t, requestedSecond)
+	assertFormOrder(t, secondBody, secondPath, firstPath, draftPath)
+	assert.Equal(t, 1, strings.Count(secondBody, fmt.Sprintf(` action="%s"`, secondPath)),
+		"the requested slip is not duplicated among the other open slips")
+
+	requestedFirst := betURL + "&slip_id=" + strconv.FormatInt(fixture.slip.ID, 10)
+	firstBody := getBody(t, requestedFirst)
+	assertFormOrder(t, firstBody, firstPath, secondPath, draftPath)
+
+	requestedDraft := betURL + "&slip_id=" + strconv.FormatInt(draft.ID, 10)
+	draftBody := getBody(t, requestedDraft)
+	assert.Equal(t, 1, strings.Count(draftBody, fmt.Sprintf(` action="%s"`, draftPath)),
+		"the requested draft appears once as the draft target")
+	assert.Greater(t, actionAt(draftBody, draftPath), actionAt(draftBody, firstPath))
+	assert.Greater(t, actionAt(draftBody, draftPath), actionAt(draftBody, secondPath))
+}
+
+func TestResearchBetKickedOffGameStays404WithoutDraft(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, time.Now().UTC().Add(-time.Hour))
+	seedBetResearchPlayer(t, fixture, game)
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+	values := url.Values{
+		"game_id":   {game.ID},
+		"market":    {"PASS_YDS"},
+		"side":      {"OVER"},
+		"team":      {"BUF"},
+		"player_id": {"3918298"},
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/build/bet?"+values.Encode(), nil,
+	))
+	assert.Equal(t, http.StatusNotFound, rec.Code)
+	assert.Contains(t, rec.Body.String(), "Bet not found")
+	assert.NotContains(t, rec.Body.String(), "Add to slip")
+	_, found, err := fixture.store.DraftSlipForWeek(
+		t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID,
+	)
+	require.NoError(t, err)
+	assert.False(t, found, "a kicked-off research page must not create a draft")
 }
 
 func TestDraftSlipPlayerLinesPage(t *testing.T) {
