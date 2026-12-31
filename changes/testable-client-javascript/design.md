@@ -368,7 +368,7 @@ Risk: low (nothing ships to the browser; a wrong config fails its own task)
 
 - [x] Add esbuild as a dev dependency, `tsconfig.client.json` to the solution `tsconfig.json`, a `web/client` override
       block in `eslint.config.js`, and the `client-*` tasks to `mise.toml`.
-- [ ] Wire the client gates: the `client-deps`, `client-typecheck`, and `client-test` checks in `good-vibes.toml` before
+- [x] Wire the client gates: the `client-deps`, `client-typecheck`, and `client-test` checks in `good-vibes.toml` before
       `generate`, the pre-commit format, lint, and build fixers, the pre-push typecheck, lint, and test jobs, a CI
       `client` job, and Node plus `npm ci` in the CI `lint` job.
 - [ ] Add one placeholder module with a unit test to prove the client project type-checks and runs under `node --test`,

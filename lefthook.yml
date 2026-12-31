@@ -77,6 +77,28 @@ pre-commit:
             run: mise exec -- ./node_modules/.bin/eslint --fix --max-warnings=0 {staged_files}
             stage_fixed: true
 
+          - name: prettier-client
+            tags: [lint, format]
+            glob: "web/client/**/*.ts"
+            run: mise exec -- ./node_modules/.bin/prettier --write {staged_files}
+            stage_fixed: true
+
+          - name: eslint-client
+            tags: [lint]
+            glob: "web/client/**/*.ts"
+            run: mise exec -- ./node_modules/.bin/eslint --fix --max-warnings=0 {staged_files}
+            stage_fixed: true
+
+          - name: client-build
+            tags: [generate]
+            glob:
+              - "web/client/**/*.ts"
+              - "tsconfig.client.json"
+              - "package.json"
+              - "package-lock.json"
+            run: test ! -f web/client/main.ts || mise run client-build
+            stage_fixed: true
+
           - name: rumdl
             tags: [lint]
             glob: "*.md"
@@ -113,6 +135,35 @@ pre-push:
         - "package.json"
         - "package-lock.json"
       run: mise run tooling-test
+
+    - name: client-typecheck
+      tags: [test]
+      glob:
+        - "web/client/**/*.ts"
+        - "tsconfig.json"
+        - "tsconfig.client.json"
+        - "package.json"
+        - "package-lock.json"
+      run: mise run client-typecheck
+
+    - name: client-lint
+      tags: [lint]
+      glob:
+        - "web/client/**/*.ts"
+        - "tsconfig.json"
+        - "tsconfig.client.json"
+        - "eslint.config.js"
+        - "package.json"
+        - "package-lock.json"
+      run: mise run client-lint
+
+    - name: client-test
+      tags: [test]
+      glob:
+        - "web/client/**/*.ts"
+        - "package.json"
+        - "package-lock.json"
+      run: mise run client-test
 
     - name: docker-build
       tags: [docker]

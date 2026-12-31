@@ -19,6 +19,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       checks: ${{ steps.filter.outputs.checks }}
+      client: ${{ steps.filter.outputs.client }}
       code: ${{ steps.filter.outputs.code }}
       docker: ${{ steps.filter.outputs.docker }}
       tooling: ${{ steps.filter.outputs.tooling }}
@@ -47,6 +48,7 @@ jobs:
             # Initial push or unknown base: run everything.
             {
               echo "checks=true"
+              echo "client=true"
               echo "code=true"
               echo "docker=true"
               echo "tooling=true"
@@ -55,6 +57,7 @@ jobs:
           fi
 
           checks=false
+          client=false
           code=false
           docker=false
           tooling=false
@@ -75,8 +78,13 @@ jobs:
             tooling=true
           fi
 
+          if grep -qE '^(web/client/|web/static/app\.js$|package\.json$|package-lock\.json$|tsconfig(\..+)?\.json$|eslint\.config\.js$|\.prettier(rc(\.json)?|ignore)$|mise\.toml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+            client=true
+          fi
+
           {
             echo "checks=$checks"
+            echo "client=$client"
             echo "code=$code"
             echo "docker=$docker"
             echo "tooling=$tooling"
@@ -125,8 +133,19 @@ jobs:
         with:
           install: false
 
-      - name: Install Go, golangci-lint, and Tailwind
-        run: mise install go golangci-lint aqua:tailwindlabs/tailwindcss
+      - name: Install Go, golangci-lint, Tailwind, and Node
+        run: mise install go golangci-lint aqua:tailwindlabs/tailwindcss node
+
+      - name: Cache npm
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-
+
+      - name: Install client dependencies
+        run: mise run client-install
 
       - name: Cache Go and golangci-lint
         uses: actions/cache@v6.1.0
@@ -214,6 +233,51 @@ jobs:
       - name: Test tooling
         run: mise run tooling-test
 
+  client:
+    name: Browser client
+    needs: changes
+    if: needs.changes.outputs.client == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: jdx/mise-action@v5.8.0
+        with:
+          install: false
+
+      - name: Install Node
+        run: mise install node
+
+      - name: Cache npm
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+          restore-keys: |
+            npm-${{ runner.os }}-
+
+      - name: Install client dependencies
+        run: mise run client-install
+
+      - name: Type-check client
+        run: mise run client-typecheck
+
+      - name: Lint client
+        run: mise run client-lint
+
+      - name: Check client formatting
+        run: mise run client-format
+
+      - name: Test client
+        run: mise run client-test
+
+      - name: Build client
+        run: mise run client-build
+
+      - name: Check client bundle is committed
+        run: git diff --exit-code web/static/app.js
+
   docker:
     name: Verify Docker build
     needs: changes
@@ -236,7 +300,7 @@ jobs:
 
   ci:
     name: CI
-    needs: [changes, checks, lint, test, tooling, docker]
+    needs: [changes, checks, lint, test, tooling, client, docker]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -248,6 +312,7 @@ jobs:
           LINT_RESULT: ${{ needs.lint.result }}
           TEST_RESULT: ${{ needs.test.result }}
           TOOLING_RESULT: ${{ needs.tooling.result }}
+          CLIENT_RESULT: ${{ needs.client.result }}
           DOCKER_RESULT: ${{ needs.docker.result }}
         run: |
           set -euo pipefail
@@ -257,6 +322,7 @@ jobs:
             "lint:$LINT_RESULT" \
             "test:$TEST_RESULT" \
             "tooling:$TOOLING_RESULT" \
+            "client:$CLIENT_RESULT" \
             "docker:$DOCKER_RESULT"; do
             name="${pair%%:*}"
             result="${pair#*:}"

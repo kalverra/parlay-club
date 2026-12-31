@@ -102,6 +102,40 @@ paths = [
 ]
 
 [[implement.verify.checks]]
+name = "client-deps"
+run = "mise run client-install"
+fix = true
+paths = [
+  "web/client/**/*.ts",
+  "package.json",
+  "package-lock.json",
+  "tsconfig.json",
+  "tsconfig.client.json",
+  "eslint.config.js",
+  ".prettierrc.json",
+]
+
+[[implement.verify.checks]]
+name = "client-typecheck"
+run = "mise run client-typecheck"
+paths = [
+  "web/client/**/*.ts",
+  "tsconfig.json",
+  "tsconfig.client.json",
+  "package.json",
+  "package-lock.json",
+]
+
+[[implement.verify.checks]]
+name = "client-test"
+run = "mise run client-test"
+paths = [
+  "web/client/**/*.ts",
+  "package.json",
+  "package-lock.json",
+]
+
+[[implement.verify.checks]]
 name = "generate"
 run = "go generate ./..."
 fix = true
@@ -110,6 +144,8 @@ paths = [
   "web/tailwind/**",
   "web/templates/**",
   "web/static/app.css",
+  "web/static/app.js",
+  "web/client/**",
   "cmd/genicons/**",
   "internal/**",
 ]
