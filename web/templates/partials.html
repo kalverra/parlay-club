@@ -987,6 +987,51 @@
 {{end}}
 {{end}}
 
+{{define "pair-readout-row"}}
+<li class="rounded-lg border border-line bg-surface-2 px-2.5 py-2 text-xs text-ink" data-pair-state="{{.State}}"{{if .Direction}} data-pair-direction="{{.Direction}}"{{end}}>
+  {{if eq .State "linked"}}
+    <p class="text-xs font-medium text-ink">{{.Legs}}</p>
+    <p class="mt-0.5 text-sm font-semibold text-ink">{{.Heading}}</p>
+    <p class="mt-0.5">{{.Body}}</p>
+    <details class="mt-1 text-2xs text-ink-muted" data-pair-sample>
+      <summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-ink hover:underline">Where this comes from</summary>
+      <p class="pt-0.5">{{.Sample}}</p>
+    </details>
+  {{else}}
+    <p class="text-ink-muted">{{.Body}}</p>
+  {{end}}
+</li>
+{{end}}
+
+{{define "slip-pairs"}}
+<section class="ui-card space-y-2 px-3.5 py-2.5" data-slip-pairs>
+  <div class="flex items-center justify-between gap-2">
+    <h2 class="font-display text-sm font-semibold text-ink">How these legs mix</h2>
+    <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{template "term-tip" (termTipContext "correlation" "pair-readout" "Correlation" .From)}}</span>
+  </div>
+  {{if .Top}}
+    <ul class="space-y-2" data-pair-linked>
+      {{range .Top}}
+        {{template "pair-readout-row" .}}
+      {{end}}
+    </ul>
+  {{else if .EmptyLine}}
+    <p class="text-xs text-ink-muted" data-pair-empty>{{.EmptyLine}}</p>
+  {{end}}
+  {{if .RestLabel}}
+    <details class="text-xs text-ink-muted" data-pair-all>
+      <summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-ink hover:underline">{{.RestLabel}}</summary>
+      <ul class="mt-1 space-y-1.5">
+        {{range .Rest}}
+          {{template "pair-readout-row" .}}
+        {{end}}
+      </ul>
+    </details>
+  {{end}}
+  <p class="border-t border-line pt-2 text-2xs text-ink-muted" data-pair-note>{{.Note}}</p>
+</section>
+{{end}}
+
 {{define "wager-trigger"}}
 {{if or .HasWager .ShowLog}}
   <button

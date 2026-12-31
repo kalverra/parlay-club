@@ -109,6 +109,16 @@ func TestVersusHiddenLegLeaksOnNoSlipOrLegRoute(t *testing.T) {
 		hiddenLine,
 		"revealed research player override shows the leg line, proving the override check can see leaks",
 	)
+	pairsPattern := "/slips/{id}/pairs"
+	require.Equal(t, http.StatusOK, responses[pairsPattern].status)
+	for _, secret := range []string{hiddenSelection, hiddenPlayer, hiddenPlayerID, hiddenLine} {
+		assert.NotContains(
+			t,
+			responses[pairsPattern].body,
+			secret,
+			"revealed pair readout still reads only the viewer's own legs",
+		)
+	}
 }
 
 func TestResearchLegOverrideIgnoresOtherGroups(t *testing.T) {

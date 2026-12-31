@@ -202,7 +202,7 @@ Complexity: medium (visibility, slip state, and a missing report each decide whe
 
 Risk: medium (misleading copy or a leaked Versus leg reaches a member, and layout is only partly covered by tests)
 
-- [ ] Add `GET /slips/{id}/pairs` and the `slip-pairs` partial with all copy states and the `pair-readout` term context.
+- [x] Add `GET /slips/{id}/pairs` and the `slip-pairs` partial with all copy states and the `pair-readout` term context.
   Register the route in the timing and non-screen lists, and cover route, Versus, no-report, and copy cases.
 - [ ] Add `ShowPairs` and the slot to the open and pre-kickoff locked layouts, clear it on share pages, and test that
       the slip page never loads the report. Update `docs/reference/routes.md`, the hub section of

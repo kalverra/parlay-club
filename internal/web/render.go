@@ -84,6 +84,7 @@ var partialFiles = map[string]string{
 	"leg-review-pills":              partialsFile,
 	"parlay-grade":                  partialsFile,
 	"slip-review-tags":              partialsFile,
+	"slip-pairs":                    partialsFile,
 	"leg-reasoning":                 partialsFile,
 	"leg-added":                     partialsFile,
 	"game-props":                    partialsFile,

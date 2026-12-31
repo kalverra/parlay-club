@@ -46,6 +46,7 @@ type slipFixture struct {
 	slip        db.Slip
 	reminders   *recordingReminderScheduler
 	replayCache *replay.Cache
+	deps        webui.Dependencies
 	as          func(db.User)
 }
 
@@ -127,7 +128,7 @@ func newSlipFixtureAtWithStream(
 	boardLoader := board.NewLoader(store)
 
 	signedIn := user
-	handler := webui.NewWithDeps(webui.Dependencies{
+	deps := webui.Dependencies{
 		Logger:   zerolog.Nop(),
 		Renderer: renderer,
 		UserFrom: func(context.Context) (db.User, bool) {
@@ -146,7 +147,8 @@ func newSlipFixtureAtWithStream(
 		Reminders:   reminders,
 		ReplayCache: replayCache,
 		Now:         now,
-	})
+	}
+	handler := webui.NewWithDeps(deps)
 
 	return &slipFixture{
 		handler:     handler,
@@ -159,6 +161,7 @@ func newSlipFixtureAtWithStream(
 		slip:        slip,
 		reminders:   reminders,
 		replayCache: replayCache,
+		deps:        deps,
 		as:          func(u db.User) { signedIn = u },
 	}
 }

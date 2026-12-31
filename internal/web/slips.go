@@ -143,6 +143,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /slips/{id}/pick/shelf", h.pickFeaturedShelf)
 	mux.HandleFunc("GET /slips/{id}/tray", h.pickTray)
 	mux.HandleFunc("GET /slips/{id}/panel", h.panel)
+	mux.HandleFunc("GET /slips/{id}/pairs", h.pairs)
 	mux.HandleFunc("GET /slips/{id}/highlights", h.highlights)
 	mux.HandleFunc("GET /slips/{id}/share-card", h.shareCard)
 	mux.HandleFunc("POST /slips/{id}/live/refresh", h.liveRefresh)

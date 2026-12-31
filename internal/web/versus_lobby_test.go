@@ -16,22 +16,24 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/db/dbtest"
+	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/live"
 	"github.com/kalverra/parlay-club/internal/slips"
 	webui "github.com/kalverra/parlay-club/internal/web"
 )
 
 type versusLobbyFixture struct {
-	store    *db.Store
-	svc      *slips.Service
-	ada      db.User
-	ben      db.User
-	group    db.Group
-	week     db.Week
-	game1    db.Game
-	game2    db.Game
-	now      time.Time
-	renderer *webui.Renderer
+	store     *db.Store
+	svc       *slips.Service
+	ada       db.User
+	ben       db.User
+	group     db.Group
+	week      db.Week
+	game1     db.Game
+	game2     db.Game
+	now       time.Time
+	renderer  *webui.Renderer
+	evalCache *eval.ReportCache
 }
 
 func newVersusLobbyFixture(t *testing.T) *versusLobbyFixture {
@@ -109,6 +111,7 @@ func (f *versusLobbyFixture) handlerForGroup(user db.User, group db.Group) http.
 		Store:     f.store,
 		Slips:     f.svc,
 		Stream:    stream,
+		EvalCache: f.evalCache,
 		Now:       func() time.Time { return f.now },
 	})
 }

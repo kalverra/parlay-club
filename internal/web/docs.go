@@ -715,6 +715,9 @@ var glossaryEntries = []GlossaryEntry{
 		Category: "Betting",
 		Summary:  "When two legs rise or fall together. Same-game legs are often correlated in ways a parlay price may not reflect.",
 		Example:  "A quarterback's passing yards and his top receiver's catches tend to rise together.",
+		Contexts: map[string]string{
+			"pair-readout": "This card compares how often pairs like these landed together in past games with multiplying their chances. It is an average of past pairs, not a prediction for this ticket.",
+		},
 	},
 	{
 		Slug:     "push-void",

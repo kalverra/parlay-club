@@ -268,6 +268,7 @@ var nonPageGETRoutes = map[string]bool{
 	"/slips/{id}/export":                       true,
 	"/slips/{id}/highlights":                   true,
 	"/slips/{id}/panel":                        true,
+	"/slips/{id}/pairs":                        true,
 	"/slips/{id}/pick/detail":                  true,
 	"/slips/{id}/pick/dock":                    true,
 	"/slips/{id}/pick/players/{playerID}/body": true,
