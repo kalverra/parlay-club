@@ -90,6 +90,7 @@ func TestStaticCSSDefinesPhoneDensityTokensAndCompactPrimitives(t *testing.T) {
 		`.ui-help-bubble:after{content:"";position:absolute;inset:-.875rem}`,
 		`.ui-switch:after{content:"";position:absolute;inset:-.625rem -.375rem}`,
 		".ui-strip:has(.ui-chip--compact){",
+		".ui-strip:has(.ui-chip--compact){margin-block:-.5rem;padding-block:.5rem}",
 	} {
 		assert.Contains(t, style, want)
 	}
@@ -143,24 +144,37 @@ func TestTemplatesUseSharedPhoneGutters(t *testing.T) {
 	}
 }
 
-// TestTemplatesUseCompactHitAreaPrimitives keeps compact visual controls on
-// their expanded pseudo-element touch targets and strip compensation.
+// TestTemplatesUseCompactHitAreaPrimitives checks that templates adopt the
+// compact chip, segmented control, and strip primitives whose expanded touch
+// hit areas are pinned in the stylesheet guard above.
 func TestTemplatesUseCompactHitAreaPrimitives(t *testing.T) {
 	t.Parallel()
 
-	raw, err := fs.ReadFile(assets.Static, "static/app.css")
-	require.NoError(t, err)
-	style := string(raw)
+	checks := []struct {
+		file string
+		want []string
+	}{
+		{
+			file: "templates/pickem.html",
+			want: []string{"ui-strip", "ui-chip--compact"},
+		},
+		{
+			file: "templates/slip.html",
+			want: []string{"ui-segmented"},
+		},
+		{
+			file: "templates/record.html",
+			want: []string{"ui-segmented"},
+		},
+	}
 
-	for _, want := range []string{
-		".ui-chip--compact{min-height:2rem;padding:.25rem .625rem;font-size:.75rem;line-height:1.125rem;position:relative}",
-		`.ui-chip--compact:after{content:"";position:absolute;inset:-.5rem 0}`,
-		`.ui-segmented>button:after,.ui-segmented>a:after,.ui-segmented>.ui-segmented-item:after{content:"";position:absolute;inset:-.5rem 0}`,
-		`.ui-help-bubble:after{content:"";position:absolute;inset:-.875rem}`,
-		`.ui-switch:after{content:"";position:absolute;inset:-.625rem -.375rem}`,
-		".ui-strip:has(.ui-chip--compact){margin-block:-.5rem;padding-block:.5rem}",
-	} {
-		assert.Contains(t, style, want)
+	for _, check := range checks {
+		raw, err := fs.ReadFile(assets.Templates, check.file)
+		require.NoError(t, err)
+		source := string(raw)
+		for _, want := range check.want {
+			assert.Contains(t, source, want, "%s uses %s", check.file, want)
+		}
 	}
 }
 

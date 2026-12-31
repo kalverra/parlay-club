@@ -335,23 +335,36 @@ class CDP {
   }
 
   once(method, timeoutMs = 15000) {
-    return new Promise((resolve, reject) => {
-      const handler = (params) => {
-        clearTimeout(timer);
-        const list = this.handlers.get(method);
-        list.splice(list.indexOf(handler), 1);
-        resolve(params);
-      };
-      const timer = setTimeout(() => {
+    let handler;
+    let timer;
+    const promise = new Promise((resolve, reject) => {
+      const remove = () => {
         const list = this.handlers.get(method);
         const index = list ? list.indexOf(handler) : -1;
         if (index >= 0) {
           list.splice(index, 1);
         }
+      };
+      handler = (params) => {
+        clearTimeout(timer);
+        remove();
+        resolve(params);
+      };
+      timer = setTimeout(() => {
+        remove();
         reject(new Error(`timed out waiting for ${method}`));
       }, timeoutMs);
       this.on(method, handler);
     });
+    const cancel = () => {
+      clearTimeout(timer);
+      const list = this.handlers.get(method);
+      const index = list ? list.indexOf(handler) : -1;
+      if (index >= 0) {
+        list.splice(index, 1);
+      }
+    };
+    return { promise, cancel };
   }
 }
 
@@ -442,11 +455,21 @@ async function evaluate(cdp, expression, awaitPromise = false) {
 
 async function navigate(cdp, url) {
   const loaded = cdp.once("Page.loadEventFired", 20000);
-  const result = await cdp.send("Page.navigate", { url });
+  let result;
+  try {
+    result = await cdp.send("Page.navigate", { url });
+  } catch (err) {
+    loaded.cancel();
+    // Avoid an unhandled rejection from the cancelled wait.
+    loaded.promise.catch(() => {});
+    throw err;
+  }
   if (result.errorText) {
+    loaded.cancel();
+    loaded.promise.catch(() => {});
     throw new Error(`navigation to ${url} failed: ${result.errorText}`);
   }
-  await loaded;
+  await loaded.promise;
   await evaluate(
     cdp,
     `(async () => {

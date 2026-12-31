@@ -136,7 +136,7 @@ On the pick board:
   Hit chance pill beside the price on line two, with `>= 12px` text. Locked and graded rows keep the same shape.
 
 Pick-board interactivity stays unchanged: `.pick-line-group` (`closest .pick-line-group`), `data-live-key`,
-`data-chance-pill`, `data-value-pill`, `data-split-line`, `data-split-book`, `data-keep-open="detail-filters"`, the
+`data-chance-pill`, `data-value-pill`, `data-split-line`, `data-split-line-book`, `data-keep-open="detail-filters"`, the
 alt-line drawer, optimistic pick classes, and the research toggle all keep working across HTMX swaps. Analyzer math, Hit
 chance and Price tag scoring, split-line pricing, and Versus privacy rules are never changed to fit a layout.
 
