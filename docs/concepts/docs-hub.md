@@ -42,8 +42,10 @@ The overview and glossary render from static Go structs and read no database. Th
   clone runs can point `EVAL_REPORT_FILE` at a snapshot written by `cmd/eval --format snapshot`. Renders inline SVG
   hit-chance calibration, practice-ticket same-game excess, Price tag ROI, and synthetic `A`–`F` Parlay grade charts
   plus a ticket calibration table with a predicted-chance bucket disclosure, policy backtest, and linter lift tables, or
-  an unavailable state when no report is published yet. Reached through contextual `?from=` links from Record Book,
-  Profile, and Grading & Rules rather than a fourth switcher entry.
+  an unavailable state when no report is published yet. The slip screen's same-game pair readout
+  (`GET /slips/{id}/pairs`) is the other reader: it loads as a lazy fragment after the slip page and answers an empty
+  body when the report is missing, errored, or has no pair estimates. Reached through contextual `?from=` links from
+  Record Book, Profile, and Grading & Rules rather than a fourth switcher entry.
 
 Every path sets `page.Tab = TabDocs` and renders the switcher, so the Docs tab stays lit and an older `/analyzer/guide`
 bookmark still lands on the grading guide with its section marked.
@@ -98,14 +100,14 @@ button, link, summary, label, form control, or existing `term-tip` disclosure le
 no card.
 
 A context helper adds a named in-context lead note when the same term means something more specific on a screen. The
-`Fair` badge in the research preview pricing chip, the SGP tax notes and same-game stack badge on featured shelves, and
-the chance badge kinds use their context notes ahead of the general definition. Plain-text prose surfaces also run
-through the deterministic annotator, which links the first occurrence of each curated allowlist phrase per block and
-escapes raw text before emitting markup. The `/docs` overview and `/docs/glossary` definitions and examples (excluding
-self-links) get inline term cards, while prose that already sits inside a disclosure — analyzer explanation lines and
-receipts, the research preview thesis, and FAQ answers — gets drill-in links so no card nests inside another disclosure
-and each link carries the current screen's return path. Everyday words such as pace, hold, fair, line, and push stay
-unlinked unless a template opts in with an explicit tip.
+`Fair` badge in the research preview pricing chip, the SGP tax notes and same-game stack badge on featured shelves, the
+slip pair card's `correlation` tip, and the chance badge kinds use their context notes ahead of the general definition.
+Plain-text prose surfaces also run through the deterministic annotator, which links the first occurrence of each curated
+allowlist phrase per block and escapes raw text before emitting markup. The `/docs` overview and `/docs/glossary`
+definitions and examples (excluding self-links) get inline term cards, while prose that already sits inside a disclosure
+— analyzer explanation lines and receipts, the research preview thesis, and FAQ answers — gets drill-in links so no card
+nests inside another disclosure and each link carries the current screen's return path. Everyday words such as pace,
+hold, fair, line, and push stay unlinked unless a template opts in with an explicit tip.
 
 The featured shelves use five inline explainers: Positive expected value (+EV), Vig (hold) for low-vig tags, Good Price,
 Stats edge, and SGP tax. Research pages also open Fair odds inline on the bet page's Fair reference, EPA on the team

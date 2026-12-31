@@ -246,6 +246,7 @@ slip outside every group is 404.
 | `GET /slips/{id}/pick/dock`                | The fixed dock's count and combined price                       | Dock partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/tray`                     | The viewer's picks, warnings, and one action, loaded into the dock's sheet | Tray partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/panel`                    | Members, legs, odds, finalize/placed state, and banner          | Panel partial. Refreshes on `slip-updated`. |
+| `GET /slips/{id}/pairs`                    | Lazy same-game pair readout into the slip panel slot            | `slip-pairs` partial built from `eval.ReportCache.Get` and `eval.ReadPairs`; empty 200 body when the slip is not `OPEN`/`LOCKED`, is live, lacks two counting legs in one game, the report is missing/empty/errored, or no pairs remain. Versus reads only the viewer's own legs. |
 | `GET /slips/{id}/highlights`               | Lazy-loaded Quick Picks / Good Price / Best fits strip for an editable (`OPEN` or `DRAFT`) slip on the hub | On the hub, an empty slip with no viewer legs, 2+ open slots, and no explicit `risk`/`legs` query (even with an active **Boost goal**) returns `starter-bases-shelf` (up to 4; Co-Op open-slot cap, Versus per-leg/ticket bounds, and Boost rules applied); `&game=` returns a single-game shelf (up to 2 same-game bases) on an empty slip when at least one base qualifies and no full-slate Boost goal is active. A 1-slot empty slip, a game detail with no qualifying quick pick, explicit `risk`/`legs` query (without an active Boost), or full-slate Boost on game detail keeps the legacy strip. Optional `?risk=` (`safe`, `balanced`, `longshot`; defaults to `balanced`), `&legs=` (`2`–`6` on the slip hub to invoke `board.OptimizeParlays`; unset/`Auto` uses `SelectHighlights`), `&game=` (game-scoped `#pick-detail` strip), and boost goal params (`bb`, `bp`, `bt`, `bl`, `bo`, `blo`, `bg`); `highlights-strip` partial (`outerHTML` swap preserves `?risk=`, `&legs=`, and boost params on `board-updated`, empty body when non-editable/full, empty `#slip-highlights` wrapper when unseeded or `balanced` Auto has no matches without a boost, empty-mode note when a non-default mode, target leg count, or active **Boost goal** has no matches). |
 | `GET /slips/{id}/share-card`               | Share-card preview inside `#slip-share-dialog`                  | `#slip-share-card` partial (`slip-share-view`). Refreshes on `slip-updated`. |
 | `POST /slips/{id}/live/refresh`            | Force a live ESPN refresh for a slip                            | `#slip-panel` partial (10s per-slip cooldown); zero paid odds calls. |
@@ -657,12 +658,11 @@ answers `400 Bad Request`; requesting a week that is not settled for the active 
 ### Analyzer guide
 
 `GET /analyzer/guide` renders the Grading & Analyzer Guide behind `RequireUser` and `Scope`, with an optional `?from=`
-back-arrow override. `GET /docs/grading` serves the same page as an alias inside Docs.
-
-The page renders `web/templates/analyzer_guide.html` from `analyzer.Catalog()`, the same table the engine scores with.
-It shows the four reads at `#hit-chance`, `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay
-scoring row with its points, and every construction-lint code at `#lint-<code>`. A scoring or lint code without a
-catalog entry stays off the page, so the guide cannot drift from the live points.
+back-arrow override; `GET /docs/grading` serves the same page as an alias inside Docs. The page renders
+`web/templates/analyzer_guide.html` from `analyzer.Catalog()`, the same table the engine scores with: the four reads at
+`#hit-chance`, `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay scoring row with its points,
+and every construction-lint code at `#lint-<code>`. A code without a catalog entry stays off the page, so the guide
+cannot drift from the live points.
 
 An optional `?from=` query parameter points the header back arrow at that path when it passes `safeReturnPath`, which
 accepts only a relative path: one leading `/`, no `//`, no backslash or control character, and no `scheme:` before the
@@ -671,9 +671,8 @@ first path slash. Absolute URLs are rejected. See [Analyzer](../concepts/analyze
 
 ### Retired analyzer results
 
-`GET /analyzer/results` and `GET /docs/evals` were the Grading Results screens. Both now answer `301 Moved Permanently`
-to `/docs/grading`. A safe `?from=` path is forwarded as `/docs/grading?from=...`; other query parameters are dropped.
-See [Docs hub](../concepts/docs-hub.md) and [Analyzer](../concepts/analyzer.md).
+`GET /analyzer/results` and `GET /docs/evals` answer `301 Moved Permanently` to `/docs/grading`, forwarding only a safe
+`?from=` path; other queries drop. See [Docs hub](../concepts/docs-hub.md) and [Analyzer](../concepts/analyzer.md).
 
 ### Docs hub and glossary
 
@@ -685,14 +684,11 @@ See [Docs hub](../concepts/docs-hub.md) and [Analyzer](../concepts/analyzer.md).
 | `GET /docs/market-eval` | Full-slate archived NFL market calibration, Price tag, Parlay grade, ticket calibration, and linter charts | Full page from `eval.ReportCache.Get` (zero archive scans); optional `?from=` back-arrow override. |
 
 The three page routes render behind `RequireUser` and `Scope`, set `page.Tab = TabDocs`, and share the `docs-nav`
-switcher (`Overview`, `Glossary`, `Grading & Rules`), forwarding `?from=` when `safeReturnPath` accepts it.
-`GET /docs/market-eval` renders `web/templates/market_eval.html` (inline SVG charts and tables, or an unavailable state
-until a nightly report is published) and is linked via `?from=` from Record Book, Profile, and Grading & Rules.
+switcher (`Overview`, `Glossary`, `Grading & Rules`), forwarding a safe `?from=`. `GET /docs/market-eval` renders
+`market_eval.html` (charts/tables or unavailable) and links from Record Book, Profile, and Grading & Rules via `?from=`.
 
-`GET /docs` builds its content from static Go structs in `internal/web/docs.go` and reads no database. Sections carry
-stable anchors `#sys-grading`, `#sys-odds`, `#sys-live`, `#sys-autograde`, `#sys-sources`, and `#sys-export`; other
-screens deep-link to them, so the IDs stay fixed.
-
+`GET /docs` builds its content from static Go structs in `internal/web/docs.go` and reads no database; stable anchors
+`#sys-grading`, `#sys-odds`, `#sys-live`, `#sys-autograde`, `#sys-sources`, and `#sys-export` stay fixed for deep links.
 `GET /docs/glossary` filters the static `[]GlossaryEntry` slice in memory by name, category, summary, or example and
 renders each at `#term-<slug>`. `GET /docs/terms.json` serves the same entries pre-encoded with drill-in links,
 `public, max-age=3600`, and no database reads. See [Docs hub](../concepts/docs-hub.md).
@@ -739,10 +735,9 @@ stores only choices that differ from the type's default. The three push routes a
 | ------------------ | ---------------------------------------------------------------------------- | -------- |
 | `POST /bug-reports` | Save a bug report (`description`, optional `page_url`, `screen_size`, `user_agent`, and base64 `screenshot` data URL) and optionally file a GitHub issue | 200 `bug-report-success` partial, or 400 `bug-report-error` partial on validation failure. |
 
-`POST /bug-reports` caps request bodies at 2 MiB and accepts `image/jpeg`, `image/png`, or `image/webp` `data:` URLs for
-`screenshot`. It persists the report in SQLite before attempting GitHub issue creation, so the user gets a 200
-confirmation even when GitHub is unconfigured or unreachable. No screen posts to `POST /bug-reports` now: the header
-Report a bug button and dialog were removed.
+`POST /bug-reports` caps bodies at 2 MiB, accepts `image/jpeg`, `image/png`, or `image/webp` `data:` URLs for
+`screenshot`, and saves to SQLite before GitHub issue creation, so the user gets 200 even when GitHub is unconfigured or
+unreachable. No screen posts to it now: the header Report a bug button and dialog were removed.
 
 ### Client timing beacon
 

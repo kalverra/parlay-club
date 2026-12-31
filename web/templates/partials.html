@@ -1520,6 +1520,10 @@
         </div>
       {{end}}
 
+      {{if .Slip.ShowPairs}}
+        <div class="px-2.5 pt-2 sm:px-4" data-slip-pairs-slot hx-get="/slips/{{.Slip.ID}}/pairs" hx-trigger="load" hx-target="this" hx-swap="outerHTML"></div>
+      {{end}}
+
       {{if .Slip.Breakdown.Show}}
         <div class="border-t border-line">
           {{template "slip-compounding-card" .Slip.Breakdown}}
@@ -2295,6 +2299,10 @@
           </div>
         {{end}}
       </header>
+
+      {{if .Slip.ShowPairs}}
+        <div class="px-2.5 pt-2 sm:px-4" data-slip-pairs-slot hx-get="/slips/{{.Slip.ID}}/pairs" hx-trigger="load" hx-target="this" hx-swap="outerHTML"></div>
+      {{end}}
 
       <section class="border-t border-line bg-accent-soft/40 px-2.5 py-2 sm:px-4" data-next-strip>
         <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">

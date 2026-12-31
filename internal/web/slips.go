@@ -392,6 +392,7 @@ type SlipView struct {
 	ViewerWagerSummary    string
 	Activity              []ActivityView
 	Review                SlipReviewView
+	ShowPairs             bool
 	Breakdown             SlipCompoundingView
 	Siblings              []SiblingSlipView
 }
@@ -3308,6 +3309,25 @@ func slipCombinedPriceChance(
 	return view
 }
 
+// showsSlipPairs reports whether the open or pre-kickoff locked layout should
+// carry the lazy same-game pair readout slot.
+func showsSlipPairs(
+	slip db.Slip,
+	open, liveMode, isVersusLobby, revealed bool,
+	versusBoard *VersusBoardView,
+) bool {
+	if liveMode || isVersusLobby {
+		return false
+	}
+	if !open && slip.Status != db.SlipLocked {
+		return false
+	}
+	if slip.Mode.IsVersus() && revealed && versusBoard != nil {
+		return false
+	}
+	return true
+}
+
 func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts slipPageOptions) (SlipPage, error) {
 	user, hasUser := h.user(ctx)
 	now := h.deps.now()
@@ -3467,6 +3487,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	liveUpdatedISO := boardGroups.liveUpdatedISO
 	liveUpdatedLabel := boardGroups.liveUpdatedLabel
 	versusBoard := boardGroups.versusBoard
+	showPairs := showsSlipPairs(slip, open, liveMode, isVersusLobby, revealed, versusBoard)
 
 	extras, err := h.loadSlipPageExtras(
 		ctx,
@@ -3565,6 +3586,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		ViewerWagerSummary:    viewerWagerSummary,
 		Activity:              activity,
 		Review:                review,
+		ShowPairs:             showPairs,
 		Breakdown:             breakdown,
 		Siblings:              siblings,
 	}

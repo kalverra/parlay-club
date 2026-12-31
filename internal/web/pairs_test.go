@@ -8,6 +8,7 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -351,6 +352,134 @@ func (failingPairReportSource) Load(
 	context.Context, string,
 ) (*eval.Snapshot, string, bool, error) {
 	return nil, "", false, errors.New("report storage unavailable")
+}
+
+type forbiddenPairReportSource struct {
+	t     *testing.T
+	calls atomic.Int32
+}
+
+func (s *forbiddenPairReportSource) Load(
+	context.Context, string,
+) (*eval.Snapshot, string, bool, error) {
+	s.calls.Add(1)
+	s.t.Errorf("the slip page must not load the eval report")
+	return nil, "", false, errors.New("report load forbidden")
+}
+
+func getSlipPage(t *testing.T, handler http.Handler, slipID int64) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		fmt.Sprintf("/slips/%d", slipID),
+		nil,
+	)
+	handler.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestSlipPageRendersPairsSlotOnlyWhenPreKickoff(t *testing.T) {
+	t.Parallel()
+
+	for _, locked := range []bool{false, true} {
+		name := "open"
+		if locked {
+			name = "locked"
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			fixture := newSlipFixture(t, 2)
+			game := addPairsGame(t, fixture, "game-pairs", gameKickoff(), db.GameScheduled)
+			addCoopPairLegs(t, fixture, game)
+			if locked {
+				require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+			}
+
+			rec := getSlipPage(t, fixture.handler, fixture.slip.ID)
+			require.Equal(t, http.StatusOK, rec.Code)
+			body := rec.Body.String()
+			assert.Contains(t, body, `data-slip-pairs-slot`)
+			assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/pairs"`, fixture.slip.ID))
+			assert.Contains(t, body, `hx-trigger="load"`)
+			assert.Contains(t, body, `hx-target="this"`)
+			assert.Contains(t, body, `hx-swap="outerHTML"`)
+		})
+	}
+
+	t.Run("live", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, 11, 8, 19, 0, 0, 0, time.UTC)
+		fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+		game := addPairsGame(t, fixture, "game-pairs", now.Add(-time.Hour), db.GameLive)
+		addCoopPairLegs(t, fixture, game)
+		require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+
+		rec := getSlipPage(t, fixture.handler, fixture.slip.ID)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.NotContains(t, rec.Body.String(), `data-slip-pairs-slot`)
+	})
+
+	t.Run("graded", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		game := addPairsGame(t, fixture, "game-pairs", gameKickoff(), db.GameScheduled)
+		addCoopPairLegs(t, fixture, game)
+		require.NoError(t, fixture.store.SetSlipGrade(
+			t.Context(), fixture.slip.ID, parlay.Won, db.SlipGraded,
+		))
+
+		rec := getSlipPage(t, fixture.handler, fixture.slip.ID)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.NotContains(t, rec.Body.String(), `data-slip-pairs-slot`)
+	})
+}
+
+func TestSlipPageNeverLoadsEvalReport(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addPairsGame(t, fixture, "game-pairs", gameKickoff(), db.GameScheduled)
+	addCoopPairLegs(t, fixture, game)
+	source := &forbiddenPairReportSource{t: t}
+	setSlipPairCache(t, fixture, eval.NewReportCache(source))
+
+	rec := getSlipPage(t, fixture.handler, fixture.slip.ID)
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.Contains(t, rec.Body.String(), `data-slip-pairs-slot`)
+	assert.Zero(t, source.calls.Load(), "the slip page must not touch the eval report")
+
+	panelRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(panelRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), nil,
+	))
+	require.Equal(t, http.StatusOK, panelRec.Code)
+	assert.Zero(t, source.calls.Load(), "the slip panel must not touch the eval report")
+}
+
+func TestSlipSharePageOmitsPairsSlot(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addPairsGame(t, fixture, "game-pairs", gameKickoff(), db.GameScheduled)
+	addCoopPairLegs(t, fixture, game)
+	setSlipPairReport(t, fixture, []eval.PairEstimate{pairsTestEstimate()})
+	token, err := fixture.store.EnsureSlipShareToken(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+
+	mux := http.NewServeMux()
+	mux.Handle("GET /s/{token}", webui.NewShareHandler(fixture.deps))
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/s/"+token, nil,
+	))
+	require.Equal(t, http.StatusOK, rec.Code)
+	assert.NotContains(t, rec.Body.String(), `data-slip-pairs-slot`)
+	assert.NotContains(t, rec.Body.String(), fmt.Sprintf(`hx-get="/slips/%d/pairs"`, fixture.slip.ID))
 }
 
 func TestSlipPairsRouteAnswersEmptyWithoutReport(t *testing.T) {

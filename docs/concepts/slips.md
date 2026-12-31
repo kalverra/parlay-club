@@ -37,13 +37,13 @@ book with their own stake, and no money passes through the app.
 ## The hub
 
 `GET /slips/{id}` is the hub. Open slips use one hairline-divided ticket card inside `#slip-panel`: a compact header
-(title, scope badge, Share, `⋯` overflow menu for single-slip `+ New slip` and Manage, one subtitle line with combined
-odds, hit chance, and pick count, plus the wrapping tag strip for **Parlay grade**, **Sweat pacing**, and
+(title, scope badge, Share, `⋯` overflow for single-slip `+ New slip` and Manage, one subtitle line with combined odds,
+hit chance, and pick count, plus the wrapping tag strip for **Parlay grade**, **Sweat pacing**, and
 **Construction review** flags), a slim inline Next action strip (title, deadline, primary action, and nudge buttons),
 member sections with ungraded `PENDING` pills hidden, and the **Hit chance by legs** staircase in the footer when priced
 legs exist (horizontal proportional bars, current-leg marker, vig note, and takeaway). Slump nudges and
-`#slip-highlights` sit below the ticket card. Open slips omit the `OPEN` pill and `Log wager` button. Graded slips place
-the same compact tag strip below the legs. Pre-kickoff locked slips (`export` step) omit the banner and use one
+`#slip-highlights` sit below the ticket card; open slips omit the `OPEN` pill and `Log wager` button, and graded slips
+place the same compact tag strip below the legs. Pre-kickoff locked slips (`export` step) omit the banner and use one
 hairline-divided ticket card inside `#slip-panel`—header (title, status, scope badge, `N legs · M members`, Share,
 overflow menu for Reopen, single-slip `+ New slip`, and Manage), summary strip (combined odds plus the same shared
 compact tag strip), the **Hit chance by legs** staircase card when priced legs exist, game-grouped legs with shared
@@ -52,36 +52,37 @@ price-and-Hit-chance detail) and underlined `Research` controls (omitting pre-ki
 pills), and the `#slip-export` footer. Live and settled slips omit the staircase card. `<dialog id="wager-dialog">`
 holds **My wager** (`slip-wager`) outside `#slip-shell` so refreshes keep inputs intact. Each leg has a chance pill and
 Price pill with in-place receipts; `analyzer.ReviewSlip` produces the Parlay grade, pacing, and **Construction review**
-flags (see [Analyzer](analyzer.md#what-the-slip-panel-shows)). Multiple slips in the active week show one horizontal
-sibling pill switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In `live`,
-`#slip-panel` switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in place
-when `data-live-mode` flips to keep SSE open. The bottom bar has three icon-plus-label tabs: Week, Live, and Build
+flags (see [Analyzer](analyzer.md#what-the-slip-panel-shows)). Open and pre-kickoff locked slips also carry an empty
+slot after the review block that lazy-loads **How these legs mix** from `GET /slips/{id}/pairs`: the strongest linked
+same-game pairs show how often pairs like them landed together against multiplying, with a past-games sample and a
+closing note that ticket chance and price still multiply the legs; the rest sit under `All N pairs`, empty with no
+report or no shared game, and Versus reads only the viewer's own legs. Multiple slips in the active week show one
+horizontal sibling pill switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In
+`live`, `#slip-panel` switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in
+place when `data-live-mode` flips to keep SSE open. The bottom bar has three icon-plus-label tabs: Week, Live, and Build
 (capped at five). Pick-Em and Record Book open as inner screens with a header back arrow to Week. The hub stays one
-column at every width; `?` bubbles open matching `/docs` sections with `?from=` (see
-[Docs hub](docs-hub.md#help-bubbles)).
+column; `?` bubbles open matching `/docs` sections with `?from=` (see [Docs hub](docs-hub.md#help-bubbles)).
 
 When the slip is editable in `pick`, `#slip-highlights` lazy-loads below the ticket card from
-`GET /slips/{id}/highlights` using cached SQLite odds with zero external API calls. An empty slip (the viewer has no
-legs) with 2+ open slots shows **Quick Picks**: up to 4 named starting parlays (`Clean Lines`, `Price Shopper`,
+`GET /slips/{id}/highlights`, using cached SQLite odds with zero external API calls. An empty slip (no viewer legs) with
+2+ open slots shows **Quick Picks**: up to 4 named starting parlays (`Clean Lines`, `Price Shopper`,
 `Game-Script Stack`, `All-Day Sweat`, `Honest Longshot`) built by `board.BuildStarterBases`/`Loader.LoadStarterBases`.
-Each card shows its style, tagline, Parlay grade, combined Hit chance and odds, `$10 profits $X` (or boosted preview),
+Each card shows style, tagline, Parlay grade, combined Hit chance and odds, `$10 profits $X` (or boosted preview),
 optional pacing line, compact leg list with individual chances, and an optional SGP-tax note. **+ Add** batch-adds its
-legs to the viewer's open slots via `POST /slips/{id}/legs/batch`, never touching teammate picks; Co-Op open-slot caps,
-Versus per-leg and ticket Hit chance rules, and an active **Boost goal** constrain length and eligibility (a 1-slot
-empty slip falls back to clean single legs). Once the viewer has legs, the strip becomes **"Best fits for this slip"**,
-scoring a 24-candidate pool with `analyzer.Lint` and hiding combos; on multi-game slates, cross-game legs rank ahead of
-same-game legs without promoting Green stacks. A **Safe / Balanced / Longshot** toggle
-(defaulting to Balanced) and an **Auto | 2 | 3 | 4 | 5 | 6** leg-count bar stay on the hub strip via
-`GET /slips/{id}/highlights?risk=&legs=` (see [Quick Picks and highlights](analyzer.md#quick-picks-and-highlights)): an
-explicit `risk` or `legs` query on an empty slip keeps the legacy Cleanest builds strip, and choosing a target leg count
-(2–6) calls `board.OptimizeParlays` to build or complete 2–6 leg combos even when legs are already on the slip, adding
-only the missing legs via `POST /slips/{id}/legs/batch`; combo cards show one combined price with its Hit chance
-(`implied` only as a fallback) and a fixed `$10 profits $X` preview. Auto balanced mode hides when empty, non-default
-risk modes or target leg counts show an empty-mode note, and the strip hides once picking finishes.
+legs via `POST /slips/{id}/legs/batch`, never touching teammate picks; Co-Op open-slot caps, Versus per-leg and ticket
+rules, and an active **Boost goal** constrain length and eligibility (a 1-slot empty slip falls back to clean single
+legs). Once the viewer has legs, the strip becomes **"Best fits for this slip"**, scoring a 24-candidate pool with
+`analyzer.Lint` and hiding combos; on multi-game slates cross-game legs rank ahead of same-game legs without promoting
+Green stacks. A **Safe / Balanced / Longshot** toggle (defaulting to Balanced) and an **Auto | 2 | 3 | 4 | 5 | 6**
+leg-count bar stay on the hub strip via `GET /slips/{id}/highlights?risk=&legs=` (see
+[Quick Picks and highlights](analyzer.md#quick-picks-and-highlights)): an explicit `risk` or `legs` query on an empty
+slip keeps the legacy Cleanest builds strip, and a target leg count (2–6) calls `board.OptimizeParlays` to build or
+complete combos even with legs present, adding only missing legs via `POST /slips/{id}/legs/batch`; combo cards show one
+combined price with its Hit chance (`implied` only as a fallback) and a fixed `$10 profits $X` preview. Auto balanced
+mode hides when empty, non-default modes show an empty-mode note, and the strip hides once picking finishes.
 
-`slips.NextStep` is one pure function over the slip, its members, its legs, the week's games, the viewer, and `now`. It
-returns the step, the legs still needed, the names the slip waits on, the first kickoff still ahead, and the slip's
-result. The hub banner and each group card read its label, so the two always agree.
+`slips.NextStep` is pure over the slip, members, legs, week's games, viewer, and `now`, returning the step, legs still
+needed, waiting names, next kickoff, and result; the hub banner and group cards share its label so they agree.
 
 | Step       | When                                                       | Banner             | Primary action                                      |
 | ---------- | ---------------------------------------------------------- | ------------------ | --------------------------------------------------- |
@@ -98,45 +99,39 @@ result. The hub banner and each group card read its label, so the two always agr
 A finalized (LOCKED), non-graded slip moves from export to live when at least one leg references a live, final, or
 at/past-kickoff game in its scope; pre-kickoff and unlinked-only slips stay in export.
 
-The deadline is the earliest game in the slip's slate scope whose kickoff is still ahead of `now`. It renders as
-`Picks close for BUF @ MIA at <time>`, and `app.js` formats the time in the reader's zone. Scoping isolates deadlines: a
-Thursday slip's deadline is Thursday kickoff, while a Sunday Main slip ignores Thursday kickoffs and sets its deadline
-to the earliest Sunday game. A past week or a scope with no games left has no deadline. Reopening a finalized slip
-(`POST /slips/{id}/reopen`) sets it back to OPEN, so members can edit picks; if everyone still has every leg, the banner
-shows Ready to finalize.
+The deadline is the earliest upcoming game in the slip's slate scope, rendered as `Picks close for BUF @ MIA at <time>`
+and formatted in the reader's zone by `app.js`. Scoping isolates deadlines: Thursday keeps Thursday kickoff, while
+Sunday Main ignores it and uses the earliest Sunday game; a past week or game-less scope has none. Reopening a finalized
+slip (`POST /slips/{id}/reopen`) sets it back to OPEN so members can edit picks; with every leg still present, the
+banner shows Ready to finalize.
 
-`closed` is the empty state when picking ends before the slip could be finalized. `slips.NextStep` evaluates games
-within the slip's slate scope. A Thursday slip closes when Thursday kicks off without full picks, even while Sunday
-games remain open. A Sunday Main slip stays open through Thursday and Friday. The viewer sees `closed` when they are
-short of legs and every game in the slip's scope has kicked off, or when they have every leg and another member never
-finished picking. In the second case the banner names who never finished and says the slip cannot be finalized this
-week, instead of offering a nudge for a pick that cannot arrive. If someone still has open games left to pick, waiting
-stays (noting picks stay editable until someone finalizes) and the nudge still works.
+`closed` is the empty state when picking ends before the slip could be finalized. `slips.NextStep` checks only the
+slip's slate scope: a Thursday slip closes at Thursday kickoff without full picks even while Sunday games stay open,
+while Sunday Main stays open through Friday. The viewer sees `closed` when short of legs and every scoped game kicked
+off, or when they have every leg and another member never finished. The banner then names who never finished and says
+the slip cannot be finalized this week instead of offering a dead nudge; if someone still has open games, `waiting`
+stays (noting picks remain editable until someone finalizes) and the nudge still works.
 
-In `waiting` each person still picking gets a **Nudge** button. It opens the browser's share sheet with "Waiting on you
-for {slip}. Picks close {time}. {url}", with the time in the sender's zone and an absolute link, and copies the text
-when the browser has no share sheet. The server sends nothing; a slip with no deadline drops the picks-close sentence.
+In `waiting` each still-picking person gets **Nudge**, which opens the share sheet or copies a message naming the slip,
+sender-local close time, and absolute link; the server sends nothing, and no deadline drops the close time.
 
-Opening a slip from another of the viewer's groups switches the active group, the same as opening that group's week. A
-group member who is not on the slip sees `join`; a person outside the group gets a 404.
+Opening a slip from another group switches the active group; a group member off the slip sees `join`, outsiders get 404.
 
 ## Sharing
 
-Both the normal and Live slip headers include a **Share** button (`data-share-open`) that opens `#slip-share-dialog`
-with two actions:
+Both normal and Live slip headers carry a **Share** button (`data-share-open`) opening `#slip-share-dialog`:
 
 - **Share / copy link:** Shares the slip's `/s/{token}` perma-link via `navigator.share` or copies it to the clipboard.
 - **Share / save card:** Captures `#slip-share-card` (`slip-share-view`) at 2x scale using `loadHtml2Canvas()` and
   shares the PNG via `navigator.share({ files })` (with PNG download fallback).
 
 `EnsureSlipShareToken` lazily assigns each slip a stable 32-character hex `share_token`. `GET /s/{token}` renders
-`share.html` outside session auth, group scoping, and `kickOnPage`, sending `Cache-Control: no-store` and mirroring the
-slip's current state—**Live** (cached game progress and hit chances, no Refresh button or SSE), **Settled** (result
-badge, **Process vs. Outcome**, and leg outcomes), or **Pre-live** (legs, pills, **Parlay grade**, and payout
-preview)—while omitting navigation chrome, export, wagers, activity, siblings, nudges, pick reasoning, and all edit or
-vote controls. Before kickoff on a **Versus slip**, `GET /s/{token}` renders a redacted lobby card showing only the
-rules summary, kickoff reveal time, and player readiness counts—zero picks are exposed until reveal, when the full
-House-anchored leaderboard appears.
+`share.html` outside session auth, group scoping, and `kickOnPage` with `Cache-Control: no-store`, mirroring **Live**
+(cached progress and chances, no Refresh or SSE), **Settled** (result, **Process vs. Outcome**, leg outcomes), or
+**Pre-live** (legs, pills, **Parlay grade**, payout preview) while omitting navigation chrome, export, wagers, activity,
+siblings, nudges, pick reasoning, and edit/vote controls. Before kickoff on a **Versus slip** it renders a redacted
+lobby card with only the rules summary, kickoff reveal time, and readiness counts—zero picks exposed until reveal, when
+the full House-anchored leaderboard appears.
 
 ## Creating a slip
 
