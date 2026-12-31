@@ -75,6 +75,23 @@ function validSandboxInfo(): Record<string, unknown> {
     fixtures: {
       "research-crowded": { path: "/build/players/4362628", provenance: "Derived", note: "chart" },
     },
+    scenarios: [
+      {
+        id: "week-shared",
+        stage: "morning",
+        persona: "ada",
+        group: "sunday-sandbox",
+        groupId: 7,
+        groupName: "Sunday Sandbox",
+        target: "week",
+        path: "/groups/7/week",
+        blocks: [],
+        actions: [],
+        provenance: "derived",
+        note: "",
+      },
+    ],
+    active: { persona: "ada", groupId: 7, groupName: "Sunday Sandbox" },
   };
 }
 
@@ -262,6 +279,11 @@ void test("parseSandboxInfo accepts the info route shape and names missing field
   assert.deepEqual(info.personas, [{ id: "ada", email: "ada@sandbox.test", name: "Ada" }]);
   assert.equal(info.build.revision, "abc123");
   assert.equal(info.fixtures["research-crowded"].path, "/build/players/4362628");
+  assert.equal(info.scenarios[0].path, "/groups/7/week");
+  assert.deepEqual(info.scenarios[0].blocks, []);
+  assert.equal(info.active.persona, "ada");
+  assert.equal(info.active.groupId, 7);
+  assert.equal(info.active.groupName, "Sunday Sandbox");
 
   assert.throws(() => parseSandboxInfo(null), /sandbox info must be an object/);
   const missingStage = validSandboxInfo();
@@ -282,6 +304,36 @@ void test("parseSandboxInfo accepts the info route shape and names missing field
         fixtures: { broken: { path: "/x", provenance: "Derived", note: 1 } },
       }),
     /sandbox info\.fixtures\.broken\.note must be a string/,
+  );
+  const missingScenarios = validSandboxInfo();
+  delete missingScenarios.scenarios;
+  assert.throws(() => parseSandboxInfo(missingScenarios), /sandbox info is missing scenarios/);
+  assert.throws(
+    () =>
+      parseSandboxInfo({
+        ...validSandboxInfo(),
+        scenarios: [
+          {
+            id: "week-shared",
+            stage: "morning",
+            persona: "ada",
+            group: "sunday-sandbox",
+            groupId: 7,
+            groupName: "Sunday Sandbox",
+            target: "week",
+            path: "/groups/7/week",
+            blocks: ["layout"],
+            actions: [],
+            provenance: "derived",
+            note: "",
+          },
+        ],
+      }),
+    /sandbox info\.scenarios\[0\]\.blocks\[0\] must be one of pickBoard, signals, research/,
+  );
+  assert.throws(
+    () => parseSandboxInfo({ ...validSandboxInfo(), active: { persona: "ada", groupName: "Sunday Sandbox" } }),
+    /sandbox info\.active is missing groupId/,
   );
 });
 

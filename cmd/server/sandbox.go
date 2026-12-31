@@ -607,15 +607,25 @@ type sandboxBuildInfo struct {
 	GoVersion string `json:"goVersion"`
 }
 
+// sandboxActiveInfo is the signed-in persona and active group the browser is
+// currently carrying, read from the request context.
+type sandboxActiveInfo struct {
+	Persona   sandbox.PersonaID `json:"persona"`
+	GroupID   int64             `json:"groupId"`
+	GroupName string            `json:"groupName"`
+}
+
 // sandboxInfoResponse is the machine-readable sandbox state the phone review
 // tooling reads before it opens a page.
 type sandboxInfoResponse struct {
-	Mode     string                             `json:"mode"`
-	Stage    sandbox.Stage                      `json:"stage"`
-	Clock    string                             `json:"clock"`
-	Personas []sandboxPersonaInfo               `json:"personas"`
-	Build    sandboxBuildInfo                   `json:"build"`
-	Fixtures map[string]sandbox.ShowcaseFixture `json:"fixtures"`
+	Mode      string                             `json:"mode"`
+	Stage     sandbox.Stage                      `json:"stage"`
+	Clock     string                             `json:"clock"`
+	Personas  []sandboxPersonaInfo               `json:"personas"`
+	Build     sandboxBuildInfo                   `json:"build"`
+	Fixtures  map[string]sandbox.ShowcaseFixture `json:"fixtures"`
+	Scenarios []sandbox.ReviewScenario           `json:"scenarios"`
+	Active    sandboxActiveInfo                  `json:"active"`
 }
 
 // readSandboxBuildInfo reads the VCS stamp Go embeds in the binary. A build
@@ -641,36 +651,54 @@ func readSandboxBuildInfo() sandboxBuildInfo {
 	return info
 }
 
-// info reports the scenario state, personas, build stamp, and named phone
-// review fixtures so the review command can resolve names and refuse a stale
-// or non-sandbox server.
+// info reports the scenario state, personas, build stamp, named phone review
+// fixtures, resolved scenario catalog, and the active persona and group so the
+// review command can resolve names, select states, and refuse a stale or
+// non-sandbox server.
 func (r *sandboxRuntime) info(w http.ResponseWriter, req *http.Request) {
-	if _, ok := auth.UserFrom(req.Context()); !ok {
+	user, ok := auth.UserFrom(req.Context())
+	if !ok {
 		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
 		return
 	}
 	state := r.scenario.State()
 	personas := make([]sandboxPersonaInfo, 0, len(sandbox.Personas()))
+	active := sandboxActiveInfo{}
 	for _, persona := range sandbox.Personas() {
 		personas = append(personas, sandboxPersonaInfo{
 			ID:    persona.ID,
 			Email: persona.Email,
 			Name:  persona.Name,
 		})
+		if active.Persona == "" && strings.EqualFold(persona.Email, user.Email) {
+			active.Persona = persona.ID
+		}
+	}
+	if group, ok := groups.From(req.Context()); ok {
+		active.GroupID = group.ID
+		active.GroupName = group.Name
 	}
 	fixtures := sandbox.ShowcaseFixtures()
 	if fixtures == nil {
 		fixtures = map[string]sandbox.ShowcaseFixture{}
 	}
+	scenarios, err := sandbox.ResolveScenarios(req.Context(), r.store, r.Seed(), state.Stage)
+	if err != nil {
+		r.logger.Error().Err(err).Msg("sandbox review scenarios")
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, sandboxInfoResponse{
-		Mode:     "sandbox",
-		Stage:    state.Stage,
-		Clock:    state.Now.UTC().Format(time.RFC3339),
-		Personas: personas,
-		Build:    readSandboxBuildInfo(),
-		Fixtures: fixtures,
+		Mode:      "sandbox",
+		Stage:     state.Stage,
+		Clock:     state.Now.UTC().Format(time.RFC3339),
+		Personas:  personas,
+		Build:     readSandboxBuildInfo(),
+		Fixtures:  fixtures,
+		Scenarios: scenarios,
+		Active:    active,
 	})
 }
 

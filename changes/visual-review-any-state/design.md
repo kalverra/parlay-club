@@ -507,7 +507,7 @@ Risk: low (sandbox-only paths behind `SUNDAY_SANDBOX=1`, covered by Go tests, no
 
 - [x] Add `internal/sandbox/review.go` with the `ReviewScenario` type, the first catalog, and target resolvers that read
       the seed and store; return a named error when a target cannot be resolved.
-- [ ] Publish `scenarios` and `active` from `GET /dev/sandbox/info` with paths and groups resolved for the current
+- [x] Publish `scenarios` and `active` from `GET /dev/sandbox/info` with paths and groups resolved for the current
       stage, answer 500 with the reason when a declaration cannot resolve, keep `fixtures` unchanged, and extend
       `cmd/server/sandbox_test.go` to resolve every catalog target in each stage that declares it.
 

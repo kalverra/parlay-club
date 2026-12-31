@@ -17,6 +17,23 @@ function validInfo(): Record<string, unknown> {
     fixtures: {
       "research-crowded": { path: "/build/players/4362628", provenance: "Derived", note: "chart" },
     },
+    scenarios: [
+      {
+        id: "week-shared",
+        stage: "morning",
+        persona: "ada",
+        group: "sunday-sandbox",
+        groupId: 7,
+        groupName: "Sunday Sandbox",
+        target: "week",
+        path: "/groups/7/week",
+        blocks: [],
+        actions: [],
+        provenance: "derived",
+        note: "",
+      },
+    ],
+    active: { persona: "ada", groupId: 7, groupName: "Sunday Sandbox" },
   };
 }
 

@@ -77,6 +77,27 @@ export interface SandboxBuildInfo {
   goVersion: string;
 }
 
+export interface SandboxActive {
+  persona: string;
+  groupId: number;
+  groupName: string;
+}
+
+export interface SandboxScenario {
+  id: string;
+  stage: string;
+  persona: string;
+  group: string;
+  groupId: number;
+  groupName: string;
+  target: string;
+  path: string;
+  blocks: MeasurementBlock[];
+  actions: string[];
+  provenance: string;
+  note: string;
+}
+
 export interface SandboxInfo {
   mode: string;
   stage: string;
@@ -84,6 +105,8 @@ export interface SandboxInfo {
   personas: SandboxPersonaInfo[];
   build: SandboxBuildInfo;
   fixtures: Record<string, SandboxFixture>;
+  scenarios: SandboxScenario[];
+  active: SandboxActive;
 }
 
 export interface ClippedName {
@@ -1223,6 +1246,15 @@ function readStringArray(record: Record<string, unknown>, key: string, label: st
   });
 }
 
+function readMeasurementBlocks(record: Record<string, unknown>, key: string, label: string): MeasurementBlock[] {
+  return readStringArray(record, key, label).map((value, index) => {
+    if (value === "pickBoard" || value === "signals" || value === "research") {
+      return value;
+    }
+    throw new Error(`${label}.${key}[${index}] must be one of pickBoard, signals, research`);
+  });
+}
+
 function parseClippedNames(value: unknown, label: string): ClippedName[] {
   if (!Array.isArray(value)) {
     throw new Error(`${label} must be an array`);
@@ -1268,6 +1300,30 @@ export function parseSandboxInfo(value: unknown): SandboxInfo {
       note: readString(fixtureRecord, "note", fixtureLabel),
     };
   }
+  const scenarios = readArray(record, "scenarios", label).map((entry, index) => {
+    const itemLabel = `${label}.scenarios[${index}]`;
+    const item = requireRecord(entry, itemLabel);
+    return {
+      id: readString(item, "id", itemLabel),
+      stage: readString(item, "stage", itemLabel),
+      persona: readString(item, "persona", itemLabel),
+      group: readString(item, "group", itemLabel),
+      groupId: readNumber(item, "groupId", itemLabel),
+      groupName: readString(item, "groupName", itemLabel),
+      target: readString(item, "target", itemLabel),
+      path: readString(item, "path", itemLabel),
+      blocks: readMeasurementBlocks(item, "blocks", itemLabel),
+      actions: readStringArray(item, "actions", itemLabel),
+      provenance: readString(item, "provenance", itemLabel),
+      note: readString(item, "note", itemLabel),
+    };
+  });
+  const activeRecord = requireRecord(readField(record, "active", label), `${label}.active`);
+  const active: SandboxActive = {
+    persona: readString(activeRecord, "persona", `${label}.active`),
+    groupId: readNumber(activeRecord, "groupId", `${label}.active`),
+    groupName: readString(activeRecord, "groupName", `${label}.active`),
+  };
   return {
     mode: readString(record, "mode", label),
     stage: readString(record, "stage", label),
@@ -1275,6 +1331,8 @@ export function parseSandboxInfo(value: unknown): SandboxInfo {
     personas,
     build,
     fixtures,
+    scenarios,
+    active,
   };
 }
 

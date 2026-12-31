@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -883,7 +884,7 @@ func TestSandboxInfoRouteReportsScenarioPersonasBuildAndFixtures(t *testing.T) {
 	assert.Equal(t, "/login", unauthed.header.Get("Location"))
 
 	client := app.client(t)
-	app.signInAsAda(t, client)
+	seed := app.signInAsAda(t, client)
 	response := app.request(t, client, http.MethodGet, "/dev/sandbox/info", nil, false)
 	require.Equal(t, http.StatusOK, response.status, response.body)
 	assert.Equal(t, "no-store", response.header.Get("Cache-Control"))
@@ -903,7 +904,13 @@ func TestSandboxInfoRouteReportsScenarioPersonasBuildAndFixtures(t *testing.T) {
 			Modified  bool   `json:"modified"`
 			GoVersion string `json:"goVersion"`
 		} `json:"build"`
-		Fixtures map[string]json.RawMessage `json:"fixtures"`
+		Fixtures  map[string]json.RawMessage `json:"fixtures"`
+		Scenarios []sandbox.ReviewScenario   `json:"scenarios"`
+		Active    struct {
+			Persona   string `json:"persona"`
+			GroupID   int64  `json:"groupId"`
+			GroupName string `json:"groupName"`
+		} `json:"active"`
 	}
 	require.NoError(t, json.Unmarshal([]byte(response.body), &info))
 	assert.Equal(t, "sandbox", info.Mode)
@@ -921,6 +928,25 @@ func TestSandboxInfoRouteReportsScenarioPersonasBuildAndFixtures(t *testing.T) {
 	for name := range sandbox.ShowcaseFixtures() {
 		assert.Contains(t, info.Fixtures, name)
 	}
+	ada, ok := seed.Person(sandbox.PersonaAda)
+	require.True(t, ok)
+	assert.Equal(t, string(sandbox.PersonaAda), info.Active.Persona)
+	assert.Equal(t, ada.GroupID, info.Active.GroupID)
+	assert.Equal(t, sandbox.SharedGroupName, info.Active.GroupName)
+	require.Len(t, info.Scenarios, len(sandbox.ReviewScenarios()))
+	for i, declared := range sandbox.ReviewScenarios() {
+		resolved := info.Scenarios[i]
+		assert.Equal(t, declared.ID, resolved.ID)
+		assert.Equal(t, declared.Stage, resolved.Stage, resolved.ID)
+		assert.Equal(t, declared.Persona, resolved.Persona, resolved.ID)
+		assert.Equal(t, declared.Group, resolved.Group, resolved.ID)
+		assert.Equal(t, declared.Target, resolved.Target, resolved.ID)
+		assert.True(t, strings.HasPrefix(resolved.Path, "/"), "%s path %q", resolved.ID, resolved.Path)
+		if declared.Persona != "" {
+			assert.NotZero(t, resolved.GroupID, resolved.ID)
+			assert.NotEmpty(t, resolved.GroupName, resolved.ID)
+		}
+	}
 
 	app.runtime.scenario.Set(sandbox.State{Stage: sandbox.EarlyLoss, Now: sandbox.EarlyLossTime()})
 	staged := app.request(t, client, http.MethodGet, "/dev/sandbox/info", nil, false)
@@ -932,6 +958,138 @@ func TestSandboxInfoRouteReportsScenarioPersonasBuildAndFixtures(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(staged.body), &next))
 	assert.Equal(t, string(sandbox.EarlyLoss), next.Stage)
 	assert.Equal(t, sandbox.EarlyLossTime().UTC().Format(time.RFC3339), next.Clock)
+
+	memberships, err := app.store.ForUser(t.Context(), ada.User.ID)
+	require.NoError(t, err)
+	var solo db.Group
+	for _, membership := range memberships {
+		if membership.ID != ada.GroupID {
+			solo = membership
+			break
+		}
+	}
+	require.NotZero(t, solo.ID)
+	soloRecorder := httptest.NewRecorder()
+	app.cookies.SetGroup(soloRecorder, solo.ID)
+	client.Jar.SetCookies(app.base, soloRecorder.Result().Cookies())
+	soloInfo := app.request(t, client, http.MethodGet, "/dev/sandbox/info", nil, false)
+	require.Equal(t, http.StatusOK, soloInfo.status, soloInfo.body)
+	var soloActive struct {
+		Active struct {
+			Persona   string `json:"persona"`
+			GroupID   int64  `json:"groupId"`
+			GroupName string `json:"groupName"`
+		} `json:"active"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(soloInfo.body), &soloActive))
+	assert.Equal(t, string(sandbox.PersonaAda), soloActive.Active.Persona)
+	assert.Equal(t, solo.ID, soloActive.Active.GroupID)
+	assert.Equal(t, "Me", soloActive.Active.GroupName)
+}
+
+func TestSandboxInfoRouteResolvesEveryScenarioForEveryStage(t *testing.T) {
+	t.Parallel()
+
+	for _, stage := range sandbox.Stages() {
+		t.Run(string(stage), func(t *testing.T) {
+			t.Parallel()
+
+			app := openSandboxApp(t)
+			var seed sandbox.Seed
+			if stage == sandbox.Morning {
+				seed = app.runtime.Seed()
+			} else {
+				var err error
+				seed, err = app.runtime.Stage(t.Context(), stage)
+				require.NoError(t, err, "select %s directly", stage)
+			}
+			client := app.client(t)
+			app.signInAsAda(t, client)
+
+			response := app.request(t, client, http.MethodGet, "/dev/sandbox/info", nil, false)
+			require.Equal(t, http.StatusOK, response.status, response.body)
+			var info struct {
+				Stage     string                   `json:"stage"`
+				Scenarios []sandbox.ReviewScenario `json:"scenarios"`
+				Active    struct {
+					Persona string `json:"persona"`
+					GroupID int64  `json:"groupId"`
+				} `json:"active"`
+			}
+			require.NoError(t, json.Unmarshal([]byte(response.body), &info))
+			assert.Equal(t, string(stage), info.Stage)
+			assert.Equal(t, string(sandbox.PersonaAda), info.Active.Persona)
+			ada, ok := seed.Person(sandbox.PersonaAda)
+			require.True(t, ok)
+			assert.Equal(t, ada.GroupID, info.Active.GroupID)
+			require.Len(t, info.Scenarios, len(sandbox.ReviewScenarios()))
+
+			declared := 0
+			for _, scenario := range info.Scenarios {
+				assert.True(t, strings.HasPrefix(scenario.Path, "/"),
+					"%s path %q", scenario.ID, scenario.Path)
+				if scenario.Persona != "" {
+					assert.NotZero(t, scenario.GroupID, scenario.ID)
+					assert.NotEmpty(t, scenario.GroupName, scenario.ID)
+				}
+				if scenario.Stage != stage {
+					continue
+				}
+				declared++
+				switch scenario.Target {
+				case "slip:current":
+					assert.Equal(t, fmt.Sprintf("/slips/%d", seed.Slip.ID), scenario.Path, scenario.ID)
+				case "week":
+					assert.Equal(t, fmt.Sprintf("/groups/%d/week", scenario.GroupID), scenario.Path, scenario.ID)
+				case "pick-slate":
+					assert.Equal(t, fmt.Sprintf("/slips/%d/pick", seed.Slip.ID), scenario.Path, scenario.ID)
+				case "pick-detail":
+					assert.Equal(t,
+						fmt.Sprintf("/slips/%d/pick?game=%s", seed.Slip.ID, sandbox.FeaturedGameID),
+						scenario.Path, scenario.ID)
+				case "signals":
+					assert.Equal(t,
+						fmt.Sprintf("/slips/%d/pick/signals?sig=good_price", seed.Slip.ID),
+						scenario.Path, scenario.ID)
+				case "share":
+					assert.True(t, strings.HasPrefix(scenario.Path, "/s/"), scenario.Path)
+					slip, err := app.store.SlipByShareToken(
+						t.Context(), strings.TrimPrefix(scenario.Path, "/s/"))
+					require.NoError(t, err, scenario.ID)
+					assert.Equal(t, seed.Slip.ID, slip.ID, scenario.ID)
+				case "slip:history-won", "slip:history-lost":
+					slipID, err := strconv.ParseInt(strings.TrimPrefix(scenario.Path, "/slips/"), 10, 64)
+					require.NoError(t, err, scenario.ID)
+					slip, err := app.store.SlipByID(t.Context(), slipID)
+					require.NoError(t, err, scenario.ID)
+					assert.Equal(t, db.SlipGraded, slip.Status, scenario.ID)
+					want := parlay.Won
+					if scenario.Target == "slip:history-lost" {
+						want = parlay.Lost
+					}
+					assert.Equal(t, want, slip.Result, scenario.ID)
+				}
+			}
+			assert.Positive(t, declared, "the stage declares at least one scenario")
+		})
+	}
+}
+
+func TestSandboxInfoRouteReportsAnUnresolvableScenario(t *testing.T) {
+	t.Parallel()
+
+	app := openSandboxApp(t)
+	client := app.client(t)
+	app.signInAsAda(t, client)
+
+	emptyStore, _ := dbtest.OpenStore(t)
+	original := app.runtime.store
+	app.runtime.store = emptyStore
+	defer func() { app.runtime.store = original }()
+
+	response := app.request(t, client, http.MethodGet, "/dev/sandbox/info", nil, false)
+	assert.Equal(t, http.StatusInternalServerError, response.status)
+	assert.Contains(t, response.body, `review scenario "week-shared"`)
 }
 
 func TestSandboxResearchShowcaseSurvivesResetAndEveryStage(t *testing.T) {
