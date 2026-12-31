@@ -740,13 +740,19 @@
     width: 100%;
     max-width: 72rem;
     margin-inline: auto;
-    padding: 0.375rem 1rem 0.5rem;
+    padding: 0.375rem 0.625rem 0.5rem;
     border: 0;
     background: transparent;
     color: inherit;
     font: inherit;
     text-align: left;
     cursor: pointer;
+  }
+
+  @media (min-width: 640px) {
+    .ui-dock-bar {
+      padding-inline: 1rem;
+    }
   }
 
   .ui-dock-bar:focus-visible {
@@ -1213,7 +1219,7 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 0.5rem;
-    padding: 0.625rem 1rem;
+    padding: 0.5rem 0.625rem;
     cursor: pointer;
     list-style: none;
   }
@@ -1238,9 +1244,9 @@
 
   .ui-leg-name {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: break-word;
+    white-space: normal;
+    line-height: 1.2;
     font-size: 0.875rem;
     font-weight: 500;
   }
@@ -1269,7 +1275,17 @@
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
-    padding: 0 1rem 0.75rem;
+    padding: 0 0.625rem 0.625rem;
+  }
+
+  @media (min-width: 640px) {
+    .ui-leg-row {
+      padding: 0.625rem 1rem;
+    }
+
+    .ui-leg-detail {
+      padding: 0 1rem 0.75rem;
+    }
   }
 
   /* Heads-up lines: one slip-wide note area under the hero, then a sentence
@@ -1282,11 +1298,17 @@
 
   .ui-slip-note {
     margin: 0;
-    padding: 0.5rem 1rem;
+    padding: 0.375rem 0.625rem;
     font-size: 0.75rem;
     line-height: 1.35;
     color: var(--warning-ink);
     background-color: var(--warning-soft);
+  }
+
+  @media (min-width: 640px) {
+    .ui-slip-note {
+      padding: 0.5rem 1rem;
+    }
   }
 
   .ui-slip-note + .ui-slip-note {
@@ -1307,7 +1329,13 @@
     display: flex;
     flex-direction: column;
     gap: 0.125rem;
-    padding: 0 1rem 0.625rem;
+    padding: 0 0.625rem 0.5rem;
+  }
+
+  @media (min-width: 640px) {
+    .ui-leg-notes {
+      padding: 0 1rem 0.625rem;
+    }
   }
 
   .ui-leg-note {

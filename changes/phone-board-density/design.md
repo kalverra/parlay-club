@@ -337,7 +337,7 @@ while visual density needs viewport checks)
 - [x] Conform `web/templates/week.html`, `web/templates/pickem.html`, and `web/templates/live.html` + `live-panel` in
   `web/templates/partials.html` to `.ui-card-pad`, compact single-row headers, `.ui-chip--compact` strips, hairline
   list rows, and `.ui-identity-wrap` for primary names and matchups, updating affected tests in `internal/web/`.
-- [ ] Conform `web/templates/slip.html`, `web/templates/slip_manage.html`, `web/templates/share.html`, and `slip-panel`,
+- [x] Conform `web/templates/slip.html`, `web/templates/slip_manage.html`, `web/templates/share.html`, and `slip-panel`,
       `pick-tray`, and `pick-dock` in `web/templates/partials.html` to the same compact phone padding, wrapped primary
       leg identities, and sleek `44px`-hit sibling/filter controls, keeping all tests green.
 

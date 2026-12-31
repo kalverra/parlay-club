@@ -1,16 +1,16 @@
 {{define "content"}}
-<section class="space-y-3"{{if .LiveURL}} data-live-url="{{.LiveURL}}"{{end}}{{if .Slip}} data-live-mode="{{.Slip.LiveMode}}"{{end}}{{if .NextKickoffISO}} data-next-kickoff="{{.NextKickoffISO}}"{{end}}{{if .Creating}} data-trail-skip{{end}}>
+<section class="space-y-2.5 sm:space-y-3"{{if .LiveURL}} data-live-url="{{.LiveURL}}"{{end}}{{if .Slip}} data-live-mode="{{.Slip.LiveMode}}"{{end}}{{if .NextKickoffISO}} data-next-kickoff="{{.NextKickoffISO}}"{{end}}{{if .Creating}} data-trail-skip{{end}}>
   {{if .Creating}}
     {{if not .Create.Weeks}}
       <div class="space-y-1">
-        <h1 class="text-xl font-semibold">Start a slip</h1>
+        <h1 class="font-display text-lg font-semibold leading-tight sm:text-xl">Start a slip</h1>
         <p class="text-sm text-page-muted">
           No upcoming games are loaded yet. Check back once the next week&rsquo;s schedule is available.
         </p>
       </div>
     {{else}}
       <div class="space-y-1">
-        <h1 class="text-xl font-semibold">
+        <h1 class="font-display text-lg font-semibold leading-tight sm:text-xl">
           {{if .Create.HasExistingSlips}}Add a slip for {{.Page.WeekLabel}}{{else}}Start {{.Page.WeekLabel}}&rsquo;s slip{{end}}
         </h1>
         <p class="text-sm text-page-muted">
@@ -27,7 +27,7 @@
         {{end}}
       </div>
       <form
-        class="ui-card space-y-4 p-4"
+        class="ui-card ui-card-pad space-y-3 sm:space-y-4"
         hx-post="/slips"
         hx-target="#content"
         hx-swap="innerHTML"
@@ -37,15 +37,14 @@
           {{.Create.Error}}
         </p>
         <input type="hidden" name="mode" value="{{if eq .Create.Mode "recurring"}}recurring{{else}}one_off{{end}}" data-slip-mode-input>
-        <fieldset class="space-y-3" data-slip-section="basics">
+        <fieldset class="space-y-2.5 sm:space-y-3" data-slip-section="basics">
           <legend class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Basics</legend>
-          <div class="grid grid-cols-2 gap-1 rounded-lg border border-line bg-surface-2 p-1" role="group" aria-label="Slip type">
+          <div class="ui-segmented grid w-full grid-cols-2" role="group" aria-label="Slip type">
             <button
               data-track="slip-mode-once"
               type="button"
               data-slip-mode-btn="one_off"
               aria-pressed="{{if ne .Create.Mode "recurring"}}true{{else}}false{{end}}"
-              class="rounded-md px-3 py-1.5 text-sm font-medium {{if ne .Create.Mode "recurring"}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"
             >
               One-off
             </button>
@@ -54,7 +53,6 @@
               type="button"
               data-slip-mode-btn="recurring"
               aria-pressed="{{if eq .Create.Mode "recurring"}}true{{else}}false{{end}}"
-              class="rounded-md px-3 py-1.5 text-sm font-medium {{if eq .Create.Mode "recurring"}}bg-accent text-accent-ink{{else}}text-ink-muted hover:text-ink{{end}}"
             >
               Recurring
             </button>
@@ -69,7 +67,7 @@
             >
           </label>
         </fieldset>
-        <fieldset class="space-y-3 border-t border-line pt-4" data-slip-section="mode">
+        <fieldset class="space-y-2.5 border-t border-line pt-3 sm:space-y-3 sm:pt-4" data-slip-section="mode">
           <legend class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Mode &amp; rules</legend>
         {{if not .Create.Solo}}
           <div class="space-y-2">
@@ -126,7 +124,7 @@
           </div>
 
           <fieldset
-            class="space-y-3 rounded-lg border border-line bg-surface-2/60 p-3"{{if ne .Create.SlipMode "versus"}} hidden{{end}}
+            class="space-y-2.5 rounded-lg border border-line bg-surface-2/60 p-2.5 sm:space-y-3 sm:p-3"{{if ne .Create.SlipMode "versus"}} hidden{{end}}
             data-slip-versus-panel
           >
             <legend class="px-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">Versus rules</legend>
@@ -200,9 +198,9 @@
           >
         </label>
         </fieldset>
-        <fieldset class="space-y-3 border-t border-line pt-4" data-slip-section="slate">
+        <fieldset class="space-y-2.5 border-t border-line pt-3 sm:space-y-3 sm:pt-4" data-slip-section="slate">
           <legend class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Slate &amp; members</legend>
-          <fieldset class="space-y-4"{{if eq .Create.Mode "recurring"}} hidden{{end}} data-slip-mode-panel="one_off">
+          <fieldset class="space-y-2.5 sm:space-y-4"{{if eq .Create.Mode "recurring"}} hidden{{end}} data-slip-mode-panel="one_off">
             <legend class="sr-only">One-off slip games and members</legend>
             <label class="block text-sm text-ink">
               Week
@@ -225,14 +223,14 @@
             <fieldset class="space-y-2">
               <legend class="text-sm text-ink">Members</legend>
               {{range .Create.Members}}
-                <label class="flex items-center gap-2 text-sm text-ink">
+                <label class="flex min-h-11 items-center gap-2 text-sm text-ink">
                   <input type="checkbox" name="member_id" value="{{.ID}}"{{if .Selected}} checked{{end}}>
                   {{.Name}}
                 </label>
               {{end}}
             </fieldset>
           </fieldset>
-          <fieldset class="space-y-3"{{if ne .Create.Mode "recurring"}} hidden{{end}} data-slip-mode-panel="recurring">
+          <fieldset class="space-y-2.5 sm:space-y-3"{{if ne .Create.Mode "recurring"}} hidden{{end}} data-slip-mode-panel="recurring">
             <legend class="sr-only">Recurring schedule</legend>
             <label class="block text-sm text-ink">
               Repeating slate rule
@@ -257,7 +255,7 @@
       </form>
     {{end}}
   {{else if .Slip}}
-    <div id="slip-shell" class="space-y-3">
+    <div id="slip-shell" class="space-y-2.5 sm:space-y-3">
       {{if .Slip.LiveMode}}
         {{template "slip-panel" .}}
         <details class="ui-card" data-live-secondary>
@@ -265,7 +263,7 @@
             <span class="text-sm font-semibold text-ink">Bet details, export &amp; wager</span>
             <span class="text-xs text-ink-subtle">Show &#9662;</span>
           </summary>
-          <div class="space-y-3 border-t border-line p-4">
+          <div class="ui-card-pad space-y-2.5 border-t border-line sm:space-y-3">
             {{template "slip-export" .Export}}
             {{template "slip-activity" .}}
             <div class="pt-1 text-center">
@@ -282,8 +280,8 @@
     {{template "slip-share-dialog" .}}
     {{template "wager-dialog" .}}
   {{else}}
-    <h1 class="text-xl font-semibold">Slip</h1>
-    <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
+    <h1 class="font-display text-lg font-semibold leading-tight sm:text-xl">Slip</h1>
+    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
       Slip contents show up here once the season starts.
     </p>
   {{end}}

@@ -525,9 +525,24 @@ func TestPlaceholderPages(t *testing.T) {
 		tab     webui.Tab
 		heading string
 		message string
+		h1HTML  string
 	}{
-		{"slip", "slip", webui.TabWeek, "Slip", "Slip contents show up here once the season starts."},
-		{"record", "record", webui.TabRecord, "Record Book", "Join or create a group to see its Record Book."},
+		{
+			"slip",
+			"slip",
+			webui.TabWeek,
+			"Slip",
+			"Slip contents show up here once the season starts.",
+			`<h1 class="font-display text-lg font-semibold leading-tight sm:text-xl">Slip</h1>`,
+		},
+		{
+			"record",
+			"record",
+			webui.TabRecord,
+			"Record Book",
+			"Join or create a group to see its Record Book.",
+			`<h1 class="text-xl font-semibold">Record Book</h1>`,
+		},
 	}
 
 	for _, test := range tests {
@@ -537,7 +552,7 @@ func TestPlaceholderPages(t *testing.T) {
 			out := renderPage(t, test.file, webui.Page{Title: test.heading, Tab: test.tab})
 
 			assert.Contains(t, out, "<title>"+test.heading+" · Sunday Parlay Club</title>")
-			assert.Contains(t, out, `<h1 class="text-xl font-semibold">`+test.heading+"</h1>")
+			assert.Contains(t, out, test.h1HTML)
 			assert.Contains(t, out, test.message)
 		})
 	}

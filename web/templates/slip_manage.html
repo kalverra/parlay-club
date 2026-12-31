@@ -1,10 +1,10 @@
 {{define "content"}}
-<section class="space-y-4">
+<section class="space-y-2.5 sm:space-y-4">
   <div class="space-y-1">
     <div class="ui-mode-banner rounded-lg" data-mode="{{.Slip.Mode.Key}}">
       {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-        <h1 class="truncate text-xl font-semibold text-ink">Manage {{.Slip.Name}}</h1>
+        <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight text-ink sm:text-xl">Manage {{.Slip.Name}}</h1>
         {{if and .Slip.IsVersus .Slip.RulesSummary}}
           <span class="shrink-0 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-ink-muted">
             {{.Slip.RulesSummary}}
@@ -24,7 +24,7 @@
     hx-target="#content"
     hx-select="#content"
     hx-swap="outerHTML"
-    class="ui-card space-y-3 p-4"
+    class="ui-card ui-card-pad space-y-2.5 sm:space-y-3"
   >
     <div class="space-y-0.5">
       <h2 class="text-sm font-semibold text-ink">Rename slip</h2>
@@ -54,7 +54,7 @@
     <button
       data-track="save-slip-name"
       type="submit"
-      class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+      class="ui-btn ui-btn--primary w-full"
     >
       Save name
     </button>
@@ -68,7 +68,7 @@
       hx-target="#content"
       hx-select="#content"
       hx-swap="outerHTML"
-      class="ui-card space-y-4 p-4"
+      class="ui-card ui-card-pad space-y-3 sm:space-y-4"
       data-slip-manage-form
     >
       <div class="space-y-0.5">
@@ -106,15 +106,15 @@
       <fieldset class="space-y-2">
         <legend class="text-sm text-ink">Members</legend>
         {{range .Members}}
-          <label class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-ink">
-            <span class="flex items-center gap-2">
+          <label class="flex min-h-11 items-center justify-between gap-2 rounded-md border border-line bg-surface-2 px-2.5 py-1.5 text-sm text-ink">
+            <span class="flex min-w-0 items-center gap-2">
               {{if .Locked}}
                 <input type="hidden" name="member_id" value="{{.ID}}">
                 <input type="checkbox" checked disabled>
               {{else}}
                 <input type="checkbox" name="member_id" value="{{.ID}}"{{if .Selected}} checked{{end}}>
               {{end}}
-              <span>{{.Name}}</span>
+              <span class="ui-identity-wrap">{{.Name}}</span>
             </span>
             {{if .Locked}}
               <span class="rounded-full border border-line-strong bg-surface px-2 py-0.5 text-2xs font-medium text-ink-muted">
@@ -140,13 +140,13 @@
 
       <div class="space-y-2"{{if ne .SlateScope "custom"}} hidden{{end}} data-manage-custom-games>
         {{if .Shortcuts}}
-          <div class="flex flex-wrap gap-1.5" role="group" aria-label="Game selection shortcuts">
+          <div class="flex flex-wrap gap-x-1.5 gap-y-2" role="group" aria-label="Game selection shortcuts">
             {{range .Shortcuts}}
               <button
                 data-track="slate-shortcut"
                 type="button"
                 data-slate-shortcut="{{.Key}}"
-                class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
+                class="ui-chip ui-chip--compact shrink-0"
               >
                 {{.Label}}
               </button>
@@ -160,8 +160,8 @@
           <fieldset class="space-y-1.5">
             <legend class="sr-only">Eligible games</legend>
             {{range .Games}}
-              <label class="flex items-center justify-between gap-2 rounded-md border border-line bg-surface-2 px-3 py-2 text-sm text-ink">
-                <span class="flex items-center gap-2">
+              <label class="flex min-h-11 items-center justify-between gap-2 rounded-md border border-line bg-surface-2 px-2.5 py-1.5 text-sm text-ink">
+                <span class="flex min-w-0 items-center gap-2">
                   {{if .HasLegs}}
                     <input type="hidden" name="game_id" value="{{.ID}}">
                     <input type="checkbox" checked disabled data-game-day="{{.Day}}">
@@ -174,7 +174,7 @@
                       {{if .Selected}}checked{{end}}
                     >
                   {{end}}
-                  <span class="font-medium">{{.AwayTeam}} @ {{.HomeTeam}}</span>
+                  <span class="ui-identity-wrap font-medium">{{.AwayTeam}} @ {{.HomeTeam}}</span>
                 </span>
                 <span class="flex items-center gap-2">
                   {{if .HasLegs}}
@@ -216,21 +216,21 @@
       <button
         data-track="save-slip-settings"
         type="submit"
-        class="w-full rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        class="ui-btn ui-btn--primary w-full disabled:cursor-not-allowed disabled:opacity-50"
         data-manage-settings-submit
       >
         Save settings
       </button>
     </form>
   {{else if .IsLocked}}
-    <section class="ui-card space-y-3 p-4">
+    <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3">
       <div class="space-y-0.5">
         <h2 class="text-sm font-semibold text-ink">Slip settings</h2>
         <p class="text-xs text-ink-muted">
           Locked slips cannot change legs per member, members, or slate scope. Reopen the slip to edit settings.
         </p>
       </div>
-      <dl class="grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface-2 p-3 text-xs">
+      <dl class="grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface-2 p-2.5 text-xs sm:p-3">
         <div>
           <dt class="text-ink-muted">Scope</dt>
           <dd class="font-medium text-ink">{{.Slip.ScopeLabel}}</dd>
@@ -259,21 +259,21 @@
         <button
           data-track="reopen-slip"
           type="submit"
-          class="w-full rounded-lg border border-chrome-border bg-chrome px-3 py-2 text-sm font-medium text-chrome-ink hover:bg-chrome-border/40"
+          class="ui-btn w-full border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40"
         >
           Reopen slip
         </button>
       </form>
     </section>
   {{else}}
-    <section class="ui-card space-y-3 p-4">
+    <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3">
       <div class="space-y-0.5">
         <h2 class="text-sm font-semibold text-ink">Slip settings</h2>
         <p class="text-xs text-ink-muted">
           Settings are locked for Record Book history.
         </p>
       </div>
-      <dl class="grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface-2 p-3 text-xs">
+      <dl class="grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface-2 p-2.5 text-xs sm:p-3">
         <div>
           <dt class="text-ink-muted">Scope</dt>
           <dd class="font-medium text-ink">{{.Slip.ScopeLabel}}</dd>
@@ -295,7 +295,7 @@
   {{end}}
 
   {{if .DeleteTierHigh}}
-    <section class="ui-card border-danger bg-danger-soft/30 space-y-3 p-4" data-danger-zone>
+    <section class="ui-card border-danger bg-danger-soft/30 ui-card-pad space-y-2.5 sm:space-y-3" data-danger-zone>
       <div class="space-y-0.5">
         <h2 class="text-sm font-semibold text-danger-ink">Danger zone</h2>
         <p class="text-xs text-ink-muted">
@@ -334,14 +334,14 @@
           data-track="delete-slip"
           type="submit"
           data-delete-submit
-          class="w-full rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm font-semibold text-danger-ink hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+          class="ui-btn w-full border-danger bg-danger-soft text-danger-ink hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         >
           Delete slip permanently
         </button>
       </form>
     </section>
   {{else}}
-    <section class="ui-card space-y-3 p-4" data-delete-low>
+    <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3" data-delete-low>
       <div class="space-y-0.5">
         <h2 class="text-sm font-semibold text-ink">Delete slip</h2>
         <p class="text-xs text-ink-muted">
@@ -362,7 +362,7 @@
         <button
           data-track="delete-slip"
           type="submit"
-          class="w-full rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm font-semibold text-danger-ink hover:opacity-90"
+          class="ui-btn w-full border-danger bg-danger-soft text-danger-ink hover:opacity-90"
         >
           Delete slip
         </button>
