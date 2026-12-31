@@ -236,7 +236,7 @@ drafts)
 Risk: medium (the draft routes now write a shared-group draft that Build could already create, so draft privacy rests on
 reads that exclude `DRAFT`, pinned by new tests rather than by the removed gate)
 
-- [ ] Drop the solo-member gate in `startDraftSlip`, `addDraftLeg`, and `addDraftLegsBatch`, and let the hub's draft
+- [x] Drop the solo-member gate in `startDraftSlip`, `addDraftLeg`, and `addDraftLegsBatch`, and let the hub's draft
       entry and "Draft in progress" card serve anyone with a draft. Cover a two-member group end to end, keep the 20-leg
       cap and kickoff refusals, and prove a shared-group draft stays out of group slip lists, reminders, Live, the
       Record Book, and share links. Update the draft sections of `docs/concepts/slips.md`, `docs/reference/routes.md`,

@@ -128,7 +128,10 @@ func TestDraftSlipsExcludedFromNonDraftQueries(t *testing.T) {
 	store, database := openTestStore(t)
 	ctx := t.Context()
 	ada := createUser(t, store, "Ada")
+	ben := createUser(t, store, "Ben")
 	group := createTestGroup(t, store, ada)
+	_, err := store.JoinByToken(ctx, ben.ID, group.InviteToken)
+	require.NoError(t, err)
 
 	week := createTestWeek(t, store, 11)
 	liveGameID := createTestGame(t, database, week, "live-1")
@@ -141,6 +144,9 @@ func TestDraftSlipsExcludedFromNonDraftQueries(t *testing.T) {
 
 	draft, err := store.FindOrCreateDraftSlip(ctx, group.ID, week.ID, ada.ID)
 	require.NoError(t, err)
+	_, foundOther, err := store.DraftSlipForWeek(ctx, group.ID, week.ID, ben.ID)
+	require.NoError(t, err)
+	assert.False(t, foundOther, "a teammate must not see another member's draft")
 
 	_, err = store.CreateLeg(ctx, db.Leg{
 		SlipID:     draft.ID,
@@ -247,9 +253,13 @@ func TestDraftSlipsExcludedFromNonDraftQueries(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, graded)
 
-	// Share tokens reject DRAFT slips.
+	// Share tokens reject DRAFT slips, even if one is written directly.
 	_, err = store.EnsureSlipShareToken(ctx, draft.ID)
 	require.ErrorIs(t, err, db.ErrSlipStatusInvalid)
+	_, err = database.ExecContext(ctx, `UPDATE slips SET share_token = ? WHERE id = ?`, "draft-secret-token", draft.ID)
+	require.NoError(t, err)
+	_, err = store.SlipByShareToken(ctx, "draft-secret-token")
+	require.ErrorIs(t, err, db.ErrSlipNotFound)
 }
 
 func TestPruneSettledWeeksDeletesDraftSlips(t *testing.T) {

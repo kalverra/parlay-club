@@ -145,25 +145,25 @@ schedules with no upcoming non-final game when games already exist; cold weeks c
   with an eligible live or upcoming game, sorted by urgency (`live` first) and deadline. Cards show a compact live bar
   and `Live X%` once live/settled, with a primary button ("Pick N more", "Watch live", or "Open slip").
 - **Quiet state & overview:** Without spotlight slips, the hero shows "No active slip right now" and "+ Start a slip"
-  (`/slips/new`), or "+ Build a slip" (`/slips/draft?week={id}`) on a solo group with an upcoming week. Solo groups also
-  show a "Draft in progress" card with a "Resume draft" button when their uncommitted draft has picks, and link "Custom
-  / recurring" under Recurring schedules to `/slips/new`. Below sit the record snapshot (`/record`), recent slips,
-  recurring schedules, and members (`/groups`).
+  (`/slips/new`) when there is no upcoming week, or "+ Build a slip" (`/slips/draft?week={id}`) on any group with an
+  upcoming week. Anyone with an uncommitted draft that has picks sees a "Draft in progress" card with a "Resume draft"
+  button, and solo groups link "Custom / recurring" under Recurring schedules to `/slips/new`. Below sit the record
+  snapshot (`/record`), recent slips, recurring schedules, and members (`/groups`).
 
 ### Draft slips (Single-Player)
 
-In a solo group (`len(groupMembers) == 1`), tapping **+ Build a slip** (`GET /slips/draft?week={id}`) or Research's
-**+ Start a draft** / **+ Add to draft** (`POST /slips/draft/legs`) lazily creates at most one `DRAFT` slip per
+In any group, tapping **+ Build a slip** (`GET /slips/draft?week={id}`) lazily creates at most one `DRAFT` slip per
 `(group_id, week_id, user_id)` with `slate_scope = full_week` and redirects straight to `/slips/{draftID}/pick` with no
-upfront create form. Drafts reuse the full pick board, dock, tray, highlights, and analyzer review up to 20 legs with no
-push notifications and stay hidden from reminders, Live, Record Book, recent slips, and share links (`GET /slips/{id}`
-redirects to the pick board). From the tray, **Save slip** (`POST /slips/{id}/commit`) promotes the draft into a real
-`LOCKED` Single-Player slip whose `legs_per_member` and custom `slip_games` scope are inferred from its legs; the line
-under the button notes that saving locks the picks and that they can be reopened to edit. **Clear all selections** or
-**Discard** (`POST /slips/{id}/discard`) deletes the draft, and `PruneSettledWeeks` cleans up abandoned past-week
-drafts. The Build screen's Quick Picks can also start or fill a draft in one batch via `POST /slips/draft/legs/batch`,
-which lazily creates or reuses the same `(group_id, week_id, user_id)` Draft and adds the submitted legs within the
-20-leg cap.
+upfront create form; the draft add routes (`POST /slips/draft/legs`, `POST /slips/draft/legs/batch`) also work in every
+group. Drafts are private to their creator, reuse the full pick board, dock, tray, highlights, and analyzer review up to
+20 legs with no push notifications, and stay hidden from reminders, Live, Record Book, recent slips, and share links
+(`GET /slips/{id}` redirects to the pick board). From the tray, **Save slip** (`POST /slips/{id}/commit`) promotes the
+draft into a real `LOCKED` Single-Player slip whose `legs_per_member` and custom `slip_games` scope are inferred from
+its legs; the line under the button notes that saving locks the picks and that they can be reopened to edit.
+**Clear all selections** or **Discard** (`POST /slips/{id}/discard`) deletes the draft, and `PruneSettledWeeks` cleans
+up abandoned past-week drafts. The Build screen's Quick Picks can also start or fill a draft in one batch via
+`POST /slips/draft/legs/batch`, which lazily creates or reuses the same `(group_id, week_id, user_id)` Draft and adds
+the submitted legs within the 20-leg cap.
 
 A member can create either a one-off slip or a recurring schedule at `/slips/new` (with optional `?week=`, `?mode=`, and
 `?slate_scope=` or `?scope=`). `GET /slips/new` queries `Store.UpcomingWeeks` (`kickoff_utc > now`, soonest first) and

@@ -1,6 +1,6 @@
 ---
 slug: always-add-a-visible-leg
-status: designed
+status: implementing
 created: "2026-12-31"
 summary: Any leg a person can see can be added, and when no slip can take it the app starts that person's own private draft instead of dead-ending.
 accepted_by:

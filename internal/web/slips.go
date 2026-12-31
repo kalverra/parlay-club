@@ -1177,24 +1177,14 @@ func containsWeekID(weeks []db.Week, weekID int64) bool {
 	return false
 }
 
-// startDraftSlip lazily finds or creates the viewer's solo draft slip for an
-// upcoming week and redirects straight to its pick board. Multiplayer groups
-// fall back gracefully to /slips/new.
+// startDraftSlip lazily finds or creates the viewer's private draft slip for an
+// upcoming week in any group and redirects straight to its pick board.
 func (h *slipHandlers) startDraftSlip(w http.ResponseWriter, r *http.Request) {
 	user, group, ok := h.requireActor(w, r)
 	if !ok {
 		return
 	}
 	if h.deps.Store == nil {
-		h.redirect(w, r, "/slips/new")
-		return
-	}
-	members, err := h.deps.Store.GroupMembers(r.Context(), group.ID)
-	if err != nil {
-		h.serverError(w, err)
-		return
-	}
-	if len(members) != 1 {
 		h.redirect(w, r, "/slips/new")
 		return
 	}
@@ -1236,7 +1226,7 @@ func (h *slipHandlers) startDraftSlip(w http.ResponseWriter, r *http.Request) {
 	h.redirect(w, r, target)
 }
 
-// addDraftLeg lazily creates or reuses the viewer's solo draft slip for the
+// addDraftLeg lazily creates or reuses the viewer's private draft slip for the
 // posted game's week and adds the posted leg.
 func (h *slipHandlers) addDraftLeg(w http.ResponseWriter, r *http.Request) {
 	user, group, ok := h.requireActor(w, r)
@@ -1249,15 +1239,6 @@ func (h *slipHandlers) addDraftLeg(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := readForm(w, r); err != nil {
 		h.writeFormError(w, "Bad form")
-		return
-	}
-	members, err := h.deps.Store.GroupMembers(r.Context(), group.ID)
-	if err != nil {
-		h.serverError(w, err)
-		return
-	}
-	if len(members) != 1 {
-		h.writeFormError(w, "Draft slips are only available in solo groups.")
 		return
 	}
 	gameID := strings.TrimSpace(r.PostForm.Get("game_id"))
@@ -1303,10 +1284,10 @@ func (h *slipHandlers) addDraftLeg(w http.ResponseWriter, r *http.Request) {
 	h.redirect(w, r, target)
 }
 
-// addDraftLegsBatch lazily creates or reuses the viewer's solo draft slip for
-// the posted legs' week and adds the batch. From the Build screen it answers
-// with an out-of-band workbench refresh so the player can tweak the loaded
-// draft immediately.
+// addDraftLegsBatch lazily creates or reuses the viewer's private draft slip
+// for the posted legs' week and adds the batch. From the Build screen it
+// answers with an out-of-band workbench refresh so the player can tweak the
+// loaded draft immediately.
 func (h *slipHandlers) addDraftLegsBatch(w http.ResponseWriter, r *http.Request) {
 	user, group, ok := h.requireActor(w, r)
 	if !ok {
@@ -1314,15 +1295,6 @@ func (h *slipHandlers) addDraftLegsBatch(w http.ResponseWriter, r *http.Request)
 	}
 	if h.deps.Store == nil {
 		http.NotFound(w, r)
-		return
-	}
-	members, err := h.deps.Store.GroupMembers(r.Context(), group.ID)
-	if err != nil {
-		h.serverError(w, err)
-		return
-	}
-	if len(members) != 1 {
-		h.writeFormError(w, "Draft slips are only available in solo groups.")
 		return
 	}
 	legs, valid := h.legsFromBatchForm(w, r, 0)

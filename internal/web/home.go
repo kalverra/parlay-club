@@ -54,7 +54,7 @@ type ScheduleView struct {
 
 const recentSlipsLimit = 5
 
-// DraftSlipCard summarizes an uncommitted solo draft on the group week page.
+// DraftSlipCard summarizes an uncommitted draft on the group week page.
 type DraftSlipCard struct {
 	ID            int64
 	PickCount     int
@@ -333,7 +333,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 	isSolo := len(in.GroupMembers) == 1
 	var draftHref string
 	var boostDraftHref string
-	if isSolo && in.NextWeek != nil {
+	if in.NextWeek != nil {
 		draftHref = fmt.Sprintf("/slips/draft?week=%d", in.NextWeek.ID)
 		boostDraftHref = fmt.Sprintf("/slips/draft?week=%d&boost_open=1", in.NextWeek.ID)
 	}
@@ -1018,7 +1018,7 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 
 	var draftSlip *db.Slip
 	var draftLegs []db.Leg
-	if len(groupMembers) == 1 && nextWeek != nil {
+	if nextWeek != nil {
 		dbStart = time.Now()
 		draft, found, err := h.deps.Store.DraftSlipForWeek(ctx, group.ID, nextWeek.ID, user.ID)
 		AddDBTiming(ctx, time.Since(dbStart))

@@ -56,7 +56,7 @@ func TestDraftBatchRedirectsToLoadedDraft(t *testing.T) {
 	assert.Len(t, legs, 2)
 }
 
-func TestDraftBatchRejectsMultiplayerGroup(t *testing.T) {
+func TestDraftBatchWorksInSharedGroup(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -78,9 +78,12 @@ func TestDraftBatchRejectsMultiplayerGroup(t *testing.T) {
 		"legs[0][odds]":        {"-110"},
 	}
 	rec := postForm(t, handler, "/slips/draft/legs/batch", form)
-	require.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
-	assert.Contains(t, rec.Body.String(), "solo groups")
-	_, found, err := fixture.store.DraftSlipForWeek(t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	draft, found, err := fixture.store.DraftSlipForWeek(t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID)
 	require.NoError(t, err)
-	assert.False(t, found)
+	require.True(t, found)
+	assert.Equal(t, fmt.Sprintf("/slips/%d/pick", draft.ID), rec.Header().Get("Hx-Redirect"))
+	legs, err := fixture.store.LegsForSlip(t.Context(), draft.ID)
+	require.NoError(t, err)
+	assert.Len(t, legs, 1)
 }

@@ -52,7 +52,7 @@ func seedUpcomingDraftGames(t *testing.T, fixture *slipFixture, kickoff time.Tim
 	return games
 }
 
-func TestStartDraftSlipSoloAndMultiplayer(t *testing.T) {
+func TestStartDraftSlipWorksInSoloAndSharedGroups(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
@@ -93,19 +93,252 @@ func TestStartDraftSlipSoloAndMultiplayer(t *testing.T) {
 	require.Equal(t, http.StatusSeeOther, recHub.Code)
 	assert.Equal(t, fmt.Sprintf("/slips/%d/pick", draft.ID), recHub.Header().Get("Location"))
 
-	// Multiplayer group falls back to /slips/new.
+	// A shared group still starts and reuses a private draft per person.
 	bob, err := fixture.store.CreateUserWithIdentity(t.Context(), "Bob", "bob@example.com", "google-bob", "")
 	require.NoError(t, err)
 	_, err = fixture.store.JoinByToken(t.Context(), bob.ID, fixture.group.InviteToken)
 	require.NoError(t, err)
+	members, err := fixture.store.GroupMembers(t.Context(), fixture.group.ID)
+	require.NoError(t, err)
+	require.Len(t, members, 2)
 
-	recMulti := httptest.NewRecorder()
+	recShared := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(
-		recMulti,
+		recShared,
 		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/draft", nil),
 	)
-	require.Equal(t, http.StatusSeeOther, recMulti.Code)
-	assert.Equal(t, "/slips/new", recMulti.Header().Get("Location"))
+	require.Equal(t, http.StatusSeeOther, recShared.Code)
+	assert.Equal(t, fmt.Sprintf("/slips/%d/pick", draft.ID), recShared.Header().Get("Location"))
+
+	fixture.as(bob)
+	recBob := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		recBob,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/draft", nil),
+	)
+	require.Equal(t, http.StatusSeeOther, recBob.Code)
+	bobDraft, found, err := fixture.store.DraftSlipForWeek(t.Context(), fixture.group.ID, fixture.week.ID, bob.ID)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.NotEqual(t, draft.ID, bobDraft.ID)
+	assert.Equal(t, fmt.Sprintf("/slips/%d/pick", bobDraft.ID), recBob.Header().Get("Location"))
+}
+
+func TestSharedGroupDraftRoutesCapKickoffAndHub(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+	games := seedUpcomingDraftGames(t, fixture, now.Add(24*time.Hour))
+
+	bob, err := fixture.store.CreateUserWithIdentity(t.Context(), "Bob", "bob@example.com", "google-bob", "")
+	require.NoError(t, err)
+	_, err = fixture.store.JoinByToken(t.Context(), bob.ID, fixture.group.InviteToken)
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.DeleteSlip(t.Context(), fixture.slip.ID))
+
+	weekURL := fmt.Sprintf("/groups/%d/week", fixture.group.ID)
+	getPage := func(path string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		return rec
+	}
+
+	// The shared group's hub offers the draft entry even with no draft yet.
+	recWeek := getPage(weekURL)
+	require.Equal(t, http.StatusOK, recWeek.Code)
+	body := recWeek.Body.String()
+	assert.Contains(t, body, "+ Build a slip")
+	assert.Contains(t, body, fmt.Sprintf("/slips/draft?week=%d", fixture.week.ID))
+	assert.NotContains(t, body, "Draft in progress")
+
+	// GET /slips/draft creates Ada's private draft in the shared group.
+	recStart := getPage(fmt.Sprintf("/slips/draft?week=%d", fixture.week.ID))
+	require.Equal(t, http.StatusSeeOther, recStart.Code)
+	adaDraft, found, err := fixture.store.DraftSlipForWeek(
+		t.Context(),
+		fixture.group.ID,
+		fixture.week.ID,
+		fixture.user.ID,
+	)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.Equal(t, fmt.Sprintf("/slips/%d/pick", adaDraft.ID), recStart.Header().Get("Location"))
+
+	// Adding to the existing draft honors return=.
+	recLeg := postForm(t, fixture.handler, "/slips/draft/legs", url.Values{
+		"game_id":     {games[0].ID},
+		"market_type": {"ML"},
+		"team":        {"KC"},
+		"side":        {"TEAM"},
+		"odds":        {"-110"},
+		"return":      {weekURL},
+	})
+	require.Equal(t, http.StatusOK, recLeg.Code, recLeg.Body.String())
+	assert.Equal(t, weekURL, recLeg.Header().Get("Hx-Redirect"))
+	adaLegs, err := fixture.store.LegsForSlip(t.Context(), adaDraft.ID)
+	require.NoError(t, err)
+	require.Len(t, adaLegs, 1)
+
+	// Ada sees the Draft in progress card on the shared group's hub.
+	recAdaWeek := getPage(weekURL)
+	require.Equal(t, http.StatusOK, recAdaWeek.Code)
+	adaBody := recAdaWeek.Body.String()
+	assert.Contains(t, adaBody, "+ Build a slip")
+	assert.Contains(t, adaBody, "Draft in progress")
+	assert.Contains(t, adaBody, "Resume draft")
+	assert.Contains(t, adaBody, fmt.Sprintf("/slips/%d/pick", adaDraft.ID))
+	assert.Contains(t, adaBody, "1 pick")
+
+	// Bob is in the same group but does not see Ada's draft card.
+	fixture.as(bob)
+	recBobWeek := getPage(weekURL)
+	require.Equal(t, http.StatusOK, recBobWeek.Code)
+	bobWeekBody := recBobWeek.Body.String()
+	assert.Contains(t, bobWeekBody, "+ Build a slip")
+	assert.NotContains(t, bobWeekBody, "Draft in progress")
+	assert.NotContains(t, bobWeekBody, fmt.Sprintf("/slips/%d/pick", adaDraft.ID))
+
+	// Bob's first add creates his own draft and lands on its pick board.
+	recBobLeg := postForm(t, fixture.handler, "/slips/draft/legs", url.Values{
+		"game_id":     {games[1].ID},
+		"market_type": {"ML"},
+		"team":        {"PHI"},
+		"side":        {"TEAM"},
+		"odds":        {"-120"},
+		"return":      {weekURL},
+	})
+	require.Equal(t, http.StatusOK, recBobLeg.Code, recBobLeg.Body.String())
+	bobDraft, found, err := fixture.store.DraftSlipForWeek(t.Context(), fixture.group.ID, fixture.week.ID, bob.ID)
+	require.NoError(t, err)
+	require.True(t, found)
+	assert.NotEqual(t, adaDraft.ID, bobDraft.ID)
+	assert.Equal(t, fmt.Sprintf("/slips/%d/pick", bobDraft.ID), recBobLeg.Header().Get("Hx-Redirect"))
+
+	// Bob's second add reuses his draft and honors return=.
+	recBobLeg2 := postForm(t, fixture.handler, "/slips/draft/legs", url.Values{
+		"game_id":     {games[2].ID},
+		"market_type": {"ML"},
+		"team":        {"SF"},
+		"side":        {"TEAM"},
+		"odds":        {"-130"},
+		"return":      {weekURL},
+	})
+	require.Equal(t, http.StatusOK, recBobLeg2.Code, recBobLeg2.Body.String())
+	assert.Equal(t, weekURL, recBobLeg2.Header().Get("Hx-Redirect"))
+	bobLegs, err := fixture.store.LegsForSlip(t.Context(), bobDraft.ID)
+	require.NoError(t, err)
+	require.Len(t, bobLegs, 2)
+
+	// Bob now sees his own draft card, never Ada's.
+	recBobWeek2 := getPage(weekURL)
+	require.Equal(t, http.StatusOK, recBobWeek2.Code)
+	bobBody := recBobWeek2.Body.String()
+	assert.Contains(t, bobBody, "Draft in progress")
+	assert.Contains(t, bobBody, fmt.Sprintf("/slips/%d/pick", bobDraft.ID))
+	assert.NotContains(t, bobBody, fmt.Sprintf("/slips/%d/pick", adaDraft.ID))
+
+	// Batch adds work in the shared group, honoring from=build and return=.
+	fixture.as(fixture.user)
+	recBatch := postForm(t, fixture.handler, "/slips/draft/legs/batch", url.Values{
+		"from":                 {"build"},
+		"legs[0][game_id]":     {games[1].ID},
+		"legs[0][market_type]": {"ML"},
+		"legs[0][team]":        {"PHI"},
+		"legs[0][side]":        {"TEAM"},
+		"legs[0][odds]":        {"-120"},
+		"legs[1][game_id]":     {games[2].ID},
+		"legs[1][market_type]": {"ML"},
+		"legs[1][team]":        {"SF"},
+		"legs[1][side]":        {"TEAM"},
+		"legs[1][odds]":        {"-130"},
+	})
+	require.Equal(t, http.StatusOK, recBatch.Code, recBatch.Body.String())
+	assert.Equal(t, fmt.Sprintf("/build?slip_id=%d", adaDraft.ID), recBatch.Header().Get("Hx-Redirect"))
+	adaLegs, err = fixture.store.LegsForSlip(t.Context(), adaDraft.ID)
+	require.NoError(t, err)
+	require.Len(t, adaLegs, 3)
+
+	recBatchReturn := postForm(t, fixture.handler, "/slips/draft/legs/batch", url.Values{
+		"legs[0][game_id]":     {games[0].ID},
+		"legs[0][market_type]": {"ML"},
+		"legs[0][team]":        {"BUF"},
+		"legs[0][side]":        {"TEAM"},
+		"legs[0][odds]":        {"100"},
+		"return":               {weekURL},
+	})
+	require.Equal(t, http.StatusOK, recBatchReturn.Code, recBatchReturn.Body.String())
+	assert.Equal(t, weekURL, recBatchReturn.Header().Get("Hx-Redirect"))
+	adaLegs, err = fixture.store.LegsForSlip(t.Context(), adaDraft.ID)
+	require.NoError(t, err)
+	require.Len(t, adaLegs, 4)
+
+	// Fill Ada's draft to the 20-leg cap, then both draft add routes refuse.
+	svc := slips.New(fixture.store, fixture.hub, func() time.Time { return now })
+	for i := len(adaLegs) + 1; i <= slips.MaxDraftLegs; i++ {
+		selection := fmt.Sprintf("Fill %d", i)
+		_, err = svc.AddLeg(t.Context(), fixture.user.ID, db.Leg{
+			SlipID:     adaDraft.ID,
+			GameID:     &games[0].ID,
+			MarketType: "OTHER",
+			Selection:  selection,
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+	}
+	recCap := postForm(t, fixture.handler, "/slips/draft/legs", url.Values{
+		"game_id":     {games[1].ID},
+		"market_type": {"ML"},
+		"team":        {"DAL"},
+		"side":        {"TEAM"},
+		"odds":        {"150"},
+	})
+	assert.Equal(t, http.StatusUnprocessableEntity, recCap.Code)
+	assert.Contains(t, recCap.Body.String(), slips.ErrLegLimit.Error())
+
+	recCapBatch := postForm(t, fixture.handler, "/slips/draft/legs/batch", url.Values{
+		"legs[0][game_id]":     {games[2].ID},
+		"legs[0][market_type]": {"ML"},
+		"legs[0][team]":        {"SEA"},
+		"legs[0][side]":        {"TEAM"},
+		"legs[0][odds]":        {"140"},
+	})
+	assert.Equal(t, http.StatusUnprocessableEntity, recCapBatch.Code)
+	assert.Contains(t, recCapBatch.Body.String(), slips.ErrLegLimit.Error())
+
+	// A kicked-off game is still refused by both add routes.
+	kicked, err := fixture.store.UpsertGame(t.Context(), db.Game{
+		ID:       "draft-kicked",
+		WeekID:   fixture.week.ID,
+		Kickoff:  now.Add(-time.Hour),
+		HomeTeam: "NYG",
+		AwayTeam: "WAS",
+		Status:   db.GameScheduled,
+	})
+	require.NoError(t, err)
+	fixture.as(bob)
+	recKicked := postForm(t, fixture.handler, "/slips/draft/legs", url.Values{
+		"game_id":     {kicked.ID},
+		"market_type": {"ML"},
+		"team":        {"NYG"},
+		"side":        {"TEAM"},
+		"odds":        {"-110"},
+	})
+	assert.Equal(t, http.StatusUnprocessableEntity, recKicked.Code)
+	assert.Contains(t, recKicked.Body.String(), slips.ErrKickoffLocked.Error())
+
+	recKickedBatch := postForm(t, fixture.handler, "/slips/draft/legs/batch", url.Values{
+		"legs[0][game_id]":     {kicked.ID},
+		"legs[0][market_type]": {"ML"},
+		"legs[0][team]":        {"WAS"},
+		"legs[0][side]":        {"TEAM"},
+		"legs[0][odds]":        {"-110"},
+	})
+	assert.Equal(t, http.StatusUnprocessableEntity, recKickedBatch.Code)
+	assert.Contains(t, recKickedBatch.Body.String(), slips.ErrKickoffLocked.Error())
+	bobLegs, err = fixture.store.LegsForSlip(t.Context(), bobDraft.ID)
+	require.NoError(t, err)
+	assert.Len(t, bobLegs, 2)
 }
 
 func TestDraftPickBoardTrayAndCommitFlow(t *testing.T) {
@@ -409,7 +642,7 @@ func TestDiscardDraftHandler(t *testing.T) {
 	assert.ErrorIs(t, err, db.ErrSlipNotFound)
 }
 
-func TestSoloWeekPageShowsBuildSlipAndResumeDraftCard(t *testing.T) {
+func TestWeekPageShowsBuildSlipAndResumeDraftCard(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
@@ -453,7 +686,8 @@ func TestSoloWeekPageShowsBuildSlipAndResumeDraftCard(t *testing.T) {
 	assert.Contains(t, draftBody, fmt.Sprintf("/slips/%d/pick", draft.ID))
 	assert.Contains(t, draftBody, fmt.Sprintf("/slips/%d/discard", draft.ID))
 
-	// Multiplayer groups keep "+ New slip" and do not render solo draft chrome.
+	// Shared groups keep the draft entry and the viewer's draft card, but not
+	// solo-only chrome like the Custom / recurring link.
 	bob, err := fixture.store.CreateUserWithIdentity(t.Context(), "Bob", "bob@example.com", "google-bob", "")
 	require.NoError(t, err)
 	_, err = fixture.store.JoinByToken(t.Context(), bob.ID, fixture.group.InviteToken)
@@ -463,8 +697,11 @@ func TestSoloWeekPageShowsBuildSlipAndResumeDraftCard(t *testing.T) {
 	fixture.handler.ServeHTTP(recMulti, httptest.NewRequestWithContext(t.Context(), http.MethodGet, weekURL, nil))
 	require.Equal(t, http.StatusOK, recMulti.Code)
 	multiBody := recMulti.Body.String()
-	assert.Contains(t, multiBody, "+ New slip")
-	assert.NotContains(t, multiBody, "Draft in progress")
+	assert.Contains(t, multiBody, "+ Build a slip")
+	assert.Contains(t, multiBody, fmt.Sprintf("/slips/draft?week=%d", fixture.week.ID))
+	assert.Contains(t, multiBody, "Draft in progress")
+	assert.Contains(t, multiBody, "Resume draft")
+	assert.NotContains(t, multiBody, "+ New slip")
 	assert.NotContains(t, multiBody, "Custom / recurring")
 }
 
