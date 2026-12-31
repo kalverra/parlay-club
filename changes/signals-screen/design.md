@@ -361,7 +361,7 @@ the shared state)
 Risk: medium (this is the main path into picking legs, and existing tests that assert the filter must be rewritten, not
 just deleted)
 
-- [ ] Turn the chips into links to the Signals screen and remove the `sig` filter, the 8-leg preview, and the code
+- [x] Turn the chips into links to the Signals screen and remove the `sig` filter, the 8-leg preview, and the code
       listed under "Retiring the board's signal filter". Replace the filter tests in `pick_test.go`,
       `build_unified_test.go`, `featured_shelf_test.go`, `pick_state_internal_test.go`, and `signal_filter_test.go` with
       chip-link, count, and ignored-`sig` tests. In the same task, update `docs/concepts/slips.md` and

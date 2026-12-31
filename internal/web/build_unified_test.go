@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"fmt"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -159,7 +160,12 @@ func TestBuildRoutePreservesBuildURLOnHTMXPushesAndReload(t *testing.T) {
 	pageBody := page.Body.String()
 	assert.Contains(t, pageBody, fmt.Sprintf(`hx-get="/slips/%d/pick/results"`, fixture.slip.ID))
 	assert.Contains(t, pageBody, fmt.Sprintf(`hx-push-url="/build?game=%s&amp;slip_id=%d"`, game.ID, fixture.slip.ID))
-	assert.Contains(t, pageBody, fmt.Sprintf(`hx-get="/slips/%d/pick/results?build=1&amp;sig=ev"`, fixture.slip.ID))
+	assert.Contains(
+		t,
+		pageBody,
+		fmt.Sprintf(`href="/slips/%d/pick/signals?build=1&amp;sig=ev"`, fixture.slip.ID),
+		"signal chips are plain links to the Signals screen that keep Build mode",
+	)
 
 	// A filter swap pushes /build, not the partial URL, and keeps the build
 	// flag in #pick-state for the next request. Legacy ?q= is dropped.
@@ -177,7 +183,7 @@ func TestBuildRoutePreservesBuildURLOnHTMXPushesAndReload(t *testing.T) {
 	assert.NotContains(t, searchRec.Header().Get("Hx-Push-Url"), "build=1")
 	assert.NotContains(t, searchRec.Header().Get("Hx-Push-Url"), "q=allen")
 
-	// Signal filter swaps keep both the signal and pushed /build URL.
+	// Partial swaps ignore the retired sig param and keep the pushed /build URL.
 	filterRec := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(
 		filterRec,
@@ -194,11 +200,11 @@ func TestBuildRoutePreservesBuildURLOnHTMXPushesAndReload(t *testing.T) {
 	assert.Equal(t, "/build", parsed.Path)
 	assert.Equal(t, strconv.FormatInt(fixture.slip.ID, 10), parsed.Query().Get("slip_id"))
 	assert.Equal(t, game.ID, parsed.Query().Get("game"))
-	assert.Equal(t, "good_price", parsed.Query().Get("sig"))
+	assert.Empty(t, parsed.Query().Get("sig"), "the board drops the retired signal param")
 	assert.Empty(t, parsed.Query().Get("build"))
 
 	// Reloading the pushed /build URL renders the unified shell with the game
-	// and signal preserved, not the retired explorer.
+	// preserved, not the retired explorer.
 	reloadRec := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(
 		reloadRec,
@@ -209,7 +215,7 @@ func TestBuildRoutePreservesBuildURLOnHTMXPushesAndReload(t *testing.T) {
 	assert.Contains(t, reloadBody, `data-build-mode="1"`)
 	assert.Contains(t, reloadBody, `id="pick-detail"`)
 	assert.Contains(t, reloadBody, fmt.Sprintf(`data-game="%s"`, game.ID))
-	assert.Contains(t, reloadBody, `name="sig" value="good_price"`)
+	assert.NotContains(t, reloadBody, `name="sig"`)
 
 	// Detail and slate partial swaps also carry the build flag forward.
 	detailRec := httptest.NewRecorder()
@@ -224,6 +230,7 @@ func TestBuildRoutePreservesBuildURLOnHTMXPushesAndReload(t *testing.T) {
 	require.Equal(t, http.StatusOK, detailRec.Code, detailRec.Body.String())
 	assert.Contains(t, detailRec.Body.String(), `name="build" value="1"`)
 	assert.Contains(t, detailRec.Body.String(), `hx-push-url="/build?`)
+	assert.NotContains(t, detailRec.Body.String(), `name="sig"`)
 
 	slateRec := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(
@@ -380,7 +387,7 @@ func TestBuildRouteQuickPicksAddThroughPickBody(t *testing.T) {
 	assert.Less(t, len(body), 150*1024, "Build page with Quick Picks must stay under 150 KB")
 }
 
-func TestBuildShelfResearchLinksReturnToBuildWithFilters(t *testing.T) {
+func TestBuildShelfResearchLinksReturnToBuildWithoutRetiredParams(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 4)
@@ -406,10 +413,16 @@ func TestBuildShelfResearchLinksReturnToBuildWithFilters(t *testing.T) {
 	assert.Contains(
 		t,
 		body,
-		fmt.Sprintf("from=%%2Fbuild%%3Fsig%%3Dgood_price%%26slip_id%%3D%d", fixture.slip.ID),
-		"Build shelf research links must return to /build with the signal preserved",
+		fmt.Sprintf("from=%%2Fbuild%%3Fslip_id%%3D%d", fixture.slip.ID),
+		"Build shelf research links return to /build without retired filters",
 	)
 	assert.NotContains(t, body, "q%3DKC", "retired search text is not carried into shelf links")
+	assert.NotContains(t, body, "%3Fsig%3D", "retired signal text is not carried into shelf links")
+
+	natural := html.UnescapeString(body)
+	chip := anchorContaining(t, natural, `data-signal-chip="good_price"`)
+	assert.Contains(t, chip, fmt.Sprintf(`href="/slips/%d/pick/signals?build=1&sig=good_price"`, fixture.slip.ID))
+	assert.NotContains(t, chip, "hx-get")
 }
 
 func TestRetiredSlipBuilderRoutesAndTemplatesAreGone(t *testing.T) {

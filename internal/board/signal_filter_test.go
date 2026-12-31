@@ -27,7 +27,7 @@ func TestSignalFilterParseAndLabel(t *testing.T) {
 	assert.Empty(t, board.SignalNone.Label())
 }
 
-func TestBuildSlateComputesSignalCountsAndFiltersGames(t *testing.T) {
+func TestBuildSlateComputesSignalCounts(t *testing.T) {
 	t.Parallel()
 
 	now := at(t, 8, 12, 0)
@@ -59,32 +59,21 @@ func TestBuildSlateComputesSignalCountsAndFiltersGames(t *testing.T) {
 	assert.Equal(t, 2, slate.SignalCounts[board.SignalGoodPrice])
 	assert.Equal(t, 1, slate.SignalCounts[board.SignalStats])
 
-	evOnly := board.BuildSlate(games, rows, nil, board.Query{
+	// Counts follow the window while the slate still resolves the open game.
+	windowed := board.BuildSlate(games, rows, nil, board.Query{
 		Now:    now,
-		Signal: board.SignalEV,
-		GameID: "g2",
+		Window: board.WindowSundayEarly,
+		GameID: "g1",
 	})
-	require.Len(t, evOnly.Cards, 1, "g2 only has a picked EV row so it is not available")
-	assert.Equal(t, "g1", evOnly.Cards[0].ID)
-	assert.Nil(t, evOnly.OpenGame, "filtered-out open game does not resolve")
-	assert.Empty(t, evOnly.ResolvedGameID)
-	assert.Equal(t, 1, evOnly.SignalCounts[board.SignalEV], "chip counts stay pre-filter")
-
-	goodOnly := board.BuildSlate(games, rows, nil, board.Query{
-		Now:    now,
-		Signal: board.SignalGoodPrice,
-		GameID: "g2",
-	})
-	require.Len(t, goodOnly.Cards, 2)
-	require.NotNil(t, goodOnly.OpenGame)
-	assert.Equal(t, "g2", goodOnly.ResolvedGameID)
-
-	statsOnly := board.BuildSlate(games, rows, nil, board.Query{Now: now, Signal: board.SignalStats})
-	require.Len(t, statsOnly.Cards, 1)
-	assert.Equal(t, "g1", statsOnly.Cards[0].ID)
+	require.Len(t, windowed.Cards, 1)
+	require.NotNil(t, windowed.OpenGame)
+	assert.Equal(t, "g1", windowed.ResolvedGameID)
+	assert.Equal(t, 1, windowed.SignalCounts[board.SignalEV])
+	assert.Equal(t, 1, windowed.SignalCounts[board.SignalGoodPrice])
+	assert.Equal(t, 1, windowed.SignalCounts[board.SignalStats])
 }
 
-func TestDetailFiltersRowsBySignal(t *testing.T) {
+func TestDetailReturnsEveryRowForCategory(t *testing.T) {
 	t.Parallel()
 
 	kickoff := at(t, 8, 13, 0)
@@ -110,30 +99,17 @@ func TestDetailFiltersRowsBySignal(t *testing.T) {
 	evDetail := board.Detail(g, rows, board.Query{
 		Now:      kickoff.Add(-time.Hour),
 		Category: board.CategoryPassing,
-		Signal:   board.SignalEV,
 	})
-	assert.Equal(t, board.SignalEV, evDetail.Signal)
 	require.Len(t, evDetail.Players, 1)
 	assert.Equal(t, "Josh Allen", evDetail.Players[0].Name)
-	assert.Equal(t, 1, evDetail.Game.EVCount, "card counts stay pre-filter")
+	assert.Equal(t, 1, evDetail.Game.EVCount)
 
-	statsDetail := board.Detail(g, rows, board.Query{
+	receiving := board.Detail(g, rows, board.Query{
 		Now:      kickoff.Add(-time.Hour),
 		Category: board.CategoryReceiving,
-		Signal:   board.SignalStats,
 	})
-	require.Len(t, statsDetail.Players, 1)
-	assert.Equal(t, "Khalil Shakir", statsDetail.Players[0].Name)
-
-	// A signal filter with no matching rows yields an empty detail rather
-	// than falling back to unfiltered rows.
-	none := board.Detail(g, rows, board.Query{
-		Now:      kickoff.Add(-time.Hour),
-		Category: board.CategoryReceiving,
-		Signal:   board.SignalGoodPrice,
-	})
-	assert.Empty(t, none.Players)
-	assert.Empty(t, none.Sections)
+	require.Len(t, receiving.Players, 1)
+	assert.Equal(t, "Khalil Shakir", receiving.Players[0].Name)
 }
 
 func TestScoreRowsWithStatsTagsSignalFlags(t *testing.T) {

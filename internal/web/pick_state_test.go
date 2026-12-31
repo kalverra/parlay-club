@@ -434,7 +434,7 @@ func TestPickTemplatesUseSharedInclude(t *testing.T) {
 			"%s targeting %q (post=%q put=%q delete=%q) must include #pick-state",
 			m[1], target, attrs["hx-post"], attrs["hx-put"], attrs["hx-delete"])
 	}
-	assert.GreaterOrEqual(t, foundWrite, 7, "expected to inspect all pick write forms and buttons")
+	assert.GreaterOrEqual(t, foundWrite, 6, "expected to inspect all pick write forms and buttons")
 
 	// Every pick control includes only #pick-state now that search is retired.
 	assert.Contains(t, content, `hx-include="#pick-state"`)

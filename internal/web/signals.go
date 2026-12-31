@@ -135,7 +135,6 @@ func signalsBoardPickState(base pickState) pickState {
 	base.GroupBy = ""
 	base.Category = ""
 	base.Team = ""
-	base.Signal = board.SignalNone
 	base.Sort = ""
 	base.GameID = ""
 	base.Eligible = false

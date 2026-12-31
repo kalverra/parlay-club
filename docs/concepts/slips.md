@@ -455,8 +455,9 @@ shows an inline **Finish my slip** card when 2+ slots are open (Safe / Balanced 
 price-chance pair, one **+ Add** (`POST /slips/{id}/legs` with `from=pick`), and a `Why?` disclosure loading
 `GET /build/bet/preview`. On phones the Week shelf sits at the top of `#pick-slate`; on desktop it fills the right pane
 when no game is open. Every add swaps `#pick-body` and fires `tray-updated` and `slip-updated` so the dock and tray
-refresh. Signal filters (`+EV`, `Good Price`, `Stats Edge`) narrow both the slate and the open detail and survive HTMX
-swaps through `pickState`.
+refresh. Signal chips (`+EV`, `Good Price`, `Promising Picks`) show unpicked counts and link to the Signals screen
+(`GET /slips/{id}/pick/signals`), carrying the kickoff window, risk style, Build mode, and Boost goal without the open
+game. The board always shows every game and ignores a retired `sig` param.
 
 A card opens the detail: a pinned header with paired matchup logos, the matchup, kickoff, venue, a Research link, an
 "All games" back link, and a horizontal category chip bar (All plus non-empty categories). Below the header, when the
@@ -556,8 +557,8 @@ slips). Locked or graded slips and `/pick/slate` refreshes trigger no odds syncs
 The board has its own empty states. A week with no stored games says the slate has not synced. A week with games but no
 odds says the lines have not synced, once, instead of offering "Load them" for every game. Once every game has kicked
 off, it says picks are closed. A kickoff-window filter that leaves no cards names the active window and points back to
-Any time. A signal or category filter that leaves no rows names the active filter inside the open game; a game with no
-rows says its lines have not synced. When only some games have started, one line says how many are hidden.
+Any time. A category filter that leaves no rows names the active category inside the open game; a game with no rows says
+its lines have not synced. When only some games have started, one line says how many are hidden.
 
 The dock is one bar button: a capped three-column grid of leg tiles showing each visible ticket leg's short top label
 (team or player last name), short line (`O 2.5`, `-2.5`, `ML`), and tinted per-leg Hit chance, with a `+N` overflow tile
@@ -626,7 +627,7 @@ switcher in the header switches slips through `/build?slip_id=...` and links `+ 
 `Hx-Push-Url` stays on `/build?slip_id=...` instead of jumping to `/slips/{id}/pick`; full-page URLs drop the internal
 build flag.
 
-Build mounts the same slate, detail, dock, tray sheet, boost bar, signal filters, and featured shelf described above.
+Build mounts the same slate, detail, dock, tray sheet, boost bar, signal chips, and featured shelf described above.
 Empty slips and slips with legs use the same Week shelf and Game shelf, with Quick Pick batch adds and single Best Fit
 adds returning `#pick-body` and firing `tray-updated` and `slip-updated`. The old 3-tab Slip Builder, its
 `#build-workbench` shell, the retired view/workbench/suggest routes, and the old full-page research template are gone.

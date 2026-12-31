@@ -4870,83 +4870,13 @@
             {{range .Signals}}
               <a
                 href="{{.PushURL}}"
-                hx-get="{{.Href}}"
-                hx-target="#pick-body"
-                hx-indicator="#pick-body"
-                hx-swap="outerHTML"
-                hx-push-url="{{.PushURL}}"
                 data-signal-chip="{{.Value}}"
-                {{if .Active}}aria-current="true"{{end}}
-                class="ui-chip ui-chip--compact {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
+                class="ui-chip ui-chip--compact border-line-strong bg-surface text-ink hover:bg-surface-2"
                 >{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a
               >
             {{end}}
           </div>
         </div>
-        {{if .SignalLabel}}
-          <div class="space-y-0.5 px-0.5 text-2xs text-page-muted" data-signal-status>
-            <p class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-              <span>Filtering Quick Picks &amp; game markets to <strong class="font-semibold text-page-ink">{{.SignalLabel}}</strong>{{if .SignalCount}} ({{.SignalCount}} {{if eq .SignalCount 1}}leg{{else}}legs{{end}}){{end}}.</span>
-              {{if .SignalClearHref}}
-                <a
-                  href="{{.SignalClearPushURL}}"
-                  hx-get="{{.SignalClearHref}}"
-                  hx-target="#pick-body"
-                  hx-indicator="#pick-body"
-                  hx-swap="outerHTML"
-                  hx-push-url="{{.SignalClearPushURL}}"
-                  class="font-semibold underline decoration-line-strong underline-offset-2 hover:text-page-ink"
-                  data-signal-clear
-                >Clear</a>
-              {{end}}
-            </p>
-            {{if .SignalExplain}}<p class="opacity-85" data-signal-explain>{{.SignalExplain}}</p>{{end}}
-          </div>
-          {{if .SignalLegs}}
-            <div class="ui-qp-card" data-signal-legs>
-              <ul class="divide-y divide-line/60 px-3 py-1">
-                {{range .SignalLegs}}
-                  <li class="flex items-center gap-2 py-2" data-signal-leg>
-                    <span class="flex h-5 w-5 shrink-0 items-center justify-center" aria-hidden="true">
-                      {{if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{else}}<span class="ui-leg-rail-dot"></span>{{end}}
-                    </span>
-                    <div class="min-w-0 flex-1 space-y-0.5">
-                      <p class="text-xs font-semibold leading-snug text-ink">{{.Text}}</p>
-                      <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-ink-muted">
-                        <span>{{.Matchup}}</span>
-                        <span>{{template "price-chance" (explainChance .PriceChance "leg" "")}}</span>
-                      </div>
-                    </div>
-                    {{if .CanAdd}}
-                      <form
-                        class="shrink-0"
-                        hx-post="{{$slate.SignalAddURL}}"
-                        hx-include="#pick-state"
-                        hx-target="#pick-body"
-                        hx-swap="outerHTML"
-                      >
-                        <input type="hidden" name="from" value="pick">
-                        <input type="hidden" name="game_id" value="{{.GameID}}">
-                        <input type="hidden" name="market_type" value="{{.MarketType}}">
-                        <input type="hidden" name="team" value="{{.Team}}">
-                        <input type="hidden" name="side" value="{{.Side}}">
-                        <input type="hidden" name="player_name" value="{{.PlayerName}}">
-                        {{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}
-                        {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
-                        {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
-                        <input type="hidden" name="odds" value="{{.OddsValue}}">
-                        <button data-track="add-leg" type="submit" class="ui-btn ui-btn--primary ui-btn--sm">+ Add</button>
-                      </form>
-                    {{end}}
-                  </li>
-                {{end}}
-              </ul>
-              {{if .SignalLegsMore}}
-                <p class="border-t border-line bg-surface-2/50 px-3 py-1.5 text-2xs text-ink-muted" data-signal-legs-more>Showing {{len .SignalLegs}} of {{.SignalCount}} matching legs. Open a game below for the rest.</p>
-              {{end}}
-            </div>
-          {{end}}
-        {{end}}
       </div>
     {{end}}
     {{if .WeekShelf}}
@@ -5056,7 +4986,7 @@
 
     {{if .Empty}}
       <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
-        {{if .SignalLabel}}No games match {{.SignalLabel}} right now. Tap the active signal again to clear it.{{else if .WindowLabel}}No games in the {{.WindowLabel}} window right now. Tap Any time to clear the window filter.{{else}}No games match these filters right now.{{end}}
+        {{if .WindowLabel}}No games in the {{.WindowLabel}} window right now. Tap Any time to clear the window filter.{{else}}No games match these filters right now.{{end}}
       </p>
     {{end}}
 
@@ -5078,7 +5008,6 @@
   data-category="{{.Category}}"
   data-team="{{.TeamFilter}}"
   data-sort="{{.Sort}}"
-  data-signal="{{.Signal}}"
   class="min-w-0 space-y-2 pb-1.5 pr-1.5 lg:min-h-0 lg:overflow-y-auto lg:pl-1"
   hx-get="{{.RefreshURL}}"
   hx-trigger="board-updated from:body"
@@ -5211,23 +5140,6 @@
         </details>
       </div>
     </div>
-    {{if .SignalLabel}}
-      <div class="mt-1 flex flex-wrap items-center gap-2" data-active-signal="{{.Signal}}">
-        <a
-          href="{{.SignalClearPushURL}}"
-          hx-get="{{.SignalClearHref}}"
-          hx-target="#pick-body"
-          hx-indicator="#pick-body"
-          hx-swap="outerHTML"
-          hx-push-url="{{.SignalClearPushURL}}"
-          data-clear-signal
-          class="ui-chip ui-chip--compact border-accent bg-accent-soft text-ink hover:opacity-90"
-        >
-          <span>{{.SignalLabel}}</span>
-          <span class="font-medium">Show all lines &times;</span>
-        </a>
-      </div>
-    {{end}}
     {{if and .IsVersus (eq .ChanceRule "per_leg") .HideIneligibleHref}}
       <div class="mt-1 flex flex-wrap items-center gap-2" data-versus-detail-filter>
         <a
@@ -5491,7 +5403,7 @@
 
   {{if .Empty}}
     <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
-      {{if .SignalLabel}}No lines in this game match {{.SignalLabel}}. Use Show all lines to see every row.{{else if .CategoryLabel}}No lines in this game match {{.CategoryLabel}}. Tap All to see every market.{{else}}No lines for this game yet. They load on the next sync.{{end}}
+      {{if .CategoryLabel}}No lines in this game match {{.CategoryLabel}}. Tap All to see every market.{{else}}No lines for this game yet. They load on the next sync.{{end}}
     </p>
   {{end}}
 

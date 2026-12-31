@@ -137,6 +137,12 @@ On the pick board:
   compact Hit chance pill beside the price on line two, with `>= 12px` text. Over/Under buttons always carry the priced
   book's line, so a shared line needs no place in the name column. Locked and graded rows keep the same shape.
 
+The Signals screen (`GET /slips/{id}/pick/signals`) uses the same `.ui-chip--compact` tab and filter strip above a
+`.ui-row-item` leg list. The tabs, filters disclosure, and one-line note keep the first signal row inside the same 120px
+start budget; each row carries the leg, price-chance pair, and reason on three short lines, wraps the leg name with
+`.ui-identity-wrap`, wraps the reason below `412px` and truncates it from `412px` up, and stays within 64px at
+`412 × 915` and `448 × 997` (80px at `360 × 800`).
+
 Pick-board interactivity stays unchanged: `.pick-line-group` (`closest .pick-line-group`), `data-live-key`,
 `data-chance-pill`, `data-value-pill`, `data-split-line`, `data-split-line-book`, `data-keep-open="detail-filters"`, the
 alt-line drawer, optimistic pick classes, and the research toggle all keep working across HTMX swaps. Analyzer math, Hit

@@ -22,32 +22,6 @@ func countSignals(rows []Row) map[SignalFilter]int {
 	return counts
 }
 
-func filterCardsBySignal(
-	cards []GameCard,
-	signal SignalFilter,
-	rowsByGame map[string][]Row,
-) []GameCard {
-	if signal == SignalNone {
-		return cards
-	}
-	out := make([]GameCard, 0, len(cards))
-	for _, card := range cards {
-		if gameHasUnpickedSignal(rowsByGame[card.ID], signal) {
-			out = append(out, card)
-		}
-	}
-	return out
-}
-
-func gameHasUnpickedSignal(rows []Row, signal SignalFilter) bool {
-	for _, row := range rows {
-		if row.Picked == 0 && row.MatchesSignal(signal) {
-			return true
-		}
-	}
-	return false
-}
-
 // StatsCueKind names one favorable deterministic research cue.
 type StatsCueKind string
 

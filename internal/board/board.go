@@ -352,7 +352,6 @@ type GameDetail struct {
 	Category Category
 	Team     string
 	Sort     Sort
-	Signal   SignalFilter
 	Tabs     []Tab
 	Sections []DetailSection
 	Lines    []LineGroup
@@ -431,7 +430,6 @@ type Query struct {
 	Category Category
 	Team     string
 	Window   Window
-	Signal   SignalFilter
 	Sort     Sort
 	GameID   string
 	// Now is the app clock. A zero time uses time.Now.
@@ -1197,18 +1195,13 @@ func cardFor(game db.Game, rows []Row) GameCard {
 
 // BuildSlate assembles the slate cards, resolved open game, kickoff-window
 // counts, signal counts, and empty-state flags for one week's games and built
-// rows. When q.Signal is set, only games with at least one matching unpicked
-// row remain.
+// rows.
 func BuildSlate(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) Slate {
 	now := q.Now
 	if now.IsZero() {
 		now = time.Now()
 	}
 	started := StartedCount(games, now)
-	rowsByGame := make(map[string][]Row, len(games))
-	for _, row := range rows {
-		rowsByGame[row.GameID] = append(rowsByGame[row.GameID], row)
-	}
 
 	// The detail exists even when the current search matches only one of the
 	// open game's rows, so resolve the open game from a slate without q.Q.
@@ -1218,18 +1211,13 @@ func BuildSlate(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) 
 		cards = Slates(games, rows, roster, Query{Q: q.Q, Window: q.Window, Now: now})
 	}
 
-	// Signal counts cover the visible search/window list before q.Signal
-	// removes any games, so the chips can show what is available.
+	// Signal counts cover the visible search/window list so the chips can show
+	// what is available.
 	slateCounts := make(map[SignalFilter]int, len(SignalFilters))
 	for _, card := range cards {
 		slateCounts[SignalEV] += card.EVCount
 		slateCounts[SignalGoodPrice] += card.GoodPriceCount
 		slateCounts[SignalStats] += card.StatsCount
-	}
-
-	if q.Signal != SignalNone {
-		openCards = filterCardsBySignal(openCards, q.Signal, rowsByGame)
-		cards = filterCardsBySignal(cards, q.Signal, rowsByGame)
 	}
 
 	var openGame *GameCard
@@ -1310,7 +1298,7 @@ func ScoreRowsWithStats(
 // Detail shapes one game's built rows into the header, tabs, grouped sections,
 // and active-tab rows the open game shows. Empty GroupBy defaults to
 // GroupByCategory across all non-empty categories, with optional Category
-// narrowing and signal filtering.
+// narrowing.
 func Detail(game db.Game, rows []Row, q Query) GameDetail {
 	gameRows := rowsForGame(rows, game.ID)
 	needle := normalize(q.Q)
@@ -1321,9 +1309,6 @@ func Detail(game db.Game, rows []Row, q Query) GameDetail {
 			continue
 		}
 		if team != "" && !strings.EqualFold(row.Team, team) {
-			continue
-		}
-		if !row.MatchesSignal(q.Signal) {
 			continue
 		}
 		visible = append(visible, row)
@@ -1345,7 +1330,6 @@ func Detail(game db.Game, rows []Row, q Query) GameDetail {
 		Category: category,
 		Team:     team,
 		Sort:     mode,
-		Signal:   q.Signal,
 	}
 	for _, known := range tabCategories {
 		if counts[known] == 0 && known != category && (!narrowed || known != narrowCat) {

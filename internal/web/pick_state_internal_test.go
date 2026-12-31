@@ -28,7 +28,6 @@ func TestPickStateRoundTrip(t *testing.T) {
 		Category: board.CategoryLines,
 		Team:     "BUF",
 		Window:   board.WindowSundayEarly,
-		Signal:   board.SignalGoodPrice,
 		RiskMode: board.RiskLongshot,
 		Sort:     board.SortHit,
 		GameID:   "2026-wk9-buf-kc",
@@ -87,38 +86,24 @@ func TestPickStateRoundTrip(t *testing.T) {
 	assert.False(t, parsePickState(req, coop, now).Eligible)
 }
 
-func TestPickStateSignalFilterRoundTrip(t *testing.T) {
+func TestPickStateIgnoresSignalParam(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, 11, 8, 15, 0, 0, 0, time.UTC)
 	slip := db.Slip{Mode: db.SlipModeCoOp}
 
-	for _, filter := range []board.SignalFilter{
-		board.SignalEV,
-		board.SignalGoodPrice,
-		board.SignalStats,
-	} {
-		state := pickState{Now: now, Signal: filter}
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, state.PageURL(42), nil)
-		assert.Contains(t, state.PageURL(42), "sig="+string(filter))
-		assert.Equal(t, filter, parsePickState(req, slip, now).Signal)
-		assert.Equal(t, filter, state.With(fieldSignal, string(filter)).Signal)
-	}
-
-	// Invalid values normalize to none and omit sig from round-tripped URLs.
-	bad := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/42/pick?sig=bogus", nil)
-	state := parsePickState(bad, slip, now)
-	assert.Equal(t, board.SignalNone, state.Signal)
-	assert.NotContains(t, state.PageURL(42), "sig=")
-	assert.Equal(t, board.SignalEV, state.With(fieldSignal, "ev").Signal)
-
-	// Clearing the filter drops sig from URLs and hidden fields stay empty.
-	cleared := state.With(fieldSignal, "ev").With(fieldSignal, "")
-	assert.Equal(t, board.SignalNone, cleared.Signal)
-	assert.NotContains(t, cleared.PageURL(42), "sig=")
-	for _, field := range cleared.HiddenFields() {
-		if field.Name == "sig" {
-			assert.Empty(t, field.Value)
+	for _, raw := range []string{"ev", "good_price", "promising", "bogus"} {
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodGet,
+			"/slips/42/pick?sig="+raw+"&game=g1",
+			nil,
+		)
+		state := parsePickState(req, slip, now)
+		assert.Equal(t, "g1", state.GameID)
+		assert.NotContains(t, state.PageURL(42), "sig=", "the board drops the retired signal param")
+		for _, field := range state.HiddenFields() {
+			assert.NotEqual(t, "sig", field.Name, "the board no longer carries sig in state")
 		}
 	}
 }

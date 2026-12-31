@@ -169,7 +169,7 @@ func (h *slipHandlers) pickFeaturedShelf(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	state := pickEditableState(slip, parsePickState(r, slip, h.deps.now()))
+	state := parsePickState(r, slip, h.deps.now())
 	shelf, err := h.featuredShelfData(r.Context(), slip, state)
 	if err != nil {
 		h.serverError(w, err)
@@ -225,7 +225,7 @@ func (h *slipHandlers) featuredShelfData(
 		Slip:           slip,
 		View:           &view,
 		Games:          view.Games,
-		Rows:           filterRowsBySignal(loaded.Rows, state.Signal),
+		Rows:           loaded.Rows,
 		BoardGames:     loaded.Games,
 		BoardStats:     loaded.Stats,
 		HomeBook:       homeBook,
@@ -734,7 +734,7 @@ func featuredGameStackCard(input featuredShelfInput, loader featuredStarterLoade
 }
 
 // pickShelfReturnURL is the full-page path a shelf research link returns to,
-// preserving Build mode, signal, and the focused game.
+// preserving Build mode and the focused game.
 func pickShelfReturnURL(input featuredShelfInput, gameID string) string {
 	state := input.State
 	state.GameID = gameID

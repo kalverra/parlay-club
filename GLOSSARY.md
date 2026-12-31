@@ -57,6 +57,14 @@ the score. The tag's facts list the rows that moved it, and a leg with no price 
 
 _Avoid:_ edge score, value grade
 
+## Signal
+
+One of three Signals screen tabs: `+EV` (price at least 0.5% over a real fair reference), `Good Price` (Price tag score
+of 88 or higher), and `Promising Picks` (two or more favorable stats cues, not Rip Off). A signal is a hint, not a
+prediction; every pick stays allowed.
+
+_Avoid:_ lock, guaranteed pick, sure thing
+
 ## Pick conviction
 
 The optional pre-kickoff reasoning a leg owner saves: a confidence estimate anchored to Vegas's Hit chance, up to three
