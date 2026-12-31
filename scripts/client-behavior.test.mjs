@@ -2590,7 +2590,9 @@ test("theme picker updates data-theme, theme color, and the cookie", { timeout: 
   });
   const options = await evaluate(
     cdp,
-    `[...document.querySelectorAll("[data-theme-option]")].map((el) => el.getAttribute("data-theme-option"))`,
+    `[...document.querySelectorAll("[data-theme-option]")]
+      .filter((el) => !el.hasAttribute("data-holiday-option"))
+      .map((el) => el.getAttribute("data-theme-option"))`,
   );
   assert.deepEqual(options, themeCatalog.map((theme) => theme.id));
 

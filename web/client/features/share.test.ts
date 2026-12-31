@@ -253,7 +253,7 @@ void test("shareSlipCardImage guards disabled buttons and reports a missing load
   doc.elements.push(Object.assign(new FakeElement("DIV"), { attrs: new Map([["data-share-card", ""]]) }));
   doc.elements.push(card as FakeElement);
 
-  await withGlobals({ Element: FakeElement, HTMLElement: FakeElement, document: doc }, async () => {
+  await withGlobals({ Element: FakeElement, HTMLElement: FakeElement }, async () => {
     await shareSlipCardImage(
       target as unknown as HTMLElement & { disabled: boolean },
       hooks({
@@ -271,7 +271,7 @@ void test("shareSlipCardImage guards disabled buttons and reports a missing load
 
   target.disabled = true;
   loads = 0;
-  await withGlobals({ Element: FakeElement, HTMLElement: FakeElement, document: doc }, async () => {
+  await withGlobals({ Element: FakeElement, HTMLElement: FakeElement }, async () => {
     await shareSlipCardImage(
       target as unknown as HTMLElement & { disabled: boolean },
       hooks({

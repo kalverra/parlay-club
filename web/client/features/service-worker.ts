@@ -3,9 +3,9 @@
 // without workers, or one that refuses registration, leaves the app working.
 
 export function initServiceWorker(win: Window = window): void {
-  if ("serviceWorker" in navigator) {
+  if ("serviceWorker" in win.navigator) {
     win.addEventListener("load", () => {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      win.navigator.serviceWorker.register("/sw.js").catch(() => {});
     });
   }
 }

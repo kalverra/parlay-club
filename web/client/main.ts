@@ -8,7 +8,7 @@ import { initBoost } from "./features/boost.ts";
 import { initRecordCharts } from "./features/charts/record.ts";
 import { initResearch } from "./features/charts/research.ts";
 import { initSlipCharts } from "./features/charts/slip.ts";
-import { copyText, initClipboard, sayCopied } from "./features/clipboard.ts";
+import { copyText, handleClipboardClick, sayCopied } from "./features/clipboard.ts";
 import { initDock } from "./features/dock.ts";
 import { initFeedback } from "./features/feedback.ts";
 import { initForms } from "./features/forms.ts";
@@ -25,8 +25,8 @@ import { initSandboxPhone } from "./features/sandbox-phone.ts";
 import { initScrollState } from "./features/scroll-state.ts";
 import { closeUniversalSearch, initSearch, modalTriggerOutsideSearch } from "./features/search.ts";
 import { initServiceWorker } from "./features/service-worker.ts";
-import { initShare } from "./features/share.ts";
-import { initSheets } from "./features/sheets.ts";
+import { handleShareClick, initShare } from "./features/share.ts";
+import { closeGroupSwitcher, closeHelpPopovers, handleSheetClick, initSheets } from "./features/sheets.ts";
 import { initSlipCreate } from "./features/slip-create.ts";
 import { initStakePreview } from "./features/stake-preview.ts";
 import { initStrips } from "./features/strips.ts";
@@ -54,8 +54,24 @@ initPushFeature(ctx, {
 });
 initImages(ctx);
 initTheme(ctx);
-initClipboard(ctx);
 initShare(ctx, { copyText, sayCopied, loadHtml2Canvas });
+document.addEventListener("click", (event) => {
+  const target = event.target instanceof Element ? event.target : null;
+  if (!target) {
+    return;
+  }
+  if (handleClipboardClick(target)) {
+    return;
+  }
+  if (handleSheetClick(target)) {
+    return;
+  }
+  if (handleShareClick(target)) {
+    return;
+  }
+  closeGroupSwitcher(event);
+  closeHelpPopovers(event);
+});
 initForms(ctx);
 initSandboxPhone(ctx);
 initSlipCreate(ctx);

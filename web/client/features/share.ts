@@ -140,7 +140,7 @@ export async function shareSlipCardImage(
     return;
   }
 
-  const feedback = resolveShareFeedback(button);
+  const feedback = resolveShareFeedback(button, doc);
   button.disabled = true;
   setShareFeedback("Rendering card…", feedback, doc);
 
@@ -205,35 +205,33 @@ export async function shareSlipCardImage(
   }
 }
 
-export function initShare(ctx: ClientContext, hooks: ShareHooks): void {
-  shareHooks = hooks;
+export function handleShareClick(target: Element, doc: Document = document): boolean {
+  const shareOpenButton = target.closest("[data-share-open]");
+  if (shareOpenButton) {
+    openShareSheet(shareOpenButton, shareHooks, doc);
+    return true;
+  }
+  if (target.closest("[data-close-share-sheet]")) {
+    closeShareSheet(doc);
+    return true;
+  }
+  const shareCopyButton = target.closest("[data-share-copy-link]");
+  if (shareCopyButton) {
+    void shareSlipLink(shareCopyButton, shareHooks, doc);
+    return true;
+  }
+  const shareImageButton = target.closest("[data-share-card-image]");
+  if (shareImageButton) {
+    void shareSlipCardImage(shareImageButton as HTMLElement & { disabled: boolean }, shareHooks, doc);
+    return true;
+  }
+  if (target instanceof HTMLDialogElement && target.id === "slip-share-dialog") {
+    closeShareSheet(doc);
+    return true;
+  }
+  return false;
+}
 
-  document.addEventListener("click", (event) => {
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target) {
-      return;
-    }
-    const shareOpenButton = target.closest("[data-share-open]");
-    if (shareOpenButton) {
-      openShareSheet(shareOpenButton);
-      return;
-    }
-    if (target.closest("[data-close-share-sheet]")) {
-      closeShareSheet();
-      return;
-    }
-    const shareCopyButton = target.closest("[data-share-copy-link]");
-    if (shareCopyButton) {
-      void shareSlipLink(shareCopyButton);
-      return;
-    }
-    const shareImageButton = target.closest("[data-share-card-image]");
-    if (shareImageButton) {
-      void shareSlipCardImage(shareImageButton as HTMLElement & { disabled: boolean });
-      return;
-    }
-    if (target instanceof HTMLDialogElement && target.id === "slip-share-dialog") {
-      closeShareSheet();
-    }
-  });
+export function initShare(_ctx: ClientContext, hooks: ShareHooks): void {
+  shareHooks = hooks;
 }

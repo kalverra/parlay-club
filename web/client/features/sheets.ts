@@ -371,18 +371,6 @@ export function initSheets(ctx: ClientContext, options: SheetsOptions = {}): voi
     }
   });
 
-  document.addEventListener("click", (event) => {
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target) {
-      return;
-    }
-    if (handleSheetClick(target)) {
-      return;
-    }
-    closeGroupSwitcher(event);
-    closeHelpPopovers(event);
-  });
-
   ctx.bus.on(
     "htmx:afterRequest",
     (event, detail) => {

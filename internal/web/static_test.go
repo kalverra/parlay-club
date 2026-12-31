@@ -76,8 +76,8 @@ func TestAppJSRegistersTheServiceWorker(t *testing.T) {
 
 	script := clientSource(t)
 
-	assert.Contains(t, script, `navigator.serviceWorker.register("/sw.js")`)
-	assert.Contains(t, script, `"serviceWorker" in navigator`, "browsers without a worker skip registration")
+	assert.Contains(t, script, `win.navigator.serviceWorker.register("/sw.js")`)
+	assert.Contains(t, script, `"serviceWorker" in win.navigator`, "browsers without a worker skip registration")
 }
 
 func TestStaticCSSHidesClosedDetails(t *testing.T) {

@@ -39,6 +39,28 @@ export function selectorMatches(attrs: Map<string, string>, tagName: string, sel
   return true;
 }
 
+function matchesSimpleElement(element: FakeElement, selector: string): boolean {
+  let candidate = selector.trim();
+  if (!candidate) {
+    return false;
+  }
+  if (candidate.startsWith("#") && !candidate.includes(" ") && !candidate.includes("[")) {
+    return element.id === candidate.slice(1);
+  }
+  if (candidate.startsWith(".") && !candidate.includes(" ") && !candidate.includes("[")) {
+    return element.classes.has(candidate.slice(1));
+  }
+  let checked = false;
+  if (candidate.endsWith(":checked")) {
+    checked = true;
+    candidate = candidate.slice(0, -":checked".length);
+  }
+  if (checked && !element.checked) {
+    return false;
+  }
+  return selectorMatches(element.attrs, element.tagName, candidate);
+}
+
 export class FakeElement {
   tagName: string;
   nodeType = 1;
@@ -129,25 +151,24 @@ export class FakeElement {
 
   matches(selector: string): boolean {
     return selector.split(",").some((part) => {
-      let candidate = part.trim();
-      if (!candidate) {
+      const chain = part.trim().split(/\s+/).filter(Boolean);
+      if (chain.length === 0) {
         return false;
       }
-      if (candidate.startsWith("#") && !candidate.includes(" ") && !candidate.includes("[")) {
-        return this.id === candidate.slice(1);
-      }
-      if (candidate.startsWith(".") && !candidate.includes(" ") && !candidate.includes("[")) {
-        return this.classes.has(candidate.slice(1));
-      }
-      let checked = false;
-      if (candidate.endsWith(":checked")) {
-        checked = true;
-        candidate = candidate.slice(0, -":checked".length);
-      }
-      if (checked && !this.checked) {
+      if (!matchesSimpleElement(this, chain[chain.length - 1])) {
         return false;
       }
-      return selectorMatches(this.attrs, this.tagName, candidate);
+      let ancestor = this.parent;
+      for (let index = chain.length - 2; index >= 0; index -= 1) {
+        while (ancestor && !matchesSimpleElement(ancestor, chain[index])) {
+          ancestor = ancestor.parent;
+        }
+        if (!ancestor) {
+          return false;
+        }
+        ancestor = ancestor.parent;
+      }
+      return true;
     });
   }
 

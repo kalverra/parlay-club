@@ -2,7 +2,6 @@
 // their buttons. Copying text prefers the asynchronous clipboard API and falls
 // back to a hidden textarea for browsers that refuse it.
 
-import type { ClientContext } from "../core/context.ts";
 import { formatLocalDate, parseLocalDate } from "../core/time.ts";
 
 // Copies text with the clipboard API, falling back to a hidden textarea for
@@ -90,20 +89,16 @@ export async function shareNudge(button: Element): Promise<void> {
   }
 }
 
-export function initClipboard(_ctx: ClientContext, doc: Document = document): void {
-  doc.addEventListener("click", (event) => {
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target) {
-      return;
-    }
-    const copyButton = target.closest("[data-copy-target]");
-    if (copyButton) {
-      void copyInvite(copyButton, doc);
-      return;
-    }
-    const nudgeButton = target.closest("[data-nudge]");
-    if (nudgeButton) {
-      void shareNudge(nudgeButton);
-    }
-  });
+export function handleClipboardClick(target: Element, doc: Document = document): boolean {
+  const copyButton = target.closest("[data-copy-target]");
+  if (copyButton) {
+    void copyInvite(copyButton, doc);
+    return true;
+  }
+  const nudgeButton = target.closest("[data-nudge]");
+  if (nudgeButton) {
+    void shareNudge(nudgeButton);
+    return true;
+  }
+  return false;
 }

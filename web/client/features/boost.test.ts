@@ -2,12 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import { FakeDocument, FakeElement } from "../core/fake-dom.ts";
+import { createLifecycleBus } from "../core/htmx.ts";
 import type { HtmxEventDetail } from "../core/htmx.ts";
 import type { StorageLike } from "../core/storage.ts";
-import { withGlobals } from "../core/test-globals.ts";
 import {
   applyBoostPrefillToRequest,
   boostGoalStorageKey,
+  initBoost,
   parseBoostGoalPrefill,
   readBoostGoalPrefill,
   syncBoostGoalPrefillFromDOM,
@@ -123,11 +124,27 @@ void test("transferBoostPrefillOnCommit moves the goal to the committed slip", (
 });
 
 void test("the tray auto-opens when the boost checklist starts open", () => {
-  // Exercised through the browser behavior suite; the initial DOM sync is
-  // verified above without depending on HTMX.
   const doc = new FakeDocument();
-  doc.body.setAttribute("data-ready", "true");
-  withGlobals({ document: doc, Element: FakeElement }, () => {
-    assert.equal(doc.body.getAttribute("data-ready"), "true");
+  const tray = new FakeElement("DIALOG");
+  tray.setAttribute("id", "pick-tray-sheet");
+  const bar = new FakeElement("DIV");
+  bar.setAttribute("id", "pick-boost-bar");
+  const checklist = new FakeElement("DETAILS");
+  checklist.setAttribute("open", "");
+  bar.appendChild(checklist);
+  tray.appendChild(bar);
+  const dock = new FakeElement("DIV");
+  dock.setAttribute("id", "pick-dock");
+  const trigger = new FakeElement("BUTTON");
+  trigger.setAttribute("data-track", "open-tray");
+  dock.appendChild(trigger);
+  doc.body.append(tray, dock);
+
+  const bus = createLifecycleBus({
+    document: doc as unknown as EventTarget,
+    body: doc.body as unknown as EventTarget,
   });
+  initBoost({ bus }, doc as unknown as Document);
+  doc.dispatch("DOMContentLoaded", { type: "DOMContentLoaded" } as unknown as Event);
+  assert.equal(trigger.clicked, 1);
 });

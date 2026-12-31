@@ -20,13 +20,11 @@ export function showToast(message: string, tone = "error"): void {
   const openDialogs = document.querySelectorAll("dialog[open]");
   const container = openDialogs.length > 0 ? openDialogs[openDialogs.length - 1] : document.body;
   const success = tone === "success";
+  const toneClasses = toastToneClasses(tone);
 
   const toast = document.createElement("p");
   toast.id = "app-toast";
   toast.setAttribute("role", success ? "status" : "alert");
-  const toneClasses = success
-    ? "border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink"
-    : "border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink";
   toast.className = `fixed inset-x-3 bottom-20 z-40 mx-auto max-w-sm rounded-lg border ${toneClasses} shadow-xl`;
   toast.textContent = message;
   container.append(toast);

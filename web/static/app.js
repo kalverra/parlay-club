@@ -162,6 +162,10 @@
 
   // web/client/core/toast.ts
   var toastTimer = null;
+  function toastToneClasses(tone) {
+    const success = tone === "success";
+    return success ? "border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink" : "border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink";
+  }
   function showToast(message, tone = "error") {
     const existing = document.getElementById("app-toast");
     if (existing) {
@@ -170,10 +174,10 @@
     const openDialogs = document.querySelectorAll("dialog[open]");
     const container = openDialogs.length > 0 ? openDialogs[openDialogs.length - 1] : document.body;
     const success = tone === "success";
+    const toneClasses = toastToneClasses(tone);
     const toast = document.createElement("p");
     toast.id = "app-toast";
     toast.setAttribute("role", success ? "status" : "alert");
-    const toneClasses = success ? "border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink" : "border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink";
     toast.className = `fixed inset-x-3 bottom-20 z-40 mx-auto max-w-sm rounded-lg border ${toneClasses} shadow-xl`;
     toast.textContent = message;
     container.append(toast);
@@ -1782,22 +1786,18 @@
       sayCopied(button, "Nudge copied");
     }
   }
-  function initClipboard(_ctx, doc = document) {
-    doc.addEventListener("click", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target) {
-        return;
-      }
-      const copyButton = target.closest("[data-copy-target]");
-      if (copyButton) {
-        void copyInvite(copyButton, doc);
-        return;
-      }
-      const nudgeButton = target.closest("[data-nudge]");
-      if (nudgeButton) {
-        void shareNudge(nudgeButton);
-      }
-    });
+  function handleClipboardClick(target, doc = document) {
+    const copyButton = target.closest("[data-copy-target]");
+    if (copyButton) {
+      void copyInvite(copyButton, doc);
+      return true;
+    }
+    const nudgeButton = target.closest("[data-nudge]");
+    if (nudgeButton) {
+      void shareNudge(nudgeButton);
+      return true;
+    }
+    return false;
   }
 
   // web/client/core/pulse.ts
@@ -4477,9 +4477,9 @@
 
   // web/client/features/service-worker.ts
   function initServiceWorker(win = window) {
-    if ("serviceWorker" in navigator) {
+    if ("serviceWorker" in win.navigator) {
       win.addEventListener("load", () => {
-        navigator.serviceWorker.register("/sw.js").catch(() => {
+        win.navigator.serviceWorker.register("/sw.js").catch(() => {
         });
       });
     }
@@ -4577,7 +4577,7 @@
     if (!card || button.disabled || !hooks) {
       return;
     }
-    const feedback = resolveShareFeedback(button);
+    const feedback = resolveShareFeedback(button, doc);
     button.disabled = true;
     setShareFeedback("Rendering card\u2026", feedback, doc);
     try {
@@ -4627,36 +4627,34 @@
       button.disabled = false;
     }
   }
-  function initShare(ctx2, hooks) {
+  function handleShareClick(target, doc = document) {
+    const shareOpenButton = target.closest("[data-share-open]");
+    if (shareOpenButton) {
+      openShareSheet(shareOpenButton, shareHooks, doc);
+      return true;
+    }
+    if (target.closest("[data-close-share-sheet]")) {
+      closeShareSheet(doc);
+      return true;
+    }
+    const shareCopyButton = target.closest("[data-share-copy-link]");
+    if (shareCopyButton) {
+      void shareSlipLink(shareCopyButton, shareHooks, doc);
+      return true;
+    }
+    const shareImageButton = target.closest("[data-share-card-image]");
+    if (shareImageButton) {
+      void shareSlipCardImage(shareImageButton, shareHooks, doc);
+      return true;
+    }
+    if (target instanceof HTMLDialogElement && target.id === "slip-share-dialog") {
+      closeShareSheet(doc);
+      return true;
+    }
+    return false;
+  }
+  function initShare(_ctx, hooks) {
     shareHooks = hooks;
-    document.addEventListener("click", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target) {
-        return;
-      }
-      const shareOpenButton = target.closest("[data-share-open]");
-      if (shareOpenButton) {
-        openShareSheet(shareOpenButton);
-        return;
-      }
-      if (target.closest("[data-close-share-sheet]")) {
-        closeShareSheet();
-        return;
-      }
-      const shareCopyButton = target.closest("[data-share-copy-link]");
-      if (shareCopyButton) {
-        void shareSlipLink(shareCopyButton);
-        return;
-      }
-      const shareImageButton = target.closest("[data-share-card-image]");
-      if (shareImageButton) {
-        void shareSlipCardImage(shareImageButton);
-        return;
-      }
-      if (target instanceof HTMLDialogElement && target.id === "slip-share-dialog") {
-        closeShareSheet();
-      }
-    });
   }
 
   // web/client/features/sheets.ts
@@ -4962,17 +4960,6 @@
       if (targetID === "wager-dialog-body") {
         openWagerDialog(sheetTrigger);
       }
-    });
-    document.addEventListener("click", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target) {
-        return;
-      }
-      if (handleSheetClick(target)) {
-        return;
-      }
-      closeGroupSwitcher(event);
-      closeHelpPopovers(event);
     });
     ctx2.bus.on(
       "htmx:afterRequest",
@@ -7058,8 +7045,24 @@
   });
   initImages(ctx);
   initTheme(ctx);
-  initClipboard(ctx);
   initShare(ctx, { copyText, sayCopied, loadHtml2Canvas });
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) {
+      return;
+    }
+    if (handleClipboardClick(target)) {
+      return;
+    }
+    if (handleSheetClick(target)) {
+      return;
+    }
+    if (handleShareClick(target)) {
+      return;
+    }
+    closeGroupSwitcher(event);
+    closeHelpPopovers(event);
+  });
   initForms(ctx);
   initSandboxPhone(ctx);
   initSlipCreate(ctx);
