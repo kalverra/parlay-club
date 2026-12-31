@@ -43,8 +43,9 @@ floor preset beside the wider phones.
 
 ## Vertical and horizontal budgets
 
-- **First item:** the first market card on the game pick view and the first primary item on core screens start within
-  about `120px` of the top of the viewport (the phone audit allows minor font and subpixel variance up to `128px`).
+- **First item:** on the game pick view, the first market card starts within about `120px` of the top of `#pick-detail`
+  (the pick-page slip title and boost bar sit above it); the phone audit allows minor font and subpixel variance up to
+  `128px`. Core screens start their first primary item within about `120px` of the top of the viewport.
 - **Repeated rows:** a pick-board row or repeated list row stays `<= 64px` tall at `412 × 915` and `448 × 997`, and
   `<= 80px` when a long player or team name wraps at `360 × 800`.
 - **Pick cells:** every pick cell stays at least `44px` tall, typically `48px` for the two-line phone cell.
@@ -141,13 +142,15 @@ chance and Price tag scoring, split-line pricing, and Versus privacy rules are n
 
 ## Pick-detail chrome
 
-At `412 × 915`, the first market card starts within about `120px` of the top of the viewport:
+Within `#pick-detail`, the first market card starts within about `120px` of the detail top at `412 × 915`:
 
 - The sticky game header is one compact row (`40–44px`) with the back link, team logos and matchup, kickoff time, and
   compact action triggers (`Filters`, `Refresh`, `Research`). It sits at `top-12 sm:top-14`.
 - The collapsed `Filters` disclosure trigger lives in the header and tabs bar (keeping `data-keep-open="detail-filters"`
   and `data-detail-filters`), instead of spending a separate `46px` row above the board.
 - The category tab strip uses `.ui-chip--compact`, keeping `44px` hit areas while trimming visual height.
+- The featured game shelf stays desktop-only (`hidden sm:block`) on pick detail so its cards do not push the market
+  board down on phones.
 - Pick-slate game cards use `.ui-card-pad`, a compact matchup and kickoff header, an inline Spread / Total / Moneyline
   strip, and `.ui-chip--compact` signal and window chips.
 
@@ -174,10 +177,10 @@ Two gates keep the contract from drifting:
 - **Go contract tests** in `internal/web/template_components_test.go`, `layout_test.go`, and `static_test.go` pin the
   compact shell classes, sandbox phone presets, density tokens and primitives, pick-row geometry, touch floor, minimum
   text size, and page-size budgets.
-- **Headless-Chrome phone audit** (run as `mise run phone-audit`) visits the core routes at `360 × 800`, `412 × 915`,
-  and `448 × 997` across themes and fails on horizontal overflow, pick rows `> 64px` (`>` `80px` when wrapped at
-  `360px`), pick cells under `44px`, clipped player names, and a first market card more than `128px` down at
-  `412 × 915`.
+- **Headless-Chrome phone audit** (`scripts/phone-audit.mjs`, run as `mise run phone-audit`) visits the core routes at
+  `360 × 800`, `412 × 915`, and `448 × 997` across themes and fails on horizontal overflow, pick rows `> 64px` (`> 80px`
+  when wrapped at `360px`), pick cells under `44px`, clipped player names, and a first market card more than `128px`
+  below the top of `#pick-detail`.
 
 ## Related
 

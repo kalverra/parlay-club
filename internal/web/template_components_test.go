@@ -87,6 +87,8 @@ func TestStaticCSSDefinesPhoneDensityTokensAndCompactPrimitives(t *testing.T) {
 		".ui-chip--compact{",
 		`.ui-chip--compact:after{content:"";position:absolute;inset:-.5rem 0}`,
 		`.ui-segmented>button:after,.ui-segmented>a:after,.ui-segmented>.ui-segmented-item:after{content:"";position:absolute;inset:-.5rem 0}`,
+		`.ui-help-bubble:after{content:"";position:absolute;inset:-.875rem}`,
+		`.ui-switch:after{content:"";position:absolute;inset:-.625rem -.375rem}`,
 		".ui-strip:has(.ui-chip--compact){",
 	} {
 		assert.Contains(t, style, want)
@@ -119,6 +121,91 @@ func TestStaticCSSDefinesPhoneDensityTokensAndCompactPrimitives(t *testing.T) {
 
 	assert.Less(t, strings.Index(style, "@layer components{"), strings.Index(style, "@layer utilities{"),
 		"component rules keep their layer order")
+}
+
+// TestTemplatesUseSharedPhoneGutters pins the compact shell spacing on the
+// layout header and main container so screens share one phone gutter budget.
+func TestTemplatesUseSharedPhoneGutters(t *testing.T) {
+	t.Parallel()
+
+	raw, err := fs.ReadFile(assets.Templates, "templates/layout.html")
+	require.NoError(t, err)
+	source := string(raw)
+
+	for _, want := range []string{
+		`<header data-app-header class="ui-site-header sticky top-0`,
+		`class="mx-auto flex h-12 w-full`,
+		"sm:h-14",
+		`id="content"`,
+		`px-2.5 pt-2.5 sm:px-4 sm:pt-4`,
+	} {
+		assert.Contains(t, source, want)
+	}
+}
+
+// TestTemplatesUseCompactHitAreaPrimitives keeps compact visual controls on
+// their expanded pseudo-element touch targets and strip compensation.
+func TestTemplatesUseCompactHitAreaPrimitives(t *testing.T) {
+	t.Parallel()
+
+	raw, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(raw)
+
+	for _, want := range []string{
+		".ui-chip--compact{min-height:2rem;padding:.25rem .625rem;font-size:.75rem;line-height:1.125rem;position:relative}",
+		`.ui-chip--compact:after{content:"";position:absolute;inset:-.5rem 0}`,
+		`.ui-segmented>button:after,.ui-segmented>a:after,.ui-segmented>.ui-segmented-item:after{content:"";position:absolute;inset:-.5rem 0}`,
+		`.ui-help-bubble:after{content:"";position:absolute;inset:-.875rem}`,
+		`.ui-switch:after{content:"";position:absolute;inset:-.625rem -.375rem}`,
+		".ui-strip:has(.ui-chip--compact){margin-block:-.5rem;padding-block:.5rem}",
+	} {
+		assert.Contains(t, style, want)
+	}
+}
+
+// templateSourceSection returns the source between one template define header
+// and the next one, so guards can inspect a single partial.
+func templateSourceSection(t *testing.T, source, start, end string) string {
+	t.Helper()
+
+	from := strings.Index(source, start)
+	require.NotEqual(t, -1, from, "missing template section %s", start)
+	to := strings.Index(source[from+len(start):], end)
+	require.NotEqual(t, -1, to, "missing template boundary %s", end)
+	return source[from : from+len(start)+to]
+}
+
+// TestPickBoardPrimaryIdentitiesWrapInsteadOfTruncating pins wrap-not-truncate
+// on the pick board and labeled DK/FD split lines on phone rows.
+func TestPickBoardPrimaryIdentitiesWrapInsteadOfTruncating(t *testing.T) {
+	t.Parallel()
+
+	rawPartials, err := fs.ReadFile(assets.Templates, "templates/partials.html")
+	require.NoError(t, err)
+	partials := string(rawPartials)
+
+	lineGroup := templateSourceSection(t, partials, `{{define "pick-line-group"}}`, `{{define "pick-ou-cell-body"}}`)
+	assert.Contains(t, lineGroup, "ui-identity-wrap")
+	assert.Contains(t, lineGroup, `{{template "split-line-inline" $splitLine}}`)
+	assert.NotContains(t, lineGroup, "truncate", "primary pick-board identities must wrap, not clip")
+
+	detail := templateSourceSection(t, partials, `{{define "pick-detail"}}`, `{{define "pick-line-group"}}`)
+	assert.NotContains(t, detail, `class="min-w-0 truncate text-xs font-semibold sm:text-sm"`,
+		"player card identities in pick detail must wrap instead of truncating")
+	assert.Equal(t, 2, strings.Count(detail, `class="ui-identity-wrap min-w-0 text-xs font-semibold sm:text-sm"`),
+		"player card identities use the wrapped identity primitive")
+
+	rawMedia, err := fs.ReadFile(assets.Templates, "templates/media.html")
+	require.NoError(t, err)
+	media := string(rawMedia)
+	inlineStart := strings.Index(media, `{{- define "split-line-inline" -}}`)
+	require.NotEqual(t, -1, inlineStart, "missing split-line-inline partial")
+	inline := media[inlineStart:]
+	assert.Contains(t, inline, "data-split-line")
+	assert.Contains(t, inline, "data-split-line-book")
+	assert.Contains(t, inline, "{{$item.Code}}")
+	assert.NotContains(t, inline, "book-logo", "split lines stay labeled text on phone rows")
 }
 
 // TestStaticCSSDefinesPhonePickRowGeometry pins the compact phone row grid and

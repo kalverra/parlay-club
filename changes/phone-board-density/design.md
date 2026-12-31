@@ -370,7 +370,7 @@ CI/local runs)
       wrap-not-truncate rule, shared density primitives, and CSS layer-ordering invariants; amend `ARCHITECTURE.md` to
       add a `### Phone-first layout and density` cross-cutting section linking to it; run `good-vibes docs index` and
       `good-vibes docs lint`.
-- [ ] Add Go contract guards in `internal/web/template_components_test.go` (shared phone gutters, compact-hit-area
+- [x] Add Go contract guards in `internal/web/template_components_test.go` (shared phone gutters, compact-hit-area
       primitives, no `truncate` on primary pick-board identities) and add `scripts/phone-audit.mjs` +
       `mise run phone-audit` in `mise.toml` to assert zero horizontal overflow, pick-row height `<= 64px` (`<= 80px`
       wrapped), first-card top offset `<= 128px`, `>= 44px` pick cells, and zero clipped player names at `360 × 800`,

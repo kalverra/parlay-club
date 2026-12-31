@@ -4967,7 +4967,7 @@
   hx-swap="outerHTML"
   aria-label="Game picks"
 >
-  {{template "featured-shelf" .Shelf}}
+  {{if .Shelf}}<div class="hidden sm:block">{{template "featured-shelf" .Shelf}}</div>{{end}}
   <div class="sticky top-12 z-10 -mx-1 border-b border-chrome-border bg-page/95 px-1 pb-1 pt-0.5 text-page-ink backdrop-blur sm:top-14 lg:top-0">
     <div class="flex min-h-11 items-center gap-1.5">
       <a
@@ -5221,7 +5221,7 @@
             <header class="ui-ticket-header flex items-center justify-between gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6")}}
-                <h4 class="min-w-0 truncate text-xs font-semibold sm:text-sm">{{.Name}}</h4>
+                <h4 class="ui-identity-wrap min-w-0 text-xs font-semibold sm:text-sm">{{.Name}}</h4>
               </div>
               {{if or .Position .Team .TeamLogo}}
                 <p class="flex shrink-0 items-center gap-1 text-2xs font-medium uppercase tracking-wide text-ink-muted">
@@ -5345,7 +5345,7 @@
             <header class="ui-ticket-header flex items-center justify-between gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6")}}
-                <h4 class="min-w-0 truncate text-xs font-semibold sm:text-sm">{{.Name}}</h4>
+                <h4 class="ui-identity-wrap min-w-0 text-xs font-semibold sm:text-sm">{{.Name}}</h4>
               </div>
               {{if or .Position .Team .TeamLogo}}
                 <p class="flex shrink-0 items-center gap-1 text-2xs font-medium uppercase tracking-wide text-ink-muted">
