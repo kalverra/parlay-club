@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"html"
 	"io"
@@ -871,6 +872,65 @@ func TestSandboxControlsPageShowsScenarioAtPhoneWidth(t *testing.T) {
 	assert.Contains(t, redirected.header.Get("Location"), "/groups/")
 }
 
+func TestSandboxInfoRouteReportsScenarioPersonasBuildAndFixtures(t *testing.T) {
+	t.Parallel()
+
+	app := openSandboxApp(t)
+
+	signedOut := app.client(t)
+	unauthed := app.request(t, signedOut, http.MethodGet, "/dev/sandbox/info", nil, false)
+	assert.Equal(t, http.StatusFound, unauthed.status)
+	assert.Equal(t, "/login", unauthed.header.Get("Location"))
+
+	client := app.client(t)
+	app.signInAsAda(t, client)
+	response := app.request(t, client, http.MethodGet, "/dev/sandbox/info", nil, false)
+	require.Equal(t, http.StatusOK, response.status, response.body)
+	assert.Equal(t, "no-store", response.header.Get("Cache-Control"))
+	assert.Contains(t, response.header.Get("Content-Type"), "application/json")
+
+	var info struct {
+		Mode     string `json:"mode"`
+		Stage    string `json:"stage"`
+		Clock    string `json:"clock"`
+		Personas []struct {
+			ID    string `json:"id"`
+			Email string `json:"email"`
+			Name  string `json:"name"`
+		} `json:"personas"`
+		Build struct {
+			Revision  string `json:"revision"`
+			Modified  bool   `json:"modified"`
+			GoVersion string `json:"goVersion"`
+		} `json:"build"`
+		Fixtures map[string]json.RawMessage `json:"fixtures"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(response.body), &info))
+	assert.Equal(t, "sandbox", info.Mode)
+	assert.Equal(t, string(sandbox.Morning), info.Stage)
+	assert.Equal(t, sandbox.MorningTime().UTC().Format(time.RFC3339), info.Clock)
+	require.Len(t, info.Personas, len(sandbox.Personas()))
+	for i, persona := range sandbox.Personas() {
+		assert.Equal(t, string(persona.ID), info.Personas[i].ID)
+		assert.Equal(t, persona.Email, info.Personas[i].Email)
+		assert.Equal(t, persona.Name, info.Personas[i].Name)
+	}
+	assert.NotEmpty(t, info.Build.GoVersion, "the build stamp names the Go version")
+	assert.NotNil(t, info.Fixtures, "fixtures is always a JSON object")
+	assert.Empty(t, info.Fixtures, "the showcase fixtures arrive with the showcase")
+
+	app.runtime.scenario.Set(sandbox.State{Stage: sandbox.EarlyLoss, Now: sandbox.EarlyLossTime()})
+	staged := app.request(t, client, http.MethodGet, "/dev/sandbox/info", nil, false)
+	require.Equal(t, http.StatusOK, staged.status, staged.body)
+	var next struct {
+		Stage string `json:"stage"`
+		Clock string `json:"clock"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(staged.body), &next))
+	assert.Equal(t, string(sandbox.EarlyLoss), next.Stage)
+	assert.Equal(t, sandbox.EarlyLossTime().UTC().Format(time.RFC3339), next.Clock)
+}
+
 func TestSandboxPersonaSwitchUsesRealSignInAndGroupScope(t *testing.T) {
 	t.Parallel()
 
@@ -1083,6 +1143,7 @@ func TestSandboxControlRoutesStayOffOutsideSandbox(t *testing.T) {
 		path   string
 	}{
 		{method: http.MethodGet, path: "/dev/sandbox"},
+		{method: http.MethodGet, path: "/dev/sandbox/info"},
 		{method: http.MethodGet, path: "/dev/sandbox/phone"},
 		{method: http.MethodPost, path: "/dev/sandbox/reset"},
 		{method: http.MethodPost, path: "/dev/sandbox/stage"},
@@ -2312,6 +2373,7 @@ func TestNonSandboxModeOmitsSandboxMarkupAndRoutes(t *testing.T) {
 	}{
 		{http.MethodGet, "/dev/sandbox"},
 		{http.MethodGet, "/dev/sandbox/drawer"},
+		{http.MethodGet, "/dev/sandbox/info"},
 		{http.MethodGet, "/dev/sandbox/phone"},
 		{http.MethodPost, "/dev/sandbox/stage"},
 	} {

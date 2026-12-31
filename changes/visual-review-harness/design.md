@@ -362,7 +362,7 @@ credits)
 Risk: medium (a new route must stay off outside sandbox mode, guarded by the existing 404 tests and a build stamp that
 must not be trusted blindly)
 
-- [ ] Add sandbox-only `GET /dev/sandbox/info` in `cmd/server/sandbox.go` returning mode, stage, clock, personas, the
+- [x] Add sandbox-only `GET /dev/sandbox/info` in `cmd/server/sandbox.go` returning mode, stage, clock, personas, the
       build stamp from `runtime/debug.ReadBuildInfo`, and a `fixtures` object sourced from the showcase package (empty
       until Phase 3), and add the route to the outside-sandbox 404 test in `cmd/server/sandbox_test.go`.
 - [ ] Add `scripts/phone-review.mjs` and the `phone-review` mise task with the flags, JSON shape, fresh-build default,

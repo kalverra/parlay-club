@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -507,6 +509,7 @@ type sandboxControlsPage struct {
 func (r *sandboxRuntime) MountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /dev/sandbox", r.controls)
 	mux.HandleFunc("GET /dev/sandbox/drawer", r.drawer)
+	mux.HandleFunc("GET /dev/sandbox/info", r.info)
 	mux.HandleFunc("GET /dev/sandbox/phone", r.phone)
 	mux.HandleFunc("POST /dev/sandbox/reset", r.reset)
 	mux.HandleFunc("POST /dev/sandbox/stage", r.selectStage)
@@ -585,6 +588,87 @@ func (r *sandboxRuntime) controls(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	//nolint:gosec // G705: html/template escapes all rendered values.
 	_, _ = w.Write(html)
+}
+
+// sandboxPersonaInfo is one sign-in identity the browser tooling can use.
+type sandboxPersonaInfo struct {
+	ID    sandbox.PersonaID `json:"id"`
+	Email string            `json:"email"`
+	Name  string            `json:"name"`
+}
+
+// sandboxBuildInfo is the binary's build stamp, from the Go build metadata.
+type sandboxBuildInfo struct {
+	Revision  string `json:"revision"`
+	Modified  bool   `json:"modified"`
+	GoVersion string `json:"goVersion"`
+}
+
+// sandboxInfoResponse is the machine-readable sandbox state the phone review
+// tooling reads before it opens a page.
+type sandboxInfoResponse struct {
+	Mode     string                             `json:"mode"`
+	Stage    sandbox.Stage                      `json:"stage"`
+	Clock    string                             `json:"clock"`
+	Personas []sandboxPersonaInfo               `json:"personas"`
+	Build    sandboxBuildInfo                   `json:"build"`
+	Fixtures map[string]sandbox.ShowcaseFixture `json:"fixtures"`
+}
+
+// readSandboxBuildInfo reads the VCS stamp Go embeds in the binary. A build
+// without VCS metadata (such as a test binary) leaves the revision empty and
+// reports the running Go version.
+func readSandboxBuildInfo() sandboxBuildInfo {
+	info := sandboxBuildInfo{GoVersion: runtime.Version()}
+	build, ok := debug.ReadBuildInfo()
+	if !ok {
+		return info
+	}
+	if build.GoVersion != "" {
+		info.GoVersion = build.GoVersion
+	}
+	for _, setting := range build.Settings {
+		switch setting.Key {
+		case "vcs.revision":
+			info.Revision = setting.Value
+		case "vcs.modified":
+			info.Modified = setting.Value == "true"
+		}
+	}
+	return info
+}
+
+// info reports the scenario state, personas, build stamp, and named phone
+// review fixtures so the review command can resolve names and refuse a stale
+// or non-sandbox server.
+func (r *sandboxRuntime) info(w http.ResponseWriter, req *http.Request) {
+	if _, ok := auth.UserFrom(req.Context()); !ok {
+		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		return
+	}
+	state := r.scenario.State()
+	personas := make([]sandboxPersonaInfo, 0, len(sandbox.Personas()))
+	for _, persona := range sandbox.Personas() {
+		personas = append(personas, sandboxPersonaInfo{
+			ID:    persona.ID,
+			Email: persona.Email,
+			Name:  persona.Name,
+		})
+	}
+	fixtures := sandbox.ShowcaseFixtures()
+	if fixtures == nil {
+		fixtures = map[string]sandbox.ShowcaseFixture{}
+	}
+
+	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusOK, sandboxInfoResponse{
+		Mode:     "sandbox",
+		Stage:    state.Stage,
+		Clock:    state.Now.UTC().Format(time.RFC3339),
+		Personas: personas,
+		Build:    readSandboxBuildInfo(),
+		Fixtures: fixtures,
+	})
 }
 
 // drawer renders the compact sandbox-drawer partial for the in-app header
