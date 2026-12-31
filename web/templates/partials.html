@@ -6264,8 +6264,8 @@
     </button>
   </div>
 
-  {{if or .AddSlips (and .IsSolo (not .KickedOff))}}
-    <form action="{{if and .IsSolo (not .KickedOff)}}/slips/draft/legs{{else}}{{(index .AddSlips 0).PostURL}}{{end}}" method="post" class="space-y-2">
+  {{if .Targets}}
+    <form action="{{(index .Targets 0).PostURL}}" method="post" class="space-y-2">
       <input type="hidden" name="quick" value="1">
       <input type="hidden" name="from" value="research">
       <input type="hidden" name="return" value="{{.ReturnURL}}">
@@ -6278,42 +6278,37 @@
       {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
       {{if .Odds}}<input type="hidden" name="odds" value="{{.Odds}}">{{end}}
       {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
-      {{if and .IsSolo (not .KickedOff)}}
-        <button
-          data-track="add-to-draft"
-          type="submit"
-          formaction="/slips/draft/legs"
-          hx-post="/slips/draft/legs"
-          hx-include="closest form"
-          class="flex w-full items-center justify-between gap-3 rounded-lg border border-accent bg-accent/10 px-3 py-2.5 text-left text-sm font-semibold text-ink hover:opacity-90"
-        >
-          <span class="min-w-0 truncate">+ {{.DraftAction}}</span>
-          <span class="shrink-0 text-xs font-normal text-ink-muted">Draft</span>
-        </button>
-      {{end}}
-      {{range .AddSlips}}
-        <button
-          data-track="add-to-slip"
-          type="submit"
-          formaction="{{.PostURL}}"
-          hx-post="{{.PostURL}}"
-          hx-include="closest form"
-          class="flex w-full items-center justify-between gap-3 rounded-lg border border-line-strong bg-surface-2 px-3 py-2.5 text-left text-sm font-semibold text-ink hover:border-accent"
-        >
-          <span class="min-w-0 truncate">+ {{.SlipName}}</span>
-          <span class="shrink-0 text-xs font-normal text-ink-muted">{{.Summary}}</span>
-        </button>
+      {{range .Targets}}
+        {{if .IsDraft}}
+          <button
+            data-track="add-to-draft"
+            type="submit"
+            formaction="{{.PostURL}}"
+            hx-post="{{.PostURL}}"
+            hx-include="closest form"
+            class="flex w-full items-center justify-between gap-3 rounded-lg border border-accent bg-accent/10 px-3 py-2.5 text-left text-sm font-semibold text-ink hover:opacity-90"
+          >
+            <span class="min-w-0 truncate">+ {{.Action}}</span>
+            <span class="shrink-0 text-xs font-normal text-ink-muted">{{.Meta}}</span>
+          </button>
+        {{else}}
+          <button
+            data-track="add-to-slip"
+            type="submit"
+            formaction="{{.PostURL}}"
+            hx-post="{{.PostURL}}"
+            hx-include="closest form"
+            class="flex w-full items-center justify-between gap-3 rounded-lg border border-line-strong bg-surface-2 px-3 py-2.5 text-left text-sm font-semibold text-ink hover:border-accent"
+          >
+            <span class="min-w-0 truncate">+ {{.Action}}</span>
+            <span class="shrink-0 text-xs font-normal text-ink-muted">{{.Meta}}</span>
+          </button>
+        {{end}}
       {{end}}
     </form>
   {{else}}
     <div class="space-y-3 rounded-lg border border-dashed border-line-strong bg-surface-2 p-3">
-      <p class="text-sm text-ink-muted">
-        {{if .KickedOff}}
-          This game has kicked off, so its lines are closed.
-        {{else}}
-          No open slips in your pick step have room for this game.
-        {{end}}
-      </p>
+      <p class="text-sm text-ink-muted">{{.ReasonText}}</p>
       <a
         href="/slips/new{{if .WeekID}}?week={{.WeekID}}{{end}}"
         class="inline-flex min-h-11 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"

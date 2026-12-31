@@ -211,28 +211,38 @@ type BetAddSlipView struct {
 	Summary  string
 }
 
-// BetAddSheetView is the #bet-add-dialog-body partial for choosing an
-// eligible open slip to add a bet to.
+// BetAddTargetView is one ordered add target on the chooser or research page:
+// an open slip or the viewer's own draft.
+type BetAddTargetView struct {
+	Kind    string
+	SlipID  int64
+	Name    string
+	Summary string
+	PostURL string
+	Action  string
+	Meta    string
+	IsDraft bool
+}
+
+// BetAddSheetView is the #bet-add-dialog-body partial for choosing where to
+// add a bet.
 type BetAddSheetView struct {
-	GameID         string
-	MarketType     string
-	Team           string
-	Side           string
-	PlayerID       string
-	PlayerName     string
-	Line           string
-	Odds           string
-	IsAlt          bool
-	Selection      string
-	Matchup        string
-	ReturnURL      string
-	WeekID         int64
-	KickedOff      bool
-	IsSolo         bool
-	HasDraft       bool
-	DraftPickCount int
-	DraftAction    string
-	AddSlips       []BetAddSlipView
+	GameID     string
+	MarketType string
+	Team       string
+	Side       string
+	PlayerID   string
+	PlayerName string
+	Line       string
+	Odds       string
+	IsAlt      bool
+	Selection  string
+	Matchup    string
+	ReturnURL  string
+	WeekID     int64
+	Targets    []BetAddTargetView
+	Reason     slips.AddTargetsReason
+	ReasonText string
 }
 
 // TeamBetContextView is the cached game context a game-market bet shows: the
@@ -1446,34 +1456,70 @@ func (h *researchHandlers) betAddSheet(w http.ResponseWriter, r *http.Request) {
 		Matchup:    matchup,
 		ReturnURL:  returnURL,
 		WeekID:     game.WeekID,
-		KickedOff:  !now.Before(game.Kickoff),
-		AddSlips:   h.betAddSlips(ctx, game),
 	}
-	if !view.KickedOff && h.deps.UserFrom != nil && h.deps.GroupFrom != nil {
+	if h.deps.UserFrom != nil && h.deps.GroupFrom != nil {
 		if user, ok := h.deps.UserFrom(ctx); ok {
 			if group, ok := h.deps.GroupFrom(ctx); ok {
-				members, err := h.deps.Store.GroupMembers(ctx, group.ID)
-				if err == nil && len(members) == 1 {
-					view.IsSolo = true
-					view.DraftAction = "Start a draft"
-					draft, found, err := h.deps.Store.DraftSlipForWeek(ctx, group.ID, game.WeekID, user.ID)
-					if err == nil && found {
-						view.HasDraft = true
-						picks, err := slips.LoadPicks(ctx, h.deps.Store, draft, user.ID, now, slips.GamesNever)
-						if err == nil {
-							view.DraftPickCount = len(picks.Mine)
-							if len(picks.Mine) == 1 {
-								view.DraftAction = "Add to draft (1 pick)"
-							} else if len(picks.Mine) > 1 {
-								view.DraftAction = fmt.Sprintf("Add to draft (%d picks)", len(picks.Mine))
-							}
-						}
-					}
+				dbStart := time.Now()
+				targets, err := slips.LoadAddTargets(ctx, h.deps.Store, slips.AddTargetsRequest{
+					ViewerID: user.ID,
+					GroupID:  group.ID,
+					Game:     game,
+					Now:      now,
+				})
+				AddDBTiming(ctx, time.Since(dbStart))
+				if err != nil {
+					h.deps.Logger.Error().Err(err).Str("game_id", gameID).Msg("load add targets for bet add sheet")
+					http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+					return
 				}
+				view.Targets = betAddTargetViews(targets.Targets)
+				view.Reason = targets.Reason
 			}
 		}
 	}
+	view.ReasonText = betAddReasonText(view.Reason)
 	h.renderPartial(ctx, w, "bet-add-sheet", view)
+}
+
+// betAddTargetViews maps ordered add targets to their chooser rows.
+func betAddTargetViews(targets []slips.AddTarget) []BetAddTargetView {
+	views := make([]BetAddTargetView, 0, len(targets))
+	for _, target := range targets {
+		view := BetAddTargetView{
+			Kind:    string(target.Kind),
+			SlipID:  target.SlipID,
+			Name:    target.Name,
+			Summary: target.Summary,
+			PostURL: target.PostURL,
+			IsDraft: target.Kind == slips.AddTargetDraft,
+		}
+		if target.Kind == slips.AddTargetDraft {
+			view.Meta = "Draft"
+			if target.SlipID == 0 {
+				view.Action = "Start a draft"
+			} else {
+				view.Action = fmt.Sprintf("Add to draft (%s)", target.Summary)
+			}
+		} else {
+			view.Action = target.Name
+			view.Meta = target.Summary
+		}
+		views = append(views, view)
+	}
+	return views
+}
+
+// betAddReasonText names why the chooser has no target in plain language.
+func betAddReasonText(reason slips.AddTargetsReason) string {
+	switch reason {
+	case slips.AddTargetsReasonKickedOff:
+		return "This game has kicked off, so its lines are closed."
+	case slips.AddTargetsReasonDraftFull:
+		return fmt.Sprintf("Your draft already has %d picks.", slips.MaxDraftLegs)
+	default:
+		return "No open slips in your pick step have room for this game."
+	}
 }
 
 // betAddSlips lists the viewer's open slips that are still in the pick step and

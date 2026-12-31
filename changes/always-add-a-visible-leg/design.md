@@ -249,7 +249,7 @@ Complexity: medium (one read has to serve two surfaces with an ordering rule and
 Risk: medium (the bet research page posts legs; eligibility stays covered by server-rendered tests, and the wrong order
 would add to the wrong slip)
 
-- [ ] Add `slips.LoadAddTargets` with its reason codes and tests, and switch `GET /bets/add-sheet` to it: drop the
+- [x] Add `slips.LoadAddTargets` with its reason codes and tests, and switch `GET /bets/add-sheet` to it: drop the
       `IsSolo` branch for the shared draft target, keep the empty state built from the reason, and cover a shared group
       with nothing open and a solo group with an existing draft.
 - [ ] Switch `GET /build/bet` to the same reader, render one form per target with the draft posting to

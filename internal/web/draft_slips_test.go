@@ -828,6 +828,112 @@ func TestResearchBetAddSheetAndPostDraftLeg(t *testing.T) {
 	assert.Equal(t, fmt.Sprintf("/slips/%d/pick", draft.ID), rec3.Header().Get("Hx-Redirect"))
 }
 
+func TestBetAddSheetOffersSharedAndSoloDrafts(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	sheetURL := func(gameID string) string {
+		return fmt.Sprintf(
+			"/bets/add-sheet?game_id=%s&market=ML&team=KC&odds=-110&return=%s",
+			url.QueryEscape(gameID),
+			url.QueryEscape("/build"),
+		)
+	}
+	getSheet := func(t *testing.T, fixture *slipFixture, path string) string {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		require.Equal(t, http.StatusOK, rec.Code)
+		return rec.Body.String()
+	}
+
+	t.Run("shared group with nothing open starts and reuses a private draft", func(t *testing.T) {
+		t.Parallel()
+		fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+		games := seedUpcomingDraftGames(t, fixture, now.Add(24*time.Hour))
+		require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+
+		bob, err := fixture.store.CreateUserWithIdentity(t.Context(), "Bob", "bob@example.com", "google-bob", "")
+		require.NoError(t, err)
+		_, err = fixture.store.JoinByToken(t.Context(), bob.ID, fixture.group.InviteToken)
+		require.NoError(t, err)
+
+		body := getSheet(t, fixture, sheetURL(games[0].ID))
+		assert.Contains(t, body, "+ Start a draft")
+		assert.Contains(t, body, `data-track="add-to-draft"`)
+		assert.Contains(t, body, `/slips/draft/legs`)
+		assert.NotContains(t, body, `data-track="add-to-slip"`)
+
+		addRec := postForm(t, fixture.handler, "/slips/draft/legs", url.Values{
+			"game_id":     {games[0].ID},
+			"market_type": {"ML"},
+			"team":        {"KC"},
+			"odds":        {"-110"},
+			"return":      {"/build"},
+		})
+		require.Equal(t, http.StatusOK, addRec.Code, addRec.Body.String())
+
+		body = getSheet(t, fixture, sheetURL(games[1].ID))
+		assert.Contains(t, body, "+ Add to draft (1 pick)")
+		assert.NotContains(t, body, "+ Start a draft")
+
+		// Bob is in the same shared group but cannot see or add to Ada's draft.
+		fixture.as(bob)
+		bobBody := getSheet(t, fixture, sheetURL(games[1].ID))
+		assert.Contains(t, bobBody, "+ Start a draft")
+		assert.NotContains(t, bobBody, "+ Add to draft")
+
+		// A full draft turns the chooser into the DraftFull reason sentence.
+		fixture.as(fixture.user)
+		draft, found, err := fixture.store.DraftSlipForWeek(
+			t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID,
+		)
+		require.NoError(t, err)
+		require.True(t, found)
+		for i := 2; i <= slips.MaxDraftLegs; i++ {
+			_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+				SlipID:     draft.ID,
+				UserID:     fixture.user.ID,
+				GameID:     &games[0].ID,
+				MarketType: "ML",
+				Selection:  fmt.Sprintf("Pick %d", i),
+				Odds:       -110,
+			})
+			require.NoError(t, err)
+		}
+		fullBody := getSheet(t, fixture, sheetURL(games[1].ID))
+		assert.Contains(t, fullBody, "Your draft already has 20 picks.")
+		assert.NotContains(t, fullBody, `data-track="add-to-draft"`)
+		assert.Contains(t, fullBody, "+ New slip")
+	})
+
+	t.Run("solo group with an existing draft adds to its picks", func(t *testing.T) {
+		t.Parallel()
+		fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+		games := seedUpcomingDraftGames(t, fixture, now.Add(24*time.Hour))
+		require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+		draft, err := fixture.store.FindOrCreateDraftSlip(
+			t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID,
+		)
+		require.NoError(t, err)
+		_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     draft.ID,
+			UserID:     fixture.user.ID,
+			GameID:     &games[0].ID,
+			MarketType: "ML",
+			Selection:  "KC ML",
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+
+		body := getSheet(t, fixture, sheetURL(games[1].ID))
+		assert.Contains(t, body, "+ Add to draft (1 pick)")
+		assert.NotContains(t, body, "+ Start a draft")
+		assert.Contains(t, body, `data-track="add-to-draft"`)
+		assert.Contains(t, body, `/slips/draft/legs`)
+	})
+}
+
 func TestDraftSlipPlayerLinesPage(t *testing.T) {
 	t.Parallel()
 
