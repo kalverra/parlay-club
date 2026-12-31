@@ -48,6 +48,58 @@ func gameHasUnpickedSignal(rows []Row, signal SignalFilter) bool {
 	return false
 }
 
+// StatsCueKind names one favorable deterministic research cue.
+type StatsCueKind string
+
+// The favorable stats cues in the order RowStatsCues returns them.
+const (
+	StatsCueLastFive StatsCueKind = "last_five"
+	StatsCueUsage    StatsCueKind = "usage"
+	StatsCueDefense  StatsCueKind = "defense"
+	StatsCueVacated  StatsCueKind = "vacated"
+)
+
+// StatsCue is one favorable research cue behind a Promising Picks row. The
+// matching signal field is populated for the cue's kind.
+type StatsCue struct {
+	Kind        StatsCueKind
+	L5          signals.L5Signal
+	Opportunity signals.OpportunitySignal
+	Defense     signals.DefenseSignal
+	Out         []string
+}
+
+// RowStatsCues returns the favorable cached deterministic research cues for a
+// board row in a fixed order: last five, usage, defense, teammate out.
+func RowStatsCues(row Row, game analyzer.Game, stats analyzer.PlayerStats) []StatsCue {
+	if row.Market == "" || row.Market == "OTHER" {
+		return nil
+	}
+	var cues []StatsCue
+	if l5, ok := signals.L5(row.Market, row.Side, row.Line, stats); ok && l5.Favorable {
+		cues = append(cues, StatsCue{Kind: StatsCueLastFive, L5: l5})
+	}
+	if opp, ok := signals.Opportunity(row.Market, row.Side, stats); ok && opp.Favorable {
+		cues = append(cues, StatsCue{Kind: StatsCueUsage, Opportunity: opp})
+	}
+	if def, ok := signals.DefenseMatchup(row.Market, row.Team, row.Side, game); ok && def.Tone == "positive" {
+		cues = append(cues, StatsCue{Kind: StatsCueDefense, Defense: def})
+	}
+	if _, names := signals.VacatedUsage(
+		row.Market,
+		row.Team,
+		row.Side,
+		row.Position,
+		row.PlayerID,
+		row.PlayerName,
+		game,
+		stats,
+	); len(names) > 0 {
+		cues = append(cues, StatsCue{Kind: StatsCueVacated, Out: names})
+	}
+	return cues
+}
+
 // RowHasStatsEdge reports whether at least two independent cached deterministic
 // research signals agree in favor of a board row (and the price is not tagged
 // Rip Off): favorable L5 hit rate, favorable actual-vs-expected usage, a
@@ -61,27 +113,5 @@ func RowHasStatsEdge(row Row, game analyzer.Game, stats analyzer.PlayerStats) bo
 	if row.Report.Value.Tag == analyzer.PriceTagRipOff && row.DK != nil && row.FD != nil {
 		return false
 	}
-	count := 0
-	if l5, ok := signals.L5(row.Market, row.Side, row.Line, stats); ok && l5.Favorable {
-		count++
-	}
-	if opp, ok := signals.Opportunity(row.Market, row.Side, stats); ok && opp.Favorable {
-		count++
-	}
-	if def, ok := signals.DefenseMatchup(row.Market, row.Team, row.Side, game); ok && def.Tone == "positive" {
-		count++
-	}
-	if _, names := signals.VacatedUsage(
-		row.Market,
-		row.Team,
-		row.Side,
-		row.Position,
-		row.PlayerID,
-		row.PlayerName,
-		game,
-		stats,
-	); len(names) > 0 {
-		count++
-	}
-	return count >= 2
+	return len(RowStatsCues(row, game, stats)) >= 2
 }

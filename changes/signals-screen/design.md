@@ -330,7 +330,7 @@ Risk: low (pure functions on loaded data, covered by existing grading tests plus
 - [x] Add `analyzer.ReadMarket` in `internal/analyzer/value.go`, sharing one comparison helper with `priceVsMarketRows`.
       Table-test better, even, worse, too few books, and unknown hold, and check it agrees with the `Price vs. market`
       row.
-- [ ] Add `RowStatsCues` and rebuild `RowHasStatsEdge` on it in `internal/board/signal_filter.go`, then add
+- [x] Add `RowStatsCues` and rebuild `RowHasStatsEdge` on it in `internal/board/signal_filter.go`, then add
       `BuildSignalList` with its query, sort, and reason types in a new `internal/board/signal_list.go`. Test filters,
       each sort with shuffled input, the limit, picked rows, and count parity with `BuildSlate`.
 
