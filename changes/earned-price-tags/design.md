@@ -262,7 +262,7 @@ Complexity: low (one offline command run twice and a written comparison, with no
 
 Risk: low (nothing ships from this phase, and a mistake is a wrong number in a handoff that the tests do not depend on).
 
-- [ ] Run `go run ./cmd/eval --db <prod clone> --format text` before and after the change and write the new tag mix,
+- [x] Run `go run ./cmd/eval --db <prod clone> --format text` before and after the change and write the new tag mix,
       per-tag decided legs and ROI, Parlay letter mix, and `Good Price` policy sample counts into the phase handoff;
       name any follow-up the numbers call for (Parlay letter bands, a shelf that stopped filling) without implementing
       it.
