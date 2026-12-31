@@ -546,7 +546,7 @@ Risk: medium (wrong thresholds either flood the gate or pass broken screens, and
       deduped color pairs with composited backgrounds, marking image and gradient backgrounds unmeasured.
 - [x] Add `scripts/phone-rules.ts` with the squeeze, clip, and contrast rules, the `sr-only` and intentional-truncation
       exclusions, finding objects, and allowance matching against `scripts/phone-allow.json`.
-- [ ] Add `scripts/phone-rules.test.ts` under `node:test` covering each rule's edges, the exclusions, WCAG math, and the
+- [x] Add `scripts/phone-rules.test.ts` under `node:test` covering each rule's edges, the exclusions, WCAG math, and the
       recorded broken-screen numbers.
 
 ### Phase 6: Walk the catalog in the audit
