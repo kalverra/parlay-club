@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import type { ClientContext } from "../core/context.ts";
 import type { HtmxLifecycleHandler } from "../core/htmx.ts";
+import { withGlobals } from "../core/test-globals.ts";
 import {
   clampPlayPopover,
   closePlayPopover,
@@ -150,30 +151,6 @@ class FakeWindow {
   dispatch(type: string, event: Event): void {
     for (const listener of [...(this.listeners.get(type) ?? [])]) {
       listener(event);
-    }
-  }
-}
-
-function restoreDescriptor(name: string, descriptor: PropertyDescriptor | undefined): void {
-  if (descriptor) {
-    Object.defineProperty(globalThis, name, descriptor);
-  } else {
-    Reflect.deleteProperty(globalThis, name);
-  }
-}
-
-function withGlobals<T>(values: Record<string, unknown>, run: () => T): T {
-  const originals = Object.fromEntries(
-    Object.keys(values).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]),
-  );
-  for (const [name, value] of Object.entries(values)) {
-    Object.defineProperty(globalThis, name, { value, configurable: true });
-  }
-  try {
-    return run();
-  } finally {
-    for (const [name, descriptor] of Object.entries(originals)) {
-      restoreDescriptor(name, descriptor);
     }
   }
 }

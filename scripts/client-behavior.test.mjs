@@ -25,6 +25,7 @@ import {
 } from "./phone-harness.ts";
 
 const REFERENCE_VIEWPORT = { id: "reference", label: "Pixel 8 reference", width: 412, height: 915 };
+const DESKTOP_VIEWPORT = { id: "desktop", label: "desktop lg", width: 1280, height: 900 };
 const ALLOWED_TIMING_FIELDS = new Set([
   "v",
   "kind",
@@ -61,11 +62,11 @@ async function selectScenario(id) {
   return { selected, scenario };
 }
 
-async function openScenario(cdp, id = "slip-open") {
+async function openScenario(cdp, id = "slip-open", viewport = REFERENCE_VIEWPORT) {
   const { selected, scenario } = await selectScenario(id);
   await openPage(cdp, {
     base: sandbox.base,
-    viewport: REFERENCE_VIEWPORT,
+    viewport,
     cookies: selected.cookies,
   });
   await navigate(cdp, `${sandbox.base}${scenario.path}`);
@@ -1337,8 +1338,8 @@ test("a live mode flip swaps the slip shell in place without reloading", { timeo
   assert.equal(await evaluate(cdp, "window.location.pathname"), slipPath);
 });
 
-async function openDraftPick(cdp, { game } = {}) {
-  await openScenario(cdp, "slip-draft-solo");
+async function openDraftPick(cdp, { game, viewport } = {}) {
+  await openScenario(cdp, "slip-draft-solo", viewport);
   await waitFor(cdp, 'window.location.pathname.startsWith("/slips/") && window.location.pathname.endsWith("/pick")', {
     label: "draft pick board",
   });
@@ -1351,10 +1352,18 @@ async function openDraftPick(cdp, { game } = {}) {
 
 test("scroll and open-state survive pick swaps", { timeout: 60000 }, async () => {
   const { cdp } = chrome;
-  const draftPath = await openDraftPick(cdp, { game: "401873038" });
-  await waitFor(cdp, 'document.querySelector("#pick-detail details[data-keep-open]") !== null', {
-    label: "pick detail disclosure sections",
-  });
+  await openDraftPick(cdp, { game: "401873038", viewport: DESKTOP_VIEWPORT });
+  await waitFor(
+    cdp,
+    `(() => {
+      const detail = document.querySelector("#pick-detail");
+      const slate = document.querySelector("#pick-slate");
+      return detail?.querySelector("details[data-keep-open]") instanceof HTMLDetailsElement
+        && slate instanceof HTMLElement
+        && slate.scrollHeight > slate.clientHeight + 50;
+    })()`,
+    { label: "scrollable pick slate and detail disclosure sections" },
+  );
   const detailBefore = await evaluate(
     cdp,
     `(() => {
@@ -1397,10 +1406,6 @@ test("scroll and open-state survive pick swaps", { timeout: 60000 }, async () =>
     { label: "open disclosure to survive the pick detail swap" },
   );
 
-  await navigate(cdp, `${sandbox.base}${draftPath}`);
-  await waitFor(cdp, 'document.querySelector("#pick-slate")?.getAttribute("hx-get") !== null', {
-    label: "pick slate refresh url",
-  });
   const slateBefore = await evaluate(
     cdp,
     `(() => {
@@ -1408,15 +1413,15 @@ test("scroll and open-state survive pick swaps", { timeout: 60000 }, async () =>
       if (!(slate instanceof HTMLElement)) {
         return null;
       }
-      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-      const targetScroll = Math.min(300, maxScroll);
-      window.scrollTo(0, targetScroll);
+      const maxScroll = Math.max(0, slate.scrollHeight - slate.clientHeight);
+      const targetScroll = Math.min(200, maxScroll);
+      slate.scrollTop = targetScroll;
       slate.setAttribute("data-swap-probe", "old");
-      return { url: slate.getAttribute("hx-get"), targetScroll, actualScroll: window.scrollY };
+      return { url: slate.getAttribute("hx-get"), targetScroll, actualScroll: slate.scrollTop };
     })()`,
   );
   assert.ok(slateBefore && slateBefore.url, "the pick slate exposes a refresh url");
-  assert.ok(slateBefore.targetScroll > 50, `the pick slate page is tall enough to scroll, got ${slateBefore.targetScroll}`);
+  assert.ok(slateBefore.targetScroll > 50, `the pick slate pane is tall enough to scroll, got ${slateBefore.targetScroll}`);
   assert.equal(slateBefore.actualScroll, slateBefore.targetScroll);
 
   await waitForSwap(
@@ -1434,9 +1439,9 @@ test("scroll and open-state survive pick swaps", { timeout: 60000 }, async () =>
       const slate = document.querySelector("#pick-slate");
       return slate instanceof HTMLElement
         && !slate.hasAttribute("data-swap-probe")
-        && Math.abs(window.scrollY - ${slateBefore.targetScroll}) <= 1;
+        && Math.abs(slate.scrollTop - ${slateBefore.targetScroll}) <= 1;
     })()`,
-    { label: "window scroll to survive the pick slate swap" },
+    { label: "pane scroll to survive the pick slate swap" },
   );
 });
 

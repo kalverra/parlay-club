@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { withGlobals } from "../core/test-globals.ts";
 import type { TermTipState } from "./terms.ts";
 import {
   applyTermTipVisitedGuard,
@@ -12,24 +13,6 @@ import {
   termTipContextHtml,
   termTipStateFromEntry,
 } from "./terms.ts";
-
-function restoreDescriptor(name: string, descriptor: PropertyDescriptor | undefined): void {
-  if (descriptor) {
-    Object.defineProperty(globalThis, name, descriptor);
-  } else {
-    Reflect.deleteProperty(globalThis, name);
-  }
-}
-
-function withGlobal<T>(name: string, value: unknown, run: () => T): T {
-  const original = Object.getOwnPropertyDescriptor(globalThis, name);
-  Object.defineProperty(globalThis, name, { value, configurable: true });
-  try {
-    return run();
-  } finally {
-    restoreDescriptor(name, original);
-  }
-}
 
 void test("isTermRegistry accepts valid entries and rejects malformed payloads", () => {
   assert.equal(
@@ -184,7 +167,7 @@ void test("clampTermTipPosition flips above and clamps to the bottom edge", () =
 
 void test("termHrefWithFrom adds the current screen only to same-origin docs links", () => {
   const location = { origin: "https://app.test", pathname: "/groups/1/week", search: "?x=1" };
-  withGlobal("window", { location }, () => {
+  withGlobals({ window: { location } }, () => {
     assert.equal(
       termHrefWithFrom("/docs/glossary#term-ev"),
       "/docs/glossary?from=%2Fgroups%2F1%2Fweek%3Fx%3D1#term-ev",
@@ -263,14 +246,15 @@ void test("applyTermTipVisitedGuard replaces drill links for visited slugs", () 
     },
   };
   const created: Array<{ textContent: string }> = [];
-  withGlobal(
-    "document",
+  withGlobals(
     {
-      createElement(tag: string) {
-        assert.equal(tag, "span");
-        const span = { textContent: "" };
-        created.push(span);
-        return span;
+      document: {
+        createElement(tag: string) {
+          assert.equal(tag, "span");
+          const span = { textContent: "" };
+          created.push(span);
+          return span;
+        },
       },
     },
     () => {

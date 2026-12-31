@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import type { HtmxXhr } from "./htmx.ts";
+import { restoreDescriptor } from "./test-globals.ts";
 import {
   clearSheetBodyAfterClose,
   closeModalSheet,
@@ -132,14 +133,6 @@ function withFakeDom<T>(doc: FakeDocument, run: () => T): T {
     restoreDescriptor("Element", originalElement);
     restoreDescriptor("HTMLElement", originalHTMLElement);
     restoreDescriptor("document", originalDocument);
-  }
-}
-
-function restoreDescriptor(name: string, descriptor: PropertyDescriptor | undefined): void {
-  if (descriptor) {
-    Object.defineProperty(globalThis, name, descriptor);
-  } else {
-    Reflect.deleteProperty(globalThis, name);
   }
 }
 
