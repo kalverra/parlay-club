@@ -6745,7 +6745,7 @@
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
             {{template "parlay-grade" $base.Grade}}
-            {{if $base.CombinedPriceChance.Price}}{{template "price-chance" (explainChance $base.CombinedPriceChance "combined" $shelf.From)}}{{end}}
+            {{if $base.CombinedPriceChance.Price}}{{template "price-chance" (explainChance $base.CombinedPriceChance "combined" $shelf.ReturnURL)}}{{end}}
             {{if $base.ProfitPreview}}<span class="font-medium text-ink tabular-nums" data-quick-pick-profit-preview>{{$base.ProfitPreview}}</span>{{end}}
             {{if $base.BoostedPreview}}<span class="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-2xs font-semibold text-ink tabular-nums" data-quick-pick-boost-preview>{{$base.BoostedPreview}}</span>{{end}}
           </div>
@@ -6758,7 +6758,7 @@
                 <p class="truncate text-xs font-medium text-ink">{{.Text}}</p>
                 {{if .Matchup}}<p class="truncate text-2xs text-ink-muted">{{.Matchup}}</p>{{end}}
               </div>
-              {{template "price-chance" (explainChance .PriceChance "leg" $shelf.From)}}
+              {{template "price-chance" (explainChance .PriceChance "leg" $shelf.ReturnURL)}}
             </li>
           {{end}}
         </ul>

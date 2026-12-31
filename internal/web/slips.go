@@ -229,6 +229,7 @@ type StarterShelfView struct {
 	BoardURL    string
 	ActionLabel string
 	From        string
+	ReturnURL   string
 	Include     string
 	HxTarget    string
 	HxSwap      string
@@ -4071,11 +4072,16 @@ func starterShelfView(
 			CanAdd:              remainingSlots >= len(legViews),
 		})
 	}
+	returnURL := "/build"
+	if slip.ID > 0 {
+		returnURL = fmt.Sprintf("/slips/%d/pick", slip.ID)
+	}
 	return &StarterShelfView{
 		SlipID:      slip.ID,
 		PostURL:     fmt.Sprintf("/slips/%d/legs/batch", slip.ID),
 		BoardURL:    fmt.Sprintf("/slips/%d/pick", slip.ID),
 		ActionLabel: "Add",
+		ReturnURL:   returnURL,
 		HxTarget:    "#slip-panel",
 		HxSwap:      "outerHTML",
 		Bases:       baseViews,

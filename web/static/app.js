@@ -1232,6 +1232,7 @@ document.addEventListener("click", (event) => {
         "button, a[href], summary, label, input, select, textarea, details[data-term-tip]",
       )
     ) {
+      event.preventDefault();
       return;
     }
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {

@@ -65,7 +65,7 @@ Every free chance badge explains itself. A free badge (outside a button, link, s
 disclosure) opens the shared term card with its kind's plain meaning and a "See how accurate these chances are" link to
 calibration or the live docs, falling back to the glossary entry without script. A badge inside an acting control stays
 plain. A receipt keeps its source, payout share, and payout multiple and adds a "What hit chance means" lead link plus
-the calibration link.
+the calibration link. See [Inline term explainers](docs-hub.md#inline-term-explainers) for the shared card mechanics.
 
 ## Price tag
 

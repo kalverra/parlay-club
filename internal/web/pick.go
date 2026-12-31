@@ -3086,6 +3086,7 @@ func (h *slipHandlers) pickStarterShelfView(
 	shelf.BoardURL = ""
 	shelf.PostURL = fmt.Sprintf("/slips/%d/legs/batch", slip.ID)
 	shelf.From = "board"
+	shelf.ReturnURL = pickFromURL(slip.ID, lockedGameID)
 	shelf.Include = "#pick-state"
 	shelf.HxTarget = "#pick-body"
 	shelf.HxSwap = "outerHTML"

@@ -2305,7 +2305,9 @@ details:not([open]) > :not(summary) {
   display: contents;
 }
 
-[data-term-drill] {
+/* Plain drill links use the accent ink; chance badge triggers keep the pill
+   classes in @layer components so their band color and weight still apply. */
+[data-term-drill]:not([data-chance-explain]) {
   color: var(--accent);
   font-weight: 500;
   text-decoration: underline;
@@ -2315,8 +2317,6 @@ details:not([open]) > :not(summary) {
 /* A chance badge that opens the shared explainer keeps its pill colors,
    padding, and spacing, so it reads the same in a flex row as a plain badge. */
 [data-chance-explain] {
-  color: inherit;
-  font-weight: inherit;
   text-decoration: none;
   cursor: pointer;
 }

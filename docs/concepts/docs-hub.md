@@ -81,23 +81,31 @@ switcher forwards the same path across its three sections. See the
 
 On the Build and pick board featured shelves and the research pages, non-obvious betting and stat terms render through
 the shared `term-tip` template helper backed directly by `glossaryEntries` in `internal/web/docs.go` and
-`internal/web/terms.go`, keeping pop-ups and the glossary page in sync with zero drift. Each card is a compact details
-tap target with a header, a 1–2 sentence layman's summary, an example, and a "Full glossary →" link carrying the safe
-return path and term anchor. Tapping related terms inside a card swaps the card body in place, with a back stack and a
-visited-term guard so a reader can move around without losing their place; tapping outside, `Escape`, the close button,
-or scrolling the trigger off screen closes the card and resets it. Inner links use the drill annotator and fall back to
-`/docs/glossary#term-<slug>` when JavaScript is off, while the pre-encoded `GET /docs/terms.json` registry supplies
-drill-in bodies once per page.
+`internal/web/terms.go`, keeping pop-ups and the glossary page in sync with zero drift. Each inline card is a compact
+details tap target with a header, a 1–2 sentence layman's summary, an example, optional extra links rendered above a
+"Full glossary →" link carrying the safe return path and term anchor. Tapping related terms inside a card swaps the card
+body in place, with a back stack and a visited-term guard so a reader can move around without losing their place;
+tapping outside, `Escape`, the close button, or scrolling the trigger off screen closes the card and resets it. Inner
+links use the drill annotator and fall back to `/docs/glossary#term-<slug>` when JavaScript is off, while the
+pre-encoded `GET /docs/terms.json` registry supplies drill-in bodies once per page.
+
+A bare `data-term-drill` anchor outside a disclosure — including a free Hit chance or combined chance badge — opens the
+same card as a floating popover anchored to the trigger. It reads the badge kind's context note and extra link from the
+trigger and the `terms` payload, so a free chance badge shows its plain meaning for its leg, leg-implied, live,
+combined, or combined-implied kind plus "See how accurate these chances are" (or the live docs link), and closes on tap
+outside, `Escape`, the close control, another trigger, scroll-off, or `htmx:beforeSwap`. A standalone trigger inside a
+button, link, summary, label, form control, or existing `term-tip` disclosure leaves the tap to that control and opens
+no card.
 
 A context helper adds a named in-context lead note when the same term means something more specific on a screen. The
-`Fair` badge in the research preview pricing chip and the SGP tax notes and same-game stack badge on featured shelves
-use their context notes ahead of the general definition. Plain-text prose surfaces also run through the deterministic
-annotator, which links the first occurrence of each curated allowlist phrase per block and escapes raw text before
-emitting markup. The `/docs` overview and `/docs/glossary` definitions and examples (excluding self-links) get inline
-term cards, while prose that already sits inside a disclosure — analyzer explanation lines and receipts, the research
-preview thesis, and FAQ answers — gets drill-in links so no card nests inside another disclosure and each link carries
-the current screen's return path. Everyday words such as pace, hold, fair, line, and push stay unlinked unless a
-template opts in with an explicit tip.
+`Fair` badge in the research preview pricing chip, the SGP tax notes and same-game stack badge on featured shelves, and
+the chance badge kinds use their context notes ahead of the general definition. Plain-text prose surfaces also run
+through the deterministic annotator, which links the first occurrence of each curated allowlist phrase per block and
+escapes raw text before emitting markup. The `/docs` overview and `/docs/glossary` definitions and examples (excluding
+self-links) get inline term cards, while prose that already sits inside a disclosure — analyzer explanation lines and
+receipts, the research preview thesis, and FAQ answers — gets drill-in links so no card nests inside another disclosure
+and each link carries the current screen's return path. Everyday words such as pace, hold, fair, line, and push stay
+unlinked unless a template opts in with an explicit tip.
 
 The featured shelves use five inline explainers: Positive expected value (+EV), Vig (hold) for low-vig tags, Good Price,
 Stats edge, and SGP tax. Research pages also open Fair odds inline on the bet page's Fair reference, EPA on the team

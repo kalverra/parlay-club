@@ -938,11 +938,17 @@ func TestAppJSGuardsStandaloneTermTipsInsideActingControls(t *testing.T) {
 		"the guard covers buttons, links, summaries, labels, form controls, and disclosures")
 
 	guard := strings.Index(standalone, guardedCall)
-	prevent := strings.Index(standalone, "event.preventDefault();")
-	require.NotEqual(t, -1, prevent, "the standalone branch prevents default when it opens a card")
-	assert.Less(t, guard, prevent, "an acting ancestor returns the tap before it is prevented")
-	assert.Contains(t, standalone[guard:prevent], "return;",
-		"the guarded branch returns without opening a card")
+	open := strings.Index(standalone, "openStandaloneTermTip(drill)")
+	require.NotEqual(t, -1, open, "the standalone branch opens a card")
+	assert.Less(t, guard, open, "an acting ancestor is checked before the card-opening path")
+
+	guardedBlock := standalone[guard:open]
+	prevent := strings.Index(guardedBlock, "event.preventDefault();")
+	returned := strings.Index(guardedBlock, "return;")
+	require.NotEqual(t, -1, prevent, "the guarded branch prevents the trigger's own navigation")
+	require.NotEqual(t, -1, returned, "the guarded branch returns before opening a card")
+	assert.Less(t, prevent, returned,
+		"the guarded branch prevents navigation before returning the tap to its control")
 
 	cssRaw, err := fs.ReadFile(assets.Static, "static/app.css")
 	require.NoError(t, err)
