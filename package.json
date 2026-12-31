@@ -16,7 +16,7 @@
     "format:check:client": "prettier --check --no-error-on-unmatched-pattern \"web/client/**/*.ts\"",
     "test": "node --test scripts/*.test.ts",
     "test:client": "node --test \"web/client/**/*.test.ts\"",
-    "build:client": "esbuild web/client/main.ts --bundle --format=iife --target=es2020 --outfile=web/static/app.js"
+    "build:client": "esbuild web/client/main.ts --bundle --format=iife --target=es2020 --minify --outfile=web/static/app.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

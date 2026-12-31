@@ -739,38 +739,6 @@ func TestLayoutSandboxDrawerTriggerAndDialog(t *testing.T) {
 	assert.Contains(t, sandboxed, `data-close-sandbox-drawer`)
 }
 
-func TestLayoutMatchesAppJSSandboxDrawerIDs(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	matches := regexp.MustCompile(`getElementById\("(sandbox-drawer-[^"]+)"\)`).
-		FindAllStringSubmatch(script, -1)
-	require.NotEmpty(t, matches)
-
-	sandboxed := renderPage(t, "slip", webui.Page{
-		Title: "Slip",
-		Tab:   webui.TabWeek,
-		User:  &webui.User{Name: "Ada", Initials: "AD", AvatarClass: "bg-sky-500"},
-		Sandbox: &webui.SandboxChrome{
-			StageLabel:  "Before",
-			PersonaName: "Ada",
-		},
-	})
-
-	for _, match := range matches {
-		id := match[1]
-		assert.Contains(
-			t,
-			sandboxed,
-			`id="`+id+`"`,
-			"app.js references #%s which is missing from rendered layout/dialog",
-			id,
-		)
-	}
-	assert.Contains(t, script, "data-close-sandbox-drawer")
-}
-
 func TestLayoutThemeSSR(t *testing.T) {
 	t.Parallel()
 

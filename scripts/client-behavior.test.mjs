@@ -639,15 +639,12 @@ test(
   },
 );
 
-test(
-  "every browser client timing route label is accepted by the beacon handler",
-  { timeout: 30000 },
-  async () => {
-    const { cdp } = chrome;
-    await openScenario(cdp);
-    const statuses = await evaluate(
-      cdp,
-      `(async () => {
+test("every browser client timing route label is accepted by the beacon handler", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp);
+  const statuses = await evaluate(
+    cdp,
+    `(async () => {
         const labels = ${JSON.stringify(clientTimingRouteLabels)};
         const results = [];
         for (const route of labels) {
@@ -661,14 +658,13 @@ test(
         }
         return results;
       })()`,
-      true,
-    );
-    assert.equal(statuses.length, clientTimingRouteLabels.length);
-    for (const [route, status] of statuses) {
-      assert.equal(status, 204, `the beacon handler accepts canonical route ${route}`);
-    }
-  },
-);
+    true,
+  );
+  assert.equal(statuses.length, clientTimingRouteLabels.length);
+  for (const [route, status] of statuses) {
+    assert.equal(status, 204, `the beacon handler accepts canonical route ${route}`);
+  }
+});
 
 test("signing out flushes the engagement beacon before the plain form posts", { timeout: 45000 }, async () => {
   const { cdp } = chrome;
@@ -1468,23 +1464,26 @@ test("a term drill link inside an acting control leaves the tap to the control",
   assert.equal(result.floating, false, "no term tip opens for the link inside the control");
 });
 
-test("live status renders, survives a panel swap, and pauses and resumes with the stream", { timeout: 45000 }, async () => {
-  const { cdp } = chrome;
-  await openScenario(cdp, "live");
-  await waitFor(
-    cdp,
-    `(() => {
+test(
+  "live status renders, survives a panel swap, and pauses and resumes with the stream",
+  { timeout: 45000 },
+  async () => {
+    const { cdp } = chrome;
+    await openScenario(cdp, "live");
+    await waitFor(
+      cdp,
+      `(() => {
       const status = document.querySelector("#live-panel [data-live-status]");
       const resume = document.querySelector("#live-panel [data-live-resume]");
       return status instanceof HTMLElement
         && status.getAttribute("data-live-state") === "live"
         && resume instanceof HTMLElement;
     })()`,
-    { label: "live status to receive the stream handshake" },
-  );
-  const initial = await evaluate(
-    cdp,
-    `(() => {
+      { label: "live status to receive the stream handshake" },
+    );
+    const initial = await evaluate(
+      cdp,
+      `(() => {
       const status = document.querySelector("#live-panel [data-live-status]");
       const resume = document.querySelector("#live-panel [data-live-resume]");
       if (!(status instanceof HTMLElement) || !(resume instanceof HTMLElement)) {
@@ -1498,24 +1497,21 @@ test("live status renders, survives a panel swap, and pauses and resumes with th
         url: document.querySelector("section[data-live-url]")?.getAttribute("data-live-url") || "",
       };
     })()`,
-  );
-  assert.ok(initial, "the live page exposes status and resume controls");
-  assert.equal(initial.label, "LIVE");
-  assert.equal(initial.state, "live");
-  assert.equal(initial.hidden, false);
-  assert.equal(initial.resumeHidden, true);
-  assert.equal(initial.url, "/live/events");
+    );
+    assert.ok(initial, "the live page exposes status and resume controls");
+    assert.equal(initial.label, "LIVE");
+    assert.equal(initial.state, "live");
+    assert.equal(initial.hidden, false);
+    assert.equal(initial.resumeHidden, true);
+    assert.equal(initial.url, "/live/events");
 
-  await evaluate(cdp, 'document.querySelector("#live-panel").setAttribute("data-swap-probe", "old"); true');
-  await waitForSwap(
-    cdp,
-    async () => {
-      await evaluate(
-        cdp,
-        'htmx.ajax("GET", "/live/panel", { target: "#live-panel", swap: "outerHTML" }); true',
-      );
-    },
-    `(() => {
+    await evaluate(cdp, 'document.querySelector("#live-panel").setAttribute("data-swap-probe", "old"); true');
+    await waitForSwap(
+      cdp,
+      async () => {
+        await evaluate(cdp, 'htmx.ajax("GET", "/live/panel", { target: "#live-panel", swap: "outerHTML" }); true');
+      },
+      `(() => {
       const panel = document.querySelector("#live-panel");
       const status = panel?.querySelector("[data-live-status]");
       const resume = panel?.querySelector("[data-live-resume]");
@@ -1527,13 +1523,13 @@ test("live status renders, survives a panel swap, and pauses and resumes with th
         && resume instanceof HTMLElement
         && resume.hidden;
     })()`,
-    { label: "live status to render again after the panel swap" },
-  );
+      { label: "live status to render again after the panel swap" },
+    );
 
-  await evaluate(cdp, 'window.dispatchEvent(new Event("pagehide")); true');
-  await waitFor(
-    cdp,
-    `(() => {
+    await evaluate(cdp, 'window.dispatchEvent(new Event("pagehide")); true');
+    await waitFor(
+      cdp,
+      `(() => {
       const status = document.querySelector("#live-panel [data-live-status]");
       const resume = document.querySelector("#live-panel [data-live-resume]");
       return status instanceof HTMLElement
@@ -1541,17 +1537,17 @@ test("live status renders, survives a panel swap, and pauses and resumes with th
         && resume instanceof HTMLElement
         && !resume.hidden;
     })()`,
-    { label: "pagehide to pause the live stream" },
-  );
+      { label: "pagehide to pause the live stream" },
+    );
 
-  const network = captureNetwork(cdp);
-  try {
-    network.clear();
-    await evaluate(cdp, 'document.querySelector("#live-panel [data-live-resume]").click(); true');
-    await network.waitForRequest("/live/events", { label: "live stream reconnect" });
-    await waitFor(
-      cdp,
-      `(() => {
+    const network = captureNetwork(cdp);
+    try {
+      network.clear();
+      await evaluate(cdp, 'document.querySelector("#live-panel [data-live-resume]").click(); true');
+      await network.waitForRequest("/live/events", { label: "live stream reconnect" });
+      await waitFor(
+        cdp,
+        `(() => {
         const status = document.querySelector("#live-panel [data-live-status]");
         const resume = document.querySelector("#live-panel [data-live-resume]");
         return status instanceof HTMLElement
@@ -1560,12 +1556,13 @@ test("live status renders, survives a panel swap, and pauses and resumes with th
           && resume instanceof HTMLElement
           && resume.hidden;
       })()`,
-      { label: "resume to restore the live status" },
-    );
-  } finally {
-    network.stop();
-  }
-});
+        { label: "resume to restore the live status" },
+      );
+    } finally {
+      network.stop();
+    }
+  },
+);
 
 test("alive filter applies, toggles off, and persists across a live panel swap", { timeout: 45000 }, async () => {
   const { cdp } = chrome;
@@ -1617,10 +1614,7 @@ test("alive filter applies, toggles off, and persists across a live panel swap",
   await waitForSwap(
     cdp,
     async () => {
-      await evaluate(
-        cdp,
-        'htmx.ajax("GET", "/live/panel", { target: "#live-panel", swap: "outerHTML" }); true',
-      );
+      await evaluate(cdp, 'htmx.ajax("GET", "/live/panel", { target: "#live-panel", swap: "outerHTML" }); true');
     },
     `(() => {
       const panel = document.querySelector("#live-panel");
@@ -1653,9 +1647,13 @@ test("alive filter applies, toggles off, and persists across a live panel swap",
 test("publish asks an open live page to refetch its panel over the stream", { timeout: 45000 }, async () => {
   const { cdp } = chrome;
   await openScenario(cdp, "live");
-  await waitFor(cdp, 'document.querySelector("#live-panel [data-live-status]")?.getAttribute("data-live-state") === "live"', {
-    label: "live stream handshake before publish",
-  });
+  await waitFor(
+    cdp,
+    'document.querySelector("#live-panel [data-live-status]")?.getAttribute("data-live-state") === "live"',
+    {
+      label: "live stream handshake before publish",
+    },
+  );
   const network = captureNetwork(cdp);
   try {
     await evaluate(cdp, 'document.querySelector("#live-panel").setAttribute("data-publish-probe", "old"); true');
@@ -1892,7 +1890,10 @@ test("scroll and open-state survive pick swaps", { timeout: 60000 }, async () =>
       };
     })()`,
   );
-  assert.ok(detailBefore && detailBefore.url && detailBefore.key, "the pick detail exposes a refresh url and disclosure");
+  assert.ok(
+    detailBefore && detailBefore.url && detailBefore.key,
+    "the pick detail exposes a refresh url and disclosure",
+  );
   await waitForSwap(
     cdp,
     async () => {
@@ -1930,7 +1931,10 @@ test("scroll and open-state survive pick swaps", { timeout: 60000 }, async () =>
     })()`,
   );
   assert.ok(slateBefore && slateBefore.url, "the pick slate exposes a refresh url");
-  assert.ok(slateBefore.targetScroll > 50, `the pick slate pane is tall enough to scroll, got ${slateBefore.targetScroll}`);
+  assert.ok(
+    slateBefore.targetScroll > 50,
+    `the pick slate pane is tall enough to scroll, got ${slateBefore.targetScroll}`,
+  );
   assert.equal(slateBefore.actualScroll, slateBefore.targetScroll);
 
   await waitForSwap(
@@ -2478,12 +2482,15 @@ test("Record Book chart points inspect and close on focus change and Escape", { 
   assert.equal(focusChange.closed, true, "focus leaving the chart closes an unpinned inspector");
 });
 
-test("research player chart initializes scroll, overlay state, and toggles on load and after a swap", { timeout: 45000 }, async () => {
-  const { cdp } = chrome;
-  await openScenario(cdp, "research-crowded");
-  await waitFor(
-    cdp,
-    `(() => {
+test(
+  "research player chart initializes scroll, overlay state, and toggles on load and after a swap",
+  { timeout: 45000 },
+  async () => {
+    const { cdp } = chrome;
+    await openScenario(cdp, "research-crowded");
+    await waitFor(
+      cdp,
+      `(() => {
       const card = document.querySelector("#research-player [data-player-chart-card]");
       const scroll = card?.querySelector("[data-player-chart-scroll]");
       const toggle = [...(card?.querySelectorAll("[data-overlay-toggle]") || [])].find(
@@ -2497,10 +2504,10 @@ test("research player chart initializes scroll, overlay state, and toggles on lo
         && key !== ""
         && card.querySelector('[data-overlay-series="' + CSS.escape(key) + '"]') !== null;
     })()`,
-    { label: "initialized research player chart with an overlay toggle" },
-  );
+      { label: "initialized research player chart with an overlay toggle" },
+    );
 
-  const overlayActive = (key) => `(() => {
+    const overlayActive = (key) => `(() => {
     const card = document.querySelector("#research-player [data-player-chart-card]");
     if (!(card instanceof HTMLElement)) {
       return false;
@@ -2517,9 +2524,9 @@ test("research player chart initializes scroll, overlay state, and toggles on lo
       && toggle?.getAttribute("aria-pressed") === "true";
   })()`;
 
-  const chosen = await evaluate(
-    cdp,
-    `(() => {
+    const chosen = await evaluate(
+      cdp,
+      `(() => {
       const card = document.querySelector("#research-player [data-player-chart-card]");
       const toggle = [...(card?.querySelectorAll("[data-overlay-toggle]") || [])].find(
         (el) => el instanceof HTMLButtonElement && !el.disabled && el.getAttribute("aria-pressed") === "false"
@@ -2531,16 +2538,16 @@ test("research player chart initializes scroll, overlay state, and toggles on lo
       toggle.click();
       return { key };
     })()`,
-  );
-  assert.ok(chosen && chosen.key, "the player chart exposes an overlay toggle");
-  await waitFor(cdp, overlayActive(chosen.key), { label: "overlay toggle to reveal the correlated series" });
+    );
+    assert.ok(chosen && chosen.key, "the player chart exposes an overlay toggle");
+    await waitFor(cdp, overlayActive(chosen.key), { label: "overlay toggle to reveal the correlated series" });
 
-  await waitForSwap(
-    cdp,
-    async () => {
-      const tapped = await evaluate(
-        cdp,
-        `(() => {
+    await waitForSwap(
+      cdp,
+      async () => {
+        const tapped = await evaluate(
+          cdp,
+          `(() => {
           const link = document.querySelector('#research-player a[hx-target="#research-player"][hx-get*="window=l10"]');
           if (!(link instanceof HTMLElement)) {
             return false;
@@ -2548,10 +2555,10 @@ test("research player chart initializes scroll, overlay state, and toggles on lo
           link.click();
           return true;
         })()`,
-      );
-      assert.equal(tapped, true, "the research sheet exposes a window toggle to swap");
-    },
-    `(() => {
+        );
+        assert.equal(tapped, true, "the research sheet exposes a window toggle to swap");
+      },
+      `(() => {
       const card = document.querySelector("#research-player [data-player-chart-card]");
       const scroll = card?.querySelector("[data-player-chart-scroll]");
       return card instanceof HTMLElement
@@ -2560,12 +2567,12 @@ test("research player chart initializes scroll, overlay state, and toggles on lo
         && card.getAttribute("data-active-overlay") === ""
         && card.querySelectorAll("[data-overlay-series]").length > 0;
     })()`,
-    { label: "swapped research chart to initialize" },
-  );
+      { label: "swapped research chart to initialize" },
+    );
 
-  const swapped = await evaluate(
-    cdp,
-    `(() => {
+    const swapped = await evaluate(
+      cdp,
+      `(() => {
       const card = document.querySelector("#research-player [data-player-chart-card]");
       const toggle = [...(card?.querySelectorAll("[data-overlay-toggle]") || [])].find(
         (el) => el instanceof HTMLButtonElement && !el.disabled && el.getAttribute("aria-pressed") === "false"
@@ -2577,10 +2584,11 @@ test("research player chart initializes scroll, overlay state, and toggles on lo
       toggle.click();
       return { key };
     })()`,
-  );
-  assert.ok(swapped && swapped.key, "the swapped player chart exposes an overlay toggle");
-  await waitFor(cdp, overlayActive(swapped.key), { label: "overlay toggle to work on the swapped chart" });
-});
+    );
+    assert.ok(swapped && swapped.key, "the swapped player chart exposes an overlay toggle");
+    await waitFor(cdp, overlayActive(swapped.key), { label: "overlay toggle to work on the swapped chart" });
+  },
+);
 
 test("theme picker updates data-theme, theme color, and the cookie", { timeout: 30000 }, async () => {
   const { cdp } = chrome;
@@ -2594,7 +2602,10 @@ test("theme picker updates data-theme, theme color, and the cookie", { timeout: 
       .filter((el) => !el.hasAttribute("data-holiday-option"))
       .map((el) => el.getAttribute("data-theme-option"))`,
   );
-  assert.deepEqual(options, themeCatalog.map((theme) => theme.id));
+  assert.deepEqual(
+    options,
+    themeCatalog.map((theme) => theme.id),
+  );
 
   const cycle = themeCatalog.length > 1 ? [themeCatalog[1], themeCatalog[0], ...themeCatalog.slice(2)] : themeCatalog;
   for (const theme of cycle) {
@@ -2913,4 +2924,165 @@ test("bankroll settings previews sync as the form changes", { timeout: 45000 }, 
     })()`,
     { label: "over-limit preview to sync" },
   );
+});
+
+test("slip play mode tiles update the hidden input, pressed state, and Versus panel", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "slip-open");
+  await navigate(cdp, `${sandbox.base}/slips/new`);
+  await waitFor(cdp, `document.querySelector('[data-slip-create-form] [data-slip-play-mode-btn="versus"]') !== null`, {
+    label: "slip create play mode tiles",
+  });
+
+  const initial = await evaluate(
+    cdp,
+    `(() => {
+      const form = document.querySelector("[data-slip-create-form]");
+      const input = form?.querySelector("[data-slip-play-mode-input]");
+      const coop = form?.querySelector('[data-slip-play-mode-btn="coop"]');
+      const versus = form?.querySelector('[data-slip-play-mode-btn="versus"]');
+      const panel = form?.querySelector("[data-slip-versus-panel]");
+      return {
+        input: input?.value ?? "",
+        coop: coop?.getAttribute("aria-pressed") ?? "",
+        versus: versus?.getAttribute("aria-pressed") ?? "",
+        panelHidden: panel?.hidden ?? null,
+        coopClass: coop?.className ?? "",
+        versusClass: versus?.className ?? "",
+      };
+    })()`,
+  );
+  assert.deepEqual(initial, {
+    input: "coop",
+    coop: "true",
+    versus: "false",
+    panelHidden: true,
+    coopClass: "ui-mode-tile",
+    versusClass: "ui-mode-tile",
+  });
+
+  const clicked = await evaluate(
+    cdp,
+    `(() => {
+      const button = document.querySelector('[data-slip-play-mode-btn="versus"]');
+      if (!(button instanceof HTMLElement)) {
+        return false;
+      }
+      button.click();
+      return true;
+    })()`,
+  );
+  assert.equal(clicked, true);
+  await waitFor(
+    cdp,
+    `(() => {
+      const form = document.querySelector("[data-slip-create-form]");
+      const input = form?.querySelector("[data-slip-play-mode-input]");
+      const coop = form?.querySelector('[data-slip-play-mode-btn="coop"]');
+      const versus = form?.querySelector('[data-slip-play-mode-btn="versus"]');
+      const panel = form?.querySelector("[data-slip-versus-panel]");
+      return input?.value === "versus"
+        && versus?.getAttribute("aria-pressed") === "true"
+        && coop?.getAttribute("aria-pressed") === "false"
+        && panel?.hidden === false;
+    })()`,
+    { label: "Versus play mode to apply" },
+  );
+
+  const afterVersus = await evaluate(
+    cdp,
+    `(() => {
+      const form = document.querySelector("[data-slip-create-form]");
+      const coop = form?.querySelector('[data-slip-play-mode-btn="coop"]');
+      const versus = form?.querySelector('[data-slip-play-mode-btn="versus"]');
+      return {
+        coopClass: coop?.className ?? "",
+        versusClass: versus?.className ?? "",
+      };
+    })()`,
+  );
+  assert.deepEqual(afterVersus, {
+    coopClass: "ui-mode-tile",
+    versusClass: "ui-mode-tile",
+  });
+
+  await evaluate(
+    cdp,
+    `(() => {
+      const coop = document.querySelector('[data-slip-play-mode-btn="coop"]');
+      if (coop instanceof HTMLElement) {
+        coop.click();
+      }
+      return true;
+    })()`,
+  );
+  await waitFor(
+    cdp,
+    `(() => {
+      const form = document.querySelector("[data-slip-create-form]");
+      const input = form?.querySelector("[data-slip-play-mode-input]");
+      const coop = form?.querySelector('[data-slip-play-mode-btn="coop"]');
+      const versus = form?.querySelector('[data-slip-play-mode-btn="versus"]');
+      const panel = form?.querySelector("[data-slip-versus-panel]");
+      return input?.value === "coop"
+        && coop?.getAttribute("aria-pressed") === "true"
+        && versus?.getAttribute("aria-pressed") === "false"
+        && panel?.hidden === true;
+    })()`,
+    { label: "Co-Op play mode to restore" },
+  );
+});
+
+test("sandbox drawer opens with fetched controls and closes back to the trigger", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "week-shared");
+  await waitFor(cdp, 'document.querySelector("#sandbox-drawer-trigger") !== null', {
+    label: "sandbox drawer trigger",
+  });
+
+  const opened = await evaluate(
+    cdp,
+    `(() => {
+      const trigger = document.querySelector("#sandbox-drawer-trigger");
+      if (!(trigger instanceof HTMLElement)) {
+        return false;
+      }
+      trigger.focus();
+      trigger.click();
+      return true;
+    })()`,
+  );
+  assert.equal(opened, true);
+  await waitFor(
+    cdp,
+    `(() => {
+      const dialog = document.querySelector("#sandbox-drawer-dialog");
+      const body = document.querySelector("#sandbox-drawer-body");
+      const toggle = body?.querySelector("[data-sandbox-phone-toggle]");
+      return dialog instanceof HTMLDialogElement
+        && dialog.open
+        && toggle !== null
+        && body?.textContent?.includes("Stage") === true;
+    })()`,
+    { label: "sandbox drawer to open with its controls" },
+  );
+
+  const closed = await evaluate(
+    cdp,
+    `(() => {
+      const button = document.querySelector("#sandbox-drawer-dialog [data-close-sandbox-drawer]");
+      if (!(button instanceof HTMLElement)) {
+        return false;
+      }
+      button.click();
+      return true;
+    })()`,
+  );
+  assert.equal(closed, true);
+  await waitForGone(cdp, 'document.querySelector("#sandbox-drawer-dialog")?.open === true', {
+    label: "sandbox drawer to close",
+  });
+  await waitFor(cdp, `document.activeElement === document.querySelector("#sandbox-drawer-trigger")`, {
+    label: "focus to return to the sandbox drawer trigger",
+  });
 });

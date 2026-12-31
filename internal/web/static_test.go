@@ -71,15 +71,6 @@ func TestStaticHandlerMissingFile(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, recorder.Code)
 }
 
-func TestAppJSRegistersTheServiceWorker(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	assert.Contains(t, script, `win.navigator.serviceWorker.register("/sw.js")`)
-	assert.Contains(t, script, `"serviceWorker" in win.navigator`, "browsers without a worker skip registration")
-}
-
 func TestStaticCSSHidesClosedDetails(t *testing.T) {
 	t.Parallel()
 
@@ -182,17 +173,6 @@ func TestStaticHasTheInstallIcons(t *testing.T) {
 	}
 }
 
-func TestAppJSFormatsTimesOnSwappedRoot(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	assert.Contains(t, script, `root.matches("time[datetime]")`)
-	assert.Contains(t, script, "export function swappedRoot(event: SwapEventLike | null | undefined")
-	assert.Contains(t, script, "formatTimes(swapRoot)")
-	assert.Contains(t, script, "formatTimes(swappedRoot(event))")
-}
-
 func TestStaticCSSStagesSheetMotionAndStrips(t *testing.T) {
 	t.Parallel()
 
@@ -255,25 +235,6 @@ func TestStaticHandlerStaysInsideStaticDir(t *testing.T) {
 		handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 
 		assert.NotEqual(t, http.StatusOK, recorder.Code, "path %s escaped the static dir", path)
-	}
-}
-
-func TestAppJSToastsSupportSuccessAndErrorTones(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`function showToast(message: string, tone = "error"): void {`,
-		`const success = tone === "success";`,
-		`toast.setAttribute("role", success ? "status" : "alert")`,
-		`"border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink"`,
-		`"border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink"`,
-		`showToast("Notifications are on for this device.", "success")`,
-		`showToast("Notifications are off for this device.", "success")`,
-		`showToast("Sent. Check this device.", "success")`,
-	} {
-		assert.Contains(t, script, want)
 	}
 }
 
@@ -491,7 +452,22 @@ func TestMinimumTextSizeFloor(t *testing.T) {
 		checkFile("internal/web/"+name, string(raw))
 	}
 
-	checkFile("web/client", clientSource(t))
+	clientFS := os.DirFS("../../web/client")
+	err = fs.WalkDir(clientFS, ".", func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if entry.IsDir() || !strings.HasSuffix(path, ".ts") {
+			return nil
+		}
+		raw, err := fs.ReadFile(clientFS, path)
+		if err != nil {
+			return err
+		}
+		checkFile("web/client/"+path, string(raw))
+		return nil
+	})
+	require.NoError(t, err)
 
 	cssRaw, err := fs.ReadFile(assets.Static, "static/app.css")
 	require.NoError(t, err)

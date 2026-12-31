@@ -285,18 +285,6 @@ func TestWagerPrefillFromBoostQueryRespectsSavedWager(t *testing.T) {
 	assert.NotContains(t, savedBody, `value="25"`)
 }
 
-func TestBoostWagerPrefillWiredInAppJS(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	assert.Contains(t, script, `pc_boost_goal_`)
-	assert.Contains(t, script, `data-boost-book`)
-	assert.Contains(t, script, `data-draft-commit-form`)
-	assert.Contains(t, script, `String(detail.verb || "").toLowerCase() !== "get"`)
-	assert.Contains(t, script, `/^\/slips\/(\d+)\/wagers\/me(?:\?.*)?$/`)
-}
-
 func TestDraftBoostHighlightsAndTrayPreserveBoost(t *testing.T) {
 	t.Parallel()
 

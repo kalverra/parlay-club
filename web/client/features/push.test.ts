@@ -132,6 +132,104 @@ void test("logout flushes engagement before submitting the plain form", async ()
   assert.deepEqual(order, ["flush", "submit"]);
 });
 
+void test("push card actions confirm enable, disable, and test with success toasts", async () => {
+  const doc = new FakeDocument();
+  const card = new FakeElement("SECTION");
+  card.setAttribute("data-push-card", "");
+  card.dataset.publicKey = "AQID";
+  const state = new FakeElement("P");
+  state.setAttribute("data-push-state", "");
+  const on = new FakeElement("BUTTON");
+  on.setAttribute("data-push-on", "");
+  const off = new FakeElement("BUTTON");
+  off.setAttribute("data-push-off", "");
+  const testButton = new FakeElement("BUTTON");
+  testButton.setAttribute("data-push-test", "");
+  card.append(state, on, off, testButton);
+  doc.body.appendChild(card);
+
+  let subscribed = false;
+  const subscription = {
+    endpoint: "https://push.example/sub",
+    toJSON: () => ({ endpoint: "https://push.example/sub", keys: {} }),
+    unsubscribe: () => {
+      subscribed = false;
+      return Promise.resolve(true);
+    },
+  };
+  const registration = {
+    pushManager: {
+      getSubscription: () => Promise.resolve(subscribed ? subscription : null),
+      subscribe: () => {
+        subscribed = true;
+        return Promise.resolve(subscription);
+      },
+    },
+  };
+  class FakeNotification {
+    static permission = "granted";
+    static requestPermission = () => Promise.resolve("granted");
+  }
+  const nav = { serviceWorker: { ready: Promise.resolve(registration) } };
+  const win = {
+    isSecureContext: true,
+    navigator: nav,
+    Notification: FakeNotification,
+    PushManager: function FakePushManager() {},
+    matchMedia: () => ({ matches: false }),
+    location: { assign: () => {} },
+  };
+  const requests: Array<[string, string]> = [];
+
+  async function click(button: FakeElement) {
+    const listener = button.listeners.get("click")?.[0];
+    assert.ok(listener);
+    await (listener({} as unknown as Event) as unknown as Promise<void>);
+  }
+
+  await withGlobals(
+    {
+      document: doc,
+      window: win,
+      navigator: nav,
+      Notification: FakeNotification,
+      Element: FakeElement,
+      fetch: (path: string, init: { method?: string } = {}) => {
+        requests.push([init.method || "GET", path]);
+        return Promise.resolve({ headers: new Headers(), ok: true, text: () => Promise.resolve("") });
+      },
+      setTimeout: () => 1,
+      clearTimeout: () => {},
+    },
+    async () => {
+      const ctx: ClientContext = { bus: { on: () => () => {} } };
+      initPushFeature(ctx, { flushEngagement: () => {} }, doc as unknown as Document);
+
+      await click(on);
+      let toast = doc.getElementById("app-toast");
+      assert.equal(toast?.textContent, "Notifications are on for this device.");
+      assert.equal(toast?.getAttribute("role"), "status");
+      assert.match(toast?.className || "", /border-positive/);
+
+      await click(off);
+      toast = doc.getElementById("app-toast");
+      assert.equal(toast?.textContent, "Notifications are off for this device.");
+      assert.equal(toast?.getAttribute("role"), "status");
+
+      await click(testButton);
+      toast = doc.getElementById("app-toast");
+      assert.equal(toast?.textContent, "Sent. Check this device.");
+      assert.equal(toast?.getAttribute("role"), "status");
+    },
+  );
+
+  assert.deepEqual(requests, [
+    ["POST", "/push/subscription"],
+    ["DELETE", "/push/subscription"],
+    ["POST", "/push/test"],
+  ]);
+});
+
 void test("unsupported push cards explain the browser state", () => {
   const doc = new FakeDocument();
   const card = new FakeElement("DIV");

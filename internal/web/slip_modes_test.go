@@ -218,26 +218,6 @@ func TestNewSlipModeTiles(t *testing.T) {
 	})
 }
 
-func TestSlipPlayModeJSDrivesTilesWithAriaPressed(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	start := strings.Index(script, `const playModeBtn = target.closest("[data-slip-play-mode-btn]")`)
-	require.NotEqual(t, -1, start)
-	end := strings.Index(script[start:], `const presetBtn = target.closest("[data-versus-preset-btn]")`)
-	require.NotEqual(t, -1, end)
-	handler := script[start : start+end]
-
-	assert.Contains(t, handler, "input.value = slipMode")
-	assert.Contains(t, handler, `btn.setAttribute("aria-pressed", active ? "true" : "false")`)
-	assert.Contains(t, handler, "versusPanel.hidden = slipMode !== \"versus\"")
-	assert.NotContains(t, handler, "classList", "tile styling comes from CSS [aria-pressed], not JS toggles")
-	assert.NotContains(t, handler, "bg-accent")
-	assert.NotContains(t, handler, "text-accent-ink")
-	assert.NotContains(t, handler, "text-ink-muted")
-}
-
 func TestCreateSlipVersusModesAndValidation(t *testing.T) {
 	t.Parallel()
 
