@@ -42,6 +42,49 @@ type ReviewScenario struct {
 	Note       string     `json:"note"`
 }
 
+// ReviewPersonaGroup is one group scope a seeded persona can act in, with the
+// concrete group id and name resolved for the current stage. Default marks the
+// scope the sandbox signs the persona into when no group is chosen.
+type ReviewPersonaGroup struct {
+	Scope     string `json:"scope"`
+	GroupID   int64  `json:"groupId"`
+	GroupName string `json:"groupName"`
+	Default   bool   `json:"default"`
+}
+
+// ResolvePersonaGroups returns every group scope a persona belongs to for the
+// current stage. Shared personas belong to the shared group and their own solo
+// group; the outsider belongs only to their solo group.
+func ResolvePersonaGroups(
+	ctx context.Context,
+	store *db.Store,
+	seed Seed,
+	personaID PersonaID,
+) ([]ReviewPersonaGroup, error) {
+	persona, ok := PersonaByID(personaID)
+	if !ok {
+		return nil, fmt.Errorf("unknown persona %q", personaID)
+	}
+	scopes := []string{reviewGroupMe}
+	if persona.Shared {
+		scopes = []string{reviewGroupShared, reviewGroupMe}
+	}
+	groups := make([]ReviewPersonaGroup, 0, len(scopes))
+	for _, scope := range scopes {
+		group, err := resolveReviewGroup(ctx, store, seed, personaID, scope)
+		if err != nil {
+			return nil, fmt.Errorf("persona %s group %q: %w", personaID, scope, err)
+		}
+		groups = append(groups, ReviewPersonaGroup{
+			Scope:     scope,
+			GroupID:   group.ID,
+			GroupName: group.Name,
+			Default:   (persona.Shared && scope == reviewGroupShared) || (!persona.Shared && scope == reviewGroupMe),
+		})
+	}
+	return groups, nil
+}
+
 // ReviewScenarios returns the first catalog of phone review states. The order
 // groups the states by stage, then persona and group, so a caller that walks
 // the list in order pays for each stage rebuild once. The declarations contain

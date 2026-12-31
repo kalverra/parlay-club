@@ -46,6 +46,10 @@ configuration to `web/client`.
 `package-lock.json`, `tsconfig.json`, `tsconfig.scripts.json`, `eslint.config.js`, and Prettier config at the repo root,
 `.gitignore`, `.dockerignore`, `mise.toml`, `lefthook.yml`, `.github/workflows/ci.yml`, `good-vibes.toml`, plus
 `docs/concepts/phone-ui.md`, `docs/guides/local-dev.md`, `docs/reference/sandbox-replay.md`, and `CONTRIBUTING.md`.
+Three production templates also change for the layout rules: `web/templates/layout.html` and
+`web/templates/partials.html` add `title` attributes to existing ellipsis-truncated text so intentional truncation is
+excluded without allowances, and `web/templates/signals.html` makes the signal note a single titled truncating line so
+the unchanged first-row spacing threshold passes. They change no copy or visual direction.
 
 **Must not change:** the audit's existing checks, thresholds, viewports, themes, and report lines; the closed list of
 four sandbox stages and four personas; the two research fixture names and their paths; the existing `fixtures` field and
@@ -572,4 +576,4 @@ report a pass)
 - [x] Phase 3 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
 - [x] Phase 5 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
 - [x] Phase 6 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
-- [ ] Final review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Final review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

@@ -153,12 +153,14 @@ and IDs, so the command names the state it opens instead of relying on a hand-wr
 available scenarios. Each scenario also declares its measurement blocks and any actions, which the review applies
 automatically; signed-out scenarios open with no cookies. The full catalog and target resolvers are in
 [Sandbox replay](../reference/sandbox-replay.md#review-scenarios). `--fixture <name>` picks a named showcase fixture
-(`research-crowded` or `research-wide-markets`), and `--route <path>` opens any sandbox path. For route and fixture
-reviews, `--stage <id>`, `--persona <id>`, and `--group <sunday-sandbox|me>` override the sandbox's current stage,
-signed-in persona, and active group; they are refused with `--scenario`, because the catalog already declares them. When
-`--persona` is set without `--group`, the group scope comes from the catalog's scenarios for that persona and the
-command refuses with `pass --group sunday-sandbox or --group me` if that persona declares no group or more than one;
-without `--persona`, the active group's scope is the default.
+(`research-crowded` or `research-wide-markets`), and `--route <path>` opens any sandbox path. Route and fixture reviews
+collect the `layout` block by default, so they still report squeezed, clipped, and low-contrast facts for screens
+outside the catalog; scenario reviews use the blocks the catalog declares. For route and fixture reviews,
+`--stage <id>`, `--persona <id>`, and `--group <sunday-sandbox|me>` override the sandbox's current stage, signed-in
+persona, and active group; they are refused with `--scenario`, because the catalog already declares them.
+`GET /dev/sandbox/info` publishes each persona's group scopes and ids. When `--persona` is set without `--group`, the
+scope defaults to that persona's own default group: the shared group for shared personas and `Me` for the outsider.
+Without `--persona`, the active group's scope is the default.
 
 `--viewport` is `compact` (`360 × 800`), `reference` (`412 × 915`, default), or `large` (`448 × 997`); `--theme`
 defaults to `paper-turf`. Repeat `--act <kind>:<target>` to apply `scroll:<selector|y|top|bottom>`, `click:<selector>`,

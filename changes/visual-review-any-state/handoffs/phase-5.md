@@ -56,10 +56,6 @@
 - `scripts/phone-rules.test.ts` does not exist yet; the next task owns the unit tests for rule edges, exclusions, WCAG math, recorded broken-screen numbers, and allowance matching.
 - The scenario catalog still does not declare the `layout` block, and neither `phone-review` nor `phone-audit` calls these rules yet; Phase 6 owns wiring, counts, allowances, and docs.
 
-### Task 12
-
-- The recorded solo-week schedule description at 360px (`lineCount: 5`, `maxLineWidth: 76.46875`, `clientWidth: 77`, `fontSize: 12`) does **not** trigger the `squeezed` rule because the threshold is `maxLineWidth <= 2.5 × fontSize` (30px). The test records this as a boundary rather than a failure. Phase 6 should not expect this historical one-word-column bug to surface as a finding unless the rule threshold or a separate rule changes.
-
 ## Next-phase notes
 
 ### Task 10

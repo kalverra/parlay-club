@@ -220,8 +220,10 @@ Two gates keep the contract from drifting:
   text drops below `11px`. Every scenario also collects the `layout` block, and the pure rules in
   `scripts/phone-rules.ts` (unit tested under `node --test`) judge it without a browser:
 
-  - **`squeezed`** catches text of eight or more characters that wraps to three or more lines in a column narrower than
-    `2.5 × font-size`, more than one word per line, and narrow columns carrying words.
+  - **`squeezed`** catches text with more than one character including a letter whose client width is at most
+    `1.2 × font-size`, and text of eight or more characters across three or more lines whose `maxLineWidth` is at most
+    `2.5 × font-size` or whose `wordCount` is at least `lineCount` but under `3 × lineCount`. `sr-only` text and
+    intentional truncation are excluded.
   - **`clipped`** catches horizontal overflow hidden or clipped outside an `overflow-x: auto` or `scroll` ancestor, with
     `scrollWidth > clientWidth + 1`. `sr-only` text, intentional ellipsis with a `title` or `aria-label`, and line
     clamps are excluded.
@@ -237,6 +239,9 @@ Two gates keep the contract from drifting:
   instead. The current baseline holds 93 entries, mostly existing theme contrast debt and two readonly invite-input
   scroll allowances, so a finding on an allowed scenario, rule, and selector stays masked in every viewport and theme
   until the allowance is removed, and any other new finding fails until it is fixed or consciously recorded.
+
+  The default `paper-turf` and `almanac` baseline is green. `--all-themes` is not part of that baseline: the other three
+  themes still surface unrecorded contrast debt and stay red until the palette pass records or fixes it.
 
   Its sibling review command (`scripts/phone-review.ts`, run as `mise run phone-review`) uses the same harness for one
   screen or a named scenario, viewport, theme, optional actions, optional clip, and `--full-page` capture, returning a

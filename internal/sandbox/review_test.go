@@ -149,6 +149,31 @@ func TestResolveScenariosBuildsPathsFromSeedAndStore(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, resolved, len(sandbox.ReviewScenarios()))
 
+	adaGroups, err := sandbox.ResolvePersonaGroups(ctx, store, seed, sandbox.PersonaAda)
+	require.NoError(t, err)
+	require.Len(t, adaGroups, 2)
+	assert.Equal(t, "sunday-sandbox", adaGroups[0].Scope)
+	assert.Equal(t, seed.SharedGroup.ID, adaGroups[0].GroupID)
+	assert.True(t, adaGroups[0].Default)
+	assert.Equal(t, "me", adaGroups[1].Scope)
+	assert.False(t, adaGroups[1].Default)
+	assert.Equal(t, "Me", adaGroups[1].GroupName)
+
+	benGroups, err := sandbox.ResolvePersonaGroups(ctx, store, seed, sandbox.PersonaBen)
+	require.NoError(t, err)
+	require.Len(t, benGroups, 2)
+	assert.Equal(t, seed.SharedGroup.ID, benGroups[0].GroupID)
+	assert.True(t, benGroups[0].Default)
+
+	dexGroups, err := sandbox.ResolvePersonaGroups(ctx, store, seed, sandbox.PersonaDex)
+	require.NoError(t, err)
+	require.Len(t, dexGroups, 1)
+	scope, ok := byScenarioID(resolved, "week-outsider")
+	require.True(t, ok)
+	assert.Equal(t, "me", dexGroups[0].Scope)
+	assert.Equal(t, scope.GroupID, dexGroups[0].GroupID)
+	assert.True(t, dexGroups[0].Default)
+
 	sharedWeek := "/groups/" + strconv.FormatInt(seed.SharedGroup.ID, 10) + "/week"
 	outsideWeek := "/groups/" + strconv.FormatInt(seed.OutsiderGroup.ID, 10) + "/week"
 	currentSlip := "/slips/" + strconv.FormatInt(seed.Slip.ID, 10)

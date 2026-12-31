@@ -35,7 +35,7 @@ import {
   measure,
   navigate,
   openPage,
-  parseSandboxInfo,
+  readSandboxInfo,
   screenshot,
   selectState,
   setTheme,
@@ -205,37 +205,45 @@ export function findScenario(info: SandboxInfo, id: string): SandboxScenario {
 }
 
 function groupScopeFor(info: SandboxInfo, groupId: number): string | null {
-  const match = info.scenarios.find((scenario) => scenario.group && scenario.groupId === groupId);
-  return match ? match.group : null;
+  const active = info.personas.find((persona) => persona.id === info.active.persona);
+  const candidates = active ? [active, ...info.personas.filter((persona) => persona !== active)] : info.personas;
+  for (const persona of candidates) {
+    for (const group of persona.groups) {
+      if (group.scope && group.groupId === groupId) {
+        return group.scope;
+      }
+    }
+  }
+  return null;
 }
 
-function declaredGroupScopeFor(info: SandboxInfo, persona: string): string | null {
-  const scopes = new Set(
-    info.scenarios
-      .filter((scenario) => scenario.persona === persona && scenario.group)
-      .map((scenario) => scenario.group),
-  );
-  return scopes.size === 1 ? [...scopes][0] : null;
+function defaultGroupScopeFor(info: SandboxInfo, personaID: string): string {
+  const persona = info.personas.find((candidate) => candidate.id === personaID);
+  if (!persona) {
+    const names = info.personas.map((candidate) => candidate.id).sort();
+    const available = names.length > 0 ? names.join(", ") : "none";
+    throw new Error(`unknown persona "${personaID}"; available: ${available}`);
+  }
+  const preferred = persona.groups.find((group) => group.default) ?? persona.groups[0];
+  if (!preferred) {
+    throw new Error(`persona "${personaID}" has no group scope; pass --group sunday-sandbox or --group me`);
+  }
+  return preferred.scope;
 }
 
 export function routeStateTarget(info: SandboxInfo, options: ReviewOptions): StateTarget {
   const stage = options.stage ?? info.stage;
   const persona = options.persona ?? info.active.persona;
+  if (!persona) {
+    throw new Error("could not determine the signed-in persona; pass --persona and --group");
+  }
   let group: string | null;
   if (options.group) {
     group = options.group;
   } else if (options.persona) {
-    group = declaredGroupScopeFor(info, options.persona);
-    if (!group) {
-      throw new Error(
-        `could not determine a group scope for persona "${options.persona}"; pass --group sunday-sandbox or --group me`,
-      );
-    }
+    group = defaultGroupScopeFor(info, options.persona);
   } else {
     group = groupScopeFor(info, info.active.groupId);
-  }
-  if (!persona) {
-    throw new Error("could not determine the signed-in persona; pass --persona and --group");
   }
   if (!group) {
     throw new Error(
@@ -266,39 +274,6 @@ export function routeScreen(pathname: string): string {
     .replace(/[^A-Za-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   return slug || "home";
-}
-
-export async function fetchInfo(
-  client: CookieClient,
-  base: string,
-  { reuse }: { reuse: boolean },
-): Promise<SandboxInfo> {
-  const reject = (detail: string): Error => new Error(`not a sandbox server: ${base} (${detail})`);
-  let response: Response;
-  try {
-    response = await client.request("/dev/sandbox/info");
-  } catch (error) {
-    throw reject(`GET /dev/sandbox/info failed: ${errorMessage(error)}`);
-  }
-  const body = await response.text();
-  if (!response.ok) {
-    if (reuse) {
-      throw reject(`GET /dev/sandbox/info returned ${response.status}`);
-    }
-    throw new Error(`GET /dev/sandbox/info returned ${response.status}: ${body.slice(0, 200)}`);
-  }
-  let info: unknown;
-  try {
-    info = JSON.parse(body) as unknown;
-  } catch {
-    throw reject("GET /dev/sandbox/info was not JSON");
-  }
-  const mode =
-    typeof info === "object" && info !== null && "mode" in info ? (info as { mode?: unknown }).mode : undefined;
-  if (mode !== "sandbox") {
-    throw reject(`mode is ${JSON.stringify(mode)}`);
-  }
-  return parseSandboxInfo(info);
 }
 
 export function headRevision(): string | null {
@@ -352,12 +327,12 @@ export async function review(options: ReviewOptions): Promise<void> {
         cause: error,
       });
     }
-    info = await fetchInfo(client, base, { reuse: true });
+    info = await readSandboxInfo(client, { reuse: true });
   } else {
     const sandbox = await startSandbox();
     base = sandbox.base;
     client = await signIn(base);
-    info = await fetchInfo(client, base, { reuse: false });
+    info = await readSandboxInfo(client, { reuse: false });
   }
 
   const build: BuildStamp = {
@@ -404,7 +379,7 @@ export async function review(options: ReviewOptions): Promise<void> {
   }
 
   const actions = [...(scenario?.actions ?? []), ...options.actions];
-  const blocks = scenario?.blocks ?? [];
+  const blocks = scenario?.blocks ?? ["layout"];
   const screen = scenario ? scenario.id : options.fixture || routeScreen(routePath);
   const data = scenario
     ? { provenance: scenario.provenance, note: scenario.note }

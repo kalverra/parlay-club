@@ -595,9 +595,10 @@ func (r *sandboxRuntime) controls(w http.ResponseWriter, req *http.Request) {
 
 // sandboxPersonaInfo is one sign-in identity the browser tooling can use.
 type sandboxPersonaInfo struct {
-	ID    sandbox.PersonaID `json:"id"`
-	Email string            `json:"email"`
-	Name  string            `json:"name"`
+	ID     sandbox.PersonaID            `json:"id"`
+	Email  string                       `json:"email"`
+	Name   string                       `json:"name"`
+	Groups []sandbox.ReviewPersonaGroup `json:"groups"`
 }
 
 // sandboxBuildInfo is the binary's build stamp, from the Go build metadata.
@@ -687,6 +688,15 @@ func (r *sandboxRuntime) info(w http.ResponseWriter, req *http.Request) {
 		r.logger.Error().Err(err).Msg("sandbox review scenarios")
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	for i, persona := range sandbox.Personas() {
+		groups, err := sandbox.ResolvePersonaGroups(req.Context(), r.store, r.Seed(), persona.ID)
+		if err != nil {
+			r.logger.Error().Err(err).Msg("sandbox persona groups")
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		personas[i].Groups = groups
 	}
 
 	w.Header().Set("Cache-Control", "no-store")

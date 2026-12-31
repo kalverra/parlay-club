@@ -80,19 +80,20 @@ chosen stage and cannot put morning data back.
 ## Review scenarios
 
 `GET /dev/sandbox/info` requires a signed-in session (it answers 401 otherwise) and returns `mode`, `stage`, `clock`,
-`personas`, `build`, `fixtures`, `scenarios`, and `active`. `fixtures` is unchanged and still carries the two named
-research showcase fixtures. `active` carries the request's signed-in persona and active group: `persona` (empty if the
-user is not a seeded persona), `groupId`, and `groupName`.
+`personas`, `build`, `fixtures`, `scenarios`, and `active`. Each persona carries its `groups` scopes with resolved
+`scope`, `groupId`, `groupName`, and a `default` flag for the group it signs into. `fixtures` is unchanged and still
+carries the two named research showcase fixtures. `active` carries the request's signed-in persona and active group:
+`persona` (empty if the user is not a seeded persona), `groupId`, and `groupName`.
 
 `scenarios` is the phone-review catalog from `internal/sandbox/review.go`. Declarations carry no row IDs. Each names
 `id`, `stage`, `persona` (empty when signed out), `group` (`sunday-sandbox` for the shared group or `me` for a solo
-group, empty when signed out), `target` (resolver name), `blocks` (optional measurement blocks: `pickBoard`, `signals`,
-`research`), `actions` (optional harness actions), and `provenance` and `note` (copied from the showcase fixture for the
-two research scenarios). Resolving fills `groupId`, `groupName`, and `path` from the current stage's seed and store for
-every declaration on each request; the declared `stage` stays on the scenario so a caller can find a scenario's stage
-before switching to it. A target that cannot resolve makes the info route answer 500 naming the scenario, so a data
-change cannot shrink the review set quietly. The catalog is ordered by stage, then persona and group, so a caller that
-walks it in order rebuilds each stage once.
+group, empty when signed out), `target` (resolver name), `blocks` (measurement blocks: `pickBoard`, `signals`,
+`research`, and `layout`, which every scenario declares), `actions` (optional harness actions), and `provenance` and
+`note` (copied from the showcase fixture for the two research scenarios). Resolving fills `groupId`, `groupName`, and
+`path` from the current stage's seed and store for every declaration on each request; the declared `stage` stays on the
+scenario so a caller can find a scenario's stage before switching to it. A target that cannot resolve makes the info
+route answer 500 naming the scenario, so a data change cannot shrink the review set quietly. The catalog is ordered by
+stage, then persona and group, so a caller that walks it in order rebuilds each stage once.
 
 | Target | Resolves to |
 | --- | --- |
@@ -133,11 +134,13 @@ their page with no cookies.
 
 `phone-review` selects the state through these routes: `--scenario <id>` uses the catalog and its declared stage,
 persona, and group; `--stage <id>`, `--persona <id>`, and `--group <sunday-sandbox|me>` override a `--route` or
-`--fixture` review and are refused with `--scenario`. Before each page open it posts `/dev/sandbox/stage` or
-`/dev/sandbox/persona` only when needed, switches the active group with `POST /groups/switch` when it differs, and fails
-when `active` does not match the requested persona and group id. The command prints the resolved scenario, stage,
-persona, group, and group id in its JSON and summary. `--reuse <url>` accepts a running sandbox in any stage, still
-requires a sandbox server, and still refuses a stale build unless `--allow-stale` is passed.
+`--fixture` review and are refused with `--scenario`. A `--persona` without `--group` defaults to that persona's own
+default group scope from `personas[].groups`; a route or fixture review without a scenario measures `layout` by default.
+Before each page open it posts `/dev/sandbox/stage` or `/dev/sandbox/persona` only when needed, switches the active
+group with `POST /groups/switch` when it differs, and fails when `active` does not match the requested persona and group
+id. The command prints the resolved scenario, stage, persona, group, and group id in its JSON and summary.
+`--reuse <url>` accepts a running sandbox in any stage, still requires a sandbox server, and still refuses a stale build
+unless `--allow-stale` is passed.
 
 ## In-app sandbox drawer
 

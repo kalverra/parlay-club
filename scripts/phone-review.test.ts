@@ -3,9 +3,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { parseArgs as parseAuditArgs } from "./phone-audit.ts";
 import {
-  fetchInfo,
   findScenario,
   headRevision,
   normalizeBase,
@@ -14,14 +12,39 @@ import {
   routeScreen,
   routeStateTarget,
 } from "./phone-review.ts";
-import { type CookieClient, type SandboxInfo } from "./phone-harness.ts";
+import { readSandboxInfo, type CookieClient, type SandboxInfo } from "./phone-harness.ts";
 
 function validInfo(): Record<string, unknown> {
   return {
     mode: "sandbox",
     stage: "morning",
     clock: "2026-11-08T13:00:00Z",
-    personas: [{ id: "ada", email: "ada@sandbox.test", name: "Ada" }],
+    personas: [
+      {
+        id: "ada",
+        email: "ada@sandbox.test",
+        name: "Ada",
+        groups: [
+          { scope: "sunday-sandbox", groupId: 7, groupName: "Sunday Sandbox", default: true },
+          { scope: "me", groupId: 9, groupName: "Me", default: false },
+        ],
+      },
+      {
+        id: "ben",
+        email: "ben@sandbox.test",
+        name: "Ben",
+        groups: [
+          { scope: "sunday-sandbox", groupId: 7, groupName: "Sunday Sandbox", default: true },
+          { scope: "me", groupId: 21, groupName: "Me", default: false },
+        ],
+      },
+      {
+        id: "dex",
+        email: "dex@sandbox.test",
+        name: "Dex",
+        groups: [{ scope: "me", groupId: 11, groupName: "Me", default: true }],
+      },
+    ],
     build: { revision: "abc123", modified: false, goVersion: "go1.27.5" },
     fixtures: {
       "research-crowded": { path: "/build/players/4362628", provenance: "Derived", note: "chart" },
@@ -60,8 +83,9 @@ function validInfo(): Record<string, unknown> {
   };
 }
 
-function stubClient(response: Response | Error): CookieClient {
+function stubClient(response: Response | Error, base = "http://x"): CookieClient {
   return {
+    base,
     request: () => (response instanceof Error ? Promise.reject(response) : Promise.resolve(response)),
   } as unknown as CookieClient;
 }
@@ -168,25 +192,6 @@ void test("parseArgs refuses conflicting or invalid flags", () => {
   assert.throws(() => parseArgs(["--fixture", "x", "--act"]), /--act needs a value/);
 });
 
-void test("parseAuditArgs reads --all-themes, --stage, and --scenarios and rejects unknown flags", () => {
-  assert.deepEqual(parseAuditArgs([]), { allThemes: false, stage: null, scenarios: [] });
-  assert.deepEqual(parseAuditArgs(["--all-themes"]), {
-    allThemes: true,
-    stage: null,
-    scenarios: [],
-  });
-  assert.deepEqual(parseAuditArgs(["--stage=all-clear", "--scenarios", "slip-*", "--scenarios=week-?,login-*"]), {
-    allThemes: false,
-    stage: "all-clear",
-    scenarios: ["slip-*", "week-?", "login-*"],
-  });
-  assert.throws(() => parseAuditArgs(["--stage", "tonight"]), /unknown stage "tonight"/);
-  assert.throws(() => parseAuditArgs(["--stage"]), /--stage needs a value/);
-  assert.throws(() => parseAuditArgs(["--scenarios"]), /--scenarios needs a value/);
-  assert.throws(() => parseAuditArgs(["--scenarios", " , "]), /--scenarios needs a non-empty pattern/);
-  assert.throws(() => parseAuditArgs(["--bogus"]), /unknown argument: --bogus/);
-});
-
 void test("normalizeBase trims trailing slashes and requires http(s)", () => {
   assert.equal(normalizeBase("http://127.0.0.1:8080/"), "http://127.0.0.1:8080");
   assert.equal(normalizeBase("https://example.test///"), "https://example.test");
@@ -239,50 +244,50 @@ void test("resolveFreshness matches HEAD, unverified builds, and stale reuse", (
   );
 });
 
-void test("fetchInfo parses a sandbox response and refuses non-sandbox servers", async () => {
-  const info: SandboxInfo = await fetchInfo(
+void test("readSandboxInfo parses a sandbox response and refuses non-sandbox servers", async () => {
+  const info: SandboxInfo = await readSandboxInfo(
     stubClient(new Response(JSON.stringify(validInfo()), { status: 200 })),
-    "http://example.test",
     { reuse: true },
   );
   assert.equal(info.mode, "sandbox");
   assert.equal(info.fixtures["research-crowded"].path, "/build/players/4362628");
 
   await assert.rejects(
-    fetchInfo(stubClient(new Response(JSON.stringify({ ...validInfo(), mode: "dev" }), { status: 200 })), "http://x", {
-      reuse: true,
-    }),
+    readSandboxInfo(
+      stubClient(new Response(JSON.stringify({ ...validInfo(), mode: "dev" }), { status: 200 }), "http://x"),
+      { reuse: true },
+    ),
     /not a sandbox server: http:\/\/x \(mode is "dev"\)/,
   );
   await assert.rejects(
-    fetchInfo(stubClient(new Response("<html>not json</html>", { status: 200 })), "http://x", { reuse: false }),
+    readSandboxInfo(stubClient(new Response("<html>not json</html>", { status: 200 })), { reuse: false }),
     /not a sandbox server: http:\/\/x \(GET \/dev\/sandbox\/info was not JSON\)/,
   );
   await assert.rejects(
-    fetchInfo(stubClient(new Response("missing", { status: 404 })), "http://x", { reuse: true }),
+    readSandboxInfo(stubClient(new Response("missing", { status: 404 })), { reuse: true }),
     /not a sandbox server: http:\/\/x \(GET \/dev\/sandbox\/info returned 404\)/,
   );
   await assert.rejects(
-    fetchInfo(stubClient(new Response("broken", { status: 500 })), "http://x", { reuse: false }),
+    readSandboxInfo(stubClient(new Response("broken", { status: 500 })), { reuse: false }),
     /GET \/dev\/sandbox\/info returned 500/,
   );
   await assert.rejects(
-    fetchInfo(stubClient(new Error("connect ECONNREFUSED")), "http://x", { reuse: true }),
+    readSandboxInfo(stubClient(new Error("connect ECONNREFUSED")), { reuse: true }),
     /not a sandbox server: http:\/\/x \(GET \/dev\/sandbox\/info failed: connect ECONNREFUSED\)/,
   );
 });
 
-void test("fetchInfo runs the sandbox info guard on the payload", async () => {
+void test("readSandboxInfo runs the sandbox info guard on the payload", async () => {
   const incomplete = validInfo();
   delete incomplete.build;
   await assert.rejects(
-    fetchInfo(stubClient(new Response(JSON.stringify(incomplete), { status: 200 })), "http://x", { reuse: true }),
+    readSandboxInfo(stubClient(new Response(JSON.stringify(incomplete), { status: 200 })), { reuse: true }),
     /sandbox info is missing build/,
   );
 });
 
 void test("findScenario and routeStateTarget resolve catalog states", async () => {
-  const info = await fetchInfo(stubClient(new Response(JSON.stringify(validInfo()), { status: 200 })), "http://x", {
+  const info = await readSandboxInfo(stubClient(new Response(JSON.stringify(validInfo()), { status: 200 })), {
     reuse: true,
   });
 
@@ -301,34 +306,29 @@ void test("findScenario and routeStateTarget resolve catalog states", async () =
     ),
     { stage: "all-clear", persona: "dex", group: "me" },
   );
-
-  const dexInfo: SandboxInfo = {
-    ...info,
-    scenarios: [
-      ...info.scenarios,
-      {
-        ...info.scenarios[0],
-        id: "week-outsider",
-        persona: "dex",
-        group: "me",
-        groupId: 11,
-        groupName: "Me",
-        path: "/groups/11/week",
-      },
-    ],
-  };
-  assert.deepEqual(routeStateTarget(dexInfo, parseArgs(["--route", "/record", "--persona", "dex"])), {
+  assert.deepEqual(routeStateTarget(info, parseArgs(["--route", "/record", "--persona", "dex"])), {
     stage: "morning",
     persona: "dex",
     group: "me",
   });
+  assert.deepEqual(routeStateTarget(info, parseArgs(["--route", "/record", "--persona", "ada"])), {
+    stage: "morning",
+    persona: "ada",
+    group: "sunday-sandbox",
+  });
+  assert.deepEqual(routeStateTarget(info, parseArgs(["--route", "/me", "--persona", "ben", "--group", "me"])), {
+    stage: "morning",
+    persona: "ben",
+    group: "me",
+  });
+  assert.deepEqual(routeStateTarget(info, parseArgs(["--route", "/build", "--persona", "ben"])), {
+    stage: "morning",
+    persona: "ben",
+    group: "sunday-sandbox",
+  });
   assert.throws(
-    () => routeStateTarget(info, parseArgs(["--route", "/record", "--persona", "ada"])),
-    /could not determine a group scope for persona "ada"; pass --group sunday-sandbox or --group me/,
-  );
-  assert.throws(
-    () => routeStateTarget(dexInfo, parseArgs(["--route", "/record", "--persona", "cleo"])),
-    /could not determine a group scope for persona "cleo"; pass --group sunday-sandbox or --group me/,
+    () => routeStateTarget(info, parseArgs(["--route", "/record", "--persona", "cleo"])),
+    /unknown persona "cleo"; available: ada, ben, dex/,
   );
 
   const soloInfo: SandboxInfo = { ...info, active: { persona: "ada", groupId: 9, groupName: "Me" } };

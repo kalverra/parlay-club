@@ -74,7 +74,17 @@ function validSandboxInfo(): Record<string, unknown> {
     mode: "sandbox",
     stage: "morning",
     clock: "2026-11-08T13:00:00Z",
-    personas: [{ id: "ada", email: "ada@sandbox.test", name: "Ada" }],
+    personas: [
+      {
+        id: "ada",
+        email: "ada@sandbox.test",
+        name: "Ada",
+        groups: [
+          { scope: "sunday-sandbox", groupId: 7, groupName: "Sunday Sandbox", default: true },
+          { scope: "me", groupId: 9, groupName: "Me", default: false },
+        ],
+      },
+    ],
     build: { revision: "abc123", modified: false, goVersion: "go1.27.5" },
     fixtures: {
       "research-crowded": { path: "/build/players/4362628", provenance: "Derived", note: "chart" },
@@ -463,7 +473,17 @@ void test("parseSandboxInfo accepts the info route shape and names missing field
   const info = parseSandboxInfo(validSandboxInfo());
   assert.equal(info.mode, "sandbox");
   assert.equal(info.stage, "morning");
-  assert.deepEqual(info.personas, [{ id: "ada", email: "ada@sandbox.test", name: "Ada" }]);
+  assert.deepEqual(info.personas, [
+    {
+      id: "ada",
+      email: "ada@sandbox.test",
+      name: "Ada",
+      groups: [
+        { scope: "sunday-sandbox", groupId: 7, groupName: "Sunday Sandbox", default: true },
+        { scope: "me", groupId: 9, groupName: "Me", default: false },
+      ],
+    },
+  ]);
   assert.equal(info.build.revision, "abc123");
   assert.equal(info.fixtures["research-crowded"].path, "/build/players/4362628");
   assert.equal(info.scenarios[0].path, "/groups/7/week");
@@ -479,6 +499,28 @@ void test("parseSandboxInfo accepts the info route shape and names missing field
   assert.throws(
     () => parseSandboxInfo({ ...validSandboxInfo(), personas: [{ id: "ada", email: "ada@sandbox.test" }] }),
     /sandbox info\.personas\[0\] is missing name/,
+  );
+  const missingGroups = validSandboxInfo();
+  (missingGroups.personas as Array<Record<string, unknown>>)[0] = {
+    id: "ada",
+    email: "ada@sandbox.test",
+    name: "Ada",
+  };
+  assert.throws(() => parseSandboxInfo(missingGroups), /sandbox info\.personas\[0\] is missing groups/);
+  assert.throws(
+    () =>
+      parseSandboxInfo({
+        ...validSandboxInfo(),
+        personas: [
+          {
+            id: "ada",
+            email: "ada@sandbox.test",
+            name: "Ada",
+            groups: [{ scope: "me", groupId: 9, groupName: "Me" }],
+          },
+        ],
+      }),
+    /sandbox info\.personas\[0\]\.groups\[0\] is missing default/,
   );
   assert.throws(
     () => parseSandboxInfo({ ...validSandboxInfo(), build: { revision: "abc", modified: "no", goVersion: "go" } }),
@@ -711,7 +753,7 @@ interface FakeSandbox {
   close(): Promise<void>;
 }
 
-const FAKE_PERSONAS = new Set(["ada", "dex"]);
+const FAKE_PERSONAS = new Set(["ada", "ben", "dex"]);
 
 function fakeDefaultScope(persona: string): string {
   return persona === "dex" ? "me" : "sunday-sandbox";
@@ -729,6 +771,16 @@ function fakeGroupID(persona: string, scope: string, generation: number): number
 
 function fakeSession(persona: string, generation: number): string {
   return `session-${persona}-${generation}`;
+}
+
+function fakePersonaGroups(persona: string, generation: number): Record<string, unknown>[] {
+  const scopes = persona === "dex" ? ["me"] : ["sunday-sandbox", "me"];
+  return scopes.map((scope) => ({
+    scope,
+    groupId: fakeGroupID(persona, scope, generation),
+    groupName: scope === "me" ? "Me" : "Sunday Sandbox",
+    default: scope === fakeDefaultScope(persona),
+  }));
 }
 
 function fakePersonaFromSession(value: string | undefined): string | null {
@@ -851,8 +903,24 @@ async function startFakeSandbox(
         stage: state.stage,
         clock: "2026-11-08T13:00:00Z",
         personas: [
-          { id: "ada", email: "ada@sandbox.test", name: "Ada" },
-          { id: "dex", email: "dex@sandbox.test", name: "Dex" },
+          {
+            id: "ada",
+            email: "ada@sandbox.test",
+            name: "Ada",
+            groups: fakePersonaGroups("ada", state.generation),
+          },
+          {
+            id: "ben",
+            email: "ben@sandbox.test",
+            name: "Ben",
+            groups: fakePersonaGroups("ben", state.generation),
+          },
+          {
+            id: "dex",
+            email: "dex@sandbox.test",
+            name: "Dex",
+            groups: fakePersonaGroups("dex", state.generation),
+          },
         ],
         build: { revision: "abc123", modified: false, goVersion: "go1.27.5" },
         fixtures: {},
@@ -1033,6 +1101,28 @@ void test("selectState switches stage, persona, and group with reissued cookies"
   }
 });
 
+void test("selectState resolves any persona and group scope from the info payload", async () => {
+  const sandbox = await startFakeSandbox();
+  try {
+    const client = fakeClient(sandbox);
+    const ben = await selectState(client, { stage: "morning", persona: "ben", group: "me" });
+    assert.equal(ben.persona, "ben");
+    assert.equal(ben.group, "me");
+    assert.equal(ben.groupId, 200);
+    assert.equal(ben.groupName, "Me");
+    assert.equal(ben.cookies.get("pc_group"), "200");
+    assert.deepEqual(
+      sandbox.calls.map((call) => [call.path, call.form]),
+      [
+        ["/dev/sandbox/persona", { persona: "ben" }],
+        ["/groups/switch", { group_id: "200" }],
+      ],
+    );
+  } finally {
+    await sandbox.close();
+  }
+});
+
 void test("selectState skips unchanged switches and corrects a drifted active group", async () => {
   const sandbox = await startFakeSandbox();
   try {
@@ -1118,7 +1208,7 @@ void test("selectState rejects incomplete targets and unknown group scopes", asy
     await assert.rejects(selectState(client, { stage: "morning", persona: "ada", group: "" }), /requires a group/);
     await assert.rejects(
       selectState(client, { stage: "morning", persona: "ada", group: "galaxy" }),
-      /no resolved scenario for persona "ada" in group "galaxy"/,
+      /persona "ada" has no group scope "galaxy"/,
     );
     assert.equal(sandbox.calls.length, 0);
   } finally {

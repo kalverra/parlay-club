@@ -895,9 +895,15 @@ func TestSandboxInfoRouteReportsScenarioPersonasBuildAndFixtures(t *testing.T) {
 		Stage    string `json:"stage"`
 		Clock    string `json:"clock"`
 		Personas []struct {
-			ID    string `json:"id"`
-			Email string `json:"email"`
-			Name  string `json:"name"`
+			ID     string `json:"id"`
+			Email  string `json:"email"`
+			Name   string `json:"name"`
+			Groups []struct {
+				Scope     string `json:"scope"`
+				GroupID   int64  `json:"groupId"`
+				GroupName string `json:"groupName"`
+				Default   bool   `json:"default"`
+			} `json:"groups"`
 		} `json:"personas"`
 		Build struct {
 			Revision  string `json:"revision"`
@@ -921,6 +927,29 @@ func TestSandboxInfoRouteReportsScenarioPersonasBuildAndFixtures(t *testing.T) {
 		assert.Equal(t, string(persona.ID), info.Personas[i].ID)
 		assert.Equal(t, persona.Email, info.Personas[i].Email)
 		assert.Equal(t, persona.Name, info.Personas[i].Name)
+	}
+	for _, persona := range sandbox.Personas() {
+		var found bool
+		for _, entry := range info.Personas {
+			if entry.ID == string(persona.ID) {
+				found = true
+				groups := make(map[string]bool, len(entry.Groups))
+				for _, group := range entry.Groups {
+					assert.NotZero(t, group.GroupID, "%s %s group id", persona.ID, group.Scope)
+					assert.NotEmpty(t, group.GroupName, "%s %s group name", persona.ID, group.Scope)
+					groups[group.Scope] = group.Default
+				}
+				if persona.Shared {
+					require.Len(t, entry.Groups, 2, persona.ID)
+					assert.True(t, groups["sunday-sandbox"], "%s defaults to the shared group", persona.ID)
+					assert.False(t, groups["me"], "%s shared default", persona.ID)
+				} else {
+					require.Len(t, entry.Groups, 1, persona.ID)
+					assert.True(t, groups["me"], "%s defaults to the solo group", persona.ID)
+				}
+			}
+		}
+		require.True(t, found, "persona %s is missing", persona.ID)
 	}
 	assert.NotEmpty(t, info.Build.GoVersion, "the build stamp names the Go version")
 	assert.NotNil(t, info.Fixtures, "fixtures is always a JSON object")

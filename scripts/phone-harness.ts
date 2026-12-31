@@ -67,10 +67,18 @@ export interface SandboxFixture {
   note: string;
 }
 
+export interface SandboxPersonaGroup {
+  scope: string;
+  groupId: number;
+  groupName: string;
+  default: boolean;
+}
+
 export interface SandboxPersonaInfo {
   id: string;
   email: string;
   name: string;
+  groups: SandboxPersonaGroup[];
 }
 
 export interface SandboxBuildInfo {
@@ -714,19 +722,36 @@ export interface SelectedState {
   groupName: string;
 }
 
-export async function readSandboxInfo(client: CookieClient): Promise<SandboxInfo> {
-  const response = await client.request("/dev/sandbox/info");
+export async function readSandboxInfo(
+  client: CookieClient,
+  { reuse = false }: { reuse?: boolean } = {},
+): Promise<SandboxInfo> {
+  const reject = (detail: string): Error => new Error(`not a sandbox server: ${client.base} (${detail})`);
+  let response: Response;
+  try {
+    response = await client.request("/dev/sandbox/info");
+  } catch (error) {
+    throw reject(`GET /dev/sandbox/info failed: ${errorMessage(error)}`);
+  }
   const body = await response.text();
   if (!response.ok) {
+    if (reuse) {
+      throw reject(`GET /dev/sandbox/info returned ${response.status}`);
+    }
     throw new Error(`GET /dev/sandbox/info returned ${response.status}: ${body.slice(0, 200)}`);
   }
-  let parsed: unknown;
+  let info: unknown;
   try {
-    parsed = JSON.parse(body) as unknown;
+    info = JSON.parse(body) as unknown;
   } catch {
-    throw new Error("GET /dev/sandbox/info was not JSON");
+    throw reject("GET /dev/sandbox/info was not JSON");
   }
-  return parseSandboxInfo(parsed);
+  const mode =
+    typeof info === "object" && info !== null && "mode" in info ? (info as { mode?: unknown }).mode : undefined;
+  if (mode !== "sandbox") {
+    throw reject(`mode is ${JSON.stringify(mode)}`);
+  }
+  return parseSandboxInfo(info);
 }
 
 async function postSandboxForm(client: CookieClient, pathname: string, fields: Record<string, string>): Promise<void> {
@@ -750,26 +775,20 @@ interface ResolvedStateGroup {
 }
 
 function resolveStateGroup(info: SandboxInfo, persona: string, group: string): ResolvedStateGroup {
-  const matching = (candidate: SandboxScenario): boolean => candidate.group === group && candidate.groupId > 0;
-  let matches = info.scenarios.filter((scenario) => scenario.persona === persona && matching(scenario));
-  if (matches.length === 0 && group === "sunday-sandbox") {
-    // Shared personas such as Ben and Cleo use the same shared group as Ada
-    // even though the catalog only declares Ada in it.
-    matches = info.scenarios.filter(matching);
+  const entry = info.personas.find((candidate) => candidate.id === persona);
+  if (!entry) {
+    const names = info.personas.map((candidate) => candidate.id).sort();
+    const available = names.length > 0 ? names.join(", ") : "none";
+    throw new Error(`selectState: unknown persona "${persona}"; available: ${available}`);
   }
-  const [first] = matches;
-  if (!first) {
-    throw new Error(`selectState: no resolved scenario for persona "${persona}" in group "${group}"`);
+  const resolved = entry.groups.find((candidate) => candidate.scope === group);
+  if (!resolved) {
+    throw new Error(`selectState: persona "${persona}" has no group scope "${group}"`);
   }
-  for (const match of matches) {
-    if (match.groupId !== first.groupId) {
-      throw new Error(
-        `selectState: persona "${persona}" group "${group}" resolves to conflicting ids ` +
-          `${first.groupId} and ${match.groupId}`,
-      );
-    }
+  if (resolved.groupId <= 0) {
+    throw new Error(`selectState: persona "${persona}" group "${group}" has no resolved group id`);
   }
-  return { groupId: first.groupId, groupName: first.groupName };
+  return { groupId: resolved.groupId, groupName: resolved.groupName };
 }
 
 // selectState moves one CookieClient to the requested stage, persona, and
@@ -1909,11 +1928,20 @@ export function parseSandboxInfo(value: unknown): SandboxInfo {
   const personas = personasValue.map((entry, index) => {
     const item = requireRecord(entry, `${label}.personas[${index}]`);
     const itemLabel = `${label}.personas[${index}]`;
-    return {
-      id: readString(item, "id", itemLabel),
-      email: readString(item, "email", itemLabel),
-      name: readString(item, "name", itemLabel),
-    };
+    const id = readString(item, "id", itemLabel);
+    const email = readString(item, "email", itemLabel);
+    const name = readString(item, "name", itemLabel);
+    const groups = readArray(item, "groups", itemLabel).map((groupValue, groupIndex) => {
+      const groupLabel = `${itemLabel}.groups[${groupIndex}]`;
+      const group = requireRecord(groupValue, groupLabel);
+      return {
+        scope: readString(group, "scope", groupLabel),
+        groupId: readNumber(group, "groupId", groupLabel),
+        groupName: readString(group, "groupName", groupLabel),
+        default: readBoolean(group, "default", groupLabel),
+      };
+    });
+    return { id, email, name, groups };
   });
   const buildRecord = requireRecord(readField(record, "build", label), `${label}.build`);
   const build: SandboxBuildInfo = {

@@ -100,8 +100,11 @@ type-checks them has to land with them rather than after.
 
 **Non-goals:**
 
-- No production template, handler, CSS, or user-facing copy change in this change. The visual fixes themselves are
-  separate direct work.
+- No production template, handler, CSS, or user-facing copy change in this change, except three targeted template edits
+  needed by the new layout rules: `layout.html` adds a `title` to the group switcher name and `partials.html` adds a
+  `title` to a live play-row text span so existing intentional ellipsis truncation is excluded rather than allowed, and
+  `signals.html` keeps the signal note to one line with a non-shrinking tip and titled truncating caveat so the
+  unchanged first-row threshold passes. The visual fixes themselves are separate direct work.
 - No exhaustive route × group × stage × persona matrix in the audit. The catalog names the states worth covering at
   phone widths and themes, and a reviewer can still open any route or scenario ad hoc.
 - No new browser dependency, screenshot diffing service, baseline image store, Storybook-style gallery, or browser farm.

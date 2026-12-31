@@ -1,12 +1,12 @@
-// Unit tests for the phone audit catalog walk: flag parsing lives with the
-// review tests; these cover glob filtering, stage grouping, state labels, and
-// resolved scenario guards.
+// Unit tests for the phone audit CLI and catalog walk: flag parsing, glob
+// filtering, stage grouping, state labels, and resolved scenario guards.
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   evaluationFailures,
   groupScenarios,
+  parseArgs,
   resolveScenario,
   scenarioLabel,
   scenarioMatchesGlob,
@@ -45,7 +45,17 @@ function infoWith(scenarios: SandboxScenario[], overrides: Partial<SandboxInfo> 
     mode: "sandbox",
     stage: "morning",
     clock: "2026-11-08T13:00:00Z",
-    personas: [{ id: "ada", email: "ada@sandbox.test", name: "Ada" }],
+    personas: [
+      {
+        id: "ada",
+        email: "ada@sandbox.test",
+        name: "Ada",
+        groups: [
+          { scope: "sunday-sandbox", groupId: 7, groupName: "Sunday Sandbox", default: true },
+          { scope: "me", groupId: 9, groupName: "Me", default: false },
+        ],
+      },
+    ],
     build: { revision: "abc123", modified: false, goVersion: "go1.27.5" },
     fixtures: {},
     scenarios,
@@ -53,6 +63,25 @@ function infoWith(scenarios: SandboxScenario[], overrides: Partial<SandboxInfo> 
     ...overrides,
   };
 }
+
+void test("parseArgs reads --all-themes, --stage, and --scenarios and rejects unknown flags", () => {
+  assert.deepEqual(parseArgs([]), { allThemes: false, stage: null, scenarios: [] });
+  assert.deepEqual(parseArgs(["--all-themes"]), {
+    allThemes: true,
+    stage: null,
+    scenarios: [],
+  });
+  assert.deepEqual(parseArgs(["--stage=all-clear", "--scenarios", "slip-*", "--scenarios=week-?,login-*"]), {
+    allThemes: false,
+    stage: "all-clear",
+    scenarios: ["slip-*", "week-?", "login-*"],
+  });
+  assert.throws(() => parseArgs(["--stage", "tonight"]), /unknown stage "tonight"/);
+  assert.throws(() => parseArgs(["--stage"]), /--stage needs a value/);
+  assert.throws(() => parseArgs(["--scenarios"]), /--scenarios needs a value/);
+  assert.throws(() => parseArgs(["--scenarios", " , "]), /--scenarios needs a non-empty pattern/);
+  assert.throws(() => parseArgs(["--bogus"]), /unknown argument: --bogus/);
+});
 
 void test("scenarioMatchesGlob matches exact ids and wildcard patterns", () => {
   assert.equal(scenarioMatchesGlob("week-shared", "week-shared"), true);
