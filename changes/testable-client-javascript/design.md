@@ -448,7 +448,7 @@ Complexity: medium (keyboard navigation, boost-aware URL rewriting, lazy section
 
 Risk: medium (search is the global entry point and a broken active option strands keyboard users)
 
-- [ ] Move universal search, Record Book lazy sections and disclosure retry, and the navigation trail into
+- [x] Move universal search, Record Book lazy sections and disclosure retry, and the navigation trail into
       `features/search.ts`, `features/record.ts`, and `features/trail.ts`, with unit tests for the boost URL rewrite and
       the trail guard.
 - [ ] Add behavior tests for keyboard selection, the active option, adding a leg from search, and a failed

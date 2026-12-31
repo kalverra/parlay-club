@@ -43,6 +43,15 @@
     } catch {
     }
   }
+  function removeSessionString(key, storage = defaultStorage("session")) {
+    if (!storage) {
+      return;
+    }
+    try {
+      storage.removeItem(key);
+    } catch {
+    }
+  }
   function readSessionFlag(key, fallback = false, storage = defaultStorage("session")) {
     const raw = readSessionString(key, null, storage);
     return raw === null ? fallback : raw === "1";
@@ -1463,6 +1472,92 @@
     });
   }
 
+  // web/client/features/record.ts
+  function initRecord(ctx2) {
+    function recordLazySection(event) {
+      const source = event.detail && event.detail.elt;
+      return source && source.closest ? source.closest("[data-record-lazy]") : null;
+    }
+    function showRecordSectionRetry(event) {
+      const section = recordLazySection(event);
+      if (!section) {
+        return;
+      }
+      const loading = section.querySelector("[data-record-loading]");
+      const retry = section.querySelector("[data-record-retry]");
+      if (loading) {
+        loading.classList.add("hidden");
+      }
+      if (retry) {
+        retry.classList.remove("hidden");
+      }
+    }
+    function resetRecordSectionRetry(event) {
+      const section = recordLazySection(event);
+      if (!section) {
+        return;
+      }
+      const retry = section.querySelector("[data-record-retry]");
+      if (!retry || retry.classList.contains("hidden")) {
+        return;
+      }
+      const loading = section.querySelector("[data-record-loading]");
+      retry.classList.add("hidden");
+      if (loading) {
+        loading.classList.remove("hidden");
+      }
+    }
+    ctx2.bus.on("htmx:beforeRequest", (event) => resetRecordSectionRetry(event), { target: "body" });
+    ctx2.bus.on("htmx:responseError", (event) => showRecordSectionRetry(event), { target: "body" });
+    ctx2.bus.on("htmx:sendError", (event) => showRecordSectionRetry(event), { target: "body" });
+    ctx2.bus.on("htmx:timeout", (event) => showRecordSectionRetry(event), { target: "body" });
+    function loadOnceTarget(event) {
+      const source = event.detail && event.detail.elt;
+      return source && source.hasAttribute && source.hasAttribute("data-load-once") ? source : null;
+    }
+    ctx2.bus.on(
+      "htmx:beforeRequest",
+      (event) => {
+        const target = loadOnceTarget(event);
+        if (target && target.dataset.loaded === "1") {
+          event.preventDefault();
+        }
+      },
+      { target: "body" }
+    );
+    ctx2.bus.on(
+      "htmx:afterRequest",
+      (event, detail) => {
+        const target = loadOnceTarget(event);
+        if (target && detail.successful) {
+          target.dataset.loaded = "1";
+        }
+      },
+      { target: "body" }
+    );
+    function resetFailedDisclosure(event) {
+      const target = loadOnceTarget(event);
+      if (!target || target.dataset.loaded === "1") {
+        return;
+      }
+      const details = target.closest("details");
+      if (details && details.open && target.tagName === "SUMMARY") {
+        details.open = false;
+      }
+      if (target.hasAttribute("data-ticket-research-toggle")) {
+        target.setAttribute("aria-expanded", "false");
+        const row = target.closest(".pick-line-group, .ui-ticket-row");
+        const drawer = row ? row.querySelector("[data-bet-preview-drawer]") : null;
+        if (drawer) {
+          drawer.hidden = true;
+        }
+      }
+    }
+    document.body.addEventListener("htmx:responseError", resetFailedDisclosure);
+    document.body.addEventListener("htmx:sendError", resetFailedDisclosure);
+    document.body.addEventListener("htmx:timeout", resetFailedDisclosure);
+  }
+
   // web/client/features/scroll-state.ts
   function createScrollState() {
     return {
@@ -1753,6 +1848,260 @@
       return modalRequestTriggers.get(xhr) ?? null;
     }
     return detail.elt instanceof Element ? detail.elt : null;
+  }
+
+  // web/client/features/search.ts
+  var universalSearchDialog = null;
+  var universalSearchTrigger = null;
+  var universalSearchInput = null;
+  var universalSearchResults = null;
+  var universalSearchBoostParams = ["bb", "bp", "bt", "bl", "bo", "blo", "bg"];
+  var activeSearchOption = null;
+  function anyOtherDialogOpen(dialog) {
+    for (const openDialog of document.querySelectorAll("dialog[open]")) {
+      if (openDialog !== dialog) {
+        return true;
+      }
+    }
+    return false;
+  }
+  function searchOptionElements(dialog) {
+    if (!dialog) {
+      return [];
+    }
+    return Array.from(dialog.querySelectorAll("[data-search-option]")).filter(
+      (option) => option instanceof HTMLElement && !option.disabled && !option.closest(".hidden, [hidden]") && option.getAttribute("aria-disabled") !== "true"
+    );
+  }
+  function setActiveSearchOption(dialog, option) {
+    for (const candidate of searchOptionElements(dialog)) {
+      const active = candidate === option;
+      candidate.classList.toggle("bg-surface-2", active);
+      if (active) {
+        candidate.setAttribute("data-search-active", "true");
+        candidate.scrollIntoView({ block: "nearest" });
+      } else {
+        candidate.removeAttribute("data-search-active");
+      }
+    }
+    activeSearchOption = option || null;
+  }
+  function modalTriggerOutsideSearch(trigger) {
+    if (universalSearchDialog && trigger instanceof Node && universalSearchDialog.contains(trigger)) {
+      return universalSearchTrigger || trigger;
+    }
+    return trigger;
+  }
+  function universalSearchURLWithLiveBoost(rawURL) {
+    if (!rawURL) {
+      return rawURL;
+    }
+    const pickState = document.getElementById("pick-state");
+    if (!pickState) {
+      return rawURL;
+    }
+    const origin = window.location && window.location.origin ? window.location.origin : "http://localhost";
+    let parsed;
+    try {
+      parsed = new URL(rawURL, origin);
+    } catch {
+      return rawURL;
+    }
+    const liveBoost = {};
+    for (const param of universalSearchBoostParams) {
+      const field = pickState.querySelector(`input[name="${param}"]`);
+      const value = field && typeof field.value === "string" ? field.value.trim() : "";
+      if (value) {
+        liveBoost[param] = value;
+        parsed.searchParams.set(param, value);
+      } else {
+        parsed.searchParams.delete(param);
+      }
+    }
+    const from = parsed.searchParams.get("from");
+    if (from) {
+      try {
+        const fromURL = new URL(from, origin);
+        for (const param of universalSearchBoostParams) {
+          fromURL.searchParams.delete(param);
+        }
+        for (const param of universalSearchBoostParams) {
+          if (liveBoost[param]) {
+            fromURL.searchParams.append(param, liveBoost[param]);
+          }
+        }
+        parsed.searchParams.set("from", fromURL.pathname + fromURL.search);
+      } catch {
+      }
+    }
+    return parsed.pathname + parsed.search;
+  }
+  function openUniversalSearch(trigger) {
+    if (!universalSearchDialog) {
+      return;
+    }
+    if (universalSearchDialog.open) {
+      if (universalSearchInput) {
+        universalSearchInput.focus({ preventScroll: true });
+      }
+      return;
+    }
+    openModalSheet(universalSearchDialog, trigger || universalSearchTrigger);
+    if (universalSearchInput) {
+      universalSearchInput.value = "";
+      if (universalSearchResults) {
+        const baseURL = universalSearchInput.getAttribute("hx-get") || universalSearchResults.getAttribute("data-search-results-url") || "";
+        const liveURL = universalSearchURLWithLiveBoost(baseURL);
+        if (liveURL) {
+          universalSearchResults.setAttribute("data-search-results-url", liveURL);
+        }
+      }
+    }
+    setActiveSearchOption(universalSearchDialog, null);
+    if (window.htmx && document.body) {
+      window.htmx.trigger(document.body, "search-open");
+    }
+  }
+  function closeUniversalSearch() {
+    if (!universalSearchDialog) {
+      return;
+    }
+    setActiveSearchOption(universalSearchDialog, null);
+    closeModalSheet(universalSearchDialog);
+  }
+  function isEditableShortcutTarget(target) {
+    if (!(target instanceof Element)) {
+      return false;
+    }
+    return Boolean(target.closest("input, textarea, select, [contenteditable]"));
+  }
+  function initSearch(ctx2, showToast) {
+    universalSearchDialog = document.getElementById("universal-search-dialog");
+    universalSearchTrigger = document.getElementById("universal-search-trigger");
+    universalSearchInput = document.getElementById("universal-search-q");
+    universalSearchResults = document.getElementById("universal-search-results");
+    activeSearchOption = null;
+    if (universalSearchDialog) {
+      universalSearchDialog.addEventListener("click", (event) => {
+        if (event.target === universalSearchDialog) {
+          closeUniversalSearch();
+        }
+      });
+      universalSearchDialog.addEventListener("cancel", (event) => {
+        event.preventDefault();
+        closeUniversalSearch();
+      });
+      universalSearchDialog.addEventListener("focusin", (event) => {
+        if (!(event.target instanceof Element)) {
+          return;
+        }
+        const option = event.target.closest("[data-search-option]");
+        if (option && universalSearchDialog && universalSearchDialog.contains(option)) {
+          setActiveSearchOption(universalSearchDialog, option);
+        }
+      });
+      document.body.addEventListener("search-leg-added", () => {
+        closeUniversalSearch();
+        showToast("Added to your slip.", "success");
+      });
+      ctx2.bus.on("htmx:afterSwap", (event) => {
+        const root = swappedRoot(event);
+        if (root instanceof Element && root.id === "universal-search-results") {
+          setActiveSearchOption(universalSearchDialog, null);
+        }
+      });
+    }
+    if (universalSearchTrigger && universalSearchDialog) {
+      universalSearchTrigger.addEventListener("click", () => openUniversalSearch(universalSearchTrigger));
+    }
+    if (universalSearchInput) {
+      universalSearchInput.addEventListener("htmx:configRequest", (event) => {
+        if (!event.detail) {
+          return;
+        }
+        const liveURL = universalSearchURLWithLiveBoost(event.detail.path || "");
+        if (liveURL) {
+          event.detail.path = liveURL;
+          if (universalSearchResults) {
+            universalSearchResults.setAttribute("data-search-results-url", liveURL);
+          }
+        }
+      });
+      universalSearchInput.addEventListener("input", () => {
+        setActiveSearchOption(universalSearchDialog, null);
+      });
+    }
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) {
+        return;
+      }
+      if (target.closest("[data-close-search-dialog]")) {
+        closeUniversalSearch();
+        return;
+      }
+      if (target.closest("[data-close-search-on-add]")) {
+        closeUniversalSearch();
+        return;
+      }
+    });
+    document.addEventListener("keydown", (event) => {
+      if (!universalSearchDialog) {
+        return;
+      }
+      const shortcut = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k";
+      if (!universalSearchDialog.open) {
+        if (anyOtherDialogOpen(universalSearchDialog)) {
+          return;
+        }
+        if (shortcut) {
+          event.preventDefault();
+          openUniversalSearch(universalSearchTrigger);
+          return;
+        }
+        if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !isEditableShortcutTarget(event.target)) {
+          event.preventDefault();
+          openUniversalSearch(universalSearchTrigger);
+        }
+        return;
+      }
+      if (shortcut) {
+        event.preventDefault();
+        if (universalSearchInput) {
+          universalSearchInput.focus({ preventScroll: true });
+        }
+        return;
+      }
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeUniversalSearch();
+        return;
+      }
+      const options = searchOptionElements(universalSearchDialog);
+      const focusedOption = event.target instanceof Element ? event.target.closest("[data-search-option]") : null;
+      const onSearchInput = event.target === universalSearchInput;
+      const onSearchOption = focusedOption !== null && options.includes(focusedOption);
+      if ((event.key === "ArrowDown" || event.key === "ArrowUp") && (onSearchInput || onSearchOption)) {
+        if (options.length === 0) {
+          return;
+        }
+        event.preventDefault();
+        const current = activeSearchOption ? options.indexOf(activeSearchOption) : -1;
+        let next;
+        if (event.key === "ArrowDown") {
+          next = current >= 0 ? (current + 1) % options.length : 0;
+        } else {
+          next = current >= 0 ? (current - 1 + options.length) % options.length : options.length - 1;
+        }
+        setActiveSearchOption(universalSearchDialog, options[next]);
+        options[next].focus({ preventScroll: true });
+        return;
+      }
+      if (onSearchInput && event.key === "Enter" && activeSearchOption && activeSearchOption.isConnected && options.includes(activeSearchOption)) {
+        event.preventDefault();
+        activeSearchOption.click();
+      }
+    });
   }
 
   // web/client/features/sheets.ts
@@ -2866,6 +3215,161 @@
     });
   }
 
+  // web/client/features/trail.ts
+  var navigationTrailKey = "pc_trail";
+  var navigationTrailLimit = 20;
+  function trailURL(value) {
+    if (typeof value !== "string" || !value.startsWith("/")) {
+      return "";
+    }
+    if (value.includes("\\")) {
+      return "";
+    }
+    if (value.charAt(1) === "/") {
+      return "";
+    }
+    for (let i = 0; i < value.length; i += 1) {
+      const code = value.charCodeAt(i);
+      if (code < 32 || code === 127) {
+        return "";
+      }
+    }
+    return value;
+  }
+  function parseNavigationTrail(raw) {
+    if (!raw) {
+      return [];
+    }
+    const parsed = parseJSON(raw);
+    if (!Array.isArray(parsed)) {
+      return null;
+    }
+    const trail = [];
+    for (const entry of parsed) {
+      if (!isRecord(entry) || typeof entry.path !== "string" || typeof entry.url !== "string") {
+        continue;
+      }
+      const url = trailURL(entry.url);
+      if (!url || !entry.path.startsWith("/")) {
+        continue;
+      }
+      trail.push({ path: entry.path, url });
+    }
+    return trail;
+  }
+  function readNavigationTrail(storage) {
+    const raw = readSessionString(navigationTrailKey, null, storage);
+    return parseNavigationTrail(raw);
+  }
+  function writeNavigationTrail(trail, storage) {
+    writeSessionString(navigationTrailKey, JSON.stringify(trail), storage);
+  }
+  function clearNavigationTrail(storage) {
+    removeSessionString(navigationTrailKey, storage);
+  }
+  function currentTrailScreen(location = window.location) {
+    const pathname = location.pathname;
+    const url = pathname + location.search;
+    const path = pathname === "/build/bet" ? url : pathname;
+    return { path, url };
+  }
+  function setBackHref(link, value) {
+    const url = trailURL(value);
+    if (!link || !url) {
+      return false;
+    }
+    link.setAttribute("href", url);
+    return true;
+  }
+  function initNavigationTrail(doc = document, location = window.location, storage) {
+    const header = doc.querySelector("[data-app-header]");
+    if (!header) {
+      clearNavigationTrail(storage);
+      return;
+    }
+    const back = header.querySelector("[data-back]");
+    const current = currentTrailScreen(location);
+    if (!back) {
+      writeNavigationTrail([current], storage);
+      return;
+    }
+    const trail = readNavigationTrail(storage);
+    if (trail === null) {
+      return;
+    }
+    if (doc.querySelector("[data-trail-skip]")) {
+      const previous2 = trail[trail.length - 1];
+      if (previous2 && previous2.path !== current.path) {
+        setBackHref(back, previous2.url);
+      }
+      return;
+    }
+    const existing = trail.findIndex((entry) => entry.path === current.path);
+    let previous;
+    if (existing >= 0) {
+      trail.length = existing + 1;
+      trail[existing] = current;
+      previous = existing > 0 ? trail[existing - 1] : null;
+    } else {
+      trail.push(current);
+      if (trail.length > navigationTrailLimit) {
+        trail.splice(0, trail.length - navigationTrailLimit);
+      }
+      previous = trail.length > 1 ? trail[trail.length - 2] : null;
+    }
+    writeNavigationTrail(trail, storage);
+    if (previous) {
+      setBackHref(back, previous.url);
+    }
+  }
+  function updateNavigationTrailURL(doc = document, location = window.location, storage) {
+    if (!doc.querySelector("[data-app-header]") || doc.querySelector("[data-trail-skip]")) {
+      return;
+    }
+    const trail = readNavigationTrail(storage);
+    if (!trail || trail.length === 0) {
+      return;
+    }
+    const current = currentTrailScreen(location);
+    const index = trail.findIndex((entry) => entry.path === current.path);
+    if (index === -1 || trail[index].url === current.url) {
+      return;
+    }
+    trail[index].url = current.url;
+    writeNavigationTrail(trail, storage);
+  }
+  function initTrail(ctx2, doc = document, win = window, storage) {
+    doc.addEventListener("click", (event) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
+      const back = event.target instanceof Element ? event.target.closest("[data-back]") : null;
+      if (!back || back.target && back.target !== "_self") {
+        return;
+      }
+      const trail = readNavigationTrail(storage);
+      if (!trail) {
+        return;
+      }
+      const current = currentTrailScreen(win.location);
+      const index = trail.findIndex((entry) => entry.path === current.path);
+      if (index === -1) {
+        return;
+      }
+      trail.length = index;
+      writeNavigationTrail(trail, storage);
+    });
+    ctx2.bus.on("htmx:pushedIntoHistory", () => updateNavigationTrailURL(doc, win.location, storage), {
+      target: "body"
+    });
+    win.addEventListener("pagehide", () => updateNavigationTrailURL(doc, win.location, storage));
+    if (doc.readyState === "loading") {
+      doc.addEventListener("DOMContentLoaded", () => initNavigationTrail(doc, win.location, storage), { once: true });
+    } else {
+      initNavigationTrail(doc, win.location, storage);
+    }
+  }
+
   // web/client/legacy.ts
   function initLegacy() {
     const localTimeFormat = new Intl.DateTimeFormat(void 0, {
@@ -3550,14 +4054,6 @@
       if (handleSheetClick(target)) {
         return;
       }
-      if (target.closest("[data-close-search-dialog]")) {
-        closeUniversalSearch();
-        return;
-      }
-      if (target.closest("[data-close-search-on-add]")) {
-        closeUniversalSearch();
-        return;
-      }
       const shareOpenButton = target.closest("[data-share-open]");
       if (shareOpenButton) {
         openShareSheet(shareOpenButton);
@@ -3741,237 +4237,6 @@
         value.textContent = `${targetInput.value || "0"}%`;
       }
       updateReasoningWarning(form);
-    });
-    const universalSearchDialog = document.getElementById("universal-search-dialog");
-    const universalSearchTrigger = document.getElementById("universal-search-trigger");
-    const universalSearchInput = document.getElementById("universal-search-q");
-    const universalSearchResults = document.getElementById("universal-search-results");
-    const universalSearchBoostParams = ["bb", "bp", "bt", "bl", "bo", "blo", "bg"];
-    let activeSearchOption = null;
-    function anyOtherDialogOpen(dialog) {
-      for (const openDialog of document.querySelectorAll("dialog[open]")) {
-        if (openDialog !== dialog) {
-          return true;
-        }
-      }
-      return false;
-    }
-    function searchOptionElements(dialog) {
-      if (!dialog) {
-        return [];
-      }
-      return Array.from(dialog.querySelectorAll("[data-search-option]")).filter(
-        (option) => option instanceof HTMLElement && !option.disabled && !option.closest(".hidden, [hidden]") && option.getAttribute("aria-disabled") !== "true"
-      );
-    }
-    function setActiveSearchOption(dialog, option) {
-      for (const candidate of searchOptionElements(dialog)) {
-        const active = candidate === option;
-        candidate.classList.toggle("bg-surface-2", active);
-        if (active) {
-          candidate.setAttribute("data-search-active", "true");
-          candidate.scrollIntoView({ block: "nearest" });
-        } else {
-          candidate.removeAttribute("data-search-active");
-        }
-      }
-      activeSearchOption = option || null;
-    }
-    function modalTriggerOutsideSearch(trigger) {
-      if (universalSearchDialog && trigger instanceof Node && universalSearchDialog.contains(trigger)) {
-        return universalSearchTrigger || trigger;
-      }
-      return trigger;
-    }
-    function universalSearchURLWithLiveBoost(rawURL) {
-      if (!rawURL) {
-        return rawURL;
-      }
-      const pickState = document.getElementById("pick-state");
-      if (!pickState) {
-        return rawURL;
-      }
-      const origin = window.location && window.location.origin ? window.location.origin : "http://localhost";
-      let parsed;
-      try {
-        parsed = new URL(rawURL, origin);
-      } catch {
-        return rawURL;
-      }
-      const liveBoost = {};
-      for (const param of universalSearchBoostParams) {
-        const field = pickState.querySelector(`input[name="${param}"]`);
-        const value = field && typeof field.value === "string" ? field.value.trim() : "";
-        if (value) {
-          liveBoost[param] = value;
-          parsed.searchParams.set(param, value);
-        } else {
-          parsed.searchParams.delete(param);
-        }
-      }
-      const from = parsed.searchParams.get("from");
-      if (from) {
-        try {
-          const fromURL = new URL(from, origin);
-          for (const param of universalSearchBoostParams) {
-            fromURL.searchParams.delete(param);
-          }
-          for (const param of universalSearchBoostParams) {
-            if (liveBoost[param]) {
-              fromURL.searchParams.append(param, liveBoost[param]);
-            }
-          }
-          parsed.searchParams.set("from", fromURL.pathname + fromURL.search);
-        } catch {
-        }
-      }
-      return parsed.pathname + parsed.search;
-    }
-    function openUniversalSearch(trigger) {
-      if (!universalSearchDialog) {
-        return;
-      }
-      if (universalSearchDialog.open) {
-        if (universalSearchInput) {
-          universalSearchInput.focus({ preventScroll: true });
-        }
-        return;
-      }
-      openModalSheet(universalSearchDialog, trigger || universalSearchTrigger);
-      if (universalSearchInput) {
-        universalSearchInput.value = "";
-        if (universalSearchResults) {
-          const baseURL = universalSearchInput.getAttribute("hx-get") || universalSearchResults.getAttribute("data-search-results-url") || "";
-          const liveURL = universalSearchURLWithLiveBoost(baseURL);
-          if (liveURL) {
-            universalSearchResults.setAttribute("data-search-results-url", liveURL);
-          }
-        }
-      }
-      setActiveSearchOption(universalSearchDialog, null);
-      if (window.htmx && document.body) {
-        window.htmx.trigger(document.body, "search-open");
-      }
-    }
-    function closeUniversalSearch() {
-      if (!universalSearchDialog) {
-        return;
-      }
-      setActiveSearchOption(universalSearchDialog, null);
-      closeModalSheet(universalSearchDialog);
-    }
-    function isEditableShortcutTarget(target) {
-      if (!(target instanceof Element)) {
-        return false;
-      }
-      return Boolean(target.closest("input, textarea, select, [contenteditable]"));
-    }
-    if (universalSearchDialog) {
-      universalSearchDialog.addEventListener("click", (event) => {
-        if (event.target === universalSearchDialog) {
-          closeUniversalSearch();
-        }
-      });
-      universalSearchDialog.addEventListener("cancel", (event) => {
-        event.preventDefault();
-        closeUniversalSearch();
-      });
-      universalSearchDialog.addEventListener("focusin", (event) => {
-        if (!(event.target instanceof Element)) {
-          return;
-        }
-        const option = event.target.closest("[data-search-option]");
-        if (option && universalSearchDialog.contains(option)) {
-          setActiveSearchOption(universalSearchDialog, option);
-        }
-      });
-      document.body.addEventListener("search-leg-added", () => {
-        closeUniversalSearch();
-        showToast("Added to your slip.", "success");
-      });
-      document.addEventListener("htmx:afterSwap", (event) => {
-        const root = swappedRoot(event);
-        if (root instanceof Element && root.id === "universal-search-results") {
-          setActiveSearchOption(universalSearchDialog, null);
-        }
-      });
-    }
-    if (universalSearchTrigger && universalSearchDialog) {
-      universalSearchTrigger.addEventListener("click", () => openUniversalSearch(universalSearchTrigger));
-    }
-    if (universalSearchInput) {
-      universalSearchInput.addEventListener("htmx:configRequest", (event) => {
-        if (!event.detail) {
-          return;
-        }
-        const liveURL = universalSearchURLWithLiveBoost(event.detail.path || "");
-        if (liveURL) {
-          event.detail.path = liveURL;
-          if (universalSearchResults) {
-            universalSearchResults.setAttribute("data-search-results-url", liveURL);
-          }
-        }
-      });
-      universalSearchInput.addEventListener("input", () => {
-        setActiveSearchOption(universalSearchDialog, null);
-      });
-    }
-    document.addEventListener("keydown", (event) => {
-      if (!universalSearchDialog) {
-        return;
-      }
-      const shortcut = (event.metaKey || event.ctrlKey) && !event.altKey && event.key.toLowerCase() === "k";
-      if (!universalSearchDialog.open) {
-        if (anyOtherDialogOpen(universalSearchDialog)) {
-          return;
-        }
-        if (shortcut) {
-          event.preventDefault();
-          openUniversalSearch(universalSearchTrigger);
-          return;
-        }
-        if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !isEditableShortcutTarget(event.target)) {
-          event.preventDefault();
-          openUniversalSearch(universalSearchTrigger);
-        }
-        return;
-      }
-      if (shortcut) {
-        event.preventDefault();
-        if (universalSearchInput) {
-          universalSearchInput.focus({ preventScroll: true });
-        }
-        return;
-      }
-      if (event.key === "Escape") {
-        event.preventDefault();
-        closeUniversalSearch();
-        return;
-      }
-      const options = searchOptionElements(universalSearchDialog);
-      const focusedOption = event.target instanceof Element ? event.target.closest("[data-search-option]") : null;
-      const onSearchInput = event.target === universalSearchInput;
-      const onSearchOption = focusedOption !== null && options.includes(focusedOption);
-      if ((event.key === "ArrowDown" || event.key === "ArrowUp") && (onSearchInput || onSearchOption)) {
-        if (options.length === 0) {
-          return;
-        }
-        event.preventDefault();
-        const current = activeSearchOption ? options.indexOf(activeSearchOption) : -1;
-        let next;
-        if (event.key === "ArrowDown") {
-          next = current >= 0 ? (current + 1) % options.length : 0;
-        } else {
-          next = current >= 0 ? (current - 1 + options.length) % options.length : options.length - 1;
-        }
-        setActiveSearchOption(universalSearchDialog, options[next]);
-        options[next].focus({ preventScroll: true });
-        return;
-      }
-      if (onSearchInput && event.key === "Enter" && activeSearchOption && activeSearchOption.isConnected && options.includes(activeSearchOption)) {
-        event.preventDefault();
-        activeSearchOption.click();
-      }
     });
     function resolveShareFeedback(button) {
       const selector = button?.getAttribute("data-share-feedback");
@@ -4175,80 +4440,6 @@
     document.body.addEventListener("htmx:timeout", (event) => {
       handleFailedTap(event, "timeout");
     });
-    function recordLazySection(event) {
-      const source = event.detail && event.detail.elt;
-      return source && source.closest ? source.closest("[data-record-lazy]") : null;
-    }
-    function showRecordSectionRetry(event) {
-      const section = recordLazySection(event);
-      if (!section) {
-        return;
-      }
-      const loading = section.querySelector("[data-record-loading]");
-      const retry = section.querySelector("[data-record-retry]");
-      if (loading) {
-        loading.classList.add("hidden");
-      }
-      if (retry) {
-        retry.classList.remove("hidden");
-      }
-    }
-    function resetRecordSectionRetry(event) {
-      const section = recordLazySection(event);
-      if (!section) {
-        return;
-      }
-      const retry = section.querySelector("[data-record-retry]");
-      if (!retry || retry.classList.contains("hidden")) {
-        return;
-      }
-      const loading = section.querySelector("[data-record-loading]");
-      retry.classList.add("hidden");
-      if (loading) {
-        loading.classList.remove("hidden");
-      }
-    }
-    document.body.addEventListener("htmx:beforeRequest", resetRecordSectionRetry);
-    document.body.addEventListener("htmx:responseError", showRecordSectionRetry);
-    document.body.addEventListener("htmx:sendError", showRecordSectionRetry);
-    document.body.addEventListener("htmx:timeout", showRecordSectionRetry);
-    function loadOnceTarget(event) {
-      const source = event.detail && event.detail.elt;
-      return source && source.hasAttribute && source.hasAttribute("data-load-once") ? source : null;
-    }
-    document.body.addEventListener("htmx:beforeRequest", (event) => {
-      const target = loadOnceTarget(event);
-      if (target && target.dataset.loaded === "1") {
-        event.preventDefault();
-      }
-    });
-    document.body.addEventListener("htmx:afterRequest", (event) => {
-      const target = loadOnceTarget(event);
-      if (target && event.detail && event.detail.successful) {
-        target.dataset.loaded = "1";
-      }
-    });
-    function resetFailedDisclosure(event) {
-      const target = loadOnceTarget(event);
-      if (!target || target.dataset.loaded === "1") {
-        return;
-      }
-      const details = target.closest("details");
-      if (details && details.open && target.tagName === "SUMMARY") {
-        details.open = false;
-      }
-      if (target.hasAttribute("data-ticket-research-toggle")) {
-        target.setAttribute("aria-expanded", "false");
-        const row = target.closest(".pick-line-group, .ui-ticket-row");
-        const drawer = row ? row.querySelector("[data-bet-preview-drawer]") : null;
-        if (drawer) {
-          drawer.hidden = true;
-        }
-      }
-    }
-    document.body.addEventListener("htmx:responseError", resetFailedDisclosure);
-    document.body.addEventListener("htmx:sendError", resetFailedDisclosure);
-    document.body.addEventListener("htmx:timeout", resetFailedDisclosure);
     let toastTimer = null;
     function showToast(message, tone = "error") {
       const existing = document.getElementById("app-toast");
@@ -5500,162 +5691,6 @@
         closeResearchBar(activeResearchBar);
       }
     });
-    const navigationTrailKey = "pc_trail";
-    const navigationTrailLimit = 20;
-    function trailURL(value) {
-      if (typeof value !== "string" || !value.startsWith("/")) {
-        return "";
-      }
-      if (value.includes("\\")) {
-        return "";
-      }
-      if (value.charAt(1) === "/") {
-        return "";
-      }
-      for (let i = 0; i < value.length; i += 1) {
-        const code = value.charCodeAt(i);
-        if (code < 32 || code === 127) {
-          return "";
-        }
-      }
-      return value;
-    }
-    function readNavigationTrail() {
-      try {
-        const raw = sessionStorage.getItem(navigationTrailKey);
-        if (!raw) {
-          return [];
-        }
-        const parsed = parseJSON(raw);
-        if (!Array.isArray(parsed)) {
-          return null;
-        }
-        const trail = [];
-        for (const entry of parsed) {
-          if (!isRecord(entry) || typeof entry.path !== "string" || typeof entry.url !== "string") {
-            continue;
-          }
-          const url = trailURL(entry.url);
-          if (!url || !entry.path.startsWith("/")) {
-            continue;
-          }
-          trail.push({ path: entry.path, url });
-        }
-        return trail;
-      } catch {
-        return null;
-      }
-    }
-    function writeNavigationTrail(trail) {
-      try {
-        sessionStorage.setItem(navigationTrailKey, JSON.stringify(trail));
-      } catch {
-      }
-    }
-    function clearNavigationTrail() {
-      try {
-        sessionStorage.removeItem(navigationTrailKey);
-      } catch {
-      }
-    }
-    function currentTrailScreen() {
-      const pathname = window.location.pathname;
-      const url = pathname + window.location.search;
-      const path = pathname === "/build/bet" ? url : pathname;
-      return { path, url };
-    }
-    function setBackHref(link, value) {
-      const url = trailURL(value);
-      if (!link || !url) {
-        return false;
-      }
-      link.setAttribute("href", url);
-      return true;
-    }
-    function initNavigationTrail() {
-      const header = document.querySelector("[data-app-header]");
-      if (!header) {
-        clearNavigationTrail();
-        return;
-      }
-      const back = header.querySelector("[data-back]");
-      const current = currentTrailScreen();
-      if (!back) {
-        writeNavigationTrail([current]);
-        return;
-      }
-      const trail = readNavigationTrail();
-      if (trail === null) {
-        return;
-      }
-      if (document.querySelector("[data-trail-skip]")) {
-        const previous2 = trail[trail.length - 1];
-        if (previous2 && previous2.path !== current.path) {
-          setBackHref(back, previous2.url);
-        }
-        return;
-      }
-      const existing = trail.findIndex((entry) => entry.path === current.path);
-      let previous;
-      if (existing >= 0) {
-        trail.length = existing + 1;
-        trail[existing] = current;
-        previous = existing > 0 ? trail[existing - 1] : null;
-      } else {
-        trail.push(current);
-        if (trail.length > navigationTrailLimit) {
-          trail.splice(0, trail.length - navigationTrailLimit);
-        }
-        previous = trail.length > 1 ? trail[trail.length - 2] : null;
-      }
-      writeNavigationTrail(trail);
-      if (previous) {
-        setBackHref(back, previous.url);
-      }
-    }
-    function updateNavigationTrailURL() {
-      if (!document.querySelector("[data-app-header]") || document.querySelector("[data-trail-skip]")) {
-        return;
-      }
-      const trail = readNavigationTrail();
-      if (!trail || trail.length === 0) {
-        return;
-      }
-      const current = currentTrailScreen();
-      const index = trail.findIndex((entry) => entry.path === current.path);
-      if (index === -1 || trail[index].url === current.url) {
-        return;
-      }
-      trail[index].url = current.url;
-      writeNavigationTrail(trail);
-    }
-    document.addEventListener("click", (event) => {
-      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-        return;
-      }
-      const back = event.target instanceof Element ? event.target.closest("[data-back]") : null;
-      if (!back || back.target && back.target !== "_self") {
-        return;
-      }
-      const trail = readNavigationTrail();
-      if (!trail) {
-        return;
-      }
-      const current = currentTrailScreen();
-      const index = trail.findIndex((entry) => entry.path === current.path);
-      if (index === -1) {
-        return;
-      }
-      trail.length = index;
-      writeNavigationTrail(trail);
-    });
-    document.body.addEventListener("htmx:pushedIntoHistory", updateNavigationTrailURL);
-    window.addEventListener("pagehide", updateNavigationTrailURL);
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", initNavigationTrail, { once: true });
-    } else {
-      initNavigationTrail();
-    }
     function bankrollFormatDollars(amount) {
       if (!Number.isFinite(amount)) {
         return "";
@@ -6741,7 +6776,7 @@
         }
       }
     });
-    return { syncTrayBankroll };
+    return { syncTrayBankroll, showToast };
   }
 
   // web/client/main.ts
@@ -6759,4 +6794,7 @@
   initStrips(ctx);
   initTerms(ctx);
   initPlayPopovers(ctx);
+  initSearch(ctx, (message, tone) => legacy.showToast(message, tone));
+  initRecord(ctx);
+  initTrail(ctx);
 })();
