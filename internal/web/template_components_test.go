@@ -2,6 +2,7 @@ package web_test
 
 import (
 	"io/fs"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -59,6 +60,65 @@ func TestTemplatesMeetTouchFloorAndSeparateDestructiveActions(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestStaticCSSDefinesPhoneDensityTokensAndCompactPrimitives pins the shared
+// phone-first density tokens and primitives in the compiled stylesheet while
+// keeping semantic color rules and the utilities layer ahead of them.
+func TestStaticCSSDefinesPhoneDensityTokensAndCompactPrimitives(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(source)
+
+	for _, want := range []string{
+		"--page-gutter-x:.625rem",
+		"--page-gutter-t:.625rem",
+		"--card-pad-x:.625rem",
+		"--card-pad-y:.5rem",
+		"--stack-gap:.625rem",
+		"@media (min-width:640px){:root{--page-gutter-x:1rem;--page-gutter-t:1rem;--card-pad-x:1rem;--card-pad-y:.875rem;--stack-gap:1rem}}",
+		".ui-card-pad{padding:var(--card-pad-y) var(--card-pad-x)}",
+		".ui-row-list{",
+		".ui-row-item{",
+		".ui-row-list>.ui-row-item+.ui-row-item,.ui-row-item+.ui-row-item{border-top:1px solid var(--line)}",
+		".ui-identity-wrap{",
+		".ui-chip--compact{",
+		`.ui-chip--compact:after{content:"";position:absolute;inset:-.5rem 0}`,
+		`.ui-segmented>button:after,.ui-segmented>a:after,.ui-segmented>.ui-segmented-item:after{content:"";position:absolute;inset:-.5rem 0}`,
+		".ui-strip:has(.ui-chip--compact){",
+	} {
+		assert.Contains(t, style, want)
+	}
+
+	chip := strings.Index(style, ".ui-chip{")
+	compactChip := strings.Index(style, ".ui-chip--compact{")
+	require.NotEqual(t, -1, chip, "the base chip rule exists")
+	require.NotEqual(t, -1, compactChip, "the compact chip rule exists")
+	assert.Less(t, chip, compactChip, "the compact modifier overrides the base chip")
+
+	rowList := strings.Index(style, ".ui-row-list{")
+	require.NotEqual(t, -1, rowList)
+	for _, semantic := range []string{
+		".ui-badge{",
+		".badge-won{",
+		".chance-1{",
+		".grade-a{",
+		".price-good{",
+	} {
+		index := strings.Index(style, semantic)
+		require.NotEqual(t, -1, index, "semantic rule %s exists", semantic)
+		if semantic == ".ui-badge{" {
+			assert.Less(t, index, strings.Index(style, ".chance-1{"),
+				"ui-badge stays ahead of semantic chance colors")
+			continue
+		}
+		assert.Less(t, rowList, index, "density primitives stay ahead of %s", semantic)
+	}
+
+	assert.Less(t, strings.Index(style, "@layer components{"), strings.Index(style, "@layer utilities{"),
+		"component rules keep their layer order")
 }
 
 // TestTemplatesUseSharedStatusBadgesAndButtons keeps Draft/status badges and

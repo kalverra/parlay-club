@@ -297,7 +297,7 @@ dock/sticky offsets)
 Risk: medium (changes the shared shell on every screen, though layout and component contract tests verify header, tab
 bar, dock, and touch-floor invariants)
 
-- [ ] Add phone-first density tokens (`--page-gutter-x`, `--page-gutter-t`, `--card-pad-x`, `--card-pad-y`,
+- [x] Add phone-first density tokens (`--page-gutter-x`, `--page-gutter-t`, `--card-pad-x`, `--card-pad-y`,
       `--stack-gap`) and shared primitives (`.ui-card-pad`, `.ui-row-list` / `.ui-row-item`, `.ui-chip--compact`,
       compact `.ui-segmented` with `44px` expanded hit areas, `.ui-identity-wrap`) in `web/tailwind/input.css`,
       preserving `@layer components` ordering and regenerating `web/static/app.css`, with CSS contract tests in

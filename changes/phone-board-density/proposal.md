@@ -1,6 +1,6 @@
 ---
 slug: phone-board-density
-status: designed
+status: implementing
 created: "2026-12-30"
 summary: Adopt sportsbook-grade phone density across every screen—tighter shell gutters, compact headers, wrapped names, and two-line pick cells—and enshrine the budgets in primitives, docs, sandbox presets, and checks.
 accepted_by:

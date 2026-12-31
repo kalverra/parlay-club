@@ -117,6 +117,8 @@
   --dock-reserve: 15rem;
 }
 
+
+
 /* Paper & Turf (default): deep stadium felt chrome + warm ticket paper cards. */
 :root,
 [data-theme="paper-turf"] {
@@ -483,6 +485,26 @@
   --font-code: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
+/* Phone-first density: compact gutters and card padding on phones, widening
+   back out from 640px. */
+:root {
+  --page-gutter-x: 0.625rem;
+  --page-gutter-t: 0.625rem;
+  --card-pad-x: 0.625rem;
+  --card-pad-y: 0.5rem;
+  --stack-gap: 0.625rem;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --page-gutter-x: 1rem;
+    --page-gutter-t: 1rem;
+    --card-pad-x: 1rem;
+    --card-pad-y: 0.875rem;
+    --stack-gap: 1rem;
+  }
+}
+
 @layer components {
   .ui-card,
   .ui-slip-card,
@@ -491,6 +513,37 @@
     color: var(--ink);
     border: 1px solid var(--line);
     border-radius: 0.5rem;
+  }
+
+  /* Shared phone density primitives. Cards tighten their padding on phones
+     and reopen from 640px; repeated items share a single hairline list
+     instead of nested rounded cards. */
+  .ui-card-pad {
+    padding: var(--card-pad-y) var(--card-pad-x);
+  }
+
+  .ui-row-list {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .ui-row-item {
+    min-width: 0;
+    padding: 0.375rem 0.625rem;
+  }
+
+  .ui-row-list > .ui-row-item + .ui-row-item,
+  .ui-row-item + .ui-row-item {
+    border-top: 1px solid var(--line);
+  }
+
+  /* Primary identities wrap instead of clipping with an ellipsis on narrow
+     phones. */
+  .ui-identity-wrap {
+    min-width: 0;
+    overflow-wrap: break-word;
+    white-space: normal;
+    line-height: 1.2;
   }
 
   /* A stitched border hangs under the Thanksgiving header without adding height
@@ -929,6 +982,22 @@
     color: var(--accent-ink);
   }
 
+  /* Compact chips keep a 32px visual height and expand their tap target to
+     the 44px floor with an invisible pseudo-element, like .ui-help-bubble. */
+  .ui-chip--compact {
+    position: relative;
+    min-height: 2rem;
+    padding: 0.25rem 0.625rem;
+    font-size: 0.75rem;
+    line-height: 1.125rem;
+  }
+
+  .ui-chip--compact::after {
+    content: "";
+    position: absolute;
+    inset: -0.5rem 0;
+  }
+
   .ui-segmented {
     display: inline-flex;
     align-items: stretch;
@@ -942,11 +1011,12 @@
   .ui-segmented > button,
   .ui-segmented > a,
   .ui-segmented > .ui-segmented-item {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 0.25rem;
-    min-height: 2.75rem;
+    min-height: 2rem;
     padding: 0.3125rem 0.625rem;
     border: 0;
     border-radius: 0.375rem;
@@ -958,6 +1028,14 @@
     text-decoration: none;
     cursor: pointer;
     transition: background-color 150ms ease, color 150ms ease;
+  }
+
+  .ui-segmented > button::after,
+  .ui-segmented > a::after,
+  .ui-segmented > .ui-segmented-item::after {
+    content: "";
+    position: absolute;
+    inset: -0.5rem 0;
   }
 
   .ui-segmented > button:hover:not(:disabled),
@@ -997,6 +1075,14 @@
     scroll-snap-type: x proximity;
     scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
+  }
+
+  /* Compact chips inside a scrolling strip need vertical padding so the
+     horizontal overflow clip does not trim their expanded hit boxes; the
+     matching negative margin keeps the strip's footprint unchanged. */
+  .ui-strip:has(.ui-chip--compact) {
+    padding-block: 0.5rem;
+    margin-block: -0.5rem;
   }
 
   .ui-strip[data-strip-scrollable] {
