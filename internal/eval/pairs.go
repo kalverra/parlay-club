@@ -127,7 +127,7 @@ func buildPairDiscoveryCtx(ctx context.Context, slate MarketSlate, opts Options)
 				}
 
 				findings := analyzer.Lint([]analyzer.Leg{legI.Leg, legJ.Leg}, gameMap)
-				if hasLintCode(findings, "book_refuses") {
+				if hasBookRefuses(findings) {
 					continue
 				}
 
@@ -500,9 +500,9 @@ func pairArchetype(a, b analyzer.Leg, favTeam, dogTeam string) (archetype, relat
 	return fmt.Sprintf("(%s, opp_%s)", da.token, db.token), "opp", swapped
 }
 
-func hasLintCode(findings []analyzer.LintFinding, code string) bool {
+func hasBookRefuses(findings []analyzer.LintFinding) bool {
 	for _, f := range findings {
-		if f.Code == code {
+		if f.Code == "book_refuses" {
 			return true
 		}
 	}

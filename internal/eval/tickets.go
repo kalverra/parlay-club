@@ -224,7 +224,7 @@ func bookRefusesPairs(legs []indexedLeg, gameMap map[string]analyzer.Game) map[[
 				[]analyzer.Leg{legs[i].leg.Leg, legs[j].leg.Leg},
 				gameMap,
 			)
-			if hasLintCode(findings, "book_refuses") {
+			if hasBookRefuses(findings) {
 				out[ticketPairKey(legs[i].idx, legs[j].idx)] = true
 			}
 		}

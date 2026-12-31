@@ -193,7 +193,7 @@ Complexity: medium (the reader must name pairs exactly as the estimator does, fr
 Risk: low (pure functions covered by table and agreement tests)
 
 - [x] Change `gameFavDogTeams` to take legs and the two teams, and prove the estimator's output does not change.
-- [ ] Add `ReadPairs` with its state rules, chance-range check, and ordering, plus the state table tests and the
+- [x] Add `ReadPairs` with its state rules, chance-range check, and ordering, plus the state table tests and the
       name-agreement test.
 
 ### Phase 2: Show the read on the slip screen
