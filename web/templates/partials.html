@@ -5006,7 +5006,7 @@
           >
             <span>Filters</span>
             {{if .FiltersActive}}<span class="inline-block h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true"></span>{{end}}
-            <span class="ui-disclosure-chevron text-ink-muted" aria-hidden="true">&#9662;</span>
+            <span class="ui-disclosure-chevron {{if .FiltersActive}}text-ink-muted{{else}}text-chrome-muted{{end}}" aria-hidden="true">&#9662;</span>
           </summary>
           <div class="ui-disclosure-body absolute inset-x-0 top-full z-30 mt-1 max-h-[60vh] space-y-1.5 overflow-y-auto rounded-lg border border-line bg-surface p-2 text-ink shadow-xl">
             {{if .FiltersSummary}}<p class="truncate px-1 text-2xs font-medium text-ink-muted" data-detail-filters-summary>{{.FiltersSummary}}</p>{{end}}
