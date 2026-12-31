@@ -373,7 +373,7 @@ a separate optimizer count unmoved)
 
 Risk: medium (tests cover the math and ranking, but a filtering mistake would show one Versus player another's pick)
 
-- [ ] Add `LegCut`, `BookCut`, and `Callout` to the analyzer with their copy, fill them in `ReviewSlip`, make
+- [x] Add `LegCut`, `BookCut`, and `Callout` to the analyzer with their copy, fill them in `ReviewSlip`, make
       `ForViewer` narrow the leg reports and rebuild both, and check each `ForViewer` caller. Cover every case in the
       cut table, the callout order, equality with `TicketHoldPct`, and viewer filtering with tests. Leave `ParlayGrade`
       in place.

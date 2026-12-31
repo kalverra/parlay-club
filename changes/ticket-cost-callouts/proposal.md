@@ -1,6 +1,6 @@
 ---
 slug: ticket-cost-callouts
-status: designed
+status: implementing
 created: "2026-12-31"
 summary: The Parlay grade letter goes away; tickets show about how much the book keeps, one callout at most, and findings as short picture rows, and legs stop wearing a Fair Price badge.
 accepted_by:

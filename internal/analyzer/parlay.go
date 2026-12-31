@@ -36,12 +36,15 @@ type ParlayGrade struct {
 }
 
 // SlipReview is everything the slip surfaces render: one report per leg, the
-// parlay grade, the kickoff pacing, and the construction findings.
+// book's cut, the callout, the parlay grade, the kickoff pacing, and the
+// construction findings.
 type SlipReview struct {
-	Legs   []LegReport
-	Parlay ParlayGrade
-	Pacing SweatPacing
-	Lints  []LintFinding
+	Legs    []LegReport
+	Cut     BookCut
+	Callout Callout
+	Parlay  ParlayGrade
+	Pacing  SweatPacing
+	Lints   []LintFinding
 }
 
 // ReviewedSlip pairs the position-enriched analyzer legs with their computed
@@ -52,10 +55,11 @@ type ReviewedSlip struct {
 }
 
 // ForViewer returns a ReviewedSlip scoped to viewerLegs: Legs keeps only the
-// matching leg IDs in slip order, and Review.Lints keeps findings that mention
-// at least one of those legs. Parlay grade, Sweat pacing, and LegReports stay
-// attached to the shared slip context. Returns zero ReviewedSlip when no legs
-// match.
+// matching leg IDs in slip order, Review.Legs keeps their reports, Review.Lints
+// keeps findings that mention at least one of those legs, and Review.Cut and
+// Review.Callout are rebuilt from what is left. Parlay grade and Sweat pacing
+// stay attached to the shared slip context. Returns zero ReviewedSlip when no
+// legs match.
 func (r ReviewedSlip) ForViewer(viewerLegs []db.Leg) ReviewedSlip {
 	if len(viewerLegs) == 0 || len(r.Legs) == 0 {
 		return ReviewedSlip{}
@@ -67,9 +71,14 @@ func (r ReviewedSlip) ForViewer(viewerLegs []db.Leg) ReviewedSlip {
 		}
 	}
 	outLegs := make([]Leg, 0, len(viewerLegs))
-	for _, leg := range r.Legs {
-		if viewerIDs[leg.ID] {
-			outLegs = append(outLegs, leg)
+	outReports := make([]LegReport, 0, len(viewerLegs))
+	for i, leg := range r.Legs {
+		if !viewerIDs[leg.ID] {
+			continue
+		}
+		outLegs = append(outLegs, leg)
+		if i < len(r.Review.Legs) {
+			outReports = append(outReports, r.Review.Legs[i])
 		}
 	}
 	if len(outLegs) == 0 {
@@ -85,15 +94,19 @@ func (r ReviewedSlip) ForViewer(viewerLegs []db.Leg) ReviewedSlip {
 			}
 		}
 	}
+	filtered.Legs = outReports
+	filtered.Cut = buildBookCut(outLegs, outReports)
+	filtered.Callout = pickCallout(outLegs, outReports, filtered.Lints)
 	return ReviewedSlip{
 		Legs:   outLegs,
 		Review: filtered,
 	}
 }
 
-// ReviewSlip grades every leg, builds the parlay grade, paces the kickoffs, and
-// runs the construction linter. games may miss a leg; that leg still gets a hit
-// chance from its price and no Value grade.
+// ReviewSlip grades every leg, builds the book's cut and callout, paces the
+// kickoffs, runs the construction linter, and builds the parlay grade. games
+// may miss a leg; that leg still gets a hit chance from its price and no Value
+// grade.
 func ReviewSlip(legs []Leg, games map[string]Game) SlipReview {
 	review := SlipReview{
 		Legs:  make([]LegReport, 0, len(legs)),
@@ -103,7 +116,10 @@ func ReviewSlip(legs []Leg, games map[string]Game) SlipReview {
 		game, ok := games[leg.GameID]
 		review.Legs = append(review.Legs, GradeLeg(leg, game, ok && leg.GameID != ""))
 	}
+	fillLegCuts(legs, review.Legs, games)
 	fillPayoutShares(legs, review.Legs)
+	review.Cut = buildBookCut(legs, review.Legs)
+	review.Callout = pickCallout(legs, review.Legs, review.Lints)
 	review.Parlay = gradeParlay(legs, review.Legs, review.Lints, games)
 	review.Pacing = sweatPacing(legs, games)
 	return review
@@ -351,12 +367,19 @@ func ticketHoldStats(legs []Leg, reports []LegReport, games map[string]Game) (ho
 // LegHold is the measured two-way hold when the game carries a quote, else the
 // market baseline. Zero means the market has no hold estimate.
 func LegHold(leg Leg, games map[string]Game) float64 {
+	hold, _ := legHold(leg, games)
+	return hold
+}
+
+// legHold reports the hold estimate and whether it was measured from a
+// two-way quote rather than guessed from the market baseline.
+func legHold(leg Leg, games map[string]Game) (hold float64, measured bool) {
 	if game, ok := games[leg.GameID]; ok {
 		if quote, found := marketQuoteForLeg(game, leg); found && quote.HoldPct > 0 {
-			return quote.HoldPct
+			return quote.HoldPct, true
 		}
 	}
-	return baselineHold(leg.Market)
+	return baselineHold(leg.Market), false
 }
 
 // fairEstimate de-vigs a leg's price by its hold. A fair reference already is

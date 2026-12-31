@@ -122,7 +122,7 @@ func TestReviewedSlipForViewer(t *testing.T) {
 		},
 	}
 
-	t.Run("keeps matching legs in slip order and relevant lints", func(t *testing.T) {
+	t.Run("keeps matching legs and reports in slip order and relevant lints", func(t *testing.T) {
 		t.Parallel()
 
 		// Pass viewerLegs in reverse order to verify slip order is preserved.
@@ -133,8 +133,10 @@ func TestReviewedSlipForViewer(t *testing.T) {
 
 		assert.Equal(t, sharedParlay, filtered.Review.Parlay)
 		assert.Equal(t, sharedPacing, filtered.Review.Pacing)
-		assert.Equal(t, sharedReports, filtered.Review.Legs)
+		assert.Equal(t, []analyzer.LegReport{sharedReports[0], sharedReports[2]}, filtered.Review.Legs)
 		assert.Equal(t, []analyzer.LintFinding{lintViewerOnly, lintCrossMember}, filtered.Review.Lints)
+		assert.Equal(t, analyzer.BookCut{}, filtered.Review.Cut)
+		assert.Equal(t, analyzer.Callout{}, filtered.Review.Callout)
 	})
 
 	t.Run("empty viewer subset returns zero ReviewedSlip", func(t *testing.T) {

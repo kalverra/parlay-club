@@ -128,6 +128,7 @@ type LegReport struct {
 	Hit   HitChance
 	Value ValueGrade
 	EV    ExpectedValue
+	Cut   LegCut
 }
 
 // Facts returns up to three rows: the rows that moved the score, largest impact
