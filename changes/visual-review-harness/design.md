@@ -365,7 +365,7 @@ must not be trusted blindly)
 - [x] Add sandbox-only `GET /dev/sandbox/info` in `cmd/server/sandbox.go` returning mode, stage, clock, personas, the
       build stamp from `runtime/debug.ReadBuildInfo`, and a `fixtures` object sourced from the showcase package (empty
       until Phase 3), and add the route to the outside-sandbox 404 test in `cmd/server/sandbox_test.go`.
-- [ ] Add `scripts/phone-review.mjs` and the `phone-review` mise task with the flags, JSON shape, fresh-build default,
+- [x] Add `scripts/phone-review.mjs` and the `phone-review` mise task with the flags, JSON shape, fresh-build default,
       and reuse rules from Approach, then document the command, the Node minimum, the blocked remote images, and the
       reuse rules in `docs/guides/local-dev.md` and name it beside the audit in the Enforcement section of
       `docs/concepts/phone-ui.md`.

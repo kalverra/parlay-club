@@ -33,7 +33,7 @@
 ## Guide
 
 - [GCP setup](guides/gcp-setup.md): Create the Google Cloud project resources once, add the secrets and GitHub variables, and run the first deploy that puts the app on Cloud Run.
-- [Local development](guides/local-dev.md): Start the app with hot reload, preview holiday themes, run the offline Sunday sandbox or a prod clone, and set up the git hooks.
+- [Local development](guides/local-dev.md): Start the app with hot reload, preview holiday themes, run the offline Sunday sandbox or a prod clone, review one phone screen, and set up the git hooks.
 
 ## Reference
 

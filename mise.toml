@@ -70,3 +70,7 @@ run = "LIVE_TESTS=1 go test -v ./internal/ingest/..."
 [tasks.phone-audit]
 description = "Audit core screens at phone viewports and themes in headless Chrome"
 run = "node scripts/phone-audit.mjs"
+
+[tasks.phone-review]
+description = "Capture one phone screen's PNG and layout measurements in headless Chrome"
+run = "node scripts/phone-review.mjs"

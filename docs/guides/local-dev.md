@@ -2,11 +2,11 @@
 id: local-dev
 title: Local development
 type: guide
-summary: Start the app with hot reload, preview holiday themes, run the offline Sunday sandbox or a prod clone, and set up the git hooks.
-tags: [development, mise, air, tailwind, server, sandbox, clone, offline, holiday, theme, preview]
+summary: Start the app with hot reload, preview holiday themes, run the offline Sunday sandbox or a prod clone, review one phone screen, and set up the git hooks.
+tags: [development, mise, air, tailwind, server, sandbox, clone, offline, holiday, theme, preview, phone-review]
 budget:
-  max_lines: 340
-  reason: The guide is the one place that names every way to run the app locally (hot reload, the Sunday sandbox, the phone view, and the prod clone), and each needs its own short section.
+  max_lines: 390
+  reason: The guide is the one place that names every way to run the app locally (hot reload, the Sunday sandbox, phone review, the phone view, and the prod clone), and each needs its own short section.
 ---
 
 # Local development
@@ -133,6 +133,36 @@ rm -f data/sunday-sandbox.db*
 
 The normal dev database is separate, so that command never touches your own slips. Production rejects
 `SUNDAY_SANDBOX=1`; see [Configuration](../reference/config.md).
+
+## Review one phone screen
+
+`mise run phone-review -- <flags>` captures one screen at one phone viewport and theme and returns a PNG plus JSON
+measurements. It needs Node 22 or newer with global `WebSocket`, `Headers.getSetCookie`, and `AbortSignal.timeout`, and
+the same Chrome binary as the audit (`CHROME_BIN` overrides discovery).
+
+```sh
+mise run phone-review -- --fixture research-crowded --viewport reference --theme paper-turf
+mise run phone-review -- --route /build --viewport compact --act scroll:bottom --clip "#research-player"
+```
+
+Use `--fixture <name>` for a named showcase fixture or `--route <path>` for any sandbox path. `--viewport` is `compact`
+(`360 × 800`), `reference` (`412 × 915`, default), or `large` (`448 × 997`); `--theme` defaults to `paper-turf`. Repeat
+`--act <kind>:<target>` to apply `scroll:<selector|y|top|bottom>`, `click:<selector>`, or `wait:<ms>` in order.
+`--clip <selector>` crops the PNG to one element, and `--out <path>` overrides the default
+`tmp/phone-review/<screen>-<viewport>-<theme>.png`.
+
+The command prints one JSON object on stdout (screen, URL, viewport, theme, actions, stage, build stamp, freshness,
+fixture provenance and note, measurements including `overflow` and `scrollY`, clip rect, and PNG path) and a short human
+summary on stderr. By default it builds a fresh sandbox binary first and exits non-zero with the compiler output on a
+build failure, so a screenshot never shows an old binary.
+
+`--reuse <url>` skips the build and points at a running offline sandbox on a free port. It signs in, requires
+`GET /dev/sandbox/info` to answer as a sandbox (a normal dev server fails with "not a sandbox server"), refuses any
+stage but `morning`, and compares the server's `vcs.revision` with `git rev-parse HEAD`, failing unless `--allow-stale`
+is passed. A dirty build prints `build.modified` and `freshness: "unverified"` without failing.
+
+Remote images stay blocked (`https://*`, `*espncdn.com*`) so runs are identical offline; screenshots show initials
+fallbacks instead of portraits.
 
 ## Run a prod clone
 

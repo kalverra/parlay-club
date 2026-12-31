@@ -195,7 +195,10 @@ Two gates keep the contract from drifting:
 - **Headless-Chrome phone audit** (`scripts/phone-audit.mjs`, run as `mise run phone-audit`) visits the core routes at
   `360 × 800`, `412 × 915`, and `448 × 997` across themes and fails on horizontal overflow, pick rows `> 64px` (`> 80px`
   when wrapped at `360px`), pick cells under `44px`, clipped player names, and a first market card more than `128px`
-  below the top of `#pick-detail`.
+  below the top of `#pick-detail`. Its sibling review command (`scripts/phone-review.mjs`, run as
+  `mise run phone-review`) uses the same harness for one screen, viewport, theme, optional actions, and optional clip,
+  returning a PNG plus the raw JSON measurements without adding checks; see
+  [Local development](../guides/local-dev.md#review-one-phone-screen).
 
 ## Related
 
