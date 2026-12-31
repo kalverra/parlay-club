@@ -114,7 +114,10 @@ test("press and fill drive the search dialog through a real swap", { timeout: 30
   await waitForSwap(
     cdp,
     async () => {
-      await evaluate(cdp, 'document.querySelector("#universal-search-q").dispatchEvent(new Event("search", { bubbles: true })); true');
+      await evaluate(
+        cdp,
+        'document.querySelector("#universal-search-q").dispatchEvent(new Event("search", { bubbles: true })); true',
+      );
     },
     'document.querySelector("#universal-search-results")?.getAttribute("data-search-results-url") !== null',
     { label: "search results request to settle" },
@@ -161,15 +164,18 @@ test("waitForSwap preserves formatted times across a shell swap", { timeout: 300
   assert.equal(formatted, true, "time elements stay localized after an HTMX swap");
 });
 
-test("captureNetwork records the bundle's client-timing beacon for a real navigation tap", { timeout: 30000 }, async () => {
-  const { cdp } = chrome;
-  await openScenario(cdp);
-  const network = captureNetwork(cdp);
-  try {
-    network.clear();
-    const clicked = await evaluate(
-      cdp,
-      `(() => {
+test(
+  "captureNetwork records the bundle's client-timing beacon for a real navigation tap",
+  { timeout: 30000 },
+  async () => {
+    const { cdp } = chrome;
+    await openScenario(cdp);
+    const network = captureNetwork(cdp);
+    try {
+      network.clear();
+      const clicked = await evaluate(
+        cdp,
+        `(() => {
         const anchor = document.querySelector("a[data-back]");
         if (!(anchor instanceof HTMLAnchorElement)) {
           return false;
@@ -177,28 +183,33 @@ test("captureNetwork records the bundle's client-timing beacon for a real naviga
         anchor.click();
         return true;
       })()`,
-    );
-    assert.equal(clicked, true, "the slip header exposes a back link to tap");
-    const request = await network.waitForRequest("/client-timing", { label: "client timing beacon" });
-    await waitFor(cdp, 'window.location.pathname.startsWith("/groups/") && window.location.pathname.endsWith("/week")', {
-      label: "back link to reach the week page",
-    });
-    assert.equal(request.method, "POST");
-    assert.ok(request.postData, "the captured beacon kept its JSON body");
-    const payload = JSON.parse(request.postData);
-    assert.equal(payload.v, 1);
-    assert.equal(payload.kind, "navigation");
-    assert.equal(payload.route, "/groups/{id}/week");
-    assert.ok(payload.basis === "fcp" || payload.basis === "dcl", "basis names a navigation milestone");
-    assert.equal(typeof payload.duration_ms, "number");
-    assert.ok(payload.duration_ms >= 0, "duration is a measured millisecond count");
-    for (const key of Object.keys(payload)) {
-      assert.ok(ALLOWED_TIMING_FIELDS.has(key), `unexpected beacon field ${key}`);
+      );
+      assert.equal(clicked, true, "the slip header exposes a back link to tap");
+      const request = await network.waitForRequest("/client-timing", { label: "client timing beacon" });
+      await waitFor(
+        cdp,
+        'window.location.pathname.startsWith("/groups/") && window.location.pathname.endsWith("/week")',
+        {
+          label: "back link to reach the week page",
+        },
+      );
+      assert.equal(request.method, "POST");
+      assert.ok(request.postData, "the captured beacon kept its JSON body");
+      const payload = JSON.parse(request.postData);
+      assert.equal(payload.v, 1);
+      assert.equal(payload.kind, "navigation");
+      assert.equal(payload.route, "/groups/{id}/week");
+      assert.ok(payload.basis === "fcp" || payload.basis === "dcl", "basis names a navigation milestone");
+      assert.equal(typeof payload.duration_ms, "number");
+      assert.ok(payload.duration_ms >= 0, "duration is a measured millisecond count");
+      for (const key of Object.keys(payload)) {
+        assert.ok(ALLOWED_TIMING_FIELDS.has(key), `unexpected beacon field ${key}`);
+      }
+    } finally {
+      network.stop();
     }
-  } finally {
-    network.stop();
-  }
-});
+  },
+);
 
 test("tray sheet opens from the dock request trigger and restores focus on close", { timeout: 30000 }, async () => {
   const { cdp } = chrome;
@@ -398,4 +409,549 @@ test("tag explain sheet opens with the chip details and restores focus on close"
     })()`,
     { label: "focus to return to the tag chip" },
   );
+});
+
+test("play-marker popovers open inside the viewport and close on Escape", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "live");
+  await waitFor(cdp, 'document.querySelector("[data-play-marker]") !== null', {
+    label: "live play marker",
+  });
+  const tapped = await evaluate(
+    cdp,
+    `(async () => {
+      const marker = document.querySelector("[data-play-marker]");
+      const wrap = marker?.closest("[data-play-marker-wrap]");
+      if (!(marker instanceof HTMLElement) || !(wrap instanceof HTMLElement)) {
+        return false;
+      }
+      const details = marker.closest("details");
+      if (details instanceof HTMLDetailsElement && !details.open) {
+        details.open = true;
+      }
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      wrap.scrollIntoView({ block: "center", inline: "center" });
+      marker.focus({ preventScroll: true });
+      marker.click();
+      return true;
+    })()`,
+    true,
+  );
+  assert.equal(tapped, true, "the live page exposes a play marker to tap");
+  await waitFor(
+    cdp,
+    `(() => {
+      const wrap = document.querySelector("[data-play-marker-wrap][data-play-open=true]");
+      const popover = wrap?.querySelector("[data-play-popover]");
+      return popover instanceof HTMLElement && !popover.classList.contains("hidden");
+    })()`,
+    { label: "play popover to open" },
+  );
+  const opened = await evaluate(
+    cdp,
+    `(() => {
+      const wrap = document.querySelector("[data-play-marker-wrap][data-play-open=true]");
+      const marker = wrap?.querySelector("[data-play-marker]");
+      const popover = wrap?.querySelector("[data-play-popover]");
+      if (!(wrap instanceof HTMLElement) || !(marker instanceof HTMLElement) || !(popover instanceof HTMLElement)) {
+        return null;
+      }
+      const rect = popover.getBoundingClientRect();
+      return {
+        expanded: marker.getAttribute("aria-expanded"),
+        hidden: popover.classList.contains("hidden"),
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        width: rect.width,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+      };
+    })()`,
+  );
+  assert.ok(opened, "the open play popover stays in the document");
+  assert.equal(opened.expanded, "true");
+  assert.equal(opened.hidden, false);
+  assert.ok(opened.width > 0, "the popover has a laid-out width");
+  assert.ok(
+    opened.left >= 0 && opened.right <= opened.viewportWidth + 0.5,
+    "the popover stays inside the viewport horizontally",
+  );
+  assert.ok(
+    opened.top >= 0 && opened.bottom <= opened.viewportHeight + 0.5,
+    "the popover stays inside the viewport vertically",
+  );
+
+  await press(cdp, "Escape");
+  await waitFor(cdp, 'document.querySelector("[data-play-marker-wrap][data-play-open=true]") === null', {
+    label: "play popover to close on Escape",
+  });
+  const closed = await evaluate(
+    cdp,
+    `(() => {
+      const marker = document.querySelector("[data-play-marker]");
+      const wrap = marker?.closest("[data-play-marker-wrap]");
+      const popover = wrap?.querySelector("[data-play-popover]");
+      return {
+        expanded: marker?.getAttribute("aria-expanded") || "",
+        hidden: popover instanceof HTMLElement ? popover.classList.contains("hidden") : null,
+        focusRestored: document.activeElement === marker,
+      };
+    })()`,
+  );
+  assert.equal(closed.expanded, "false");
+  assert.equal(closed.hidden, true);
+  assert.equal(closed.focusRestored, true, "Escape returns focus to the play marker");
+});
+
+test("term tips drill in, go back, dismiss, and close on an outside tap", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "grading-guide");
+  await navigate(cdp, `${sandbox.base}/docs`);
+  await waitFor(cdp, "document.querySelector('details[data-term-tip=\"price-edge\"]') !== null", {
+    label: "docs price-edge term tip",
+  });
+
+  const opened = await evaluate(
+    cdp,
+    `(() => {
+      const details = document.querySelector('details[data-term-tip="price-edge"]');
+      const summary = details?.querySelector("summary");
+      if (!(details instanceof HTMLDetailsElement) || !(summary instanceof HTMLElement)) {
+        return false;
+      }
+      summary.click();
+      return true;
+    })()`,
+  );
+  assert.equal(opened, true, "the docs page exposes an inline term tip");
+  await waitFor(
+    cdp,
+    `(() => {
+      const details = document.querySelector('details[data-term-tip="price-edge"]');
+      const body = details?.querySelector("[data-term-tip-body]");
+      const title = details?.querySelector("[data-term-tip-title]");
+      return details instanceof HTMLDetailsElement
+        && details.open
+        && body instanceof HTMLElement
+        && body.matches(":popover-open")
+        && title?.textContent === "Price edge";
+    })()`,
+    { label: "price-edge term tip to open" },
+  );
+
+  const drilled = await evaluate(
+    cdp,
+    `(() => {
+      const details = document.querySelector('details[data-term-tip="price-edge"]');
+      const link = details?.querySelector('[data-term-drill="reference-odds"]');
+      if (!(link instanceof HTMLElement)) {
+        return false;
+      }
+      link.click();
+      return true;
+    })()`,
+  );
+  assert.equal(drilled, true, "the open tip exposes a drill link");
+  await waitFor(
+    cdp,
+    `(() => {
+      const details = document.querySelector('details[data-term-tip="price-edge"]');
+      const title = details?.querySelector("[data-term-tip-title]");
+      const back = details?.querySelector("[data-term-tip-back]");
+      return details instanceof HTMLDetailsElement
+        && details.open
+        && title?.textContent === "Reference odds"
+        && back instanceof HTMLElement
+        && !back.hidden
+        && (back.textContent || "").includes("Price edge");
+    })()`,
+    { label: "drilled reference-odds term tip" },
+  );
+
+  const wentBack = await evaluate(
+    cdp,
+    `(() => {
+      const details = document.querySelector('details[data-term-tip="price-edge"]');
+      const back = details?.querySelector("[data-term-tip-back]");
+      if (!(back instanceof HTMLElement) || back.hidden) {
+        return false;
+      }
+      back.focus();
+      back.click();
+      return true;
+    })()`,
+  );
+  assert.equal(wentBack, true, "the drilled tip exposes a Back button");
+  await waitFor(
+    cdp,
+    `(() => {
+      const details = document.querySelector('details[data-term-tip="price-edge"]');
+      const title = details?.querySelector("[data-term-tip-title]");
+      const back = details?.querySelector("[data-term-tip-back]");
+      const active = document.activeElement;
+      return details instanceof HTMLDetailsElement
+        && details.open
+        && title?.textContent === "Price edge"
+        && back instanceof HTMLElement
+        && back.hidden
+        && active === title;
+    })()`,
+    { label: "Back to restore the price-edge tip and move focus to its title" },
+  );
+
+  const dismissed = await evaluate(
+    cdp,
+    `(() => {
+      const details = document.querySelector('details[data-term-tip="price-edge"]');
+      const close = details?.querySelector("[data-term-tip-close]");
+      if (!(close instanceof HTMLElement)) {
+        return false;
+      }
+      close.focus();
+      close.click();
+      return true;
+    })()`,
+  );
+  assert.equal(dismissed, true, "the open term tip exposes a close control");
+  await waitFor(
+    cdp,
+    `(() => {
+      const details = document.querySelector('details[data-term-tip="price-edge"]');
+      const body = details?.querySelector("[data-term-tip-body]");
+      const summary = details?.querySelector("summary");
+      return details instanceof HTMLDetailsElement
+        && !details.open
+        && body instanceof HTMLElement
+        && !body.matches(":popover-open")
+        && body.style.left === ""
+        && body.style.top === ""
+        && document.activeElement === summary;
+    })()`,
+    { label: "term tip to close and clear its placement", timeoutMs: 5000 },
+  );
+
+  await evaluate(
+    cdp,
+    `(() => {
+      const details = document.querySelector('details[data-term-tip="price-edge"]');
+      const summary = details?.querySelector("summary");
+      if (!(details instanceof HTMLDetailsElement) || !(summary instanceof HTMLElement)) {
+        return false;
+      }
+      summary.click();
+      return true;
+    })()`,
+  );
+  await waitFor(cdp, "document.querySelector('details[data-term-tip=\"price-edge\"]')?.open === true", {
+    label: "price-edge term tip to reopen",
+  });
+  await evaluate(cdp, "document.body.click(); true");
+  await waitForGone(cdp, "document.querySelector('details[data-term-tip=\"price-edge\"]')?.open === true", {
+    label: "term tip to close on an outside tap",
+  });
+});
+
+test("term tips clamp inside the viewport", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "grading-guide");
+  await navigate(cdp, `${sandbox.base}/docs`);
+  await waitFor(cdp, "document.querySelector('details[data-term-tip=\"vig\"]') !== null", {
+    label: "docs vig term tip",
+  });
+
+  const open = await evaluate(
+    cdp,
+    `(() => {
+      const details = document.querySelector('details[data-term-tip="vig"]');
+      const summary = details?.querySelector("summary");
+      if (!(details instanceof HTMLElement) || !(summary instanceof HTMLElement)) {
+        return false;
+      }
+      details.style.position = "fixed";
+      details.style.left = window.innerWidth - 12 + "px";
+      details.style.top = window.innerHeight - 8 + "px";
+      details.style.zIndex = "999";
+      summary.click();
+      return true;
+    })()`,
+  );
+  assert.equal(open, true, "the term tip summary can be placed near the viewport corner");
+  await waitFor(
+    cdp,
+    `(() => {
+      const details = document.querySelector('details[data-term-tip="vig"]');
+      const body = details?.querySelector("[data-term-tip-body]");
+      return details instanceof HTMLDetailsElement && details.open && body instanceof HTMLElement && body.matches(":popover-open");
+    })()`,
+    { label: "corner term tip to open" },
+  );
+  const placement = await evaluate(
+    cdp,
+    `(() => {
+      const details = document.querySelector('details[data-term-tip="vig"]');
+      const body = details?.querySelector("[data-term-tip-body]");
+      const summary = details?.querySelector("summary");
+      if (!(body instanceof HTMLElement) || !(summary instanceof HTMLElement)) {
+        return null;
+      }
+      const rect = body.getBoundingClientRect();
+      const trigger = summary.getBoundingClientRect();
+      return {
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        width: rect.width,
+        height: rect.height,
+        triggerLeft: trigger.left,
+        triggerTop: trigger.top,
+        styleLeft: body.style.left,
+        styleTop: body.style.top,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+      };
+    })()`,
+  );
+  assert.ok(placement, "the clamped term tip body stays in the document");
+  assert.ok(placement.width > 0 && placement.height > 0, "the term tip body has a laid-out box");
+  assert.ok(placement.left >= 7.5, `left edge ${placement.left} stays inside the 8px margin`);
+  assert.ok(
+    placement.right <= placement.viewportWidth - 7.5,
+    `right edge ${placement.right} stays ${8}px inside the viewport`,
+  );
+  assert.ok(placement.top >= 7.5, `top edge ${placement.top} stays inside the 8px margin`);
+  assert.ok(
+    placement.bottom <= placement.viewportHeight - 7.5,
+    `bottom edge ${placement.bottom} stays inside the viewport`,
+  );
+  assert.notEqual(placement.styleLeft, `${Math.round(placement.triggerLeft)}px`, "the body is shifted off the trigger");
+  assert.notEqual(placement.styleTop, `${Math.round(placement.triggerTop)}px`, "the body is moved off the trigger");
+});
+
+test("strip overflow fades after a real pick swap", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "research-wide-markets");
+  await waitFor(cdp, "document.querySelector('#research-player [aria-label=\"Markets\"]') !== null", {
+    label: "research markets strip",
+  });
+  await waitForSwap(
+    cdp,
+    async () => {
+      const tapped = await evaluate(
+        cdp,
+        `(() => {
+          const link = document.querySelector('#research-player a[hx-target="#research-player"][hx-get*="window=l10"]');
+          if (!(link instanceof HTMLElement)) {
+            return false;
+          }
+          link.click();
+          return true;
+        })()`,
+      );
+      assert.equal(tapped, true, "the research sheet exposes a window toggle to swap");
+    },
+    "document.querySelector('#research-player [aria-label=\"Markets\"][data-strip-scrollable]') !== null",
+    { label: "swapped research sheet to mark its overflowing strip" },
+  );
+  const strips = await evaluate(
+    cdp,
+    `(() => [...document.querySelectorAll("#research-player .ui-strip")].map((strip) => {
+      const style = getComputedStyle(strip);
+      return {
+        label: strip.getAttribute("aria-label") || "",
+        overflow: strip.scrollWidth > strip.clientWidth + 1,
+        clientWidth: strip.clientWidth,
+        scrollWidth: strip.scrollWidth,
+        marked: strip.hasAttribute("data-strip-scrollable"),
+        mask: style.maskImage || style.webkitMaskImage || "",
+      };
+    }))()`,
+  );
+  const markets = strips.find((strip) => strip.label === "Markets");
+  assert.ok(markets, "the swapped research sheet has a Markets strip");
+  assert.equal(markets.overflow, true, "the Markets strip overflows the reference viewport");
+  assert.equal(markets.marked, true, "a swapped overflowing strip gets the fade attribute");
+  assert.ok(markets.mask !== "none" && markets.mask !== "", "the overflow fade mask applies after the swap");
+});
+test("standalone term tip uses its context and extra link and closes before a swap", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "slip-open");
+  await waitFor(cdp, "document.querySelector('[data-chance-explain][data-term-drill=\"combined-chance\"]') !== null", {
+    label: "slip combined-chance trigger",
+  });
+  const registry = JSON.parse(await client.text("/docs/terms.json"));
+  const expected = registry["combined-chance"];
+
+  const tapped = await evaluate(
+    cdp,
+    `(() => {
+      const trigger = document.querySelector('[data-chance-explain][data-term-drill="combined-chance"]');
+      if (!(trigger instanceof HTMLElement)) {
+        return null;
+      }
+      const info = {
+        contextKey: trigger.getAttribute("data-term-drill-context") || "",
+        extraLabel: trigger.getAttribute("data-term-drill-link") || "",
+        extraHref: trigger.getAttribute("data-term-drill-href") || "",
+        path: window.location.pathname,
+      };
+      trigger.focus();
+      trigger.click();
+      return info;
+    })()`,
+  );
+  assert.ok(tapped, "the slip page exposes a standalone term drill link");
+  await waitFor(cdp, 'document.querySelector("details[data-term-tip][data-term-tip-floating]")?.open === true', {
+    label: "standalone floating term tip to open",
+  });
+  const rendered = await evaluate(
+    cdp,
+    `(() => {
+      const details = document.querySelector("details[data-term-tip][data-term-tip-floating]");
+      const body = details?.querySelector("[data-term-tip-body]");
+      if (!(details instanceof HTMLElement) || !(body instanceof HTMLElement)) {
+        return null;
+      }
+      const context = body.querySelector("[data-term-tip-context]");
+      const extra = body.querySelector("[data-term-tip-link]");
+      const glossary = [...body.querySelectorAll("a[href]")].find(
+        (link) => !link.hasAttribute("data-term-drill") && !link.hasAttribute("data-term-tip-link"),
+      );
+      const rect = body.getBoundingClientRect();
+      return {
+        slug: details.getAttribute("data-term-tip") || "",
+        title: body.querySelector("[data-term-tip-title]")?.textContent || "",
+        context: context?.textContent || "",
+        extraLabel: extra?.textContent || "",
+        extraHref: extra?.getAttribute("href") || "",
+        glossaryHref: glossary?.getAttribute("href") || "",
+        left: rect.left,
+        right: rect.right,
+        top: rect.top,
+        bottom: rect.bottom,
+        viewportWidth: window.innerWidth,
+        viewportHeight: window.innerHeight,
+        popoverOpen: body.matches(":popover-open"),
+      };
+    })()`,
+  );
+  assert.ok(rendered, "the standalone term tip stays in the document");
+  assert.equal(rendered.slug, "combined-chance");
+  assert.equal(rendered.title, expected.term);
+  assert.equal(rendered.context, expected.contexts[tapped.contextKey], "the card uses the requested registry context");
+  assert.equal(rendered.extraLabel, tapped.extraLabel);
+  assert.equal(
+    rendered.extraHref,
+    `${tapped.extraHref}?from=${encodeURIComponent(tapped.path)}`,
+    "the extra link keeps its destination and gains the current screen as its return path",
+  );
+  assert.ok(
+    rendered.glossaryHref.startsWith("/docs/glossary?from=") && rendered.glossaryHref.endsWith("#term-combined-chance"),
+    `the glossary link keeps the current screen as its return path, got ${rendered.glossaryHref}`,
+  );
+  assert.equal(rendered.popoverOpen, true, "the standalone card opens in the top layer");
+  assert.ok(
+    rendered.left >= 7.5 && rendered.right <= rendered.viewportWidth - 7.5,
+    "the standalone card stays inside the viewport horizontally",
+  );
+  assert.ok(
+    rendered.top >= 7.5 && rendered.bottom <= rendered.viewportHeight - 7.5,
+    "the standalone card stays inside the viewport vertically",
+  );
+
+  const closed = await evaluate(
+    cdp,
+    `(() => {
+      const close = document.querySelector("details[data-term-tip][data-term-tip-floating] [data-term-tip-close]");
+      if (!(close instanceof HTMLElement)) {
+        return false;
+      }
+      close.focus();
+      close.click();
+      return true;
+    })()`,
+  );
+  assert.equal(closed, true, "the standalone card exposes a close control");
+  await waitForGone(cdp, 'document.querySelector("details[data-term-tip][data-term-tip-floating]") !== null', {
+    label: "floating term tip to leave the DOM",
+  });
+
+  await evaluate(
+    cdp,
+    `(() => {
+      const trigger = document.querySelector('[data-chance-explain][data-term-drill="combined-chance"]');
+      if (!(trigger instanceof HTMLElement)) {
+        return false;
+      }
+      trigger.click();
+      return true;
+    })()`,
+  );
+  await waitFor(cdp, 'document.querySelector("details[data-term-tip][data-term-tip-floating]")?.open === true', {
+    label: "floating term tip to reopen before a swap",
+  });
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(
+        cdp,
+        `htmx.ajax("GET", window.location.pathname + window.location.search, {
+          target: "#slip-shell",
+          select: "#slip-shell",
+          swap: "outerHTML",
+        }); true`,
+      );
+    },
+    'document.querySelector("details[data-term-tip][data-term-tip-floating]") === null',
+    { label: "floating term tip to close before the shell swap" },
+  );
+});
+
+test("a term drill link inside an acting control leaves the tap to the control", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "slip-open");
+  const result = await evaluate(
+    cdp,
+    `(async () => {
+      const beforePath = window.location.pathname;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.id = "acting-control-probe";
+      button.textContent = "Control ";
+      const link = document.createElement("a");
+      link.href = "/docs/glossary#term-reference-odds";
+      link.setAttribute("data-term-drill", "reference-odds");
+      link.textContent = "reference price";
+      let buttonClicks = 0;
+      button.addEventListener("click", () => {
+        buttonClicks += 1;
+      });
+      button.append(link);
+      document.body.append(button);
+      const event = new MouseEvent("click", { bubbles: true, cancelable: true, view: window });
+      link.dispatchEvent(event);
+      const prevented = event.defaultPrevented;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      const floating = document.querySelector("details[data-term-tip][data-term-tip-floating]");
+      const afterPath = window.location.pathname;
+      button.remove();
+      return {
+        beforePath,
+        afterPath,
+        buttonClicks,
+        prevented,
+        floating: floating !== null,
+      };
+    })()`,
+    true,
+  );
+  assert.deepEqual(result, {
+    beforePath: result.beforePath,
+    afterPath: result.beforePath,
+    buttonClicks: 1,
+    prevented: true,
+    floating: false,
+  });
 });

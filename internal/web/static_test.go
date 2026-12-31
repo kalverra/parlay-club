@@ -332,33 +332,6 @@ func TestAppJSSharesSlipCardAndLink(t *testing.T) {
 	assert.Contains(t, string(cssSource), "details:not([open])>:not(summary){display:none}")
 }
 
-func TestAppJSControlsTimelinePlayPopovers(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`"[data-play-marker-wrap]"`,
-		`"[data-play-marker]"`,
-		`"[data-play-popover]"`,
-		`"data-play-open"`,
-		`"aria-expanded"`,
-		`"pointerover"`,
-		`"pointerout"`,
-		`"focusin"`,
-		`"focusout"`,
-		`"pointerdown"`,
-		`"Escape"`,
-		`"htmx:beforeSwap"`,
-		"openPlayPopover",
-		"closePlayPopover",
-		"clampPlayPopover",
-		"getBoundingClientRect",
-	} {
-		assert.Contains(t, script, want)
-	}
-}
-
 func TestStaticCSSStacksOpenPlayPopovers(t *testing.T) {
 	t.Parallel()
 
@@ -367,6 +340,16 @@ func TestStaticCSSStacksOpenPlayPopovers(t *testing.T) {
 	style := string(source)
 
 	assert.Contains(t, style, `[data-play-marker-wrap][data-play-open=true]{z-index:30}`)
+}
+
+func TestStaticCSSStylesChanceExplainLinks(t *testing.T) {
+	t.Parallel()
+
+	cssRaw, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(cssRaw)
+
+	assert.Contains(t, style, "[data-chance-explain]")
 }
 
 func TestStaticCSSFlashesChangedLiveValues(t *testing.T) {
@@ -499,48 +482,6 @@ func TestAppJSFormatsTimesOnSwappedRoot(t *testing.T) {
 	assert.Contains(t, script, "formatTimes(swappedRoot(event))")
 }
 
-func TestAppJSSyncsOverflowingStrips(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		"function syncStripOverflow(root: Element | Document | null): void {",
-		`strip.setAttribute("data-strip-scrollable", "")`,
-		`strip.removeAttribute("data-strip-scrollable")`,
-		"syncStripOverflow(document);",
-		"syncStripOverflow(swapRoot);",
-		`ctx.bus.on("htmx:afterSettle", () => {`,
-	} {
-		assert.Contains(t, script, want)
-	}
-
-	assert.Regexp(
-		t,
-		`(?s)document\.addEventListener\("DOMContentLoaded", \(\) => \{.*?syncStripOverflow\(document\);`,
-		script,
-		"strip overflow syncing should run on load",
-	)
-	assert.Regexp(
-		t,
-		`(?s)ctx\.bus\.on\("htmx:afterSwap", \(event\) => \{.*?syncStripOverflow\(swapRoot\);`,
-		script,
-		"strip overflow syncing should run after swaps",
-	)
-	assert.Regexp(
-		t,
-		`(?s)ctx\.bus\.on\("htmx:oobAfterSwap", \(\) => \{.*?syncStripOverflow\(document\);`,
-		script,
-		"strip overflow syncing should run after out-of-band swaps",
-	)
-	assert.Regexp(
-		t,
-		`(?s)document\.addEventListener\(\s*"toggle",\s*\(event\) => \{\s*if \(event\.target instanceof HTMLDetailsElement\) \{\s*syncStripOverflow\(event\.target\);`,
-		script,
-		"disclosure toggles should re-measure strips in capture phase",
-	)
-}
-
 func TestAppJSWiresUniversalSearchDialog(t *testing.T) {
 	t.Parallel()
 
@@ -601,251 +542,6 @@ func TestAppJSWiresUniversalSearchDialog(t *testing.T) {
 		"header search moves DOM focus to the active option instead of a dangling active descendant")
 	assert.Equal(t, 1, strings.Count(script, ".showModal()"),
 		"openModalSheet stays the one place that opens modal sheets")
-}
-
-func TestAppJSClampsTermTipsInsideTheViewport(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		"termTipViewportMargin = 8",
-		`details.querySelector("[data-term-tip-body]")`,
-		"function showTermTipBody(details: Element | null): void {",
-		"function hideTermTipBody(details: Element | null): void {",
-		"body.showPopover()",
-		"body.hidePopover()",
-		"function positionTermTipBody(details: Element | null): void {",
-		"function resetTermTipBody(details: Element | null): void {",
-		"function clampOpenTermTips()",
-		`document.querySelectorAll<HTMLElement>("details[data-term-tip][open]")`,
-		`event.target.matches("details[data-term-tip]")`,
-		"anchor.getBoundingClientRect()",
-		"termTipAnchors.get(details)",
-		"window.innerWidth",
-		"body.style.left = `${Math.round(left)}px`",
-		"body.style.top = `${Math.round(top)}px`",
-		"positionTermTipBody(event.target);",
-		"resetTermTipBody(event.target);",
-		"clampOpenTermTips();",
-	} {
-		assert.Contains(t, script, want)
-	}
-
-	clampStart := strings.Index(script, "function positionTermTipBody(details: Element | null): void {")
-	require.NotEqual(t, -1, clampStart)
-	clampEnd := strings.Index(script[clampStart:], "function resetTermTipBody(details: Element | null): void {")
-	require.NotEqual(t, -1, clampEnd)
-	assert.Contains(t, script[clampStart:clampStart+clampEnd], "window.innerHeight",
-		"positioning clamps vertically inside the viewport")
-
-	reduced := strings.Index(script, `event.target.matches("details[data-term-tip]")`)
-	require.NotEqual(t, -1, reduced)
-	overflow := strings.Index(script, "syncStripOverflow(event.target);")
-	require.NotEqual(t, -1, overflow)
-	assert.Less(t, overflow, reduced, "strip measurement runs before term-tip clamping")
-}
-
-func TestAppJSDrillsInAndDismissesTermTips(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`termRegistryURL = "/docs/terms.json"`,
-		"let termRegistryPromise: Promise<TermRegistry> | null = null",
-		"function loadTermRegistry()",
-		"if (!termRegistryPromise)",
-		"fetch(termRegistryURL, { credentials: \"same-origin\" })",
-		"if (!isTermRegistry(data)) {",
-		"const termTipStacks = new WeakMap<Element, TermTipState[]>()",
-		"function snapshotTermTip(details: Element): TermTipState | null {",
-		`function termTipStateFromEntry(slug: string, entry: TermRegistryEntry, contextKey`,
-		"function ensureTermTipCard(details: Element): TermTipState[] | null {",
-		"function renderTermTipState(details: Element, state: TermTipState | null, stack: TermTipState[]): void {",
-		"function applyTermTipVisitedGuard(details: Element, stack: TermTipState[]): void {",
-		"function resetTermTipCard(details: Element | null): void {",
-		"function closeTermTip(details: Element | null): void {",
-		"function backTermTip(details: Element): void {",
-		"async function drillTermTip(details: Element, link: Element): Promise<void> {",
-		"async function openStandaloneTermTip(link: Element): Promise<void> {",
-		"function createStandaloneTermTip(slug: string, entry: TermRegistryEntry, anchor: Element): HTMLDetailsElement {",
-		"function termHrefWithFrom(href: string): string {",
-		"function rewriteTermHrefs(root: Element | null): void {",
-		"openStandaloneTermTip(drill)",
-		`target.closest("[data-term-drill]")`,
-		`target.closest("[data-term-tip-close]")`,
-		`target.closest("[data-term-tip-back]")`,
-		"event.preventDefault();",
-		"drillTermTip(details, drill)",
-		"backTermTip(details)",
-		"positionTermTipBody(details);",
-		"termTipStacks.delete(details);",
-		"function closeOffscreenTermTips()",
-		"closeOffscreenTermTips();",
-		"rect.bottom < 0 || rect.top > window.innerHeight",
-	} {
-		assert.Contains(t, script, want)
-	}
-
-	assert.Contains(t, script, "const visited = new Set(stack.map((item) => item.slug))")
-	assert.Contains(t, script, `if (!visited.has(slug))`)
-	assert.Contains(t, script, "link.replaceWith(span)")
-	assert.Contains(t, script, "back.hidden = !parent")
-	assert.Contains(t, script, "Back to ${parent.title}")
-	assert.Contains(t, script, "applyTermTipVisitedGuard(details, currentStack)")
-	assert.Contains(t, script, "renderTermTipState(details, state, currentStack)")
-	assert.Contains(t, script, "clampOpenTermTips();")
-	assert.Contains(t, script, `data-term-tip-body popover="manual"`,
-		"inline and floating explainer bodies opt into the top layer")
-	assert.Contains(t, script, "showTermTipBody(details);",
-		"standalone explainers open in the top layer before clamping")
-	assert.Contains(t, script, "hideTermTipBody(details);",
-		"closing an explainer removes it from the top layer")
-
-	assert.Contains(t, script, `document.addEventListener("click", (event) => {`)
-	assert.Contains(t, script, "closeTermTip(tip)")
-	assert.Contains(t, script, "resetTermTipCard(event.target)")
-	assert.Contains(t, script, "resetTermTipCard(details)")
-	assert.Contains(t, script, "if (!tip.contains(target))",
-		"tap-outside closes run in an independent document click listener")
-	assert.Contains(t, script, "const hadFocus = details.contains(document.activeElement)")
-	assert.Contains(t, script, "summary.focus({ preventScroll: true })")
-
-	back := strings.Index(script, "function backTermTip(details: Element): void {")
-	require.NotEqual(t, -1, back)
-	drill := strings.Index(script, "async function drillTermTip(details: Element, link: Element): Promise<void> {")
-	require.NotEqual(t, -1, drill)
-	assert.Contains(t, script[back:drill], "focusWasInCard",
-		"Back restores focus when hiding the back button")
-	assert.Contains(t, script[back:drill], `title.setAttribute("tabindex", "-1")`,
-		"Back moves lost focus to the title")
-	assert.Contains(t, script[drill:], "loadTermRegistry()",
-		"drilling in lazily fetches the registry")
-	assert.Contains(t, script[drill:], "window.location.assign(href)",
-		"a failed fetch falls back to the glossary link")
-	assert.Contains(t, script[drill:], "applyTermTipVisitedGuard(details, currentStack)",
-		"the swap blocks cycles through visited terms")
-	assert.Contains(t, script[drill:], "positionTermTipBody(details);",
-		"the swapped card is re-clamped")
-	assert.Contains(t, script[drill:], "backButton.focus()",
-		"a drill swap moved the focused trigger to the back control")
-	assert.Contains(t, script[drill:], "termHrefWithFrom(",
-		"drill fallbacks keep the current screen as the return path")
-	assert.Contains(t, script[drill:], "registry[slug]",
-		"standalone drill cards read entries from the shared term registry")
-	assert.Contains(t, script[drill:], `details.setAttribute("data-term-tip-floating", "")`,
-		"standalone drill links open a floating explainer card anchored to the link")
-	assert.Contains(t, script[drill:], "`<summary hidden></summary>",
-		"floating cards suppress the browser's implied disclosure marker")
-	assert.Contains(t, script[drill:], "termTipAnchors.set(details, anchor);",
-		"floating cards position against their source link")
-	toggle := strings.Index(script, `"toggle",`)
-	require.NotEqual(t, -1, toggle)
-	toggleHandler := script[toggle:]
-	toggleEnd := strings.Index(toggleHandler, `document.addEventListener("click"`)
-	require.NotEqual(t, -1, toggleEnd)
-	toggleHandler = toggleHandler[:toggleEnd]
-	assert.Contains(t, toggleHandler, `event.target.matches("[data-term-tip-floating]")`,
-		"closing a floating card through toggle removes it from the DOM")
-	assert.Contains(t, toggleHandler, "event.target.remove();",
-		"a closed floating card cannot linger as an orphan")
-}
-
-func TestAppJSStandaloneTermTipUsesContextAndExtraLink(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	start := strings.Index(script, "// Inline term explainers")
-	require.NotEqual(t, -1, start, "the inline term explainer block exists")
-	end := strings.Index(script[start:], "// Transitional home for the browser client script.")
-	require.NotEqual(t, -1, end, "the term explainer block closes before the legacy script")
-	termTips := script[start : start+end]
-
-	for _, want := range []string{
-		`data-term-drill-context`,
-		`data-term-drill-link`,
-		`data-term-drill-href`,
-		`entry.contexts[contextKey]`,
-		`link.setAttribute("data-term-tip-link", "");`,
-		`link.setAttribute("href", item.href);`,
-		"rewriteTermHrefs(body);",
-		`url.pathname !== "/docs"`,
-		"context.innerHTML = state.contextHtml;",
-		`ctx.bus.on("htmx:beforeSwap", () => {`,
-		`details[data-term-tip][data-term-tip-floating]`,
-		"closeTermTip(tip);",
-	} {
-		assert.Contains(t, termTips, want)
-	}
-
-	openStart := strings.Index(termTips, "async function openStandaloneTermTip(link: Element): Promise<void> {")
-	require.NotEqual(t, -1, openStart)
-	closeStart := strings.Index(termTips[openStart:], "function positionTermTipBody(details: Element | null): void {")
-	require.NotEqual(t, -1, closeStart)
-	openBody := termTips[openStart : openStart+closeStart]
-
-	for _, want := range []string{
-		`const contextKey = link.getAttribute("data-term-drill-context") || "";`,
-		`const extraLabel = link.getAttribute("data-term-drill-link") || "";`,
-		`const extraHref = link.getAttribute("data-term-drill-href") || "";`,
-		"termTipStateFromEntry(slug, entry, contextKey)",
-		`root.links = [{ label: extraLabel, href: extraHref }];`,
-		"renderTermTipState(details, root, stack)",
-	} {
-		assert.Contains(t, openBody, want)
-	}
-
-	stateStart := strings.Index(
-		termTips,
-		`function termTipStateFromEntry(slug: string, entry: TermRegistryEntry, contextKey`,
-	)
-	require.NotEqual(t, -1, stateStart)
-	renderStart := strings.Index(termTips[stateStart:], "function renderTermTipState(details: Element, state:")
-	require.NotEqual(t, -1, renderStart)
-	assert.Contains(t, termTips[stateStart:stateStart+renderStart], "termTipContextHtml(entry, contextKey)")
-}
-
-func TestAppJSGuardsStandaloneTermTipsInsideActingControls(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	handlerStart := strings.Index(script, `document.addEventListener("click", (event) => {`)
-	require.NotEqual(t, -1, handlerStart, "the term explainer click handler exists")
-	handler := script[handlerStart:]
-
-	standaloneStart := strings.Index(handler, "if (!details) {")
-	require.NotEqual(t, -1, standaloneStart, "the standalone trigger branch exists")
-	standalone := handler[standaloneStart:]
-
-	closeStart := strings.Index(standalone, `if (target.closest("[data-term-tip-close]"))`)
-	require.NotEqual(t, -1, closeStart, "the close control branch closes the standalone branch")
-	standalone = standalone[:closeStart]
-
-	guardedCall := `drill.parentElement.closest(`
-	require.Contains(t, standalone, guardedCall)
-	require.Contains(t, standalone,
-		`"button, a[href], summary, label, input, select, textarea, details[data-term-tip]"`,
-		"the guard covers buttons, links, summaries, labels, form controls, and disclosures")
-
-	guard := strings.Index(standalone, guardedCall)
-	open := strings.Index(standalone, "openStandaloneTermTip(drill)")
-	require.NotEqual(t, -1, open, "the standalone branch opens a card")
-	assert.Less(t, guard, open, "an acting ancestor is checked before the card-opening path")
-
-	guardedBlock := standalone[guard:open]
-	prevent := strings.Index(guardedBlock, "event.preventDefault();")
-	returned := strings.Index(guardedBlock, "return;")
-	require.NotEqual(t, -1, prevent, "the guarded branch prevents the trigger's own navigation")
-	require.NotEqual(t, -1, returned, "the guarded branch returns before opening a card")
-	assert.Less(t, prevent, returned,
-		"the guarded branch prevents navigation before returning the tap to its control")
-
-	cssRaw, err := fs.ReadFile(assets.Static, "static/app.css")
-	require.NoError(t, err)
-	assert.Contains(t, string(cssRaw), "[data-chance-explain]")
 }
 
 func TestStaticCSSStagesSheetMotionAndStrips(t *testing.T) {

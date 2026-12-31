@@ -412,7 +412,7 @@ checked by behavior tests)
 - [x] Move the term registry guard, drill stack, popover positioning, strip overflow, and play-marker popovers into
       `features/terms.ts`, `features/strips.ts`, and `features/play-popovers.ts`, with unit tests for the registry guard
       and clamp math.
-- [ ] Add behavior tests for drill in, back, dismiss, clamp inside the viewport, and strip fade after a swap, then
+- [x] Add behavior tests for drill in, back, dismiss, clamp inside the viewport, and strip fade after a swap, then
       delete the Go tests those replace.
 
 ### Phase 5: Move live updates
