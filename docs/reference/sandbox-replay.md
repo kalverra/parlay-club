@@ -96,11 +96,23 @@ or personas in place without navigating to `/dev/sandbox`:
     `all-clear` and `sunday-complete`) posting to `POST /dev/sandbox/stage`;
   - persona buttons (`Ada`, `Ben`, `Cleo`, `Dex`) posting to `POST /dev/sandbox/persona`, plus the shared outsider
     invite link (`/join/{token}`) when viewing Dex or when an invite token is active;
+  - a Phone view toggle (`[data-sandbox-phone-toggle]`) that opens `/dev/sandbox/phone?to={current path}` and reads Web
+    view inside the frame;
   - `Send reminders` (`POST /dev/sandbox/reminders`), `Reset to morning` (`POST /dev/sandbox/reset`), and a link to
     `/dev/sandbox`.
 
 Because the stage, persona, and reset forms return `HX-Refresh: true`, triggering them from the drawer reloads the
 current screen (`/record`, `/build`, `/slips/{id}`, etc.) in place with the updated cookies and scenario state.
+
+## Phone view
+
+`GET /dev/sandbox/phone` renders a bare shell around an iframe sized to 393 × 852 CSS pixels (an iPhone 15 viewport) so
+the ordinary responsive layout renders at phone widths without CSS changes. The shell has no app script or SSE stream of
+its own; the iframe loads the requested same-site `to` path using the shared session cookies, so HTMX, dialogs, the tab
+bar, and the sandbox drawer behave exactly as they do in a browser. The toolbar offers Fit (scaled to the window when
+needed, keeping the iframe's layout viewport at 393 × 852) and 1:1 (unscaled) scale plus a Web view link that returns to
+the iframe's current path. `?to=` accepts only same-site absolute paths and falls back to `/` for external,
+protocol-relative, or nested phone-view targets.
 
 ## Reset and seeded people
 

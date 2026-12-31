@@ -602,6 +602,7 @@ func TestAppJSSharesModalSheetFocusLifecycle(t *testing.T) {
 		"function wireModalSheetClose(dialog)",
 		"function modalTriggerFallbackSelector(trigger)",
 		`trigger.getAttribute("data-modal-return")`,
+		`dialog.querySelector("[data-modal-focus]")`,
 		`dialog.querySelector("[autofocus]")`,
 		`'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])'`,
 		`heading.setAttribute("tabindex", "-1")`,

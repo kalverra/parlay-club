@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -506,6 +507,7 @@ type sandboxControlsPage struct {
 func (r *sandboxRuntime) MountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /dev/sandbox", r.controls)
 	mux.HandleFunc("GET /dev/sandbox/drawer", r.drawer)
+	mux.HandleFunc("GET /dev/sandbox/phone", r.phone)
 	mux.HandleFunc("POST /dev/sandbox/reset", r.reset)
 	mux.HandleFunc("POST /dev/sandbox/stage", r.selectStage)
 	mux.HandleFunc("POST /dev/sandbox/persona", r.switchPersona)
@@ -609,6 +611,62 @@ func (r *sandboxRuntime) drawer(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	//nolint:gosec // G705: html/template escapes all rendered values.
+	_, _ = w.Write(html)
+}
+
+// sandboxPhonePage is the data for the standalone phone preview shell. Target
+// is the validated same-site path loaded inside the phone-sized iframe.
+type sandboxPhonePage struct {
+	Target string
+}
+
+const sandboxPhoneDefaultTarget = "/"
+
+// sandboxPhoneTarget keeps only same-site absolute paths inside the phone
+// frame and returns the home path for anything else.
+func sandboxPhoneTarget(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" || !strings.HasPrefix(raw, "/") || strings.HasPrefix(raw, "//") ||
+		strings.ContainsAny(raw, "\\\r\n") {
+		return sandboxPhoneDefaultTarget
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme != "" || parsed.Host != "" || parsed.User != nil {
+		return sandboxPhoneDefaultTarget
+	}
+	if parsed.Path == "/dev/sandbox/phone" || strings.HasPrefix(parsed.Path, "/dev/sandbox/phone/") {
+		return sandboxPhoneDefaultTarget
+	}
+	target := parsed.RequestURI()
+	if !strings.HasPrefix(target, "/") {
+		return sandboxPhoneDefaultTarget
+	}
+	return target
+}
+
+// phone renders the sandbox phone preview: a bare shell around a 393x852
+// iframe loading the requested same-site path. The iframe is a real viewport,
+// so the ordinary app layout renders at phone sizes with no CSS changes.
+func (r *sandboxRuntime) phone(w http.ResponseWriter, req *http.Request) {
+	if r.renderer == nil {
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+	if _, ok := auth.UserFrom(req.Context()); !ok {
+		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		return
+	}
+
+	page := sandboxPhonePage{Target: sandboxPhoneTarget(req.URL.Query().Get("to"))}
+	html, err := r.renderer.RenderPartial("sandbox-phone", page)
+	if err != nil {
+		r.logger.Error().Err(err).Msg("render sandbox phone view")
+		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(html)
 }
 

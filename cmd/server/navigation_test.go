@@ -245,6 +245,7 @@ var nonPageGETRoutes = map[string]bool{
 	"/bankroll/badge":                          true,
 	"/bets/add-sheet":                          true,
 	"/dev/sandbox/drawer":                      true,
+	"/dev/sandbox/phone":                       true,
 	"/docs/evals":                              true,
 	"/docs/terms.json":                         true,
 	"/games":                                   true,

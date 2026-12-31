@@ -1083,6 +1083,7 @@ func TestSandboxControlRoutesStayOffOutsideSandbox(t *testing.T) {
 		path   string
 	}{
 		{method: http.MethodGet, path: "/dev/sandbox"},
+		{method: http.MethodGet, path: "/dev/sandbox/phone"},
 		{method: http.MethodPost, path: "/dev/sandbox/reset"},
 		{method: http.MethodPost, path: "/dev/sandbox/stage"},
 		{method: http.MethodPost, path: "/dev/sandbox/persona"},
@@ -2036,6 +2037,9 @@ func TestSandboxDrawerEndpointAndChrome(t *testing.T) {
 		`hx-post="/dev/sandbox/reminders"`,
 		"/join/" + seed.SharedGroup.InviteToken,
 		`href="/dev/sandbox"`,
+		`data-sandbox-phone-toggle`,
+		`href="/dev/sandbox/phone"`,
+		`data-sandbox-phone-toggle-label>Phone view`,
 	} {
 		assert.Contains(t, drawer.body, want)
 	}
@@ -2044,6 +2048,102 @@ func TestSandboxDrawerEndpointAndChrome(t *testing.T) {
 	assert.Equal(t, "During", sandboxStageShortLabel(sandbox.EarlyLoss))
 	assert.Equal(t, "After", sandboxStageShortLabel(sandbox.AllClear))
 	assert.Equal(t, "Final", sandboxStageShortLabel(sandbox.SundayComplete))
+}
+
+func TestSandboxPhoneViewPreviewFrame(t *testing.T) {
+	t.Parallel()
+
+	app := openSandboxApp(t)
+
+	signedOut := app.client(t)
+	unauthed := app.request(t, signedOut, http.MethodGet, "/dev/sandbox/phone", nil, false)
+	assert.Equal(t, http.StatusFound, unauthed.status)
+	assert.Equal(t, "/login", unauthed.header.Get("Location"))
+
+	client := app.client(t)
+	app.signInAsAda(t, client)
+
+	tests := []struct {
+		name       string
+		path       string
+		wantTarget string
+	}{
+		{name: "default home", path: "/dev/sandbox/phone", wantTarget: "/"},
+		{name: "current page", path: "/dev/sandbox/phone?to=%2Frecord", wantTarget: "/record"},
+		{
+			name:       "keeps query",
+			path:       "/dev/sandbox/phone?to=%2Fbuild%3Fgame%3Dabc",
+			wantTarget: "/build?game=abc",
+		},
+		{
+			name:       "rejects external url",
+			path:       "/dev/sandbox/phone?to=https%3A%2F%2Fevil.example%2Fx",
+			wantTarget: "/",
+		},
+		{
+			name:       "rejects protocol relative url",
+			path:       "/dev/sandbox/phone?to=%2F%2Fevil.example%2Fx",
+			wantTarget: "/",
+		},
+		{
+			name:       "rejects nested phone view",
+			path:       "/dev/sandbox/phone?to=%2Fdev%2Fsandbox%2Fphone%3Fto%3D%252Frecord",
+			wantTarget: "/",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
+			response := app.request(t, client, http.MethodGet, test.path, nil, false)
+			require.Equal(t, http.StatusOK, response.status, response.body)
+			assert.Equal(t, "no-store", response.header.Get("Cache-Control"))
+			assert.Contains(t, response.body, `id="phone-frame"`)
+			assert.Contains(t, response.body, `src="`+test.wantTarget+`"`)
+			assert.Contains(t, response.body, `href="`+test.wantTarget+`"`)
+			assert.Contains(t, response.body, `target="_top"`)
+			assert.Contains(t, response.body, "--phone-width: 393px")
+			assert.Contains(t, response.body, "--phone-height: 852px")
+			assert.NotContains(t, response.body, "evil.example")
+			assert.NotContains(t, response.body, "data-app-header")
+			assert.NotContains(t, response.body, "data-close-sandbox-drawer")
+		})
+	}
+
+	controls := app.request(t, client, http.MethodGet, "/dev/sandbox", nil, false)
+	require.Equal(t, http.StatusOK, controls.status)
+	assert.Contains(t, controls.body, `href="/dev/sandbox/phone"`)
+	assert.Contains(t, controls.body, "Open phone view")
+
+	// The clone drawer shares the partial but has no phone view route.
+	renderer, err := sharedServerRenderer()
+	require.NoError(t, err)
+	cloneDrawer, err := renderer.RenderPartial("sandbox-drawer", sandboxControlsPage{Clone: true})
+	require.NoError(t, err)
+	assert.NotContains(t, string(cloneDrawer), "data-sandbox-phone-toggle")
+	assert.NotContains(t, string(cloneDrawer), "/dev/sandbox/phone")
+}
+
+func TestSandboxPhoneTargetValidation(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string]string{
+		"":                                "/",
+		"/":                               "/",
+		"/record":                         "/record",
+		"/build?game=abc&tab=props":       "/build?game=abc&tab=props",
+		"/record#section":                 "/record",
+		"https://evil.example/record":     "/",
+		"//evil.example/record":           "/",
+		"/\\evil.example":                 "/",
+		"/dev/sandbox/phone":              "/",
+		"/dev/sandbox/phone?to=%2Frecord": "/",
+		"record":                          "/",
+		"/record\r\nX-Injected: true":     "/",
+	}
+	for raw, want := range tests {
+		assert.Equal(t, want, sandboxPhoneTarget(raw), "target %q", raw)
+	}
 }
 
 func TestSandboxInPlaceStageAndPersonaSwitching(t *testing.T) {
@@ -2196,6 +2296,7 @@ func TestNonSandboxModeOmitsSandboxMarkupAndRoutes(t *testing.T) {
 	}{
 		{http.MethodGet, "/dev/sandbox"},
 		{http.MethodGet, "/dev/sandbox/drawer"},
+		{http.MethodGet, "/dev/sandbox/phone"},
 		{http.MethodPost, "/dev/sandbox/stage"},
 	} {
 		req, err := http.NewRequestWithContext(ctx, check.method, server.URL+check.path, nil)

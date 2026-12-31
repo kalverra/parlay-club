@@ -184,6 +184,7 @@ var nonScreenRoutes = map[string]string{
 	"/record/parts/{part}":                     "HTMX partial",
 	"/record/members/{id}/parts/{part}":        "HTMX partial",
 	"/dev/sandbox/drawer":                      "HTMX partial",
+	"/dev/sandbox/phone":                       "bare phone preview shell around the app iframe",
 	"/static/{path...}":                        "static asset handler",
 }
 

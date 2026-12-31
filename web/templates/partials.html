@@ -7881,6 +7881,18 @@
   {{end}}
 
   {{if not .Clone}}
+    <section class="space-y-1.5">
+      <h3 class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">View</h3>
+      <a
+        href="/dev/sandbox/phone"
+        target="_top"
+        data-sandbox-phone-toggle
+        class="block w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-center text-xs font-medium text-ink hover:border-accent"
+      >
+        <span data-sandbox-phone-toggle-label>Phone view</span>
+      </a>
+    </section>
+
     <section class="grid grid-cols-2 gap-2 pt-1">
       <form hx-post="/dev/sandbox/reminders" hx-swap="none">
         <button
@@ -7903,7 +7915,7 @@
     </section>
 
     <p class="text-center text-xs">
-      <a href="/dev/sandbox" class="text-ink-subtle underline hover:text-ink">Open full sandbox page</a>
+      <a href="/dev/sandbox" target="_top" class="text-ink-subtle underline hover:text-ink">Open full sandbox page</a>
     </p>
   {{end}}
 </div>

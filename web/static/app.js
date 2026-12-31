@@ -386,6 +386,10 @@ function modalFocusTarget(dialog) {
   if (!dialog) {
     return null;
   }
+  const preferred = dialog.querySelector("[data-modal-focus]");
+  if (preferred && !preferred.disabled) {
+    return preferred;
+  }
   const autofocus = dialog.querySelector("[autofocus]");
   if (autofocus && !autofocus.disabled) {
     return autofocus;
@@ -3641,6 +3645,52 @@ if (sandboxDrawerTrigger && sandboxDrawerDialog) {
     }
   });
 }
+
+// The sandbox phone view toggle lives in the drawer partial, which HTMX swaps
+// in after load. Inside the phone frame it leaves the frame for the same path
+// in the normal browser layout; outside it opens the frame at the current path.
+function sandboxInPhoneFrame() {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+function syncSandboxPhoneToggles() {
+  const inFrame = sandboxInPhoneFrame();
+  document.querySelectorAll("[data-sandbox-phone-toggle]").forEach((toggle) => {
+    const label = toggle.querySelector("[data-sandbox-phone-toggle-label]");
+    if (label) {
+      label.textContent = inFrame ? "Web view" : "Phone view";
+    }
+  });
+}
+
+function handleSandboxPhoneToggle(event) {
+  event.preventDefault();
+  const path = window.location.pathname + window.location.search;
+  if (sandboxInPhoneFrame()) {
+    try {
+      window.top.location.assign(path);
+      return;
+    } catch {
+      // Cross-origin embeds cannot navigate the top page; open the path in a top-level tab instead.
+    }
+    window.open(path, "_top");
+    return;
+  }
+  window.location.assign("/dev/sandbox/phone?to=" + encodeURIComponent(path));
+}
+
+document.addEventListener("click", (event) => {
+  const toggle = event.target instanceof Element ? event.target.closest("[data-sandbox-phone-toggle]") : null;
+  if (toggle) {
+    handleSandboxPhoneToggle(event);
+  }
+});
+document.addEventListener("htmx:afterSwap", syncSandboxPhoneToggles);
+syncSandboxPhoneToggles();
 
 // Slip creation form: mode toggle (one-off vs recurring), weekday shortcut
 // chips, and live selected-game count.

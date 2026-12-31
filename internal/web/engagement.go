@@ -129,6 +129,7 @@ var engagementTapNames = map[string]bool{
 	"reset-invite":               true,
 	"reset-sandbox":              true,
 	"sandbox-persona":            true,
+	"sandbox-phone-scale":        true,
 	"sandbox-reminders":          true,
 	"sandbox-stage":              true,
 	"save-match":                 true,

@@ -484,6 +484,8 @@ func TestPickBoardShowsChipsSortsAndDock(t *testing.T) {
 	assert.NotContains(t, body, "0 of 2", "the bar no longer prints the old count text")
 	assert.Contains(t, body, `hx-target="#pick-tray-body"`, "the dock opens the tray sheet")
 	assert.Contains(t, body, `id="pick-tray-sheet"`)
+	assert.Contains(t, body, `tabindex="-1" data-modal-focus>Your slip</h2>`,
+		"the slip sheet focuses its heading instead of a text field that opens the phone keyboard")
 	assert.Contains(t, body, `data-close-dock`)
 	assert.Contains(t, body, fmt.Sprintf(`hx-get="/slips/%d/tray"`, fixture.slip.ID))
 	assert.NotContains(t, body, "<aside", "the tray no longer sits beside the body")

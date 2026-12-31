@@ -152,6 +152,8 @@ func TestSlipPlayerLinesPageRendersAndScoping(t *testing.T) {
 	assert.Contains(t, body, `id="pick-dock"`)
 	assert.Contains(t, body, `id="pick-swap"`)
 	assert.Contains(t, body, `id="pick-tray-sheet"`)
+	assert.Contains(t, body, `tabindex="-1" data-modal-focus>Your slip</h2>`,
+		"the slip sheet focuses its heading instead of a text field that opens the phone keyboard")
 	assert.Contains(t, body, `data-live-url="/slips/`+strconv.FormatInt(fixture.slip.ID, 10)+`/events?mode=pick"`)
 	assert.Contains(t, body, `name="from" value="board"`)
 	assert.Contains(t, body, `hx-get="/build/bet/preview?`)
