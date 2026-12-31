@@ -57,12 +57,16 @@ func TestScoreboardParsesAFullWeek(t *testing.T) {
 		Abbreviation: "ATL",
 		Name:         "Atlanta Falcons",
 		Logo:         "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/atl.png",
+		Color:        "#a71930",
+		AltColor:     "#000000",
 	}, madrid.Home)
 	assert.Equal(t, espn.Team{
 		ID:           "4",
 		Abbreviation: "CIN",
 		Name:         "Cincinnati Bengals",
 		Logo:         "https://a.espncdn.com/i/teamlogos/nfl/500/scoreboard/cin.png",
+		Color:        "#fb4f14",
+		AltColor:     "#000000",
 	}, madrid.Away)
 	assert.Equal(t, espn.Venue{ID: "1353", Name: "Santiago Bernabéu", Indoor: true}, madrid.Venue)
 

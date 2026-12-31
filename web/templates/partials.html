@@ -1292,22 +1292,7 @@
             <li id="slip-leg-{{.ID}}" class="ui-ticket-row px-2.5 py-2 sm:px-4" data-live-leg="{{.ID}}">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex min-w-0 flex-1 items-start gap-2">
-                  {{- if .PlayerHeadshot -}}
-                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                  {{- else if .TeamLogo -}}
-                    {{- if .PlayerJersey -}}
-                      <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
-                        {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                        <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
-                      </span>
-                    {{- else -}}
-                      {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                    {{- end -}}
-                  {{- else if .PlayerInitials -}}
-                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                  {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
-                    {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
-                  {{- end -}}
+                  {{template "leg-visual" .Visual}}
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-1.5">
                       {{template "side-badge" .}}
@@ -1551,22 +1536,7 @@
               {{$leg := .}}
               <li id="slip-leg-{{.ID}}" class="ui-ticket-row px-2.5 py-2 sm:px-4">
                 <div class="flex min-w-0 items-start gap-2.5">
-                  {{- if .PlayerHeadshot -}}
-                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                  {{- else if .TeamLogo -}}
-                    {{- if .PlayerJersey -}}
-                      <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
-                        {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                        <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
-                      </span>
-                    {{- else -}}
-                      {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                    {{- end -}}
-                  {{- else if .PlayerInitials -}}
-                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                  {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
-                    {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
-                  {{- end -}}
+                  {{template "leg-visual" .Visual}}
                   <div class="min-w-0 flex-1">
                     <div class="flex items-start justify-between gap-2">
                       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
@@ -1776,22 +1746,7 @@
             {{$leg := .}}
             <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-2.5 px-2.5 py-2 sm:gap-3 sm:px-4">
               <div class="flex min-w-0 flex-1 items-start gap-2.5">
-                {{- if .PlayerHeadshot -}}
-                  {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                {{- else if .TeamLogo -}}
-                  {{- if .PlayerJersey -}}
-                    <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
-                      {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                      <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
-                    </span>
-                  {{- else -}}
-                    {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                  {{- end -}}
-                {{- else if .PlayerInitials -}}
-                  {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
-                  {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
-                {{- end -}}
+                {{template "leg-visual" .Visual}}
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-1.5">
                     {{template "side-badge" .}}
@@ -2065,22 +2020,7 @@
                   {{$leg := .}}
                   <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-3 px-2.5 py-2 sm:px-4">
                     <div class="flex min-w-0 flex-1 items-start gap-2.5">
-                      {{- if .PlayerHeadshot -}}
-                        {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                      {{- else if .TeamLogo -}}
-                        {{- if .PlayerJersey -}}
-                          <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
-                            {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                            <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
-                          </span>
-                        {{- else -}}
-                          {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                        {{- end -}}
-                      {{- else if .PlayerInitials -}}
-                        {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                      {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
-                        {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
-                      {{- end -}}
+                      {{template "leg-visual" .Visual}}
                       <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-1.5">
                           {{template "side-badge" .}}
@@ -2394,22 +2334,7 @@
               {{$leg := .}}
               <li id="slip-leg-{{.ID}}" class="ui-ticket-row flex items-start justify-between gap-3 px-2.5 py-2 sm:px-4">
                 <div class="flex min-w-0 flex-1 items-start gap-2.5">
-                  {{- if .PlayerHeadshot -}}
-                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                  {{- else if .TeamLogo -}}
-                    {{- if .PlayerJersey -}}
-                      <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
-                        {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                        <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
-                      </span>
-                    {{- else -}}
-                      {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                    {{- end -}}
-                  {{- else if .PlayerInitials -}}
-                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                  {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
-                    {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
-                  {{- end -}}
+                  {{template "leg-visual" .Visual}}
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-1.5">
                       {{template "side-badge" .}}
@@ -4005,46 +3930,48 @@
     <div class="ui-card ui-card-pad" data-player-header>
       <!-- Header -->
       <div class="flex items-start justify-between gap-3">
-        <div class="flex min-w-0 items-center gap-3">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
           {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Jersey" .Jersey "Size" "h-12 w-12" "TextSize" "text-sm")}}
-          <div class="min-w-0">
+          <div class="min-w-0 flex-1">
             <h2 class="ui-identity-wrap text-lg font-semibold leading-tight text-ink sm:text-xl">{{.Name}}</h2>
-            <p class="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
+            <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-ink-muted">
               {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}
               <span>{{if .Team}}{{.Team}}{{end}}{{if and .Team .Position}} &middot; {{end}}{{if .Position}}{{.Position}}{{end}}</span>
-            </p>
+              {{if .GamesPlayed}}
+                <span class="text-ink-subtle">&middot;</span>
+                <span class="font-mono tabular-nums">{{template "term-tip" (termTip "gp" (printf "%d GP" .GamesPlayed) "/build")}}</span>
+              {{end}}
+            </div>
           </div>
         </div>
-        <div class="flex shrink-0 items-center gap-1.5">
-          {{if .InjuryStatus}}
+        {{if .InjuryStatus}}
+          <div class="flex shrink-0 items-center gap-1.5">
             <span class="rounded-full border border-danger bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger-ink">
               {{.InjuryStatus}}
             </span>
-          {{end}}
-          <div class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 font-mono text-xs font-medium tabular-nums text-ink-muted">
-            {{.GamesPlayed}} GP
           </div>
-        </div>
+        {{end}}
       </div>
 
-      <!-- Phone-first matchup context strip -->
+      <!-- Phone-first matchup context strip: matchup line, then conditions -->
       {{if .Matchup}}
-        <div class="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 rounded-lg border border-line bg-surface-2 px-2.5 py-2 text-xs text-ink-muted" data-player-matchup>
-          <div class="flex items-center gap-1.5 font-semibold text-ink">
-            {{template "team-logo" (dict "URL" .Matchup.OpponentLogo "Size" "h-4 w-4")}}
-            <span>{{.Matchup.OpponentLabel}}</span>
+        <div class="mt-2.5 space-y-1 rounded-lg border border-line bg-surface-2 px-2.5 py-2 text-xs text-ink-muted" data-player-matchup>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <div class="flex items-center gap-1.5 font-semibold text-ink">
+              {{template "team-logo" (dict "URL" .Matchup.OpponentLogo "Size" "h-4 w-4")}}
+              <span>{{.Matchup.OpponentLabel}}</span>
+            </div>
+            {{if or .Matchup.Spread .Matchup.GameTotal}}
+              <span class="text-ink-subtle">&middot;</span>
+              <span>
+                {{if .Matchup.Spread}}Spread <span class="font-mono font-semibold tabular-nums text-ink">{{.Matchup.Spread}}</span>{{end}}
+                {{if and .Matchup.Spread .Matchup.GameTotal}} &middot; {{end}}
+                {{if .Matchup.GameTotal}}O/U <span class="font-mono font-semibold tabular-nums text-ink">{{.Matchup.GameTotal}}</span>{{end}}
+              </span>
+            {{end}}
           </div>
-          {{if or .Matchup.Spread .Matchup.GameTotal}}
-            <span class="text-ink-subtle">&middot;</span>
-            <span>
-              {{if .Matchup.Spread}}Spread <span class="font-mono font-semibold tabular-nums text-ink">{{.Matchup.Spread}}</span>{{end}}
-              {{if and .Matchup.Spread .Matchup.GameTotal}} &middot; {{end}}
-              {{if .Matchup.GameTotal}}O/U <span class="font-mono font-semibold tabular-nums text-ink">{{.Matchup.GameTotal}}</span>{{end}}
-            </span>
-          {{end}}
           {{if .Matchup.Weather}}
-            <span class="text-ink-subtle">&middot;</span>
-            <span class="text-ink-muted">{{.Matchup.Weather}}</span>
+            <div class="text-ink-muted">{{.Matchup.Weather}}</div>
           {{end}}
         </div>
       {{end}}
@@ -4058,93 +3985,83 @@
     {{if .ChartDense}}data-chart-dense="true"{{end}}
     {{if .ChartHideResults}}data-chart-hide-results="true"{{end}}
   >
-    <div class="flex items-center justify-between gap-2">
+    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
       <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">
         {{if eq .Window "l10"}}Last 10 Games{{else if eq .Window "season"}}Season{{else}}Last 5 Games{{end}} · {{.ActiveMarketName}}
       </h3>
-      {{if .HasLine}}
-        <span class="shrink-0 text-xs text-ink-muted">
-          Target: <span class="font-mono font-semibold tabular-nums text-ink">{{.LineStr}}</span>
-        </span>
+      {{if .WindowOptions}}
+        <div class="ui-segmented shrink-0" role="group" aria-label="Chart window">
+          {{range .WindowOptions}}
+            <a
+              href="{{.Href}}"
+              hx-get="{{.Href}}"
+              hx-target="#research-player"
+              hx-swap="outerHTML"
+              data-track="research-window-toggle"
+              {{if .Active}}aria-current="true"{{end}}
+            >
+              {{.Label}}
+            </a>
+          {{end}}
+        </div>
       {{end}}
     </div>
 
     {{if .Embedded}}
-      <div class="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-2xs text-ink-muted" data-player-embedded-meta>
-        {{if .InjuryStatus}}
-          <span class="rounded-full border border-danger bg-danger-soft px-2 py-0.5 text-2xs font-semibold text-danger-ink">{{.InjuryStatus}}</span>
+      <div class="mt-2 space-y-1 text-2xs text-ink-muted" data-player-embedded-meta>
+        {{if or .InjuryStatus (and .Matchup (or .Matchup.Spread .Matchup.GameTotal))}}
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {{if .InjuryStatus}}
+              <span class="rounded-full border border-danger bg-danger-soft px-2 py-0.5 text-2xs font-semibold text-danger-ink">{{.InjuryStatus}}</span>
+            {{end}}
+            {{if .Matchup}}
+              {{if or .Matchup.Spread .Matchup.GameTotal}}
+                <span>
+                  {{if .Matchup.Spread}}Spread <span class="font-mono font-semibold tabular-nums text-ink">{{.Matchup.Spread}}</span>{{end}}
+                  {{if and .Matchup.Spread .Matchup.GameTotal}} &middot; {{end}}
+                  {{if .Matchup.GameTotal}}O/U <span class="font-mono font-semibold tabular-nums text-ink">{{.Matchup.GameTotal}}</span>{{end}}
+                </span>
+              {{end}}
+            {{end}}
+          </div>
         {{end}}
-        <span class="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 font-mono font-medium tabular-nums">{{template "term-tip" (termTip "gp" (printf "%d GP" .GamesPlayed) "/build")}}</span>
-        {{if .Matchup}}
-          {{if or .Matchup.Spread .Matchup.GameTotal}}
-            <span>
-              {{if .Matchup.Spread}}Spread <span class="font-mono font-semibold tabular-nums text-ink">{{.Matchup.Spread}}</span>{{end}}
-              {{if and .Matchup.Spread .Matchup.GameTotal}} &middot; {{end}}
-              {{if .Matchup.GameTotal}}O/U <span class="font-mono font-semibold tabular-nums text-ink">{{.Matchup.GameTotal}}</span>{{end}}
-            </span>
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1" data-player-embedded-conditions>
+          {{if .Matchup}}{{if .Matchup.Weather}}<span>{{.Matchup.Weather}}</span>{{end}}{{end}}
+          {{if .GamesPlayed}}
+            <span class="font-mono tabular-nums">{{template "term-tip" (termTip "gp" (printf "%d GP" .GamesPlayed) "/build")}}</span>
           {{end}}
-          {{if .Matchup.Weather}}<span>{{.Matchup.Weather}}</span>{{end}}
-        {{end}}
+        </div>
       </div>
     {{end}}
 
-    <!-- Market selector tabs -->
+    <!-- Market selector: one scrollable row so the chart stays above the fold -->
     {{if .AvailableMarkets}}
-      <div class="mt-2.5 flex flex-wrap gap-x-1.5 gap-y-2 sm:mt-3">
-        {{range .AvailableMarkets}}
-          <a
-            href="{{.Href}}"
-            hx-get="{{.Href}}"
-            hx-target="#research-player"
-            hx-swap="outerHTML"
-            class="ui-chip ui-chip--compact{{if .Active}} is-active{{end}}"
-          >
-            {{.Label}}
-          </a>
-        {{end}}
-      </div>
-    {{end}}
-
-    {{if .WindowOptions}}
-      <div class="ui-segmented mt-2" role="group" aria-label="Chart window">
-        {{range .WindowOptions}}
-          <a
-            href="{{.Href}}"
-            hx-get="{{.Href}}"
-            hx-target="#research-player"
-            hx-swap="outerHTML"
-            data-track="research-window-toggle"
-            {{if .Active}}aria-current="true"{{end}}
-          >
-            {{.Label}}
-          </a>
-        {{end}}
-      </div>
+      <nav class="ui-strip no-scrollbar -mx-1 mt-2.5 min-w-0 overflow-x-auto sm:mt-3" aria-label="Markets">
+        <div class="flex w-max shrink-0 items-center gap-1.5 px-1">
+          {{range .AvailableMarkets}}
+            <a
+              href="{{.Href}}"
+              hx-get="{{.Href}}"
+              hx-target="#research-player"
+              hx-swap="outerHTML"
+              {{if .Active}}aria-current="true"{{end}}
+              class="ui-chip ui-chip--compact shrink-0{{if .Active}} is-active{{end}}"
+            >
+              {{.Label}}
+            </a>
+          {{end}}
+        </div>
+      </nav>
     {{end}}
 
     {{if .PlayerChart.Bars}}
-      <div class="mt-2.5 rounded-lg border border-line bg-surface-2 px-2 pt-2 pb-1.5 sm:px-3" data-bar-detail-scope>
-        {{if or .PlayerChart.HasLine .PlayerChart.HasOwnLines .CorrelatedStats}}
-          <div class="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-2xs text-ink-muted" data-player-chart-legend>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-              {{if .PlayerChart.HasLine}}
-                <span class="inline-flex items-center gap-1.5">
-                  <svg class="h-1 w-4 text-warning" viewBox="0 0 16 2" aria-hidden="true">
-                    <line x1="0" y1="1" x2="16" y2="1" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2" />
-                  </svg>
-                  <span>Today's line ({{.PlayerChart.LineStr}})</span>
-                </span>
-              {{end}}
-              {{if .PlayerChart.HasOwnLines}}
-                <span class="inline-flex items-center gap-1.5">
-                  <span class="inline-block w-4 border-t-2 border-ink" aria-hidden="true"></span>
-                  <span>That week's line</span>
-                </span>
-              {{end}}
-            </div>
-            {{if .CorrelatedStats}}
-              <span class="text-ink-subtle">Tap a bar to highlight &middot; Tap a stat row to overlay</span>
-            {{end}}
+      <div class="mt-2.5" data-bar-detail-scope>
+        {{if .PlayerChart.HasOwnLines}}
+          <div class="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-ink-muted" data-player-chart-legend>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-block w-4 border-t-2 border-ink" aria-hidden="true"></span>
+              <span>That week's line</span>
+            </span>
           </div>
         {{end}}
         <div class="{{if .ChartScrollable}}overflow-x-auto{{end}}" data-player-chart-scroll>
@@ -4160,162 +4077,105 @@
                   </span>
                 </div>
               {{end}}
-              <div class="flex h-full items-stretch gap-1.5 sm:gap-3" data-chart-row>
-                <div class="h-full w-20 shrink-0 sm:w-24"></div>
-                <div class="relative flex h-full min-w-0 flex-1 items-end gap-1.5 sm:gap-3" data-chart-cols data-player-chart-plot>
-                  {{range .PlayerChart.Bars}}
-                    <button
-                      type="button"
-                      data-track="research-bar-inspect"
-                      data-bar-inspect="{{.Index}}"
-                      aria-expanded="false"
-                      aria-label="{{.Label}} {{.ValueStr}}{{if .ResultText}}, {{.ResultText}}{{end}}"
-                      class="relative flex h-full min-w-0 flex-1 items-end justify-center rounded-sm"
+              <div class="relative flex h-full min-w-0 items-end gap-1.5 sm:gap-3" data-chart-cols data-player-chart-plot>
+                {{range .PlayerChart.Bars}}
+                  <button
+                    type="button"
+                    data-track="research-bar-inspect"
+                    data-bar-inspect="{{.Index}}"
+                    data-bar-title="{{.Label}} &middot; {{.ValueStr}}{{if .ResultText}} {{.ResultText}}{{end}}"
+                    {{if .Weather}}data-bar-weather="{{.Weather}}"{{end}}
+                    {{if .OverallDef}}data-bar-def-overall="{{.OverallDef.Label}}"{{end}}
+                    {{if .PosDef}}data-bar-def-pos="{{.PosDef.Label}}"{{end}}
+                    {{if .HasOwnLine}}data-bar-own-line="Week line {{.LineValue}} &middot; {{if .BeatOwnLine}}Beat{{else}}Missed{{end}}"{{end}}
+                    aria-expanded="false"
+                    aria-label="{{.Label}} {{.ValueStr}}{{if .ResultText}}, {{.ResultText}}{{end}}"
+                    class="relative flex h-full min-w-0 flex-1 items-end justify-center rounded-sm"
+                  >
+                    <span
+                      class="relative block w-full rounded-t-md border-t-2 {{.ResultClass}}"
+                      style="height: {{.HeightPct}}%; min-height: 2px;"
                     >
-                      <span
-                        class="relative block w-full rounded-t-md border-t-2 {{.ResultClass}}"
-                        style="height: {{.HeightPct}}%; min-height: 2px;"
-                      >
-                        <span class="pointer-events-none absolute inset-x-0 -top-5 text-center font-mono text-2xs font-bold tabular-nums text-ink">
-                          {{.ValueStr}}
-                        </span>
+                      <span class="pointer-events-none absolute inset-x-0 -top-5 whitespace-nowrap text-center font-mono text-2xs font-bold tabular-nums text-ink">
+                        {{.ValueStr}}{{if and .ResultText (not $.ChartHideResults)}} <span class="{{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">{{.ResultText}}</span>{{end}}
                       </span>
-                      {{if .HasOwnLine}}
-                        <span
-                          class="pointer-events-none absolute inset-x-0 z-10 block border-t-2 border-ink"
-                          style="bottom: {{.LinePct}}%;"
-                          title="That week's line: {{.LineValue}} · {{if .BeatOwnLine}}Beat{{else}}Did not beat{{end}} line"
-                          data-own-line-tick
-                        ></span>
-                      {{end}}
-                    </button>
-                  {{end}}
-                  {{if .CorrelatedStats}}
-                    <svg
-                      class="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible"
-                      viewBox="0 0 100 100"
-                      preserveAspectRatio="none"
-                      aria-hidden="true"
-                      data-player-chart-overlay
-                    >
-                      {{range .CorrelatedStats}}
-                        {{with .Overlay}}
-                          <g data-overlay-series="{{.Key}}" hidden>
-                            <polyline
-                              points="{{.Points}}"
-                              fill="none"
-                              stroke="currentColor"
-                              stroke-width="2"
-                              stroke-linecap="round"
-                              stroke-linejoin="round"
-                              vector-effect="non-scaling-stroke"
-                              class="text-accent"
-                            />
-                          </g>
-                        {{end}}
-                      {{end}}
-                    </svg>
+                    </span>
+                    {{if .HasOwnLine}}
+                      <span
+                        class="pointer-events-none absolute inset-x-0 z-10 block border-t-2 border-ink"
+                        style="bottom: {{.LinePct}}%;"
+                        title="That week's line: {{.LineValue}} · {{if .BeatOwnLine}}Beat{{else}}Did not beat{{end}} line"
+                        data-own-line-tick
+                      ></span>
+                    {{end}}
+                  </button>
+                {{end}}
+                {{if .CorrelatedStats}}
+                  <svg
+                    class="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                    data-player-chart-overlay
+                  >
                     {{range .CorrelatedStats}}
                       {{with .Overlay}}
-                        <span class="pointer-events-none absolute inset-0 z-30" data-overlay-series="{{.Key}}" aria-hidden="true" hidden>
-                          {{range .Dots}}
-                            <span class="ui-overlay-dot" style="left: {{.X}}%; top: {{.Y}}%;"></span>
-                          {{end}}
-                        </span>
+                        <g data-overlay-series="{{.Key}}" hidden>
+                          <polyline
+                            points="{{.Points}}"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            vector-effect="non-scaling-stroke"
+                            class="text-accent"
+                          />
+                        </g>
                       {{end}}
                     {{end}}
-                  {{end}}
-                </div>
-              </div>
-            </div>
-
-            <div class="mt-1.5 flex items-start gap-1.5 sm:gap-3" data-chart-row>
-              <div class="w-20 shrink-0 sm:w-24"></div>
-              <div class="flex min-w-0 flex-1 items-start gap-1.5 sm:gap-3" data-chart-cols>
-                {{range .PlayerChart.Bars}}
-                  <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
-                    {{if and .ResultText (not $.ChartHideResults)}}
-                      <span class="text-2xs font-semibold leading-tight {{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">
-                        {{.ResultText}}
+                  </svg>
+                  {{range .CorrelatedStats}}
+                    {{with .Overlay}}
+                      <span class="pointer-events-none absolute inset-0 z-30" data-overlay-series="{{.Key}}" aria-hidden="true" hidden>
+                        {{range .Dots}}
+                          <span class="ui-overlay-dot" style="left: {{.X}}%; top: {{.Y}}%;"></span>
+                        {{end}}
                       </span>
                     {{end}}
-                    <span class="max-w-full truncate text-2xs font-medium text-ink">{{.Label}}</span>
-                  </div>
+                  {{end}}
                 {{end}}
               </div>
             </div>
 
-            {{if or .PlayerChart.HasOwnLines .PlayerChart.HasDefRanks .PlayerChart.HasWeather}}
-              <div class="mt-2 space-y-1.5 border-t border-line pt-2 text-2xs" data-chart-context-rows>
-                {{if .PlayerChart.HasOwnLines}}
-                  <div class="flex items-center gap-1.5 sm:gap-3" data-chart-row>
-                    <span class="w-20 shrink-0 font-semibold text-ink-muted sm:w-24">Week line</span>
-                    <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3" data-chart-cols>
-                      {{range .PlayerChart.Bars}}
-                        <span
-                          class="min-w-0 flex-1 truncate rounded text-center font-mono tabular-nums {{if .HasOwnLine}}{{if .BeatOwnLine}}bg-positive-soft font-semibold text-positive-ink{{else}}bg-danger-soft font-semibold text-danger-ink{{end}}{{else}}text-ink-subtle{{end}}"
-                          {{if .HasOwnLine}}title="Week line {{.LineValue}} · {{if .BeatOwnLine}}Beat{{else}}Missed{{end}}"{{end}}
-                        >
-                          {{if .HasOwnLine}}{{if $.ChartDense}}{{.LineValue}}{{else}}vs {{.LineValue}}{{end}}{{else}}&mdash;{{end}}
-                        </span>
-                      {{end}}
-                    </div>
-                  </div>
-                {{end}}
-                {{if .PlayerChart.HasDefRanks}}
-                  <div class="flex items-center gap-1.5 sm:gap-3" data-chart-row>
-                    <span class="w-20 shrink-0 font-semibold text-ink-muted sm:w-24">Opp def</span>
-                    <div class="flex min-w-0 flex-1 items-start gap-1.5 sm:gap-3" data-chart-cols>
-                      {{range .PlayerChart.Bars}}
-                        <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
-                          {{if .OverallDef}}
-                            <span class="max-w-full truncate rounded border px-1 py-0.5 font-semibold leading-none {{.OverallDef.BadgeClass}}">
-                              {{.OverallDef.Label}}
-                            </span>
-                          {{end}}
-                          {{if .PosDef}}
-                            <span class="max-w-full truncate rounded border px-1 py-0.5 font-semibold leading-none {{.PosDef.BadgeClass}}">
-                              {{.PosDef.Label}}
-                            </span>
-                          {{end}}
-                          {{if and (not .OverallDef) (not .PosDef)}}
-                            <span class="text-ink-subtle">&mdash;</span>
-                          {{end}}
-                        </div>
-                      {{end}}
-                    </div>
-                  </div>
-                {{end}}
-                {{if .PlayerChart.HasWeather}}
-                  <div class="flex items-center gap-1.5 sm:gap-3" data-chart-row>
-                    <span class="w-20 shrink-0 font-semibold text-ink-muted sm:w-24">Weather</span>
-                    <div class="flex min-w-0 flex-1 items-center gap-1.5 sm:gap-3" data-chart-cols>
-                      {{range .PlayerChart.Bars}}
-                        <span class="min-w-0 flex-1 text-center leading-tight text-ink-subtle{{if $.ChartDense}} truncate{{end}}"{{if .Weather}} title="{{.Weather}}"{{end}}>
-                          {{if .Weather}}{{if $.ChartDense}}{{.WeatherShort}}{{else}}{{.Weather}}{{end}}{{else}}&mdash;{{end}}
-                        </span>
-                      {{end}}
-                    </div>
-                  </div>
-                {{end}}
-              </div>
-            {{end}}
+            <div class="mt-1.5 flex items-start gap-1.5 sm:gap-3" data-chart-cols>
+              {{range .PlayerChart.Bars}}
+                <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
+                  <span class="max-w-full truncate text-2xs font-medium text-ink">{{.Label}}</span>
+                </div>
+              {{end}}
+            </div>
+
+            <div
+              class="mt-2 flex flex-wrap items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1.5 text-2xs text-ink-subtle"
+              data-bar-detail-strip
+              data-bar-detail-empty=""
+              aria-live="polite"
+              hidden
+            ></div>
 
             {{if .CorrelatedStats}}
               <div class="mt-2 space-y-1 border-t border-line pt-2" data-correlated-stats>
                 {{range .CorrelatedStats}}
                   <div
-                    class="flex min-h-11 w-full items-center gap-1.5 sm:gap-3"
-                    data-chart-row
+                    class="border-t border-line pt-1.5 first:border-t-0 first:pt-0"
                     data-correlated-stat="{{.Key}}"
                     data-trend="{{.Trend}}"
                   >
-                    <div class="flex w-20 shrink-0 flex-col leading-tight sm:w-24">
-                      <span class="inline-flex items-center gap-1 text-2xs font-semibold text-ink">
-                        <span class="truncate">{{.Label}}</span>
-                        {{if .TermSlug}}{{template "term-tip" (termTip .TermSlug "?" "/build")}}{{end}}
-                      </span>
-                      <span class="text-2xs {{.TrendClass}}" title="Recent 3 avg {{.RecentAvg}} vs season {{.SeasonAvg}} ({{.Delta}})">
+                    <div class="flex items-center gap-1 text-2xs font-semibold text-ink">
+                      <span>{{.Label}}</span>
+                      {{if .TermSlug}}{{template "term-tip" (termTip .TermSlug "?" "/build")}}{{end}}
+                      <span class="ml-auto font-normal {{.TrendClass}}" title="Recent 3 avg {{.RecentAvg}} vs season {{.SeasonAvg}} ({{.Delta}})">
                         {{.TrendArrow}} {{.Delta}}
                       </span>
                     </div>
@@ -4326,7 +4186,7 @@
                       aria-pressed="false"
                       aria-label="Overlay {{.Label}} on chart"
                       {{if not .Overlay}}disabled{{end}}
-                      class="flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-md border border-transparent py-1 transition-colors hover:border-line hover:bg-surface disabled:cursor-default disabled:opacity-60 sm:gap-3"
+                      class="mt-0.5 flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-md border border-transparent py-1 transition-colors hover:border-line hover:bg-surface disabled:cursor-default disabled:opacity-60 sm:gap-3"
                       data-chart-cols
                     >
                       {{range .Values}}
@@ -4342,17 +4202,13 @@
           </div>
         </div>
       </div>
-      <div class="mt-2 flex items-center justify-between px-1 text-2xs text-ink-subtle">
-        <span>{{if eq .Window "l10"}}Oldest (L10){{else if eq .Window "season"}}Oldest{{else}}Oldest (L5){{end}}</span>
-        <span>Latest (L1)</span>
-      </div>
     {{else}}
       <p class="mt-2 text-xs text-ink-subtle">No game log stats available for this market.</p>
     {{end}}
 
     <div class="mt-2.5 space-y-2 border-t border-line pt-2.5 sm:mt-3 sm:pt-3" data-shape-usage>
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Shape &amp; Usage</h3>
+        <h3 class="text-2xs font-semibold text-ink-muted">Shape &amp; usage</h3>
         {{if gt .BeatOwnLineTotal 0}}
           <div
             class="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-2xs font-semibold text-ink"
@@ -4368,26 +4224,26 @@
         <div
           class="ui-card-pad rounded-lg border border-line bg-surface-2"
           data-range-bullet
-          aria-label="L5 Range {{.RangeBullet.RangeLabel}}"
+          aria-label="L5 range {{.RangeBullet.RangeLabel}}"
         >
           <div class="flex items-center justify-between gap-2 text-2xs">
-            <span class="font-semibold uppercase tracking-wide text-ink-muted">L5 Range</span>
+            <span class="font-semibold text-ink-muted">L5 range</span>
             <span class="font-mono font-semibold tabular-nums text-ink">{{.RangeBullet.RangeLabel}}</span>
           </div>
           <div class="relative mt-2 h-5">
             <div class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-surface"></div>
             <div class="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent opacity-40" style="left: {{.RangeBullet.MinPct}}%; width: {{.RangeBullet.SpanPct}}%;"></div>
-            <div class="absolute bottom-1 top-1 w-0.5 -translate-x-1/2 rounded bg-ink" style="left: {{.RangeBullet.MedianPct}}%;" title="L5 Median {{.RangeBullet.MedianLabel}}"></div>
+            <div class="absolute bottom-1 top-1 w-0.5 -translate-x-1/2 rounded bg-ink" style="left: {{.RangeBullet.MedianPct}}%;" title="L5 median {{.RangeBullet.MedianLabel}}"></div>
             {{if .RangeBullet.HasSeason}}
-              <div class="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-surface bg-ink-muted" style="left: {{.RangeBullet.SeasonPct}}%;" title="Season Mean {{.RangeBullet.SeasonLabel}}"></div>
+              <div class="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-surface bg-ink-muted" style="left: {{.RangeBullet.SeasonPct}}%;" title="Season mean {{.RangeBullet.SeasonLabel}}"></div>
             {{end}}
             {{if .RangeBullet.HasLine}}
               <div class="absolute -bottom-0.5 -top-0.5 w-0.5 -translate-x-1/2 rounded bg-warning" style="left: {{.RangeBullet.LinePct}}%;" title="Line {{.RangeBullet.LineLabel}}"></div>
             {{end}}
           </div>
           <div class="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-2xs text-ink-muted">
-            <span>L5 Median <strong class="font-mono tabular-nums text-ink">{{if .L5Median}}{{.L5Median}}{{else}}--{{end}}</strong></span>
-            <span>Season Mean <strong class="font-mono tabular-nums text-ink">{{if .SeasonMean}}{{.SeasonMean}}{{else}}--{{end}}</strong></span>
+            <span>L5 median <strong class="font-mono tabular-nums text-ink">{{if .L5Median}}{{.L5Median}}{{else}}--{{end}}</strong></span>
+            <span>Season mean <strong class="font-mono tabular-nums text-ink">{{if .SeasonMean}}{{.SeasonMean}}{{else}}--{{end}}</strong></span>
             {{if .HasLine}}
               <span>Line <strong class="font-mono tabular-nums text-warning-ink">{{.LineStr}}</strong></span>
             {{end}}
@@ -4398,7 +4254,7 @@
       {{with .ExpectedVsActual}}
         <div class="ui-card-pad rounded-lg border border-line bg-surface-2" data-expected-vs-actual>
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="inline-flex items-center gap-1 text-2xs font-semibold uppercase tracking-wide text-ink-muted">
+            <span class="inline-flex items-center gap-1 text-2xs font-semibold text-ink-muted">
               Actual vs expected
               {{template "term-tip" (termTip "xyds" "?" "/build")}}
             </span>
@@ -4427,7 +4283,7 @@
         <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {{range .UsageTiles}}
             <div class="ui-card-pad rounded-lg border border-line bg-surface-2 text-center" data-usage-tile>
-              <div class="flex items-center justify-center gap-1 text-2xs font-semibold uppercase tracking-wide text-ink-muted">
+              <div class="flex items-center justify-center gap-1 text-2xs font-semibold text-ink-muted">
                 <span class="min-w-0 truncate">{{.Label}}</span>
                 {{if .TermSlug}}{{template "term-tip" (termTip .TermSlug "?" "/build")}}{{end}}
               </div>
@@ -5417,15 +5273,8 @@
   {{- end -}}
   {{if .MarketRow}}
     <div class="{{if .IsOU}}ui-market-ou-grid{{else}}ui-market-single-grid{{end}}">
-      <div class="flex min-w-0 items-center gap-2">
-        <div class="relative hidden shrink-0 sm:block">
-          {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-7 w-7")}}
-          {{if .TeamLogo}}
-            <span class="absolute -bottom-0.5 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-surface p-0.5 ring-1 ring-line">
-              {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-3 w-3")}}
-            </span>
-          {{end}}
-        </div>
+      <div class="flex min-w-0 items-center gap-1.5 sm:gap-2">
+        {{template "leg-visual" .Visual}}
         <div class="flex min-w-0 flex-col">
           {{if $researchPreviewURL}}
             <button
@@ -5452,7 +5301,18 @@
           {{if or .Position .Team $splitLine .Movement}}
             <div class="flex min-w-0 flex-wrap items-center gap-x-1 text-2xs leading-tight text-ink-muted">
               {{if or .Position .Team}}
-                <span class="ui-identity-wrap">{{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}</span>
+                <span class="ui-identity-wrap">
+                  {{- if .Position -}}<span>{{.Position}}</span>{{- end -}}
+                  {{- if and .Position .Team -}}<span aria-hidden="true"> &middot; </span>{{- end -}}
+                  {{- if .Team -}}
+                    {{- if .TeamLogo -}}
+                      {{template "team-logo" (dict "URL" .TeamLogo "Fallback" .Team "Size" "h-3.5 w-3.5" "FallbackSize" "h-3.5 w-auto px-1")}}
+                      <span class="sr-only">{{.Team}}</span>
+                    {{- else -}}
+                      <span>{{.Team}}</span>
+                    {{- end -}}
+                  {{- end -}}
+                </span>
               {{end}}
               {{if $splitLine}}
                 {{if and (or .Position .Team) $splitLine.Alternate}}<span aria-hidden="true">&middot;</span>{{end}}
@@ -5486,7 +5346,9 @@
     </div>
   {{else}}
     <div class="{{if $singleCol}}ui-ticket-single-grid{{else}}ui-ticket-ou-grid{{end}}">
-      <div class="flex min-w-0 flex-col justify-center">
+      <div class="flex min-w-0 items-center gap-1.5">
+        {{template "leg-visual" .Visual}}
+        <div class="flex min-w-0 flex-col justify-center">
         {{if .Label}}
           {{if $researchPreviewURL}}
             <button
@@ -5549,6 +5411,7 @@
             {{end}}
           </div>
         {{end}}
+        </div>
       </div>
       {{$isOU := .IsOU}}
       {{$sharedLine := .SharedLine}}
@@ -5654,7 +5517,13 @@
   {{$flushLeft := .FlushLeft}}
   {{with $opt}}
     <span class="flex w-full items-center {{if $flushLeft}}justify-between{{else}}justify-center{{end}} gap-1 text-xs font-medium leading-tight text-ink">
-      <span class="ui-identity-wrap {{if $flushLeft}}text-left{{else}}text-center{{end}}" data-live-key="{{pickRowKey .}}:line">{{.Text}}</span>
+      {{- if .TeamLogo -}}
+        {{template "team-logo" (dict "URL" .TeamLogo "Fallback" .Team "Size" "h-4 w-4" "FallbackSize" "h-4 w-auto px-1")}}
+        <span class="ui-identity-wrap {{if $flushLeft}}text-left{{else}}text-center{{end}}" data-live-key="{{pickRowKey .}}:line" aria-hidden="true">{{.CellText}}</span>
+        <span class="sr-only">{{.Text}}</span>
+      {{- else -}}
+        <span class="ui-identity-wrap {{if $flushLeft}}text-left{{else}}text-center{{end}}" data-live-key="{{pickRowKey .}}:line">{{.Text}}</span>
+      {{- end -}}
       {{if .PickID}}<span class="shrink-0 text-2xs font-bold" aria-hidden="true">&#10003;</span>{{end}}
     </span>
     <span class="flex w-full flex-nowrap items-center {{if $flushLeft}}justify-start{{else}}justify-center{{end}} gap-1 text-xs leading-tight">
@@ -6071,6 +5940,7 @@
       <li id="slip-leg-{{.ID}}">
         <details class="ui-ticket-row" data-leg-row>
           <summary class="ui-leg-row">
+            {{template "leg-visual" .Visual}}
             <span class="ui-leg-main">
               {{template "side-badge" .}}
               <span class="ui-leg-name">{{if .RowName}}{{.RowName}}{{else}}{{.Selection}}{{end}}</span>
@@ -6532,7 +6402,10 @@
   {{- $primaryAdd := .PrimaryAdd -}}
   <li class="ui-ticket-row flex items-stretch justify-between gap-0 bg-surface" {{if $primaryAdd}}data-highlight-leg{{end}}>
     <div class="min-w-0 flex-1 space-y-1 px-3 py-2">
-      <p class="truncate {{if $primaryAdd}}text-sm{{else}}text-xs{{end}} font-medium text-ink">{{$leg.Text}}</p>
+      <div class="flex min-w-0 items-center gap-2">
+        {{template "leg-visual" $leg.Visual}}
+        <p class="ui-identity-wrap min-w-0 {{if $primaryAdd}}text-sm{{else}}text-xs{{end}} font-medium text-ink">{{$leg.Text}}</p>
+      </div>
       {{if $reason}}<p class="text-xs text-ink-muted">{{$reason}}</p>{{end}}
       <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
         {{template "leg-review-pills" $leg.Review}}
@@ -6634,7 +6507,7 @@
             {{range .Legs}}
               <li class="ui-leg-rail-item items-start" data-featured-leg>
                 <span class="ui-leg-rail-marker mt-0.5" aria-hidden="true">
-                  {{if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{else}}<span class="ui-leg-rail-dot"></span>{{end}}
+                  {{if .Visual.Show}}{{template "leg-visual" .Visual}}{{else if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{else}}<span class="ui-leg-rail-dot"></span>{{end}}
                 </span>
                 <div class="min-w-0 flex-1">
                   <p class="text-xs font-medium leading-snug text-ink">{{.Text}}</p>
@@ -6712,7 +6585,7 @@
             {{range .Legs}}
               <li class="ui-leg-rail-item items-start" data-featured-leg>
                 <span class="ui-leg-rail-marker mt-0.5" aria-hidden="true">
-                  {{if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{else}}<span class="ui-leg-rail-dot"></span>{{end}}
+                  {{if .Visual.Show}}{{template "leg-visual" .Visual}}{{else if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{else}}<span class="ui-leg-rail-dot"></span>{{end}}
                 </span>
                 <div class="min-w-0 flex-1">
                   <p class="text-xs font-medium leading-snug text-ink">{{.Text}}</p>
@@ -6772,7 +6645,7 @@
             {{range .Legs}}
               <li class="ui-leg-rail-item items-start" data-featured-leg>
                 <span class="ui-leg-rail-marker mt-0.5" aria-hidden="true">
-                  {{if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{else}}<span class="ui-leg-rail-dot"></span>{{end}}
+                  {{if .Visual.Show}}{{template "leg-visual" .Visual}}{{else if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{else}}<span class="ui-leg-rail-dot"></span>{{end}}
                 </span>
                 <div class="min-w-0 flex-1">
                   <p class="text-xs font-medium leading-snug text-ink">{{.Text}}</p>
@@ -6925,9 +6798,12 @@
         <ul class="ui-ticket-rows">
           {{range $base.Legs}}
             <li class="ui-ticket-row flex items-center justify-between gap-2 bg-surface px-3 py-2" data-quick-pick-leg>
-              <div class="min-w-0">
-                <p class="truncate text-xs font-medium text-ink">{{.Text}}</p>
-                {{if .Matchup}}<p class="truncate text-2xs text-ink-muted">{{.Matchup}}</p>{{end}}
+              <div class="flex min-w-0 items-center gap-2">
+                {{template "leg-visual" .Visual}}
+                <div class="min-w-0">
+                  <p class="ui-identity-wrap text-xs font-medium text-ink">{{.Text}}</p>
+                  {{if .Matchup}}<p class="ui-identity-wrap text-2xs text-ink-muted">{{.Matchup}}</p>{{end}}
+                </div>
               </div>
               {{template "price-chance" (explainChance .PriceChance "leg" $shelf.ReturnURL)}}
             </li>
@@ -7482,22 +7358,7 @@
                         {{$leg := .}}
                         <li class="px-3 py-2"{{if $isShare}} data-share-leg="{{.ID}}"{{end}}>
                           <div class="flex min-w-0 items-start gap-2">
-                            {{- if .PlayerHeadshot -}}
-                              {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-6 w-6" "TextSize" "text-2xs")}}
-                            {{- else if .TeamLogo -}}
-                              {{- if .PlayerJersey -}}
-                                <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
-                                  {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
-                                  <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
-                                </span>
-                              {{- else -}}
-                                {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
-                              {{- end -}}
-                            {{- else if .PlayerInitials -}}
-                              {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-6 w-6" "TextSize" "text-2xs")}}
-                            {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
-                              {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-4 w-4")}}
-                            {{- end -}}
+                            {{template "leg-visual" .Visual}}
                             <div class="min-w-0 flex-1">
                               <div class="flex flex-wrap items-center gap-1.5">
                                 {{template "side-badge" .}}
@@ -7566,22 +7427,7 @@
                   {{$leg := .}}
                   <li class="ui-ticket-row px-2.5 py-2 sm:px-4"{{if $isShare}} data-share-leg="{{.ID}}"{{end}}>
                     <div class="flex min-w-0 items-start gap-2">
-                      {{- if .PlayerHeadshot -}}
-                        {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-6 w-6" "TextSize" "text-2xs")}}
-                      {{- else if .TeamLogo -}}
-                        {{- if .PlayerJersey -}}
-                          <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
-                            {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
-                            <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
-                          </span>
-                        {{- else -}}
-                          {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-5 w-5")}}
-                        {{- end -}}
-                      {{- else if .PlayerInitials -}}
-                        {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-6 w-6" "TextSize" "text-2xs")}}
-                      {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
-                        {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-4 w-4")}}
-                      {{- end -}}
+                      {{template "leg-visual" .Visual}}
                       <div class="min-w-0 flex-1">
                         <div class="flex flex-wrap items-center gap-1.5">
                           {{template "side-badge" .}}
@@ -7756,22 +7602,7 @@
             <li class="ui-ticket-row px-2.5 py-2 sm:px-4" data-share-leg="{{.ID}}">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex min-w-0 flex-1 items-start gap-2">
-                  {{- if .PlayerHeadshot -}}
-                    {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                  {{- else if .TeamLogo -}}
-                    {{- if .PlayerJersey -}}
-                      <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
-                        {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                        <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
-                      </span>
-                    {{- else -}}
-                      {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                    {{- end -}}
-                  {{- else if .PlayerInitials -}}
-                    {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                  {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
-                    {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
-                  {{- end -}}
+                  {{template "leg-visual" .Visual}}
                   <div class="min-w-0 flex-1">
                     <div class="flex flex-wrap items-center gap-1.5">
                       {{template "side-badge" .}}
@@ -7946,22 +7777,7 @@
             {{$leg := .}}
             <li class="ui-ticket-row flex items-start justify-between gap-2.5 px-2.5 py-2 sm:gap-3 sm:px-4" data-share-leg="{{.ID}}">
               <div class="flex min-w-0 flex-1 items-start gap-2.5">
-                {{- if .PlayerHeadshot -}}
-                  {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                {{- else if .TeamLogo -}}
-                  {{- if .PlayerJersey -}}
-                    <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
-                      {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                      <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
-                    </span>
-                  {{- else -}}
-                    {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                  {{- end -}}
-                {{- else if .PlayerInitials -}}
-                  {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
-                  {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
-                {{- end -}}
+                {{template "leg-visual" .Visual}}
                 <div class="min-w-0 flex-1">
                   <div class="flex flex-wrap items-center gap-1.5">
                     {{template "side-badge" .}}
@@ -8809,22 +8625,7 @@
                     <li class="ui-ticket-row ui-row-item sm:px-4{{if and $isActiveSlip (eq .Result "WON")}} opacity-70{{end}}" data-live-leg="{{.ID}}">
                       <div class="flex items-start justify-between gap-2">
                         <div class="flex min-w-0 flex-1 items-start gap-2">
-                          {{- if .PlayerHeadshot -}}
-                            {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                          {{- else if .TeamLogo -}}
-                            {{- if .PlayerJersey -}}
-                              <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
-                                {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                                <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
-                              </span>
-                            {{- else -}}
-                              {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                            {{- end -}}
-                          {{- else if .PlayerInitials -}}
-                            {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                          {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
-                            {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
-                          {{- end -}}
+                          {{template "leg-visual" .Visual}}
                           <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-1.5">
                               {{template "side-badge" .}}
@@ -8866,22 +8667,7 @@
                     <li class="ui-ticket-row ui-row-item sm:px-4{{if and $isActiveSlip (eq .Result "WON")}} opacity-70{{end}}" data-live-leg="{{.ID}}">
                       <div class="flex items-start justify-between gap-2">
                         <div class="flex min-w-0 flex-1 items-start gap-2">
-                          {{- if .PlayerHeadshot -}}
-                            {{template "player-portrait" (dict "URL" .PlayerHeadshot "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                          {{- else if .TeamLogo -}}
-                            {{- if .PlayerJersey -}}
-                              <span class="inline-flex shrink-0 flex-col items-center gap-0.5">
-                                {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                                <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.PlayerJersey}}</span>
-                              </span>
-                            {{- else -}}
-                              {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-6 w-6")}}
-                            {{- end -}}
-                          {{- else if .PlayerInitials -}}
-                            {{template "player-portrait" (dict "Initials" .PlayerInitials "Jersey" .PlayerJersey "Size" "h-7 w-7" "TextSize" "text-2xs")}}
-                          {{- else if or .MatchupAwayLogo .MatchupHomeLogo -}}
-                            {{template "matchup-logos" (dict "AwayURL" .MatchupAwayLogo "HomeURL" .MatchupHomeLogo "Size" "h-5 w-5")}}
-                          {{- end -}}
+                          {{template "leg-visual" .Visual}}
                           <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-1.5">
                               {{template "side-badge" .}}

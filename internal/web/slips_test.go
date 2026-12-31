@@ -1527,9 +1527,9 @@ func TestSlipPanelRendersLegLogosAndPortraits(t *testing.T) {
 
 	assert.Contains(t, body, `src="https://a.espncdn.com/i/headshots/nfl/players/full/3918298.png"`)
 	assert.Contains(t, body, `>JA</span>`)
-	assert.Contains(t, body, `data-player-jersey>#17</span>`)
+	assert.Contains(t, body, `data-player-jersey>17</span>`)
 	assert.Contains(t, body, `src="https://a.espncdn.com/i/teamlogos/nfl/500/mia.png"`)
-	assert.Contains(t, body, `data-player-jersey>#1</span>`)
+	assert.Contains(t, body, `data-player-jersey>1</span>`)
 	assert.Contains(t, body, `src="https://a.espncdn.com/i/teamlogos/nfl/500/buf.png"`)
 	assert.Contains(t, body, `>RP</span>`)
 	assert.Contains(t, body, "Custom Backyard Prop")

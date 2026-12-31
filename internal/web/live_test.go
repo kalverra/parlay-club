@@ -739,7 +739,7 @@ func TestLivePageRendersPlayerJersey(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 
-	assert.Contains(t, body, `data-player-jersey>#17</span>`)
+	assert.Contains(t, body, `data-player-jersey>17</span>`)
 	tuaIdx := strings.Index(body, "Tua Tagovailoa Over 225.5")
 	require.Positive(t, tuaIdx)
 	tuaLiStart := strings.LastIndex(body[:tuaIdx], "<li ")

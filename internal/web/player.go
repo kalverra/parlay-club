@@ -414,11 +414,14 @@ func buildPlayerLinesBodyView(
 			Label: sec.Label,
 		}
 		if slipID != 0 {
+			gameCard := board.GameCard{}
+			if model.HasGame {
+				gameCard = gameVisualCard(model.Game)
+			}
 			for _, group := range sec.Lines {
-				secView.PickLines = append(
-					secView.PickLines,
-					pickLineGroupView(slipID, group, atLimit, pickState{}, true, canRefresh, homeBook),
-				)
+				lineView := pickLineGroupView(slipID, group, atLimit, pickState{}, true, canRefresh, homeBook)
+				attachLineGroupVisuals(&lineView, group, gameCard)
+				secView.PickLines = append(secView.PickLines, lineView)
 			}
 		} else {
 			for _, group := range sec.Lines {

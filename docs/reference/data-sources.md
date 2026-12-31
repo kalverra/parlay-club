@@ -56,6 +56,7 @@ With no params it returns the current week. For a specific week: `?seasontype={2
 | `events[].competitions[0].competitors[].team.displayName`        | `home_name` or `away_name`                                               |
 | `events[].competitions[0].competitors[].team.id`                 | `home_espn_id` or `away_espn_id`                                         |
 | `events[].competitions[0].competitors[].team.logo`               | `home_logo` or `away_logo` (`https://` URLs only; empty when missing)    |
+| `events[].competitions[0].competitors[].team.color`, `alternateColor` | `home_color` / `home_alt_color` or `away_color` / `away_alt_color` (`#rrggbb` only; empty when missing) |
 | `events[].competitions[0].competitors[].score`                   | `home_score` or `away_score`, only for a live or final game              |
 | `events[].competitions[0].venue`                                 | `venue_id`, `venue_name`, `is_indoor` from `id`, `fullName`, `indoor`    |
 | `events[].status.type.state`                                     | `pre` → `SCHEDULED`, `in` → `LIVE`, `post` → `FINAL`                     |

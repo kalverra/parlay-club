@@ -259,7 +259,9 @@ type StarterBaseView struct {
 // LegHighlightView is one cleanly built leg idea with its review pills, reason,
 // and one-tap add-leg form fields.
 type LegHighlightView struct {
-	GameID             string
+	GameID string
+	// Visual is the leg's identity picture.
+	Visual             LegVisual
 	Market             string
 	Team               string
 	PlayerName         string
@@ -585,10 +587,13 @@ type LegView struct {
 	TeamLogo           string
 	MatchupAwayLogo    string
 	MatchupHomeLogo    string
-	Votes              VoteView
-	Live               *LegLiveView
-	Movement           *LineMovementView
-	Reasoning          LegReasoningView
+	// Visual is the leg's identity picture, drawn the same way on every
+	// surface that lists a leg.
+	Visual    LegVisual
+	Votes     VoteView
+	Live      *LegLiveView
+	Movement  *LineMovementView
+	Reasoning LegReasoningView
 }
 
 // LegLiveView summarizes live or settled progress for one leg row.
@@ -1668,8 +1673,16 @@ func (h *slipHandlers) renderGameHighlights(
 			return
 		}
 	}
+	highlightGame := db.Game{}
+	for _, candidate := range loaded.Games {
+		if candidate.ID == gameID {
+			highlightGame = candidate
+			break
+		}
+	}
 	view := gameHighlightsView(
 		slip,
+		highlightGame,
 		gameID,
 		signalRows,
 		remainingSlots,
@@ -3936,6 +3949,7 @@ func (h *slipHandlers) slipHighlightsWithBoost(
 		targetLegs,
 		"",
 		boost,
+		games,
 	)
 	view.SlipID = slip.ID
 	return view
@@ -4062,7 +4076,7 @@ func starterShelfView(
 	for _, base := range bases {
 		legViews := make([]LegHighlightView, 0, len(base.Legs))
 		for _, leg := range base.Legs {
-			view := legHighlightView(leg, homeBook, slip.ID, from)
+			view := legHighlightView(leg, homeBook, slip.ID, from, gameCardsByID(games))
 			view.Matchup = matchups[view.GameID]
 			legViews = append(legViews, view)
 		}
@@ -4137,6 +4151,7 @@ func highlightsView(
 	targetLegs int,
 	gameID string,
 	boost board.BoostGoal,
+	games []db.Game,
 ) HighlightsView {
 	resolvedMode := board.ParseRiskMode(string(riskMode))
 	baseURL := fmt.Sprintf("/slips/%d/highlights", slipID)
@@ -4165,15 +4180,16 @@ func highlightsView(
 			RemainingSlots:    remainingSlots,
 		}
 	}
+	gameCards := gameCardsByID(games)
 	legs := make([]LegHighlightView, 0, len(set.Legs))
 	for _, leg := range set.Legs {
-		legs = append(legs, legHighlightView(leg, homeBook, slipID, from))
+		legs = append(legs, legHighlightView(leg, homeBook, slipID, from, gameCards))
 	}
 	parlays := make([]ParlayHighlightView, 0, len(set.Parlays))
 	for _, p := range set.Parlays {
 		pLegs := make([]LegHighlightView, 0, len(p.Legs))
 		for _, leg := range p.Legs {
-			pLegs = append(pLegs, legHighlightView(leg, homeBook, slipID, from))
+			pLegs = append(pLegs, legHighlightView(leg, homeBook, slipID, from, gameCards))
 		}
 		combinedDec := parlay.AmericanToDecimal(p.CombinedOdds)
 		boostedPreview := ""
@@ -4223,7 +4239,13 @@ func highlightsView(
 	}
 }
 
-func legHighlightView(h board.LegHighlight, homeBook string, slipID int64, from string) LegHighlightView {
+func legHighlightView(
+	h board.LegHighlight,
+	homeBook string,
+	slipID int64,
+	from string,
+	games map[string]board.GameCard,
+) LegHighlightView {
 	line := ""
 	if h.Row.Line != nil {
 		line = formatFloat(*h.Row.Line)
@@ -4242,6 +4264,7 @@ func legHighlightView(h board.LegHighlight, homeBook string, slipID int64, from 
 	}
 	view := LegHighlightView{
 		GameID:             h.Row.GameID,
+		Visual:             rowVisual(h.Row, games[h.Row.GameID]),
 		Market:             h.Row.Market,
 		Team:               h.Row.Team,
 		PlayerName:         h.Row.PlayerName,
@@ -4331,15 +4354,17 @@ func voteViews(votes []db.LegVote, viewerID int64) map[int64]VoteView {
 // legMediaIndex holds preloaded player portraits, team logos, and week games
 // for rendering LegView badges without per-leg queries.
 type legMediaIndex struct {
-	players   map[string]db.RosterPlayer
-	teamLogos map[string]string
-	games     map[string]db.Game
+	players    map[string]db.RosterPlayer
+	teamLogos  map[string]string
+	teamColors map[string]string
+	games      map[string]db.Game
 }
 
 func (h *slipHandlers) legMedia(ctx context.Context, legs []db.Leg, weekGames []db.Game) (legMediaIndex, error) {
 	idx := legMediaIndex{
-		teamLogos: make(map[string]string, len(weekGames)*2),
-		games:     make(map[string]db.Game, len(weekGames)),
+		teamLogos:  make(map[string]string, len(weekGames)*2),
+		teamColors: make(map[string]string, len(weekGames)*2),
+		games:      make(map[string]db.Game, len(weekGames)),
 	}
 	for _, g := range weekGames {
 		idx.games[g.ID] = g
@@ -4348,6 +4373,12 @@ func (h *slipHandlers) legMedia(ctx context.Context, legs []db.Leg, weekGames []
 		}
 		if logo := db.StringValue(g.HomeLogo); logo != "" {
 			idx.teamLogos[g.HomeTeam] = logo
+		}
+		if color := db.StringValue(g.AwayColor); color != "" {
+			idx.teamColors[g.AwayTeam] = color
+		}
+		if color := db.StringValue(g.HomeColor); color != "" {
+			idx.teamColors[g.HomeTeam] = color
 		}
 	}
 
@@ -4394,6 +4425,13 @@ func (h *slipHandlers) legMedia(ctx context.Context, legs []db.Leg, weekGames []
 				idx.teamLogos[team] = logo
 			}
 		}
+	}
+	if len(idx.teamColors) == 0 {
+		globalColors, err := h.deps.Store.TeamColors(ctx)
+		if err != nil {
+			return legMediaIndex{}, err
+		}
+		idx.teamColors = globalColors
 	}
 	return idx, nil
 }
@@ -4495,37 +4533,59 @@ func legViews(
 }
 
 func applyLegMedia(view *LegView, leg db.Leg, media legMediaIndex) {
+	game, hasGame := db.Game{}, false
+	if leg.GameID != nil && *leg.GameID != "" {
+		game, hasGame = media.games[*leg.GameID]
+		hasGame = hasGame && game.ID != ""
+	}
+	gameCard := board.GameCard{}
+	if hasGame {
+		gameCard = gameVisualCard(game)
+	}
 	if leg.PlayerID != nil && *leg.PlayerID != "" {
 		player, ok := media.players[*leg.PlayerID]
 		name := db.StringValue(leg.PlayerName)
 		if name == "" && ok {
 			name = player.FullName
 		}
+		team := db.StringValue(leg.Team)
+		if team == "" && ok {
+			team = player.Team
+		}
 		view.PlayerInitials = Initials(name)
 		if ok {
 			view.PlayerHeadshot = player.HeadshotURL
 			view.PlayerJersey = player.Jersey
 		}
-		if view.PlayerHeadshot == "" {
-			team := db.StringValue(leg.Team)
-			if team == "" && ok {
-				team = player.Team
-			}
-			if team != "" {
-				view.TeamLogo = media.teamLogos[team]
-			}
+		if view.PlayerHeadshot == "" && team != "" {
+			view.TeamLogo = media.teamLogos[team]
+		}
+		view.Visual = PlayerLegVisual(name, view.PlayerHeadshot, view.PlayerJersey, team, gameCard)
+		view.Visual.TeamLogo = media.teamLogos[team]
+		if media.teamColors[team] != "" {
+			view.Visual.TeamColor = media.teamColors[team]
+			view.Visual.TeamInk = inkOnColor(view.Visual.TeamColor)
+		}
+		// A player with no portrait falls back to the team logo, not initials.
+		if view.PlayerHeadshot == "" && view.Visual.TeamLogo != "" {
+			view.Visual.Initials = ""
 		}
 		return
 	}
 	if leg.Team != nil && *leg.Team != "" {
 		view.TeamLogo = media.teamLogos[*leg.Team]
+		view.Visual = TeamLegVisual(*leg.Team, gameCard)
+		view.Visual.TeamLogo = media.teamLogos[*leg.Team]
+		if media.teamColors[*leg.Team] != "" {
+			view.Visual.TeamColor = media.teamColors[*leg.Team]
+			view.Visual.TeamInk = inkOnColor(view.Visual.TeamColor)
+		}
 		return
 	}
-	if leg.GameID != nil && *leg.GameID != "" {
-		if g, ok := media.games[*leg.GameID]; ok {
-			view.MatchupAwayLogo = db.StringValue(g.AwayLogo)
-			view.MatchupHomeLogo = db.StringValue(g.HomeLogo)
-		}
+	if hasGame {
+		view.MatchupAwayLogo = db.StringValue(game.AwayLogo)
+		view.MatchupHomeLogo = db.StringValue(game.HomeLogo)
+		view.Visual = MatchupLegVisual(gameCard)
 	}
 }
 

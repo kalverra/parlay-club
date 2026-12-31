@@ -127,12 +127,17 @@ Secondary chrome (for example the group switcher label in the app header) may st
 
 On the pick board:
 
-- The identity column gets `minmax(0, 1fr)` of the row, with the player portrait hidden below `640px` and restored at
-  `sm:` so phones spend the width on the name.
+- The identity column gets `minmax(0, 1fr)` of the row. Every leg row carries a small identity picture from the
+  `leg-visual` partial in `web/templates/media.html`: a prop row shows the player's portrait in a ring of their team
+  color with the jersey number on it, a game-line row shows the team's logo (a total shows both), and the picture
+  replaces the text it stands for instead of adding width. The team logo takes the abbreviation's place in the metadata
+  subline and inside a spread or moneyline cell, with the text it replaced kept for assistive tech. A missing or failed
+  image falls back to initials or the team abbreviation.
 - The metadata subline beside position and team marks only the book the row does not price, from the
-  `split-line-other-book` partial in `web/templates/media.html`: the book's `14px` logo (`book-logo-sm`) beside its line
-  in `font-mono text-2xs tabular-nums`, with the book code kept for assistive tech and the full `DK 232.5 · FD 234.5`
-  comparison in its tooltip. It reads without hover or a tap and never repeats the priced line.
+  `split-line-other-book` partial in `web/templates/media.html`: on phones the book code reads as text, and from `640px`
+  the book's `14px` logo (`book-logo-sm`) sits beside its line in `font-mono text-2xs tabular-nums`, with the book code
+  kept for assistive tech and the full `DK 232.5 · FD 234.5` comparison in its tooltip. It reads without hover or a tap
+  and never repeats the priced line.
 - Each two-line pick cell shows the side and its line on line one (`O 232.5`, `U 232.5`, `Chiefs -3.5`, `Yes`) and the
   compact Hit chance pill beside the price on line two, with `>= 12px` text. Over/Under buttons always carry the priced
   book's line, so a shared line needs no place in the name column. Locked and graded rows keep the same shape.

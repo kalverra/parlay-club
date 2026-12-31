@@ -6133,6 +6133,7 @@ func TestPickRowPhoneLayoutWrapsIdentityLabelsSplitLinesAndKeepsChanceBesidePric
 		Initials:   "MB",
 		Position:   "WR",
 		Team:       "BUF",
+		Visual:     webui.LegVisual{Show: true, Initials: "MB", Team: "BUF"},
 		SplitLine:  split,
 		Options: []webui.PickRowView{
 			{
@@ -6170,22 +6171,25 @@ func TestPickRowPhoneLayoutWrapsIdentityLabelsSplitLinesAndKeepsChanceBesidePric
 	require.NoError(t, err)
 	out := string(rendered)
 
-	assert.Contains(t, out, `class="relative hidden shrink-0 sm:block"`,
-		"the portrait hides below 640px so the name gets the row width")
+	assert.NotContains(t, out, `class="relative hidden shrink-0 sm:block"`,
+		"the portrait stays visible on phones")
+	assert.Contains(t, out, `data-leg-visual`, "the row carries its identity picture")
 	assert.Contains(
 		t,
 		out,
 		`class="ui-identity-wrap max-w-full text-xs font-semibold leading-tight text-ink sm:text-sm">Marquise`,
 		"long player names wrap instead of clipping with an ellipsis",
 	)
-	assert.Contains(t, out, `class="ui-identity-wrap">WR &middot; BUF`)
+	assert.Contains(t, out, `<span>WR</span>`)
+	assert.Contains(t, out, `<span>BUF</span>`, "a team with no stored logo still reads as text")
 	assert.NotContains(t, out, "truncate", "pick rows do not clip primary identities")
 	assert.Contains(t, out, `data-split-line`)
 	assert.Contains(t, out, `data-split-line-book="fanduel"`)
 	assert.NotContains(t, out, `data-split-line-book="draftkings"`, "the name column names only the other book")
 	assert.Contains(t, out, `data-book-logo="fanduel"`, "the name column marks the other book with its logo")
 	assert.NotContains(t, out, `data-book-logo="draftkings"`, "the priced book needs no logo on the row")
-	assert.Contains(t, visibleText(out), "WR · BUF · FD 234.5")
+	assert.Contains(t, visibleText(out), "WR · BUF")
+	assert.Contains(t, visibleText(out), "FD 234.5")
 	assert.Contains(t, out, `class="ui-market-ou-grid"`)
 
 	// Pick cells stay two lines: side and line above the chance pill beside the price.
@@ -6245,7 +6249,7 @@ func TestPickBoardLockedAndGradedRowsKeepCompactCellGrammar(t *testing.T) {
 		linesIdx := strings.Index(body, `class="pick-line-group"`)
 		require.Greater(t, linesIdx, -1, "%s board renders pick rows", label)
 		rows := body[linesIdx:]
-		assert.Contains(t, rows, `class="relative hidden shrink-0 sm:block"`, "%s rows hide portraits on phones", label)
+		assert.Contains(t, rows, `data-leg-visual`, "%s rows carry the identity picture", label)
 		assert.Contains(t, rows, `ui-identity-wrap`, "%s rows wrap player names", label)
 		assert.Contains(t, rows, `data-chance-pill="`, "%s rows keep Hit chance pills", label)
 		assert.Contains(t, rows, `data-price-chance`, "%s rows keep prices beside the chance", label)

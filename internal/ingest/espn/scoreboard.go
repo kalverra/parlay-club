@@ -38,7 +38,11 @@ type Team struct {
 	Abbreviation string
 	Name         string
 	Logo         string
-	Score        *int
+	// Color and AltColor are the team's primary and alternate colors as CSS
+	// hex ("#1a2b3c"), or "" when ESPN sends none or a malformed value.
+	Color    string
+	AltColor string
+	Score    *int
 }
 
 // Venue is where a game is played.
@@ -171,10 +175,12 @@ type competitorResponse struct {
 
 // teamResponse is the slice of a team this app reads.
 type teamResponse struct {
-	ID           string `json:"id"`
-	Abbreviation string `json:"abbreviation"`
-	DisplayName  string `json:"displayName"`
-	Logo         string `json:"logo"`
+	ID             string `json:"id"`
+	Abbreviation   string `json:"abbreviation"`
+	DisplayName    string `json:"displayName"`
+	Logo           string `json:"logo"`
+	Color          string `json:"color"`
+	AlternateColor string `json:"alternateColor"`
 }
 
 // venueResponse is the slice of a venue this app reads.
@@ -399,6 +405,8 @@ func parseTeam(competitor competitorResponse, status Status) (Team, error) {
 		Abbreviation: competitor.Team.Abbreviation,
 		Name:         competitor.Team.DisplayName,
 		Logo:         normalizeHTTPSURL(competitor.Team.Logo),
+		Color:        normalizeHexColor(competitor.Team.Color),
+		AltColor:     normalizeHexColor(competitor.Team.AlternateColor),
 	}
 	if status == Scheduled || competitor.Score == "" {
 		return team, nil

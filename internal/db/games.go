@@ -42,17 +42,23 @@ func (s GameStatus) Valid() bool {
 // and score fields. Odds, weather, and injuries come from their own sources,
 // so UpsertGame leaves them alone.
 type Game struct {
-	ID           string
-	WeekID       int64
-	OddsEventID  *string
-	HomeTeam     string
-	AwayTeam     string
-	HomeName     string
-	AwayName     string
-	HomeESPNID   string
-	AwayESPNID   string
-	HomeLogo     *string
-	AwayLogo     *string
+	ID          string
+	WeekID      int64
+	OddsEventID *string
+	HomeTeam    string
+	AwayTeam    string
+	HomeName    string
+	AwayName    string
+	HomeESPNID  string
+	AwayESPNID  string
+	HomeLogo    *string
+	AwayLogo    *string
+	// HomeColor, HomeAltColor, AwayColor, and AwayAltColor are the teams'
+	// primary and alternate colors as CSS hex, NULL when ESPN sends none.
+	HomeColor    *string
+	HomeAltColor *string
+	AwayColor    *string
+	AwayAltColor *string
 	Kickoff      time.Time
 	Status       GameStatus
 	VenueID      *string
@@ -77,7 +83,8 @@ type Game struct {
 // gameColumns is the column list every game query scans, in scanGame order.
 const gameColumns = `
 	id, week_id, odds_event_id, home_team, away_team, home_name, away_name,
-	home_espn_id, away_espn_id, home_logo, away_logo, kickoff_utc, status,
+	home_espn_id, away_espn_id, home_logo, away_logo,
+	home_color, home_alt_color, away_color, away_alt_color, kickoff_utc, status,
 	venue_id, venue_name, is_indoor, temp_f, wind_mph, wind_gust_mph, precip_in,
 	home_score, away_score, period, clock, situation, home_timeouts, away_timeouts,
 	injuries_json, boxscore_json, updated_at`
@@ -93,10 +100,11 @@ func (s *Store) UpsertGame(ctx context.Context, game Game) (Game, error) {
 	_, err := s.conn().ExecContext(ctx, `
 		INSERT INTO games (
 			id, week_id, home_team, away_team, home_name, away_name,
-			home_espn_id, away_espn_id, home_logo, away_logo, kickoff_utc,
+			home_espn_id, away_espn_id, home_logo, away_logo,
+			home_color, home_alt_color, away_color, away_alt_color, kickoff_utc,
 			status, venue_id, venue_name, is_indoor, home_score, away_score,
 			period, clock, situation, home_timeouts, away_timeouts, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (id) DO UPDATE SET
 			week_id = excluded.week_id,
 			home_team = excluded.home_team,
@@ -107,6 +115,10 @@ func (s *Store) UpsertGame(ctx context.Context, game Game) (Game, error) {
 			away_espn_id = excluded.away_espn_id,
 			home_logo = excluded.home_logo,
 			away_logo = excluded.away_logo,
+			home_color = excluded.home_color,
+			home_alt_color = excluded.home_alt_color,
+			away_color = excluded.away_color,
+			away_alt_color = excluded.away_alt_color,
 			kickoff_utc = excluded.kickoff_utc,
 			status = excluded.status,
 			venue_id = excluded.venue_id,
@@ -129,6 +141,10 @@ func (s *Store) UpsertGame(ctx context.Context, game Game) (Game, error) {
 			OR games.away_espn_id IS NOT excluded.away_espn_id
 			OR games.home_logo IS NOT excluded.home_logo
 			OR games.away_logo IS NOT excluded.away_logo
+			OR games.home_color IS NOT excluded.home_color
+			OR games.home_alt_color IS NOT excluded.home_alt_color
+			OR games.away_color IS NOT excluded.away_color
+			OR games.away_alt_color IS NOT excluded.away_alt_color
 			OR games.kickoff_utc IS NOT excluded.kickoff_utc
 			OR games.status IS NOT excluded.status
 			OR games.venue_id IS NOT excluded.venue_id
@@ -151,6 +167,10 @@ func (s *Store) UpsertGame(ctx context.Context, game Game) (Game, error) {
 		game.AwayESPNID,
 		nullableString(game.HomeLogo),
 		nullableString(game.AwayLogo),
+		nullableString(game.HomeColor),
+		nullableString(game.HomeAltColor),
+		nullableString(game.AwayColor),
+		nullableString(game.AwayAltColor),
 		formatTimestamp(game.Kickoff),
 		game.Status,
 		nullableString(game.VenueID),
@@ -279,6 +299,7 @@ func (s *Store) GamesByIDs(ctx context.Context, ids []string) (map[string]Game, 
 // Pick-Em history need, leaving out the large boxscore_json and other blobs.
 const slimGameColumns = `
 	id, week_id, home_team, away_team, home_name, away_name, home_logo, away_logo,
+	home_color, home_alt_color, away_color, away_alt_color,
 	kickoff_utc, status, home_score, away_score`
 
 // SlimGamesByIDs returns the games matching ids keyed by game ID, selecting
@@ -334,13 +355,17 @@ func (s *Store) SlimGamesByIDs(ctx context.Context, ids []string) (map[string]Ga
 
 func scanSlimGame(row rowScanner) (Game, error) {
 	var (
-		game      Game
-		homeLogo  sql.NullString
-		awayLogo  sql.NullString
-		kickoff   string
-		status    string
-		homeScore sql.NullInt64
-		awayScore sql.NullInt64
+		game         Game
+		homeLogo     sql.NullString
+		awayLogo     sql.NullString
+		homeColor    sql.NullString
+		homeAltColor sql.NullString
+		awayColor    sql.NullString
+		awayAltColor sql.NullString
+		kickoff      string
+		status       string
+		homeScore    sql.NullInt64
+		awayScore    sql.NullInt64
 	)
 	if err := row.Scan(
 		&game.ID,
@@ -351,6 +376,10 @@ func scanSlimGame(row rowScanner) (Game, error) {
 		&game.AwayName,
 		&homeLogo,
 		&awayLogo,
+		&homeColor,
+		&homeAltColor,
+		&awayColor,
+		&awayAltColor,
 		&kickoff,
 		&status,
 		&homeScore,
@@ -364,6 +393,10 @@ func scanSlimGame(row rowScanner) (Game, error) {
 	}
 	game.HomeLogo = nullableStringPtr(homeLogo)
 	game.AwayLogo = nullableStringPtr(awayLogo)
+	game.HomeColor = nullableStringPtr(homeColor)
+	game.HomeAltColor = nullableStringPtr(homeAltColor)
+	game.AwayColor = nullableStringPtr(awayColor)
+	game.AwayAltColor = nullableStringPtr(awayAltColor)
 	game.Kickoff = kickoffTime
 	game.Status = GameStatus(status)
 	game.HomeScore = nullableIntPtr(homeScore)
@@ -737,6 +770,41 @@ func (s *Store) TeamLogos(ctx context.Context) (map[string]string, error) {
 	return logos, nil
 }
 
+// TeamColors returns the most recent non-empty primary color for each team
+// abbreviation stored in games.
+func (s *Store) TeamColors(ctx context.Context) (map[string]string, error) {
+	rows, err := s.readConn().QueryContext(ctx, `
+		SELECT team, color FROM (
+			SELECT home_team AS team, home_color AS color, kickoff_utc
+			FROM games
+			WHERE home_team != '' AND home_color IS NOT NULL AND home_color != ''
+			UNION ALL
+			SELECT away_team AS team, away_color AS color, kickoff_utc
+			FROM games
+			WHERE away_team != '' AND away_color IS NOT NULL AND away_color != ''
+		)
+		ORDER BY kickoff_utc DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("team colors: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	colors := make(map[string]string)
+	for rows.Next() {
+		var team, color string
+		if err := rows.Scan(&team, &color); err != nil {
+			return nil, fmt.Errorf("team colors: %w", err)
+		}
+		if _, ok := colors[team]; !ok {
+			colors[team] = color
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("team colors: %w", err)
+	}
+	return colors, nil
+}
+
 // scanGame reads the columns every game query selects, in order.
 func scanGame(row rowScanner) (Game, error) {
 	var (
@@ -744,6 +812,10 @@ func scanGame(row rowScanner) (Game, error) {
 		oddsEventID  sql.NullString
 		homeLogo     sql.NullString
 		awayLogo     sql.NullString
+		homeColor    sql.NullString
+		homeAltColor sql.NullString
+		awayColor    sql.NullString
+		awayAltColor sql.NullString
 		kickoff      string
 		status       string
 		venueID      sql.NullString
@@ -775,6 +847,10 @@ func scanGame(row rowScanner) (Game, error) {
 		&game.AwayESPNID,
 		&homeLogo,
 		&awayLogo,
+		&homeColor,
+		&homeAltColor,
+		&awayColor,
+		&awayAltColor,
 		&kickoff,
 		&status,
 		&venueID,
@@ -810,6 +886,10 @@ func scanGame(row rowScanner) (Game, error) {
 	game.OddsEventID = nullableStringPtr(oddsEventID)
 	game.HomeLogo = nullableStringPtr(homeLogo)
 	game.AwayLogo = nullableStringPtr(awayLogo)
+	game.HomeColor = nullableStringPtr(homeColor)
+	game.HomeAltColor = nullableStringPtr(homeAltColor)
+	game.AwayColor = nullableStringPtr(awayColor)
+	game.AwayAltColor = nullableStringPtr(awayAltColor)
 	game.Kickoff = kickoffTime
 	game.Status = GameStatus(status)
 	game.VenueID = nullableStringPtr(venueID)

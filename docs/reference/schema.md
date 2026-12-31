@@ -16,7 +16,7 @@ budget:
 One SQLite file, opened by `db.Open` in `internal/db`, holds every table the app uses across groups, users, games, odds,
 nflverse signals, slips, legs, rosters, game logs, private bankroll ledgers, push subscriptions, notification settings,
 reminder tasks, results checks, and the raw response archive ([Archive](../concepts/archive.md)). Schema changes run
-sequentially from `internal/db/migrations/` (versions `0001` through `0053`; see [Migrations](#migrations)).
+sequentially from `internal/db/migrations/` (versions `0001` through `0054`; see [Migrations](#migrations)).
 
 ## Connection settings
 
@@ -152,6 +152,8 @@ writer handle.
 - `0052_line_movement.sql` creates `odds_history` and `leg_placement_snapshots` with lookup indexes for line-movement
   comparison and per-member placement history.
 - `0053_rename_default_group_me.sql` renames existing default solo groups named "Just me" to "Me".
+- `0054_team_colors.sql` adds nullable `home_color`, `home_alt_color`, `away_color`, and `away_alt_color` columns to
+  `games`, holding the ESPN scoreboard's team colors as `#rrggbb` for leg-row portraits and jersey badges.
 - Never edit an applied file. Add `0054_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
@@ -293,6 +295,10 @@ CREATE TABLE games (
   updated_at     TEXT NOT NULL,
   home_logo      TEXT,                         -- ESPN team logo URL (https:// only)
   away_logo      TEXT,                         -- ESPN team logo URL (https:// only)
+  home_color     TEXT,                         -- ESPN primary team color as #rrggbb; NULL when absent
+  home_alt_color TEXT,                         -- ESPN alternate team color as #rrggbb; NULL when absent
+  away_color     TEXT,                         -- ESPN primary team color as #rrggbb; NULL when absent
+  away_alt_color TEXT,                         -- ESPN alternate team color as #rrggbb; NULL when absent
   period         INTEGER,                      -- live quarter/OT period; NULL unless LIVE
   clock          TEXT,                         -- live display clock or break label; NULL unless LIVE
   situation      TEXT,                         -- live possession/down/distance/spot; NULL unless LIVE

@@ -166,16 +166,21 @@ type PickAltGroupView struct {
 
 // PickLineGroupView is one line and the sides a person can pick from it.
 type PickLineGroupView struct {
-	ID             string
-	Label          string
-	IsOU           bool
-	MarketRow      bool
-	PlayerName     string
-	Initials       string
-	HeadshotURL    string
-	Position       string
-	Team           string
-	TeamLogo       string
+	ID          string
+	Label       string
+	IsOU        bool
+	MarketRow   bool
+	PlayerName  string
+	Initials    string
+	HeadshotURL string
+	Jersey      string
+	Position    string
+	Team        string
+	TeamLogo    string
+	// Visual is the row's identity picture: a player's portrait in a ring of
+	// their team color with the jersey number on a prop row, and the team's or
+	// matchup's logo beside the label of a game-line row.
+	Visual         LegVisual
 	SharedLine     string
 	SplitLine      *SplitLineParts
 	Movement       *LineMovementView
@@ -191,9 +196,11 @@ type PickPlayerView struct {
 	Name        string
 	Initials    string
 	HeadshotURL string
+	Jersey      string
 	Position    string
 	Team        string
 	TeamLogo    string
+	Visual      LegVisual
 	Lines       []PickLineGroupView
 }
 
@@ -209,16 +216,20 @@ type PickChip struct {
 
 // PickRowView is one selection a person can add, remove, or swap.
 type PickRowView struct {
-	SlipID             int64
-	GameID             string
-	Market             string
-	Team               string
-	PlayerName         string
-	PlayerID           string
-	Side               string
-	Line               string
-	Odds               int
-	Price              string
+	SlipID     int64
+	GameID     string
+	Market     string
+	Team       string
+	PlayerName string
+	PlayerID   string
+	Side       string
+	Line       string
+	Odds       int
+	Price      string
+	// TeamLogo and CellText carry a game-line cell's identity: the logo takes
+	// the team's place and CellText is the label without the team.
+	TeamLogo           string
+	CellText           string
 	PriceChance        PriceChanceView
 	Text               string
 	PickID             int64
@@ -302,8 +313,10 @@ type TrayBankrollView struct {
 
 // TrayLegView is one of the viewer's legs in the tray.
 type TrayLegView struct {
-	ID          int64
-	Selection   string
+	ID        int64
+	Selection string
+	// Visual is the leg's identity picture.
+	Visual      LegVisual
 	RowName     string
 	RowLine     string
 	TileTop     string
@@ -1368,6 +1381,7 @@ func pickDetailView(
 			if isMarketTable {
 				attachMarketRowMeta(&lineView, group, model.Game)
 			}
+			attachLineGroupVisuals(&lineView, group, model.Game)
 			secView.Lines = append(secView.Lines, lineView)
 		}
 		for _, player := range sec.Players {
@@ -1379,6 +1393,7 @@ func pickDetailView(
 		for _, row := range sec.Options {
 			option := pickRowView(slipID, row, atLimit, linkState, canRefresh, homeBook)
 			option.FromDetail = model.GroupBy == board.GroupByGrade
+			attachOptionVisual(&option, model.Game)
 			if option.PickID == 0 && model.GroupBy == board.GroupByGrade {
 				key := row.PlayerID + "|" + board.LineKey(row.Market, row.Team, row.PlayerName, row.Line)
 				if pickedCountByLine[key] == 1 {
@@ -1430,9 +1445,11 @@ func attachMarketRowMeta(view *PickLineGroupView, group board.LineGroup, game bo
 	view.PlayerName = group.Player
 	view.Initials = Initials(group.Player)
 	view.HeadshotURL = group.HeadshotURL
+	view.Jersey = group.Jersey
 	view.Position = group.Position
 	view.Team = group.Team
 	view.TeamLogo = teamLogoForGame(group.Team, game)
+	view.Visual = PlayerLegVisual(group.Player, group.HeadshotURL, group.Jersey, group.Team, game)
 	for i := range view.Options {
 		view.Options[i].FromMarket = true
 	}
@@ -1459,9 +1476,13 @@ func pickPlayerView(
 		Name:        player.Name,
 		Initials:    Initials(player.Name),
 		HeadshotURL: player.HeadshotURL,
+		Jersey:      player.Jersey,
 		Position:    player.Position,
 		Team:        player.Team,
 		TeamLogo:    teamLogoForGame(player.Team, game),
+		Visual: PlayerLegVisual(
+			player.Name, player.HeadshotURL, player.Jersey, player.Team, game,
+		),
 	}
 	for _, group := range player.Lines {
 		card.Lines = append(
@@ -2165,9 +2186,19 @@ func buildTrayLegs(
 		priceChance.HideChance = true
 		priceChance.PriceClass = "ui-odds"
 		priceChance.AriaLabel = priceChance.ariaLabel()
+		var rowPtr *board.Row
+		if row, ok := rowByLegID[leg.ID]; ok {
+			rowCopy := row
+			rowPtr = &rowCopy
+		}
+		game, hasGame := db.Game{}, false
+		if leg.GameID != nil && *leg.GameID != "" {
+			game, hasGame = gameByID[*leg.GameID]
+		}
 		trayLeg := TrayLegView{
 			ID:          leg.ID,
 			Selection:   leg.Selection,
+			Visual:      trayLegVisual(leg, rowPtr, game, hasGame),
 			RowName:     rowName,
 			RowLine:     rowLine,
 			TileTop:     tileTop,
@@ -2467,6 +2498,7 @@ func pickRowView(
 		IsAlt:              row.IsAlt,
 		Review:             legReviewView(row.Report, from),
 	}
+	view.CellText = cellText(row)
 	if row.Line != nil {
 		view.Line = formatFloat(*row.Line)
 	}
@@ -2716,29 +2748,31 @@ func (h *slipHandlers) pickMarketPairRow(ctx context.Context, slip db.Slip, leg 
 		if game, err := h.deps.Store.GameByID(ctx, gameID); err == nil {
 			team := db.StringValue(leg.Team)
 			playerName := db.StringValue(leg.PlayerName)
-			var headshot, position string
+			var headshot, position, jersey string
 			if roster, err := h.deps.Store.RosterForTeams(ctx, []string{game.AwayTeam, game.HomeTeam}); err == nil {
 				for _, rp := range roster {
 					if (leg.PlayerID != nil && *leg.PlayerID != "" && rp.AthleteID == *leg.PlayerID) ||
 						(strings.EqualFold(rp.FullName, playerName) && strings.EqualFold(rp.Team, team)) {
 						headshot = rp.HeadshotURL
 						position = rp.Position
+						jersey = rp.Jersey
 						break
 					}
 				}
 			}
+			gameCard := gameVisualCard(game)
 			view.MarketRow = true
 			view.PlayerName = playerName
 			view.Initials = Initials(playerName)
 			view.HeadshotURL = headshot
+			view.Jersey = jersey
 			view.Position = position
 			view.Team = team
-			view.TeamLogo = teamLogoForGame(team, board.GameCard{
-				Away:     game.AwayTeam,
-				Home:     game.HomeTeam,
-				AwayLogo: db.StringValue(game.AwayLogo),
-				HomeLogo: db.StringValue(game.HomeLogo),
-			})
+			view.TeamLogo = teamLogoForGame(team, gameCard)
+			view.Visual = PlayerLegVisual(playerName, headshot, jersey, team, gameCard)
+			for i := range view.Options {
+				attachOptionVisual(&view.Options[i], gameCard)
+			}
 			for i := range view.Options {
 				view.Options[i].FromMarket = true
 			}
@@ -3046,6 +3080,7 @@ func starterRowsForGame(rows []board.Row, gameID string) []board.Row {
 
 func gameHighlightsView(
 	slip db.Slip,
+	game db.Game,
 	gameID string,
 	rows []board.Row,
 	remainingSlots int,
@@ -3102,6 +3137,7 @@ func gameHighlightsView(
 		targetLegs,
 		gameID,
 		boost,
+		[]db.Game{game},
 	)
 	view.SlipID = slip.ID
 	view.FromBoard = true

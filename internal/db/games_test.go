@@ -235,6 +235,50 @@ func TestTeamLogos(t *testing.T) {
 	}, logos)
 }
 
+func TestTeamColors(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	week8 := createTestWeek(t, store, 8)
+	week9 := createTestWeek(t, store, 9)
+
+	empty, err := store.TeamColors(t.Context())
+	require.NoError(t, err)
+	assert.Empty(t, empty)
+
+	// An earlier game stores colors; a later game for the same team replaces them.
+	_, err = store.UpsertGame(t.Context(), db.Game{
+		ID:         "401772000",
+		WeekID:     week8.ID,
+		HomeTeam:   "BUF",
+		AwayTeam:   "KC",
+		HomeName:   "Buffalo Bills",
+		AwayName:   "Kansas City Chiefs",
+		HomeESPNID: "2",
+		AwayESPNID: "12",
+		HomeColor:  new("#00338d"),
+		AwayColor:  new("#e31837"),
+		Kickoff:    time.Date(2026, time.November, 1, 18, 0, 0, 0, time.UTC),
+		Status:     db.GameFinal,
+		UpdatedAt:  time.Date(2026, time.November, 1, 22, 0, 0, 0, time.UTC),
+	})
+	require.NoError(t, err)
+
+	later := testSlateGame(week9)
+	later.AwayColor = new("#008e97")
+	later.HomeColor = new("#00338d")
+	_, err = store.UpsertGame(t.Context(), later)
+	require.NoError(t, err)
+
+	colors, err := store.TeamColors(t.Context())
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{
+		"BUF": "#00338d",
+		"KC":  "#e31837",
+		"MIA": "#008e97",
+	}, colors)
+}
+
 func TestSetGameSummaryReportsRealChanges(t *testing.T) {
 	t.Parallel()
 

@@ -205,6 +205,7 @@ type Row struct {
 	PlayerID    string
 	Position    string
 	HeadshotURL string
+	Jersey      string
 	Side        string
 	Line        *float64
 	Odds        int
@@ -248,6 +249,8 @@ type GameCard struct {
 	Home           string
 	AwayLogo       string
 	HomeLogo       string
+	AwayColor      string
+	HomeColor      string
 	Kickoff        time.Time
 	Lines          GameLines
 	Props          int
@@ -314,6 +317,7 @@ type LineGroup struct {
 	PlayerID    string
 	Position    string
 	HeadshotURL string
+	Jersey      string
 	Label       string
 	Line        *float64
 	Options     []Row
@@ -328,6 +332,7 @@ type PlayerGroup struct {
 	PlayerID    string
 	Position    string
 	HeadshotURL string
+	Jersey      string
 	Team        string
 	Lines       []LineGroup
 }
@@ -519,9 +524,9 @@ func BuildWithOptions(
 			continue
 		}
 		isPlayer := isPlayerMarket(row.MarketType) || row.PlayerName != ""
-		var key, playerID, position, headshotURL string
+		var key, playerID, position, headshotURL, jersey string
 		if isPlayer {
-			playerID, position, headshotURL = matchPlayer(&index, row.PlayerName, row.Team)
+			playerID, position, headshotURL, jersey = matchPlayer(&index, row.PlayerName, row.Team)
 			key = strings.Join(
 				[]string{row.GameID, row.MarketType, canonicalPlayerKey(playerID, row.PlayerName, row.Team), row.Side},
 				"\x00",
@@ -533,11 +538,11 @@ func BuildWithOptions(
 			)
 		}
 		if !row.IsAlt {
-			addOddsGroup(groups, &order, key, key, row, playerID, position, headshotURL)
+			addOddsGroup(groups, &order, key, key, row, playerID, position, headshotURL, jersey)
 		}
 		if includeAlts && isPlayer && row.MarketType != "TEAM_TOTAL" {
 			altKey := key + "\x00" + db.FormatLineKey(row.Line)
-			addOddsGroup(altGroups, &altOrder, altKey, key, row, playerID, position, headshotURL)
+			addOddsGroup(altGroups, &altOrder, altKey, key, row, playerID, position, headshotURL, jersey)
 		}
 	}
 
@@ -564,7 +569,7 @@ func BuildWithOptions(
 
 		built := buildBoardRow(
 			game, group.market, group.team, group.player, group.side,
-			group.playerID, group.position, group.headshotURL,
+			group.playerID, group.position, group.headshotURL, group.jersey,
 			dkRow, fdRow, primary, line, price, false,
 		)
 		rows = append(rows, built)
@@ -676,6 +681,7 @@ func pairBookQuotes(market string, a, b *BookQuote) {
 type oddsGroup struct {
 	gameID, market, team, player, side string
 	playerID, position, headshotURL    string
+	jersey                             string
 	baseKey                            string
 	rows                               []db.Odds
 }
@@ -696,7 +702,7 @@ func addOddsGroup(
 	ord *[]string,
 	key, baseKey string,
 	row db.Odds,
-	playerID, position, headshotURL string,
+	playerID, position, headshotURL, jersey string,
 ) {
 	found, ok := m[key]
 	if !ok {
@@ -709,6 +715,7 @@ func addOddsGroup(
 			playerID:    playerID,
 			position:    position,
 			headshotURL: headshotURL,
+			jersey:      jersey,
 			baseKey:     baseKey,
 		}
 		m[key] = found
@@ -749,7 +756,7 @@ func buildAltRows(
 		game := byGame[group.gameID]
 		rows = append(rows, buildBoardRow(
 			game, group.market, group.team, group.player, group.side,
-			group.playerID, group.position, group.headshotURL,
+			group.playerID, group.position, group.headshotURL, group.jersey,
 			dkRow, fdRow, primary, line, price, true,
 		))
 	}
@@ -758,7 +765,7 @@ func buildAltRows(
 
 func buildBoardRow(
 	game db.Game,
-	market, team, player, side, playerID, position, headshotURL string,
+	market, team, player, side, playerID, position, headshotURL, jersey string,
 	dkRow, fdRow, primary *db.Odds,
 	line *float64,
 	price int,
@@ -780,6 +787,7 @@ func buildBoardRow(
 		PlayerID:    playerID,
 		Position:    position,
 		HeadshotURL: headshotURL,
+		Jersey:      jersey,
 		Side:        side,
 		Line:        line,
 		Odds:        price,
@@ -1079,28 +1087,28 @@ func (idx *rosterIndex) addLookup(player db.RosterPlayer, norm string) {
 }
 
 // matchPlayer finds the roster athlete for a prop row's player name and team,
-// returning its ID, position, and headshot URL. A name on the row's own team
-// wins over the same name on another team.
-func matchPlayer(index *rosterIndex, name, team string) (string, string, string) {
+// returning its ID, position, headshot URL, and jersey number. A name on the
+// row's own team wins over the same name on another team.
+func matchPlayer(index *rosterIndex, name, team string) (string, string, string, string) {
 	if name == "" || index == nil {
-		return "", "", ""
+		return "", "", "", ""
 	}
 	want := normalize(name)
 	if want == "" {
-		return "", "", ""
+		return "", "", "", ""
 	}
 	if team == "" {
 		_, team = db.StripPlayerTag(name)
 	}
 	if team != "" {
 		if player, ok := index.byTeamAndName[team+"\x00"+want]; ok {
-			return player.AthleteID, player.Position, player.HeadshotURL
+			return player.AthleteID, player.Position, player.HeadshotURL, player.Jersey
 		}
 	}
 	if player, ok := index.byName[want]; ok {
-		return player.AthleteID, player.Position, player.HeadshotURL
+		return player.AthleteID, player.Position, player.HeadshotURL, player.Jersey
 	}
-	return "", "", ""
+	return "", "", "", ""
 }
 
 // StartedCount counts the games that had kicked off by now, so the slate can
@@ -1181,6 +1189,8 @@ func cardFor(game db.Game, rows []Row) GameCard {
 		Home:           game.HomeTeam,
 		AwayLogo:       db.StringValue(game.AwayLogo),
 		HomeLogo:       db.StringValue(game.HomeLogo),
+		AwayColor:      db.StringValue(game.AwayColor),
+		HomeColor:      db.StringValue(game.HomeColor),
 		Kickoff:        game.Kickoff,
 		Lines:          gameLines(game, rows),
 		Props:          propCount(rows),
@@ -1862,6 +1872,7 @@ func newLineGroup(row Row) LineGroup {
 		PlayerID:    row.PlayerID,
 		Position:    row.Position,
 		HeadshotURL: row.HeadshotURL,
+		Jersey:      row.Jersey,
 		Label:       marketHeading(row.Market),
 		Line:        row.Line,
 		Options:     []Row{row},
@@ -2131,6 +2142,7 @@ func playerGroups(game db.Game, rows []Row, mode Sort, signals BoardSignals, bre
 			PlayerID:    first.PlayerID,
 			Position:    first.Position,
 			HeadshotURL: first.HeadshotURL,
+			Jersey:      first.Jersey,
 			Team:        first.Team,
 			Lines:       lines,
 		})

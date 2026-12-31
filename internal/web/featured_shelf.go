@@ -57,18 +57,20 @@ type FeaturedChoiceView struct {
 
 // FeaturedLegLineView is one compact leg row inside a card with its price-chance pair.
 type FeaturedLegLineView struct {
-	GameID      string
-	Market      string
-	Team        string
-	PlayerName  string
-	PlayerID    string
-	Side        string
-	Line        string
-	OddsValue   int
-	IsAlt       bool
-	Text        string
-	Matchup     string
-	TeamLogo    string
+	GameID     string
+	Market     string
+	Team       string
+	PlayerName string
+	PlayerID   string
+	Side       string
+	Line       string
+	OddsValue  int
+	IsAlt      bool
+	Text       string
+	Matchup    string
+	TeamLogo   string
+	// Visual is the leg's identity picture.
+	Visual      LegVisual
 	PriceChance PriceChanceView
 }
 
@@ -380,7 +382,7 @@ func featuredQuickPickViews(
 	logos := featuredTeamLogos(games)
 	views := make([]FeaturedQuickPickView, 0, len(bases))
 	for _, base := range bases {
-		legs := featuredLegsFromHighlights(base.Legs, matchups, logos)
+		legs := featuredLegsFromHighlights(base.Legs, matchups, logos, gameCardsByID(games))
 		if len(legs) == 0 {
 			continue
 		}
@@ -458,6 +460,7 @@ func featuredLegsFromHighlights(
 	highlights []board.LegHighlight,
 	matchups map[string]string,
 	logos map[string]string,
+	games map[string]board.GameCard,
 ) []FeaturedLegLineView {
 	legs := make([]FeaturedLegLineView, 0, len(highlights))
 	for _, leg := range highlights {
@@ -482,6 +485,7 @@ func featuredLegsFromHighlights(
 			Text:        leg.Row.Text,
 			Matchup:     matchup,
 			TeamLogo:    logos[leg.Row.Team],
+			Visual:      rowVisual(leg.Row, games[leg.Row.GameID]),
 			PriceChance: featuredPriceChanceWithPill(leg.Row.Odds, leg.Report.Hit),
 		})
 	}
@@ -541,21 +545,25 @@ func featuredFinishCard(input featuredShelfInput, risk board.RiskMode) *Featured
 		return nil
 	}
 	logos := featuredTeamLogos(input.Games)
+	gameCards := gameCardsByID(input.Games)
 	legs := make([]FeaturedLegLineView, 0, len(auto.Legs))
 	for _, leg := range auto.Legs {
 		legs = append(legs, FeaturedLegLineView{
-			GameID:      leg.GameID,
-			Market:      leg.Market,
-			Team:        leg.Team,
-			PlayerName:  leg.PlayerName,
-			PlayerID:    leg.PlayerID,
-			Side:        leg.Side,
-			Line:        leg.Line,
-			OddsValue:   leg.OddsValue,
-			IsAlt:       leg.IsAlt,
-			Text:        leg.Selection,
-			Matchup:     leg.Matchup,
-			TeamLogo:    logos[leg.Team],
+			GameID:     leg.GameID,
+			Market:     leg.Market,
+			Team:       leg.Team,
+			PlayerName: leg.PlayerName,
+			PlayerID:   leg.PlayerID,
+			Side:       leg.Side,
+			Line:       leg.Line,
+			OddsValue:  leg.OddsValue,
+			IsAlt:      leg.IsAlt,
+			Text:       leg.Selection,
+			Matchup:    leg.Matchup,
+			TeamLogo:   logos[leg.Team],
+			Visual: featuredLegVisual(
+				leg.PlayerName, "", "", leg.Team, gameCards[leg.GameID],
+			),
 			PriceChance: leg.PriceChance,
 		})
 	}
@@ -699,7 +707,9 @@ func featuredGameStackCard(input featuredShelfInput, loader featuredStarterLoade
 			continue
 		}
 		matchups := featuredMatchups(input.Games)
-		legs := featuredLegsFromHighlights(base.Legs, matchups, featuredTeamLogos(input.Games))
+		legs := featuredLegsFromHighlights(
+			base.Legs, matchups, featuredTeamLogos(input.Games), gameCardsByID(input.Games),
+		)
 		if len(legs) < 2 {
 			continue
 		}

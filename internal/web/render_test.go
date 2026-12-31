@@ -164,7 +164,8 @@ func writeTemplates(t *testing.T, content string) string {
 		t,
 		dir,
 		"media.html",
-		`{{define "team-logo"}}{{end}}{{define "player-portrait"}}{{end}}{{define "matchup-logos"}}{{end}}`,
+		`{{define "team-logo"}}{{end}}{{define "player-portrait"}}{{end}}{{define "matchup-logos"}}{{end}}`+
+			`{{define "leg-visual"}}{{end}}`,
 	)
 	writeTemplate(t, dir, "partials.html", "")
 	writeTemplate(t, dir, "term_tip.html", "")

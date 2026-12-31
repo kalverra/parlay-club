@@ -13,6 +13,10 @@ func profileGameFromDB(game db.Game) *ProfileGame {
 	return &ProfileGame{
 		HomeTeam:  game.HomeTeam,
 		AwayTeam:  game.AwayTeam,
+		HomeLogo:  db.StringValue(game.HomeLogo),
+		AwayLogo:  db.StringValue(game.AwayLogo),
+		HomeColor: db.StringValue(game.HomeColor),
+		AwayColor: db.StringValue(game.AwayColor),
 		Kickoff:   game.Kickoff,
 		Status:    game.Status,
 		HomeScore: game.HomeScore,

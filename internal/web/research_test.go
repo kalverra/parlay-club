@@ -283,7 +283,7 @@ func TestResearchPlayerHandler(t *testing.T) {
 	handler.ServeHTTP(recLeg, reqLeg)
 	assert.Equal(t, http.StatusOK, recLeg.Code)
 	bodyLeg := recLeg.Body.String()
-	assert.Contains(t, bodyLeg, `Target: <span class="font-mono font-semibold tabular-nums text-ink">270</span>`)
+	assert.Contains(t, bodyLeg, `O/U 270`)
 
 	// 4. Test comparison line resolved from latest prop in odds
 	oddsFetched := time.Date(2026, time.November, 9, 14, 0, 0, 0, time.UTC)
@@ -312,7 +312,7 @@ func TestResearchPlayerHandler(t *testing.T) {
 	handler.ServeHTTP(recOdds, reqOdds)
 	assert.Equal(t, http.StatusOK, recOdds.Code)
 	bodyOdds := recOdds.Body.String()
-	assert.Contains(t, bodyOdds, `Target: <span class="font-mono font-semibold tabular-nums text-ink">245.5</span>`)
+	assert.Contains(t, bodyOdds, `O/U 245.5`)
 }
 
 func TestResearchSheetsRenderFullPageForPlainVisitsAndFragmentForHTMX(t *testing.T) {
@@ -423,7 +423,7 @@ func TestResearchPlayerWindowQuery(t *testing.T) {
 	assert.Contains(t, l5, `data-track="research-window-toggle"`)
 	assert.Contains(t, l5, "window=l10")
 	assert.Contains(t, l5, "window=season")
-	assert.NotContains(t, l5, "overflow-x-auto", "L5 fits a phone without scrolling")
+	assert.Contains(t, l5, `class="" data-player-chart-scroll`, "L5 fits a phone without chart scrolling")
 	assert.NotContains(t, l5, `data-chart-dense`)
 
 	l10 := get("?window=l10")
@@ -627,21 +627,21 @@ func TestResearchPlayerVisualSummaryHistoricalLinesAndCorrelatedTrends(t *testin
 	assert.NotContains(t, body, "data-hit-dot-strip")
 	assert.Contains(t, body, "Beat own line")
 	assert.Contains(t, body, "3/5", "three of five games cleared the 60-yard historical line")
-	assert.Contains(t, body, "bg-positive")
-	assert.Contains(t, body, "bg-danger")
+	assert.Contains(t, body, `data-bar-own-line="Week line 60 &middot; Beat"`)
+	assert.Contains(t, body, `data-bar-own-line="Week line 60 &middot; Missed"`)
 
 	// Range bullet with shared scale.
 	assert.Contains(t, body, "data-range-bullet")
-	assert.Contains(t, body, "L5 Range")
-	assert.Contains(t, body, "L5 Median")
-	assert.Contains(t, body, "Season Mean")
+	assert.Contains(t, body, "L5 range")
+	assert.Contains(t, body, "L5 median")
+	assert.Contains(t, body, "Season mean")
 
-	// Per-bar historical line ticks and vs labels.
+	// Per-bar historical line ticks and tap-detail labels.
 	assert.Contains(t, body, "data-own-line-tick")
-	assert.Contains(t, body, "vs 60")
+	assert.Contains(t, body, "Week line 60")
 	assert.Contains(t, body, `data-track="research-bar-inspect"`)
 	assert.Contains(t, body, `data-bar-inspect="1"`)
-	assert.NotContains(t, body, "data-bar-detail-strip")
+	assert.Contains(t, body, "data-bar-detail-strip")
 	assert.Contains(t, body, "data-chart-cols")
 
 	// Correlated trend rows aligned under the chart.
@@ -1488,7 +1488,7 @@ func TestResearchPlayerMarketTabResolvesOwnLine(t *testing.T) {
 	handler.ServeHTTP(recPass, reqPass)
 	require.Equal(t, http.StatusOK, recPass.Code)
 	passBody := recPass.Body.String()
-	assert.Contains(t, passBody, `Target: <span class="font-mono font-semibold tabular-nums text-ink">245.5</span>`)
+	assert.Contains(t, passBody, `O/U 245.5`)
 	assert.Contains(t, passBody, `href="/build/players/3918298?market=RUSH_YDS"`)
 	assert.NotContains(t, passBody, `market=RUSH_YDS&amp;line=`)
 	assert.NotContains(t, passBody, `market=RUSH_YDS&line=`)
@@ -1503,7 +1503,7 @@ func TestResearchPlayerMarketTabResolvesOwnLine(t *testing.T) {
 	assert.Contains(
 		t,
 		recRush.Body.String(),
-		`Target: <span class="font-mono font-semibold tabular-nums text-ink">42.5</span>`,
+		`O/U 42.5`,
 	)
 
 	// Explicit ?line= still overrides.
@@ -1516,7 +1516,7 @@ func TestResearchPlayerMarketTabResolvesOwnLine(t *testing.T) {
 	assert.Contains(
 		t,
 		recOverride.Body.String(),
-		`Target: <span class="font-mono font-semibold tabular-nums text-ink">50.5</span>`,
+		`O/U 50.5`,
 	)
 }
 
@@ -1685,7 +1685,7 @@ func TestResearchPlayerRichChartsAndMatchupContext(t *testing.T) {
 	// duplicate hit-dot and season-hit strips are gone.
 	assert.NotContains(t, body, "data-hit-dot-strip")
 	assert.NotContains(t, body, "data-season-hit-strip")
-	assert.Contains(t, body, "L5 Range")
+	assert.Contains(t, body, "L5 range")
 	assert.Contains(t, body, "50–110")
 
 	// WR position-tailored usage tiles.
@@ -2080,7 +2080,7 @@ func TestResearchBetPlayerPropRendersPlayerResearchAndPrices(t *testing.T) {
 	assert.NotContains(t, body, "Lottery ticket")
 	assert.NotContains(t, body, "+EV")
 	assert.Contains(t, body, "Last 5 Games · Pass Yds")
-	assert.Contains(t, body, "L5 Range")
+	assert.Contains(t, body, "L5 range")
 	assert.Contains(t, body, "data-book-prices-table")
 	assert.Contains(t, body, `data-book-logo="fanduel"`)
 	assert.Contains(t, body, `data-book-logo="draftkings"`)
@@ -4391,7 +4391,7 @@ func TestResearchBetAndPreviewExactLineAltsAndMultiTDs(t *testing.T) {
 	assert.Contains(t, altBody, `name="is_alt" value="1"`)
 	assert.Contains(t, altBody, "Book prices (2)")
 	assert.NotContains(t, altBody, "betmgm")
-	assert.Contains(t, altBody, "Today's line (199.5)")
+	assert.Contains(t, altBody, "O/U 199.5")
 
 	// 3. /build/bet/preview with line=199.5 preserves line=199.5 in DetailHref.
 	altPrevURL := "/build/bet/preview?" + url.Values{
@@ -4429,7 +4429,7 @@ func TestResearchBetAndPreviewExactLineAltsAndMultiTDs(t *testing.T) {
 	assert.Contains(t, tdBody, "Josh Allen 2&#43; TDs")
 	assert.Contains(t, tdBody, `name="is_alt" value="1"`)
 	assert.Contains(t, tdBody, "&#43;450")
-	assert.Contains(t, tdBody, "Today's line (1.5)")
+	assert.Contains(t, tdBody, "O/U 1.5")
 
 	// 5. Line-free primary /build/bet still resolves the primary row (265.5) and includes betmgm.
 	primBetURL := "/build/bet?" + url.Values{

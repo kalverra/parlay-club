@@ -1316,10 +1316,27 @@ function syncStripOverflow(root) {
   for (const strip of strips) {
     if (strip.clientWidth > 0 && strip.scrollWidth > strip.clientWidth + 1) {
       strip.setAttribute("data-strip-scrollable", "");
+      revealActiveStripItem(strip);
     } else {
       strip.removeAttribute("data-strip-scrollable");
     }
   }
+}
+
+// Keep the selected chip visible inside a horizontal strip without moving its
+// first item out of view when it is already on screen.
+function revealActiveStripItem(strip) {
+  const active = strip.querySelector('[aria-current="true"], [aria-selected="true"], .is-active');
+  if (!active) {
+    return;
+  }
+  const stripRect = strip.getBoundingClientRect();
+  const activeRect = active.getBoundingClientRect();
+  if (activeRect.left >= stripRect.left && activeRect.right <= stripRect.right) {
+    return;
+  }
+  const delta = activeRect.left + activeRect.width / 2 - (stripRect.left + stripRect.width / 2);
+  strip.scrollLeft += delta;
 }
 
 // Reserve room for the fixed phone dock on pick pages. The bar grows with its
@@ -5465,12 +5482,18 @@ function resetResearchBarStrip(strip) {
     return;
   }
   strip.replaceChildren();
-  const emptyText = strip.getAttribute("data-bar-detail-empty") || "Hover or tap a game bar to inspect";
+  const emptyAttr = strip.getAttribute("data-bar-detail-empty");
+  const emptyText = emptyAttr === null ? "Hover or tap a game bar to inspect" : emptyAttr;
+  strip.classList.remove("border-accent/50", "bg-accent-soft", "text-ink");
+  strip.classList.add("border-line", "bg-surface", "text-ink-subtle");
+  if (!emptyText) {
+    strip.hidden = true;
+    return;
+  }
+  strip.hidden = false;
   const placeholder = document.createElement("span");
   placeholder.textContent = emptyText;
   strip.appendChild(placeholder);
-  strip.classList.remove("border-accent/50", "bg-accent-soft", "text-ink");
-  strip.classList.add("border-line", "bg-surface", "text-ink-subtle");
 }
 
 function renderResearchBarStrip(scope, bar) {
@@ -5484,6 +5507,7 @@ function renderResearchBarStrip(scope, bar) {
     resetResearchBarStrip(strip);
     return;
   }
+  strip.hidden = false;
   strip.replaceChildren();
   if (title) {
     const heading = document.createElement("span");

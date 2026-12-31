@@ -2712,7 +2712,7 @@ details:not([open]) > :not(summary) {
   width: 0.5rem;
   height: 0.5rem;
   transform: translate(-50%, -50%);
-  border: 2px solid var(--surface-2);
+  border: 2px solid var(--surface);
   border-radius: 9999px;
   background-color: var(--accent);
   pointer-events: none;
@@ -2747,10 +2747,6 @@ details:not([open]) > :not(summary) {
 
   [data-chart-dense="true"] [data-chart-row] {
     gap: 0.5rem;
-  }
-
-  [data-chart-dense="true"] [data-chart-row] > :first-child {
-    width: 5rem;
   }
 
   [data-chart-cols] {

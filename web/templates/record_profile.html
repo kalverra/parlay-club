@@ -46,7 +46,10 @@
   data-record-highlight-card
 >
   <span class="flex items-start justify-between gap-2">
-    <span class="min-w-0 text-sm font-semibold leading-snug text-ink">{{.Leg.Selection}}</span>
+    <span class="flex min-w-0 items-start gap-2">
+      {{template "leg-visual" .Leg.Visual}}
+      <span class="min-w-0 text-sm font-semibold leading-snug text-ink">{{.Leg.Selection}}</span>
+    </span>
     <span class="ui-stamp shrink-0 text-2xs {{.Leg.ResultClass}}">{{.Leg.Result}}</span>
   </span>
   <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">

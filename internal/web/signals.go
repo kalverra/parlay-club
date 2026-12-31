@@ -74,7 +74,9 @@ type SignalsNoteView struct {
 // SignalRowView is one matching leg: its research link, price and Hit chance,
 // matchup, reason line, and add control.
 type SignalRowView struct {
-	SlipID            int64
+	SlipID int64
+	// Visual is the leg's identity picture.
+	Visual            LegVisual
 	GameID            string
 	Market            string
 	Team              string
@@ -398,6 +400,7 @@ func (h *slipHandlers) renderSignalsAddedLeg(
 		row,
 		reason,
 		matchups,
+		signalsGamesByID(loaded.picks.Games),
 		state.PageURL(slip.ID),
 		remainingSlots,
 	)
@@ -535,7 +538,9 @@ func buildSignalsBody(slip db.Slip, state signalsState, loaded signalsLoaded) Si
 		Windows:     signalsWindowChips(state, slip.ID),
 		Sorts:       signalsSortChips(state, slip.ID),
 		Note:        signalNoteView(state.Signal, pageURL, remainingSlots == 0),
-		Rows:        signalsRows(state, slip, list, matchups, pageURL, remainingSlots),
+		Rows: signalsRows(
+			state, slip, list, matchups, signalsGamesByID(loaded.picks.Games), pageURL, remainingSlots,
+		),
 	}
 	body.FiltersSummary, body.FiltersActive = signalsFilterSummary(state, gameLabels)
 	body.HasMore = list.Total > len(body.Rows) && state.Limit < signalsMaxLimit
@@ -720,6 +725,7 @@ func signalsRows(
 	slip db.Slip,
 	list board.SignalList,
 	matchups map[string]string,
+	games map[string]db.Game,
 	pageURL string,
 	remainingSlots int,
 ) []SignalRowView {
@@ -727,7 +733,7 @@ func signalsRows(
 	for _, leg := range list.Legs {
 		rows = append(
 			rows,
-			signalRowView(state, slip, leg.Row, leg.Reason, matchups, pageURL, remainingSlots),
+			signalRowView(state, slip, leg.Row, leg.Reason, matchups, games, pageURL, remainingSlots),
 		)
 	}
 	return rows
@@ -739,6 +745,7 @@ func signalRowView(
 	row board.Row,
 	reason board.SignalReason,
 	matchups map[string]string,
+	games map[string]db.Game,
 	pageURL string,
 	remainingSlots int,
 ) SignalRowView {
@@ -765,6 +772,7 @@ func signalRowView(
 	}
 	view := SignalRowView{
 		SlipID:       slip.ID,
+		Visual:       signalRowVisual(row, games),
 		GameID:       row.GameID,
 		Market:       row.Market,
 		Team:         row.Team,
@@ -960,4 +968,13 @@ func formatSignalNumber(value float64) string {
 		return fmt.Sprintf("%.0f", value)
 	}
 	return fmt.Sprintf("%.1f", value)
+}
+
+// signalsGamesByID keys the week's games for the identity pictures on rows.
+func signalsGamesByID(games []db.Game) map[string]db.Game {
+	byID := make(map[string]db.Game, len(games))
+	for _, game := range games {
+		byID[game.ID] = game
+	}
+	return byID
 }

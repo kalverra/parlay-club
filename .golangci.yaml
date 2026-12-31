@@ -6,6 +6,11 @@ run:
   allow-parallel-runners: true
 linters:
   default: standard
+  # tmp/ holds gitignored scratch analysis programs, never committed, so the
+  # linter and formatters skip them.
+  exclusions:
+    paths:
+      - tmp/
   enable:
     - errcheck
     - govet
@@ -80,6 +85,9 @@ linters:
       require-specific: true
 
 formatters:
+  exclusions:
+    paths:
+      - tmp/
   enable:
     - gofumpt
     - goimports

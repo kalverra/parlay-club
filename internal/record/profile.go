@@ -30,6 +30,10 @@ const (
 type ProfileGame struct {
 	HomeTeam  string
 	AwayTeam  string
+	HomeLogo  string
+	AwayLogo  string
+	HomeColor string
+	AwayColor string
 	Kickoff   time.Time
 	Status    db.GameStatus
 	HomeScore *int

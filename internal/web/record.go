@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/pickem"
@@ -526,6 +527,9 @@ type RecordHighlightLegView struct {
 	Result      string
 	ResultClass string
 	Final       RecordFinalView
+	// Visual is the leg's identity picture: a settled leg shows its team, not
+	// a current headshot that may belong to another team by now.
+	Visual LegVisual
 }
 
 // RecordWorstBeatView is one worst-beat slip card on a member profile.
@@ -1797,9 +1801,34 @@ func buildHighlightLegView(leg record.ProfileLeg, period record.Period) RecordHi
 		MarketLabel: researchMarketLabel(leg.MarketType),
 		Odds:        odds,
 		PriceChance: priceChance,
+		Visual:      recordHighlightLegVisual(leg),
 		Result:      string(leg.Result),
 		ResultClass: resultClass(string(leg.Result)),
 		Final:       buildRecordFinalView(leg.Final),
+	}
+}
+
+// recordHighlightLegVisual builds the identity picture for a settled Record
+// Book highlight leg from the team and game it came from.
+func recordHighlightLegVisual(leg record.ProfileLeg) LegVisual {
+	gameCard := board.GameCard{}
+	if leg.Game != nil {
+		gameCard = board.GameCard{
+			Away:      leg.Game.AwayTeam,
+			Home:      leg.Game.HomeTeam,
+			AwayLogo:  leg.Game.AwayLogo,
+			HomeLogo:  leg.Game.HomeLogo,
+			AwayColor: leg.Game.AwayColor,
+			HomeColor: leg.Game.HomeColor,
+		}
+	}
+	switch {
+	case leg.PlayerName != "":
+		return PlayerLegVisual(leg.PlayerName, "", "", leg.Team, gameCard)
+	case leg.Team != "":
+		return TeamLegVisual(leg.Team, gameCard)
+	default:
+		return MatchupLegVisual(gameCard)
 	}
 }
 

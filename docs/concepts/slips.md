@@ -314,10 +314,12 @@ Rows that already show a chance pill keep that pill as their one visible chance.
 chance to hit; its receipt names the source, the band's summary, the leg's decimal payout, and its share of the ticket
 ("Carries 31% of the ticket's payout"). The **Price pill** shows the single-leg Price tag (`Good Price`, `Fair Price`,
 or `Rip Off`) for the price against the market; its receipt lists the signed rows that moved it. Each is a `<details>`
-toggle, so both open in place with no JavaScript. A graded leg has no other grading chip. A matched player shows a
-portrait (with their `#NN` jersey number underneath when stored, or beneath a team-logo fallback), a team leg a logo,
-and a `TOTAL` leg paired away and home logos; an unlinked leg stays plain text. `db.Store.CreateLeg` starts every leg
-`PENDING` and treats odds 0 as -110.
+toggle, so both open in place with no JavaScript. A graded leg has no other grading chip. Every leg row leads with the
+same identity picture (`leg-visual` in `web/templates/media.html`): a matched player shows a portrait in a ring of their
+team color with the jersey number on it, a team leg shows that team's logo, and a `TOTAL` leg shows paired away and home
+logos. A player with no stored portrait falls back to the team logo or initials, and an unlinked leg stays plain text.
+Pick tray rows, Signals rows, and Record Book highlight cards use the same picture. `db.Store.CreateLeg` starts every
+leg `PENDING` and treats odds 0 as -110.
 
 When a slip has priced non-void legs, the slip view computes inline combined odds (using the parlay package's combined
 odds, American conversion, and payout preview) and displays the combined price beside its combined fair hit chance
@@ -482,9 +484,10 @@ sacks, solo tackles, and tackles+assists. An unknown, kicked-off, or hidden game
 **Group by** (`?group=`) controls how the detail sections are built:
 
 - **Category (default):** Collapsible sections per non-empty category (Lines shows game lines then team totals; prop
-  categories cluster by player with portrait, position, team). Paired Over/Under buttons each carry the priced book's
-  line on their first row (`O 245.5`, `U 245.5`) above the chance pill and price, and the name column marks the other
-  book with its logo and line. A shared line lives in the buttons alone.
+  categories cluster by player with portrait, position, and team logo). Paired Over/Under buttons each carry the priced
+  book's line on their first row (`O 245.5`, `U 245.5`) above the chance pill and price, and the name column marks the
+  other book with its code on phones and its logo from `640px`. A shared line lives in the buttons alone. Spread and
+  moneyline cells show the team logo beside the line, and a team total or total row shows its logo(s) beside the label.
 - **Player:** Combines all prop markets for each player onto one collapsible card, with a Game lines section.
 - **Grade:** Buckets individual options into collapsible `Good Price`, `Fair Price`, `Rip Off`, and `Ungraded` sections
   (omitting empty buckets) sorted by score so Over and Under can land in different tiers.
@@ -656,7 +659,8 @@ adds returning `#pick-body` and firing `tray-updated` and `slip-updated`. The ol
   header on HTMX swaps inside `/build/bet`; plain visits always render the self-contained header.
 - `GET /bets/add-sheet` renders the eligible open-slip chooser, including the solo `+ Start a draft` action.
 
-Logos and portraits fall back to initials or text.
+Logos and portraits fall back to initials or text. Team colors come from the ESPN scoreboard's `color` and
+`alternateColor` fields, stored on `games` as `#rrggbb`; a missing color leaves the row on its theme ring.
 
 ## Live progress
 

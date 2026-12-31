@@ -121,3 +121,18 @@ func normalizeHTTPSURL(raw string) string {
 	}
 	return parsed.String()
 }
+
+// normalizeHexColor turns ESPN's bare six-digit team colors into CSS hex, or
+// returns "" when the value is missing or is not six hex digits.
+func normalizeHexColor(raw string) string {
+	trimmed := strings.ToLower(strings.TrimPrefix(strings.TrimSpace(raw), "#"))
+	if len(trimmed) != 6 {
+		return ""
+	}
+	for _, r := range trimmed {
+		if !strings.ContainsRune("0123456789abcdef", r) {
+			return ""
+		}
+	}
+	return "#" + trimmed
+}
