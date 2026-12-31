@@ -316,7 +316,7 @@ themes)
 Risk: high (the pick cell is the primary tap target on the app and layout regressions on narrow viewports are only
 partially caught by Go HTML tests)
 
-- [ ] Rebuild phone pick rows in `web/tailwind/input.css`, `web/templates/partials.html` (`pick-line-group`,
+- [x] Rebuild phone pick rows in `web/tailwind/input.css`, `web/templates/partials.html` (`pick-line-group`,
       `pick-ou-cell-body`, `pick-market-btn-body`, `pick-cell-body`), and `web/templates/media.html`
       (`split-line-inline`): full-name wrapping identity column (portrait hidden `< 640px`), labeled `DK`/`FD`
       split-line text inline with position/team, and two-line `96×48px` pick cells keeping `>= 44px` touch targets, Hit

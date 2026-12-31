@@ -295,7 +295,15 @@
 {{end}}
 
 {{define "leg-review-inline"}}
-{{template "hit-chance-pill" .Hit}}
+{{if .Hit.Has}}
+<span
+  class="ui-badge ui-badge--pill chance-{{.Hit.Band}}"
+  data-chance-pill="{{.Hit.Band}}"
+  data-leg-review
+  title="Chance to hit {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}"
+  aria-label="{{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}"
+>{{.Hit.Percent}}</span>
+{{end}}
 {{end}}
 
 {{define "hit-chance-pill-explain"}}
@@ -5252,53 +5260,53 @@
     {{- if and (not $splitLine) .SplitLine -}}{{- $splitLine = .SplitLine -}}{{- end -}}
   {{- end -}}
   {{if .MarketRow}}
-    <div class="{{if .IsOU}}ui-market-ou-grid{{else}}ui-market-single-grid{{end}} items-center px-2.5 py-1.5">
-      <div class="flex min-w-0 items-center justify-between gap-2 pr-1">
-        <div class="flex min-w-0 items-center gap-2">
-          <div class="relative shrink-0">
-            {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-7 w-7")}}
-            {{if .TeamLogo}}
-              <span class="absolute -bottom-0.5 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-surface p-0.5 ring-1 ring-line">
-                {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-3 w-3")}}
-              </span>
-            {{end}}
-          </div>
-          <div class="flex min-w-0 flex-col">
-            {{if $researchPreviewURL}}
-              <button
-                data-track="toggle-research"
-                type="button"
-                data-ticket-research-toggle
-                aria-expanded="false"
-                hx-get="{{$researchPreviewURL}}"
-                hx-trigger="click"
-                data-load-once
-                hx-target="#{{.ID}}-preview-body"
-                hx-swap="innerHTML"
-                title="Toggle research"
-                class="group inline-flex w-fit max-w-full cursor-pointer items-center gap-1 text-left text-xs font-semibold leading-tight text-ink hover:underline sm:text-sm"
-              >
-                <span class="truncate">{{.PlayerName}}</span>
-                <span class="ui-disclosure-chevron shrink-0 text-2xs text-ink-subtle" aria-hidden="true">&#9662;</span>
-              </button>
-            {{else if $researchURL}}
-              <a href="{{$researchURL}}" class="truncate text-xs font-semibold leading-tight text-ink hover:underline sm:text-sm">{{.PlayerName}}</a>
-            {{else}}
-              <span class="truncate text-xs font-semibold leading-tight text-ink sm:text-sm">{{.PlayerName}}</span>
-            {{end}}
-            {{if or .Position .Team}}
-              <span class="text-2xs leading-tight text-ink-muted">{{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}</span>
-            {{end}}
-          </div>
-        </div>
-        <div class="flex shrink-0 flex-col items-end gap-1 text-right">
-          {{if $splitLine}}
-            {{template "split-line-subtle" $splitLine}}
-          {{else if .SharedLine}}
-            <span class="shrink-0 rounded-md border border-line bg-surface-2/70 px-2 py-1 font-mono text-sm font-bold leading-none tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>
+    <div class="{{if .IsOU}}ui-market-ou-grid{{else}}ui-market-single-grid{{end}}">
+      <div class="flex min-w-0 items-center gap-2">
+        <div class="relative hidden shrink-0 sm:block">
+          {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-7 w-7")}}
+          {{if .TeamLogo}}
+            <span class="absolute -bottom-0.5 -right-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-surface p-0.5 ring-1 ring-line">
+              {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-3 w-3")}}
+            </span>
           {{end}}
-          {{if .Movement}}
-            {{template "line-movement" .Movement}}
+        </div>
+        <div class="flex min-w-0 flex-col">
+          {{if $researchPreviewURL}}
+            <button
+              data-track="toggle-research"
+              type="button"
+              data-ticket-research-toggle
+              aria-expanded="false"
+              hx-get="{{$researchPreviewURL}}"
+              hx-trigger="click"
+              data-load-once
+              hx-target="#{{.ID}}-preview-body"
+              hx-swap="innerHTML"
+              title="Toggle research"
+              class="group inline-flex w-fit max-w-full cursor-pointer items-center gap-1 text-left text-xs font-semibold leading-tight text-ink hover:underline sm:text-sm"
+            >
+              <span class="ui-identity-wrap">{{.PlayerName}}</span>
+              <span class="ui-disclosure-chevron shrink-0 text-2xs text-ink-subtle" aria-hidden="true">&#9662;</span>
+            </button>
+          {{else if $researchURL}}
+            <a href="{{$researchURL}}" class="ui-identity-wrap max-w-full text-xs font-semibold leading-tight text-ink hover:underline sm:text-sm">{{.PlayerName}}</a>
+          {{else}}
+            <span class="ui-identity-wrap max-w-full text-xs font-semibold leading-tight text-ink sm:text-sm">{{.PlayerName}}</span>
+          {{end}}
+          {{if or .Position .Team $splitLine .SharedLine .Movement}}
+            <div class="flex min-w-0 flex-wrap items-center gap-x-0.5 text-2xs leading-tight text-ink-muted">
+              {{if or .Position .Team}}
+                <span class="ui-identity-wrap">{{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}</span>
+              {{end}}
+              {{if $splitLine}}
+                {{template "split-line-inline" $splitLine}}
+              {{else if .SharedLine}}
+                <span class="font-mono text-2xs font-semibold tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>
+              {{end}}
+              {{if .Movement}}
+                {{template "line-movement" .Movement}}
+              {{end}}
+            </div>
           {{end}}
         </div>
       </div>
@@ -5323,39 +5331,9 @@
     </div>
   {{else}}
     <div class="{{if $singleCol}}ui-ticket-single-grid{{else}}ui-ticket-ou-grid{{end}}">
-      <div class="flex min-w-0 items-center justify-between gap-2 pr-1">
-        <div class="flex min-w-0 flex-col justify-center gap-0.5">
-          {{if .Label}}
-            {{if $researchPreviewURL}}
-              <button
-                data-track="toggle-research"
-                type="button"
-                data-ticket-research-toggle
-                aria-expanded="false"
-                hx-get="{{$researchPreviewURL}}"
-                hx-trigger="click"
-                data-load-once
-                hx-target="#{{.ID}}-preview-body"
-                hx-swap="innerHTML"
-                title="Toggle research"
-                class="group inline-flex w-fit max-w-full cursor-pointer items-center gap-1 text-left text-2xs font-semibold uppercase leading-tight tracking-wide text-ink-muted hover:text-ink"
-              >
-                <span class="truncate">{{.Label}}</span>
-                <span class="ui-disclosure-chevron shrink-0 text-ink-subtle" aria-hidden="true">&#9662;</span>
-              </button>
-            {{else if $researchURL}}
-              <a
-                href="{{$researchURL}}"
-                class="inline-flex w-fit max-w-full items-center gap-1 text-2xs font-semibold uppercase leading-tight tracking-wide text-ink-muted hover:text-ink"
-              >
-                <span class="truncate">{{.Label}}</span>
-              </a>
-            {{else}}
-              <p class="text-2xs font-semibold uppercase leading-tight tracking-wide text-ink-muted">
-                <span>{{.Label}}</span>
-              </p>
-            {{end}}
-          {{else if $researchPreviewURL}}
+      <div class="flex min-w-0 flex-col justify-center">
+        {{if .Label}}
+          {{if $researchPreviewURL}}
             <button
               data-track="toggle-research"
               type="button"
@@ -5366,28 +5344,58 @@
               data-load-once
               hx-target="#{{.ID}}-preview-body"
               hx-swap="innerHTML"
-              class="group inline-flex w-fit cursor-pointer items-center gap-1 text-2xs font-medium text-ink-muted hover:text-ink"
+              title="Toggle research"
+              class="group inline-flex w-fit max-w-full cursor-pointer items-center gap-1 text-left text-2xs font-semibold uppercase leading-tight tracking-wide text-ink-muted hover:text-ink"
             >
-              <span class="underline decoration-line-strong underline-offset-2">Research</span>
-              <span class="ui-disclosure-chevron text-ink-muted" aria-hidden="true">&#9662;</span>
+              <span class="ui-identity-wrap">{{.Label}}</span>
+              <span class="ui-disclosure-chevron shrink-0 text-ink-subtle" aria-hidden="true">&#9662;</span>
             </button>
           {{else if $researchURL}}
             <a
               href="{{$researchURL}}"
-              class="inline-flex w-fit text-2xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
-            >Research</a>
+              class="inline-flex w-fit max-w-full items-center gap-1 text-2xs font-semibold uppercase leading-tight tracking-wide text-ink-muted hover:text-ink"
+            >
+              <span class="ui-identity-wrap">{{.Label}}</span>
+            </a>
+          {{else}}
+            <p class="ui-identity-wrap text-2xs font-semibold uppercase leading-tight tracking-wide text-ink-muted">
+              {{.Label}}
+            </p>
           {{end}}
-        </div>
-        <div class="flex shrink-0 flex-col items-end gap-1 text-right">
-          {{if $splitLine}}
-            {{template "split-line-subtle" $splitLine}}
-          {{else if .SharedLine}}
-            <span class="shrink-0 rounded-md border border-line bg-surface-2/70 px-2 py-1 font-mono text-sm font-bold leading-none tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>
-          {{end}}
-          {{if .Movement}}
-            {{template "line-movement" .Movement}}
-          {{end}}
-        </div>
+        {{else if $researchPreviewURL}}
+          <button
+            data-track="toggle-research"
+            type="button"
+            data-ticket-research-toggle
+            aria-expanded="false"
+            hx-get="{{$researchPreviewURL}}"
+            hx-trigger="click"
+            data-load-once
+            hx-target="#{{.ID}}-preview-body"
+            hx-swap="innerHTML"
+            class="group inline-flex w-fit cursor-pointer items-center gap-1 text-2xs font-medium text-ink-muted hover:text-ink"
+          >
+            <span class="underline decoration-line-strong underline-offset-2">Research</span>
+            <span class="ui-disclosure-chevron text-ink-muted" aria-hidden="true">&#9662;</span>
+          </button>
+        {{else if $researchURL}}
+          <a
+            href="{{$researchURL}}"
+            class="inline-flex w-fit text-2xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink"
+          >Research</a>
+        {{end}}
+        {{if or $splitLine .SharedLine .Movement}}
+          <div class="flex min-w-0 flex-wrap items-center gap-x-0.5 text-2xs leading-tight text-ink-muted">
+            {{if $splitLine}}
+              {{template "split-line-inline" $splitLine}}
+            {{else if .SharedLine}}
+              <span class="font-mono text-2xs font-semibold tabular-nums text-ink" data-live-key="pick-line:{{.ID}}">{{.SharedLine}}</span>
+            {{end}}
+            {{if .Movement}}
+              {{template "line-movement" .Movement}}
+            {{end}}
+          </div>
+        {{end}}
       </div>
       {{$isOU := .IsOU}}
       {{$sharedLine := .SharedLine}}
@@ -5411,9 +5419,9 @@
       {{- if .FromDetail -}}{{- $from = "detail" -}}{{- else if .FromMarket -}}{{- $from = "market" -}}{{- end -}}
       <div class="flex items-center justify-between gap-2 border-t border-line bg-accent/10 px-2.5 py-1.5" data-picked-alt-bar>
         <div class="flex min-w-0 flex-wrap items-center gap-1.5">
-          <span class="inline-flex items-center gap-1 text-xs font-semibold text-ink">
+          <span class="inline-flex min-w-0 items-center gap-1 text-xs font-semibold text-ink">
             <span aria-hidden="true">&#10003;</span>
-            <span class="truncate">{{.Text}}</span>
+            <span class="ui-identity-wrap">{{.Text}}</span>
           </span>
           {{template "price-chance" (explainChance .PriceChance "leg" .Review.From)}}
           {{template "hit-chance-pill-explain" .Review}}
@@ -5478,7 +5486,7 @@
   {{$sharedLine := .SharedLine}}
   {{$compactOU := .CompactOU}}
   {{with $opt}}
-    <span class="flex items-center justify-center gap-1 text-xs font-medium leading-tight text-ink">
+    <span class="flex w-full items-center justify-center gap-1 text-xs font-medium leading-tight text-ink">
       {{if $compactOU}}
         <span data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}</span>
       {{else}}
@@ -5486,7 +5494,7 @@
       {{end}}
       {{if .PickID}}<span class="shrink-0 text-2xs font-bold" aria-hidden="true">&#10003;</span>{{end}}
     </span>
-    <span class="flex flex-wrap items-center justify-center gap-1 leading-tight">
+    <span class="flex w-full flex-nowrap items-center justify-center gap-1 text-xs leading-tight">
       {{template "leg-review-inline" .Review}}
       {{template "price-chance" .PriceChance}}
     </span>
@@ -5497,11 +5505,11 @@
   {{$opt := .Option}}
   {{$flushLeft := .FlushLeft}}
   {{with $opt}}
-    <span class="flex {{if $flushLeft}}w-full items-center justify-between{{else}}max-w-full items-center justify-center{{end}} gap-1 text-xs font-medium leading-tight text-ink">
-      <span class="truncate" data-live-key="{{pickRowKey .}}:line">{{.Text}}</span>
+    <span class="flex w-full items-center {{if $flushLeft}}justify-between{{else}}justify-center{{end}} gap-1 text-xs font-medium leading-tight text-ink">
+      <span class="ui-identity-wrap {{if $flushLeft}}text-left{{else}}text-center{{end}}" data-live-key="{{pickRowKey .}}:line">{{.Text}}</span>
       {{if .PickID}}<span class="shrink-0 text-2xs font-bold" aria-hidden="true">&#10003;</span>{{end}}
     </span>
-    <span class="flex flex-wrap items-center {{if not $flushLeft}}justify-center {{end}}gap-1 leading-tight">
+    <span class="flex w-full flex-nowrap items-center {{if $flushLeft}}justify-start{{else}}justify-center{{end}} gap-1 text-xs leading-tight">
       {{template "leg-review-inline" .Review}}
       {{template "price-chance" .PriceChance}}
     </span>
@@ -5520,7 +5528,7 @@
   {{with $opt}}
     {{- $lineVal := .Line -}}
     {{- if and (not $lineVal) $sharedLine -}}{{- $lineVal = $sharedLine -}}{{- end -}}
-    <span class="flex items-center justify-center gap-1 text-xs font-medium leading-tight text-ink">
+    <span class="flex w-full items-center justify-center gap-1 text-xs font-medium leading-tight text-ink">
       {{if $isOU}}
         {{if $compactOU}}
           <span data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}Over{{else}}Under{{end}}</span>
@@ -5528,11 +5536,11 @@
           <span class="tabular-nums" data-live-key="{{pickRowKey .}}:line">{{if eq .Side "OVER"}}O{{else}}U{{end}}{{if $lineVal}} {{$lineVal}}{{end}}</span>
         {{end}}
       {{else}}
-        <span class="truncate" data-live-key="{{pickRowKey .}}:line">{{if and (eq .Side "YES") (not .IsAlt)}}Yes{{else}}{{.Text}}{{end}}</span>
+        <span class="ui-identity-wrap text-center" data-live-key="{{pickRowKey .}}:line">{{if and (eq .Side "YES") (not .IsAlt)}}Yes{{else}}{{.Text}}{{end}}</span>
       {{end}}
       {{if .PickID}}<span class="shrink-0 text-2xs font-bold" aria-hidden="true">&#10003;</span>{{end}}
     </span>
-    <span class="flex flex-wrap items-center justify-center gap-1 leading-tight">
+    <span class="flex w-full flex-nowrap items-center justify-center gap-1 text-xs leading-tight">
       {{template "leg-review-inline" .Review}}
       {{template "price-chance" .PriceChance}}
     </span>

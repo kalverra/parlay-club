@@ -121,6 +121,29 @@ func TestStaticCSSDefinesPhoneDensityTokensAndCompactPrimitives(t *testing.T) {
 		"component rules keep their layer order")
 }
 
+// TestStaticCSSDefinesPhonePickRowGeometry pins the compact phone row grid and
+// two-line pick cell geometry that keeps rows within their height budget.
+func TestStaticCSSDefinesPhonePickRowGeometry(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(source)
+
+	assert.Contains(t, style, "grid-template-columns:minmax(0,1fr) 6rem 6rem")
+	assert.Contains(t, style, "grid-template-columns:minmax(0,1fr) 6rem;")
+	assert.Contains(t, style, "grid-template-columns:minmax(0,1fr) 6.5rem 6.5rem")
+	assert.Contains(t, style, "padding-inline:.125rem")
+
+	cellStart := strings.Index(style, ".ui-ticket-cell,.ui-market-btn{")
+	require.NotEqual(t, -1, cellStart)
+	cellEnd := strings.Index(style[cellStart:], "}")
+	require.NotEqual(t, -1, cellEnd)
+	cellRule := style[cellStart : cellStart+cellEnd]
+	assert.Contains(t, cellRule, "min-height:2.75rem", "pick cells keep the 44px touch floor")
+	assert.Contains(t, cellRule, "padding:.25rem", "pick cells tighten their padding for two-line rows")
+}
+
 // TestTemplatesUseSharedStatusBadgesAndButtons keeps Draft/status badges and
 // primary, secondary, and destructive controls on the shared component classes.
 func TestTemplatesUseSharedStatusBadgesAndButtons(t *testing.T) {

@@ -5021,10 +5021,11 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	assert.NotContains(t, slateDK, "O/U DK")
 
 	detailDK := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=receiving", fixture.slip.ID, game.ID))
-	assert.Contains(t, visibleText(detailDK), "DK 68.5 FD 66.5")
+	assert.Contains(t, visibleText(detailDK), "DK 68.5 · FD 66.5")
 	assert.Contains(t, detailDK, `data-price-chance`)
-	assert.Contains(t, detailDK, `data-book-logo="draftkings"`)
-	assert.Contains(t, detailDK, `data-book-logo="fanduel"`)
+	assert.Contains(t, detailDK, `data-split-line-book="draftkings"`)
+	assert.Contains(t, detailDK, `data-split-line-book="fanduel"`)
+	assert.NotContains(t, detailDK, `data-book-logo`, "pick rows label split books as text, not logos")
 	assert.NotContains(t, detailDK, "implied")
 	assert.Contains(t, detailDK, `data-chance-pill="2"`)
 	assert.Contains(t, detailDK, "ui-badge ui-badge--pill chance-2")
@@ -5048,7 +5049,7 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	assert.Contains(t, slateFD, "data-price-chance")
 
 	detailFD := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=receiving", fixture.slip.ID, game.ID))
-	assert.Contains(t, visibleText(detailFD), "FD 66.5 DK 68.5")
+	assert.Contains(t, visibleText(detailFD), "FD 66.5 · DK 68.5")
 
 	trayFD := get(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID))
 	assert.Contains(t, visibleText(trayFD), "FD 66.5 50% -115 DK 68.5 50% -111")
@@ -5587,10 +5588,11 @@ func TestPickBoardCompactOUControlsAndHoistedSplitLine(t *testing.T) {
 	unpicked := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=passing").Body.String())
 	assert.Contains(t, unpicked, "Passing Yards O/U")
 	assert.Contains(t, unpicked, "245.5")
-	assert.Equal(t, 1, strings.Count(visibleText(unpicked), "DK 245.5 FD 242.5"),
+	assert.Equal(t, 1, strings.Count(visibleText(unpicked), "DK 245.5 · FD 242.5"),
 		"split line is hoisted once in the line slot, not duplicated in both buttons")
-	assert.Contains(t, unpicked, `data-book-logo="draftkings"`)
-	assert.Contains(t, unpicked, `data-book-logo="fanduel"`)
+	assert.Contains(t, unpicked, `data-split-line-book="draftkings"`)
+	assert.Contains(t, unpicked, `data-split-line-book="fanduel"`)
+	assert.NotContains(t, unpicked, `data-book-logo`, "pick rows label split books as text, not logos")
 	assert.Contains(t, unpicked, `data-price-chance`)
 	assert.Contains(t, unpicked, ">Over</span>")
 	assert.Contains(t, unpicked, ">Under</span>")
@@ -5920,7 +5922,149 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 	assert.NotContains(t, out[parlayLegsIdx+parlayULIdx:], "implied")
 }
 
-func TestSplitLineRowsUseCompactLogosAndDeViggedChances(t *testing.T) {
+func TestPickRowPhoneLayoutWrapsIdentityLabelsSplitLinesAndKeepsChanceBesidePrice(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	split := &webui.SplitLineParts{
+		Raw: "DK 232.5 · FD 234.5",
+		Items: []webui.SplitLineItem{
+			{Book: "draftkings", Code: "DK", Line: "232.5"},
+			{Book: "fanduel", Code: "FD", Line: "234.5"},
+		},
+	}
+	rendered, err := renderer.RenderPartial("pick-line-group", webui.PickLineGroupView{
+		ID:         "phone-row",
+		MarketRow:  true,
+		IsOU:       true,
+		PlayerName: `Marquise "Hollywood" Brown`,
+		Initials:   "MB",
+		Position:   "WR",
+		Team:       "BUF",
+		SplitLine:  split,
+		Options: []webui.PickRowView{
+			{
+				Side: "OVER",
+				Line: "232.5",
+				Text: "Over 232.5",
+				PriceChance: webui.PriceChanceView{
+					Price: "-110",
+				},
+				Review: webui.LegReviewView{
+					Hit: webui.HitChanceView{
+						Has:     true,
+						Percent: "52%",
+						Implied: true,
+						Band:    2,
+					},
+				},
+			},
+			{
+				Side:        "UNDER",
+				Line:        "234.5",
+				Text:        "Under 234.5",
+				PriceChance: webui.PriceChanceView{Price: "-110"},
+				Review: webui.LegReviewView{
+					Hit: webui.HitChanceView{
+						Has:     true,
+						Percent: "48%",
+						Implied: true,
+						Band:    3,
+					},
+				},
+			},
+		},
+	})
+	require.NoError(t, err)
+	out := string(rendered)
+
+	assert.Contains(t, out, `class="relative hidden shrink-0 sm:block"`,
+		"the portrait hides below 640px so the name gets the row width")
+	assert.Contains(
+		t,
+		out,
+		`class="ui-identity-wrap max-w-full text-xs font-semibold leading-tight text-ink sm:text-sm">Marquise`,
+		"long player names wrap instead of clipping with an ellipsis",
+	)
+	assert.Contains(t, out, `class="ui-identity-wrap">WR &middot; BUF`)
+	assert.NotContains(t, out, "truncate", "pick rows do not clip primary identities")
+	assert.Contains(t, out, `data-split-line`)
+	assert.Contains(t, out, `data-split-line-book="draftkings"`)
+	assert.Contains(t, out, `data-split-line-book="fanduel"`)
+	assert.NotContains(t, out, `data-book-logo`, "split lines use labeled text, not logos")
+	assert.Contains(t, visibleText(out), "DK 232.5 · FD 234.5")
+	assert.Contains(t, out, `class="ui-market-ou-grid"`)
+
+	// Pick cells stay two lines: side above the chance pill beside the price.
+	assert.Contains(t, out, `class="flex w-full flex-nowrap items-center justify-center gap-1 text-xs leading-tight"`)
+	assert.Contains(
+		t,
+		out,
+		`class="flex w-full items-center justify-center gap-1 text-xs font-medium leading-tight text-ink"`,
+	)
+	assert.Contains(t, out, `data-chance-pill="2"`)
+	assert.Contains(t, out, `data-price-chance`)
+	assert.Contains(t, out, `>Over</span>`)
+	assert.Contains(t, out, `>Under</span>`)
+	assert.Contains(t, out, `>52%</span>`, "the compact pill shows the percent beside the price")
+	assert.Contains(t, out, `aria-label="52% implied"`, "raw-price chances stay labeled implied for assistive tech")
+	assert.Contains(t, out, `title="Chance to hit 52% implied"`)
+	assert.NotContains(t, out, `>52% implied</span>`, "the visible pill stays compact inside the 96px cell")
+
+	shared, err := renderer.RenderPartial("pick-line-group", webui.PickLineGroupView{
+		ID:         "shared-row",
+		MarketRow:  true,
+		IsOU:       true,
+		PlayerName: "Josh Allen",
+		Initials:   "JA",
+		Position:   "QB",
+		Team:       "BUF",
+		SharedLine: "232.5",
+		Options: []webui.PickRowView{
+			{Side: "OVER", Line: "232.5", Text: "Over 232.5", PriceChance: webui.PriceChanceView{Price: "-110"}},
+			{Side: "UNDER", Line: "232.5", Text: "Under 232.5", PriceChance: webui.PriceChanceView{Price: "-110"}},
+		},
+	})
+	require.NoError(t, err)
+	sharedOut := string(shared)
+	assert.Contains(t, sharedOut, `data-live-key="pick-line:shared-row"`,
+		"the shared line keeps its live-update hook on the metadata line")
+	assert.Contains(t, sharedOut, `>232.5</span>`, "a shared line prints once concisely on the metadata line")
+	assert.NotContains(t, sharedOut, `data-split-line`, "a shared line is not a split line")
+}
+
+func TestPickBoardLockedAndGradedRowsKeepCompactCellGrammar(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+	addPropOdds(t, fixture.store, game.ID, "PASS_YDS", "Josh Allen", 245.5, -110)
+
+	assertCompact := func(label string) {
+		t.Helper()
+		body := html.UnescapeString(pickBoard(t, fixture, "game="+game.ID+"&cat=passing").Body.String())
+		linesIdx := strings.Index(body, `class="pick-line-group"`)
+		require.Greater(t, linesIdx, -1, "%s board renders pick rows", label)
+		rows := body[linesIdx:]
+		assert.Contains(t, rows, `class="relative hidden shrink-0 sm:block"`, "%s rows hide portraits on phones", label)
+		assert.Contains(t, rows, `ui-identity-wrap`, "%s rows wrap player names", label)
+		assert.Contains(t, rows, `data-chance-pill="`, "%s rows keep Hit chance pills", label)
+		assert.Contains(t, rows, `data-price-chance`, "%s rows keep prices beside the chance", label)
+		assert.Contains(t, rows, `flex w-full flex-nowrap items-center justify-center gap-1 text-xs leading-tight`,
+			"%s rows keep the compact two-line cell", label)
+	}
+
+	assertCompact("open")
+	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+	assertCompact("locked")
+	require.NoError(t, fixture.store.SetSlipGrade(t.Context(), fixture.slip.ID, parlay.Won, db.SlipGraded))
+	assertCompact("graded")
+}
+
+func TestSplitLineRowsUseCompactLabeledTextAndDeViggedChances(t *testing.T) {
 	t.Parallel()
 
 	renderer, err := sharedTestRenderer()
@@ -5955,12 +6099,13 @@ func TestSplitLineRowsUseCompactLogosAndDeViggedChances(t *testing.T) {
 	})
 	require.NoError(t, err)
 	out := string(rendered)
-	assert.Contains(t, out, `data-book-logo="draftkings"`)
-	assert.Contains(t, out, `data-book-logo="fanduel"`)
+	assert.Contains(t, out, `data-split-line-book="draftkings"`)
+	assert.Contains(t, out, `data-split-line-book="fanduel"`)
+	assert.NotContains(t, out, `data-book-logo`, "compact split lines use labeled text, not logos")
 	assert.Contains(t, out, `data-price-chance`)
 	assert.NotContains(t, out, "ui-badge ui-badge--pill", "compact split-line row omits bulky chance pills")
 	assert.NotContains(t, out, "implied")
-	assert.Contains(t, visibleText(out), "DK 68.5 FD 66.5")
+	assert.Contains(t, visibleText(out), "DK 68.5 · FD 66.5")
 }
 
 func TestPickGameHighlightsRiskModeEndpoint(t *testing.T) {
