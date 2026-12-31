@@ -231,8 +231,14 @@ jobs:
             echo "market-eval: no verified replica to seed $prefix" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
+          # The live replica predates the migrations this commit adds, and eval
+          # reads it read-only, so migrate a throwaway copy first. The verified
+          # replica stays exactly as Litestream restored it.
+          seeded="$RUNNER_TEMP/replica-seed.db"
+          cp "$replica" "$seeded"
+          go run ./cmd/migrate --db "$seeded"
           report="$RUNNER_TEMP/market-eval.json"
-          go run ./cmd/eval --db "$replica" --format snapshot --out "$report"
+          go run ./cmd/eval --db "$seeded" --format snapshot --out "$report"
           timestamp=$(date -u +%Y%m%dT%H%M%SZ)
           object="${prefix}${timestamp}.json"
           gcloud storage cp --quiet "$report" "$object"

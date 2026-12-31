@@ -70,7 +70,9 @@ replica can corrupt it. If the deploy fails after the drain, the workflow sets s
    feature off.
 6. Restores the live replica with Litestream, runs `PRAGMA integrity_check` before spending time on a build, and keeps
    the verified copy. If `gs://$LITESTREAM_BUCKET/eval/market-eval-<SnapshotVersion>/` has no report yet, it publishes
-   the first one from that copy before the build; a corrupt replica fails here, so the old revision keeps serving.
+   the first one from that copy before the build; a corrupt replica fails here, so the old revision keeps serving. The
+   live replica can predate migrations this commit adds and the eval command reads it read-only, so the step migrates a
+   throwaway copy with `go run ./cmd/migrate` and computes the report from that; the verified copy is never written.
 7. Builds the `Dockerfile` with Buildx and pushes the image to Artifact Registry tagged with the commit SHA, reusing
    layers from the GitHub Actions cache.
 8. Drains the service: sets manual scaling to zero, writes a `drain.req` signal next to `writer.lock` when a live lease

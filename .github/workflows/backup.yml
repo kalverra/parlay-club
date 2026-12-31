@@ -83,7 +83,13 @@ jobs:
           set -euo pipefail
           version=$(go run ./cmd/eval --print-version)
           report="$RUNNER_TEMP/market-eval.json"
-          go run ./cmd/eval --db "$BACKUP_FILE" --format snapshot --out "$report"
+          # The restored replica predates the migrations this checkout adds, and
+          # eval reads it read-only, so migrate a throwaway copy first. The
+          # uploaded backup stays exactly as Litestream restored it.
+          seeded="$RUNNER_TEMP/backup-eval.db"
+          cp "$BACKUP_FILE" "$seeded"
+          go run ./cmd/migrate --db "$seeded"
+          go run ./cmd/eval --db "$seeded" --format snapshot --out "$report"
           timestamp=$(date -u +%Y%m%dT%H%M%SZ)
           object="gs://$BUCKET/eval/market-eval-${version}/${timestamp}.json"
           gcloud storage cp --quiet "$report" "$object"

@@ -199,8 +199,9 @@ cannot spend an API credit, send a push, or open a GitHub issue, and its clock s
 is writable; re-run `mise run clone` to reset a stage.
 
 Pick a week with `WEEK=` and a dated backup with `./scripts/prod-clone.sh YYYY-MM-DD`. `mise run eval-report` computes a
-market-eval snapshot from the newest verified backup for `EVAL_REPORT_FILE` without an API call. See
-[Prod clone](../reference/prod-clone.md) for what stays real, what is derived, and the limits.
+market-eval snapshot from the newest verified backup for `EVAL_REPORT_FILE` without an API call. It migrates a throwaway
+copy of the backup first, because the downloaded backup can predate migrations in your checkout and the eval command
+reads it read-only. See [Prod clone](../reference/prod-clone.md) for what stays real, what is derived, and the limits.
 
 ### What reloads
 

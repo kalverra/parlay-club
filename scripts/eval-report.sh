@@ -42,7 +42,13 @@ if [ "$check" != "ok" ]; then
 fi
 
 echo "eval-report: computing the market-wide eval from $source_db"
-go run ./cmd/eval --db "$source_db" --format snapshot --out "$out"
+# The downloaded backup predates the migrations in this checkout, and eval reads
+# it read-only, so migrate a throwaway copy first. The cached download stays
+# exactly as it came out of the bucket.
+seeded="$root/eval-$date.db"
+cp "$source_db" "$seeded"
+go run ./cmd/migrate --db "$seeded"
+go run ./cmd/eval --db "$seeded" --format snapshot --out "$out"
 
 echo
 echo "eval-report: wrote $out"
