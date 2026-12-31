@@ -53,7 +53,7 @@ export function setToggleButtonClasses(button: Element, pressed: boolean, isChip
   button.classList.toggle("bg-surface-2", !pressed);
 }
 
-export function applySlipChartOverlay(state: SlipChartState, chart: Element | null): void {
+export function applySlipChartOverlay(state: SlipChartState, chart: Element | null, doc: Document = document): void {
   if (!chart) {
     return;
   }
@@ -117,7 +117,7 @@ export function applySlipChartOverlay(state: SlipChartState, chart: Element | nu
 
   hideChartScrub(chart);
 
-  const buttons = document.querySelectorAll(`[data-chart-toggle-leg][data-chart-slip="${escapeAttrValue(slipID)}"]`);
+  const buttons = doc.querySelectorAll(`[data-chart-toggle-leg][data-chart-slip="${escapeAttrValue(slipID)}"]`);
   for (const button of buttons) {
     const buttonLegID = button.getAttribute("data-chart-toggle-leg") || "";
     const pressed = buttonLegID === selectedLegID;
@@ -268,10 +268,10 @@ export function restoreSlipChartOverlays(
   state.activeScrubPointerId = null;
   const scope: ParentNode = root instanceof Element || root instanceof Document ? root : doc;
   if (scope instanceof Element && scope.matches("[data-slip-chart]")) {
-    applySlipChartOverlay(state, scope);
+    applySlipChartOverlay(state, scope, doc);
   }
   for (const chart of scope.querySelectorAll<HTMLElement>("[data-slip-chart]")) {
-    applySlipChartOverlay(state, chart);
+    applySlipChartOverlay(state, chart, doc);
   }
 }
 
@@ -290,7 +290,7 @@ export function toggleSlipChartOverlay(
   }
 
   for (const chart of doc.querySelectorAll(`[data-slip-chart="${escapeAttrValue(slipID)}"]`)) {
-    applySlipChartOverlay(state, chart);
+    applySlipChartOverlay(state, chart, doc);
   }
 }
 

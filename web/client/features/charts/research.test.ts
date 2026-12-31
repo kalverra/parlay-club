@@ -1,136 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import { FakeDocument, FakeElement } from "../../core/fake-dom.ts";
 import { withGlobals } from "../../core/test-globals.ts";
 import {
   applyEPAView,
   applyResearchOverlay,
   applyTeamFormMode,
+  closeResearchBar,
+  createResearchChartState,
   initResearchCharts,
   initPlayerChartScroll,
+  openResearchBar,
   researchBarChips,
 } from "./research.ts";
-
-function selectorMatches(attrs: Map<string, string>, tagName: string, selector: string): boolean {
-  let rest = selector.trim();
-  const tag = rest.match(/^[a-zA-Z][\w-]*/);
-  if (tag) {
-    if (tagName.toUpperCase() !== tag[0].toUpperCase()) {
-      return false;
-    }
-    rest = rest.slice(tag[0].length);
-  }
-  while (rest.length > 0) {
-    const match = rest.match(/^\[([a-zA-Z0-9_-]+)(?:="((?:[^"\\]|\\.)*)")?\]/);
-    if (!match) {
-      return false;
-    }
-    const name = match[1];
-    if (!attrs.has(name)) {
-      return false;
-    }
-    if (match[2] !== undefined) {
-      const expected = match[2].replace(/\\(["\\])/g, "$1");
-      if (attrs.get(name) !== expected) {
-        return false;
-      }
-    }
-    rest = rest.slice(match[0].length);
-  }
-  return true;
-}
-
-class FakeElement {
-  tagName: string;
-  parent: FakeElement | null = null;
-  children: FakeElement[] = [];
-  attrs = new Map<string, string>();
-  classes = new Set<string>();
-  classList;
-  dataset: Record<string, string> = {};
-  textContent = "";
-  hidden = false;
-  scrollLeft = 0;
-  scrollWidth = 0;
-
-  constructor(tag = "DIV") {
-    this.tagName = tag;
-    this.classList = {
-      add: (name: string) => this.classes.add(name),
-      remove: (name: string) => this.classes.delete(name),
-      contains: (name: string) => this.classes.has(name),
-      toggle: (name: string, force?: boolean) => {
-        const on = force === undefined ? !this.classes.has(name) : force;
-        if (on) {
-          this.classes.add(name);
-        } else {
-          this.classes.delete(name);
-        }
-        return on;
-      },
-    };
-  }
-
-  setAttribute(name: string, value: string): void {
-    this.attrs.set(name, value);
-  }
-
-  getAttribute(name: string): string | null {
-    return this.attrs.get(name) ?? null;
-  }
-
-  removeAttribute(name: string): void {
-    this.attrs.delete(name);
-  }
-
-  hasAttribute(name: string): boolean {
-    return this.attrs.has(name);
-  }
-
-  toggleAttribute(name: string, force?: boolean): boolean {
-    const on = force === undefined ? !this.attrs.has(name) : force;
-    if (on) {
-      this.attrs.set(name, "");
-    } else {
-      this.attrs.delete(name);
-    }
-    return on;
-  }
-
-  matches(selector: string): boolean {
-    return selectorMatches(this.attrs, this.tagName, selector);
-  }
-
-  appendChild(child: FakeElement): FakeElement {
-    child.parent = this;
-    this.children.push(child);
-    return child;
-  }
-
-  querySelector(selector: string): FakeElement | null {
-    return this.querySelectorAll(selector)[0] ?? null;
-  }
-
-  querySelectorAll(selector: string): FakeElement[] {
-    const found: FakeElement[] = [];
-    const visit = (node: FakeElement) => {
-      for (const child of node.children) {
-        if (child.matches(selector)) {
-          found.push(child);
-        }
-        visit(child);
-      }
-    };
-    visit(this);
-    return found;
-  }
-}
-
-class FakeDocument {
-  querySelectorAll(): FakeElement[] {
-    return [];
-  }
-}
 
 function makeElement(tag: string, attrs: Record<string, string> = {}): FakeElement {
   const element = new FakeElement(tag);
@@ -163,6 +46,47 @@ void test("researchBarChips collects unique trimmed attributes and correlated va
   bar.appendChild(empty);
 
   assert.deepEqual(researchBarChips(bar as unknown as Element), ["Chiefs", "8th", "-2.5", "Snap 65%", "2", "65%"]);
+});
+
+void test("openResearchBar and closeResearchBar drive explicit state and the detail strip", () => {
+  const doc = new FakeDocument();
+  const state = createResearchChartState();
+  const scope = makeElement("DIV", { "data-bar-detail-scope": "" });
+  const bar = makeElement("BUTTON", {
+    "data-bar-inspect": "",
+    "data-bar-title": "Chiefs vs Bills",
+    "data-bar-opponent": "Bills",
+  });
+  const other = makeElement("BUTTON", { "data-bar-inspect": "", "data-bar-title": "Ravens" });
+  const strip = makeElement("DIV", { "data-bar-detail-strip": "" });
+  scope.appendChild(bar);
+  scope.appendChild(other);
+  scope.appendChild(strip);
+
+  withGlobals({ document: doc, Element: FakeElement }, () => {
+    openResearchBar(state, bar as unknown as Element, { pinned: true });
+    assert.equal(state.activeResearchBar, bar as unknown as Element);
+    assert.equal(state.activeResearchBarPinned, true);
+    assert.equal(bar.classList.contains("is-active"), true);
+    assert.equal(bar.getAttribute("aria-expanded"), "true");
+    assert.equal(strip.hidden, false);
+    assert.equal(strip.children[0].textContent, "Chiefs vs Bills");
+
+    openResearchBar(state, other as unknown as Element);
+    assert.equal(state.activeResearchBar, other as unknown as Element);
+    assert.equal(state.activeResearchBarPinned, false);
+    assert.equal(bar.classList.contains("is-active"), false);
+    assert.equal(bar.getAttribute("aria-expanded"), "false");
+    assert.equal(other.classList.contains("is-active"), true);
+
+    closeResearchBar(state, other as unknown as Element);
+    assert.equal(state.activeResearchBar, null);
+    assert.equal(state.activeResearchBarPinned, false);
+    assert.equal(other.classList.contains("is-active"), false);
+    assert.equal(other.getAttribute("aria-expanded"), "false");
+    assert.equal(strip.hidden, false);
+    assert.equal(strip.children[0].textContent, "Hover or tap a game bar to inspect");
+  });
 });
 
 void test("applyResearchOverlay toggles series and pressed state", () => {

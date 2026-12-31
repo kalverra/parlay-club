@@ -6,9 +6,19 @@
 import type { ClientContext } from "../../core/context.ts";
 import { datasetIs, setDatasetString, swappedRoot } from "../../core/dom.ts";
 
-let activeResearchBar: Element | null = null;
-let activeResearchBarPinned = false;
-let researchBarLeaveTimer: number | null = null;
+export interface ResearchChartState {
+  activeResearchBar: Element | null;
+  activeResearchBarPinned: boolean;
+  researchBarLeaveTimer: number | null;
+}
+
+export function createResearchChartState(): ResearchChartState {
+  return {
+    activeResearchBar: null,
+    activeResearchBarPinned: false,
+    researchBarLeaveTimer: null,
+  };
+}
 
 export function researchBarFinePointer(event: PointerEvent): boolean {
   if (event.pointerType !== "mouse") {
@@ -118,18 +128,21 @@ function setResearchBarActive(bar: Element | null, active: boolean): void {
   }
 }
 
-function cancelResearchBarLeave() {
-  if (researchBarLeaveTimer !== null) {
-    window.clearTimeout(researchBarLeaveTimer);
-    researchBarLeaveTimer = null;
+export function cancelResearchBarLeave(state: ResearchChartState): void {
+  if (state.researchBarLeaveTimer !== null) {
+    window.clearTimeout(state.researchBarLeaveTimer);
+    state.researchBarLeaveTimer = null;
   }
 }
 
-function closeResearchBar(bar: Element | null | undefined = activeResearchBar): void {
-  cancelResearchBarLeave();
+export function closeResearchBar(
+  state: ResearchChartState,
+  bar: Element | null | undefined = state.activeResearchBar,
+): void {
+  cancelResearchBarLeave(state);
   if (!bar) {
-    activeResearchBar = null;
-    activeResearchBarPinned = false;
+    state.activeResearchBar = null;
+    state.activeResearchBarPinned = false;
     return;
   }
   const scope = bar.closest("[data-bar-detail-scope]");
@@ -137,27 +150,31 @@ function closeResearchBar(bar: Element | null | undefined = activeResearchBar): 
   if (scope) {
     resetResearchBarStrip(scope.querySelector("[data-bar-detail-strip]"));
   }
-  if (activeResearchBar === bar) {
-    activeResearchBar = null;
-    activeResearchBarPinned = false;
+  if (state.activeResearchBar === bar) {
+    state.activeResearchBar = null;
+    state.activeResearchBarPinned = false;
   }
 }
 
-function openResearchBar(bar: Element | null, { pinned = false }: { pinned?: boolean } = {}): void {
-  cancelResearchBarLeave();
+export function openResearchBar(
+  state: ResearchChartState,
+  bar: Element | null,
+  { pinned = false }: { pinned?: boolean } = {},
+): void {
+  cancelResearchBarLeave(state);
   const scope = bar ? bar.closest("[data-bar-detail-scope]") : null;
   if (!scope) {
     return;
   }
-  if (activeResearchBar && activeResearchBar !== bar) {
-    const prevScope = activeResearchBar.closest("[data-bar-detail-scope]");
-    setResearchBarActive(activeResearchBar, false);
+  if (state.activeResearchBar && state.activeResearchBar !== bar) {
+    const prevScope = state.activeResearchBar.closest("[data-bar-detail-scope]");
+    setResearchBarActive(state.activeResearchBar, false);
     if (prevScope && prevScope !== scope) {
       resetResearchBarStrip(prevScope.querySelector("[data-bar-detail-strip]"));
     }
   }
-  activeResearchBar = bar;
-  activeResearchBarPinned = pinned;
+  state.activeResearchBar = bar;
+  state.activeResearchBarPinned = pinned;
   setResearchBarActive(bar, true);
   renderResearchBarStrip(scope, bar);
 }
@@ -296,6 +313,8 @@ export function initResearchCharts(root: Element | Document | null): void {
 }
 
 export function initResearch(ctx: ClientContext): void {
+  const state = createResearchChartState();
+
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
       initResearchCharts(document);
@@ -312,10 +331,10 @@ export function initResearch(ctx: ClientContext): void {
 
     const bar = target.closest("[data-bar-inspect]");
     if (bar) {
-      if (activeResearchBar === bar && activeResearchBarPinned) {
-        closeResearchBar(bar);
+      if (state.activeResearchBar === bar && state.activeResearchBarPinned) {
+        closeResearchBar(state, bar);
       } else {
-        openResearchBar(bar, { pinned: true });
+        openResearchBar(state, bar, { pinned: true });
       }
       return;
     }
@@ -328,8 +347,8 @@ export function initResearch(ctx: ClientContext): void {
         const current = chart.getAttribute("data-active-overlay") || "";
         applyResearchOverlay(chart, current === key ? "" : key);
       }
-      if (activeResearchBar) {
-        closeResearchBar(activeResearchBar);
+      if (state.activeResearchBar) {
+        closeResearchBar(state, state.activeResearchBar);
       }
       return;
     }
@@ -341,8 +360,8 @@ export function initResearch(ctx: ClientContext): void {
       if (chart) {
         applyTeamFormMode(chart, mode);
       }
-      if (activeResearchBar) {
-        closeResearchBar(activeResearchBar);
+      if (state.activeResearchBar) {
+        closeResearchBar(state, state.activeResearchBar);
       }
       return;
     }
@@ -357,8 +376,8 @@ export function initResearch(ctx: ClientContext): void {
       return;
     }
 
-    if (activeResearchBar && !target.closest("[data-bar-detail-strip]")) {
-      closeResearchBar(activeResearchBar);
+    if (state.activeResearchBar && !target.closest("[data-bar-detail-strip]")) {
+      closeResearchBar(state, state.activeResearchBar);
     }
   });
 
@@ -370,17 +389,17 @@ export function initResearch(ctx: ClientContext): void {
       }
       const target = event.target instanceof Element ? event.target : null;
       if (target && target.closest("[data-bar-detail-strip]")) {
-        cancelResearchBarLeave();
+        cancelResearchBarLeave(state);
         return;
       }
       const bar = target ? target.closest("[data-bar-inspect]") : null;
       if (!bar) {
         return;
       }
-      if (activeResearchBar === bar && activeResearchBarPinned) {
+      if (state.activeResearchBar === bar && state.activeResearchBarPinned) {
         return;
       }
-      openResearchBar(bar, { pinned: false });
+      openResearchBar(state, bar, { pinned: false });
     },
     { capture: true },
   );
@@ -388,24 +407,24 @@ export function initResearch(ctx: ClientContext): void {
   document.addEventListener(
     "pointerleave",
     (event) => {
-      if (!researchBarFinePointer(event) || !activeResearchBar || activeResearchBarPinned) {
+      if (!researchBarFinePointer(event) || !state.activeResearchBar || state.activeResearchBarPinned) {
         return;
       }
       const target = event.target instanceof Element ? event.target : null;
       const scope = target ? target.closest("[data-bar-detail-scope]") : null;
-      if (!scope || !scope.contains(activeResearchBar)) {
+      if (!scope || !scope.contains(state.activeResearchBar)) {
         return;
       }
       const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
       if (related && scope.contains(related)) {
         return;
       }
-      cancelResearchBarLeave();
-      const barToClose = activeResearchBar;
-      researchBarLeaveTimer = window.setTimeout(() => {
-        researchBarLeaveTimer = null;
-        if (activeResearchBar === barToClose && !activeResearchBarPinned) {
-          closeResearchBar(barToClose);
+      cancelResearchBarLeave(state);
+      const barToClose = state.activeResearchBar;
+      state.researchBarLeaveTimer = window.setTimeout(() => {
+        state.researchBarLeaveTimer = null;
+        if (state.activeResearchBar === barToClose && !state.activeResearchBarPinned) {
+          closeResearchBar(state, barToClose);
         }
       }, 150);
     },
@@ -418,36 +437,36 @@ export function initResearch(ctx: ClientContext): void {
     if (!bar) {
       return;
     }
-    if (activeResearchBar === bar && activeResearchBarPinned) {
+    if (state.activeResearchBar === bar && state.activeResearchBarPinned) {
       return;
     }
-    openResearchBar(bar, { pinned: false });
+    openResearchBar(state, bar, { pinned: false });
   });
 
   document.addEventListener("focusout", (event) => {
-    if (!activeResearchBar || activeResearchBarPinned) {
+    if (!state.activeResearchBar || state.activeResearchBarPinned) {
       return;
     }
     const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-    const scope = activeResearchBar.closest("[data-bar-detail-scope]");
+    const scope = state.activeResearchBar.closest("[data-bar-detail-scope]");
     if (related && scope && scope.contains(related)) {
       return;
     }
-    closeResearchBar(activeResearchBar);
+    closeResearchBar(state, state.activeResearchBar);
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !activeResearchBar) {
+    if (event.key !== "Escape" || !state.activeResearchBar) {
       return;
     }
-    const bar = activeResearchBar;
+    const bar = state.activeResearchBar;
     (bar as HTMLElement).focus();
-    closeResearchBar(bar);
+    closeResearchBar(state, bar);
   });
 
   ctx.bus.on("htmx:beforeSwap", () => {
-    if (activeResearchBar) {
-      closeResearchBar(activeResearchBar);
+    if (state.activeResearchBar) {
+      closeResearchBar(state, state.activeResearchBar);
     }
   });
   ctx.bus.on("htmx:afterSwap", (event) => {
