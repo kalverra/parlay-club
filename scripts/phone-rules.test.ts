@@ -55,11 +55,14 @@ function makeText(overrides: Partial<LayoutText> = {}): LayoutText {
     clientWidth: 100,
     scrollWidth: 100,
     overflowX: "visible",
+    inScrollContainer: false,
     textOverflow: "clip",
     whiteSpace: "normal",
     lineClamp: null,
     hasTitle: false,
     hasAriaLabel: false,
+    ancestorHasTitle: false,
+    ancestorHasAriaLabel: false,
     srOnly: false,
     color: "rgb(28, 25, 23)",
     background: "rgb(250, 246, 238)",
@@ -74,6 +77,7 @@ function makeBox(overrides: Partial<LayoutBox> = {}): LayoutBox {
     clientWidth: 100,
     scrollWidth: 100,
     overflowX: "visible",
+    inScrollContainer: false,
     childCount: 1,
     ...overrides,
   };
@@ -144,6 +148,19 @@ void test("isIntentionalTruncation accepts line clamps and titled ellipsis", () 
   assert.equal(isIntentionalTruncation(makeText({ textOverflow: "clip", hasTitle: true })), false);
   assert.equal(isIntentionalTruncation(makeText({ lineClamp: 0 })), false);
   assert.equal(isIntentionalTruncation(makeText({ lineClamp: null })), false);
+  // A title or aria-label on a wrapping ancestor is not truncation on this element.
+  assert.equal(
+    isIntentionalTruncation(
+      makeText({
+        textOverflow: "ellipsis",
+        hasTitle: false,
+        hasAriaLabel: false,
+        ancestorHasTitle: true,
+        ancestorHasAriaLabel: true,
+      }),
+    ),
+    false,
+  );
 });
 
 void test("isSqueezed fires on narrow client widths and thin three-line wraps", () => {
@@ -172,6 +189,48 @@ void test("isSqueezed fires on narrow client widths and thin three-line wraps", 
   );
   assert.equal(
     isSqueezed(makeText({ text: "Readable label", fontSize: 14, lineCount: 4, maxLineWidth: 120, clientWidth: 130 })),
+    false,
+  );
+
+  // One-word-per-line columns: many words spread over too many lines.
+  assert.equal(
+    isSqueezed(
+      makeText({
+        text: "Automatically create slips each week for recurring game slates.",
+        fontSize: 12,
+        lineCount: 5,
+        maxLineWidth: 76.46875,
+        clientWidth: 77,
+      }),
+    ),
+    true,
+  );
+  assert.equal(
+    isSqueezed(
+      makeText({
+        text: "Automatically create slips each week for",
+        fontSize: 12,
+        lineCount: 2,
+        maxLineWidth: 76.46875,
+        clientWidth: 77,
+      }),
+    ),
+    false,
+  );
+
+  // An inline link reports CSSOM clientWidth 0; the collector falls back to
+  // the rendered rect width, which is wide enough to stay readable.
+  assert.equal(
+    isSqueezed(
+      makeText({
+        text: "Read the guide",
+        fontSize: 14,
+        lineCount: 1,
+        maxLineWidth: 82,
+        clientWidth: 82,
+        scrollWidth: 82,
+      }),
+    ),
     false,
   );
 });
@@ -338,15 +397,17 @@ void test("judgeClipped skips sr-only, intentional truncation, and scroll contai
     scrollWidth: 300,
   });
   const insideContainer = makeText({
-    selector: "#strip > a",
+    selector: "a#chip",
     text: "A chip label",
     overflowX: "hidden",
+    inScrollContainer: true,
     clientWidth: 30,
     scrollWidth: 70,
   });
   const deepInsideContainer = makeBox({
-    selector: "#strip > div > span",
+    selector: "span#deep",
     overflowX: "hidden",
+    inScrollContainer: true,
     clientWidth: 30,
     scrollWidth: 70,
   });
@@ -368,6 +429,26 @@ void test("judgeClipped skips sr-only, intentional truncation, and scroll contai
   assert.deepEqual(
     findings.map((finding) => finding.selector),
     ["#stripped > a"],
+  );
+});
+
+void test("judgeClipped does not let an ancestor aria-label suppress clipping", () => {
+  const text = makeText({
+    selector: "#label",
+    text: "A clipped label",
+    overflowX: "hidden",
+    textOverflow: "ellipsis",
+    hasTitle: false,
+    hasAriaLabel: false,
+    ancestorHasTitle: false,
+    ancestorHasAriaLabel: true,
+    clientWidth: 40,
+    scrollWidth: 120,
+  });
+  const findings = judgeClipped(makeLayout({ texts: [text] }), makeContext());
+  assert.deepEqual(
+    findings.map((finding) => finding.selector),
+    ["#label"],
   );
 });
 
@@ -1015,8 +1096,8 @@ void test("recorded broken screens produce the expected failures and numbers", (
   assert.deepEqual(stampFindings[0].numbers, { clientWidth: 58, scrollWidth: 73 });
 
   // Recorded solo-week schedule description: five lines of one word at 360px.
-  // The widest word still measures 76.47px, so the 2.5x font-size squeeze
-  // threshold does not fire and the column is recorded here as a boundary.
+  // The column is only as wide as its longest word, so the one-word-per-line
+  // squeeze branch fires even though maxLineWidth is 76.47px.
   const scheduleColumn = makeText({
     selector: "#content > section > section:nth-of-type(4) > div > div:nth-of-type(1) > p",
     text: "Automatically create slips each week for recurring game slates.",
@@ -1027,7 +1108,17 @@ void test("recorded broken screens produce the expected failures and numbers", (
     clientWidth: 77,
     scrollWidth: 77,
   });
-  assert.equal(isSqueezed(scheduleColumn), false);
+  const scheduleFindings = judgeSqueezed(makeLayout({ texts: [scheduleColumn] }), context);
+  assert.equal(scheduleFindings.length, 1);
+  assert.equal(scheduleFindings[0].rule, "squeezed");
+  assert.equal(scheduleFindings[0].text, "Automatically create slips each week for recurring game slates.");
+  assert.deepEqual(scheduleFindings[0].numbers, {
+    fontSize: 12,
+    fontWeight: 400,
+    lineCount: 5,
+    maxLineWidth: 76.46875,
+    clientWidth: 77,
+  });
 
   // Dark-page link using surface ink colors: 2.08:1 against the page.
   const darkLinkText = makeText({

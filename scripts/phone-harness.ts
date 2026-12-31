@@ -180,11 +180,14 @@ export interface LayoutText {
   clientWidth: number;
   scrollWidth: number;
   overflowX: string;
+  inScrollContainer: boolean;
   textOverflow: string;
   whiteSpace: string;
   lineClamp: number | null;
   hasTitle: boolean;
   hasAriaLabel: boolean;
+  ancestorHasTitle: boolean;
+  ancestorHasAriaLabel: boolean;
   srOnly: boolean;
   color: string;
   background: string | null;
@@ -196,6 +199,7 @@ export interface LayoutBox {
   clientWidth: number;
   scrollWidth: number;
   overflowX: string;
+  inScrollContainer: boolean;
   childCount: number;
 }
 
@@ -1526,11 +1530,29 @@ const LAYOUT_BLOCK = `
         }
         return { background: layoutFormatColor(acc), backgroundUnmeasured: false };
       };
-      const layoutHasAttribute = (el, name) => {
-        let node = el;
+      const layoutOwnAttribute = (el, name) => {
+        const value = el.getAttribute(name);
+        return Boolean(value && value.trim().length > 0);
+      };
+      const layoutAncestorAttribute = (el, name) => {
+        let node = el.parentElement;
         while (node && node.nodeType === 1) {
           const value = node.getAttribute(name);
           if (value && value.trim().length > 0) {
+            return true;
+          }
+          if (node === document.documentElement) {
+            break;
+          }
+          node = node.parentElement;
+        }
+        return false;
+      };
+      const layoutInScrollContainer = (el) => {
+        let node = el.parentElement;
+        while (node && node.nodeType === 1) {
+          const overflowX = String(getComputedStyle(node).overflowX || "").trim().toLowerCase();
+          if (overflowX === "auto" || overflowX === "scroll") {
             return true;
           }
           if (node === document.documentElement) {
@@ -1653,8 +1675,8 @@ const LAYOUT_BLOCK = `
           style.clipPath === "inset(50%)" ||
           el.closest(".sr-only") !== null;
         const geometry = layoutLineGeometry(el);
-        const clientWidth = typeof el.clientWidth === "number" ? el.clientWidth : rect.width;
-        const scrollWidth = typeof el.scrollWidth === "number" ? el.scrollWidth : rect.width;
+        const clientWidth = resolveLayoutWidth(el.clientWidth, rect.width);
+        const scrollWidth = resolveLayoutWidth(el.scrollWidth, rect.width);
         const resolved = layoutResolveBackground(el);
         const resolvedColor = layoutResolveColor(style.color);
         const color = resolvedColor ? layoutFormatColor(resolvedColor) : style.color;
@@ -1668,11 +1690,14 @@ const LAYOUT_BLOCK = `
           clientWidth,
           scrollWidth,
           overflowX: style.overflowX,
+          inScrollContainer: layoutInScrollContainer(el),
           textOverflow: style.textOverflow,
           whiteSpace: style.whiteSpace,
           lineClamp,
-          hasTitle: layoutHasAttribute(el, "title"),
-          hasAriaLabel: layoutHasAttribute(el, "aria-label"),
+          hasTitle: layoutOwnAttribute(el, "title"),
+          hasAriaLabel: layoutOwnAttribute(el, "aria-label"),
+          ancestorHasTitle: layoutAncestorAttribute(el, "title"),
+          ancestorHasAriaLabel: layoutAncestorAttribute(el, "aria-label"),
           srOnly,
           color,
           background: resolved.background,
@@ -1722,6 +1747,7 @@ const LAYOUT_BLOCK = `
           clientWidth: el.clientWidth,
           scrollWidth: el.scrollWidth,
           overflowX: getComputedStyle(el).overflowX,
+          inScrollContainer: layoutInScrollContainer(el),
           childCount: el.children.length,
         });
       }
@@ -1735,6 +1761,7 @@ const LAYOUT_BLOCK = `
 // Keep this as a template string, not a serialized function: the inner
 // regexes above rely on this file's double escaping.
 const PAGE_EXPRESSION = `(async () => {
+    __HELPERS__
     const visible = (el) => {
       const rect = el.getBoundingClientRect();
       const style = getComputedStyle(el);
@@ -1776,7 +1803,10 @@ function measureExpression(blocks: MeasurementBlock[] = []): string {
   if (wanted.has("layout")) {
     code.push(LAYOUT_BLOCK);
   }
-  return PAGE_EXPRESSION.replace("__BLOCKS__", () => code.join("\n"));
+  return PAGE_EXPRESSION.replace(
+    "__HELPERS__",
+    () => `const resolveLayoutWidth = ${resolveLayoutWidth.toString()};`,
+  ).replace("__BLOCKS__", () => code.join("\n"));
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -2114,6 +2144,10 @@ function parseNullableNumber(record: Record<string, unknown>, key: string, label
   return value;
 }
 
+export function resolveLayoutWidth(cssomWidth: number, rectWidth: number): number {
+  return cssomWidth > 0 ? cssomWidth : rectWidth;
+}
+
 function parseLayout(value: unknown, label: string): LayoutMeasurement {
   const record = requireRecord(value, label);
   const texts = readArray(record, "texts", label).map((entry, index) => {
@@ -2130,11 +2164,14 @@ function parseLayout(value: unknown, label: string): LayoutMeasurement {
       clientWidth: readNumber(item, "clientWidth", itemLabel),
       scrollWidth: readNumber(item, "scrollWidth", itemLabel),
       overflowX: readString(item, "overflowX", itemLabel),
+      inScrollContainer: readBoolean(item, "inScrollContainer", itemLabel),
       textOverflow: readString(item, "textOverflow", itemLabel),
       whiteSpace: readString(item, "whiteSpace", itemLabel),
       lineClamp: parseNullableNumber(item, "lineClamp", itemLabel),
       hasTitle: readBoolean(item, "hasTitle", itemLabel),
       hasAriaLabel: readBoolean(item, "hasAriaLabel", itemLabel),
+      ancestorHasTitle: readBoolean(item, "ancestorHasTitle", itemLabel),
+      ancestorHasAriaLabel: readBoolean(item, "ancestorHasAriaLabel", itemLabel),
       srOnly: readBoolean(item, "srOnly", itemLabel),
       color: readString(item, "color", itemLabel),
       background: parseNullableString(item, "background", itemLabel),
@@ -2150,6 +2187,7 @@ function parseLayout(value: unknown, label: string): LayoutMeasurement {
       clientWidth: readNumber(item, "clientWidth", itemLabel),
       scrollWidth: readNumber(item, "scrollWidth", itemLabel),
       overflowX: readString(item, "overflowX", itemLabel),
+      inScrollContainer: readBoolean(item, "inScrollContainer", itemLabel),
       childCount: readNumber(item, "childCount", itemLabel),
     };
   });

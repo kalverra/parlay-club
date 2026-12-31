@@ -11,6 +11,7 @@ import {
   parseAction,
   parsePageMeasurement,
   parseSandboxInfo,
+  resolveLayoutWidth,
   screenshot,
   selectState,
   type CDPMessage,
@@ -156,11 +157,14 @@ function validMeasurement(): Record<string, unknown> {
           clientWidth: 40,
           scrollWidth: 40,
           overflowX: "visible",
+          inScrollContainer: false,
           textOverflow: "clip",
           whiteSpace: "normal",
           lineClamp: null,
           hasTitle: false,
           hasAriaLabel: false,
+          ancestorHasTitle: false,
+          ancestorHasAriaLabel: false,
           srOnly: false,
           color: "rgb(28, 25, 23)",
           background: "rgb(250, 246, 238)",
@@ -176,18 +180,30 @@ function validMeasurement(): Record<string, unknown> {
           clientWidth: 80,
           scrollWidth: 80,
           overflowX: "visible",
+          inScrollContainer: false,
           textOverflow: "clip",
           whiteSpace: "normal",
           lineClamp: null,
           hasTitle: false,
           hasAriaLabel: false,
+          ancestorHasTitle: false,
+          ancestorHasAriaLabel: true,
           srOnly: false,
           color: "rgb(244, 244, 245)",
           background: null,
           backgroundUnmeasured: true,
         },
       ],
-      boxes: [{ selector: "#action-group", clientWidth: 160, scrollWidth: 240, overflowX: "hidden", childCount: 3 }],
+      boxes: [
+        {
+          selector: "#action-group",
+          clientWidth: 160,
+          scrollWidth: 240,
+          overflowX: "hidden",
+          inScrollContainer: false,
+          childCount: 3,
+        },
+      ],
       contrast: [
         {
           color: "rgb(28, 25, 23)",
@@ -487,8 +503,16 @@ void test("parsePageMeasurement accepts all blocks and names missing fields", ()
   assert.equal(measurement.layout?.texts[0].lineClamp, null);
   assert.equal(measurement.layout?.texts[1].background, null);
   assert.equal(measurement.layout?.texts[1].backgroundUnmeasured, true);
+  assert.equal(measurement.layout?.texts[1].ancestorHasAriaLabel, true);
   assert.deepEqual(measurement.layout?.boxes, [
-    { selector: "#action-group", clientWidth: 160, scrollWidth: 240, overflowX: "hidden", childCount: 3 },
+    {
+      selector: "#action-group",
+      clientWidth: 160,
+      scrollWidth: 240,
+      overflowX: "hidden",
+      inScrollContainer: false,
+      childCount: 3,
+    },
   ]);
   assert.equal(measurement.layout?.contrast[0].count, 2);
   assert.equal(measurement.layout?.contrast[1].background, null);
@@ -588,6 +612,16 @@ void test("parsePageMeasurement accepts all blocks and names missing fields", ()
       }),
     /page measurement\.layout\.texts\[0\] is missing selector/,
   );
+  const missingScroll = { ...layout.texts[0] };
+  delete missingScroll.inScrollContainer;
+  assert.throws(
+    () =>
+      parsePageMeasurement({
+        ...validMeasurement(),
+        layout: { ...(validMeasurement().layout as Record<string, unknown>), texts: [missingScroll] },
+      }),
+    /page measurement\.layout\.texts\[0\] is missing inScrollContainer/,
+  );
   assert.throws(
     () =>
       parsePageMeasurement({
@@ -599,6 +633,11 @@ void test("parsePageMeasurement accepts all blocks and names missing fields", ()
       }),
     /page measurement\.layout\.contrast\[0\]\.background must be a string or null/,
   );
+});
+
+void test("resolveLayoutWidth falls back to the rendered rect for inline boxes", () => {
+  assert.equal(resolveLayoutWidth(0, 82), 82);
+  assert.equal(resolveLayoutWidth(40, 82), 40);
 });
 
 void test("parseAction returns a discriminated action or throws", () => {

@@ -17,6 +17,7 @@ const SQUEEZE_MIN_LENGTH = 8;
 const SQUEEZE_MIN_LINES = 3;
 const SQUEEZE_LINE_WIDTH_RATIO = 2.5;
 const SQUEEZE_CLIENT_WIDTH_RATIO = 1.2;
+const SQUEEZE_MIN_WORDS_PER_LINE = 3;
 const CLIP_EPSILON = 1;
 const LARGE_TEXT_PX = 24;
 const BOLD_LARGE_TEXT_PX = 18.66;
@@ -95,11 +96,6 @@ export function isClippingOverflow(overflowX: string): boolean {
   return value === "hidden" || value === "clip";
 }
 
-function isScrollOverflow(overflowX: string): boolean {
-  const value = overflowX.trim().toLowerCase();
-  return value === "auto" || value === "scroll";
-}
-
 export function isIntentionalTruncation(text: LayoutText): boolean {
   if (text.lineClamp !== null && text.lineClamp > 0) {
     return true;
@@ -111,18 +107,22 @@ export function isSqueezed(text: LayoutText): boolean {
   if (text.srOnly || isIntentionalTruncation(text)) {
     return false;
   }
-  const length = text.text.trim().length;
+  const trimmed = text.text.trim();
+  const length = trimmed.length;
   if (length === 0) {
     return false;
   }
   if (length > 1 && text.clientWidth <= SQUEEZE_CLIENT_WIDTH_RATIO * text.fontSize) {
     return true;
   }
-  return (
-    length >= SQUEEZE_MIN_LENGTH &&
-    text.lineCount >= SQUEEZE_MIN_LINES &&
-    text.maxLineWidth <= SQUEEZE_LINE_WIDTH_RATIO * text.fontSize
-  );
+  if (length < SQUEEZE_MIN_LENGTH || text.lineCount < SQUEEZE_MIN_LINES) {
+    return false;
+  }
+  if (text.maxLineWidth <= SQUEEZE_LINE_WIDTH_RATIO * text.fontSize) {
+    return true;
+  }
+  const words = trimmed.split(/\s+/).filter((word) => word.length > 0).length;
+  return words >= text.lineCount && words < SQUEEZE_MIN_WORDS_PER_LINE * text.lineCount;
 }
 
 export function judgeSqueezed(layout: LayoutMeasurement, context: FindingContext): Finding[] {
@@ -158,34 +158,9 @@ function textBySelector(layout: LayoutMeasurement): Map<string, LayoutText> {
   return texts;
 }
 
-function scrollContainerSelectors(layout: LayoutMeasurement): string[] {
-  const selectors = new Set<string>();
-  for (const text of layout.texts) {
-    if (isScrollOverflow(text.overflowX)) {
-      selectors.add(text.selector);
-    }
-  }
-  for (const box of layout.boxes) {
-    if (isScrollOverflow(box.overflowX)) {
-      selectors.add(box.selector);
-    }
-  }
-  return [...selectors];
-}
-
-function isInsideScrollContainer(selector: string, containers: string[]): boolean {
-  for (const container of containers) {
-    if (selector === container || selector.startsWith(`${container} > `)) {
-      return true;
-    }
-  }
-  return false;
-}
-
 export function judgeClipped(layout: LayoutMeasurement, context: FindingContext): Finding[] {
   const findings: Finding[] = [];
   const texts = textBySelector(layout);
-  const containers = scrollContainerSelectors(layout);
   const reported = new Set<string>();
 
   for (const text of layout.texts) {
@@ -198,7 +173,7 @@ export function judgeClipped(layout: LayoutMeasurement, context: FindingContext)
     if (text.scrollWidth <= text.clientWidth + CLIP_EPSILON) {
       continue;
     }
-    if (isInsideScrollContainer(text.selector, containers)) {
+    if (text.inScrollContainer) {
       continue;
     }
     reported.add(text.selector);
@@ -228,7 +203,7 @@ export function judgeClipped(layout: LayoutMeasurement, context: FindingContext)
     if (text && (text.srOnly || isIntentionalTruncation(text))) {
       continue;
     }
-    if (isInsideScrollContainer(box.selector, containers)) {
+    if (box.inScrollContainer) {
       continue;
     }
     reported.add(box.selector);
