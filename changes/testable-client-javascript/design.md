@@ -382,7 +382,7 @@ tests whose read path changes)
 
 Risk: high (every screen's client behavior moves into a new build with no executable coverage yet)
 
-- [ ] Add `core/dom.ts`, `core/htmx.ts`, `core/storage.ts`, `core/request-kind.ts`, `core/globals.d.ts`, and the typed
+- [x] Add `core/dom.ts`, `core/htmx.ts`, `core/storage.ts`, `core/request-kind.ts`, `core/globals.d.ts`, and the typed
       boundary guards, each with unit tests.
 - [ ] Convert the script into `legacy.ts` under `strict` with no `any`, add `main.ts`, wire `build:client` into
       `web/embed.go`, and prove the bundle is behaviorally identical with the audit and a first behavior-test harness
