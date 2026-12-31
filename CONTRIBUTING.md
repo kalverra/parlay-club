@@ -52,10 +52,11 @@ icons, and client together. Unit tests run directly under Node 24's type strippi
 `mise run phone-audit` drive headless Chrome locally.
 
 Hooks and CI catch drift. On commit, hooks run Prettier, ESLint, and `client-build` on staged client files and re-stage
-the results, beside the Go generators and linters. On push, they run `go test -short ./...` plus the tooling and client
-typecheck, lint, and unit-test tasks. CI's `client` job runs typecheck, lint, format check, unit tests, and the build,
-and fails if the committed `web/static/app.js` differs from the rebuilt file; its `lint` job installs Node and runs
-`npm ci` before `go generate ./...`. `mise run setup` installs the npm dependencies those hooks and tasks need.
+the results, beside the Go generators and linters. On push, they run `go test -short ./...`, the tooling typecheck and
+unit tests, and the client typecheck, lint, and unit tests. CI's `client` job runs typecheck, lint, format check, unit
+tests, and the build, and fails if the committed `web/static/app.js` differs from the rebuilt file; its `lint` job
+installs Node and runs `npm ci` before `go generate ./...`. `mise run setup` installs the npm dependencies those hooks
+and tasks need.
 
 ## Before you change something
 

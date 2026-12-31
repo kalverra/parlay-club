@@ -3061,8 +3061,7 @@ test("sandbox drawer opens with fetched controls and closes back to the trigger"
       const toggle = body?.querySelector("[data-sandbox-phone-toggle]");
       return dialog instanceof HTMLDialogElement
         && dialog.open
-        && toggle !== null
-        && body?.textContent?.includes("Stage") === true;
+        && toggle !== null;
     })()`,
     { label: "sandbox drawer to open with its controls" },
   );

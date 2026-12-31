@@ -239,8 +239,8 @@ mise run setup
 
 That runs `lefthook install` and `npm ci`. On commit, hooks format, lint, and rebuild staged client files and re-stage
 the results, beside the Go fixers and the security, spelling, shell, workflow, and Docker checks. On push, they run
-`go test -short ./...` and the tooling and client typecheck, lint, and unit-test tasks. Hooks need the npm dependencies,
-so run `setup` (or `mise run client-install`) before your first commit in a clone.
+`go test -short ./...`, the tooling typecheck and unit tests, and the client typecheck, lint, and unit tests. Hooks need
+the npm dependencies, so run `setup` (or `mise run client-install`) before your first commit in a clone.
 
 `mise run tooling-typecheck`, `tooling-lint`, `tooling-format`, and `tooling-test` check `scripts/`; the matching
 `client-*` tasks check `web/client/`. `mise run client-build` bundles the client into `web/static/app.js`, and

@@ -1,6 +1,6 @@
 ## Done
 
-- Updated `CONTRIBUTING.md` with the client source and build workflow, a `Client and gates` section covering pre-commit, pre-push, CI, and `mise run setup`, and the full client task table.
+- Updated `CONTRIBUTING.md` with the client source and build workflow and a `Client and gates` section covering pre-commit, pre-push, CI, and `mise run setup`.
 - Updated `docs/guides/local-dev.md` to describe the esbuild bundle and committed generated assets, what hot reload does and does not watch under `web/client/`, the client tasks and gates, and the `Check your work` commands. Raised the guide's line budget from 390 to 410 for the added coverage.
 - Recorded final timings on this machine:
   - `mise run client-typecheck`: 1.06s
