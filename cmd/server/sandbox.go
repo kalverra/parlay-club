@@ -518,6 +518,7 @@ func (r *sandboxRuntime) MountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /dev/sandbox/stage", r.selectStage)
 	mux.HandleFunc("POST /dev/sandbox/persona", r.switchPersona)
 	mux.HandleFunc("POST /dev/sandbox/reminders", r.sendReminders)
+	mux.HandleFunc("POST /dev/sandbox/publish", r.publish)
 }
 
 func (r *sandboxRuntime) buildControlsPage(req *http.Request, user db.User) sandboxControlsPage {
@@ -953,6 +954,17 @@ func (r *sandboxRuntime) openSlipForGroup(ctx context.Context, groupID int64) (d
 		}
 	}
 	return db.Slip{}, false
+}
+
+// publish re-emits the current week and slip signals so an open page refetches
+// them over SSE. It never rebuilds, reseeds, or writes anything.
+func (r *sandboxRuntime) publish(w http.ResponseWriter, req *http.Request) {
+	if _, ok := auth.UserFrom(req.Context()); !ok {
+		http.Error(w, http.StatusText(http.StatusUnauthorized), http.StatusUnauthorized)
+		return
+	}
+	r.publishSeed(r.Seed())
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // finishRebuild reissues the acting browser's session and group after a rebuild

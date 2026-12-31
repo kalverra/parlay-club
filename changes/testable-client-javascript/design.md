@@ -424,7 +424,7 @@ Risk: high (live state drives the Live screen and slip shells, and a broken stre
 
 - [x] Move the SSE stream, live panel state, live flashes, and refresh-on-visible into `features/live-stream.ts`,
       `features/live-panel.ts`, and `features/live-flash.ts`, with unit tests for the frame guard and filter state.
-- [ ] Add `POST /dev/sandbox/publish` with a Go test for both sandbox and non-sandbox modes.
+- [x] Add `POST /dev/sandbox/publish` with a Go test for both sandbox and non-sandbox modes.
 - [ ] Add behavior tests for status render, alive filter apply, remove, and persistence, `bye` teardown on a graded
       slip, and a publish-driven refetch, then delete the Go tests those replace.
 

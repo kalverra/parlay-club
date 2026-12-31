@@ -1399,6 +1399,63 @@ func TestSandboxControlsObeyCSRFAndAuth(t *testing.T) {
 		"a refused reset changes no domain rows")
 }
 
+func TestSandboxPublishSignalsCurrentTopicsWithoutWriting(t *testing.T) {
+	t.Parallel()
+
+	app := openSandboxApp(t)
+	seed := app.runtime.Seed()
+	weekSignals, unsubscribeWeek := app.runtime.hub.Subscribe(fmt.Sprintf("week:%d", seed.Week.ID))
+	t.Cleanup(unsubscribeWeek)
+	slipSignals, unsubscribeSlip := app.runtime.hub.Subscribe(fmt.Sprintf("slip:%d", seed.Slip.ID))
+	t.Cleanup(unsubscribeSlip)
+
+	assertQuiet := func(label string) {
+		t.Helper()
+		select {
+		case <-weekSignals:
+			t.Fatalf("%s published the week signal", label)
+		default:
+		}
+		select {
+		case <-slipSignals:
+			t.Fatalf("%s published the slip signal", label)
+		default:
+		}
+	}
+
+	signedOut := app.client(t)
+	signedOutResponse := app.request(t, signedOut, http.MethodPost, "/dev/sandbox/publish", nil, true)
+	assert.Equal(t, http.StatusOK, signedOutResponse.status)
+	assert.Equal(t, "/login", signedOutResponse.header.Get("Hx-Redirect"))
+	assertQuiet("a signed-out publish")
+
+	client := app.client(t)
+	app.signInAsAda(t, client)
+
+	plain := app.request(t, client, http.MethodPost, "/dev/sandbox/publish", nil, false)
+	assert.Equal(t, http.StatusForbidden, plain.status)
+	assertQuiet("a plain POST")
+
+	before := map[string]int{
+		"slips":    countRows(t, app.runtime.database, "slips"),
+		"legs":     countRows(t, app.runtime.database, "legs"),
+		"activity": countRows(t, app.runtime.database, "activity"),
+		"users":    countRows(t, app.runtime.database, "users"),
+	}
+	response := app.request(t, client, http.MethodPost, "/dev/sandbox/publish", nil, true)
+	require.Equal(t, http.StatusNoContent, response.status, response.body)
+	assert.Empty(t, response.header.Get("Hx-Refresh"),
+		"publish asks an open page to refetch, not reload")
+	requireSignal(t, weekSignals, "week")
+	requireSignal(t, slipSignals, "slip")
+
+	assert.Equal(t, seed, app.runtime.Seed(), "publish leaves the seed untouched")
+	for table, want := range before {
+		assert.Equal(t, want, countRows(t, app.runtime.database, table),
+			"publish writes no %s rows", table)
+	}
+}
+
 func TestSandboxControlRoutesStayOffOutsideSandbox(t *testing.T) {
 	t.Parallel()
 
@@ -1453,6 +1510,7 @@ func TestSandboxControlRoutesStayOffOutsideSandbox(t *testing.T) {
 		{method: http.MethodPost, path: "/dev/sandbox/stage"},
 		{method: http.MethodPost, path: "/dev/sandbox/persona"},
 		{method: http.MethodPost, path: "/dev/sandbox/reminders"},
+		{method: http.MethodPost, path: "/dev/sandbox/publish"},
 	}
 	for _, test := range tests {
 		t.Run(test.method+" "+test.path, func(t *testing.T) {
@@ -2308,7 +2366,7 @@ func requireSignal(t *testing.T, signals <-chan struct{}, topic string) {
 	select {
 	case <-signals:
 	case <-time.After(2 * time.Second):
-		t.Fatalf("no %s signal after reset", topic)
+		t.Fatalf("no %s signal", topic)
 	}
 }
 
