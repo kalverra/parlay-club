@@ -533,7 +533,7 @@ Complexity: low (one capture path and one injected style, with viewport and clip
 
 Risk: low (review-only output; a wrong capture is visible in the PNG and in the reported height)
 
-- [ ] Add `--full-page` to `scripts/phone-review.ts` and a full-document capture to `scripts/phone-harness.ts` that
+- [x] Add `--full-page` to `scripts/phone-review.ts` and a full-document capture to `scripts/phone-harness.ts` that
       reports `pageHeight` and neutralizes fixed and sticky chrome for that capture only.
 
 ### Phase 5: Measure layout and judge it with tested rules

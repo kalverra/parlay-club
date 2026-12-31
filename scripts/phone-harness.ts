@@ -2000,28 +2000,115 @@ export async function clipRect(cdp: CDP, selector: string): Promise<ClipRect> {
 export interface ScreenshotOptions {
   clip?: ClipRect;
   path?: string;
+  fullPage?: boolean;
 }
 
 export interface ScreenshotResult {
   path: string | null;
   bytes: number;
   buffer: Buffer;
+  pageHeight: number | null;
+}
+
+const FULL_PAGE_STYLE_ID = "__phone_full_page_chrome__";
+const FULL_PAGE_ATTRIBUTE = "data-phone-full-page-neutralized";
+
+async function neutralizeStickyChrome(cdp: CDP): Promise<void> {
+  await evaluate(
+    cdp,
+    `(async () => {
+      const attribute = ${JSON.stringify(FULL_PAGE_ATTRIBUTE)};
+      const id = ${JSON.stringify(FULL_PAGE_STYLE_ID)};
+      for (const el of document.querySelectorAll("*")) {
+        const position = getComputedStyle(el).position;
+        if (position === "fixed" || position === "sticky") {
+          el.setAttribute(attribute, "");
+        }
+      }
+      let style = document.getElementById(id);
+      if (!style) {
+        style = document.createElement("style");
+        style.id = id;
+        style.textContent = "[" + attribute + "] { position: static !important; }";
+        (document.head || document.documentElement).appendChild(style);
+      }
+      await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      return true;
+    })()`,
+    true,
+  );
+}
+
+async function restoreStickyChrome(cdp: CDP): Promise<void> {
+  await evaluate(
+    cdp,
+    `(() => {
+      const id = ${JSON.stringify(FULL_PAGE_STYLE_ID)};
+      const style = document.getElementById(id);
+      if (style) {
+        style.remove();
+      }
+      for (const el of document.querySelectorAll("[" + ${JSON.stringify(FULL_PAGE_ATTRIBUTE)} + "]")) {
+        el.removeAttribute(${JSON.stringify(FULL_PAGE_ATTRIBUTE)});
+      }
+      return true;
+    })()`,
+  );
+}
+
+async function fullPageClip(cdp: CDP): Promise<ClipRect> {
+  const rect = await evaluate<ClipRect>(
+    cdp,
+    `(() => {
+      const root = document.documentElement;
+      return {
+        x: 0,
+        y: 0,
+        width: Math.max(root.scrollWidth, root.clientWidth, window.innerWidth),
+        height: root.scrollHeight,
+      };
+    })()`,
+  );
+  if (!rect || rect.width <= 0 || rect.height <= 0) {
+    throw new Error("full-page capture has zero size");
+  }
+  return {
+    x: 0,
+    y: 0,
+    width: Math.ceil(rect.width),
+    height: Math.ceil(rect.height),
+  };
 }
 
 export async function screenshot(
   cdp: CDP,
-  { clip, path: outputPath }: ScreenshotOptions = {},
+  { clip, path: outputPath, fullPage = false }: ScreenshotOptions = {},
 ): Promise<ScreenshotResult> {
   const params: CDPMethodMap["Page.captureScreenshot"]["params"] = { format: "png" };
-  if (clip) {
-    params.clip = { ...clip, scale: 1 };
-    params.captureBeyondViewport = true;
+  let pageHeight: number | null = null;
+  if (fullPage) {
+    await neutralizeStickyChrome(cdp);
   }
-  const result = await cdp.send("Page.captureScreenshot", params, DEFAULT_CDP_TIMEOUT_MS);
-  const buffer = Buffer.from(result.data, "base64");
-  if (outputPath) {
-    await mkdir(path.dirname(outputPath), { recursive: true });
-    await writeFile(outputPath, buffer);
+  try {
+    if (fullPage) {
+      const rect = await fullPageClip(cdp);
+      pageHeight = rect.height;
+      params.clip = { ...rect, scale: 1 };
+      params.captureBeyondViewport = true;
+    } else if (clip) {
+      params.clip = { ...clip, scale: 1 };
+      params.captureBeyondViewport = true;
+    }
+    const result = await cdp.send("Page.captureScreenshot", params, DEFAULT_CDP_TIMEOUT_MS);
+    const buffer = Buffer.from(result.data, "base64");
+    if (outputPath) {
+      await mkdir(path.dirname(outputPath), { recursive: true });
+      await writeFile(outputPath, buffer);
+    }
+    return { path: outputPath || null, bytes: buffer.length, buffer, pageHeight };
+  } finally {
+    if (fullPage) {
+      await restoreStickyChrome(cdp);
+    }
   }
-  return { path: outputPath || null, bytes: buffer.length, buffer };
 }

@@ -163,12 +163,15 @@ without `--persona`, the active group's scope is the default.
 `--viewport` is `compact` (`360 × 800`), `reference` (`412 × 915`, default), or `large` (`448 × 997`); `--theme`
 defaults to `paper-turf`. Repeat `--act <kind>:<target>` to apply `scroll:<selector|y|top|bottom>`, `click:<selector>`,
 or `wait:<ms>` in order. `--clip <selector>` crops the PNG to one element, and `--out <path>` overrides the default
-`tmp/phone-review/<screen>-<viewport>-<theme>.png`.
+`tmp/phone-review/<screen>-<viewport>-<theme>.png`. `--full-page` captures the whole document with fixed and sticky
+chrome temporarily set to `position: static` so headers, pick docks, and tab bars cannot cover content; it reports
+`pageHeight` and cannot be combined with `--clip`.
 
 The command prints one JSON object on stdout (screen, scenario, URL, viewport, theme, actions, stage, persona, group,
 group id, build stamp, freshness, fixture or scenario provenance and note, measurements including `overflow` and
-`scrollY`, clip rect, and PNG path) and a short human summary on stderr. By default it builds a fresh sandbox binary
-first and exits non-zero with the compiler output on a build failure, so a screenshot never shows an old binary.
+`scrollY`, clip rect, `fullPage` and `pageHeight`, and PNG path) and a short human summary on stderr. By default it
+builds a fresh sandbox binary first and exits non-zero with the compiler output on a build failure, so a screenshot
+never shows an old binary.
 
 `--reuse <url>` skips the build and points at a running offline sandbox on a free port. It signs in, requires
 `GET /dev/sandbox/info` to answer as a sandbox (a normal dev server fails with "not a sandbox server"), accepts any

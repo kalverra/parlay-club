@@ -78,12 +78,13 @@ void test("parseArgs reads fixture, route, scenario, and state flags", () => {
     theme: "paper-turf",
     actions: [],
     clip: null,
+    fullPage: false,
     out: null,
     reuse: null,
     allowStale: false,
   });
 
-  assert.deepEqual(parseArgs(["--scenario=slip-history-lost", "--viewport", "compact"]), {
+  assert.deepEqual(parseArgs(["--scenario=slip-history-lost", "--viewport", "compact", "--full-page"]), {
     scenario: "slip-history-lost",
     fixture: null,
     route: null,
@@ -94,6 +95,7 @@ void test("parseArgs reads fixture, route, scenario, and state flags", () => {
     theme: "paper-turf",
     actions: [],
     clip: null,
+    fullPage: true,
     out: null,
     reuse: null,
     allowStale: false,
@@ -126,6 +128,7 @@ void test("parseArgs reads fixture, route, scenario, and state flags", () => {
       theme: "almanac",
       actions: ["scroll:bottom", "click:#filters"],
       clip: "#content",
+      fullPage: false,
       out: "tmp/shot.png",
       reuse: "http://127.0.0.1:8080/",
       allowStale: true,
@@ -144,6 +147,10 @@ void test("parseArgs refuses conflicting or invalid flags", () => {
   );
   assert.throws(() => parseArgs([]), /one of --scenario, --fixture, or --route is required/);
   assert.throws(() => parseArgs(["--route", "build"]), /--route must be an absolute path/);
+  assert.throws(
+    () => parseArgs(["--route", "/build", "--clip", "#content", "--full-page"]),
+    /--full-page cannot be combined with --clip/,
+  );
   assert.throws(
     () => parseArgs(["--scenario", "week-shared", "--stage", "early-loss"]),
     /--scenario cannot be combined with --stage/,

@@ -8,7 +8,7 @@
 //          (--scenario <id> | --fixture <name> | --route <path>)
 //          [--stage <id>] [--persona <id>] [--group sunday-sandbox|me]
 //          [--viewport compact|reference|large] [--theme <id>]
-//          [--act <kind>:<target>]... [--clip <selector>]
+//          [--act <kind>:<target>]... [--clip <selector>] [--full-page]
 //          [--out <path>] [--reuse <url>] [--allow-stale]
 
 import { spawnSync } from "node:child_process";
@@ -48,7 +48,7 @@ const USAGE = `Usage: node scripts/phone-review.ts
   (--scenario <id> | --fixture <name> | --route <path>)
   [--stage <id>] [--persona <id>] [--group sunday-sandbox|me]
   [--viewport compact|reference|large] [--theme <id>]
-  [--act <kind>:<target>]... [--clip <selector>]
+  [--act <kind>:<target>]... [--clip <selector>] [--full-page]
   [--out <path>] [--reuse <url>] [--allow-stale]`;
 
 export const STAGES = ["morning", "early-loss", "all-clear", "sunday-complete"];
@@ -65,6 +65,7 @@ export interface ReviewOptions {
   theme: string;
   actions: string[];
   clip: string | null;
+  fullPage: boolean;
   out: string | null;
   reuse: string | null;
   allowStale: boolean;
@@ -92,6 +93,7 @@ export function parseArgs(argv: string[]): ReviewOptions {
     theme: "paper-turf",
     actions: [],
     clip: null,
+    fullPage: false,
     out: null,
     reuse: null,
     allowStale: false,
@@ -121,6 +123,10 @@ export function parseArgs(argv: string[]): ReviewOptions {
     }
     if (arg === "--allow-stale") {
       options.allowStale = true;
+      continue;
+    }
+    if (arg === "--full-page") {
+      options.fullPage = true;
       continue;
     }
     let inlineValue: string | null = null;
@@ -166,6 +172,9 @@ export function parseArgs(argv: string[]): ReviewOptions {
   }
   if (options.route && !options.route.startsWith("/")) {
     throw new Error("--route must be an absolute path starting with /");
+  }
+  if (options.fullPage && options.clip) {
+    throw new Error("--full-page cannot be combined with --clip");
   }
   if (options.stage && !STAGES.includes(options.stage)) {
     throw new Error(`unknown stage "${options.stage}"; choose ${STAGES.join(", ")}`);
@@ -421,7 +430,11 @@ export async function review(options: ReviewOptions): Promise<void> {
   if (options.clip) {
     clip = { selector: options.clip, rect: await clipRect(cdp, options.clip) };
   }
-  await screenshot(cdp, { clip: clip ? clip.rect : undefined, path: outputAbs });
+  const shot = await screenshot(cdp, {
+    clip: clip ? clip.rect : undefined,
+    fullPage: options.fullPage,
+    path: outputAbs,
+  });
 
   const payload = {
     screen,
@@ -439,6 +452,8 @@ export async function review(options: ReviewOptions): Promise<void> {
     data,
     measurements: measurement,
     clip,
+    fullPage: options.fullPage,
+    pageHeight: shot.pageHeight,
     png: displayPath,
   };
   console.log(JSON.stringify(payload, null, 2));
@@ -448,7 +463,8 @@ export async function review(options: ReviewOptions): Promise<void> {
       `persona ${selected.persona || "signed-out"}, group ${selected.group || "none"}, ` +
       `groupId ${selected.groupId}, build ${build.revision || "unknown"}, ` +
       `build.modified=${build.modified}, freshness=${freshness}, ` +
-      `overflow ${measurement.overflow}px)`,
+      `overflow ${measurement.overflow}px, fullPage=${options.fullPage}, ` +
+      `pageHeight ${shot.pageHeight ?? "none"})`,
   );
 }
 

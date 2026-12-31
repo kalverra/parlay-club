@@ -11,6 +11,7 @@ import {
   parseAction,
   parsePageMeasurement,
   parseSandboxInfo,
+  screenshot,
   selectState,
   type CDPMessage,
 } from "./phone-harness.ts";
@@ -271,6 +272,71 @@ void test("clipRect rejects a missing selector or a zero-size element", async ()
     clipRect(runtimeResult({ x: 0, y: 0, width: 10, height: 0 }), "#empty"),
     /clip selector has zero size/,
   );
+});
+
+function scriptedScreenshotCDP(evaluated: unknown[]): {
+  cdp: CDP;
+  calls: Array<{ method: string; params: unknown }>;
+} {
+  const calls: Array<{ method: string; params: unknown }> = [];
+  const values = [...evaluated];
+  const cdp = {
+    send: (method: string, params: unknown) => {
+      calls.push({ method, params });
+      if (method === "Runtime.evaluate") {
+        return Promise.resolve({ result: { type: "object", value: values.shift() } });
+      }
+      if (method === "Page.captureScreenshot") {
+        return Promise.resolve({ data: Buffer.from("png").toString("base64") });
+      }
+      return Promise.reject(new Error(`unexpected DevTools method ${method}`));
+    },
+  } as unknown as CDP;
+  return { cdp, calls };
+}
+
+void test("screenshot captures a full page with neutralized sticky chrome", async () => {
+  const { cdp, calls } = scriptedScreenshotCDP([true, { x: 0, y: 0, width: 412.4, height: 1800.2 }, true]);
+  const result = await screenshot(cdp, { fullPage: true });
+  assert.equal(result.pageHeight, 1801);
+  assert.equal(result.bytes, 3);
+  assert.equal(calls.length, 4);
+  const neutralize = calls[0].params as { expression: string };
+  assert.match(neutralize.expression, /position === "fixed" \|\| position === "sticky"/);
+  assert.match(neutralize.expression, /position: static !important/);
+  assert.equal(calls[1].method, "Runtime.evaluate");
+  const capture = calls[2].params as Record<string, unknown>;
+  assert.deepEqual(capture, {
+    format: "png",
+    clip: { x: 0, y: 0, width: 413, height: 1801, scale: 1 },
+    captureBeyondViewport: true,
+  });
+  const restore = calls[3].params as { expression: string };
+  assert.match(restore.expression, /removeAttribute/);
+});
+
+void test("screenshot keeps viewport and clip captures untouched", async () => {
+  const viewport = scriptedScreenshotCDP([]);
+  const plain = await screenshot(viewport.cdp);
+  assert.equal(plain.pageHeight, null);
+  assert.equal(viewport.calls.length, 1);
+  assert.deepEqual(viewport.calls[0], {
+    method: "Page.captureScreenshot",
+    params: { format: "png" },
+  });
+
+  const clipped = scriptedScreenshotCDP([]);
+  const result = await screenshot(clipped.cdp, { clip: { x: 1, y: 2, width: 30, height: 40 } });
+  assert.equal(result.pageHeight, null);
+  assert.equal(clipped.calls.length, 1);
+  assert.deepEqual(clipped.calls[0], {
+    method: "Page.captureScreenshot",
+    params: {
+      format: "png",
+      clip: { x: 1, y: 2, width: 30, height: 40, scale: 1 },
+      captureBeyondViewport: true,
+    },
+  });
 });
 
 void test("parseSandboxInfo accepts the info route shape and names missing fields", () => {
