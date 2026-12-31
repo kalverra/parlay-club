@@ -1,0 +1,188 @@
+---
+id: phone-ui
+title: Phone-first UI
+type: concept
+summary: How the shared phone-first density system keeps every screen inside the 360, 412, 448, and 640px viewport ladder with compact primitives, 44px touch targets, wrapped identities, and ordered CSS layers.
+tags: [phone, layout, density, css, tailwind, touch-targets, responsive, themes, templates, design-system, accessibility]
+budget:
+  max_spans_per_100_lines: 130
+  reason: Lists the shared density tokens, CSS primitives, pick-row grids, touch hit-area rules, and layer-order expectations with their exact selectors and values.
+---
+
+# Phone-first UI
+
+## Overview
+
+Every screen is designed first for a Pixel 8 at `412 × 915`, then checked smaller and wider:
+
+```mermaid
+flowchart LR
+  FLOOR["360 × 800 floor<br/>no sideways scroll · rows <= 80px wrapped"]
+  REF["412 × 915 reference<br/>rows <= 64px · first item <= 120px"]
+  XL["448 × 997 check<br/>rows <= 64px · not empty"]
+  WIDE["640px+ widen<br/>16px gutters · portraits · wider cells"]
+  FLOOR --> REF --> XL --> WIDE
+```
+
+Server-rendered templates keep the page's main actions, first item, and next pick within reach on a phone, while desktop
+keeps its wider spacing and two-pane pick board. The rules below cover the shared shell, density primitives, touch
+floor, identity wrapping, pick-board geometry, and CSS layer order. They apply to all five site themes (`paper-turf`,
+`redzone`, `almanac`, `thanksgiving`, and `christmas`) without changing their color palettes.
+
+## Viewport ladder
+
+| Viewport | Role | What it holds |
+| --- | --- | --- |
+| `360 × 800` | Compact floor | No sideways scroll, rows `<= 80px` when a name wraps, targets `>= 44px`. |
+| `412 × 915` | Reference | Pixel 8; rows `<= 64px`, first item within about `120px` of the top. |
+| `448 × 997` | Large phone check | Rows stay `<= 64px`, and content fills the taller screen. |
+| `640px+` | Widen | Gutters, card padding, cell widths, and portraits reopen; `lg` splits the pick board. |
+
+The sandbox phone view (`web/templates/sandbox_phone.html`) defaults to `412 × 915` and includes a `360 × 800` compact
+floor preset beside the wider phones.
+
+## Vertical and horizontal budgets
+
+- **First item:** the first market card on the game pick view and the first primary item on core screens start within
+  about `120px` of the top of the viewport (the phone audit allows minor font and subpixel variance up to `128px`).
+- **Repeated rows:** a pick-board row or repeated list row stays `<= 64px` tall at `412 × 915` and `448 × 997`, and
+  `<= 80px` when a long player or team name wraps at `360 × 800`.
+- **Pick cells:** every pick cell stays at least `44px` tall, typically `48px` for the two-line phone cell.
+- **No sideways scroll:** `scrollWidth <= clientWidth` holds at all three phone sizes. Wide tables and charts scroll
+  inside their own `overflow-x-auto` wrapper.
+- **Legibility floor:** no text below `11px` (`text-2xs`), and lines, prices, and Hit chance stay at `>= 12px`. Every
+  price still shows its Hit chance beside it as a percent.
+
+## App shell
+
+`web/templates/layout.html` spends as little top and side chrome as it can on phones:
+
+- The sticky `<header>` is `h-12 sm:h-14` (`48px` on phones, `56px` from `640px`) while holding `h-11` (`44px`) header
+  buttons with `2px` of vertical breathing room.
+- `<main id="content">` uses `px-2.5 pt-2.5 sm:px-4 sm:pt-4` (`10px` gutters on phones, `16px` from `640px`), giving
+  every screen `12px` more width and `14px` less top chrome than the old `px-4 pt-4` shell.
+- The pick-detail sticky game header uses `top-12 sm:top-14` so it docks flush under the phone header.
+- Pages with both the bottom tab bar and the pick dock keep their stacking offsets and bottom clearance so the two never
+  cover each other or the last row.
+- The sandbox phone shell defaults to `412 × 915` and offers `360 × 800` as the compact floor.
+
+## Shared density primitives
+
+`web/tailwind/input.css` defines the density tokens on `:root` and widens them from `640px`:
+
+| Token | Phone | `640px+` | Use |
+| --- | --- | --- | --- |
+| `--page-gutter-x` | `0.625rem` (`10px`) | `1rem` | Page side gutters. |
+| `--page-gutter-t` | `0.625rem` (`10px`) | `1rem` | Page top gutter. |
+| `--card-pad-x` | `0.625rem` (`10px`) | `1rem` | Card horizontal padding. |
+| `--card-pad-y` | `0.5rem` (`8px`) | `0.875rem` | Card vertical padding. |
+| `--stack-gap` | `0.625rem` (`10px`) | `1rem` | Section rhythm. |
+
+The shared `@layer components` primitives are:
+
+- **`.ui-card-pad`** applies `padding: var(--card-pad-y) var(--card-pad-x)`, so standard cards tighten on phones and
+  reopen from `640px` without per-screen padding overrides. Sections stack with `space-y-2.5 sm:space-y-4`.
+- **`.ui-row-list` / `.ui-row-item`** replace nested rounded cards for repeated items such as slips, games, legs,
+  standings, and Pick-Em rows. The list is a flex column; every direct row child carries `.ui-row-item`, and consecutive
+  items get a `1px solid var(--line)` top hairline. Row padding is `0.375rem 0.625rem`. Variable-height lists stay
+  inside `.ui-card` so dark-canvas themes keep readable text contrast.
+- **`.ui-chip--compact`** is a `32px` (`min-height: 2rem`) pill with tighter padding for chip strips and filter bars.
+- **`.ui-segmented`** is a compact segmented control whose buttons, links, and `.ui-segmented-item` children are `32px`
+  tall with `0.125rem` gaps and padding.
+- **`.ui-identity-wrap`** sets `min-width: 0`, `overflow-wrap: break-word`, `white-space: normal`, and
+  `line-height: 1.2` for primary player, team, matchup, and leg names.
+- **`.ui-strip:has(.ui-chip--compact)`** adds `padding-block: 0.5rem` with a matching `margin-block: -0.5rem` so the
+  strip's horizontal overflow clip does not trim the compact chips' expanded hit boxes.
+- **Pick-row grids:** phone `.ui-market-ou-grid` / `.ui-ticket-ou-grid` use `minmax(0, 1fr) 6rem 6rem`, and
+  `.ui-market-single-grid` / `.ui-ticket-single-grid` use `minmax(0, 1fr) 6rem`, with `gap: 0.25rem` and
+  `padding: 0.25rem 0.5rem`. At `640px+` the pick cells widen to `6.5rem` with `gap: 0.5rem`.
+- **`.ui-ticket-cell` / `.ui-market-btn`** keep `min-height: 2.75rem` (`44px`) and tighten to `padding: 0.25rem` for
+  two-line pick content.
+
+## Touch floor and expanded hit areas
+
+Every control keeps a `>= 44px` (`2.75rem`) touch target on phones. Standard controls carry it in their own box:
+`.ui-btn` and `.ui-chip` use `min-height: 2.75rem`, and headers and inline rows use `min-h-11` or `h-11`.
+
+Sleek visual controls stay compact while keeping the same tap floor through the invisible `::after` hit-area pattern:
+
+- `.ui-chip--compact` is `32px` tall with `position: relative` and `.ui-chip--compact::after { inset: -0.5rem 0; }`,
+  expanding the target to `48px` vertically.
+- `.ui-segmented > button`, `> a`, and `> .ui-segmented-item` each add their own `::after { inset: -0.5rem 0; }`.
+- `.ui-help-bubble::after` expands `-0.875rem` on every side, and `.ui-switch::after` expands `-0.625rem -0.375rem`
+  around the compact toggle track.
+- `.ui-strip:has(.ui-chip--compact)` pads the scrolling strip so those vertical hit boxes are not clipped by
+  `overflow-x: auto`.
+
+Keep at least `4px` of vertical separation between interactive strips so expanded hit boxes do not overlap, and do not
+put `pointer-events` on decorative pseudo-elements. Compact chips keep `32px` visuals inside headers and strips while
+their tap area still meets the `44px` floor.
+
+## Wrap, never truncate
+
+Primary identities wrap instead of ending in an ellipsis. Player names, team names, matchups, slip titles, and leg
+selections use `.ui-identity-wrap` so they wrap to two lines on narrow phones rather than clipping to near zero width.
+Secondary chrome (for example the group switcher label in the app header) may still truncate to protect the layout.
+
+On the pick board:
+
+- The identity column gets `minmax(0, 1fr)` of the row, with the player portrait hidden below `640px` and restored at
+  `sm:` so phones spend the width on the name.
+- The metadata subline beside position and team carries labeled split-book text from the `split-line-inline` partial in
+  `web/templates/media.html`: `DK 232.5 · FD 234.5`, home book first, in `font-mono text-2xs tabular-nums`. A shared
+  single line renders concisely (`232.5`) instead of a bare logo box, so split-book values read without hover or a tap.
+- Each two-line pick cell shows the side or line on line one (`O 232.5`, `Over`, `Chiefs -3.5`, `Yes`) and the compact
+  Hit chance pill beside the price on line two, with `>= 12px` text. Locked and graded rows keep the same shape.
+
+Pick-board interactivity stays unchanged: `.pick-line-group` (`closest .pick-line-group`), `data-live-key`,
+`data-chance-pill`, `data-value-pill`, `data-split-line`, `data-split-book`, `data-keep-open="detail-filters"`, the
+alt-line drawer, optimistic pick classes, and the research toggle all keep working across HTMX swaps. Analyzer math, Hit
+chance and Price tag scoring, split-line pricing, and Versus privacy rules are never changed to fit a layout.
+
+## Pick-detail chrome
+
+At `412 × 915`, the first market card starts within about `120px` of the top of the viewport:
+
+- The sticky game header is one compact row (`40–44px`) with the back link, team logos and matchup, kickoff time, and
+  compact action triggers (`Filters`, `Refresh`, `Research`). It sits at `top-12 sm:top-14`.
+- The collapsed `Filters` disclosure trigger lives in the header and tabs bar (keeping `data-keep-open="detail-filters"`
+  and `data-detail-filters`), instead of spending a separate `46px` row above the board.
+- The category tab strip uses `.ui-chip--compact`, keeping `44px` hit areas while trimming visual height.
+- Pick-slate game cards use `.ui-card-pad`, a compact matchup and kickoff header, an inline Spread / Total / Moneyline
+  strip, and `.ui-chip--compact` signal and window chips.
+
+## CSS layer-ordering invariants
+
+`web/static/app.css` compiles from `web/tailwind/input.css` through `go generate ./...`; edit the source, never the
+generated stylesheet. Layer order carries meaning and is pinned by tests in `internal/web/`:
+
+- **Components before utilities:** `@layer components` holds the shared primitives and semantic rules, and
+  `@layer utilities` follows it so Tailwind utilities can override component defaults.
+- **Semantic colors win:** `.ui-badge` stays ahead of the semantic `.chance-*`, `.badge-*`, `.grade-*`, and `.price-*`
+  rules in `@layer components`, and the phone density primitives also stay ahead of those semantic color rules.
+- **Unlayered rules win over utilities:** rules that must beat utility classes stay unlayered, including
+  `body:has(.ui-tab-bar) .ui-pick-dock` (dock stacking above the tab bar), `#content:has(.ui-pick-dock)` (bottom
+  clearance above the home indicator), and the `prefers-reduced-motion` blocks that disable transitions and animations.
+- **Theme tokens stay theme-owned:** primitives bind `var(--surface)`, `var(--ink)`, `var(--line)`, `var(--accent)`, and
+  the other semantic tokens; Almanac's `2px` borders and hard shadows and RedZone's tight radii come from theme rules,
+  not one-off templates.
+
+## Enforcement
+
+Two gates keep the contract from drifting:
+
+- **Go contract tests** in `internal/web/template_components_test.go`, `layout_test.go`, and `static_test.go` pin the
+  compact shell classes, sandbox phone presets, density tokens and primitives, pick-row geometry, touch floor, minimum
+  text size, and page-size budgets.
+- **Headless-Chrome phone audit** (run as `mise run phone-audit`) visits the core routes at `360 × 800`, `412 × 915`,
+  and `448 × 997` across themes and fails on horizontal overflow, pick rows `> 64px` (`>` `80px` when wrapped at
+  `360px`), pick cells under `44px`, clipped player names, and a first market card more than `128px` down at
+  `412 × 915`.
+
+## Related
+
+- [Architecture](../../ARCHITECTURE.md#phone-first-layout-and-density): the cross-cutting view and enforcement gates.
+- [Slips](slips.md#the-pick-board): the pick board, split lines, alternate-line drawers, and pick interactions.
+- [Analyzer](analyzer.md): Hit chance, Price tag, and Parlay grade that every pick row displays beside its price.
+- [Record Book](record-book.md): compact standings, closed slips, and profile screens using the shared row and chip
+  primitives.

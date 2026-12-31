@@ -183,8 +183,8 @@ flowchart LR
   LINES --> DIGEST["weekly digest"]
 ```
 
-The server names the person from the session and the screen from one table, so the browser sends no identity. Two rules
-keep the counts complete, and tests enforce both:
+The server names the person from the session and the screen from one table, so the browser sends no identity. Tests
+enforce both rules:
 
 - Every new signed-in full-page GET route goes in the screen table or the non-screen list.
 - Every button and saving control carries a `data-track` name from the Go allowlist.
@@ -228,3 +228,21 @@ flowchart LR
 `internal/bankroll` reads only the signed-in user's rows across all groups. Public share links and signed-out pages
 never query or render bankroll state, and no page ever shows another person's bankroll. See
 [Bankroll](docs/concepts/bankroll.md).
+
+### Phone-first layout and density
+
+```mermaid
+flowchart LR
+  LADDER["Viewport ladder<br/>360 × 800 floor · 412 × 915 reference<br/>448 × 997 check · 640px+ widen"]
+  SHELL["layout.html shell<br/>h-12 sm:h-14 header<br/>10px phone gutters"]
+  PRIMS["input.css primitives<br/>ui-card-pad · ui-row-list<br/>ui-chip--compact · ui-identity-wrap<br/>44px hit areas"]
+  ROWS["Core screens and board<br/>two-line pick cells<br/>rows <= 64px (<= 80px wrapped)<br/>first item <= 120px"]
+  GUARDS["Go template and CSS guards"]
+  AUDIT["mise run phone-audit<br/>headless Chrome across themes"]
+  LADDER --> SHELL --> PRIMS --> ROWS
+  GUARDS -.->|"pins shell and primitives"| SHELL
+  GUARDS -.-> PRIMS
+  AUDIT -.->|"measures overflow, rows, first item, touch floor"| ROWS
+```
+
+See [Phone-first UI](docs/concepts/phone-ui.md).

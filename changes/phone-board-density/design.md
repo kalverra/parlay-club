@@ -365,7 +365,7 @@ viewports and themes against the offline sandbox)
 Risk: low (adds documentation and verification tooling without altering runtime app behavior; failures surface loudly in
 CI/local runs)
 
-- [ ] Write `docs/concepts/phone-ui.md` documenting the viewport ladder (`360 / 412 / 448 / 640+`), vertical budgets
+- [x] Write `docs/concepts/phone-ui.md` documenting the viewport ladder (`360 / 412 / 448 / 640+`), vertical budgets
       (`<= 120px` first item, `<= 64px` repeated rows), `44px` touch floor and expanded hit-area pattern,
       wrap-not-truncate rule, shared density primitives, and CSS layer-ordering invariants; amend `ARCHITECTURE.md` to
       add a `### Phone-first layout and density` cross-cutting section linking to it; run `good-vibes docs index` and
