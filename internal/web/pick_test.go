@@ -217,6 +217,33 @@ func seedSignalBoard(t *testing.T, fixture *slipFixture) (db.Game, db.Game) {
 	return game, other
 }
 
+// cardAnchorContaining returns the slate card's game anchor that holds marker.
+func cardAnchorContaining(t *testing.T, body, marker string) string {
+	t.Helper()
+
+	needle := `class="ui-card-pad block"`
+	searchFrom := 0
+	for {
+		rel := strings.Index(body[searchFrom:], needle)
+		if rel == -1 {
+			break
+		}
+		idx := searchFrom + rel
+		start := strings.LastIndex(body[:idx], "<a")
+		endRel := strings.Index(body[idx:], "</a>")
+		require.GreaterOrEqual(t, start, 0, "card anchor around %s is not closed", marker)
+		require.GreaterOrEqual(t, endRel, 0, "card anchor around %s is not closed", marker)
+		end := idx + endRel + len("</a>")
+		anchor := body[start:end]
+		if strings.Contains(anchor, marker) {
+			return anchor
+		}
+		searchFrom = end
+	}
+	require.FailNow(t, "no card anchor holds "+marker)
+	return ""
+}
+
 // anchorContaining returns the full <a> element that holds marker.
 func anchorContaining(t *testing.T, body, marker string) string {
 	t.Helper()
@@ -808,9 +835,9 @@ func TestPickBoardLinksGameCardsWithHTMXAndHrefFallback(t *testing.T) {
 	assert.Contains(t, body, "1 prop")
 	assert.Contains(t, body, "data-keep-scroll")
 	assert.Contains(t, body, "max-w-6xl", "the board uses the wide column")
-	assert.Contains(t, body, ">Spread<")
-	assert.Contains(t, body, ">Total<")
-	assert.Contains(t, body, ">Moneyline<")
+	assert.Contains(t, body, "BUF -3.5")
+	assert.Contains(t, body, "O/U 48.5")
+	assert.NotContains(t, body, "Moneyline")
 	assert.Contains(t, body, " ET</time>", "the server renders an ET fallback before app.js localizes it")
 }
 
@@ -4604,24 +4631,28 @@ func TestPickBoardSurfacesAGradeCountsAndTopPlaysInGame(t *testing.T) {
 		return rec
 	}
 
-	// Pick board shows A-grade count on game1's slate card and a Game shelf in
-	// the open detail instead of the retired highlight strips.
+	// The open detail keeps the Game shelf instead of the retired highlight
+	// strips, and no slate card carries the removed price-tag hooks.
 	boardResp := get(fmt.Sprintf("/slips/%d/pick?game=%s", fixture.slip.ID, game1.ID))
 	require.Equal(t, http.StatusOK, boardResp.Code)
 	boardBody := boardResp.Body.String()
-	assert.Contains(t, boardBody, "data-game-good-price-count")
-	assert.Contains(t, boardBody, "Good Price")
+	assert.NotContains(t, boardBody, "data-game-grade-distribution")
+	assert.NotContains(t, boardBody, "data-game-good-price-count")
+	assert.NotContains(t, boardBody, "data-game-top-players")
 	assert.Contains(t, boardBody, `data-featured-shelf="game_best_fits"`)
 	assert.Contains(t, boardBody, `data-featured-card="best-fit"`)
 	assert.NotContains(t, boardBody, "Cleanest builds in this game")
 	assert.NotContains(t, boardBody, "data-highlight-parlay")
 	assert.NotContains(t, boardBody, "data-quick-picks")
 
-	// Slate partial carries the Good Price count pill and the Week shelf.
+	// The slate partial carries the Week shelf and none of the removed hooks.
 	slateResp := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, slateResp.Code)
-	assert.Contains(t, slateResp.Body.String(), "data-game-good-price-count")
-	assert.Contains(t, slateResp.Body.String(), `data-featured-shelf="quick_picks"`)
+	slateBody := slateResp.Body.String()
+	assert.NotContains(t, slateBody, "data-game-grade-distribution")
+	assert.NotContains(t, slateBody, "data-game-good-price-count")
+	assert.NotContains(t, slateBody, "data-game-top-players")
+	assert.Contains(t, slateBody, `data-featured-shelf="quick_picks"`)
 
 	// Detail partial for game1 mounts the Game shelf at the top of #pick-detail.
 	detail1 := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s", fixture.slip.ID, game1.ID))
@@ -4841,7 +4872,7 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	assert.Contains(t, dockBody, "$10 profits $21.82")
 }
 
-func TestPickBoardGameCardsCondenseLinesWeatherGradesAndPlayers(t *testing.T) {
+func TestPickBoardGameCardsCondenseLinesWeatherAndProps(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -4864,32 +4895,38 @@ func TestPickBoardGameCardsCondenseLinesWeatherGradesAndPlayers(t *testing.T) {
 	})
 	require.NoError(t, err)
 	addGameOdds(t, fixture.store, indoor.ID)
+	fdUser, err := fixture.store.SetUserHomeBook(t.Context(), fixture.user.ID, new("fanduel"))
+	require.NoError(t, err)
+	fixture.as(fdUser)
 
 	body := html.UnescapeString(pickBoard(t, fixture, "").Body.String())
-	cardsIdx := strings.Index(body, `id="pick-state"`)
-	require.Greater(t, cardsIdx, -1)
-	cardsBody := body[cardsIdx:]
+	card := cardAnchorContaining(t, body, "MIA @ BUF")
 
-	// Lines are condensed: favorite spread only, O/U without -110 juice, compact ML.
-	if shelfIdx := strings.Index(cardsBody, `id="pick-body-week-shelf"`); shelfIdx != -1 {
-		cardsBody = cardsBody[:shelfIdx]
-	}
-	assert.Contains(t, cardsBody, "BUF -3.5")
-	assert.NotContains(t, cardsBody, "MIA +3.5")
-	assert.Contains(t, body, "O/U 48.5")
-	assert.NotContains(t, body, "O -110 · U -110")
-	assert.Contains(t, body, "+125 / -145")
+	// The card leads with lines only: favorite spread, O/U, and prop count text
+	// with no moneyline, prices in parentheses, or price-chance markup.
+	assert.Contains(t, card, "BUF -3.5")
+	assert.NotContains(t, card, "MIA +3.5")
+	assert.Contains(t, card, "O/U 48.5")
+	assert.Contains(t, card, "4 props")
+	assert.Contains(t, visibleText(card), "Sat")
+	assert.Contains(t, card, "Highmark Stadium")
+	assert.Contains(t, card, "💨 42°F · 18 mph")
+	assert.NotContains(t, card, "Moneyline")
+	assert.NotContains(t, card, "+125 / -145")
+	assert.NotContains(t, card, "-145")
+	assert.NotContains(t, card, "+125")
+	assert.NotRegexp(t, `\([+-]?\d+\)`, visibleText(card),
+		"the card shows lines as numbers with no price in parentheses")
+	assert.NotContains(t, card, "data-price-chance")
+	assert.NotContains(t, card, "data-game-grade-distribution")
+	assert.NotContains(t, card, "data-game-good-price-count")
+	assert.NotContains(t, card, "data-game-top-players")
 
-	// Weather/dome badges appear on the cards.
-	assert.Contains(t, body, "💨 42°F · 18 mph")
-	assert.Contains(t, body, "🏟️ Dome")
-
-	// Grade distribution and top players appear for the game with props.
-	assert.Contains(t, body, "data-game-grade-distribution")
-	assert.Contains(t, body, "data-game-good-price-count")
-	assert.Contains(t, body, "data-game-top-players")
-	assert.Contains(t, body, "Top props:")
-	assert.Contains(t, body, "J. Allen")
+	// The indoor game keeps its dome badge and has no grade or top-props rows.
+	indoorCard := cardAnchorContaining(t, body, "CLE @ NO")
+	assert.Contains(t, indoorCard, "🏟️ Dome")
+	assert.NotContains(t, indoorCard, "data-game-grade-distribution")
+	assert.NotContains(t, indoorCard, "Top props:")
 }
 
 func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
@@ -5051,12 +5088,19 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	}
 
 	// DraftKings viewer sees DK first on slate, detail, tray, and slip panel.
+	// The slate card keeps the books-disagree badge as bare lines with no prices.
 	slateDK := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
-	assert.Contains(t, visibleText(slateDK), "BUF DK -3.5 50% -110 FD -3 51% -115")
-	assert.Contains(t, slateDK, "data-price-chance")
-	assert.Contains(t, slateDK, "/static/logo-draftkings.png?v=", "the split line names each book with its logo")
-	assert.Contains(t, slateDK, "/static/logo-fanduel.png?v=")
-	assert.NotContains(t, slateDK, "O/U DK")
+	cardDK := cardAnchorContaining(t, slateDK, "MIA @ BUF")
+	assert.Contains(t, visibleText(cardDK), "BUF DK -3.5 FD -3")
+	assert.Contains(t, cardDK, `title="DK -3.5 · FD -3"`)
+	assert.Contains(t, cardDK, "data-split-line-book=\"draftkings\"")
+	assert.Contains(t, cardDK, "data-split-line-book=\"fanduel\"")
+	assert.Contains(t, cardDK, "/static/logo-draftkings.png?v=", "the split line names each book with its logo")
+	assert.Contains(t, cardDK, "/static/logo-fanduel.png?v=")
+	assert.NotContains(t, cardDK, "data-price-chance")
+	assert.NotContains(t, visibleText(cardDK), "50%")
+	assert.NotContains(t, visibleText(cardDK), "-110")
+	assert.NotContains(t, visibleText(cardDK), "-115")
 
 	// The buttons carry the priced book's line; the name column names only the other book.
 	detailDK := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=receiving", fixture.slip.ID, game.ID))
@@ -5085,8 +5129,11 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	fixture.as(fdUser)
 
 	slateFD := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
-	assert.Contains(t, visibleText(slateFD), "BUF FD -3 51% -115 DK -3.5 50% -110")
-	assert.Contains(t, slateFD, "data-price-chance")
+	cardFD := cardAnchorContaining(t, slateFD, "MIA @ BUF")
+	assert.Contains(t, visibleText(cardFD), "BUF FD -3 DK -3.5")
+	assert.Contains(t, cardFD, `title="FD -3 · DK -3.5"`)
+	assert.NotContains(t, cardFD, "data-price-chance")
+	assert.NotContains(t, visibleText(cardFD), "51%")
 
 	detailFD := get(fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=receiving", fixture.slip.ID, game.ID))
 	assert.Contains(t, visibleText(detailFD), "DK 68.5 O 66.5")

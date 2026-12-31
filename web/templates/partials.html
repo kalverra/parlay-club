@@ -4904,54 +4904,27 @@
               <p class="ui-identity-wrap font-semibold leading-tight text-ink">{{.Matchup}}</p>
               {{template "team-logo" (dict "URL" .HomeLogo "Size" "h-5 w-5")}}
             </div>
-            {{if .HasProps}}<span class="shrink-0 rounded-full bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink">{{.Props}} prop{{if ne .Props 1}}s{{end}} &rsaquo;</span>{{end}}
+            {{if .KickoffISO}}<time class="shrink-0 text-2xs text-ink-muted" datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}
           </div>
           <p class="mt-0.5 flex flex-wrap items-center gap-x-1 text-2xs text-ink-muted">
-            {{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}
-            {{if .Venue}}<span>&middot; {{.Venue}}</span>{{end}}
-            {{if .Weather}}<span>&middot; <span data-game-weather>{{.Weather}}</span></span>{{end}}
+            {{if .Venue}}<span>{{.Venue}}</span>{{end}}
+            {{if and .Venue .Weather}}<span>&middot;</span>{{end}}
+            {{if .Weather}}<span data-game-weather>{{.Weather}}</span>{{end}}
           </p>
-          {{if or .Spread .Total .Moneyline}}
-            <dl class="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 border-t border-line/70 pt-1.5 text-xs">
+          {{if or .Spread .Total .HasProps}}
+            <p class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 border-t border-line/70 pt-1.5 font-mono text-xs text-ink">
               {{if .Spread}}
-                <div class="inline-flex min-w-0 items-baseline gap-1">
-                  <dt class="shrink-0 text-ink-subtle">Spread</dt>
-                  <dd class="flex min-w-0 flex-wrap items-center gap-1 font-mono text-ink">
-                    <span>{{.Spread}}</span>
-                    {{if .SpreadSplit}}{{template "split-line-badge" .SpreadSplit}}{{end}}
-                  </dd>
-                </div>
+                <span>{{.Spread}}</span>
+                {{if .SpreadSplit}}{{template "card-split-line-badge" .SpreadSplit}}{{end}}
               {{end}}
+              {{if and .Spread .Total}}<span class="font-sans text-ink-muted">&middot;</span>{{end}}
               {{if .Total}}
-                <div class="inline-flex min-w-0 items-baseline gap-1">
-                  <dt class="shrink-0 text-ink-subtle">Total</dt>
-                  <dd class="flex min-w-0 flex-wrap items-center gap-1 font-mono text-ink">
-                    <span>{{.Total}}</span>
-                    {{if .TotalSplit}}{{template "split-line-badge" .TotalSplit}}{{end}}
-                  </dd>
-                </div>
+                <span>{{.Total}}</span>
+                {{if .TotalSplit}}{{template "card-split-line-badge" .TotalSplit}}{{end}}
               {{end}}
-              {{if .Moneyline}}
-                <div class="inline-flex min-w-0 items-baseline gap-1">
-                  <dt class="shrink-0 text-ink-subtle">Moneyline</dt>
-                  <dd class="font-mono text-ink">{{.Moneyline}}</dd>
-                </div>
-              {{end}}
-            </dl>
-          {{end}}
-          {{if or .GradeBadges .TopPlayersSummary}}
-            <div class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line/70 pt-1.5">
-              {{if .GradeBadges}}
-                <div class="flex flex-wrap gap-1" data-game-grade-distribution>
-                  {{range .GradeBadges}}
-                    <span class="whitespace-nowrap rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.Class}}" title="{{.AriaLabel}}" aria-label="{{.AriaLabel}}" {{if eq .Slug "good"}}data-game-good-price-count{{end}}>{{.Count}} {{.ShortTag}}</span>
-                  {{end}}
-                </div>
-              {{end}}
-              {{if .TopPlayersSummary}}
-                <p class="ui-identity-wrap text-2xs text-ink-muted" data-game-top-players>Top props: <span class="text-ink">{{.TopPlayersSummary}}</span></p>
-              {{end}}
-            </div>
+              {{if and (or .Spread .Total) .HasProps}}<span class="font-sans text-ink-muted">&middot;</span>{{end}}
+              {{if .HasProps}}<span class="font-sans text-ink-muted">{{.Props}} prop{{if ne .Props 1}}s{{end}}</span>{{end}}
+            </p>
           {{end}}
         </a>
         {{if .Unloaded}}

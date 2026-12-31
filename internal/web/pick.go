@@ -1,18 +1,15 @@
 package web
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"math"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/bankroll"
@@ -70,43 +67,30 @@ type PickSlateView struct {
 	AllStarted  bool
 }
 
-// GameGradeBadge is one non-zero price-tag count pill on a game card.
-type GameGradeBadge struct {
-	Tag       string
-	ShortTag  string
-	Slug      string
-	Count     int
-	Class     string
-	AriaLabel string
-}
-
 // PickGameCardView is one game on the slate, with its lines at a glance. A game
 // with lines but no prop rows offers to load them.
 type PickGameCardView struct {
-	SlipID            int64
-	ID                string
-	Matchup           string
-	Venue             string
-	Weather           string
-	Away              string
-	Home              string
-	AwayLogo          string
-	HomeLogo          string
-	KickoffISO        string
-	KickoffFallback   string
-	Spread            string
-	SpreadSplit       *SplitLineParts
-	Total             string
-	TotalSplit        *SplitLineParts
-	Moneyline         string
-	Props             int
-	HasProps          bool
-	Unloaded          bool
-	GradeBadges       []GameGradeBadge
-	TopPlayersSummary string
-	Href              string
-	PushURL           string
-	Active            bool
+	SlipID          int64
+	ID              string
+	Matchup         string
+	Venue           string
+	Weather         string
+	Away            string
+	Home            string
+	AwayLogo        string
+	HomeLogo        string
+	KickoffISO      string
+	KickoffFallback string
+	Spread          string
+	SpreadSplit     *SplitLineParts
+	Total           string
+	TotalSplit      *SplitLineParts
+	Props           int
+	HasProps        bool
+	Unloaded        bool
+	Href            string
+	PushURL         string
+	Active          bool
 }
 
 // PickDetailView is the open game's pinned header, its tab bar, and the rows
@@ -786,11 +770,7 @@ func (h *slipHandlers) pickPageData(
 
 	slateStart := time.Now()
 	slateModel := board.BuildSlate(view.Games, rows, roster, state.ForSlate().Query)
-	var insights map[string]gameCardInsights
-	if slip.Status.IsEditable() && len(rows) > 0 {
-		insights = gameCardInsightsByGame(view.Games, rows, boardGames)
-	}
-	slate := buildPickSlate(slip, slateModel, rows, homeBook, state, insights)
+	slate := buildPickSlate(slip, slateModel, rows, homeBook, state)
 	state.GameID = slateModel.ResolvedGameID
 
 	remainingSlots := max(pickLegLimit(slip)-len(view.Mine), 0)
@@ -889,10 +869,6 @@ func (h *slipHandlers) pickSlateData(
 	rows := loaded.Rows
 	boardGames := loaded.Games
 	boardStats := loaded.Stats
-	var insights map[string]gameCardInsights
-	if slip.Status.IsEditable() && len(rows) > 0 {
-		insights = gameCardInsightsByGame(picks.Games, rows, boardGames)
-	}
 	slateModel := board.BuildSlate(picks.Games, rows, roster, state.ForSlate().Query)
 	slate := buildPickSlate(
 		slip,
@@ -900,7 +876,6 @@ func (h *slipHandlers) pickSlateData(
 		rows,
 		homeBook,
 		state,
-		insights,
 	)
 	remainingSlots := max(pickLegLimit(slip)-len(picks.Mine), 0)
 	if slateModel.ResolvedGameID == "" {
@@ -1046,7 +1021,6 @@ func buildPickSlate(
 	rows []board.Row,
 	homeBook string,
 	state pickState,
-	insightsByGame map[string]gameCardInsights,
 ) PickSlateView {
 	state.GameID = model.ResolvedGameID
 	slate := PickSlateView{
@@ -1074,10 +1048,6 @@ func buildPickSlate(
 		if split, ok := splitsByGame[card.ID]; ok {
 			view.SpreadSplit = split.spread
 			view.TotalSplit = split.total
-		}
-		if info, ok := insightsByGame[card.ID]; ok {
-			view.GradeBadges = info.Grades
-			view.TopPlayersSummary = info.TopPlayersSummary
 		}
 		slate.Cards = append(slate.Cards, view)
 	}
@@ -1113,9 +1083,8 @@ func gameCardSplitLines(cards []board.GameCard, rows []board.Row, homeBook strin
 			if wantTeam != "" && row.Team != wantTeam {
 				continue
 			}
-			if badge := splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook); badge != nil {
+			if badge := cardSplitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook); badge != nil {
 				badge.Prefix = row.Team
-				badge.PlainChance = true
 				split.spread = badge
 			}
 		case "TOTAL":
@@ -1125,9 +1094,8 @@ func gameCardSplitLines(cards []board.GameCard, rows []board.Row, homeBook strin
 			if row.Side != "" && row.Side != "OVER" {
 				continue
 			}
-			if badge := splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook); badge != nil {
+			if badge := cardSplitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook); badge != nil {
 				badge.Prefix = "O/U"
-				badge.PlainChance = true
 				split.total = badge
 			}
 		}
@@ -1709,7 +1677,6 @@ func pickGameCardView(slipID int64, card board.GameCard, state pickState) PickGa
 		KickoffFallback: kickoffFallback(card.Kickoff),
 		Spread:          spreadSummary(card),
 		Total:           totalSummary(card),
-		Moneyline:       moneylineSummary(card),
 		Props:           card.Props,
 		HasProps:        card.HasProps,
 		Unloaded:        card.Unloaded,
@@ -1757,20 +1724,20 @@ func gameWeatherSummary(card board.GameCard) string {
 }
 
 // spreadSummary prints the favored side of the spread (or the available side
-// when only one is stored), omitting standard -110 juice.
+// when only one is stored) as a line with no price.
 func spreadSummary(card board.GameCard) string {
 	spread := card.Lines.Spread
 	if spread == nil {
 		return ""
 	}
 	if spread.HomeLine != "" && strings.HasPrefix(spread.HomeLine, "-") {
-		return withNonStandardPrice(card.Home+" "+spread.HomeLine, spread.HomeOdds)
+		return card.Home + " " + spread.HomeLine
 	}
 	if spread.AwayLine != "" {
-		return withNonStandardPrice(card.Away+" "+spread.AwayLine, spread.AwayOdds)
+		return card.Away + " " + spread.AwayLine
 	}
 	if spread.HomeLine != "" {
-		return withNonStandardPrice(card.Home+" "+spread.HomeLine, spread.HomeOdds)
+		return card.Home + " " + spread.HomeLine
 	}
 	return ""
 }
@@ -1785,32 +1752,6 @@ func totalSummary(card board.GameCard) string {
 		return "O/U " + total.Line
 	}
 	return "O/U"
-}
-
-// moneylineSummary prints away / home moneyline odds concisely.
-func moneylineSummary(card board.GameCard) string {
-	moneyline := card.Lines.Moneyline
-	if moneyline == nil {
-		return ""
-	}
-	if moneyline.AwayOdds != "" && moneyline.HomeOdds != "" {
-		return moneyline.AwayOdds + " / " + moneyline.HomeOdds
-	}
-	if moneyline.AwayOdds != "" {
-		return card.Away + " " + moneyline.AwayOdds
-	}
-	if moneyline.HomeOdds != "" {
-		return card.Home + " " + moneyline.HomeOdds
-	}
-	return ""
-}
-
-// withNonStandardPrice appends a price in parentheses when it differs from -110.
-func withNonStandardPrice(label, price string) string {
-	if price == "" || price == "-110" {
-		return label
-	}
-	return label + " (" + price + ")"
 }
 
 // kickoffISO is the UTC value a time element carries.
@@ -2510,6 +2451,41 @@ func pickRowView(
 	return view
 }
 
+// cardSplitLineBadge builds the slate card's lines-only DK vs. FD note ordered
+// with the viewer's home book first. The card shows no prices or chances, so
+// each item carries only its book and line and Raw names just those.
+func cardSplitLineBadge(market string, dk, fd *board.BookQuote, linesDiffer bool, homeBook string) *SplitLineParts {
+	if !linesDiffer || dk == nil || fd == nil {
+		return nil
+	}
+	items := []SplitLineItem{
+		cardSplitLineItem("draftkings", "DK", market, dk),
+		cardSplitLineItem("fanduel", "FD", market, fd),
+	}
+	if db.NormalizeBook(homeBook) == "fanduel" {
+		items[0], items[1] = items[1], items[0]
+	}
+	parts := &SplitLineParts{Items: items}
+	rawItems := make([]string, 0, len(items))
+	for _, item := range items {
+		text := item.Code
+		if item.Line != "" {
+			text += " " + item.Line
+		}
+		rawItems = append(rawItems, text)
+	}
+	parts.Raw = strings.Join(rawItems, " · ")
+	return parts
+}
+
+func cardSplitLineItem(book, code, market string, quote *board.BookQuote) SplitLineItem {
+	return SplitLineItem{
+		Book: book,
+		Code: code,
+		Line: splitLineText(market, quote),
+	}
+}
+
 // splitLineBadge builds an explicit DK vs. FD split-line note ordered with
 // the viewer's homeBook first whenever both books quote different lines. Each
 // book's price carries its de-vigged two-way hit chance when both sides exist.
@@ -2555,13 +2531,7 @@ func splitLineBadge(market string, dk, fd *board.BookQuote, linesDiffer bool, ho
 }
 
 func splitLineItem(book, code, market string, quote *board.BookQuote) SplitLineItem {
-	lineText := ""
-	if quote.Line != nil {
-		lineText = formatFloat(*quote.Line)
-		if market == "SPREAD" && *quote.Line > 0 {
-			lineText = "+" + lineText
-		}
-	}
+	lineText := splitLineText(market, quote)
 	hit := analyzer.HitChanceFromTwoWay(quote.Odds, quote.OppOdds)
 	// A split-line comparison is dense, so the pair drops the words beside the
 	// chance. The aria label still reads the whole thing.
@@ -2576,6 +2546,17 @@ func splitLineItem(book, code, market string, quote *board.BookQuote) SplitLineI
 		RowPriceChance: rowPriceChance,
 		Review:         LegReviewView{Hit: hitChanceView(hit)},
 	}
+}
+
+func splitLineText(market string, quote *board.BookQuote) string {
+	lineText := ""
+	if quote.Line != nil {
+		lineText = formatFloat(*quote.Line)
+		if market == "SPREAD" && *quote.Line > 0 {
+			lineText = "+" + lineText
+		}
+	}
+	return lineText
 }
 
 // timeRFC3339 is the layout every time element uses.
@@ -2892,113 +2873,8 @@ func (h *slipHandlers) loadBoardSignalsForRows(
 	return analyzer.LoadBoardSignals(ctx, h.deps.Store, now, weekID, games, playerIDs)
 }
 
-type gameCardInsights struct {
-	Grades            []GameGradeBadge
-	TopPlayersSummary string
-}
-
 func gameGradeBadgeClass(tag string) string {
 	return priceTagClass(analyzer.PriceTag(tag))
-}
-
-func gameCardInsightsByGame(
-	games []db.Game,
-	rows []board.Row,
-	boardGames map[string]analyzer.Game,
-) map[string]gameCardInsights {
-	if len(games) == 0 || len(rows) == 0 || len(boardGames) == 0 {
-		return nil
-	}
-	rowsByGame := make(map[string][]board.Row, len(games))
-	for _, row := range rows {
-		if row.GameID != "" {
-			rowsByGame[row.GameID] = append(rowsByGame[row.GameID], row)
-		}
-	}
-	priceTags := analyzer.PriceTags()
-	insights := make(map[string]gameCardInsights, len(games))
-	for _, game := range games {
-		gameRows := rowsByGame[game.ID]
-		if len(gameRows) == 0 {
-			continue
-		}
-		tagCounts := make(map[analyzer.PriceTag]int, len(priceTags))
-		playerScores := make(map[string]int)
-		for _, row := range gameRows {
-			if row.Picked != 0 || row.Market == "OTHER" {
-				continue
-			}
-			value := row.Report.Value
-			if value.Tag == "" {
-				continue
-			}
-			tagCounts[value.Tag]++
-			if row.Category != board.CategoryLines && row.PlayerName != "" {
-				if prev, ok := playerScores[row.PlayerName]; !ok || value.Score > prev {
-					playerScores[row.PlayerName] = value.Score
-				}
-			}
-		}
-
-		var badges []GameGradeBadge
-		for _, tag := range priceTags {
-			count := tagCounts[tag]
-			if count == 0 {
-				continue
-			}
-			badges = append(badges, GameGradeBadge{
-				Tag:       string(tag),
-				ShortTag:  strings.TrimSuffix(string(tag), " Price"),
-				Slug:      tag.Slug(),
-				Count:     count,
-				Class:     priceTagClass(tag),
-				AriaLabel: fmt.Sprintf("%d %s", count, tag),
-			})
-		}
-
-		type playerRank struct {
-			name  string
-			score int
-		}
-		ranked := make([]playerRank, 0, len(playerScores))
-		for name, score := range playerScores {
-			ranked = append(ranked, playerRank{name: name, score: score})
-		}
-		slices.SortFunc(ranked, func(a, b playerRank) int {
-			if c := cmp.Compare(b.score, a.score); c != 0 {
-				return c
-			}
-			return cmp.Compare(a.name, b.name)
-		})
-		const maxTopPlayers = 3
-		if len(ranked) > maxTopPlayers {
-			ranked = ranked[:maxTopPlayers]
-		}
-		topNames := make([]string, 0, len(ranked))
-		for _, p := range ranked {
-			topNames = append(topNames, abbreviatePlayerName(p.name))
-		}
-
-		if len(badges) > 0 || len(topNames) > 0 {
-			insights[game.ID] = gameCardInsights{
-				Grades:            badges,
-				TopPlayersSummary: strings.Join(topNames, " · "),
-			}
-		}
-	}
-	return insights
-}
-
-func abbreviatePlayerName(name string) string {
-	parts := strings.Fields(name)
-	if len(parts) == 0 {
-		return ""
-	}
-	if len(parts) == 1 {
-		return parts[0]
-	}
-	r, _ := utf8.DecodeRuneInString(parts[0])
-	return fmt.Sprintf("%c. %s", r, strings.Join(parts[1:], " "))
 }
 
 // pickStarterShelfView builds a Quick Picks shelf for the pick board's

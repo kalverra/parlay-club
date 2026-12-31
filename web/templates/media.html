@@ -92,11 +92,26 @@
       {{- template "book-logo" $item.Book -}}
       <span class="sr-only">{{$item.Code}} </span>
       {{- if $item.Line -}}<span>{{$item.Line}}</span>{{- end -}}
-      {{- if $parts.PlainChance -}}
-        {{template "price-chance" $item.PriceChance}}
-      {{- else -}}
-        {{template "price-chance" (explainChance $item.PriceChance "leg" $parts.From)}}
-      {{- end -}}
+      {{template "price-chance" (explainChance $item.PriceChance "leg" $parts.From)}}
+    </span>
+  {{- end -}}
+</span>
+{{- end -}}
+{{- end -}}
+{{- define "card-split-line-badge" -}}
+{{- if . -}}
+{{- $parts := . -}}
+<span
+  class="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded border border-line-strong bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium tabular-nums text-ink"
+  title="{{.Raw}}"
+  data-split-line
+>
+  {{- if .Prefix -}}<span class="font-sans text-ink-muted">{{.Prefix}}</span>{{- end -}}
+  {{- range $item := .Items -}}
+    <span class="inline-flex items-center gap-1 whitespace-nowrap" data-split-line-book="{{$item.Book}}">
+      {{- template "book-logo" $item.Book -}}
+      <span class="sr-only">{{$item.Code}} </span>
+      {{- if $item.Line -}}<span>{{$item.Line}}</span>{{- end -}}
     </span>
   {{- end -}}
 </span>

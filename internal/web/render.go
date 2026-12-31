@@ -264,12 +264,11 @@ func pickRowKeyParts(gameID, market, team, player, side string) string {
 // logos with each book's price and implied chance. Alternate is the one book
 // the surrounding row does not already show, so a pick row can draw just that.
 type SplitLineParts struct {
-	Raw         string
-	Prefix      string
-	Items       []SplitLineItem
-	Alternate   *SplitLineItem
-	From        string
-	PlainChance bool
+	Raw       string
+	Prefix    string
+	Items     []SplitLineItem
+	Alternate *SplitLineItem
+	From      string
 }
 
 // SplitLineItem is one book's portion of a split-line comparison.
