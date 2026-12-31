@@ -42,7 +42,6 @@ type SignalsPage struct {
 // SignalsBodyView is the #signals-body partial: tabs, filters, the note, rows,
 // "Show more", and empty states.
 type SignalsBodyView struct {
-	SlipID          int64
 	State           signalsState
 	StateFields     []PickHiddenField
 	RefreshURL      string
@@ -55,8 +54,6 @@ type SignalsBodyView struct {
 	FiltersSummary  string
 	Note            SignalsNoteView
 	Rows            []SignalRowView
-	Total           int
-	Limit           int
 	HasMore         bool
 	ShowMoreHref    string
 	ShowMorePushURL string
@@ -289,21 +286,7 @@ func (s signalsState) values() url.Values {
 }
 
 func isSignalsBoardField(field pickField) bool {
-	switch field {
-	case fieldWindow,
-		fieldRisk,
-		fieldBuild,
-		fieldBoostBook,
-		fieldBoostPct,
-		fieldBoostType,
-		fieldBoostMinLegs,
-		fieldBoostMinOdds,
-		fieldBoostMinLegOdd,
-		fieldBoostGame:
-		return true
-	default:
-		return false
-	}
+	return field == fieldWindow || field == fieldRisk || field == fieldBuild || isBoostField(field)
 }
 
 func (s signalsState) HiddenFields() []PickHiddenField {
@@ -373,7 +356,11 @@ func (h *slipHandlers) signalsList(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	w.Header().Set("Hx-Push-Url", body.State.PageURL(slip.ID))
+	// The body refetches itself after a tray change, which must not push a
+	// history entry; only a tab, filter, sort, or "Show more" link does.
+	if r.Header.Get("Hx-Trigger") != "signals-body" {
+		w.Header().Set("Hx-Push-Url", body.State.PageURL(slip.ID))
+	}
 	h.renderPartialCtx(r.Context(), w, "signals-body", body)
 }
 
@@ -540,7 +527,6 @@ func buildSignalsBody(slip db.Slip, state signalsState, loaded signalsLoaded) Si
 	pageURL := state.PageURL(slip.ID)
 
 	body := SignalsBodyView{
-		SlipID:      slip.ID,
 		State:       state,
 		StateFields: state.HiddenFields(),
 		RefreshURL:  signalsRefreshURL(slip.ID),
@@ -551,8 +537,6 @@ func buildSignalsBody(slip db.Slip, state signalsState, loaded signalsLoaded) Si
 		Sorts:       signalsSortChips(state, slip.ID),
 		Note:        signalNoteView(state.Signal, pageURL, remainingSlots == 0),
 		Rows:        signalsRows(state, slip, list, matchups, pageURL, remainingSlots),
-		Total:       list.Total,
-		Limit:       state.Limit,
 	}
 	body.FiltersSummary, body.FiltersActive = signalsFilterSummary(state, gameLabels)
 	body.HasMore = list.Total > len(body.Rows) && state.Limit < signalsMaxLimit
@@ -564,7 +548,8 @@ func buildSignalsBody(slip db.Slip, state signalsState, loaded signalsLoaded) Si
 	cleared := state.WithClearFilters()
 	body.ClearHref = cleared.ListURL(slip.ID)
 	body.ClearPushURL = cleared.PageURL(slip.ID)
-	fillSignalsEmptyState(&body, state, len(loaded.rows), len(body.Rows))
+	hasUpcoming := board.StartedCount(loaded.picks.Games, state.pick.Now) < len(loaded.picks.Games)
+	fillSignalsEmptyState(&body, state, len(loaded.rows), len(body.Rows), hasUpcoming)
 	return body
 }
 
@@ -805,8 +790,8 @@ func signalRowView(
 	return view
 }
 
-func fillSignalsEmptyState(body *SignalsBodyView, state signalsState, totalRows, shownRows int) {
-	if totalRows == 0 {
+func fillSignalsEmptyState(body *SignalsBodyView, state signalsState, totalRows, shownRows int, hasUpcoming bool) {
+	if totalRows == 0 && hasUpcoming {
 		body.NoLines = true
 		body.EmptyLine = "No lines yet. They load on the next sync, so check back in a minute."
 		return

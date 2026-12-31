@@ -368,3 +368,7 @@ just deleted)
       `docs/reference/routes.md` (both still say `Stats Edge`), add the screen to `docs/concepts/phone-ui.md`, and add a
       **Signal** term to `GLOSSARY.md` that covers `+EV`, `Good Price`, and `Promising Picks` and says a signal is a
       hint, not a prediction.
+
+## Reviews
+
+- [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

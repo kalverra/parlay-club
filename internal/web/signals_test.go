@@ -117,6 +117,18 @@ func TestSignalsScreenTabsCountsFiltersAndReasons(t *testing.T) {
 	assert.Contains(t, noLinesRec.Body.String(), `data-signal-empty="no-lines"`)
 	assert.Contains(t, noLinesRec.Body.String(), "No lines yet.")
 
+	// Once every game in scope has kicked off, nothing will sync, so the screen
+	// shows the signal-empty state instead of promising lines later.
+	kickedOff := newSlipFixture(t, 2)
+	addGame(t, kickedOff, time.Now().UTC().Add(-time.Hour).Truncate(time.Second))
+	kickedOffRec := signalsGet(t, kickedOff.handler, kickedOff.slip.ID, "", "")
+	require.Equal(t, http.StatusOK, kickedOffRec.Code, kickedOffRec.Body.String())
+	kickedOffBody := html.UnescapeString(kickedOffRec.Body.String())
+	assert.NotContains(t, kickedOffBody, `data-signal-empty="no-lines"`)
+	assert.NotContains(t, kickedOffBody, "No lines yet.")
+	assert.Contains(t, kickedOffBody, `data-signal-empty="signal"`)
+	assert.Contains(t, kickedOffBody, "No +EV legs right now. That's normal.")
+
 	emptySignalSlip, err := fixture.store.CreateSlipWithOptions(
 		t.Context(),
 		fixture.group.ID,
@@ -751,6 +763,17 @@ func TestSignalsBodyRefetchesOnBoardUpdated(t *testing.T) {
 	require.Equal(t, http.StatusOK, listed.Code, listed.Body.String())
 	listTag := regexp.MustCompile(`(?s)<div[^>]*id="signals-body"[^>]*>`).FindString(listed.Body.String())
 	assert.Equal(t, tag, listTag, "the partial keeps the same refetch attributes")
+	assert.NotEmpty(t, listed.Header().Get("Hx-Push-Url"), "a chip link pushes its page URL")
+
+	refetchReq := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/signals/list?sig=good_price", fixture.slip.ID), nil,
+	)
+	refetchReq.Header.Set("Hx-Trigger", "signals-body")
+	refetchRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(refetchRec, refetchReq)
+	require.Equal(t, http.StatusOK, refetchRec.Code, refetchRec.Body.String())
+	assert.Empty(t, refetchRec.Header().Get("Hx-Push-Url"), "the body's own refetch must not push history")
 }
 
 func signalsTestWindow(kickoff time.Time) string {
