@@ -31,14 +31,15 @@ import { initSlipCreate } from "./features/slip-create.ts";
 import { initStakePreview } from "./features/stake-preview.ts";
 import { initStrips } from "./features/strips.ts";
 import { initTerms } from "./features/terms.ts";
+import { initClientTiming } from "./features/telemetry/client-timing.ts";
+import { initEngagement } from "./features/telemetry/engagement.ts";
+import type { EngagementHooks } from "./features/telemetry/engagement.ts";
 import { initTheme } from "./features/theme.ts";
 import { initTime } from "./features/time.ts";
 import { initTrail } from "./features/trail.ts";
-import { initLegacy } from "./legacy.ts";
-import type { LegacyHooks } from "./legacy.ts";
 
 const ctx: ClientContext = { bus: createLifecycleBus() };
-let legacyHooks: LegacyHooks | null = null;
+let engagementHooks: EngagementHooks | null = null;
 
 initTime(ctx);
 initSheets(ctx, {
@@ -48,7 +49,7 @@ initSheets(ctx, {
 initServiceWorker();
 initPushFeature(ctx, {
   flushEngagement() {
-    legacyHooks?.flushEngagement();
+    engagementHooks?.flushEngagement();
   },
 });
 initImages(ctx);
@@ -60,7 +61,8 @@ initSandboxPhone(ctx);
 initSlipCreate(ctx);
 initBankroll(ctx);
 initBoost(ctx);
-legacyHooks = initLegacy();
+engagementHooks = initEngagement(ctx);
+initClientTiming(ctx);
 initScrollState(ctx);
 initStakePreview(ctx, syncTrayBankroll);
 initOptimisticPicks(ctx);

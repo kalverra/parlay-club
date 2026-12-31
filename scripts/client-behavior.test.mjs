@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
+import { clientTimingRouteLabels } from "../web/client/features/telemetry/client-timing.ts";
 import {
   captureNetwork,
   evaluate,
@@ -39,6 +40,7 @@ const ALLOWED_TIMING_FIELDS = new Set([
   "load_ms",
   "fcp_ms",
 ]);
+const ALLOWED_ENGAGEMENT_FIELDS = new Set(["v", "path", "active_ms", "taps"]);
 
 let sandbox;
 let chrome;
@@ -548,6 +550,177 @@ test(
     }
   },
 );
+
+test(
+  "engagement and client timing beacons carry only allowlisted fields and canonical routes",
+  { timeout: 60000 },
+  async () => {
+    const { cdp } = chrome;
+    await openScenario(cdp, "pick-slate");
+    await waitFor(cdp, 'document.querySelector(".ui-dock-bar") !== null', {
+      label: "pick dock trigger",
+    });
+    const pathname = await evaluate(cdp, "window.location.pathname");
+    const network = captureNetwork(cdp);
+    try {
+      network.clear();
+      const tappedDock = await evaluate(
+        cdp,
+        `(() => {
+          const button = document.querySelector(".ui-dock-bar");
+          if (!(button instanceof HTMLElement)) {
+            return false;
+          }
+          button.dispatchEvent(new PointerEvent("pointerdown", {
+            bubbles: true,
+            cancelable: true,
+            button: 0,
+            pointerType: "touch",
+          }));
+          button.click();
+          return true;
+        })()`,
+      );
+      assert.equal(tappedDock, true, "the dock trigger accepts a real pointer tap");
+      const timingRequest = await network.waitForRequest("/client-timing", { label: "htmx client timing beacon" });
+      assert.equal(timingRequest.method, "POST");
+      assert.ok(timingRequest.postData, "the htmx timing beacon kept its JSON body");
+      const timingPayload = JSON.parse(timingRequest.postData);
+      assert.equal(timingPayload.v, 1);
+      assert.equal(timingPayload.kind, "htmx");
+      assert.equal(timingPayload.basis, "swap-paint");
+      assert.equal(timingPayload.route, "/slips/{id}/tray");
+      assert.ok(clientTimingRouteLabels.includes(timingPayload.route), "the timing route is canonical");
+      assert.doesNotMatch(timingPayload.route, /\/\d/, "the timing route carries no raw ID");
+      assert.equal(typeof timingPayload.duration_ms, "number");
+      assert.ok(timingPayload.duration_ms >= 0, "duration is a measured millisecond count");
+      for (const key of Object.keys(timingPayload)) {
+        assert.ok(ALLOWED_TIMING_FIELDS.has(key), `unexpected timing beacon field ${key}`);
+      }
+
+      await evaluate(
+        cdp,
+        `(() => {
+          const probe = document.createElement("button");
+          probe.type = "button";
+          probe.setAttribute("data-track", "open-search");
+          document.body.append(probe);
+          probe.click();
+          probe.remove();
+          window.dispatchEvent(new Event("pagehide"));
+          return true;
+        })()`,
+      );
+      const engagementRequest = await network.waitForRequest("/engagement", { label: "engagement beacon" });
+      assert.equal(engagementRequest.method, "POST");
+      assert.ok(engagementRequest.postData, "the engagement beacon kept its JSON body");
+      const engagementPayload = JSON.parse(engagementRequest.postData);
+      assert.equal(engagementPayload.v, 1);
+      assert.equal(engagementPayload.path, pathname);
+      assert.equal(typeof engagementPayload.active_ms, "number");
+      assert.ok(engagementPayload.active_ms >= 0 && engagementPayload.active_ms <= 10 * 60 * 1000);
+      assert.equal(engagementPayload.taps["open-search"], 1);
+      assert.equal(engagementPayload.taps["open-tray"], 1);
+      assert.ok(Object.keys(engagementPayload.taps).length <= 40, "the beacon carries at most forty taps");
+      for (const [name, count] of Object.entries(engagementPayload.taps)) {
+        assert.match(name, /^[a-z]+(?:-[a-z]+)*$/, `tap name ${name} stays canonical`);
+        assert.ok(count >= 1 && count <= 200, `tap count ${count} stays bounded`);
+      }
+      for (const key of Object.keys(engagementPayload)) {
+        assert.ok(ALLOWED_ENGAGEMENT_FIELDS.has(key), `unexpected engagement beacon field ${key}`);
+      }
+    } finally {
+      network.stop();
+    }
+  },
+);
+
+test(
+  "every browser client timing route label is accepted by the beacon handler",
+  { timeout: 30000 },
+  async () => {
+    const { cdp } = chrome;
+    await openScenario(cdp);
+    const statuses = await evaluate(
+      cdp,
+      `(async () => {
+        const labels = ${JSON.stringify(clientTimingRouteLabels)};
+        const results = [];
+        for (const route of labels) {
+          const response = await fetch("/client-timing", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ v: 1, kind: "navigation", route, basis: "fcp", duration_ms: 1 }),
+          });
+          results.push([route, response.status]);
+        }
+        return results;
+      })()`,
+      true,
+    );
+    assert.equal(statuses.length, clientTimingRouteLabels.length);
+    for (const [route, status] of statuses) {
+      assert.equal(status, 204, `the beacon handler accepts canonical route ${route}`);
+    }
+  },
+);
+
+test("signing out flushes the engagement beacon before the plain form posts", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "profile");
+  await waitFor(cdp, 'document.querySelector("form[data-logout-form] button[data-track=\\"logout\\"]") !== null', {
+    label: "profile sign-out form",
+  });
+  const network = captureNetwork(cdp);
+  try {
+    network.clear();
+    await evaluate(
+      cdp,
+      `(() => {
+        window.__signOutOrder = [];
+        const originalSendBeacon = navigator.sendBeacon.bind(navigator);
+        navigator.sendBeacon = (url, data) => {
+          window.__signOutOrder.push("beacon:" + String(url));
+          return originalSendBeacon(url, data);
+        };
+        HTMLFormElement.prototype.submit = function () {
+          window.__signOutOrder.push("submit");
+        };
+        return true;
+      })()`,
+    );
+    const clicked = await evaluate(
+      cdp,
+      `(() => {
+        const button = document.querySelector("form[data-logout-form] button[data-track='logout']");
+        if (!(button instanceof HTMLElement)) {
+          return false;
+        }
+        button.click();
+        return true;
+      })()`,
+    );
+    assert.equal(clicked, true, "the profile page exposes its sign-out button");
+    const engagementRequest = await network.waitForRequest("/engagement", { label: "sign-out engagement beacon" });
+    assert.equal(engagementRequest.method, "POST");
+    assert.ok(engagementRequest.postData, "the sign-out beacon kept its JSON body");
+    const payload = JSON.parse(engagementRequest.postData);
+    assert.equal(payload.v, 1);
+    assert.equal(payload.path, "/me");
+    assert.equal(payload.taps["logout"], 1);
+    for (const key of Object.keys(payload)) {
+      assert.ok(ALLOWED_ENGAGEMENT_FIELDS.has(key), `unexpected engagement beacon field ${key}`);
+    }
+    await waitFor(cdp, "window.__signOutOrder?.length === 2", {
+      label: "sign-out beacon then form submit",
+    });
+    assert.deepEqual(await evaluate(cdp, "window.__signOutOrder"), ["beacon:/engagement", "submit"]);
+    assert.equal(await evaluate(cdp, "window.location.pathname"), "/me");
+  } finally {
+    network.stop();
+  }
+});
 
 test("tray sheet opens from the dock request trigger and restores focus on close", { timeout: 30000 }, async () => {
   const { cdp } = chrome;

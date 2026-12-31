@@ -476,7 +476,7 @@ headless Chrome restricts)
 - [x] Move theme, push, clipboard and share with the html2canvas loader, toast, bankroll previews, boost prefill, slack
       creation, image fallback, service-worker registration, sandbox phone toggles, and time formatting into their
       modules, with unit tests.
-- [ ] Move engagement and client timing into `features/telemetry/*.ts`, replace their privacy tests with scoped ESLint
+- [x] Move engagement and client timing into `features/telemetry/*.ts`, replace their privacy tests with scoped ESLint
       rules, and add a behavior test that captures both beacons and asserts the allowlisted fields and canonical route
       labels.
 - [ ] Add behavior tests for theme cookie and `data-theme`, share copy feedback, and bankroll preview sync, then delete
