@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"time"
 
@@ -32,6 +33,11 @@ const (
 	showcaseSeasonType       = 2
 	showcaseFeaturedWeek     = 9
 )
+
+// showcaseFeaturedKickoff is Cincinnati at Atlanta's week 9 kickoff. The
+// showcase anchors the featured game's pregame line capture to it rather than
+// to a position in the past-game list.
+var showcaseFeaturedKickoff = time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC)
 
 // ShowcaseFixtures returns the named phone-review fixtures keyed by name. The
 // paths, athlete IDs, and derived notes live here so the review command and the
@@ -124,13 +130,14 @@ func showcaseGames() []showcaseGameSpec {
 }
 
 type showcaseAthleteSpec struct {
-	athleteID  string
-	name       string
-	jersey     string
-	headshot   string
-	recYds     []float64 // most recent first: weeks 9, 8, 7, 6, 5
-	markets    map[string][]float64
-	lineValues [5]float64 // weeks 5, 6, 7, 8, 9
+	athleteID string
+	name      string
+	jersey    string
+	headshot  string
+	// markets holds most recent first: weeks 9, 8, 7, 6, 5.
+	markets map[string][]float64
+	// lineValues holds the weekly comparison line keyed by week number.
+	lineValues map[int]float64
 }
 
 func showcaseAthletes() []showcaseAthleteSpec {
@@ -140,7 +147,6 @@ func showcaseAthletes() []showcaseAthleteSpec {
 			name:      "Ja'Marr Chase",
 			jersey:    "1",
 			headshot:  "https://a.espncdn.com/i/headshots/nfl/players/full/4362628.png",
-			recYds:    []float64{155, 74.5, 88, 63, 101},
 			markets: map[string][]float64{
 				market.RecYds:     {155, 74.5, 88, 63, 101},
 				market.Receptions: {10, 6, 7, 4, 8},
@@ -150,16 +156,15 @@ func showcaseAthletes() []showcaseAthleteSpec {
 				market.AnytimeTD:  {1, 0, 1, 0, 1},
 				market.RushRecYds: {155, 74.5, 88, 63, 101},
 			},
-			lineValues: [5]float64{69.5, 65.5, 71.5, 74.5, 79.5},
+			lineValues: map[int]float64{5: 69.5, 6: 65.5, 7: 71.5, 8: 74.5, 9: 79.5},
 		},
 		{
 			athleteID:  showcaseWideAthleteID,
 			name:       "Tee Higgins",
 			jersey:     "5",
 			headshot:   "https://a.espncdn.com/i/headshots/nfl/players/full/4239993.png",
-			recYds:     []float64{32, 74.5, 91, 55, 82},
 			markets:    showcaseWideMarkets(),
-			lineValues: [5]float64{72.5, 66.5, 70.5, 74.5, 68.5},
+			lineValues: map[int]float64{5: 72.5, 6: 66.5, 7: 70.5, 8: 74.5, 9: 68.5},
 		},
 	}
 }
@@ -181,29 +186,28 @@ func showcaseWideMarkets() map[string][]float64 {
 	return out
 }
 
-func showcaseGameLogEntries() []espn.GameLogEntry {
-	return []espn.GameLogEntry{
-		{
-			EventID: FeaturedGameID, Week: showcaseFeaturedWeek, Opponent: "ATL",
-			AtVs: "@", Result: "W", Score: "34-17",
-		},
-		{
-			EventID: "sandbox-showcase-w8", Week: 8, Opponent: "CHI",
-			AtVs: "vs", Result: "W", Score: "24-21",
-		},
-		{
-			EventID: "sandbox-showcase-w7", Week: 7, Opponent: "LV",
-			AtVs: "@", Result: "W", Score: "28-21",
-		},
-		{
-			EventID: "sandbox-showcase-w6", Week: 6, Opponent: "BAL",
-			AtVs: "vs", Result: "W", Score: "27-20",
-		},
-		{
-			EventID: "sandbox-showcase-w5", Week: 5, Opponent: "CLE",
-			AtVs: "@", Result: "W", Score: "24-17",
-		},
+// showcaseGameLogEntries builds the most-recent-first game log from the same
+// showcaseGames list that seeds the games, with the featured week 9 game first.
+func showcaseGameLogEntries(games []showcaseGameSpec) []espn.GameLogEntry {
+	entries := make([]espn.GameLogEntry, 0, len(games)+1)
+	entries = append(entries, espn.GameLogEntry{
+		EventID: FeaturedGameID, Week: showcaseFeaturedWeek, Opponent: "ATL",
+		AtVs: "@", Result: "W", Score: "34-17",
+	})
+	for _, g := range slices.Backward(games) {
+		opponent, atVs := g.awayTeam, "@"
+		cinScore, opponentScore := g.awayScore, g.homeScore
+		if g.homeTeam == "CIN" {
+			opponent, atVs = g.awayTeam, "vs"
+			cinScore, opponentScore = g.homeScore, g.awayScore
+		}
+		entries = append(entries, espn.GameLogEntry{
+			EventID: g.id, Week: g.weekNum, Opponent: opponent,
+			AtVs: atVs, Result: "W",
+			Score: strconv.Itoa(cinScore) + "-" + strconv.Itoa(opponentScore),
+		})
 	}
+	return entries
 }
 
 // SeedResearchShowcase writes the derived research showcase rows through the
@@ -249,13 +253,20 @@ func SeedResearchShowcase(ctx context.Context, store *db.Store) error {
 	}
 
 	athletes := showcaseAthletes()
-	gameIDs := []string{
-		"sandbox-showcase-w5",
-		"sandbox-showcase-w6",
-		"sandbox-showcase-w7",
-		"sandbox-showcase-w8",
-		FeaturedGameID,
+	type showcaseGameRef struct {
+		id      string
+		week    int
+		kickoff time.Time
 	}
+	refs := make([]showcaseGameRef, 0, len(games)+1)
+	for _, g := range games {
+		refs = append(refs, showcaseGameRef{id: g.id, week: g.weekNum, kickoff: g.kickoff})
+	}
+	refs = append(refs, showcaseGameRef{
+		id:      FeaturedGameID,
+		week:    showcaseFeaturedWeek,
+		kickoff: showcaseFeaturedKickoff,
+	})
 	rosters := make([]db.RosterPlayer, 0, len(athletes))
 	for _, athlete := range athletes {
 		rosters = append(rosters, db.RosterPlayer{
@@ -274,7 +285,7 @@ func SeedResearchShowcase(ctx context.Context, store *db.Store) error {
 		return fmt.Errorf("seed research showcase rosters: %w", err)
 	}
 
-	entries := showcaseGameLogEntries()
+	entries := showcaseGameLogEntries(games)
 	gamesJSON, err := json.Marshal(entries)
 	if err != nil {
 		return fmt.Errorf("seed research showcase game entries: %w", err)
@@ -297,39 +308,43 @@ func SeedResearchShowcase(ctx context.Context, store *db.Store) error {
 
 	var lines []db.HistoricalLine
 	for _, athlete := range athletes {
-		for i, gameID := range gameIDs {
-			line := athlete.lineValues[i]
+		for _, ref := range refs {
+			line, ok := athlete.lineValues[ref.week]
+			if !ok {
+				return fmt.Errorf("seed research showcase %s: no line for week %d",
+					athlete.name, ref.week)
+			}
 			dk := line
 			fd := line
 			if athlete.athleteID == showcaseCrowdedAthleteID {
-				switch i {
-				case 0:
+				switch ref.week {
+				case 5:
 					fd += 1.0
-				case 1:
+				case 6:
 					fd += 1.0
-				case 2:
+				case 7:
 					dk -= 1.0
 					fd += 1.0
-				case 4:
+				case showcaseFeaturedWeek:
 					fd += 1.0
 				}
 			} else {
-				switch i {
-				case 0:
+				switch ref.week {
+				case 5:
 					dk -= 0.5
 					fd += 0.5
-				case 1:
+				case 6:
 					fd += 1.0
-				case 2:
+				case 7:
 					dk -= 1.0
-				case 4:
+				case showcaseFeaturedWeek:
 					dk -= 0.5
 					fd += 0.5
 				}
 			}
-			captured := showcaseGameKickoff(games, i).Add(-2 * time.Hour)
+			captured := ref.kickoff.Add(-2 * time.Hour)
 			lines = append(lines, db.HistoricalLine{
-				GameID:     gameID,
+				GameID:     ref.id,
 				MarketType: market.RecYds,
 				Team:       "CIN",
 				PlayerID:   athlete.athleteID,
@@ -350,13 +365,6 @@ func SeedResearchShowcase(ctx context.Context, store *db.Store) error {
 		return fmt.Errorf("seed research showcase nflverse player weeks: %w", err)
 	}
 	return nil
-}
-
-func showcaseGameKickoff(games []showcaseGameSpec, index int) time.Time {
-	if index < len(games) {
-		return games[index].kickoff
-	}
-	return MorningTime()
 }
 
 func showcasePlayerWeeks(updatedAt time.Time) []db.NFLversePlayerWeek {
@@ -391,19 +399,69 @@ func showcaseAthleteWeeks(athleteID, name string, updatedAt time.Time) []db.NFLv
 	var lines []weekLine
 	if athleteID == showcaseCrowdedAthleteID {
 		lines = []weekLine{
-			{5, "CLE", 101, 11, 8, 1, 0.86, 0.29, 0.38, 0.78, 98, 42, 2, 88, 12.4, 2, 2.8, 4.2},
-			{6, "BAL", 63, 6, 4, 0, 0.80, 0.22, 0.30, 0.62, 74, 19, 0, 82, 4.1, 1, 2.1, -1.3},
-			{7, "LV", 88, 10, 7, 1, 0.88, 0.31, 0.41, 0.82, 109, 31, 2, 79, 9.8, 2, 3.1, 2.5},
-			{8, "CHI", 74, 9, 6, 0, 0.84, 0.27, 0.35, 0.72, 86, 27, 1, 77, 6.2, 1, 2.5, 0.8},
-			{9, "ATL", 155, 12, 10, 1, 0.91, 0.34, 0.44, 0.86, 142, 61, 3, 92, 16.5, 3, 3.4, 5.6},
+			{
+				week: 5, opponent: "CLE", recYds: 101, targets: 11, receptions: 8, recTDs: 1,
+				offensePct: 0.86, targetShare: 0.29, airYardsPct: 0.38, wopr: 0.78,
+				recAirYards: 98, recYAC: 42, rec20: 2, expRecYds: 88, totalEPA: 12.4,
+				rzOpps: 2, separation: 2.8, yacAboveExp: 4.2,
+			},
+			{
+				week: 6, opponent: "BAL", recYds: 63, targets: 6, receptions: 4, recTDs: 0,
+				offensePct: 0.80, targetShare: 0.22, airYardsPct: 0.30, wopr: 0.62,
+				recAirYards: 74, recYAC: 19, rec20: 0, expRecYds: 82, totalEPA: 4.1,
+				rzOpps: 1, separation: 2.1, yacAboveExp: -1.3,
+			},
+			{
+				week: 7, opponent: "LV", recYds: 88, targets: 10, receptions: 7, recTDs: 1,
+				offensePct: 0.88, targetShare: 0.31, airYardsPct: 0.41, wopr: 0.82,
+				recAirYards: 109, recYAC: 31, rec20: 2, expRecYds: 79, totalEPA: 9.8,
+				rzOpps: 2, separation: 3.1, yacAboveExp: 2.5,
+			},
+			{
+				week: 8, opponent: "CHI", recYds: 74, targets: 9, receptions: 6, recTDs: 0,
+				offensePct: 0.84, targetShare: 0.27, airYardsPct: 0.35, wopr: 0.72,
+				recAirYards: 86, recYAC: 27, rec20: 1, expRecYds: 77, totalEPA: 6.2,
+				rzOpps: 1, separation: 2.5, yacAboveExp: 0.8,
+			},
+			{
+				week: 9, opponent: "ATL", recYds: 155, targets: 12, receptions: 10, recTDs: 1,
+				offensePct: 0.91, targetShare: 0.34, airYardsPct: 0.44, wopr: 0.86,
+				recAirYards: 142, recYAC: 61, rec20: 3, expRecYds: 92, totalEPA: 16.5,
+				rzOpps: 3, separation: 3.4, yacAboveExp: 5.6,
+			},
 		}
 	} else {
 		lines = []weekLine{
-			{5, "CLE", 82, 8, 6, 0, 0.78, 0.23, 0.31, 0.64, 88, 28, 1, 70, 7.6, 1, 2.7, 1.4},
-			{6, "BAL", 55, 7, 4, 1, 0.74, 0.21, 0.28, 0.58, 66, 17, 0, 62, 3.5, 1, 2.2, -1.0},
-			{7, "LV", 91, 11, 8, 1, 0.82, 0.28, 0.37, 0.74, 104, 33, 2, 74, 10.2, 2, 3.0, 1.9},
-			{8, "CHI", 74, 9, 6, 0, 0.76, 0.24, 0.32, 0.66, 82, 26, 1, 68, 5.4, 1, 2.4, 0.5},
-			{9, "ATL", 32, 6, 5, 2, 0.69, 0.18, 0.24, 0.48, 41, 11, 0, 59, 2.7, 2, 1.9, -2.1},
+			{
+				week: 5, opponent: "CLE", recYds: 82, targets: 8, receptions: 6, recTDs: 0,
+				offensePct: 0.78, targetShare: 0.23, airYardsPct: 0.31, wopr: 0.64,
+				recAirYards: 88, recYAC: 28, rec20: 1, expRecYds: 70, totalEPA: 7.6,
+				rzOpps: 1, separation: 2.7, yacAboveExp: 1.4,
+			},
+			{
+				week: 6, opponent: "BAL", recYds: 55, targets: 7, receptions: 4, recTDs: 1,
+				offensePct: 0.74, targetShare: 0.21, airYardsPct: 0.28, wopr: 0.58,
+				recAirYards: 66, recYAC: 17, rec20: 0, expRecYds: 62, totalEPA: 3.5,
+				rzOpps: 1, separation: 2.2, yacAboveExp: -1.0,
+			},
+			{
+				week: 7, opponent: "LV", recYds: 91, targets: 11, receptions: 8, recTDs: 1,
+				offensePct: 0.82, targetShare: 0.28, airYardsPct: 0.37, wopr: 0.74,
+				recAirYards: 104, recYAC: 33, rec20: 2, expRecYds: 74, totalEPA: 10.2,
+				rzOpps: 2, separation: 3.0, yacAboveExp: 1.9,
+			},
+			{
+				week: 8, opponent: "CHI", recYds: 74, targets: 9, receptions: 6, recTDs: 0,
+				offensePct: 0.76, targetShare: 0.24, airYardsPct: 0.32, wopr: 0.66,
+				recAirYards: 82, recYAC: 26, rec20: 1, expRecYds: 68, totalEPA: 5.4,
+				rzOpps: 1, separation: 2.4, yacAboveExp: 0.5,
+			},
+			{
+				week: 9, opponent: "ATL", recYds: 32, targets: 6, receptions: 5, recTDs: 2,
+				offensePct: 0.69, targetShare: 0.18, airYardsPct: 0.24, wopr: 0.48,
+				recAirYards: 41, recYAC: 11, rec20: 0, expRecYds: 59, totalEPA: 2.7,
+				rzOpps: 2, separation: 1.9, yacAboveExp: -2.1,
+			},
 		}
 	}
 	out := make([]db.NFLversePlayerWeek, 0, len(lines))

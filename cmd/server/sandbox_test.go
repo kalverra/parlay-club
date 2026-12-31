@@ -1012,12 +1012,12 @@ func assertResearchShowcase(t *testing.T, app *sandboxApp, client *http.Client, 
 		assert.Contains(t, body, `data-correlated-stat="targets"`, context)
 		assert.Contains(t, body, `data-correlated-stat="target_share"`, context)
 		assert.Contains(t, body, "data-opp-defense-chart", context)
-		assert.Equal(t, 5, strings.Count(body, `class="relative w-full rounded-t-md border-t-2 `),
-			"%s opponent defense bars", context)
 
 		chartIndex := strings.Index(body, "data-opp-defense-chart")
 		require.GreaterOrEqual(t, chartIndex, 0, context)
 		chart := body[chartIndex:]
+		assert.Equal(t, 5, strings.Count(chart, `class="relative w-full rounded-t-md border-t-2 `),
+			"%s opponent defense bars", context)
 		assert.Contains(t, chart, "Def #", "%s opponent overall defense badge", context)
 		assert.Contains(t, chart, "vs WR #", "%s opponent position defense badge", context)
 
