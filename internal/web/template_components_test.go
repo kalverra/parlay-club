@@ -37,7 +37,7 @@ func TestTemplatesMeetTouchFloorAndSeparateDestructiveActions(t *testing.T) {
 		},
 		{
 			file:     "groups.html",
-			contains: []string{`class="flex flex-wrap items-center justify-between gap-3"`},
+			contains: []string{`class="flex flex-wrap items-center justify-between gap-2 sm:gap-3"`},
 		},
 		{
 			file: "week.html",
@@ -204,7 +204,7 @@ func TestTemplatesUseSharedStatusBadgesAndButtons(t *testing.T) {
 			file: "bankroll.html",
 			wants: []string{
 				`class="ui-badge shrink-0"`,
-				`class="ui-chip px-2.5 font-mono tabular-nums"`,
+				`class="ui-chip ui-chip--compact px-2.5 font-mono tabular-nums"`,
 				`class="ui-btn ui-btn--primary w-full"`,
 				`class="ui-btn ui-btn--secondary w-full"`,
 				`class="ui-btn ui-btn--danger ui-btn--sm w-full"`,

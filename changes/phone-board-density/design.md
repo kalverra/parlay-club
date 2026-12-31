@@ -353,7 +353,7 @@ Risk: medium (broad template surface area with chart/capture interactions that r
       `record_group.html`, `record_member.html`, `record_parts.html`, `record_profile.html`) to `.ui-card-pad`, compact
       headers, compact `.ui-segmented` controls, hairline rows, and wrapped names while staying under Research's
       `150 KB` budget.
-- [ ] Conform `web/templates/bankroll.html`, `web/templates/recap.html`, `web/templates/groups.html`, and
+- [x] Conform `web/templates/bankroll.html`, `web/templates/recap.html`, `web/templates/groups.html`, and
       `web/templates/profile.html` to the shared phone density primitives and verify html2canvas Recap capture and
       existing tests pass.
 

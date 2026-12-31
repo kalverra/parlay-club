@@ -1,21 +1,21 @@
 {{define "content"}}
-<section class="space-y-3" data-confirm-pulse>
-  <h1 class="text-xl font-semibold">Profile</h1>
+<section class="space-y-2.5 sm:space-y-4" data-confirm-pulse>
+  <h1 class="text-lg font-semibold leading-tight sm:text-xl">Profile</h1>
 
-  <div class="ui-card flex items-center gap-3 p-4">
+  <div class="ui-card ui-card-pad flex items-center gap-2.5 sm:gap-3">
     {{if .User}}{{template "avatar" .User}}{{end}}
     <div class="min-w-0">
-      <p class="truncate text-sm font-medium text-ink">{{if .User}}{{.User.Name}}{{end}}</p>
+      <p class="ui-identity-wrap text-sm font-medium text-ink">{{if .User}}{{.User.Name}}{{end}}</p>
       <p class="text-xs text-ink-subtle">Home book and club members</p>
     </div>
   </div>
 
-  <section class="ui-card space-y-1.5 p-4" data-profile-bankroll-card>
+  <section class="ui-card ui-card-pad space-y-1.5" data-profile-bankroll-card>
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-sm font-semibold text-ink">Bankroll</h2>
       <a
         href="/bankroll"
-        class="inline-flex items-center gap-1 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-accent"
+        class="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-accent"
       >
         {{if .BankrollCard.Configured}}Open &rarr;{{else}}Set up &rarr;{{end}}
       </a>
@@ -33,7 +33,7 @@
   </section>
 
   <form
-    class="ui-card space-y-3 p-4"
+    class="ui-card ui-card-pad space-y-3 sm:space-y-4"
     data-profile-form
     hx-post="/me"
     hx-target="#content"
@@ -53,7 +53,7 @@
           {{if eq .HomeBook "draftkings"}}checked{{end}}
           class="peer sr-only"
         >
-        <span class="flex min-h-[40px] items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+        <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
           DraftKings
         </span>
       </label>
@@ -65,7 +65,7 @@
           {{if eq .HomeBook "fanduel"}}checked{{end}}
           class="peer sr-only"
         >
-        <span class="flex min-h-[40px] items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+        <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
           FanDuel
         </span>
       </label>
@@ -77,7 +77,7 @@
           {{if eq .HomeBook ""}}checked{{end}}
           class="peer sr-only"
         >
-        <span class="flex min-h-[40px] items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+        <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
           No preference
         </span>
       </label>
@@ -97,7 +97,7 @@
   </form>
 
   <section
-    class="ui-card space-y-3 p-4"
+    class="ui-card ui-card-pad space-y-3 sm:space-y-4"
     data-theme-picker
     data-theme-saved="{{.Theme.Saved}}"
     {{with .Theme.Holiday}}data-holiday-key="{{.Key}}" data-holiday-theme="{{.Theme}}"{{end}}
@@ -120,9 +120,9 @@
             {{if .Active}}checked{{end}}
             class="peer sr-only"
           >
-          <span class="flex min-h-[40px] items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+          <span class="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
             <span class="h-3 w-3 shrink-0 rounded-full border border-line-strong" style="background-color: {{.ThemeColor}}" aria-hidden="true"></span>
-            <span class="truncate">{{.Label}}</span>
+            <span class="ui-identity-wrap">{{.Label}}</span>
           </span>
         </label>
       {{end}}
@@ -131,7 +131,7 @@
 
   {{if .Push.Enabled}}
   <section
-    class="ui-card space-y-3 p-4"
+    class="ui-card ui-card-pad space-y-3 sm:space-y-4"
     data-push-card
     data-public-key="{{.Push.PublicKey}}"
     hidden
@@ -181,7 +181,7 @@
         Send test
       </button>
     </div>
-    <div class="space-y-2 border-t border-line pt-3">
+    <div class="space-y-2 border-t border-line pt-2.5 sm:pt-3">
       <div>
         <h3 class="text-sm font-semibold text-ink">What to send me</h3>
         <p class="mt-0.5 text-xs text-ink-subtle">Applies to all your devices.</p>
@@ -193,19 +193,19 @@
   </section>
   {{end}}
 
-  <section class="ui-card p-4">
+  <section class="ui-card ui-card-pad">
     <div class="flex items-center justify-between gap-2">
       <h2 class="text-sm font-semibold text-ink">Members</h2>
       <span class="text-xs text-ink-subtle">{{len .Members}} people</span>
     </div>
     <p class="mt-1 text-xs text-ink-subtle">Inactive people keep their history but drop out of pickers and new slips.</p>
-    <ul class="mt-3 space-y-2">
+    <ul class="mt-2 ui-row-list border-t border-line">
       {{range .Members}}
-        <li class="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2">
+        <li class="ui-row-item flex min-h-11 items-center justify-between gap-2.5 px-0">
           <div class="flex min-w-0 items-center gap-2">
             {{template "avatar" .Avatar}}
             <div class="min-w-0">
-              <p class="truncate text-sm text-ink">{{.Name}}{{if .Self}} <span class="text-xs text-ink-muted">(you)</span>{{end}}</p>
+              <p class="ui-identity-wrap text-sm text-ink">{{.Name}}{{if .Self}} <span class="text-xs text-ink-muted">(you)</span>{{end}}</p>
               <p class="text-xs {{if .Active}}text-positive-ink{{else}}text-ink-subtle{{end}}">
                 {{if .Active}}Active{{else}}Inactive{{end}}
               </p>
@@ -241,14 +241,14 @@
     </ul>
   </section>
 
-  <section class="ui-card space-y-1.5 p-4">
+  <section class="ui-card ui-card-pad space-y-1.5">
     <h2 class="text-sm font-semibold text-ink">Market-wide math</h2>
     <p class="text-xs text-ink-subtle">
       Full-slate archived NFL markets&mdash;no private group slips.
     </p>
     <a
       href="/docs/market-eval?from=/me"
-      class="inline-flex items-center gap-1 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-accent"
+      class="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-accent"
     >
       See how the math held up across the NFL &rarr;
     </a>

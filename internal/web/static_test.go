@@ -1142,7 +1142,7 @@ func TestTemplatesMarkConfirmPulseTargets(t *testing.T) {
 		},
 		{
 			file:    "profile.html",
-			anchors: []string{`class="space-y-3"`},
+			anchors: []string{`class="space-y-2.5 sm:space-y-4"`},
 		},
 		{
 			file:    "bankroll.html",
@@ -1155,7 +1155,7 @@ func TestTemplatesMarkConfirmPulseTargets(t *testing.T) {
 		{
 			file: "groups.html",
 			anchors: []string{
-				`class="ui-card space-y-4 p-4"`,
+				`class="ui-card ui-card-pad space-y-3 sm:space-y-4"`,
 				`hx-post="/groups"`,
 			},
 		},

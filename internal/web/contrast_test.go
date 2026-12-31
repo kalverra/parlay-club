@@ -49,7 +49,11 @@ func TestPageCanvasViewsUsePageInkTokens(t *testing.T) {
 		})
 		require.NoError(t, err)
 		body := string(raw)
-		assert.Contains(t, body, `id="recap-share-card" class="space-y-4 rounded-xl bg-page p-3 text-page-ink"`)
+		assert.Contains(
+			t,
+			body,
+			`id="recap-share-card" class="space-y-2.5 rounded-xl bg-page p-2.5 text-page-ink sm:space-y-4 sm:p-3"`,
+		)
 		assert.Contains(t, body, `class="font-display text-sm font-semibold text-page-ink"`)
 		assert.Contains(t, body, `class="text-2xs font-medium text-page-muted">Sunday Parlay Club</p>`)
 		assert.Contains(t, body, `class="hidden text-xs text-page-muted" data-share-feedback`)

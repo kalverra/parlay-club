@@ -1,26 +1,26 @@
 {{define "content"}}
-<section class="space-y-4">
-  <div class="flex flex-wrap items-center justify-between gap-3">
+<section class="space-y-2.5 sm:space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
     <div class="min-w-0 space-y-0.5">
-      <h1 class="text-xl font-semibold">
+      <h1 class="text-lg font-semibold leading-tight sm:text-xl">
         {{if .HasRecap}}{{.WeekLabel}} Recap{{else}}Weekly Club Recap{{end}}
       </h1>
       {{if .HasGroup}}
-        <p class="text-sm text-page-muted">{{.GroupName}}</p>
+        <p class="ui-identity-wrap text-xs text-page-muted sm:text-sm">{{.GroupName}}</p>
       {{end}}
     </div>
 
     {{if or .Weeks .HasRecap}}
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
         {{if .Weeks}}
-          <form method="get" action="/recap" class="flex items-center gap-2">
+          <form method="get" action="/recap" class="flex shrink-0 items-center gap-2">
             <label for="recap-week" class="sr-only">Week</label>
             <select
               id="recap-week"
               name="week"
               aria-label="Settled week"
               onchange="this.form.submit()"
-              class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-sm font-medium text-ink focus:border-accent focus:outline-none"
+              class="min-h-11 rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink focus:border-accent focus:outline-none sm:text-sm"
             >
               {{range .Weeks}}
                 <option value="{{.ID}}"{{if .Current}} selected{{end}}>{{.Label}}</option>
@@ -30,7 +30,7 @@
               <button
                 data-track="recap-week-go"
                 type="submit"
-                class="rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-sm font-medium text-ink"
+                class="min-h-11 rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink sm:text-sm"
               >
                 Go
               </button>
@@ -41,7 +41,7 @@
           <button
             data-track="share-recap"
             type="button"
-            class="rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-accent-ink hover:opacity-90"
+            class="ui-btn ui-btn--primary ui-btn--sm shrink-0"
             data-share-card-image
             data-share-target="#recap-share-card"
             data-share-filename="recap-week-{{.WeekID}}.png"
@@ -60,28 +60,28 @@
   {{end}}
 
   {{if not .HasGroup}}
-    <p class="ui-card border-dashed p-4 text-sm text-ink-muted">
+    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
       Join or create a group to see its Weekly Club Recap.
     </p>
   {{else if not .HasRecap}}
-    <div class="ui-card border-dashed p-4 text-sm text-ink-muted space-y-2">
+    <div class="ui-card ui-card-pad border-dashed text-sm text-ink-muted space-y-2">
       <p>No settled weeks yet. Once a Co-Op slip, Versus match, or Pick-Em slate finishes grading, the recap will land here.</p>
       <a
         href="/record"
-        class="inline-flex rounded-md border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-ink hover:bg-surface"
+        class="ui-btn ui-btn--secondary ui-btn--sm"
       >Open Record Book</a>
     </div>
   {{else}}
-    <div id="recap-share-card" class="space-y-4 rounded-xl bg-page p-3 text-page-ink" data-share-card data-weekly-recap>
+    <div id="recap-share-card" class="space-y-2.5 rounded-xl bg-page p-2.5 text-page-ink sm:space-y-4 sm:p-3" data-share-card data-weekly-recap>
       <div class="flex flex-wrap items-baseline justify-between gap-2 border-b border-line pb-2">
         <p class="font-display text-sm font-semibold text-page-ink">
           {{if .GroupName}}{{.GroupName}} &middot; {{end}}{{.WeekLabel}} Recap
         </p>
         <p class="text-2xs font-medium text-page-muted">Sunday Parlay Club</p>
       </div>
-      <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-3" data-recap-strips>
+      <div class="grid grid-cols-1 gap-2 sm:grid-cols-3 sm:gap-2.5" data-recap-strips>
         {{if .CoOp.Has}}
-          <div class="ui-card p-3.5" data-recap-coop-strip>
+          <div class="ui-card ui-card-pad" data-recap-coop-strip>
             <p class="text-xs font-medium text-ink-muted">Co-Op</p>
             <div class="mt-1 flex items-baseline justify-between gap-2">
               <p class="font-mono text-xl font-semibold tabular-nums text-ink">{{.CoOp.Record}}</p>
@@ -96,7 +96,7 @@
         {{end}}
 
         {{if .Versus.Has}}
-          <div class="ui-card p-3.5" data-recap-versus-strip>
+          <div class="ui-card ui-card-pad" data-recap-versus-strip>
             <p class="text-xs font-medium text-ink-muted">Versus</p>
             <p class="mt-1 font-mono text-xl font-semibold tabular-nums text-ink">
               {{.Versus.GroupBeatsHouse}}&ndash;{{.Versus.HouseWins}}
@@ -108,13 +108,13 @@
         {{end}}
 
         {{if .PickEm.Has}}
-          <div class="ui-card p-3.5" data-recap-pickem-strip>
+          <div class="ui-card ui-card-pad" data-recap-pickem-strip>
             <p class="text-xs font-medium text-ink-muted">Pick-Em</p>
             <div class="mt-1 flex items-baseline justify-between gap-2">
               <p class="font-mono text-xl font-semibold tabular-nums text-ink">{{.PickEm.Record}}</p>
               <span class="font-mono text-sm font-semibold tabular-nums text-ink-muted">{{.PickEm.HitPct}}</span>
             </div>
-            <p class="mt-0.5 truncate text-xs text-ink-subtle">
+            <p class="ui-identity-wrap mt-0.5 text-xs text-ink-subtle">
               {{if .PickEm.TopPickers}}
                 Top: {{.PickEm.TopPickers}}{{if .PickEm.TopRecord}} ({{.PickEm.TopRecord}}){{end}}
               {{else}}
@@ -126,11 +126,11 @@
       </div>
 
       {{if .Awards}}
-        <section class="space-y-2.5" data-recap-awards>
+        <section class="space-y-2 sm:space-y-2.5" data-recap-awards>
           <h2 class="text-base font-semibold">Weekly Superlatives</h2>
-          <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          <div class="grid grid-cols-1 gap-2 sm:gap-2.5 sm:grid-cols-2">
             {{range .Awards}}
-              <article class="ui-card p-3.5 space-y-1.5" data-recap-award="{{.Code}}">
+              <article class="ui-card ui-card-pad space-y-1.5" data-recap-award="{{.Code}}">
                 <div class="flex items-start justify-between gap-2">
                   <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{.ToneClass}}">
                     {{.Title}}
@@ -154,14 +154,14 @@
       {{end}}
 
       {{if .CoOp.Slips}}
-        <section class="space-y-2.5" data-recap-coop-slips>
+        <section class="space-y-2 sm:space-y-2.5" data-recap-coop-slips>
           <h2 class="text-base font-semibold">Co-Op slips</h2>
-          <div class="space-y-2.5">
+          <div class="space-y-2 sm:space-y-2.5">
             {{range .CoOp.Slips}}
-              <article class="ui-card p-3.5 space-y-2.5">
+              <article class="ui-card ui-card-pad space-y-2 sm:space-y-2.5">
                 <div class="flex items-start justify-between gap-2">
                   <div class="min-w-0 space-y-1">
-                    <a href="/slips/{{.SlipID}}" class="block truncate text-sm font-semibold text-ink hover:underline">
+                    <a href="/slips/{{.SlipID}}" class="ui-identity-wrap block text-sm font-semibold text-ink hover:underline">
                       {{.Name}}
                     </a>
                     <div class="flex flex-wrap items-center gap-1.5 text-2xs">
@@ -182,7 +182,7 @@
                 </div>
 
                 {{if .Autopsy.Show}}
-                  <div class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs space-y-1" data-recap-autopsy>
+                  <div class="rounded-lg border border-line bg-surface-2 px-2.5 py-1.5 text-xs space-y-1 sm:px-3 sm:py-2" data-recap-autopsy>
                     <p class="font-medium text-ink">{{.Autopsy.Headline}}</p>
                     {{if .Autopsy.HasSnapshots}}
                       <p class="text-2xs text-ink-muted tabular-nums">
@@ -207,26 +207,26 @@
       {{end}}
 
       {{if .Versus.Matches}}
-        <section class="space-y-2.5" data-recap-versus-matches>
+        <section class="space-y-2 sm:space-y-2.5" data-recap-versus-matches>
           <h2 class="text-base font-semibold">Versus matches</h2>
-          <div class="space-y-2.5">
+          <div class="space-y-2 sm:space-y-2.5">
             {{range .Versus.Matches}}
               <a
                 href="/slips/{{.SlipID}}"
-                class="ui-card block p-3.5 transition hover:border-line-strong hover:bg-surface-2"
+                class="ui-card ui-card-pad block transition hover:border-line-strong hover:bg-surface-2"
               >
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                   <div class="min-w-0 space-y-0.5">
-                    <p class="truncate text-sm font-semibold text-ink">{{.Name}}</p>
+                    <p class="ui-identity-wrap text-sm font-semibold text-ink">{{.Name}}</p>
                     <p class="text-xs text-ink-muted">
                       {{if .RulesSummary}}{{.RulesSummary}} &middot; {{end}}{{.EnteredCount}} entered
                     </p>
                   </div>
-                  <div class="flex items-center gap-2">
+                  <div class="flex flex-wrap items-center gap-2">
                     {{if .WinningOdds}}
                       {{template "price-chance" .WinningPriceChance}}
                     {{end}}
-                    <span class="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold {{if .WinnerIsHouse}}border-danger bg-danger-soft text-danger-ink{{else if gt .CasherCount 0}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}">
+                    <span class="ui-identity-wrap inline-block max-w-full rounded-full border px-2 py-0.5 text-xs font-semibold {{if .WinnerIsHouse}}border-danger bg-danger-soft text-danger-ink{{else if gt .CasherCount 0}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}}">
                       Winner: {{.WinnerName}}
                     </span>
                   </div>
