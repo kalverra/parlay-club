@@ -223,7 +223,7 @@ Risk: low (additive slots on a card whose markup and behavior stay the same, cov
       tests.
 - [x] Read `data-term-drill-context` and the link attributes in `openStandaloneTermTip`, fill the standalone card's
   context note and extra link, add link rewriting, and close standalone cards on `htmx:beforeSwap`.
-- [ ] Add the client guard for an acting ancestor ahead of any prevent-default, assert the script contract in
+- [x] Add the client guard for an acting ancestor ahead of any prevent-default, assert the script contract in
   `static_test.go`, and add the trigger's style to `input.css`.
 
 ### Phase 2: Free badges explain themselves

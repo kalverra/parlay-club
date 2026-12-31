@@ -1226,6 +1226,14 @@ document.addEventListener("click", (event) => {
     if (!drill) {
       return;
     }
+    if (
+      drill.parentElement &&
+      drill.parentElement.closest(
+        "button, a[href], summary, label, input, select, textarea, details[data-term-tip]",
+      )
+    ) {
+      return;
+    }
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
       return;
     }

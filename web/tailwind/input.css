@@ -2312,6 +2312,18 @@ details:not([open]) > :not(summary) {
   text-underline-offset: 0.12em;
 }
 
+/* A chance badge that opens the shared explainer keeps its pill colors,
+   padding, and spacing, so it reads the same in a flex row as a plain badge. */
+[data-chance-explain] {
+  text-decoration: none;
+  cursor: pointer;
+}
+
+[data-chance-explain]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 [data-term-tip] > summary {
   cursor: pointer;
   list-style: none;

@@ -912,6 +912,43 @@ func TestAppJSStandaloneTermTipUsesContextAndExtraLink(t *testing.T) {
 	assert.Contains(t, termTips[stateStart:stateStart+renderStart], "termTipContextHtml(entry, contextKey)")
 }
 
+func TestAppJSGuardsStandaloneTermTipsInsideActingControls(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	handlerStart := strings.Index(script, `document.addEventListener("click", (event) => {`)
+	require.NotEqual(t, -1, handlerStart, "the term explainer click handler exists")
+	handler := script[handlerStart:]
+
+	standaloneStart := strings.Index(handler, "if (!details) {")
+	require.NotEqual(t, -1, standaloneStart, "the standalone trigger branch exists")
+	standalone := handler[standaloneStart:]
+
+	closeStart := strings.Index(standalone, `if (target.closest("[data-term-tip-close]"))`)
+	require.NotEqual(t, -1, closeStart, "the close control branch closes the standalone branch")
+	standalone = standalone[:closeStart]
+
+	guardedCall := `drill.parentElement.closest(`
+	require.Contains(t, standalone, guardedCall)
+	require.Contains(t, standalone,
+		`"button, a[href], summary, label, input, select, textarea, details[data-term-tip]"`,
+		"the guard covers buttons, links, summaries, labels, form controls, and disclosures")
+
+	guard := strings.Index(standalone, guardedCall)
+	prevent := strings.Index(standalone, "event.preventDefault();")
+	require.NotEqual(t, -1, prevent, "the standalone branch prevents default when it opens a card")
+	assert.Less(t, guard, prevent, "an acting ancestor returns the tap before it is prevented")
+	assert.Contains(t, standalone[guard:prevent], "return;",
+		"the guarded branch returns without opening a card")
+
+	cssRaw, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	assert.Contains(t, string(cssRaw), "[data-chance-explain]")
+}
+
 func TestStaticCSSStagesSheetMotionAndStrips(t *testing.T) {
 	t.Parallel()
 
