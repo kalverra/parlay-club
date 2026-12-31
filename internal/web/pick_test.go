@@ -156,12 +156,20 @@ func seedSignalBoard(t *testing.T, fixture *slipFixture) (db.Game, db.Game) {
 
 	now := time.Now().UTC()
 	game := addGame(t, fixture, gameKickoff())
+	injuries := `[{"team":{"abbreviation":"BUF"},"injuries":[{"athlete":{"id":"wr-out","displayName":"Other Receiver","position":{"abbreviation":"WR"}},"status":"Out","details":{"type":"Hamstring"}}]}]`
+	game.InjuriesJSON = &injuries
+	_, upsertErr := fixture.store.UpsertGame(t.Context(), game)
+	require.NoError(t, upsertErr)
 	other := addSecondGameAt(
 		t, fixture, "401772099", "CIN", "CLE", "Cincinnati Bengals", "Cleveland Browns",
 		gameKickoff().Add(24*time.Hour),
 	)
 	require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
 		{AthleteID: "wr-shakir", FullName: "Khalil Shakir", Team: "BUF", Position: "WR", UpdatedAt: now},
+		{
+			AthleteID: "wr-out", FullName: "Other Receiver", Team: "BUF", Position: "WR",
+			InjuryStatus: "Out", InjuryDate: now.Format(time.RFC3339), UpdatedAt: now,
+		},
 		{AthleteID: "qb-allen", FullName: "Josh Allen", Team: "BUF", Position: "QB", UpdatedAt: now},
 	}))
 	require.NoError(t, fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
@@ -192,7 +200,9 @@ func seedSignalBoard(t *testing.T, fixture *slipFixture) (db.Game, db.Game) {
 		row(game.ID, "pinnacle", "ML", "BUF", "", "TEAM", nil, -160),
 		row(game.ID, "pinnacle", "ML", "MIA", "", "TEAM", nil, 140),
 		row(game.ID, "draftkings", "REC_YDS", "BUF", "Khalil Shakir", "OVER", new(50.5), -110),
+		row(game.ID, "draftkings", "REC_YDS", "BUF", "Khalil Shakir", "UNDER", new(50.5), -110),
 		row(game.ID, "fanduel", "REC_YDS", "BUF", "Khalil Shakir", "OVER", new(50.5), -110),
+		row(game.ID, "fanduel", "REC_YDS", "BUF", "Khalil Shakir", "UNDER", new(50.5), -110),
 		row(game.ID, "draftkings", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110),
 		row(game.ID, "fanduel", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110),
 		row(other.ID, "draftkings", "SPREAD", "CIN", "", "TEAM", new(3.0), -110),
@@ -515,7 +525,7 @@ func TestPickSignalChipsFilterSlateAndDetail(t *testing.T) {
 
 	goodChip := anchorContaining(t, body, `data-signal-chip="good_price"`)
 	assert.NotContains(t, goodChip, `aria-current="true"`)
-	assert.Equal(t, "Good Price 1", visibleText(goodChip))
+	assert.Equal(t, "Good Price 3", visibleText(goodChip))
 	assert.Contains(t, goodChip, `hx-get="/slips/`+strconv.FormatInt(fixture.slip.ID, 10)+`/pick/results?`)
 	assert.Contains(t, goodChip, "sig=good_price")
 	assert.Contains(t, goodChip, `hx-target="#pick-body"`)
@@ -544,7 +554,7 @@ func TestPickSignalChipsFilterSlateAndDetail(t *testing.T) {
 	assert.Contains(t, clearChip, fmt.Sprintf(`hx-push-url="/slips/%d/pick?`, fixture.slip.ID))
 
 	statsDetail := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&sig=promising").Body.String())
-	assert.Contains(t, statsDetail, `data-active-signal="stats"`)
+	assert.Contains(t, statsDetail, `data-active-signal="promising"`)
 	assert.Contains(t, statsDetail, "Khalil Shakir")
 	assert.NotContains(t, statsDetail, "Josh Allen", "a prop without a stats edge is filtered out")
 	assert.NotContains(t, statsDetail, "BUF ML")
@@ -562,7 +572,7 @@ func TestPickSignalChipsFilterSlateAndDetail(t *testing.T) {
 	))
 	require.Equal(t, http.StatusOK, slateRec.Code, slateRec.Body.String())
 	slateBody := slateRec.Body.String()
-	assert.Contains(t, slateBody, `name="sig" value="stats"`)
+	assert.Contains(t, slateBody, `name="sig" value="promising"`)
 	assert.Contains(t, slateBody, "game="+game.ID)
 	assert.NotContains(t, slateBody, "game="+other.ID)
 	assert.Contains(t, slateBody, "sig=promising", "window and game links keep the signal")
@@ -581,8 +591,8 @@ func TestPickSignalChipsFilterSlateAndDetail(t *testing.T) {
 		fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=lines&sig=promising", fixture.slip.ID, game.ID), nil,
 	))
 	require.Equal(t, http.StatusOK, tabRec.Code, tabRec.Body.String())
-	assert.Contains(t, tabRec.Body.String(), `data-signal="stats"`)
-	assert.Contains(t, tabRec.Body.String(), `name="sig" value="stats"`)
+	assert.Contains(t, tabRec.Body.String(), `data-signal="promising"`)
+	assert.Contains(t, tabRec.Body.String(), `name="sig" value="promising"`)
 	assert.Contains(t, tabRec.Body.String(), "sig=promising")
 
 	// Legacy ?q= is ignored so old bookmarks never trap a person in a filtered board.
