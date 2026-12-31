@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Dedicated Signals screen](../board-and-research/signals-screen.md) (2026-12-31): Give +EV, Good Price, and Promising Picks their own screen that lists every match, says why each leg matched, and lets friends filter, sort, and add legs without leaving the list.
 - [Add Next Gen Stats and richer nflverse metrics to research](../board-and-research/research-advanced-stats.md) (2026-12-30): Enrich player and team research cards with already-downloaded nflverse metrics and free weekly AWS Next Gen Stats, presented as compact visual tiles, overlays, and one-tap glossary explainers.
 - [Streamline research pages and visual previews](../board-and-research/research-visual-redesign.md) (2026-12-30): Consolidate player and team research pages and in-page previews so the most useful chart and price comparison sit at the top of a phone screen without repeating facts.
 - [Unify Build and Pick Board on the game-first view](../board-and-research/unified-pick-and-build.md) (2026-12-30): Unify the Build tab and the Pick Board into one game-first screen with a compact, FanDuel-style "Best fits for this slip" carousel for the week and for each focused game.
