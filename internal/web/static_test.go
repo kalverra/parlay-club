@@ -766,7 +766,7 @@ func TestAppJSDrillsInAndDismissesTermTips(t *testing.T) {
 		"return response.json();",
 		"const termTipStacks = new WeakMap()",
 		"function snapshotTermTip(details)",
-		"function termTipStateFromEntry(slug, entry)",
+		`function termTipStateFromEntry(slug, entry, contextKey = "")`,
 		"function ensureTermTipCard(details)",
 		"function renderTermTipState(details, state, stack)",
 		"function applyTermTipVisitedGuard(details, stack)",
@@ -856,6 +856,60 @@ func TestAppJSDrillsInAndDismissesTermTips(t *testing.T) {
 		"closing a floating card through toggle removes it from the DOM")
 	assert.Contains(t, toggleHandler, "event.target.remove();",
 		"a closed floating card cannot linger as an orphan")
+}
+
+func TestAppJSStandaloneTermTipUsesContextAndExtraLink(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.js")
+	require.NoError(t, err)
+	script := string(source)
+
+	start := strings.Index(script, "// Inline term explainers")
+	require.NotEqual(t, -1, start, "the inline term explainer block exists")
+	end := strings.Index(script[start:], "// Edge-fade cues")
+	require.NotEqual(t, -1, end, "the term explainer block closes before strip overflow")
+	termTips := script[start : start+end]
+
+	for _, want := range []string{
+		`data-term-drill-context`,
+		`data-term-drill-link`,
+		`data-term-drill-href`,
+		`entry.contexts[contextKey]`,
+		`link.setAttribute("data-term-tip-link", "");`,
+		`link.setAttribute("href", item.href);`,
+		"rewriteTermHrefs(body);",
+		`url.pathname !== "/docs"`,
+		"context.innerHTML = state.contextHtml;",
+		`document.addEventListener("htmx:beforeSwap", () => {`,
+		`details[data-term-tip][data-term-tip-floating]`,
+		"closeTermTip(tip);",
+	} {
+		assert.Contains(t, termTips, want)
+	}
+
+	openStart := strings.Index(termTips, "async function openStandaloneTermTip(link)")
+	require.NotEqual(t, -1, openStart)
+	closeStart := strings.Index(termTips[openStart:], "function positionTermTipBody(details)")
+	require.NotEqual(t, -1, closeStart)
+	openBody := termTips[openStart : openStart+closeStart]
+
+	for _, want := range []string{
+		`const contextKey = link.getAttribute("data-term-drill-context") || "";`,
+		`const extraLabel = link.getAttribute("data-term-drill-link") || "";`,
+		`const extraHref = link.getAttribute("data-term-drill-href") || "";`,
+		"termTipStateFromEntry(slug, entry, contextKey)",
+		`root.links = [{ label: extraLabel, href: extraHref }];`,
+		"renderTermTipState(details, root, stack)",
+	} {
+		assert.Contains(t, openBody, want)
+	}
+
+	stateStart := strings.Index(termTips, `function termTipStateFromEntry(slug, entry, contextKey = "")`)
+	require.NotEqual(t, -1, stateStart)
+	renderStart := strings.Index(termTips[stateStart:], "function renderTermTipState(details, state, stack)")
+	require.NotEqual(t, -1, renderStart)
+	assert.Contains(t, termTips[stateStart:stateStart+renderStart], "termTipContextHtml(entry, contextKey)")
 }
 
 func TestStaticCSSStagesSheetMotionAndStrips(t *testing.T) {

@@ -723,7 +723,11 @@ function termTipGlossaryLink(body) {
     return null;
   }
   for (const child of body.children) {
-    if (child instanceof HTMLAnchorElement && !child.hasAttribute("data-term-drill")) {
+    if (
+      child instanceof HTMLAnchorElement &&
+      !child.hasAttribute("data-term-drill") &&
+      !child.hasAttribute("data-term-tip-link")
+    ) {
       return child;
     }
   }
@@ -744,7 +748,10 @@ function termHrefWithFrom(href) {
   } catch {
     return href;
   }
-  if (url.origin !== window.location.origin || !url.pathname.startsWith("/docs/")) {
+  if (
+    url.origin !== window.location.origin ||
+    (url.pathname !== "/docs" && !url.pathname.startsWith("/docs/"))
+  ) {
     return href;
   }
   if (!url.searchParams.has("from")) {
@@ -779,6 +786,12 @@ function snapshotTermTip(details) {
   const summary = body.querySelector("[data-term-tip-summary]");
   const example = body.querySelector("[data-term-tip-example]");
   const glossary = termTipGlossaryLink(body);
+  const links = Array.from(body.querySelectorAll("[data-term-tip-link]"))
+    .map((link) => ({
+      label: link.textContent || "",
+      href: link.getAttribute("href") || "",
+    }))
+    .filter((link) => link.label && link.href);
   return {
     slug: details.getAttribute("data-term-tip") || "",
     title: title ? title.textContent : "",
@@ -786,17 +799,26 @@ function snapshotTermTip(details) {
     summaryHtml: summary ? summary.innerHTML : "",
     exampleHtml: example ? example.innerHTML : null,
     href: glossary ? glossary.getAttribute("href") || "" : "",
+    links,
   };
 }
 
-function termTipStateFromEntry(slug, entry) {
+function termTipContextHtml(entry, contextKey) {
+  if (!entry || !contextKey || !entry.contexts) {
+    return null;
+  }
+  return entry.contexts[contextKey] || null;
+}
+
+function termTipStateFromEntry(slug, entry, contextKey = "") {
   return {
     slug,
     title: entry.term || slug,
-    contextHtml: null,
+    contextHtml: termTipContextHtml(entry, contextKey),
     summaryHtml: entry.summaryHtml || "",
     exampleHtml: entry.exampleHtml || "",
     href: entry.href || `/docs/glossary#term-${slug}`,
+    links: [],
   };
 }
 
@@ -866,10 +888,26 @@ function renderTermTipState(details, state, stack) {
     example.remove();
   }
 
+  for (const oldLink of body.querySelectorAll("[data-term-tip-link]")) {
+    oldLink.remove();
+  }
   const glossary = termTipGlossaryLink(body);
+  if (state.links) {
+    for (const item of state.links) {
+      if (!item || !item.label || !item.href) {
+        continue;
+      }
+      const link = document.createElement("a");
+      link.setAttribute("data-term-tip-link", "");
+      link.textContent = item.label;
+      link.setAttribute("href", item.href);
+      body.insertBefore(link, glossary);
+    }
+  }
   if (glossary && state.href) {
     glossary.setAttribute("href", termHrefWithFrom(state.href));
   }
+  rewriteTermHrefs(body);
 }
 
 function applyTermTipVisitedGuard(details, stack) {
@@ -1046,6 +1084,9 @@ function createStandaloneTermTip(slug, entry, anchor) {
 async function openStandaloneTermTip(link) {
   const slug = link.getAttribute("data-term-drill") || "";
   const href = termHrefWithFrom(link.getAttribute("href") || "");
+  const contextKey = link.getAttribute("data-term-drill-context") || "";
+  const extraLabel = link.getAttribute("data-term-drill-link") || "";
+  const extraHref = link.getAttribute("data-term-drill-href") || "";
   if (!slug) {
     if (href) {
       window.location.assign(href);
@@ -1075,13 +1116,16 @@ async function openStandaloneTermTip(link) {
     closeTermTip(other);
   }
   const details = createStandaloneTermTip(slug, entry, link);
+  const root = termTipStateFromEntry(slug, entry, contextKey);
+  if (extraLabel && extraHref) {
+    root.links = [{ label: extraLabel, href: extraHref }];
+  }
+  const stack = [root];
+  termTipStacks.set(details, stack);
   document.body.appendChild(details);
   details.open = true;
-  const stack = ensureTermTipCard(details);
-  if (stack) {
-    renderTermTipState(details, stack[0], stack);
-    applyTermTipVisitedGuard(details, stack);
-  }
+  renderTermTipState(details, root, stack);
+  applyTermTipVisitedGuard(details, stack);
   showTermTipBody(details);
   positionTermTipBody(details);
 }
@@ -1222,6 +1266,14 @@ function closeOffscreenTermTips() {
     }
   }
 }
+
+// A swap can remove the trigger a floating card is anchored to, so close the
+// card before the DOM changes instead of leaving it pointing at a stale link.
+document.addEventListener("htmx:beforeSwap", () => {
+  for (const tip of document.querySelectorAll("details[data-term-tip][data-term-tip-floating]")) {
+    closeTermTip(tip);
+  }
+});
 
 window.addEventListener(
   "scroll",
