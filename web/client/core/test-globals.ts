@@ -16,11 +16,20 @@ export function withGlobals<T>(values: Record<string, unknown>, run: () => T): T
   for (const [name, value] of Object.entries(values)) {
     Object.defineProperty(globalThis, name, { value, configurable: true });
   }
-  try {
-    return run();
-  } finally {
+  const restore = () => {
     for (const [name, descriptor] of Object.entries(originals)) {
       restoreDescriptor(name, descriptor);
     }
+  };
+  try {
+    const result = run();
+    if (result && (typeof result === "object" || typeof result === "function") && "then" in result) {
+      return Promise.resolve(result).finally(restore) as T;
+    }
+    restore();
+    return result;
+  } catch (error) {
+    restore();
+    throw error;
   }
 }

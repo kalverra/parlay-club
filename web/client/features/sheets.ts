@@ -8,9 +8,15 @@ import { htmxEventDetail } from "../core/htmx.ts";
 import {
   clearSheetBodyAfterClose,
   closeModalSheet,
+  modalRequestTrigger,
   openModalSheet,
   rememberModalRequestTrigger,
 } from "../core/modal.ts";
+
+export interface SheetsOptions {
+  resolveSheetTrigger?: (trigger: Element | null) => Element | null;
+  closeUniversalSearch?: () => void;
+}
 
 let legSheet: HTMLElement | null = null;
 let legSheetBody: HTMLElement | null = null;
@@ -224,7 +230,29 @@ export function handleSheetClick(target: Element): boolean {
   return false;
 }
 
-export function initSheets(ctx: ClientContext): void {
+// Closes the top bar's group sheet when a tap lands outside it.
+export function closeGroupSwitcher(event: Event): void {
+  for (const switcher of document.querySelectorAll<HTMLDetailsElement>("details[data-group-switcher][open]")) {
+    if (!switcher.contains(event.target as Node | null)) {
+      switcher.open = false;
+    }
+  }
+}
+
+// Closes an open help popover when a tap lands outside it, so two popovers
+// never stack awkwardly on a phone. Term tips close in their own document
+// listener so early-return controls cannot leave one open.
+export function closeHelpPopovers(event: Event): void {
+  for (const popover of document.querySelectorAll<HTMLDetailsElement>("details[data-help-popover][open]")) {
+    if (!popover.contains(event.target as Node | null)) {
+      popover.open = false;
+    }
+  }
+}
+
+export function initSheets(ctx: ClientContext, options: SheetsOptions = {}): void {
+  const resolveSheetTrigger = options.resolveSheetTrigger || ((trigger: Element | null) => trigger);
+  const closeUniversalSearch = options.closeUniversalSearch || (() => {});
   legSheet = document.getElementById("leg-sheet");
   legSheetBody = document.getElementById("leg-sheet-body");
   swapSheet = document.getElementById("pick-swap");
@@ -312,6 +340,48 @@ export function initSheets(ctx: ClientContext): void {
     },
     { target: "body" },
   );
+
+  ctx.bus.on("htmx:beforeSwap", (_event, detail) => {
+    if (detail.xhr?.status === 422 && detail.target?.id === "pick-tray") {
+      detail.shouldSwap = true;
+      detail.isError = false;
+    }
+  });
+
+  ctx.bus.on("htmx:afterSwap", (event, detail) => {
+    const target: Element | Document = detail.target || document;
+    const sheetTrigger = resolveSheetTrigger(modalRequestTrigger(event));
+    const targetID = target instanceof Element ? target.id : "";
+    if (targetID === "leg-sheet-body") {
+      openLegSheet(sheetTrigger);
+    }
+    if (targetID === "pick-swap-body") {
+      closeUniversalSearch();
+      openSwapSheet(sheetTrigger);
+    }
+    if (targetID === "pick-tray-body") {
+      openDockSheet(sheetTrigger);
+    }
+    if (targetID === "bet-add-dialog-body") {
+      closeUniversalSearch();
+      openBetAddDialog(sheetTrigger);
+    }
+    if (targetID === "wager-dialog-body") {
+      openWagerDialog(sheetTrigger);
+    }
+  });
+
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) {
+      return;
+    }
+    if (handleSheetClick(target)) {
+      return;
+    }
+    closeGroupSwitcher(event);
+    closeHelpPopovers(event);
+  });
 
   ctx.bus.on(
     "htmx:afterRequest",

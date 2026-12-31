@@ -73,6 +73,12 @@
     }
     writeSessionString(key, String(value), storage);
   }
+  function readLocalString(key, fallback = null, storage = defaultStorage("local")) {
+    return readSessionString(key, fallback, storage);
+  }
+  function writeLocalString(key, value, storage = defaultStorage("local")) {
+    writeSessionString(key, value, storage);
+  }
   function defaultDocument() {
     return typeof document === "undefined" ? null : document;
   }
@@ -152,6 +158,574 @@
     }
     window.htmx.trigger(target, name, detail);
     return true;
+  }
+
+  // web/client/core/toast.ts
+  var toastTimer = null;
+  function showToast(message, tone = "error") {
+    const existing = document.getElementById("app-toast");
+    if (existing) {
+      existing.remove();
+    }
+    const openDialogs = document.querySelectorAll("dialog[open]");
+    const container = openDialogs.length > 0 ? openDialogs[openDialogs.length - 1] : document.body;
+    const success = tone === "success";
+    const toast = document.createElement("p");
+    toast.id = "app-toast";
+    toast.setAttribute("role", success ? "status" : "alert");
+    const toneClasses = success ? "border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink" : "border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink";
+    toast.className = `fixed inset-x-3 bottom-20 z-40 mx-auto max-w-sm rounded-lg border ${toneClasses} shadow-xl`;
+    toast.textContent = message;
+    container.append(toast);
+    if (toastTimer !== null) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toast.remove(), 4e3);
+  }
+
+  // web/client/core/dom.ts
+  function isConnectedElement(value) {
+    return typeof value === "object" && value !== null && "nodeType" in value && value.nodeType === 1 && "isConnected" in value && value.isConnected === true;
+  }
+  function elementID(value) {
+    if (typeof value !== "object" || value === null || !("id" in value)) {
+      return "";
+    }
+    return typeof value.id === "string" ? value.id : "";
+  }
+  function swappedRoot(event, doc = document) {
+    if (event && isConnectedElement(event.target)) {
+      return event.target;
+    }
+    const target = event && event.detail ? event.detail.target : null;
+    if (isConnectedElement(target)) {
+      return target;
+    }
+    const id = elementID(target);
+    if (id) {
+      return doc.getElementById(id) || doc;
+    }
+    return doc;
+  }
+  function escapeAttrValue(value) {
+    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+      return CSS.escape(value);
+    }
+    return String(value).replace(/["\\]/g, "\\$&");
+  }
+  function datasetIs(element, key, expected) {
+    return element.dataset[key] === expected;
+  }
+  function setDatasetString(element, key, value) {
+    element.dataset[key] = value;
+  }
+
+  // web/client/features/bankroll.ts
+  function bankrollFormatDollars(amount) {
+    if (!Number.isFinite(amount)) {
+      return "";
+    }
+    const negative = amount < 0;
+    const cents = Math.round(Math.abs(amount) * 100);
+    const value = cents % 100 === 0 ? `$${Math.trunc(cents / 100)}` : `$${(cents / 100).toFixed(2)}`;
+    return negative ? `-${value}` : value;
+  }
+  function bankrollRoundFriendly(amount, available) {
+    if (!(available > 0) || !Number.isFinite(available)) {
+      return 0;
+    }
+    if (!(amount > 0) || !Number.isFinite(amount)) {
+      amount = 0;
+    }
+    const capped = Math.min(amount, available);
+    let step = 0.5;
+    if (capped >= 5 && capped <= 50) {
+      step = 1;
+    } else if (capped > 50) {
+      step = 5;
+    }
+    let rounded = Math.round(capped / step) * step;
+    const floor = Math.min(1, available);
+    if (rounded < floor) {
+      rounded = floor;
+    }
+    if (rounded > available) {
+      rounded = available;
+    }
+    return Math.round(rounded * 100) / 100;
+  }
+  function bankrollFormatUnits(units) {
+    if (!(units > 0) || !Number.isFinite(units)) {
+      return "";
+    }
+    const rounded = Math.round(units * 100) / 100;
+    if (Math.abs(rounded * 10 - Math.round(rounded * 10)) < 1e-9) {
+      return `${rounded.toFixed(1)}u`;
+    }
+    return `${rounded.toFixed(2)}u`;
+  }
+  function bankrollPeriodTitle(period) {
+    return period ? period.charAt(0).toUpperCase() + period.slice(1) : "";
+  }
+  function bankrollKellyScale(probability, boost) {
+    const qOverP = (1 - probability) / probability;
+    let scale = Math.min(Math.max(1 / Math.sqrt(Math.max(qOverP, 1)), 0.15), 1);
+    if (boost > 0) {
+      scale = Math.min(scale * (1 + Math.min(boost, 100) / 250), 1.25);
+    }
+    return scale;
+  }
+  function bankrollConviction(value) {
+    if (!value) {
+      return { rated: 0, vibes: 0, playerProb: 0 };
+    }
+    return {
+      rated: Math.max(0, typeof value.rated === "number" && Number.isFinite(value.rated) ? Math.trunc(value.rated) : 0),
+      vibes: Math.max(0, typeof value.vibes === "number" && Number.isFinite(value.vibes) ? Math.trunc(value.vibes) : 0),
+      playerProb: typeof value.playerProb === "number" && Number.isFinite(value.playerProb) ? value.playerProb : 0
+    };
+  }
+  function bankrollKelly(available, baseUnitPct, odds, fairProb, boost, convictionInput) {
+    if (!(available > 0) || !Number.isFinite(available)) {
+      return { amount: 0, label: bankrollFormatDollars(0), note: "" };
+    }
+    const basePct = Number.isFinite(baseUnitPct) && baseUnitPct > 0 ? baseUnitPct : 5;
+    const baseUnit = available * (basePct / 100);
+    const decimal = odds > 0 ? 1 + odds / 100 : odds < 0 ? 1 + 100 / -odds : 0;
+    let probability = fairProb;
+    if (!(probability > 0 && probability < 1)) {
+      probability = decimal > 1 ? 1 / decimal : 0.5;
+    }
+    const conviction = bankrollConviction(convictionInput);
+    const marketScale = bankrollKellyScale(probability, boost);
+    let scale = marketScale;
+    if (conviction.playerProb > 0 && conviction.rated > 0 && marketScale > 0) {
+      const blendedProb = Math.min(Math.max(0.75 * probability + 0.25 * conviction.playerProb, 0.01), 0.99);
+      const blendedScale = bankrollKellyScale(blendedProb, boost);
+      const ratio = Math.min(Math.max(blendedScale / marketScale, 0.75), 1.25);
+      scale = marketScale * ratio;
+    } else if (conviction.vibes > 0 && conviction.rated === 0) {
+      scale = Math.max(marketScale * 0.75, 0.15);
+    }
+    const marketAmount = bankrollRoundFriendly(Math.min(baseUnit * marketScale, available), available);
+    const amount = bankrollRoundFriendly(Math.min(baseUnit * scale, available), available);
+    const units = baseUnit > 0 ? bankrollFormatUnits(amount / baseUnit) : "";
+    let label = units ? `${bankrollFormatDollars(amount)} \xB7 ${units}` : bankrollFormatDollars(amount);
+    let note = "";
+    const pureVibes = conviction.vibes > 0 && conviction.rated === 0;
+    if (pureVibes) {
+      if (amount !== marketAmount) {
+        note = `Vibes pick \u2014 kept light at ${bankrollFormatDollars(amount)} (market-scaled ${bankrollFormatDollars(marketAmount)}).`;
+      }
+    } else if (amount !== marketAmount) {
+      label = `${bankrollFormatDollars(amount)} \xB7 market ${bankrollFormatDollars(marketAmount)}, nudged for your read`;
+    }
+    return { amount, baseUnit, scale, units, label, note };
+  }
+  function bankrollHorizon(available, weeksLeft, betsPerWeek, placed, convictionInput) {
+    const weeks = Math.max(1, Number.isFinite(weeksLeft) ? Math.trunc(weeksLeft) : 1);
+    const perWeek = Math.max(1, Number.isFinite(betsPerWeek) ? Math.trunc(betsPerWeek) : 2);
+    const already = Math.max(0, Number.isFinite(placed) ? Math.trunc(placed) : 0);
+    const safeAvailable = available > 0 && Number.isFinite(available) ? available : 0;
+    const remainingBets = Math.max((weeks - 1) * perWeek + Math.max(perWeek - already, 1), 1);
+    const weeklyBudget = safeAvailable / weeks;
+    const marketAmount = bankrollRoundFriendly(Math.min(safeAvailable / remainingBets, safeAvailable), safeAvailable);
+    const conviction = bankrollConviction(convictionInput);
+    let amount = marketAmount;
+    let note = "";
+    if (conviction.vibes > 0 && conviction.rated === 0) {
+      amount = bankrollRoundFriendly(Math.min(safeAvailable / remainingBets * 0.75, safeAvailable), safeAvailable);
+      if (amount !== marketAmount) {
+        note = `Vibes pick \u2014 kept light at ${bankrollFormatDollars(amount)} (market-scaled ${bankrollFormatDollars(marketAmount)}).`;
+      }
+    }
+    const label = `${bankrollFormatDollars(amount)}/bet \xB7 ${bankrollFormatDollars(weeklyBudget)}/wk to last ${weeks} ${weeks === 1 ? "wk" : "wks"}`;
+    return { amount, weeklyBudget, weeksLeft: weeks, remainingBets, label, note };
+  }
+  function bankrollLimit(used, limitAmount, period, kind, candidate, includeHeadroom) {
+    const active = period !== "none" && Number.isFinite(limitAmount) && limitAmount > 0 && Number.isFinite(used);
+    if (!active) {
+      return {
+        active: false,
+        status: "ok",
+        ratio: 0,
+        percent: 0,
+        width: 0,
+        barClass: "bg-positive",
+        name: "",
+        summary: "No soft limit set.",
+        headline: "",
+        copy: ""
+      };
+    }
+    const safeCandidate = Number.isFinite(candidate) && candidate > 0 ? candidate : 0;
+    const projected = used + safeCandidate;
+    const ratio = projected / limitAmount;
+    const percent = ratio * 100;
+    const status = ratio > 1 ? "over" : ratio >= 0.8 ? "near" : "ok";
+    const width = Math.min(Math.max(percent, 0), 100);
+    const barClass = status === "over" ? "bg-danger" : status === "near" ? "bg-warning" : "bg-positive";
+    const periodLabel = { week: "weekly", month: "monthly", season: "season" }[period] || "";
+    const kindLabel = kind === "loss" ? "loss" : "spend";
+    const name = `${periodLabel} ${kindLabel} limit`;
+    const summary = `${bankrollFormatDollars(projected)} of ${bankrollFormatDollars(limitAmount)} ${name}`;
+    let headline = "";
+    let copy = "";
+    if (ratio > 1) {
+      headline = `Heads up: that's ${bankrollFormatDollars(projected - limitAmount)} past your ${name} (${bankrollFormatDollars(projected)} of ${bankrollFormatDollars(limitAmount)}).`;
+      copy = headline;
+    } else if (ratio >= 0.8) {
+      headline = `Heads up: that's ${Math.round(percent)}% of your ${name} (${bankrollFormatDollars(projected)} of ${bankrollFormatDollars(limitAmount)}).`;
+      copy = headline;
+    } else if (includeHeadroom) {
+      copy = `${bankrollFormatDollars(Math.max(limitAmount - projected, 0))} left in your ${name}.`;
+    }
+    return { active, status, ratio, percent, width, barClass, name, summary, headline, copy };
+  }
+  function bankrollLimitCopyFor(container, candidate, includeHeadroom) {
+    if (!(container instanceof HTMLElement) || container.dataset.limitActive !== "true") {
+      return "";
+    }
+    return bankrollLimit(
+      Number.parseFloat(container.dataset.limitUsed || "0"),
+      Number.parseFloat(container.dataset.limitAmount || "0"),
+      container.dataset.limitPeriod || "",
+      container.dataset.limitKind || "spend",
+      candidate,
+      includeHeadroom
+    ).copy;
+  }
+  function bankrollInputNumber(amount) {
+    if (!Number.isFinite(amount)) {
+      return "";
+    }
+    return String(Math.round(amount * 100) / 100);
+  }
+  function syncBankrollSettings(form) {
+    if (!form) {
+      return;
+    }
+    const available = Number.parseFloat(form.dataset.available || "0");
+    const placed = Number.parseInt(form.dataset.placedThisWeek || "0", 10) || 0;
+    const modeEl = form.querySelector('input[name="sizing_mode"]:checked');
+    const mode = modeEl ? modeEl.value : "kelly";
+    form.querySelectorAll("[data-sizing-panel]").forEach((panel) => {
+      panel.hidden = panel.getAttribute("data-sizing-panel") !== mode;
+    });
+    const baseInput = form.querySelector('input[name="base_unit_pct"]');
+    const parsedBase = Number.parseFloat(baseInput?.value || "5");
+    const basePct = Number.isFinite(parsedBase) && parsedBase > 0 ? parsedBase : 5;
+    form.querySelectorAll("[data-base-unit-preset]").forEach((button) => {
+      const preset = Number.parseFloat(button.getAttribute("data-base-unit-preset") || "");
+      button.setAttribute("aria-pressed", preset === basePct ? "true" : "false");
+    });
+    form.querySelectorAll("[data-kelly-sample]").forEach((row) => {
+      const odds = Number.parseInt(row.getAttribute("data-odds") || "", 10);
+      const output = row.querySelector("[data-kelly-sample-amount]");
+      if (output && Number.isFinite(odds)) {
+        output.textContent = bankrollKelly(available, basePct, odds, 0, 0).label;
+      }
+    });
+    const periodEl = form.querySelector('input[name="horizon_period"]:checked');
+    const period = periodEl ? periodEl.value : "week";
+    const weeksLeft = Number.parseInt(form.dataset[`weeksLeft${bankrollPeriodTitle(period)}`] || "1", 10) || 1;
+    const betsInput = form.querySelector('input[name="bets_per_week"]');
+    const betsPerWeek = Math.max(1, Number.parseInt(betsInput?.value || "2", 10) || 2);
+    const horizonPreview = form.querySelector("[data-horizon-preview]");
+    if (horizonPreview) {
+      horizonPreview.textContent = bankrollHorizon(available, weeksLeft, betsPerWeek, placed).label;
+    }
+    const limitPeriodEl = form.querySelector('input[name="limit_period"]:checked');
+    const limitPeriod = limitPeriodEl ? limitPeriodEl.value : "none";
+    const limitKindEl = form.querySelector('input[name="limit_kind"]:checked');
+    const limitKind = limitKindEl ? limitKindEl.value : "spend";
+    const limitInput = form.querySelector('input[name="limit_amount"]');
+    const limitAmount = Number.parseFloat(limitInput?.value || "");
+    const used = Number.parseFloat(
+      form.dataset[`limitUsed${bankrollPeriodTitle(limitPeriod)}${bankrollPeriodTitle(limitKind)}`] || "0"
+    ) || 0;
+    const limitState = bankrollLimit(used, limitAmount, limitPeriod, limitKind, 0, false);
+    const bar = form.querySelector("[data-limit-bar]");
+    const track = form.querySelector("[data-limit-bar-track]");
+    const summary = form.querySelector("[data-limit-summary]");
+    const headline = form.querySelector("[data-limit-headline]");
+    if (bar) {
+      bar.style.width = `${limitState.width.toFixed(1)}%`;
+      bar.className = `h-full rounded-full transition-colors ${limitState.barClass}`;
+    }
+    if (track) {
+      track.setAttribute("aria-valuenow", String(Math.round(limitState.width)));
+    }
+    if (summary) {
+      summary.textContent = limitState.summary;
+    }
+    if (headline) {
+      headline.textContent = limitState.headline;
+      headline.classList.toggle("hidden", !limitState.headline);
+    }
+  }
+  function bankrollWagerConviction(container) {
+    return {
+      rated: Number.parseInt(container.dataset.convictionRated || "0", 10) || 0,
+      vibes: Number.parseInt(container.dataset.convictionVibes || "0", 10) || 0,
+      playerProb: Number.parseFloat(container.dataset.convictionPlayerProb || "0") || 0
+    };
+  }
+  function bankrollWagerSuggestion(container, odds, boost) {
+    const available = Number.parseFloat(container.dataset.available || "0");
+    const mode = container.dataset.sizingMode || "kelly";
+    const conviction = bankrollWagerConviction(container);
+    if (mode === "horizon") {
+      const betsPerWeek = Math.max(1, Number.parseInt(container.dataset.betsPerWeek || "2", 10) || 2);
+      const placed = Math.max(0, Number.parseInt(container.dataset.betsPlacedThisWeek || "0", 10) || 0);
+      const weeksLeft = Math.max(1, Number.parseInt(container.dataset.weeksLeft || "1", 10) || 1);
+      return bankrollHorizon(available, weeksLeft, betsPerWeek, placed, conviction);
+    }
+    const parsedBase = Number.parseFloat(container.dataset.baseUnitPct || "5");
+    const basePct = Number.isFinite(parsedBase) && parsedBase > 0 ? parsedBase : 5;
+    const fairProb = Number.parseFloat(container.dataset.fairProb || "0");
+    return bankrollKelly(available, basePct, odds, fairProb, boost, conviction);
+  }
+  function syncTrayBankroll(container, stake) {
+    if (!(container instanceof Element)) {
+      return;
+    }
+    const note = container.querySelector("[data-tray-bankroll]");
+    if (!note) {
+      return;
+    }
+    const copy = bankrollLimitCopyFor(note, stake, true);
+    note.textContent = copy;
+    note.classList.toggle("hidden", !copy);
+  }
+  function syncWagerBankroll(form) {
+    if (!(form instanceof Element)) {
+      return;
+    }
+    const container = form.querySelector("[data-wager-bankroll]");
+    if (!container) {
+      return;
+    }
+    const stakeInput = form.querySelector('input[name="stake"]');
+    const oddsInput = form.querySelector('input[name="odds"]');
+    const boostInput = form.querySelector('input[name="boost"]');
+    const feeInput = form.querySelector('input[name="protection_fee"]');
+    const parsedStake = Number.parseFloat(stakeInput?.value || "");
+    const stake = Number.isFinite(parsedStake) && parsedStake > 0 ? parsedStake : 0;
+    const odds = Number.parseInt(oddsInput?.value || "", 10);
+    const parsedBoost = Number.parseFloat(boostInput?.value || "");
+    const boost = Number.isFinite(parsedBoost) && parsedBoost > 0 ? parsedBoost : 0;
+    const feePct = feeInput && feeInput.checked ? Number.parseFloat(feeInput.value || "0") || 0 : 0;
+    const candidate = stake > 0 ? stake + stake * feePct / 100 : 0;
+    const suggestion = bankrollWagerSuggestion(container, Number.isFinite(odds) ? odds : 0, boost);
+    const suggestionEl = container.querySelector("[data-wager-suggestion]");
+    if (suggestionEl) {
+      suggestionEl.textContent = `Suggested: ${suggestion.label}`;
+    }
+    const suggestionNoteEl = container.querySelector("[data-wager-suggestion-note]");
+    if (suggestionNoteEl) {
+      const note = suggestion.note || "";
+      suggestionNoteEl.textContent = note;
+      suggestionNoteEl.classList.toggle("hidden", !note);
+    }
+    const useButton = container.querySelector("[data-stake-preset]");
+    if (useButton) {
+      if (suggestion.amount > 0) {
+        useButton.hidden = false;
+        useButton.textContent = `Use ${bankrollFormatDollars(suggestion.amount)}`;
+        useButton.setAttribute("data-stake-preset", bankrollInputNumber(suggestion.amount));
+      } else {
+        useButton.hidden = true;
+      }
+    }
+    const limitCopy = bankrollLimitCopyFor(container, candidate, false);
+    let balanceCopy = "";
+    if (container.hasAttribute("data-balance-headroom")) {
+      const headroom = Number.parseFloat(container.dataset.balanceHeadroom || "0");
+      if (candidate > 0 && Number.isFinite(headroom) && candidate > headroom + 5e-3) {
+        balanceCopy = `Heads up: that's ${bankrollFormatDollars(candidate - headroom)} over your ${bankrollFormatDollars(headroom)} available balance.`;
+      }
+    }
+    const limitEl = container.querySelector("[data-wager-limit-heads-up]");
+    const balanceEl = container.querySelector("[data-wager-balance-heads-up]");
+    const headsUpWrapper = container.querySelector("[data-wager-heads-up]");
+    if (limitEl) {
+      limitEl.textContent = limitCopy;
+      limitEl.classList.toggle("hidden", !limitCopy);
+    }
+    if (balanceEl) {
+      balanceEl.textContent = balanceCopy;
+      balanceEl.classList.toggle("hidden", !balanceCopy);
+    }
+    if (headsUpWrapper) {
+      headsUpWrapper.classList.toggle("hidden", !limitCopy && !balanceCopy);
+    }
+  }
+  function syncBankrollForms(root, doc = document) {
+    const scope = root instanceof Element || root instanceof Document ? root : doc;
+    scope.querySelectorAll("[data-bankroll-settings-form]").forEach(syncBankrollSettings);
+    scope.querySelectorAll("#slip-wager").forEach(syncWagerBankroll);
+    if (root instanceof Element && root.matches("#slip-wager")) {
+      syncWagerBankroll(root);
+    }
+  }
+  function syncBankrollSettingsFromEvent(event) {
+    const target = event.target instanceof Element ? event.target : null;
+    const form = target && target.closest("[data-bankroll-settings-form]");
+    if (form) {
+      syncBankrollSettings(form);
+    }
+  }
+  function syncWagerBankrollFromEvent(event) {
+    const target = event.target instanceof Element ? event.target : null;
+    const form = target && target.closest("#slip-wager");
+    if (form) {
+      syncWagerBankroll(form);
+    }
+  }
+  function initBankroll(ctx2, doc = document) {
+    doc.addEventListener("input", syncBankrollSettingsFromEvent);
+    doc.addEventListener("change", syncBankrollSettingsFromEvent);
+    doc.addEventListener("input", syncWagerBankrollFromEvent);
+    doc.addEventListener("change", syncWagerBankrollFromEvent);
+    doc.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const preset = target && target.closest("[data-base-unit-preset]");
+      if (!preset) {
+        return;
+      }
+      const form = preset.closest("[data-bankroll-settings-form]");
+      const input = form && form.querySelector('input[name="base_unit_pct"]');
+      if (!input || !form) {
+        return;
+      }
+      input.value = preset.getAttribute("data-base-unit-preset") || "";
+      syncBankrollSettings(form);
+    });
+    ctx2.bus.on("htmx:afterSwap", (event) => syncBankrollForms(swappedRoot(event), doc));
+    if (doc.readyState === "loading") {
+      doc.addEventListener("DOMContentLoaded", () => syncBankrollForms(doc, doc), { once: true });
+    } else {
+      syncBankrollForms(doc, doc);
+    }
+  }
+
+  // web/client/features/boost.ts
+  var boostGoalStoragePrefix = "pc_boost_goal_";
+  function boostGoalStorageKey(slipId) {
+    return `${boostGoalStoragePrefix}${slipId}`;
+  }
+  function prefillText(value) {
+    if (typeof value === "string") {
+      return value;
+    }
+    if (typeof value === "number" || typeof value === "boolean") {
+      return String(value);
+    }
+    return "";
+  }
+  function parseBoostGoalPrefill(raw) {
+    if (!raw) {
+      return null;
+    }
+    const parsed = parseJSON(raw);
+    if (!isRecord(parsed) || !parsed.book) {
+      return null;
+    }
+    return { book: prefillText(parsed.book), boostPct: prefillText(parsed.boostPct) };
+  }
+  function readBoostGoalPrefill(slipId, storage) {
+    if (!slipId) {
+      return null;
+    }
+    const raw = readSessionString(boostGoalStorageKey(slipId), null, storage);
+    return parseBoostGoalPrefill(raw);
+  }
+  function writeBoostGoalPrefill(slipId, prefill, storage) {
+    if (!slipId) {
+      return;
+    }
+    if (!prefill || !prefill.book) {
+      removeSessionString(boostGoalStorageKey(slipId), storage);
+      return;
+    }
+    writeSessionString(
+      boostGoalStorageKey(slipId),
+      JSON.stringify({ book: prefill.book, boostPct: prefill.boostPct || "" }),
+      storage
+    );
+  }
+  function syncBoostGoalPrefillFromDOM(doc = document, storage) {
+    const dock = doc.getElementById("pick-dock");
+    const bar = doc.getElementById("pick-boost-bar");
+    if (!dock || !bar) {
+      return;
+    }
+    const slipId = dock.getAttribute("data-slip-id") || "";
+    if (!slipId) {
+      return;
+    }
+    const book = dock.getAttribute("data-boost-book") || "";
+    const boostPct = dock.getAttribute("data-boost-pct") || "";
+    if (book) {
+      writeBoostGoalPrefill(slipId, { book, boostPct }, storage);
+    } else if (!bar.hasAttribute("data-boost-active")) {
+      writeBoostGoalPrefill(slipId, null, storage);
+    }
+  }
+  function applyBoostPrefillToRequest(detail, storage) {
+    if (!detail || !detail.path || String(detail.verb || "").toLowerCase() !== "get") {
+      return;
+    }
+    const match = /^\/slips\/(\d+)\/wagers\/me(?:\?.*)?$/.exec(detail.path);
+    if (!match) {
+      return;
+    }
+    const prefill = readBoostGoalPrefill(match[1], storage);
+    if (!prefill) {
+      return;
+    }
+    detail.parameters = detail.parameters || {};
+    if (!detail.parameters.book && !/[?&]book=/.test(detail.path)) {
+      detail.parameters.book = prefill.book;
+    }
+    if (prefill.boostPct && !detail.parameters.boost && !/[?&]boost=/.test(detail.path)) {
+      detail.parameters.boost = prefill.boostPct;
+    }
+  }
+  function transferBoostPrefillOnCommit(detail, storage) {
+    const elt = detail && detail.elt;
+    const xhr = detail && detail.xhr;
+    if (!elt || !xhr || !elt.matches || !elt.matches("[data-draft-commit-form]")) {
+      return;
+    }
+    const action = elt.getAttribute("hx-post") || "";
+    const draftMatch = /^\/slips\/(\d+)\/commit$/.exec(action);
+    const redirect = xhr.getResponseHeader && xhr.getResponseHeader("Hx-Redirect");
+    const targetMatch = redirect && /^\/slips\/(\d+)$/.exec(redirect.trim());
+    if (!draftMatch || !targetMatch) {
+      return;
+    }
+    const prefill = readBoostGoalPrefill(draftMatch[1], storage);
+    if (prefill) {
+      writeBoostGoalPrefill(targetMatch[1], prefill, storage);
+      if (draftMatch[1] !== targetMatch[1]) {
+        writeBoostGoalPrefill(draftMatch[1], null, storage);
+      }
+    }
+  }
+  function initBoost(ctx2, doc = document, storage) {
+    doc.addEventListener("DOMContentLoaded", () => syncBoostGoalPrefillFromDOM(doc, storage));
+    ctx2.bus.on("htmx:afterSwap", () => syncBoostGoalPrefillFromDOM(doc, storage));
+    ctx2.bus.on("htmx:oobAfterSwap", () => syncBoostGoalPrefillFromDOM(doc, storage));
+    ctx2.bus.on("htmx:configRequest", (_event, detail) => applyBoostPrefillToRequest(detail, storage));
+    ctx2.bus.on("htmx:beforeOnLoad", (_event, detail) => transferBoostPrefillOnCommit(detail, storage));
+    doc.addEventListener("DOMContentLoaded", () => {
+      if (doc.querySelector("#pick-tray-sheet #pick-boost-bar details[open]")) {
+        const trigger = doc.querySelector('#pick-dock [data-track="open-tray"]');
+        if (trigger) {
+          trigger.click();
+        }
+      }
+    });
   }
 
   // web/client/features/charts/record.ts
@@ -389,43 +963,6 @@
         positionRecordChartPopover(state.activeChart, popover, state.activePoint);
       }
     });
-  }
-
-  // web/client/core/dom.ts
-  function isConnectedElement(value) {
-    return typeof value === "object" && value !== null && "nodeType" in value && value.nodeType === 1 && "isConnected" in value && value.isConnected === true;
-  }
-  function elementID(value) {
-    if (typeof value !== "object" || value === null || !("id" in value)) {
-      return "";
-    }
-    return typeof value.id === "string" ? value.id : "";
-  }
-  function swappedRoot(event, doc = document) {
-    if (event && isConnectedElement(event.target)) {
-      return event.target;
-    }
-    const target = event && event.detail ? event.detail.target : null;
-    if (isConnectedElement(target)) {
-      return target;
-    }
-    const id = elementID(target);
-    if (id) {
-      return doc.getElementById(id) || doc;
-    }
-    return doc;
-  }
-  function escapeAttrValue(value) {
-    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
-      return CSS.escape(value);
-    }
-    return String(value).replace(/["\\]/g, "\\$&");
-  }
-  function datasetIs(element, key, expected) {
-    return element.dataset[key] === expected;
-  }
-  function setDatasetString(element, key, value) {
-    element.dataset[key] = value;
   }
 
   // web/client/features/charts/research.ts
@@ -1159,6 +1696,107 @@
     });
   }
 
+  // web/client/core/time.ts
+  var localTimeFormat = new Intl.DateTimeFormat(void 0, {
+    weekday: "short",
+    hour: "numeric",
+    minute: "2-digit"
+  });
+  function parseLocalDate(iso) {
+    if (!iso) {
+      return null;
+    }
+    const when = new Date(iso);
+    return Number.isNaN(when.getTime()) ? null : when;
+  }
+  function formatLocalDate(when) {
+    return localTimeFormat.format(when);
+  }
+
+  // web/client/features/clipboard.ts
+  async function copyText(text, doc = document) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      const area = doc.createElement("textarea");
+      area.value = text;
+      area.setAttribute("readonly", "");
+      area.className = "sr-only";
+      doc.body.append(area);
+      area.select();
+      let copied;
+      try {
+        copied = doc.execCommand("copy");
+      } catch {
+        copied = false;
+      }
+      area.remove();
+      return copied;
+    }
+  }
+  async function copyInvite(button, doc = document) {
+    const selector = button.getAttribute("data-copy-target");
+    const source = selector ? doc.querySelector(selector) : null;
+    if (!source) {
+      return;
+    }
+    if (!await copyText(source.value, doc)) {
+      return;
+    }
+    sayCopied(button);
+  }
+  function sayCopied(button, label = "Copied") {
+    const original = button.textContent;
+    button.textContent = label;
+    setTimeout(() => {
+      button.textContent = original;
+    }, 1500);
+  }
+  function nudgeMessage(button, origin = window.location.origin) {
+    const slip = button.getAttribute("data-nudge-slip") || "our slip";
+    let message = `Waiting on you for ${slip}.`;
+    const close = button.getAttribute("data-nudge-close");
+    if (close) {
+      const when = parseLocalDate(close);
+      if (when) {
+        message += ` Picks close ${formatLocalDate(when)}.`;
+      }
+    }
+    const path = button.getAttribute("data-nudge-path") || "";
+    return `${message} ${new URL(path, origin).href}`;
+  }
+  async function shareNudge(button) {
+    const message = nudgeMessage(button);
+    if (navigator.share) {
+      try {
+        await navigator.share({ text: message });
+      } catch {
+      }
+      return;
+    }
+    if (await copyText(message)) {
+      sayCopied(button, "Nudge copied");
+    }
+  }
+  function initClipboard(_ctx, doc = document) {
+    doc.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) {
+        return;
+      }
+      const copyButton = target.closest("[data-copy-target]");
+      if (copyButton) {
+        void copyInvite(copyButton, doc);
+        return;
+      }
+      const nudgeButton = target.closest("[data-nudge]");
+      if (nudgeButton) {
+        void shareNudge(nudgeButton);
+      }
+    });
+  }
+
   // web/client/core/pulse.ts
   var confirmPulseClass = "ui-confirm-pulse";
   var confirmPulseClearMs = 600;
@@ -1458,6 +2096,310 @@
     ctx2.bus.on("htmx:oobAfterSwap", (event, detail) => {
       handleConfirmPulseSwap(event, detail, state);
     });
+  }
+
+  // web/client/features/forms.ts
+  function createFormsState() {
+    return { pageClosing: false };
+  }
+  function showFormError(form, message) {
+    const error = form && form.querySelector("[data-form-error]");
+    if (!error) {
+      return false;
+    }
+    error.textContent = message;
+    error.classList.remove("hidden");
+    return true;
+  }
+  function hasOwnError(detail) {
+    const source = detail.elt;
+    return Boolean(source && source.closest && source.closest("[data-own-error]"));
+  }
+  function failedTapMessage(kind) {
+    if (kind === "sendError") {
+      return "No connection. Check your signal and try again.";
+    }
+    if (kind === "timeout") {
+      return "That took too long. Check your picks before trying again.";
+    }
+    return "That didn't go through. Try again.";
+  }
+  function handleFailedTap(state, event, detail, kind) {
+    if (state.pageClosing) {
+      return;
+    }
+    if (!isUserTapOrWrite(detail)) {
+      return;
+    }
+    if (hasOwnError(detail)) {
+      return;
+    }
+    const xhr = detail.xhr;
+    if (kind === "responseError" && xhr && (xhr.status === 422 || xhr.status === 409)) {
+      const message = (xhr.responseText || "").trim() || "That didn't go through. Try again.";
+      if (!showFormError(formForEvent(event), message)) {
+        showToast(message);
+      }
+      return;
+    }
+    showToast(failedTapMessage(kind));
+  }
+  function reasoningFormFor(element) {
+    return element && element.closest ? element.closest("[data-leg-reasoning-form]") : null;
+  }
+  function reasoningSelectedTier(form) {
+    const checked = form.querySelector('input[name="conviction_tier"]:checked');
+    return checked ? checked.value : "";
+  }
+  function syncReasoningChipStyles(form) {
+    for (const label of form.querySelectorAll("[data-reasoning-chip-label]")) {
+      const input = label.querySelector("[data-reasoning-chip]");
+      const active = Boolean(input && input.checked);
+      label.classList.toggle("border-accent", active);
+      label.classList.toggle("bg-accent-soft", active);
+      label.classList.toggle("text-ink", active);
+      label.classList.toggle("border-line-strong", !active);
+      label.classList.toggle("bg-surface-2", !active);
+      label.classList.toggle("text-ink-muted", !active);
+    }
+  }
+  function syncReasoningTagLimit(form) {
+    const boxes = Array.from(form.querySelectorAll('input[name="reason_tags"]'));
+    const limit = Number(form.dataset.reasoningMaxTags || "3");
+    const checked = boxes.filter((box) => box.checked).length;
+    for (const box of boxes) {
+      box.disabled = !box.checked && checked >= limit;
+    }
+  }
+  function syncReasoningCustom(form) {
+    const custom = form.querySelector("[data-reasoning-custom]");
+    if (!custom) {
+      return;
+    }
+    const isCustom = reasoningSelectedTier(form) === "custom";
+    custom.classList.toggle("hidden", !isCustom);
+    const input = form.querySelector("[data-reasoning-est]");
+    const slider = form.querySelector("[data-reasoning-slider]");
+    const value = form.querySelector("[data-reasoning-custom-value]");
+    if (!input || !slider) {
+      return;
+    }
+    slider.value = input.value;
+    if (value) {
+      value.textContent = `${input.value || "0"}%`;
+    }
+  }
+  function updateReasoningEstForTier(form, tier, chip) {
+    const input = form.querySelector("[data-reasoning-est]");
+    if (!input) {
+      return;
+    }
+    if (tier === "custom") {
+      const previous = form.dataset.reasoningTier || "";
+      const anchor = Number(form.dataset.reasoningAnchor || "");
+      if (previous !== "custom" && Number.isFinite(anchor) && anchor >= 1 && anchor <= 99) {
+        input.value = String(Math.round(anchor));
+      }
+    } else if (tier === "vibes") {
+      input.value = "";
+    } else if (chip && chip.dataset.percent) {
+      input.value = chip.dataset.percent;
+    }
+    form.dataset.reasoningTier = tier;
+  }
+  function updateReasoningWarning(form) {
+    const warning = form.querySelector("[data-reasoning-warning]");
+    if (!warning) {
+      return;
+    }
+    const anchor = Number(form.dataset.reasoningAnchor || "");
+    if (!Number.isFinite(anchor) || anchor <= 0) {
+      warning.classList.add("hidden");
+      return;
+    }
+    const tier = reasoningSelectedTier(form);
+    let estimate = NaN;
+    if (tier === "custom") {
+      const input = form.querySelector("[data-reasoning-est]");
+      estimate = input ? Number(input.value) : NaN;
+    } else if (tier && tier !== "vibes") {
+      const chip = form.querySelector('input[name="conviction_tier"]:checked');
+      estimate = chip && chip.dataset.percent ? Number(chip.dataset.percent) : NaN;
+    }
+    const show = Number.isFinite(estimate) && estimate > 0 && estimate < anchor;
+    if (show) {
+      const text = warning.querySelector("[data-reasoning-warning-text]");
+      if (text) {
+        text.textContent = `Heads up: you give this ${Math.round(estimate)}%. Vegas says ${Math.round(anchor)}%. You're betting against yourself.`;
+      }
+      warning.classList.remove("hidden");
+    } else {
+      warning.classList.add("hidden");
+    }
+  }
+  function initReasoningForm(form) {
+    if (!form) {
+      return;
+    }
+    syncReasoningChipStyles(form);
+    syncReasoningTagLimit(form);
+    syncReasoningCustom(form);
+    updateReasoningWarning(form);
+  }
+  function initReasoningForms(root) {
+    if (!root) {
+      return;
+    }
+    if (root instanceof HTMLFormElement && root.matches("[data-leg-reasoning-form]")) {
+      initReasoningForm(root);
+    }
+    if (root.querySelectorAll) {
+      for (const form of root.querySelectorAll("[data-leg-reasoning-form]")) {
+        initReasoningForm(form);
+      }
+    }
+  }
+  function initForms(ctx2, doc = document, win = window) {
+    const state = createFormsState();
+    ctx2.bus.on(
+      "htmx:beforeRequest",
+      (event, detail) => {
+        const error = formForEvent(event)?.querySelector("[data-form-error]");
+        if (error) {
+          error.textContent = "";
+          error.classList.add("hidden");
+        }
+        void detail;
+      },
+      { target: "body" }
+    );
+    win.addEventListener("pagehide", () => {
+      state.pageClosing = true;
+    });
+    win.addEventListener("pageshow", () => {
+      state.pageClosing = false;
+    });
+    ctx2.bus.on(
+      "htmx:responseError",
+      (event, detail) => {
+        if (!detail.xhr) {
+          return;
+        }
+        handleFailedTap(state, event, detail, "responseError");
+      },
+      { target: "body" }
+    );
+    ctx2.bus.on("htmx:sendError", (event, detail) => handleFailedTap(state, event, detail, "sendError"), {
+      target: "body"
+    });
+    ctx2.bus.on("htmx:timeout", (event, detail) => handleFailedTap(state, event, detail, "timeout"), {
+      target: "body"
+    });
+    doc.addEventListener("change", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) {
+        return;
+      }
+      const form = reasoningFormFor(target);
+      if (!form) {
+        return;
+      }
+      if (target.matches("[data-reasoning-chip]")) {
+        updateReasoningEstForTier(form, target.value, target);
+        syncReasoningChipStyles(form);
+        syncReasoningCustom(form);
+        updateReasoningWarning(form);
+        return;
+      }
+      if (target.matches("[data-reasoning-tag]")) {
+        syncReasoningTagLimit(form);
+      }
+    });
+    doc.addEventListener("input", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || !target.matches("[data-reasoning-slider], [data-reasoning-est]")) {
+        return;
+      }
+      const form = reasoningFormFor(target);
+      if (!form) {
+        return;
+      }
+      const input = form.querySelector("[data-reasoning-est]");
+      const slider = form.querySelector("[data-reasoning-slider]");
+      const value = form.querySelector("[data-reasoning-custom-value]");
+      const targetInput = target;
+      if (target.matches("[data-reasoning-slider]") && input) {
+        input.value = targetInput.value;
+      } else if (target.matches("[data-reasoning-est]") && slider) {
+        slider.value = targetInput.value;
+      }
+      if (value) {
+        value.textContent = `${targetInput.value || "0"}%`;
+      }
+      updateReasoningWarning(form);
+    });
+    ctx2.bus.on("htmx:afterSwap", (_event, detail) => {
+      const target = detail.target || null;
+      if (target instanceof Element && target.id === "leg-sheet-body") {
+        initReasoningForms(target);
+      }
+    });
+  }
+
+  // web/client/features/html2canvas.ts
+  function createHtml2CanvasLoaderState() {
+    return { promise: null };
+  }
+  var html2canvasState = createHtml2CanvasLoaderState();
+  function loadHtml2Canvas(state = html2canvasState) {
+    if (typeof window.html2canvas === "function") {
+      return Promise.resolve(window.html2canvas);
+    }
+    if (state.promise) {
+      return state.promise;
+    }
+    const src = document.body?.getAttribute("data-html2canvas-src");
+    if (!src) {
+      return Promise.resolve(null);
+    }
+    state.promise = new Promise((resolve) => {
+      const script = document.createElement("script");
+      script.src = src;
+      script.async = true;
+      script.onload = () => resolve(typeof window.html2canvas === "function" ? window.html2canvas : null);
+      script.onerror = () => {
+        state.promise = null;
+        resolve(null);
+      };
+      document.head.append(script);
+    });
+    return state.promise;
+  }
+  function hideClosedDetailsInClone(clonedDoc) {
+    for (const child of clonedDoc.querySelectorAll("details:not([open]) > :not(summary)")) {
+      child.style.display = "none";
+    }
+  }
+
+  // web/client/features/images.ts
+  function handleImageError(event) {
+    const img = event.target;
+    if (!(img instanceof HTMLImageElement) || !img.matches("img[data-fallback-img]")) {
+      return;
+    }
+    img.classList.add("hidden");
+    const wrapper = img.closest("[data-media]");
+    if (!wrapper) {
+      return;
+    }
+    const badge = wrapper.querySelector("[data-fallback-badge]");
+    if (badge) {
+      badge.classList.remove("hidden");
+      badge.classList.add("flex");
+    }
+  }
+  function initImages(_ctx, doc = document) {
+    doc.addEventListener("error", handleImageError, true);
   }
 
   // web/client/features/live-flash.ts
@@ -2446,6 +3388,416 @@
     });
   }
 
+  // web/client/features/push.ts
+  var pushPromptDismissKey = "pc_push_prompt_dismissed_until";
+  var pushPromptDismissWindowMs = 7 * 24 * 60 * 60 * 1e3;
+  var pushSyncedSessionKey = "pc_push_synced";
+  function pushSupported(win = window, nav = navigator) {
+    return win.isSecureContext && "serviceWorker" in nav && "Notification" in win && "PushManager" in win;
+  }
+  function pushIsIOS(nav = navigator) {
+    return /iPad|iPhone|iPod/.test(nav.userAgent) || nav.platform === "MacIntel" && nav.maxTouchPoints > 1;
+  }
+  function pushIsStandalone(win = window) {
+    return win.navigator.standalone === true || win.matchMedia("(display-mode: standalone)").matches;
+  }
+  function pushKeyBytes(value) {
+    const padding = "=".repeat((4 - value.length % 4) % 4);
+    const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
+    const raw = atob(base64);
+    return Uint8Array.from(raw, (character) => character.charCodeAt(0));
+  }
+  async function pushFetch(method, path, payload) {
+    const response = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      headers: { "HX-Request": "true", "Content-Type": "application/json" },
+      body: payload === void 0 ? void 0 : JSON.stringify(payload)
+    });
+    const redirect = response.headers.get("HX-Redirect");
+    if (redirect) {
+      window.location.assign(redirect);
+      throw new Error("redirected to sign-in");
+    }
+    if (!response.ok) {
+      const message = (await response.text()).trim();
+      throw new Error(message || "That didn't work.");
+    }
+    return response;
+  }
+  function errorMessage(error) {
+    return error instanceof Error ? error.message : String(error);
+  }
+  function pushRedirected(error) {
+    return String(error && typeof error === "object" && "message" in error ? error.message : void 0) === "redirected to sign-in";
+  }
+  function pushRegistration() {
+    return Promise.race([
+      navigator.serviceWorker.ready,
+      new Promise((_, reject) => {
+        setTimeout(() => reject(new Error("The service worker did not start.")), 5e3);
+      })
+    ]);
+  }
+  function bindPushCard(card) {
+    const publicKey = card.dataset.publicKey || "";
+    const stateText = card.querySelector("[data-push-state]");
+    const installHint = card.querySelector("[data-push-install-hint]");
+    const deniedHint = card.querySelector("[data-push-denied-hint]");
+    const onButton = card.querySelector("[data-push-on]");
+    const offButton = card.querySelector("[data-push-off]");
+    const testButton = card.querySelector("[data-push-test]");
+    const show = (element, visible) => {
+      if (element) {
+        element.hidden = !visible;
+      }
+    };
+    const setState = (text) => {
+      if (stateText) {
+        stateText.textContent = text;
+      }
+    };
+    const setBusy = (busy) => {
+      for (const button of [onButton, offButton, testButton]) {
+        if (button) {
+          button.disabled = busy;
+        }
+      }
+    };
+    card.hidden = false;
+    if (!pushSupported()) {
+      const needsInstall = pushIsIOS() && !pushIsStandalone();
+      setState(
+        needsInstall ? "Install the app to turn on notifications." : "This browser doesn't support notifications."
+      );
+      show(installHint, needsInstall);
+      show(deniedHint, false);
+      show(onButton, false);
+      show(offButton, false);
+      show(testButton, false);
+      return;
+    }
+    async function refresh() {
+      try {
+        const registration = await pushRegistration();
+        const subscription = await registration.pushManager.getSubscription();
+        const denied = Notification.permission === "denied";
+        const on = subscription !== null;
+        show(deniedHint, denied);
+        show(installHint, false);
+        show(onButton, !on && !denied);
+        show(offButton, on);
+        show(testButton, on);
+        if (denied) {
+          setState("Blocked for this device.");
+        } else if (on) {
+          setState("On for this device.");
+        } else {
+          setState("Off for this device.");
+        }
+      } catch {
+        setState("Couldn't check this device. Reload and try again.");
+        show(onButton, false);
+        show(offButton, false);
+        show(testButton, false);
+      }
+    }
+    if (onButton) {
+      onButton.addEventListener("click", async () => {
+        setBusy(true);
+        try {
+          const permission = await Notification.requestPermission();
+          if (permission !== "granted") {
+            await refresh();
+            return;
+          }
+          const registration = await pushRegistration();
+          let subscription = await registration.pushManager.getSubscription();
+          let created = false;
+          if (!subscription) {
+            subscription = await registration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: pushKeyBytes(publicKey)
+            });
+            created = true;
+          }
+          try {
+            await pushFetch("POST", "/push/subscription", subscription.toJSON());
+          } catch (error) {
+            if (created) {
+              await subscription.unsubscribe().catch(() => {
+              });
+            }
+            throw error;
+          }
+          await refresh();
+          showToast("Notifications are on for this device.", "success");
+        } catch (error) {
+          if (!pushRedirected(error)) {
+            showToast(errorMessage(error));
+          }
+          await refresh();
+        } finally {
+          setBusy(false);
+        }
+      });
+    }
+    if (offButton) {
+      offButton.addEventListener("click", async () => {
+        setBusy(true);
+        try {
+          const registration = await pushRegistration();
+          const subscription = await registration.pushManager.getSubscription();
+          if (subscription) {
+            const endpoint = subscription.endpoint;
+            await subscription.unsubscribe();
+            await pushFetch("DELETE", "/push/subscription", { endpoint });
+          }
+          await refresh();
+          showToast("Notifications are off for this device.", "success");
+        } catch (error) {
+          if (!pushRedirected(error)) {
+            showToast(errorMessage(error));
+          }
+          await refresh();
+        } finally {
+          setBusy(false);
+        }
+      });
+    }
+    if (testButton) {
+      testButton.addEventListener("click", async () => {
+        setBusy(true);
+        try {
+          await pushFetch("POST", "/push/test");
+          showToast("Sent. Check this device.", "success");
+        } catch (error) {
+          if (!pushRedirected(error)) {
+            showToast(errorMessage(error));
+          }
+        } finally {
+          setBusy(false);
+        }
+      });
+    }
+    void refresh();
+  }
+  function bindLogoutForm(form, hooks) {
+    form.addEventListener("submit", async (event) => {
+      if (form.dataset.signingOut === "true") {
+        return;
+      }
+      event.preventDefault();
+      form.dataset.signingOut = "true";
+      try {
+        if (pushSupported()) {
+          const registration = await navigator.serviceWorker.getRegistration();
+          const subscription = registration ? await registration.pushManager.getSubscription() : null;
+          if (subscription) {
+            const endpoint = subscription.endpoint;
+            await subscription.unsubscribe();
+            await pushFetch("DELETE", "/push/subscription", { endpoint });
+          }
+        }
+        removeSessionString(pushSyncedSessionKey);
+      } catch {
+      }
+      hooks.flushEngagement();
+      form.submit();
+    });
+  }
+  function isPushPromptDismissed(now = Date.now(), storage) {
+    const raw = readLocalString(pushPromptDismissKey, null, storage);
+    if (!raw) {
+      return false;
+    }
+    const until = Number(raw);
+    return Number.isFinite(until) && now < until;
+  }
+  function dismissPushPrompt(now = Date.now(), storage) {
+    writeLocalString(pushPromptDismissKey, String(now + pushPromptDismissWindowMs), storage);
+  }
+  async function resyncPushSubscription(subscription) {
+    if (readSessionString(pushSyncedSessionKey, null) !== "1") {
+      try {
+        await pushFetch("POST", "/push/subscription", subscription.toJSON());
+        writeSessionString(pushSyncedSessionKey, "1");
+      } catch {
+      }
+    }
+  }
+  function bindPushPrompt(prompt) {
+    const publicKey = prompt.dataset.publicKey || "";
+    const copy = prompt.querySelector("[data-push-prompt-copy]");
+    const iosHint = prompt.querySelector("[data-push-prompt-ios]");
+    const onButton = prompt.querySelector("[data-push-prompt-on]");
+    const dismissButton = prompt.querySelector("[data-push-prompt-dismiss]");
+    const setBusy = (busy) => {
+      for (const button of [onButton, dismissButton]) {
+        if (button) {
+          button.disabled = busy;
+        }
+      }
+    };
+    if (dismissButton) {
+      dismissButton.addEventListener("click", () => {
+        dismissPushPrompt();
+        prompt.hidden = true;
+      });
+    }
+    if (onButton) {
+      onButton.addEventListener("click", async () => {
+        setBusy(true);
+        try {
+          const permission = await Notification.requestPermission();
+          if (permission !== "granted") {
+            prompt.hidden = true;
+            return;
+          }
+          const registration = await pushRegistration();
+          let subscription = await registration.pushManager.getSubscription();
+          let created = false;
+          if (!subscription) {
+            subscription = await registration.pushManager.subscribe({
+              userVisibleOnly: true,
+              applicationServerKey: pushKeyBytes(publicKey)
+            });
+            created = true;
+          }
+          try {
+            await pushFetch("POST", "/push/subscription", subscription.toJSON());
+          } catch (error) {
+            if (created) {
+              await subscription.unsubscribe().catch(() => {
+              });
+            }
+            throw error;
+          }
+          writeSessionString(pushSyncedSessionKey, "1");
+          prompt.hidden = true;
+          showToast("Notifications are on for this device.", "success");
+        } catch (error) {
+          if (!pushRedirected(error)) {
+            showToast(errorMessage(error));
+          }
+        } finally {
+          setBusy(false);
+        }
+      });
+    }
+    async function refreshPrompt() {
+      const suppressPrompt = Boolean(document.querySelector("[data-push-card]") || isPushPromptDismissed());
+      if (!publicKey) {
+        prompt.hidden = true;
+        return;
+      }
+      if (!pushSupported()) {
+        if (!suppressPrompt && pushIsIOS() && !pushIsStandalone()) {
+          if (copy) {
+            copy.hidden = true;
+          }
+          if (iosHint) {
+            iosHint.hidden = false;
+          }
+          if (onButton) {
+            onButton.hidden = true;
+          }
+          prompt.hidden = false;
+        } else {
+          prompt.hidden = true;
+        }
+        return;
+      }
+      if (Notification.permission === "denied") {
+        prompt.hidden = true;
+        return;
+      }
+      try {
+        const registration = await pushRegistration();
+        const subscription = await registration.pushManager.getSubscription();
+        if (subscription && Notification.permission === "granted") {
+          prompt.hidden = true;
+          await resyncPushSubscription(subscription);
+          return;
+        }
+        if (suppressPrompt || subscription) {
+          prompt.hidden = true;
+          return;
+        }
+        if (copy) {
+          copy.hidden = false;
+        }
+        if (iosHint) {
+          iosHint.hidden = true;
+        }
+        if (onButton) {
+          onButton.hidden = false;
+        }
+        prompt.hidden = false;
+      } catch {
+        prompt.hidden = true;
+      }
+    }
+    prompt._refreshPushPrompt = refreshPrompt;
+  }
+  function initPushPrompt() {
+    const prompt = document.querySelector("[data-push-prompt]");
+    if (!prompt) {
+      return;
+    }
+    if (prompt.dataset.pushReady !== "true") {
+      prompt.dataset.pushReady = "true";
+      bindPushPrompt(prompt);
+    }
+    if (typeof prompt._refreshPushPrompt === "function") {
+      void prompt._refreshPushPrompt();
+    }
+  }
+  function initPush(root, hooks) {
+    if (!root) {
+      return;
+    }
+    const cards = [];
+    if (root instanceof Element && root.matches("[data-push-card]")) {
+      cards.push(root);
+    }
+    if (root.querySelectorAll) {
+      cards.push(...root.querySelectorAll("[data-push-card]"));
+    }
+    for (const card of cards) {
+      if (card.dataset.pushReady === "true") {
+        continue;
+      }
+      card.dataset.pushReady = "true";
+      bindPushCard(card);
+    }
+    initPushPrompt();
+    const forms = [];
+    if (root instanceof Element && root.matches("[data-logout-form]")) {
+      forms.push(root);
+    }
+    if (root.querySelectorAll) {
+      forms.push(...root.querySelectorAll("[data-logout-form]"));
+    }
+    for (const form of forms) {
+      if (form.dataset.pushReady === "true") {
+        continue;
+      }
+      form.dataset.pushReady = "true";
+      bindLogoutForm(form, hooks);
+    }
+  }
+  function initPushFeature(ctx2, hooks, doc = document) {
+    if (doc.readyState === "loading") {
+      doc.addEventListener("DOMContentLoaded", () => initPush(doc, hooks));
+    } else {
+      initPush(doc, hooks);
+    }
+    ctx2.bus.on("htmx:afterSwap", (_event, detail) => {
+      initPush(detail.target || doc, hooks);
+    });
+  }
+
   // web/client/features/record.ts
   function initRecord(ctx2) {
     function recordLazySection(event) {
@@ -2530,6 +3882,48 @@
     ctx2.bus.on("htmx:responseError", (event) => resetFailedDisclosure(event), { target: "body" });
     ctx2.bus.on("htmx:sendError", (event) => resetFailedDisclosure(event), { target: "body" });
     ctx2.bus.on("htmx:timeout", (event) => resetFailedDisclosure(event), { target: "body" });
+  }
+
+  // web/client/features/sandbox-phone.ts
+  function sandboxInPhoneFrame(win = window) {
+    try {
+      return win.self !== win.top;
+    } catch {
+      return true;
+    }
+  }
+  function syncSandboxPhoneToggles(doc = document, win = window) {
+    const inFrame = sandboxInPhoneFrame(win);
+    doc.querySelectorAll("[data-sandbox-phone-toggle]").forEach((toggle) => {
+      const label = toggle.querySelector("[data-sandbox-phone-toggle-label]");
+      if (label) {
+        label.textContent = inFrame ? "Web view" : "Phone view";
+      }
+    });
+  }
+  function handleSandboxPhoneToggle(event, win = window) {
+    event.preventDefault();
+    const path = win.location.pathname + win.location.search;
+    if (sandboxInPhoneFrame(win)) {
+      try {
+        win.top?.location.assign(path);
+        return;
+      } catch {
+      }
+      win.open(path, "_top");
+      return;
+    }
+    win.location.assign("/dev/sandbox/phone?to=" + encodeURIComponent(path));
+  }
+  function initSandboxPhone(ctx2, doc = document, win = window) {
+    doc.addEventListener("click", (event) => {
+      const toggle = event.target instanceof Element ? event.target.closest("[data-sandbox-phone-toggle]") : null;
+      if (toggle) {
+        handleSandboxPhoneToggle(event, win);
+      }
+    });
+    ctx2.bus.on("htmx:afterSwap", () => syncSandboxPhoneToggles(doc, win));
+    syncSandboxPhoneToggles(doc, win);
   }
 
   // web/client/features/scroll-state.ts
@@ -2949,7 +4343,7 @@
     }
     return Boolean(target.closest("input, textarea, select, [contenteditable]"));
   }
-  function initSearch(ctx2, showToast) {
+  function initSearch(ctx2, showToast2) {
     universalSearchDialog = document.getElementById("universal-search-dialog");
     universalSearchTrigger = document.getElementById("universal-search-trigger");
     universalSearchInput = document.getElementById("universal-search-q");
@@ -2976,7 +4370,7 @@
       });
       document.body.addEventListener("search-leg-added", () => {
         closeUniversalSearch();
-        showToast("Added to your slip.", "success");
+        showToast2("Added to your slip.", "success");
       });
       ctx2.bus.on("htmx:afterSwap", (event) => {
         const root = swappedRoot(event);
@@ -3074,6 +4468,190 @@
       if (onSearchInput && event.key === "Enter" && activeSearchOption && activeSearchOption.isConnected && options.includes(activeSearchOption)) {
         event.preventDefault();
         activeSearchOption.click();
+      }
+    });
+  }
+
+  // web/client/features/service-worker.ts
+  function initServiceWorker(win = window) {
+    if ("serviceWorker" in navigator) {
+      win.addEventListener("load", () => {
+        navigator.serviceWorker.register("/sw.js").catch(() => {
+        });
+      });
+    }
+  }
+
+  // web/client/features/share.ts
+  var shareHooks = null;
+  function resolveShareFeedback(button, doc = document) {
+    const selector = button?.getAttribute("data-share-feedback");
+    if (selector) {
+      return doc.querySelector(selector);
+    }
+    return doc.getElementById("slip-share-feedback") || doc.getElementById("slip-share-dialog")?.querySelector("[data-share-feedback]") || null;
+  }
+  function setShareFeedback(message, feedbackElement, doc = document) {
+    const dialog = doc.getElementById("slip-share-dialog");
+    const feedback = feedbackElement || doc.getElementById("slip-share-feedback") || dialog?.querySelector("[data-share-feedback]");
+    if (!feedback) {
+      return;
+    }
+    feedback.textContent = message || "";
+    feedback.classList.toggle("hidden", !message);
+  }
+  function openShareSheet(trigger, hooks = shareHooks, doc = document) {
+    const dialog = doc.getElementById("slip-share-dialog");
+    if (!dialog) {
+      return;
+    }
+    const title = trigger.getAttribute("data-share-title") || "";
+    if (title) {
+      dialog.dataset.shareTitle = title;
+    }
+    setShareFeedback("", void 0, doc);
+    openModalSheet(dialog, trigger);
+    void hooks?.loadHtml2Canvas();
+  }
+  function closeShareSheet(doc = document) {
+    closeModalSheet(doc.getElementById("slip-share-dialog"));
+  }
+  function resolveShareURL(button, doc = document, origin = window.location.origin) {
+    const dialog = doc.getElementById("slip-share-dialog");
+    const raw = button?.getAttribute("data-share-url") || dialog?.getAttribute("data-share-url") || "";
+    if (!raw) {
+      return "";
+    }
+    return new URL(raw, origin).href;
+  }
+  function resolveShareTarget(button, doc = document) {
+    const targetSelector = button?.getAttribute("data-share-target");
+    return targetSelector ? doc.querySelector(targetSelector) : doc.getElementById("slip-share-card");
+  }
+  function resolveShareFilename(button) {
+    return button?.getAttribute("data-share-filename") || "slip.png";
+  }
+  function resolveShareTitle(button, doc = document) {
+    const dialog = doc.getElementById("slip-share-dialog");
+    return button?.getAttribute("data-share-title") || dialog?.dataset.shareTitle || "Sunday Parlay Club";
+  }
+  async function shareSlipLink(button, hooks = shareHooks, doc = document) {
+    const url = resolveShareURL(button, doc);
+    if (!url || !hooks) {
+      return;
+    }
+    const title = resolveShareTitle(button, doc);
+    if (typeof navigator.share === "function") {
+      try {
+        await navigator.share({ title, url });
+        setShareFeedback("Shared link.", void 0, doc);
+        return;
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") {
+          return;
+        }
+      }
+    }
+    if (await hooks.copyText(url)) {
+      hooks.sayCopied(button, "Link copied");
+      setShareFeedback("Link copied to clipboard.", void 0, doc);
+      return;
+    }
+    setShareFeedback("Could not copy link.", void 0, doc);
+  }
+  function downloadBlob(blob, filename, doc = document) {
+    const objectURL = URL.createObjectURL(blob);
+    const link = doc.createElement("a");
+    link.href = objectURL;
+    link.download = filename;
+    doc.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectURL), 1e3);
+  }
+  async function shareSlipCardImage(button, hooks = shareHooks, doc = document) {
+    const card = resolveShareTarget(button, doc);
+    if (!card || button.disabled || !hooks) {
+      return;
+    }
+    const feedback = resolveShareFeedback(button);
+    button.disabled = true;
+    setShareFeedback("Rendering card\u2026", feedback, doc);
+    try {
+      const capture = await hooks.loadHtml2Canvas();
+      if (typeof capture !== "function") {
+        setShareFeedback("Screenshot tool unavailable. Copy the link instead.", feedback, doc);
+        return;
+      }
+      const backgroundColor = getComputedStyle(card).backgroundColor || null;
+      const canvas = await capture(card, {
+        useCORS: true,
+        logging: false,
+        scale: 2,
+        backgroundColor,
+        onclone: hideClosedDetailsInClone
+      });
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+      if (!blob) {
+        setShareFeedback("Could not render card image.", feedback, doc);
+        return;
+      }
+      const filename = resolveShareFilename(button);
+      const title = resolveShareTitle(button, doc);
+      const url = resolveShareURL(button, doc);
+      if (typeof File === "function" && typeof navigator.canShare === "function" && typeof navigator.share === "function") {
+        const file = new File([blob], filename, { type: "image/png" });
+        const richPayload = url ? { files: [file], title, url } : { files: [file], title };
+        const payload = navigator.canShare(richPayload) ? richPayload : navigator.canShare({ files: [file] }) ? { files: [file] } : null;
+        if (payload) {
+          try {
+            await navigator.share(payload);
+            setShareFeedback("Shared card image.", feedback, doc);
+            return;
+          } catch (err) {
+            if (err instanceof Error && err.name === "AbortError") {
+              setShareFeedback("", feedback, doc);
+              return;
+            }
+          }
+        }
+      }
+      downloadBlob(blob, filename);
+      setShareFeedback("Downloaded card PNG.", feedback, doc);
+    } catch {
+      setShareFeedback("Could not render card image.", feedback, doc);
+    } finally {
+      button.disabled = false;
+    }
+  }
+  function initShare(ctx2, hooks) {
+    shareHooks = hooks;
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) {
+        return;
+      }
+      const shareOpenButton = target.closest("[data-share-open]");
+      if (shareOpenButton) {
+        openShareSheet(shareOpenButton);
+        return;
+      }
+      if (target.closest("[data-close-share-sheet]")) {
+        closeShareSheet();
+        return;
+      }
+      const shareCopyButton = target.closest("[data-share-copy-link]");
+      if (shareCopyButton) {
+        void shareSlipLink(shareCopyButton);
+        return;
+      }
+      const shareImageButton = target.closest("[data-share-card-image]");
+      if (shareImageButton) {
+        void shareSlipCardImage(shareImageButton);
+        return;
+      }
+      if (target instanceof HTMLDialogElement && target.id === "slip-share-dialog") {
+        closeShareSheet();
       }
     });
   }
@@ -3256,7 +4834,24 @@
     }
     return false;
   }
-  function initSheets(ctx2) {
+  function closeGroupSwitcher(event) {
+    for (const switcher of document.querySelectorAll("details[data-group-switcher][open]")) {
+      if (!switcher.contains(event.target)) {
+        switcher.open = false;
+      }
+    }
+  }
+  function closeHelpPopovers(event) {
+    for (const popover of document.querySelectorAll("details[data-help-popover][open]")) {
+      if (!popover.contains(event.target)) {
+        popover.open = false;
+      }
+    }
+  }
+  function initSheets(ctx2, options = {}) {
+    const resolveSheetTrigger = options.resolveSheetTrigger || ((trigger) => trigger);
+    const closeUniversalSearch2 = options.closeUniversalSearch || (() => {
+    });
     legSheet = document.getElementById("leg-sheet");
     legSheetBody = document.getElementById("leg-sheet-body");
     swapSheet = document.getElementById("pick-swap");
@@ -3337,6 +4932,45 @@
       },
       { target: "body" }
     );
+    ctx2.bus.on("htmx:beforeSwap", (_event, detail) => {
+      if (detail.xhr?.status === 422 && detail.target?.id === "pick-tray") {
+        detail.shouldSwap = true;
+        detail.isError = false;
+      }
+    });
+    ctx2.bus.on("htmx:afterSwap", (event, detail) => {
+      const target = detail.target || document;
+      const sheetTrigger = resolveSheetTrigger(modalRequestTrigger(event));
+      const targetID = target instanceof Element ? target.id : "";
+      if (targetID === "leg-sheet-body") {
+        openLegSheet(sheetTrigger);
+      }
+      if (targetID === "pick-swap-body") {
+        closeUniversalSearch2();
+        openSwapSheet(sheetTrigger);
+      }
+      if (targetID === "pick-tray-body") {
+        openDockSheet(sheetTrigger);
+      }
+      if (targetID === "bet-add-dialog-body") {
+        closeUniversalSearch2();
+        openBetAddDialog(sheetTrigger);
+      }
+      if (targetID === "wager-dialog-body") {
+        openWagerDialog(sheetTrigger);
+      }
+    });
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) {
+        return;
+      }
+      if (handleSheetClick(target)) {
+        return;
+      }
+      closeGroupSwitcher(event);
+      closeHelpPopovers(event);
+    });
     ctx2.bus.on(
       "htmx:afterRequest",
       (event, detail) => {
@@ -3353,6 +4987,253 @@
       },
       { target: "body" }
     );
+  }
+
+  // web/client/features/slip-create.ts
+  function updateSelectedGamesCount(form) {
+    const counter = form.querySelector("[data-selected-games-count]");
+    if (!counter) {
+      return;
+    }
+    const checked = form.querySelectorAll('input[type="checkbox"][data-game-day]:checked').length;
+    counter.textContent = `${checked} ${checked === 1 ? "game" : "games"} selected`;
+  }
+  function syncManageSubmitState(form) {
+    const ack = form.querySelector("[data-ack-recurring]");
+    const submit = form.querySelector("[data-manage-settings-submit]");
+    if (ack && submit) {
+      submit.disabled = !ack.checked;
+    }
+  }
+  function syncManageDeleteState(form) {
+    const expected = (form.getAttribute("data-slip-name") || "").trim().toLowerCase();
+    const input = form.querySelector("[data-delete-confirm-input]");
+    const submit = form.querySelector("[data-delete-submit]");
+    if (!input || !submit) {
+      return;
+    }
+    submit.disabled = input.value.trim().toLowerCase() !== expected;
+  }
+  function initManageForms(root = document) {
+    const manageForm = root.querySelector("[data-slip-manage-form]");
+    if (manageForm) {
+      syncManageSubmitState(manageForm);
+    }
+    const deleteForm = root.querySelector("[data-slip-delete-form]");
+    if (deleteForm) {
+      syncManageDeleteState(deleteForm);
+    }
+  }
+  function initSlipCreate(ctx2, doc = document) {
+    doc.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) {
+        return;
+      }
+      const playModeBtn = target.closest("[data-slip-play-mode-btn]");
+      if (playModeBtn) {
+        const form = playModeBtn.closest("[data-slip-create-form]");
+        if (!form) {
+          return;
+        }
+        const slipMode = playModeBtn.getAttribute("data-slip-play-mode-btn");
+        const input = form.querySelector("[data-slip-play-mode-input]");
+        if (input && slipMode) {
+          input.value = slipMode;
+        }
+        for (const btn of form.querySelectorAll("[data-slip-play-mode-btn]")) {
+          const active = btn.getAttribute("data-slip-play-mode-btn") === slipMode;
+          btn.setAttribute("aria-pressed", active ? "true" : "false");
+        }
+        const versusPanel = form.querySelector("[data-slip-versus-panel]");
+        if (versusPanel) {
+          versusPanel.hidden = slipMode !== "versus";
+        }
+        return;
+      }
+      const presetBtn = target.closest("[data-versus-preset-btn]");
+      if (presetBtn) {
+        const form = presetBtn.closest("[data-slip-create-form]");
+        if (!form) {
+          return;
+        }
+        const rule = presetBtn.getAttribute("data-chance-rule") || "none";
+        const minVal = presetBtn.getAttribute("data-chance-min") || "";
+        const maxVal = presetBtn.getAttribute("data-chance-max") || "";
+        const ruleSelect = form.querySelector("[data-versus-rule-select]");
+        const minInput = form.querySelector("[data-versus-min-input]");
+        const maxInput = form.querySelector("[data-versus-max-input]");
+        const bounds = form.querySelector("[data-versus-bounds]");
+        if (ruleSelect) {
+          ruleSelect.value = rule;
+        }
+        if (minInput) {
+          minInput.value = minVal;
+        }
+        if (maxInput) {
+          maxInput.value = maxVal;
+        }
+        if (bounds) {
+          bounds.hidden = rule === "none";
+        }
+        for (const btn of form.querySelectorAll("[data-versus-preset-btn]")) {
+          const active = btn === presetBtn;
+          btn.setAttribute("aria-pressed", active ? "true" : "false");
+          btn.classList.toggle("border-accent", active);
+          btn.classList.toggle("bg-accent-soft", active);
+          btn.classList.toggle("text-ink", active);
+          btn.classList.toggle("border-line-strong", !active);
+          btn.classList.toggle("bg-surface", !active);
+          btn.classList.toggle("text-ink-muted", !active);
+        }
+        return;
+      }
+      const modeBtn = target.closest("[data-slip-mode-btn]");
+      if (modeBtn) {
+        const form = modeBtn.closest("[data-slip-create-form]");
+        if (!form) {
+          return;
+        }
+        const mode = modeBtn.getAttribute("data-slip-mode-btn");
+        const input = form.querySelector("[data-slip-mode-input]");
+        if (input && mode) {
+          input.value = mode;
+        }
+        for (const btn of form.querySelectorAll("[data-slip-mode-btn]")) {
+          const active = btn.getAttribute("data-slip-mode-btn") === mode;
+          btn.setAttribute("aria-pressed", active ? "true" : "false");
+          btn.classList.toggle("bg-accent", active);
+          btn.classList.toggle("text-accent-ink", active);
+          btn.classList.toggle("text-ink-muted", !active);
+        }
+        for (const panel of form.querySelectorAll("[data-slip-mode-panel]")) {
+          panel.hidden = panel.getAttribute("data-slip-mode-panel") !== mode;
+        }
+        return;
+      }
+      const shortcutBtn = target.closest("[data-slate-shortcut]");
+      if (shortcutBtn) {
+        const form = shortcutBtn.closest("[data-slip-create-form], [data-slip-manage-form]");
+        if (!form) {
+          return;
+        }
+        const key = shortcutBtn.getAttribute("data-slate-shortcut");
+        const boxes = form.querySelectorAll('input[type="checkbox"][data-game-day]');
+        for (const box of boxes) {
+          if (box.disabled) {
+            continue;
+          }
+          if (key === "all") {
+            box.checked = true;
+          } else if (key === "clear") {
+            box.checked = false;
+          } else {
+            box.checked = box.getAttribute("data-game-day") === key;
+          }
+        }
+        updateSelectedGamesCount(form);
+        return;
+      }
+      const stakePresetBtn = target.closest("[data-stake-preset]");
+      if (stakePresetBtn) {
+        const form = stakePresetBtn.closest("#slip-wager");
+        const input = form && form.querySelector('input[name="stake"]');
+        if (input) {
+          input.value = stakePresetBtn.getAttribute("data-stake-preset") || "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        return;
+      }
+      const bookPresetBtn = target.closest("[data-book-preset]");
+      if (bookPresetBtn) {
+        const form = bookPresetBtn.closest("#slip-wager");
+        const input = form && form.querySelector('input[name="book"]');
+        if (input) {
+          input.value = bookPresetBtn.getAttribute("data-book-preset") || "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        return;
+      }
+      const boostPresetBtn = target.closest("[data-boost-preset]");
+      if (boostPresetBtn) {
+        const form = boostPresetBtn.closest("#slip-wager");
+        const input = form && form.querySelector('input[name="boost"]');
+        if (input) {
+          input.value = boostPresetBtn.getAttribute("data-boost-preset") || "0";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        return;
+      }
+    });
+    doc.addEventListener("change", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target || !target.matches("[data-versus-rule-select]")) {
+        return;
+      }
+      const form = target.closest("[data-slip-create-form]");
+      const bounds = form && form.querySelector("[data-versus-bounds]");
+      if (bounds) {
+        bounds.hidden = target.value === "none";
+      }
+    });
+    doc.addEventListener("DOMContentLoaded", () => initManageForms(doc));
+    ctx2.bus.on(
+      "htmx:afterSwap",
+      (event) => initManageForms(event.target instanceof Element || event.target instanceof Document ? event.target : doc)
+    );
+    doc.addEventListener("input", (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement) || !target.matches("[data-delete-confirm-input]")) {
+        return;
+      }
+      const form = target.closest("[data-slip-delete-form]");
+      if (form) {
+        syncManageDeleteState(form);
+      }
+    });
+    doc.addEventListener("change", (event) => {
+      const target = event.target;
+      if (target instanceof HTMLSelectElement && target.matches("[data-manage-scope-select]")) {
+        const form2 = target.closest("[data-slip-manage-form]");
+        const panel = form2 && form2.querySelector("[data-manage-custom-games]");
+        if (panel) {
+          panel.hidden = target.value !== "custom";
+        }
+        return;
+      }
+      const input = target instanceof HTMLInputElement ? target : null;
+      if (!input) {
+        return;
+      }
+      if (input.matches("[data-ack-recurring]")) {
+        const form2 = input.closest("[data-slip-manage-form]");
+        if (form2) {
+          syncManageSubmitState(form2);
+        }
+        return;
+      }
+      if (!input.matches('input[type="checkbox"][data-game-day]')) {
+        return;
+      }
+      const form = input.closest("[data-slip-create-form], [data-slip-manage-form]");
+      if (form) {
+        updateSelectedGamesCount(form);
+      }
+    });
+    doc.addEventListener("click", (event) => {
+      const toggle = event.target instanceof Element ? event.target.closest("[data-ticket-research-toggle]") : null;
+      if (!toggle) {
+        return;
+      }
+      const row = toggle.closest(".pick-line-group, .ui-ticket-row");
+      const drawer = row ? row.querySelector("[data-bet-preview-drawer]") : null;
+      if (!drawer) {
+        return;
+      }
+      const isOpen = toggle.getAttribute("aria-expanded") === "true";
+      toggle.setAttribute("aria-expanded", isOpen ? "false" : "true");
+      drawer.hidden = isOpen;
+    });
   }
 
   // web/client/features/stake-preview.ts
@@ -4189,6 +6070,111 @@
     });
   }
 
+  // web/client/features/theme.ts
+  var themeCatalog = [
+    { id: "paper-turf", label: "Paper & Turf", shortLabel: "Paper", colorScheme: "dark", themeColor: "#0f1e16" },
+    { id: "redzone", label: "RedZone", shortLabel: "RedZone", colorScheme: "dark", themeColor: "#090a0c" },
+    { id: "almanac", label: "90s Almanac", shortLabel: "Almanac", colorScheme: "light", themeColor: "#fff8e7" }
+  ];
+  var holidayThemeCatalog = [
+    {
+      id: "thanksgiving",
+      label: "Thanksgiving",
+      shortLabel: "Thanksgiving",
+      colorScheme: "dark",
+      themeColor: "#2a150c"
+    },
+    { id: "christmas", label: "Christmas", shortLabel: "Christmas", colorScheme: "dark", themeColor: "#7f1d1d" }
+  ];
+  var themeCookie = "pc_theme";
+  var themeCookieMaxAgeSeconds = 31536e3;
+  var holidayOffCookie = "pc_holiday_off";
+  var holidayOffMaxAgeSeconds = 30 * 24 * 60 * 60;
+  function applyTheme(theme, doc = document) {
+    doc.documentElement.dataset.theme = theme.id;
+    const schemeMeta = doc.querySelector('meta[name="color-scheme"]');
+    if (schemeMeta) {
+      schemeMeta.setAttribute("content", theme.colorScheme);
+    }
+    const colorMeta = doc.querySelector('meta[name="theme-color"]');
+    if (colorMeta) {
+      colorMeta.setAttribute("content", theme.themeColor);
+    }
+  }
+  function selectTheme(input, doc = document) {
+    const picker = input.closest("[data-theme-picker]");
+    const themeID = input.getAttribute("data-theme-option") || "";
+    const holidayKey = input.getAttribute("data-holiday-option") || "";
+    const activeHolidayKey = picker ? picker.getAttribute("data-holiday-key") || "" : "";
+    if (holidayKey) {
+      const holiday = holidayThemeCatalog.find((theme) => theme.id === themeID);
+      if (!holiday) {
+        return;
+      }
+      applyTheme(holiday, doc);
+      clearCookie(holidayOffCookie, { document: doc });
+      return;
+    }
+    const permanent = themeCatalog.find((theme) => theme.id === themeID);
+    if (!permanent) {
+      return;
+    }
+    applyTheme(permanent, doc);
+    setCookie(themeCookie, permanent.id, themeCookieMaxAgeSeconds, { document: doc });
+    if (activeHolidayKey) {
+      setCookie(holidayOffCookie, activeHolidayKey, holidayOffMaxAgeSeconds, { document: doc });
+    }
+  }
+  function initTheme(_ctx, doc = document) {
+    doc.addEventListener("change", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const themeOption = target ? target.closest("[data-theme-option]") : null;
+      if (themeOption) {
+        selectTheme(themeOption, doc);
+      }
+    });
+  }
+
+  // web/client/features/time.ts
+  function formatTimeElement(element) {
+    const iso = element.getAttribute("datetime");
+    const when = parseLocalDate(iso);
+    if (!when) {
+      return;
+    }
+    element.textContent = formatLocalDate(when);
+  }
+  function formatTimes(root) {
+    if (!root) {
+      return;
+    }
+    if (root instanceof Element && root.matches("time[datetime]")) {
+      formatTimeElement(root);
+    }
+    if (!root.querySelectorAll) {
+      return;
+    }
+    for (const element of root.querySelectorAll("time[datetime]")) {
+      formatTimeElement(element);
+    }
+  }
+  function initTime(ctx2, doc = document) {
+    ctx2.bus.on("htmx:afterSwap", (event) => {
+      const swapRoot = swappedRoot(event);
+      formatTimes(swapRoot);
+    });
+    ctx2.bus.on("htmx:oobAfterSwap", (event) => {
+      formatTimes(swappedRoot(event));
+    });
+    if (doc.readyState === "loading") {
+      doc.addEventListener("DOMContentLoaded", () => {
+        formatTimes(doc);
+      });
+    } else {
+      formatTimes(doc);
+    }
+  }
+
   // web/client/features/trail.ts
   var navigationTrailKey = "pc_trail";
   var navigationTrailLimit = 20;
@@ -4346,1786 +6332,6 @@
 
   // web/client/legacy.ts
   function initLegacy() {
-    const localTimeFormat = new Intl.DateTimeFormat(void 0, {
-      weekday: "short",
-      hour: "numeric",
-      minute: "2-digit"
-    });
-    function formatTimeElement(element) {
-      const iso = element.getAttribute("datetime");
-      if (!iso) {
-        return;
-      }
-      const when = new Date(iso);
-      if (Number.isNaN(when.getTime())) {
-        return;
-      }
-      element.textContent = localTimeFormat.format(when);
-    }
-    function formatTimes(root) {
-      if (!root) {
-        return;
-      }
-      if (root instanceof Element && root.matches("time[datetime]")) {
-        formatTimeElement(root);
-      }
-      if (!root.querySelectorAll) {
-        return;
-      }
-      for (const element of root.querySelectorAll("time[datetime]")) {
-        formatTimeElement(element);
-      }
-    }
-    document.addEventListener("htmx:beforeSwap", (event) => {
-      if (event.detail?.xhr?.status === 422 && event.detail?.target?.id === "pick-tray") {
-        event.detail.shouldSwap = true;
-        event.detail.isError = false;
-      }
-    });
-    document.addEventListener("htmx:afterSwap", (event) => {
-      const target = event.detail && event.detail.target || document;
-      const swapRoot = swappedRoot(event);
-      formatTimes(swapRoot);
-      const sheetTrigger = modalTriggerOutsideSearch(modalRequestTrigger(event));
-      const targetID = target instanceof Element ? target.id : "";
-      if (targetID === "leg-sheet-body") {
-        openLegSheet(sheetTrigger);
-        initReasoningForms(target instanceof Element ? target : null);
-      }
-      if (targetID === "pick-swap-body") {
-        closeUniversalSearch();
-        openSwapSheet(sheetTrigger);
-      }
-      if (targetID === "pick-tray-body") {
-        openDockSheet(sheetTrigger);
-      }
-      if (targetID === "bet-add-dialog-body") {
-        closeUniversalSearch();
-        openBetAddDialog(sheetTrigger);
-      }
-      if (targetID === "wager-dialog-body") {
-        openWagerDialog(sheetTrigger);
-      }
-    });
-    document.addEventListener("htmx:oobAfterSwap", (event) => {
-      formatTimes(swappedRoot(event));
-    });
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", () => {
-        formatTimes(document);
-      });
-    } else {
-      formatTimes(document);
-    }
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("/sw.js").catch(() => {
-        });
-      });
-    }
-    const pushSupported = window.isSecureContext && "serviceWorker" in navigator && "Notification" in window && "PushManager" in window;
-    const pushIsIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1;
-    function pushIsStandalone() {
-      return window.navigator.standalone === true || window.matchMedia("(display-mode: standalone)").matches;
-    }
-    function pushKeyBytes(value) {
-      const padding = "=".repeat((4 - value.length % 4) % 4);
-      const base64 = (value + padding).replace(/-/g, "+").replace(/_/g, "/");
-      const raw = atob(base64);
-      return Uint8Array.from(raw, (character) => character.charCodeAt(0));
-    }
-    async function pushFetch(method, path, payload) {
-      const response = await fetch(path, {
-        method,
-        credentials: "same-origin",
-        headers: { "HX-Request": "true", "Content-Type": "application/json" },
-        body: payload === void 0 ? void 0 : JSON.stringify(payload)
-      });
-      const redirect = response.headers.get("HX-Redirect");
-      if (redirect) {
-        window.location.assign(redirect);
-        throw new Error("redirected to sign-in");
-      }
-      if (!response.ok) {
-        const message = (await response.text()).trim();
-        throw new Error(message || "That didn't work.");
-      }
-      return response;
-    }
-    function errorMessage(error) {
-      return error instanceof Error ? error.message : String(error);
-    }
-    function pushRedirected(error) {
-      return String(error && typeof error === "object" && "message" in error ? error.message : void 0) === "redirected to sign-in";
-    }
-    function pushRegistration() {
-      return Promise.race([
-        navigator.serviceWorker.ready,
-        new Promise((_, reject) => {
-          setTimeout(() => reject(new Error("The service worker did not start.")), 5e3);
-        })
-      ]);
-    }
-    function bindPushCard(card) {
-      const publicKey = card.dataset.publicKey || "";
-      const stateText = card.querySelector("[data-push-state]");
-      const installHint = card.querySelector("[data-push-install-hint]");
-      const deniedHint = card.querySelector("[data-push-denied-hint]");
-      const onButton = card.querySelector("[data-push-on]");
-      const offButton = card.querySelector("[data-push-off]");
-      const testButton = card.querySelector("[data-push-test]");
-      const show = (element, visible) => {
-        if (element) {
-          element.hidden = !visible;
-        }
-      };
-      const setState = (text) => {
-        if (stateText) {
-          stateText.textContent = text;
-        }
-      };
-      const setBusy = (busy) => {
-        for (const button of [onButton, offButton, testButton]) {
-          if (button) {
-            button.disabled = busy;
-          }
-        }
-      };
-      card.hidden = false;
-      if (!pushSupported) {
-        const needsInstall = pushIsIOS && !pushIsStandalone();
-        setState(
-          needsInstall ? "Install the app to turn on notifications." : "This browser doesn't support notifications."
-        );
-        show(installHint, needsInstall);
-        show(deniedHint, false);
-        show(onButton, false);
-        show(offButton, false);
-        show(testButton, false);
-        return;
-      }
-      async function refresh() {
-        try {
-          const registration = await pushRegistration();
-          const subscription = await registration.pushManager.getSubscription();
-          const denied = Notification.permission === "denied";
-          const on = subscription !== null;
-          show(deniedHint, denied);
-          show(installHint, false);
-          show(onButton, !on && !denied);
-          show(offButton, on);
-          show(testButton, on);
-          if (denied) {
-            setState("Blocked for this device.");
-          } else if (on) {
-            setState("On for this device.");
-          } else {
-            setState("Off for this device.");
-          }
-        } catch {
-          setState("Couldn't check this device. Reload and try again.");
-          show(onButton, false);
-          show(offButton, false);
-          show(testButton, false);
-        }
-      }
-      if (onButton) {
-        onButton.addEventListener("click", async () => {
-          setBusy(true);
-          try {
-            const permission = await Notification.requestPermission();
-            if (permission !== "granted") {
-              await refresh();
-              return;
-            }
-            const registration = await pushRegistration();
-            let subscription = await registration.pushManager.getSubscription();
-            let created = false;
-            if (!subscription) {
-              subscription = await registration.pushManager.subscribe({
-                userVisibleOnly: true,
-                applicationServerKey: pushKeyBytes(publicKey)
-              });
-              created = true;
-            }
-            try {
-              await pushFetch("POST", "/push/subscription", subscription.toJSON());
-            } catch (error) {
-              if (created) {
-                await subscription.unsubscribe().catch(() => {
-                });
-              }
-              throw error;
-            }
-            await refresh();
-            showToast("Notifications are on for this device.", "success");
-          } catch (error) {
-            if (!pushRedirected(error)) {
-              showToast(errorMessage(error));
-            }
-            await refresh();
-          } finally {
-            setBusy(false);
-          }
-        });
-      }
-      if (offButton) {
-        offButton.addEventListener("click", async () => {
-          setBusy(true);
-          try {
-            const registration = await pushRegistration();
-            const subscription = await registration.pushManager.getSubscription();
-            if (subscription) {
-              const endpoint = subscription.endpoint;
-              await subscription.unsubscribe();
-              await pushFetch("DELETE", "/push/subscription", { endpoint });
-            }
-            await refresh();
-            showToast("Notifications are off for this device.", "success");
-          } catch (error) {
-            if (!pushRedirected(error)) {
-              showToast(errorMessage(error));
-            }
-            await refresh();
-          } finally {
-            setBusy(false);
-          }
-        });
-      }
-      if (testButton) {
-        testButton.addEventListener("click", async () => {
-          setBusy(true);
-          try {
-            await pushFetch("POST", "/push/test");
-            showToast("Sent. Check this device.", "success");
-          } catch (error) {
-            if (!pushRedirected(error)) {
-              showToast(errorMessage(error));
-            }
-          } finally {
-            setBusy(false);
-          }
-        });
-      }
-      void refresh();
-    }
-    function bindLogoutForm(form) {
-      form.addEventListener("submit", async (event) => {
-        if (form.dataset.signingOut === "true") {
-          return;
-        }
-        event.preventDefault();
-        form.dataset.signingOut = "true";
-        try {
-          if (pushSupported) {
-            const registration = await navigator.serviceWorker.getRegistration();
-            const subscription = registration ? await registration.pushManager.getSubscription() : null;
-            if (subscription) {
-              const endpoint = subscription.endpoint;
-              await subscription.unsubscribe();
-              await pushFetch("DELETE", "/push/subscription", { endpoint });
-            }
-          }
-          try {
-            sessionStorage.removeItem(pushSyncedSessionKey);
-          } catch {
-          }
-        } catch {
-        }
-        flushEngagement();
-        form.submit();
-      });
-    }
-    const pushPromptDismissKey = "pc_push_prompt_dismissed_until";
-    const pushPromptDismissWindowMs = 7 * 24 * 60 * 60 * 1e3;
-    const pushSyncedSessionKey = "pc_push_synced";
-    function isPushPromptDismissed() {
-      try {
-        const raw = localStorage.getItem(pushPromptDismissKey);
-        if (!raw) {
-          return false;
-        }
-        const until = Number(raw);
-        return Number.isFinite(until) && Date.now() < until;
-      } catch {
-        return false;
-      }
-    }
-    function dismissPushPrompt() {
-      try {
-        localStorage.setItem(pushPromptDismissKey, String(Date.now() + pushPromptDismissWindowMs));
-      } catch {
-      }
-    }
-    async function resyncPushSubscription(subscription) {
-      try {
-        if (sessionStorage.getItem(pushSyncedSessionKey) === "1") {
-          return;
-        }
-      } catch {
-        return;
-      }
-      try {
-        await pushFetch("POST", "/push/subscription", subscription.toJSON());
-        try {
-          sessionStorage.setItem(pushSyncedSessionKey, "1");
-        } catch {
-        }
-      } catch {
-      }
-    }
-    function bindPushPrompt(prompt) {
-      const publicKey = prompt.dataset.publicKey || "";
-      const copy = prompt.querySelector("[data-push-prompt-copy]");
-      const iosHint = prompt.querySelector("[data-push-prompt-ios]");
-      const onButton = prompt.querySelector("[data-push-prompt-on]");
-      const dismissButton = prompt.querySelector("[data-push-prompt-dismiss]");
-      const setBusy = (busy) => {
-        for (const button of [onButton, dismissButton]) {
-          if (button) {
-            button.disabled = busy;
-          }
-        }
-      };
-      if (dismissButton) {
-        dismissButton.addEventListener("click", () => {
-          dismissPushPrompt();
-          prompt.hidden = true;
-        });
-      }
-      if (onButton) {
-        onButton.addEventListener("click", async () => {
-          setBusy(true);
-          try {
-            const permission = await Notification.requestPermission();
-            if (permission !== "granted") {
-              prompt.hidden = true;
-              return;
-            }
-            const registration = await pushRegistration();
-            let subscription = await registration.pushManager.getSubscription();
-            let created = false;
-            if (!subscription) {
-              subscription = await registration.pushManager.subscribe({
-                userVisibleOnly: true,
-                applicationServerKey: pushKeyBytes(publicKey)
-              });
-              created = true;
-            }
-            try {
-              await pushFetch("POST", "/push/subscription", subscription.toJSON());
-            } catch (error) {
-              if (created) {
-                await subscription.unsubscribe().catch(() => {
-                });
-              }
-              throw error;
-            }
-            try {
-              sessionStorage.setItem(pushSyncedSessionKey, "1");
-            } catch {
-            }
-            prompt.hidden = true;
-            showToast("Notifications are on for this device.", "success");
-          } catch (error) {
-            if (!pushRedirected(error)) {
-              showToast(errorMessage(error));
-            }
-          } finally {
-            setBusy(false);
-          }
-        });
-      }
-      async function refreshPrompt() {
-        const suppressPrompt = Boolean(document.querySelector("[data-push-card]") || isPushPromptDismissed());
-        if (!publicKey) {
-          prompt.hidden = true;
-          return;
-        }
-        if (!pushSupported) {
-          if (!suppressPrompt && pushIsIOS && !pushIsStandalone()) {
-            if (copy) {
-              copy.hidden = true;
-            }
-            if (iosHint) {
-              iosHint.hidden = false;
-            }
-            if (onButton) {
-              onButton.hidden = true;
-            }
-            prompt.hidden = false;
-          } else {
-            prompt.hidden = true;
-          }
-          return;
-        }
-        if (Notification.permission === "denied") {
-          prompt.hidden = true;
-          return;
-        }
-        try {
-          const registration = await pushRegistration();
-          const subscription = await registration.pushManager.getSubscription();
-          if (subscription && Notification.permission === "granted") {
-            prompt.hidden = true;
-            await resyncPushSubscription(subscription);
-            return;
-          }
-          if (suppressPrompt || subscription) {
-            prompt.hidden = true;
-            return;
-          }
-          if (copy) {
-            copy.hidden = false;
-          }
-          if (iosHint) {
-            iosHint.hidden = true;
-          }
-          if (onButton) {
-            onButton.hidden = false;
-          }
-          prompt.hidden = false;
-        } catch {
-          prompt.hidden = true;
-        }
-      }
-      prompt._refreshPushPrompt = refreshPrompt;
-    }
-    function initPushPrompt() {
-      const prompt = document.querySelector("[data-push-prompt]");
-      if (!prompt) {
-        return;
-      }
-      if (prompt.dataset.pushReady !== "true") {
-        prompt.dataset.pushReady = "true";
-        bindPushPrompt(prompt);
-      }
-      if (typeof prompt._refreshPushPrompt === "function") {
-        void prompt._refreshPushPrompt();
-      }
-    }
-    function initPush(root) {
-      if (!root) {
-        return;
-      }
-      const cards = [];
-      if (root instanceof Element && root.matches("[data-push-card]")) {
-        cards.push(root);
-      }
-      if (root.querySelectorAll) {
-        cards.push(...root.querySelectorAll("[data-push-card]"));
-      }
-      for (const card of cards) {
-        if (card.dataset.pushReady === "true") {
-          continue;
-        }
-        card.dataset.pushReady = "true";
-        bindPushCard(card);
-      }
-      initPushPrompt();
-      const forms = [];
-      if (root instanceof Element && root.matches("[data-logout-form]")) {
-        forms.push(root);
-      }
-      if (root.querySelectorAll) {
-        forms.push(...root.querySelectorAll("[data-logout-form]"));
-      }
-      for (const form of forms) {
-        if (form.dataset.pushReady === "true") {
-          continue;
-        }
-        form.dataset.pushReady = "true";
-        bindLogoutForm(form);
-      }
-    }
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", () => initPush(document));
-    } else {
-      initPush(document);
-    }
-    document.addEventListener("htmx:afterSwap", (event) => {
-      initPush(event.detail && event.detail.target || document);
-    });
-    document.addEventListener(
-      "error",
-      (event) => {
-        const img = event.target;
-        if (!(img instanceof HTMLImageElement) || !img.matches("img[data-fallback-img]")) {
-          return;
-        }
-        img.classList.add("hidden");
-        const wrapper = img.closest("[data-media]");
-        if (!wrapper) {
-          return;
-        }
-        const badge = wrapper.querySelector("[data-fallback-badge]");
-        if (badge) {
-          badge.classList.remove("hidden");
-          badge.classList.add("flex");
-        }
-      },
-      true
-    );
-    async function copyText(text) {
-      try {
-        await navigator.clipboard.writeText(text);
-        return true;
-      } catch {
-        const area = document.createElement("textarea");
-        area.value = text;
-        area.setAttribute("readonly", "");
-        area.className = "sr-only";
-        document.body.append(area);
-        area.select();
-        let copied;
-        try {
-          copied = document.execCommand("copy");
-        } catch {
-          copied = false;
-        }
-        area.remove();
-        return copied;
-      }
-    }
-    async function copyInvite(button) {
-      const selector = button.getAttribute("data-copy-target");
-      const source = selector ? document.querySelector(selector) : null;
-      if (!source) {
-        return;
-      }
-      if (!await copyText(source.value)) {
-        return;
-      }
-      sayCopied(button);
-    }
-    function sayCopied(button, label = "Copied") {
-      const original = button.textContent;
-      button.textContent = label;
-      setTimeout(() => {
-        button.textContent = original;
-      }, 1500);
-    }
-    function nudgeMessage(button) {
-      const slip = button.getAttribute("data-nudge-slip") || "our slip";
-      let message = `Waiting on you for ${slip}.`;
-      const close = button.getAttribute("data-nudge-close");
-      if (close) {
-        const when = new Date(close);
-        if (!Number.isNaN(when.getTime())) {
-          message += ` Picks close ${localTimeFormat.format(when)}.`;
-        }
-      }
-      const path = button.getAttribute("data-nudge-path") || "";
-      return `${message} ${new URL(path, window.location.origin).href}`;
-    }
-    async function shareNudge(button) {
-      const message = nudgeMessage(button);
-      if (navigator.share) {
-        try {
-          await navigator.share({ text: message });
-        } catch {
-        }
-        return;
-      }
-      if (await copyText(message)) {
-        sayCopied(button, "Nudge copied");
-      }
-    }
-    function closeGroupSwitcher(event) {
-      for (const switcher of document.querySelectorAll("details[data-group-switcher][open]")) {
-        if (!switcher.contains(event.target)) {
-          switcher.open = false;
-        }
-      }
-    }
-    function closeHelpPopovers(event) {
-      for (const popover of document.querySelectorAll("details[data-help-popover][open]")) {
-        if (!popover.contains(event.target)) {
-          popover.open = false;
-        }
-      }
-    }
-    const themeCatalog = [
-      { id: "paper-turf", label: "Paper & Turf", shortLabel: "Paper", colorScheme: "dark", themeColor: "#0f1e16" },
-      { id: "redzone", label: "RedZone", shortLabel: "RedZone", colorScheme: "dark", themeColor: "#090a0c" },
-      { id: "almanac", label: "90s Almanac", shortLabel: "Almanac", colorScheme: "light", themeColor: "#fff8e7" }
-    ];
-    const holidayThemeCatalog = [
-      {
-        id: "thanksgiving",
-        label: "Thanksgiving",
-        shortLabel: "Thanksgiving",
-        colorScheme: "dark",
-        themeColor: "#2a150c"
-      },
-      { id: "christmas", label: "Christmas", shortLabel: "Christmas", colorScheme: "dark", themeColor: "#7f1d1d" }
-    ];
-    const themeCookie = "pc_theme";
-    const themeCookieMaxAgeSeconds = 31536e3;
-    const holidayOffCookie = "pc_holiday_off";
-    const holidayOffMaxAgeSeconds = 30 * 24 * 60 * 60;
-    function applyTheme(theme) {
-      document.documentElement.dataset.theme = theme.id;
-      const schemeMeta = document.querySelector('meta[name="color-scheme"]');
-      if (schemeMeta) {
-        schemeMeta.setAttribute("content", theme.colorScheme);
-      }
-      const colorMeta = document.querySelector('meta[name="theme-color"]');
-      if (colorMeta) {
-        colorMeta.setAttribute("content", theme.themeColor);
-      }
-    }
-    function selectTheme(input) {
-      const picker = input.closest("[data-theme-picker]");
-      const themeID = input.getAttribute("data-theme-option") || "";
-      const holidayKey = input.getAttribute("data-holiday-option") || "";
-      const activeHolidayKey = picker ? picker.getAttribute("data-holiday-key") || "" : "";
-      if (holidayKey) {
-        const holiday = holidayThemeCatalog.find((theme) => theme.id === themeID);
-        if (!holiday) {
-          return;
-        }
-        applyTheme(holiday);
-        clearCookie(holidayOffCookie);
-        return;
-      }
-      const permanent = themeCatalog.find((theme) => theme.id === themeID);
-      if (!permanent) {
-        return;
-      }
-      applyTheme(permanent);
-      setCookie(themeCookie, permanent.id, themeCookieMaxAgeSeconds);
-      if (activeHolidayKey) {
-        setCookie(holidayOffCookie, activeHolidayKey, holidayOffMaxAgeSeconds);
-      }
-    }
-    document.addEventListener("change", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      const themeOption = target ? target.closest("[data-theme-option]") : null;
-      if (themeOption) {
-        selectTheme(themeOption);
-      }
-    });
-    document.addEventListener("click", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target) {
-        return;
-      }
-      const copyButton = target.closest("[data-copy-target]");
-      if (copyButton) {
-        void copyInvite(copyButton);
-        return;
-      }
-      const nudgeButton = target.closest("[data-nudge]");
-      if (nudgeButton) {
-        void shareNudge(nudgeButton);
-        return;
-      }
-      if (handleSheetClick(target)) {
-        return;
-      }
-      const shareOpenButton = target.closest("[data-share-open]");
-      if (shareOpenButton) {
-        openShareSheet(shareOpenButton);
-        return;
-      }
-      if (target.closest("[data-close-share-sheet]")) {
-        closeShareSheet();
-        return;
-      }
-      const shareCopyButton = target.closest("[data-share-copy-link]");
-      if (shareCopyButton) {
-        void shareSlipLink(shareCopyButton);
-        return;
-      }
-      const shareImageButton = target.closest("[data-share-card-image]");
-      if (shareImageButton) {
-        void shareSlipCardImage(shareImageButton);
-        return;
-      }
-      if (target instanceof HTMLDialogElement && target.id === "slip-share-dialog") {
-        closeShareSheet();
-        return;
-      }
-      closeGroupSwitcher(event);
-      closeHelpPopovers(event);
-    });
-    function reasoningFormFor(element) {
-      return element && element.closest ? element.closest("[data-leg-reasoning-form]") : null;
-    }
-    function reasoningSelectedTier(form) {
-      const checked = form.querySelector('input[name="conviction_tier"]:checked');
-      return checked ? checked.value : "";
-    }
-    function syncReasoningChipStyles(form) {
-      for (const label of form.querySelectorAll("[data-reasoning-chip-label]")) {
-        const input = label.querySelector("[data-reasoning-chip]");
-        const active = Boolean(input && input.checked);
-        label.classList.toggle("border-accent", active);
-        label.classList.toggle("bg-accent-soft", active);
-        label.classList.toggle("text-ink", active);
-        label.classList.toggle("border-line-strong", !active);
-        label.classList.toggle("bg-surface-2", !active);
-        label.classList.toggle("text-ink-muted", !active);
-      }
-    }
-    function syncReasoningTagLimit(form) {
-      const boxes = Array.from(form.querySelectorAll('input[name="reason_tags"]'));
-      const limit = Number(form.dataset.reasoningMaxTags || "3");
-      const checked = boxes.filter((box) => box.checked).length;
-      for (const box of boxes) {
-        box.disabled = !box.checked && checked >= limit;
-      }
-    }
-    function syncReasoningCustom(form) {
-      const custom = form.querySelector("[data-reasoning-custom]");
-      if (!custom) {
-        return;
-      }
-      const isCustom = reasoningSelectedTier(form) === "custom";
-      custom.classList.toggle("hidden", !isCustom);
-      const input = form.querySelector("[data-reasoning-est]");
-      const slider = form.querySelector("[data-reasoning-slider]");
-      const value = form.querySelector("[data-reasoning-custom-value]");
-      if (!input || !slider) {
-        return;
-      }
-      slider.value = input.value;
-      if (value) {
-        value.textContent = `${input.value || "0"}%`;
-      }
-    }
-    function updateReasoningEstForTier(form, tier, chip) {
-      const input = form.querySelector("[data-reasoning-est]");
-      if (!input) {
-        return;
-      }
-      if (tier === "custom") {
-        const previous = form.dataset.reasoningTier || "";
-        const anchor = Number(form.dataset.reasoningAnchor || "");
-        if (previous !== "custom" && Number.isFinite(anchor) && anchor >= 1 && anchor <= 99) {
-          input.value = String(Math.round(anchor));
-        }
-      } else if (tier === "vibes") {
-        input.value = "";
-      } else if (chip && chip.dataset.percent) {
-        input.value = chip.dataset.percent;
-      }
-      form.dataset.reasoningTier = tier;
-    }
-    function updateReasoningWarning(form) {
-      const warning = form.querySelector("[data-reasoning-warning]");
-      if (!warning) {
-        return;
-      }
-      const anchor = Number(form.dataset.reasoningAnchor || "");
-      if (!Number.isFinite(anchor) || anchor <= 0) {
-        warning.classList.add("hidden");
-        return;
-      }
-      const tier = reasoningSelectedTier(form);
-      let estimate = NaN;
-      if (tier === "custom") {
-        const input = form.querySelector("[data-reasoning-est]");
-        estimate = input ? Number(input.value) : NaN;
-      } else if (tier && tier !== "vibes") {
-        const chip = form.querySelector('input[name="conviction_tier"]:checked');
-        estimate = chip && chip.dataset.percent ? Number(chip.dataset.percent) : NaN;
-      }
-      const show = Number.isFinite(estimate) && estimate > 0 && estimate < anchor;
-      if (show) {
-        const text = warning.querySelector("[data-reasoning-warning-text]");
-        if (text) {
-          text.textContent = `Heads up: you give this ${Math.round(estimate)}%. Vegas says ${Math.round(anchor)}%. You're betting against yourself.`;
-        }
-        warning.classList.remove("hidden");
-      } else {
-        warning.classList.add("hidden");
-      }
-    }
-    function initReasoningForm(form) {
-      if (!form) {
-        return;
-      }
-      syncReasoningChipStyles(form);
-      syncReasoningTagLimit(form);
-      syncReasoningCustom(form);
-      updateReasoningWarning(form);
-    }
-    function initReasoningForms(root) {
-      if (!root) {
-        return;
-      }
-      if (root instanceof HTMLFormElement && root.matches("[data-leg-reasoning-form]")) {
-        initReasoningForm(root);
-      }
-      if (root.querySelectorAll) {
-        for (const form of root.querySelectorAll("[data-leg-reasoning-form]")) {
-          initReasoningForm(form);
-        }
-      }
-    }
-    document.addEventListener("change", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target) {
-        return;
-      }
-      const form = reasoningFormFor(target);
-      if (!form) {
-        return;
-      }
-      if (target.matches("[data-reasoning-chip]")) {
-        updateReasoningEstForTier(form, target.value, target);
-        syncReasoningChipStyles(form);
-        syncReasoningCustom(form);
-        updateReasoningWarning(form);
-        return;
-      }
-      if (target.matches("[data-reasoning-tag]")) {
-        syncReasoningTagLimit(form);
-      }
-    });
-    document.addEventListener("input", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target || !target.matches("[data-reasoning-slider], [data-reasoning-est]")) {
-        return;
-      }
-      const form = reasoningFormFor(target);
-      if (!form) {
-        return;
-      }
-      const input = form.querySelector("[data-reasoning-est]");
-      const slider = form.querySelector("[data-reasoning-slider]");
-      const value = form.querySelector("[data-reasoning-custom-value]");
-      const targetInput = target;
-      if (target.matches("[data-reasoning-slider]") && input) {
-        input.value = targetInput.value;
-      } else if (target.matches("[data-reasoning-est]") && slider) {
-        slider.value = targetInput.value;
-      }
-      if (value) {
-        value.textContent = `${targetInput.value || "0"}%`;
-      }
-      updateReasoningWarning(form);
-    });
-    function resolveShareFeedback(button) {
-      const selector = button?.getAttribute("data-share-feedback");
-      if (selector) {
-        return document.querySelector(selector);
-      }
-      return document.getElementById("slip-share-feedback") || document.getElementById("slip-share-dialog")?.querySelector("[data-share-feedback]") || null;
-    }
-    function setShareFeedback(message, feedbackElement) {
-      const dialog = document.getElementById("slip-share-dialog");
-      const feedback = feedbackElement || document.getElementById("slip-share-feedback") || dialog?.querySelector("[data-share-feedback]");
-      if (!feedback) {
-        return;
-      }
-      feedback.textContent = message || "";
-      feedback.classList.toggle("hidden", !message);
-    }
-    function openShareSheet(trigger) {
-      const dialog = document.getElementById("slip-share-dialog");
-      if (!dialog) {
-        return;
-      }
-      const title = trigger.getAttribute("data-share-title") || "";
-      if (title) {
-        dialog.dataset.shareTitle = title;
-      }
-      setShareFeedback("");
-      openModalSheet(dialog, trigger);
-      void loadHtml2Canvas();
-    }
-    function closeShareSheet() {
-      closeModalSheet(document.getElementById("slip-share-dialog"));
-    }
-    function resolveShareURL(button) {
-      const dialog = document.getElementById("slip-share-dialog");
-      const raw = button?.getAttribute("data-share-url") || dialog?.getAttribute("data-share-url") || "";
-      if (!raw) {
-        return "";
-      }
-      return new URL(raw, window.location.origin).href;
-    }
-    async function shareSlipLink(button) {
-      const url = resolveShareURL(button);
-      if (!url) {
-        return;
-      }
-      const dialog = document.getElementById("slip-share-dialog");
-      const title = dialog?.dataset.shareTitle || "Sunday Parlay Club";
-      if (typeof navigator.share === "function") {
-        try {
-          await navigator.share({ title, url });
-          setShareFeedback("Shared link.");
-          return;
-        } catch (err) {
-          if (err instanceof Error && err.name === "AbortError") {
-            return;
-          }
-        }
-      }
-      if (await copyText(url)) {
-        sayCopied(button, "Link copied");
-        setShareFeedback("Link copied to clipboard.");
-        return;
-      }
-      setShareFeedback("Could not copy link.");
-    }
-    function downloadBlob(blob, filename) {
-      const objectURL = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = objectURL;
-      link.download = filename;
-      document.body.append(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(objectURL), 1e3);
-    }
-    async function shareSlipCardImage(button) {
-      const targetSelector = button.getAttribute("data-share-target");
-      const card = targetSelector ? document.querySelector(targetSelector) : document.getElementById("slip-share-card");
-      if (!card || button.disabled) {
-        return;
-      }
-      const feedback = resolveShareFeedback(button);
-      button.disabled = true;
-      setShareFeedback("Rendering card\u2026", feedback);
-      try {
-        const capture = await loadHtml2Canvas();
-        if (typeof capture !== "function") {
-          setShareFeedback("Screenshot tool unavailable. Copy the link instead.", feedback);
-          return;
-        }
-        const backgroundColor = getComputedStyle(card).backgroundColor || null;
-        const canvas = await capture(card, {
-          useCORS: true,
-          logging: false,
-          scale: 2,
-          backgroundColor,
-          onclone: hideClosedDetailsInClone
-        });
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
-        if (!blob) {
-          setShareFeedback("Could not render card image.", feedback);
-          return;
-        }
-        const filename = button.getAttribute("data-share-filename") || "slip.png";
-        const dialog = document.getElementById("slip-share-dialog");
-        const title = button.getAttribute("data-share-title") || dialog?.dataset.shareTitle || "Sunday Parlay Club";
-        const url = resolveShareURL(button);
-        if (typeof File === "function" && typeof navigator.canShare === "function" && typeof navigator.share === "function") {
-          const file = new File([blob], filename, { type: "image/png" });
-          const richPayload = url ? { files: [file], title, url } : { files: [file], title };
-          const payload = navigator.canShare(richPayload) ? richPayload : navigator.canShare({ files: [file] }) ? { files: [file] } : null;
-          if (payload) {
-            try {
-              await navigator.share(payload);
-              setShareFeedback("Shared card image.", feedback);
-              return;
-            } catch (err) {
-              if (err instanceof Error && err.name === "AbortError") {
-                setShareFeedback("", feedback);
-                return;
-              }
-            }
-          }
-        }
-        downloadBlob(blob, filename);
-        setShareFeedback("Downloaded card PNG.", feedback);
-      } catch {
-        setShareFeedback("Could not render card image.", feedback);
-      } finally {
-        button.disabled = false;
-      }
-    }
-    function showFormError(form, message) {
-      const error = form && form.querySelector("[data-form-error]");
-      if (!error) {
-        return false;
-      }
-      error.textContent = message;
-      error.classList.remove("hidden");
-      return true;
-    }
-    document.body.addEventListener("htmx:beforeRequest", (event) => {
-      const error = formForEvent(event)?.querySelector("[data-form-error]");
-      if (error) {
-        error.textContent = "";
-        error.classList.add("hidden");
-      }
-    });
-    let pageClosing = false;
-    window.addEventListener("pagehide", () => {
-      pageClosing = true;
-    });
-    window.addEventListener("pageshow", () => {
-      pageClosing = false;
-    });
-    function hasOwnError(event) {
-      const source = event.detail && event.detail.elt;
-      return Boolean(source && source.closest && source.closest("[data-own-error]"));
-    }
-    function failedTapMessage(kind) {
-      if (kind === "sendError") {
-        return "No connection. Check your signal and try again.";
-      }
-      if (kind === "timeout") {
-        return "That took too long. Check your picks before trying again.";
-      }
-      return "That didn't go through. Try again.";
-    }
-    function handleFailedTap(event, kind) {
-      if (pageClosing) {
-        return;
-      }
-      const detail = event && event.detail || {};
-      if (!isUserTapOrWrite(detail)) {
-        return;
-      }
-      if (hasOwnError(event)) {
-        return;
-      }
-      const xhr = detail.xhr;
-      if (kind === "responseError" && xhr && (xhr.status === 422 || xhr.status === 409)) {
-        const message = (xhr.responseText || "").trim() || "That didn't go through. Try again.";
-        if (!showFormError(formForEvent(event), message)) {
-          showToast(message);
-        }
-        return;
-      }
-      showToast(failedTapMessage(kind));
-    }
-    document.body.addEventListener("htmx:responseError", (event) => {
-      const xhr = event.detail && event.detail.xhr;
-      if (!xhr) {
-        return;
-      }
-      handleFailedTap(event, "responseError");
-    });
-    document.body.addEventListener("htmx:sendError", (event) => {
-      handleFailedTap(event, "sendError");
-    });
-    document.body.addEventListener("htmx:timeout", (event) => {
-      handleFailedTap(event, "timeout");
-    });
-    let toastTimer = null;
-    function showToast(message, tone = "error") {
-      const existing = document.getElementById("app-toast");
-      if (existing) {
-        existing.remove();
-      }
-      const openDialogs = document.querySelectorAll("dialog[open]");
-      const container = openDialogs.length > 0 ? openDialogs[openDialogs.length - 1] : document.body;
-      const success = tone === "success";
-      const toast = document.createElement("p");
-      toast.id = "app-toast";
-      toast.setAttribute("role", success ? "status" : "alert");
-      const toneClasses = success ? "border-positive bg-positive-soft px-3 py-2 text-sm text-positive-ink" : "border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink";
-      toast.className = `fixed inset-x-3 bottom-20 z-40 mx-auto max-w-sm rounded-lg border ${toneClasses} shadow-xl`;
-      toast.textContent = message;
-      container.append(toast);
-      if (toastTimer !== null) clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toast.remove(), 4e3);
-    }
-    let html2canvasPromise = null;
-    function loadHtml2Canvas() {
-      if (typeof window.html2canvas === "function") {
-        return Promise.resolve(window.html2canvas);
-      }
-      if (html2canvasPromise) {
-        return html2canvasPromise;
-      }
-      const src = document.body?.getAttribute("data-html2canvas-src");
-      if (!src) {
-        return Promise.resolve(null);
-      }
-      html2canvasPromise = new Promise((resolve) => {
-        const script = document.createElement("script");
-        script.src = src;
-        script.async = true;
-        script.onload = () => resolve(typeof window.html2canvas === "function" ? window.html2canvas : null);
-        script.onerror = () => {
-          html2canvasPromise = null;
-          resolve(null);
-        };
-        document.head.append(script);
-      });
-      return html2canvasPromise;
-    }
-    function hideClosedDetailsInClone(clonedDoc) {
-      for (const child of clonedDoc.querySelectorAll("details:not([open]) > :not(summary)")) {
-        child.style.display = "none";
-      }
-    }
-    function sandboxInPhoneFrame() {
-      try {
-        return window.self !== window.top;
-      } catch {
-        return true;
-      }
-    }
-    function syncSandboxPhoneToggles() {
-      const inFrame = sandboxInPhoneFrame();
-      document.querySelectorAll("[data-sandbox-phone-toggle]").forEach((toggle) => {
-        const label = toggle.querySelector("[data-sandbox-phone-toggle-label]");
-        if (label) {
-          label.textContent = inFrame ? "Web view" : "Phone view";
-        }
-      });
-    }
-    function handleSandboxPhoneToggle(event) {
-      event.preventDefault();
-      const path = window.location.pathname + window.location.search;
-      if (sandboxInPhoneFrame()) {
-        try {
-          window.top?.location.assign(path);
-          return;
-        } catch {
-        }
-        window.open(path, "_top");
-        return;
-      }
-      window.location.assign("/dev/sandbox/phone?to=" + encodeURIComponent(path));
-    }
-    document.addEventListener("click", (event) => {
-      const toggle = event.target instanceof Element ? event.target.closest("[data-sandbox-phone-toggle]") : null;
-      if (toggle) {
-        handleSandboxPhoneToggle(event);
-      }
-    });
-    document.addEventListener("htmx:afterSwap", syncSandboxPhoneToggles);
-    syncSandboxPhoneToggles();
-    function updateSelectedGamesCount(form) {
-      const counter = form.querySelector("[data-selected-games-count]");
-      if (!counter) {
-        return;
-      }
-      const checked = form.querySelectorAll('input[type="checkbox"][data-game-day]:checked').length;
-      counter.textContent = `${checked} ${checked === 1 ? "game" : "games"} selected`;
-    }
-    document.addEventListener("click", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target) {
-        return;
-      }
-      const playModeBtn = target.closest("[data-slip-play-mode-btn]");
-      if (playModeBtn) {
-        const form = playModeBtn.closest("[data-slip-create-form]");
-        if (!form) {
-          return;
-        }
-        const slipMode = playModeBtn.getAttribute("data-slip-play-mode-btn");
-        const input = form.querySelector("[data-slip-play-mode-input]");
-        if (input && slipMode) {
-          input.value = slipMode;
-        }
-        for (const btn of form.querySelectorAll("[data-slip-play-mode-btn]")) {
-          const active = btn.getAttribute("data-slip-play-mode-btn") === slipMode;
-          btn.setAttribute("aria-pressed", active ? "true" : "false");
-        }
-        const versusPanel = form.querySelector("[data-slip-versus-panel]");
-        if (versusPanel) {
-          versusPanel.hidden = slipMode !== "versus";
-        }
-        return;
-      }
-      const presetBtn = target.closest("[data-versus-preset-btn]");
-      if (presetBtn) {
-        const form = presetBtn.closest("[data-slip-create-form]");
-        if (!form) {
-          return;
-        }
-        const rule = presetBtn.getAttribute("data-chance-rule") || "none";
-        const minVal = presetBtn.getAttribute("data-chance-min") || "";
-        const maxVal = presetBtn.getAttribute("data-chance-max") || "";
-        const ruleSelect = form.querySelector("[data-versus-rule-select]");
-        const minInput = form.querySelector("[data-versus-min-input]");
-        const maxInput = form.querySelector("[data-versus-max-input]");
-        const bounds = form.querySelector("[data-versus-bounds]");
-        if (ruleSelect) {
-          ruleSelect.value = rule;
-        }
-        if (minInput) {
-          minInput.value = minVal;
-        }
-        if (maxInput) {
-          maxInput.value = maxVal;
-        }
-        if (bounds) {
-          bounds.hidden = rule === "none";
-        }
-        for (const btn of form.querySelectorAll("[data-versus-preset-btn]")) {
-          const active = btn === presetBtn;
-          btn.setAttribute("aria-pressed", active ? "true" : "false");
-          btn.classList.toggle("border-accent", active);
-          btn.classList.toggle("bg-accent-soft", active);
-          btn.classList.toggle("text-ink", active);
-          btn.classList.toggle("border-line-strong", !active);
-          btn.classList.toggle("bg-surface", !active);
-          btn.classList.toggle("text-ink-muted", !active);
-        }
-        return;
-      }
-      const modeBtn = target.closest("[data-slip-mode-btn]");
-      if (modeBtn) {
-        const form = modeBtn.closest("[data-slip-create-form]");
-        if (!form) {
-          return;
-        }
-        const mode = modeBtn.getAttribute("data-slip-mode-btn");
-        const input = form.querySelector("[data-slip-mode-input]");
-        if (input && mode) {
-          input.value = mode;
-        }
-        for (const btn of form.querySelectorAll("[data-slip-mode-btn]")) {
-          const active = btn.getAttribute("data-slip-mode-btn") === mode;
-          btn.setAttribute("aria-pressed", active ? "true" : "false");
-          btn.classList.toggle("bg-accent", active);
-          btn.classList.toggle("text-accent-ink", active);
-          btn.classList.toggle("text-ink-muted", !active);
-        }
-        for (const panel of form.querySelectorAll("[data-slip-mode-panel]")) {
-          panel.hidden = panel.getAttribute("data-slip-mode-panel") !== mode;
-        }
-        return;
-      }
-      const shortcutBtn = target.closest("[data-slate-shortcut]");
-      if (shortcutBtn) {
-        const form = shortcutBtn.closest("[data-slip-create-form], [data-slip-manage-form]");
-        if (!form) {
-          return;
-        }
-        const key = shortcutBtn.getAttribute("data-slate-shortcut");
-        const boxes = form.querySelectorAll('input[type="checkbox"][data-game-day]');
-        for (const box of boxes) {
-          if (box.disabled) {
-            continue;
-          }
-          if (key === "all") {
-            box.checked = true;
-          } else if (key === "clear") {
-            box.checked = false;
-          } else {
-            box.checked = box.getAttribute("data-game-day") === key;
-          }
-        }
-        updateSelectedGamesCount(form);
-        return;
-      }
-      const stakePresetBtn = target.closest("[data-stake-preset]");
-      if (stakePresetBtn) {
-        const form = stakePresetBtn.closest("#slip-wager");
-        const input = form && form.querySelector('input[name="stake"]');
-        if (input) {
-          input.value = stakePresetBtn.getAttribute("data-stake-preset") || "";
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        return;
-      }
-      const bookPresetBtn = target.closest("[data-book-preset]");
-      if (bookPresetBtn) {
-        const form = bookPresetBtn.closest("#slip-wager");
-        const input = form && form.querySelector('input[name="book"]');
-        if (input) {
-          input.value = bookPresetBtn.getAttribute("data-book-preset") || "";
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        return;
-      }
-      const boostPresetBtn = target.closest("[data-boost-preset]");
-      if (boostPresetBtn) {
-        const form = boostPresetBtn.closest("#slip-wager");
-        const input = form && form.querySelector('input[name="boost"]');
-        if (input) {
-          input.value = boostPresetBtn.getAttribute("data-boost-preset") || "0";
-          input.dispatchEvent(new Event("input", { bubbles: true }));
-        }
-        return;
-      }
-    });
-    document.addEventListener("change", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target || !target.matches("[data-versus-rule-select]")) {
-        return;
-      }
-      const form = target.closest("[data-slip-create-form]");
-      const bounds = form && form.querySelector("[data-versus-bounds]");
-      if (bounds) {
-        bounds.hidden = target.value === "none";
-      }
-    });
-    function syncManageSubmitState(form) {
-      const ack = form.querySelector("[data-ack-recurring]");
-      const submit = form.querySelector("[data-manage-settings-submit]");
-      if (ack && submit) {
-        submit.disabled = !ack.checked;
-      }
-    }
-    function syncManageDeleteState(form) {
-      const expected = (form.getAttribute("data-slip-name") || "").trim().toLowerCase();
-      const input = form.querySelector("[data-delete-confirm-input]");
-      const submit = form.querySelector("[data-delete-submit]");
-      if (!input || !submit) {
-        return;
-      }
-      submit.disabled = input.value.trim().toLowerCase() !== expected;
-    }
-    function initManageForms(root = document) {
-      const manageForm = root.querySelector("[data-slip-manage-form]");
-      if (manageForm) {
-        syncManageSubmitState(manageForm);
-      }
-      const deleteForm = root.querySelector("[data-slip-delete-form]");
-      if (deleteForm) {
-        syncManageDeleteState(deleteForm);
-      }
-    }
-    document.addEventListener("DOMContentLoaded", () => initManageForms());
-    document.addEventListener(
-      "htmx:afterSwap",
-      (event) => initManageForms(event.target instanceof Element || event.target instanceof Document ? event.target : document)
-    );
-    document.addEventListener("input", (event) => {
-      const target = event.target;
-      if (!(target instanceof HTMLInputElement) || !target.matches("[data-delete-confirm-input]")) {
-        return;
-      }
-      const form = target.closest("[data-slip-delete-form]");
-      if (form) {
-        syncManageDeleteState(form);
-      }
-    });
-    document.addEventListener("change", (event) => {
-      const target = event.target;
-      if (target instanceof HTMLSelectElement && target.matches("[data-manage-scope-select]")) {
-        const form2 = target.closest("[data-slip-manage-form]");
-        const panel = form2 && form2.querySelector("[data-manage-custom-games]");
-        if (panel) {
-          panel.hidden = target.value !== "custom";
-        }
-        return;
-      }
-      const input = target instanceof HTMLInputElement ? target : null;
-      if (!input) {
-        return;
-      }
-      if (input.matches("[data-ack-recurring]")) {
-        const form2 = input.closest("[data-slip-manage-form]");
-        if (form2) {
-          syncManageSubmitState(form2);
-        }
-        return;
-      }
-      if (!input.matches('input[type="checkbox"][data-game-day]')) {
-        return;
-      }
-      const form = input.closest("[data-slip-create-form], [data-slip-manage-form]");
-      if (form) {
-        updateSelectedGamesCount(form);
-      }
-    });
-    document.addEventListener("click", (event) => {
-      const toggle = event.target instanceof Element ? event.target.closest("[data-ticket-research-toggle]") : null;
-      if (!toggle) {
-        return;
-      }
-      const row = toggle.closest(".pick-line-group, .ui-ticket-row");
-      const drawer = row ? row.querySelector("[data-bet-preview-drawer]") : null;
-      if (!drawer) {
-        return;
-      }
-      const isOpen = toggle.getAttribute("aria-expanded") === "true";
-      toggle.setAttribute("aria-expanded", isOpen ? "false" : "true");
-      drawer.hidden = isOpen;
-    });
-    function bankrollFormatDollars(amount) {
-      if (!Number.isFinite(amount)) {
-        return "";
-      }
-      const negative = amount < 0;
-      const cents = Math.round(Math.abs(amount) * 100);
-      const value = cents % 100 === 0 ? `$${Math.trunc(cents / 100)}` : `$${(cents / 100).toFixed(2)}`;
-      return negative ? `-${value}` : value;
-    }
-    function bankrollRoundFriendly(amount, available) {
-      if (!(available > 0) || !Number.isFinite(available)) {
-        return 0;
-      }
-      if (!(amount > 0) || !Number.isFinite(amount)) {
-        amount = 0;
-      }
-      const capped = Math.min(amount, available);
-      let step = 0.5;
-      if (capped >= 5 && capped <= 50) {
-        step = 1;
-      } else if (capped > 50) {
-        step = 5;
-      }
-      let rounded = Math.round(capped / step) * step;
-      const floor = Math.min(1, available);
-      if (rounded < floor) {
-        rounded = floor;
-      }
-      if (rounded > available) {
-        rounded = available;
-      }
-      return Math.round(rounded * 100) / 100;
-    }
-    function bankrollFormatUnits(units) {
-      if (!(units > 0) || !Number.isFinite(units)) {
-        return "";
-      }
-      const rounded = Math.round(units * 100) / 100;
-      if (Math.abs(rounded * 10 - Math.round(rounded * 10)) < 1e-9) {
-        return `${rounded.toFixed(1)}u`;
-      }
-      return `${rounded.toFixed(2)}u`;
-    }
-    function bankrollPeriodTitle(period) {
-      return period ? period.charAt(0).toUpperCase() + period.slice(1) : "";
-    }
-    function bankrollKellyScale(probability, boost) {
-      const qOverP = (1 - probability) / probability;
-      let scale = Math.min(Math.max(1 / Math.sqrt(Math.max(qOverP, 1)), 0.15), 1);
-      if (boost > 0) {
-        scale = Math.min(scale * (1 + Math.min(boost, 100) / 250), 1.25);
-      }
-      return scale;
-    }
-    function bankrollConviction(value) {
-      if (!value) {
-        return { rated: 0, vibes: 0, playerProb: 0 };
-      }
-      return {
-        rated: Math.max(0, typeof value.rated === "number" && Number.isFinite(value.rated) ? Math.trunc(value.rated) : 0),
-        vibes: Math.max(0, typeof value.vibes === "number" && Number.isFinite(value.vibes) ? Math.trunc(value.vibes) : 0),
-        playerProb: typeof value.playerProb === "number" && Number.isFinite(value.playerProb) ? value.playerProb : 0
-      };
-    }
-    function bankrollKelly(available, baseUnitPct, odds, fairProb, boost, convictionInput) {
-      if (!(available > 0) || !Number.isFinite(available)) {
-        return { amount: 0, label: bankrollFormatDollars(0), note: "" };
-      }
-      const basePct = Number.isFinite(baseUnitPct) && baseUnitPct > 0 ? baseUnitPct : 5;
-      const baseUnit = available * (basePct / 100);
-      const decimal = odds > 0 ? 1 + odds / 100 : odds < 0 ? 1 + 100 / -odds : 0;
-      let probability = fairProb;
-      if (!(probability > 0 && probability < 1)) {
-        probability = decimal > 1 ? 1 / decimal : 0.5;
-      }
-      const conviction = bankrollConviction(convictionInput);
-      const marketScale = bankrollKellyScale(probability, boost);
-      let scale = marketScale;
-      if (conviction.playerProb > 0 && conviction.rated > 0 && marketScale > 0) {
-        const blendedProb = Math.min(Math.max(0.75 * probability + 0.25 * conviction.playerProb, 0.01), 0.99);
-        const blendedScale = bankrollKellyScale(blendedProb, boost);
-        const ratio = Math.min(Math.max(blendedScale / marketScale, 0.75), 1.25);
-        scale = marketScale * ratio;
-      } else if (conviction.vibes > 0 && conviction.rated === 0) {
-        scale = Math.max(marketScale * 0.75, 0.15);
-      }
-      const marketAmount = bankrollRoundFriendly(Math.min(baseUnit * marketScale, available), available);
-      const amount = bankrollRoundFriendly(Math.min(baseUnit * scale, available), available);
-      const units = baseUnit > 0 ? bankrollFormatUnits(amount / baseUnit) : "";
-      let label = units ? `${bankrollFormatDollars(amount)} \xB7 ${units}` : bankrollFormatDollars(amount);
-      let note = "";
-      const pureVibes = conviction.vibes > 0 && conviction.rated === 0;
-      if (pureVibes) {
-        if (amount !== marketAmount) {
-          note = `Vibes pick \u2014 kept light at ${bankrollFormatDollars(amount)} (market-scaled ${bankrollFormatDollars(marketAmount)}).`;
-        }
-      } else if (amount !== marketAmount) {
-        label = `${bankrollFormatDollars(amount)} \xB7 market ${bankrollFormatDollars(marketAmount)}, nudged for your read`;
-      }
-      return { amount, baseUnit, scale, units, label, note };
-    }
-    function bankrollHorizon(available, weeksLeft, betsPerWeek, placed, convictionInput) {
-      const weeks = Math.max(1, Number.isFinite(weeksLeft) ? Math.trunc(weeksLeft) : 1);
-      const perWeek = Math.max(1, Number.isFinite(betsPerWeek) ? Math.trunc(betsPerWeek) : 2);
-      const already = Math.max(0, Number.isFinite(placed) ? Math.trunc(placed) : 0);
-      const safeAvailable = available > 0 && Number.isFinite(available) ? available : 0;
-      const remainingBets = Math.max((weeks - 1) * perWeek + Math.max(perWeek - already, 1), 1);
-      const weeklyBudget = safeAvailable / weeks;
-      const marketAmount = bankrollRoundFriendly(Math.min(safeAvailable / remainingBets, safeAvailable), safeAvailable);
-      const conviction = bankrollConviction(convictionInput);
-      let amount = marketAmount;
-      let note = "";
-      if (conviction.vibes > 0 && conviction.rated === 0) {
-        amount = bankrollRoundFriendly(Math.min(safeAvailable / remainingBets * 0.75, safeAvailable), safeAvailable);
-        if (amount !== marketAmount) {
-          note = `Vibes pick \u2014 kept light at ${bankrollFormatDollars(amount)} (market-scaled ${bankrollFormatDollars(marketAmount)}).`;
-        }
-      }
-      const label = `${bankrollFormatDollars(amount)}/bet \xB7 ${bankrollFormatDollars(weeklyBudget)}/wk to last ${weeks} ${weeks === 1 ? "wk" : "wks"}`;
-      return { amount, weeklyBudget, weeksLeft: weeks, remainingBets, label, note };
-    }
-    function bankrollLimit(used, limitAmount, period, kind, candidate, includeHeadroom) {
-      const active = period !== "none" && Number.isFinite(limitAmount) && limitAmount > 0 && Number.isFinite(used);
-      if (!active) {
-        return {
-          active: false,
-          status: "ok",
-          ratio: 0,
-          percent: 0,
-          width: 0,
-          barClass: "bg-positive",
-          name: "",
-          summary: "No soft limit set.",
-          headline: "",
-          copy: ""
-        };
-      }
-      const safeCandidate = Number.isFinite(candidate) && candidate > 0 ? candidate : 0;
-      const projected = used + safeCandidate;
-      const ratio = projected / limitAmount;
-      const percent = ratio * 100;
-      const status = ratio > 1 ? "over" : ratio >= 0.8 ? "near" : "ok";
-      const width = Math.min(Math.max(percent, 0), 100);
-      const barClass = status === "over" ? "bg-danger" : status === "near" ? "bg-warning" : "bg-positive";
-      const periodLabel = { week: "weekly", month: "monthly", season: "season" }[period] || "";
-      const kindLabel = kind === "loss" ? "loss" : "spend";
-      const name = `${periodLabel} ${kindLabel} limit`;
-      const summary = `${bankrollFormatDollars(projected)} of ${bankrollFormatDollars(limitAmount)} ${name}`;
-      let headline = "";
-      let copy = "";
-      if (ratio > 1) {
-        headline = `Heads up: that's ${bankrollFormatDollars(projected - limitAmount)} past your ${name} (${bankrollFormatDollars(projected)} of ${bankrollFormatDollars(limitAmount)}).`;
-        copy = headline;
-      } else if (ratio >= 0.8) {
-        headline = `Heads up: that's ${Math.round(percent)}% of your ${name} (${bankrollFormatDollars(projected)} of ${bankrollFormatDollars(limitAmount)}).`;
-        copy = headline;
-      } else if (includeHeadroom) {
-        copy = `${bankrollFormatDollars(Math.max(limitAmount - projected, 0))} left in your ${name}.`;
-      }
-      return { active, status, ratio, percent, width, barClass, name, summary, headline, copy };
-    }
-    function bankrollLimitCopyFor(container, candidate, includeHeadroom) {
-      if (!(container instanceof HTMLElement) || container.dataset.limitActive !== "true") {
-        return "";
-      }
-      return bankrollLimit(
-        Number.parseFloat(container.dataset.limitUsed || "0"),
-        Number.parseFloat(container.dataset.limitAmount || "0"),
-        container.dataset.limitPeriod || "",
-        container.dataset.limitKind || "spend",
-        candidate,
-        includeHeadroom
-      ).copy;
-    }
-    function bankrollInputNumber(amount) {
-      if (!Number.isFinite(amount)) {
-        return "";
-      }
-      return String(Math.round(amount * 100) / 100);
-    }
-    function syncBankrollSettings(form) {
-      if (!form) {
-        return;
-      }
-      const available = Number.parseFloat(form.dataset.available || "0");
-      const placed = Number.parseInt(form.dataset.placedThisWeek || "0", 10) || 0;
-      const modeEl = form.querySelector('input[name="sizing_mode"]:checked');
-      const mode = modeEl ? modeEl.value : "kelly";
-      form.querySelectorAll("[data-sizing-panel]").forEach((panel) => {
-        panel.hidden = panel.getAttribute("data-sizing-panel") !== mode;
-      });
-      const baseInput = form.querySelector('input[name="base_unit_pct"]');
-      const parsedBase = Number.parseFloat(baseInput?.value || "5");
-      const basePct = Number.isFinite(parsedBase) && parsedBase > 0 ? parsedBase : 5;
-      form.querySelectorAll("[data-base-unit-preset]").forEach((button) => {
-        const preset = Number.parseFloat(button.getAttribute("data-base-unit-preset") || "");
-        button.setAttribute("aria-pressed", preset === basePct ? "true" : "false");
-      });
-      form.querySelectorAll("[data-kelly-sample]").forEach((row) => {
-        const odds = Number.parseInt(row.getAttribute("data-odds") || "", 10);
-        const output = row.querySelector("[data-kelly-sample-amount]");
-        if (output && Number.isFinite(odds)) {
-          output.textContent = bankrollKelly(available, basePct, odds, 0, 0).label;
-        }
-      });
-      const periodEl = form.querySelector('input[name="horizon_period"]:checked');
-      const period = periodEl ? periodEl.value : "week";
-      const weeksLeft = Number.parseInt(form.dataset[`weeksLeft${bankrollPeriodTitle(period)}`] || "1", 10) || 1;
-      const betsInput = form.querySelector('input[name="bets_per_week"]');
-      const betsPerWeek = Math.max(1, Number.parseInt(betsInput?.value || "2", 10) || 2);
-      const horizonPreview = form.querySelector("[data-horizon-preview]");
-      if (horizonPreview) {
-        horizonPreview.textContent = bankrollHorizon(available, weeksLeft, betsPerWeek, placed).label;
-      }
-      const limitPeriodEl = form.querySelector('input[name="limit_period"]:checked');
-      const limitPeriod = limitPeriodEl ? limitPeriodEl.value : "none";
-      const limitKindEl = form.querySelector('input[name="limit_kind"]:checked');
-      const limitKind = limitKindEl ? limitKindEl.value : "spend";
-      const limitInput = form.querySelector('input[name="limit_amount"]');
-      const limitAmount = Number.parseFloat(limitInput?.value || "");
-      const used = Number.parseFloat(
-        form.dataset[`limitUsed${bankrollPeriodTitle(limitPeriod)}${bankrollPeriodTitle(limitKind)}`] || "0"
-      ) || 0;
-      const limitState = bankrollLimit(used, limitAmount, limitPeriod, limitKind, 0, false);
-      const bar = form.querySelector("[data-limit-bar]");
-      const track = form.querySelector("[data-limit-bar-track]");
-      const summary = form.querySelector("[data-limit-summary]");
-      const headline = form.querySelector("[data-limit-headline]");
-      if (bar) {
-        bar.style.width = `${limitState.width.toFixed(1)}%`;
-        bar.className = `h-full rounded-full transition-colors ${limitState.barClass}`;
-      }
-      if (track) {
-        track.setAttribute("aria-valuenow", String(Math.round(limitState.width)));
-      }
-      if (summary) {
-        summary.textContent = limitState.summary;
-      }
-      if (headline) {
-        headline.textContent = limitState.headline;
-        headline.classList.toggle("hidden", !limitState.headline);
-      }
-    }
-    function bankrollWagerConviction(container) {
-      return {
-        rated: Number.parseInt(container.dataset.convictionRated || "0", 10) || 0,
-        vibes: Number.parseInt(container.dataset.convictionVibes || "0", 10) || 0,
-        playerProb: Number.parseFloat(container.dataset.convictionPlayerProb || "0") || 0
-      };
-    }
-    function bankrollWagerSuggestion(container, odds, boost) {
-      const available = Number.parseFloat(container.dataset.available || "0");
-      const mode = container.dataset.sizingMode || "kelly";
-      const conviction = bankrollWagerConviction(container);
-      if (mode === "horizon") {
-        const betsPerWeek = Math.max(1, Number.parseInt(container.dataset.betsPerWeek || "2", 10) || 2);
-        const placed = Math.max(0, Number.parseInt(container.dataset.betsPlacedThisWeek || "0", 10) || 0);
-        const weeksLeft = Math.max(1, Number.parseInt(container.dataset.weeksLeft || "1", 10) || 1);
-        return bankrollHorizon(available, weeksLeft, betsPerWeek, placed, conviction);
-      }
-      const parsedBase = Number.parseFloat(container.dataset.baseUnitPct || "5");
-      const basePct = Number.isFinite(parsedBase) && parsedBase > 0 ? parsedBase : 5;
-      const fairProb = Number.parseFloat(container.dataset.fairProb || "0");
-      return bankrollKelly(available, basePct, odds, fairProb, boost, conviction);
-    }
-    function syncTrayBankroll(container, stake) {
-      if (!(container instanceof Element)) {
-        return;
-      }
-      const note = container.querySelector("[data-tray-bankroll]");
-      if (!note) {
-        return;
-      }
-      const copy = bankrollLimitCopyFor(note, stake, true);
-      note.textContent = copy;
-      note.classList.toggle("hidden", !copy);
-    }
-    function syncWagerBankroll(form) {
-      if (!(form instanceof Element)) {
-        return;
-      }
-      const container = form.querySelector("[data-wager-bankroll]");
-      if (!container) {
-        return;
-      }
-      const stakeInput = form.querySelector('input[name="stake"]');
-      const oddsInput = form.querySelector('input[name="odds"]');
-      const boostInput = form.querySelector('input[name="boost"]');
-      const feeInput = form.querySelector('input[name="protection_fee"]');
-      const parsedStake = Number.parseFloat(stakeInput?.value || "");
-      const stake = Number.isFinite(parsedStake) && parsedStake > 0 ? parsedStake : 0;
-      const odds = Number.parseInt(oddsInput?.value || "", 10);
-      const parsedBoost = Number.parseFloat(boostInput?.value || "");
-      const boost = Number.isFinite(parsedBoost) && parsedBoost > 0 ? parsedBoost : 0;
-      const feePct = feeInput && feeInput.checked ? Number.parseFloat(feeInput.value || "0") || 0 : 0;
-      const candidate = stake > 0 ? stake + stake * feePct / 100 : 0;
-      const suggestion = bankrollWagerSuggestion(container, Number.isFinite(odds) ? odds : 0, boost);
-      const suggestionEl = container.querySelector("[data-wager-suggestion]");
-      if (suggestionEl) {
-        suggestionEl.textContent = `Suggested: ${suggestion.label}`;
-      }
-      const suggestionNoteEl = container.querySelector("[data-wager-suggestion-note]");
-      if (suggestionNoteEl) {
-        const note = suggestion.note || "";
-        suggestionNoteEl.textContent = note;
-        suggestionNoteEl.classList.toggle("hidden", !note);
-      }
-      const useButton = container.querySelector("[data-stake-preset]");
-      if (useButton) {
-        if (suggestion.amount > 0) {
-          useButton.hidden = false;
-          useButton.textContent = `Use ${bankrollFormatDollars(suggestion.amount)}`;
-          useButton.setAttribute("data-stake-preset", bankrollInputNumber(suggestion.amount));
-        } else {
-          useButton.hidden = true;
-        }
-      }
-      const limitCopy = bankrollLimitCopyFor(container, candidate, false);
-      let balanceCopy = "";
-      if (container.hasAttribute("data-balance-headroom")) {
-        const headroom = Number.parseFloat(container.dataset.balanceHeadroom || "0");
-        if (candidate > 0 && Number.isFinite(headroom) && candidate > headroom + 5e-3) {
-          balanceCopy = `Heads up: that's ${bankrollFormatDollars(candidate - headroom)} over your ${bankrollFormatDollars(headroom)} available balance.`;
-        }
-      }
-      const limitEl = container.querySelector("[data-wager-limit-heads-up]");
-      const balanceEl = container.querySelector("[data-wager-balance-heads-up]");
-      const headsUpWrapper = container.querySelector("[data-wager-heads-up]");
-      if (limitEl) {
-        limitEl.textContent = limitCopy;
-        limitEl.classList.toggle("hidden", !limitCopy);
-      }
-      if (balanceEl) {
-        balanceEl.textContent = balanceCopy;
-        balanceEl.classList.toggle("hidden", !balanceCopy);
-      }
-      if (headsUpWrapper) {
-        headsUpWrapper.classList.toggle("hidden", !limitCopy && !balanceCopy);
-      }
-    }
-    function syncBankrollForms(root) {
-      const scope = root instanceof Element || root instanceof Document ? root : document;
-      scope.querySelectorAll("[data-bankroll-settings-form]").forEach(syncBankrollSettings);
-      scope.querySelectorAll("#slip-wager").forEach(syncWagerBankroll);
-      if (root instanceof Element && root.matches("#slip-wager")) {
-        syncWagerBankroll(root);
-      }
-    }
-    function syncBankrollSettingsFromEvent(event) {
-      const target = event.target instanceof Element ? event.target : null;
-      const form = target && target.closest("[data-bankroll-settings-form]");
-      if (form) {
-        syncBankrollSettings(form);
-      }
-    }
-    function syncWagerBankrollFromEvent(event) {
-      const target = event.target instanceof Element ? event.target : null;
-      const form = target && target.closest("#slip-wager");
-      if (form) {
-        syncWagerBankroll(form);
-      }
-    }
-    document.addEventListener("input", syncBankrollSettingsFromEvent);
-    document.addEventListener("change", syncBankrollSettingsFromEvent);
-    document.addEventListener("input", syncWagerBankrollFromEvent);
-    document.addEventListener("change", syncWagerBankrollFromEvent);
-    document.addEventListener("click", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      const preset = target && target.closest("[data-base-unit-preset]");
-      if (!preset) {
-        return;
-      }
-      const form = preset.closest("[data-bankroll-settings-form]");
-      const input = form && form.querySelector('input[name="base_unit_pct"]');
-      if (!input || !form) {
-        return;
-      }
-      input.value = preset.getAttribute("data-base-unit-preset") || "";
-      syncBankrollSettings(form);
-    });
-    document.addEventListener("htmx:afterSwap", (event) => syncBankrollForms(swappedRoot(event)));
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", () => syncBankrollForms(document), { once: true });
-    } else {
-      syncBankrollForms(document);
-    }
     const engagementEndpoint = "/engagement";
     const engagementVersion = 1;
     const engagementIdleTimeoutMs = 3 * 60 * 1e3;
@@ -6713,127 +6919,35 @@
     } else {
       startClientTimingNavigation();
     }
-    const boostGoalStoragePrefix = "pc_boost_goal_";
-    function boostGoalStorageKey(slipId) {
-      return `${boostGoalStoragePrefix}${slipId}`;
-    }
-    function readBoostGoalPrefill(slipId) {
-      if (!slipId) {
-        return null;
-      }
-      try {
-        const raw = sessionStorage.getItem(boostGoalStorageKey(slipId));
-        if (!raw) {
-          return null;
-        }
-        const parsed = parseJSON(raw);
-        if (!isRecord(parsed) || !parsed.book) {
-          return null;
-        }
-        const book = typeof parsed.book === "string" ? parsed.book : typeof parsed.book === "number" || typeof parsed.book === "boolean" ? String(parsed.book) : "";
-        const boostPct = typeof parsed.boostPct === "string" ? parsed.boostPct : typeof parsed.boostPct === "number" || typeof parsed.boostPct === "boolean" ? String(parsed.boostPct) : "";
-        return { book, boostPct };
-      } catch {
-        return null;
-      }
-    }
-    function writeBoostGoalPrefill(slipId, prefill) {
-      if (!slipId) {
-        return;
-      }
-      try {
-        if (!prefill || !prefill.book) {
-          sessionStorage.removeItem(boostGoalStorageKey(slipId));
-          return;
-        }
-        sessionStorage.setItem(
-          boostGoalStorageKey(slipId),
-          JSON.stringify({ book: prefill.book, boostPct: prefill.boostPct || "" })
-        );
-      } catch {
-      }
-    }
-    function syncBoostGoalPrefillFromDOM() {
-      const dock = document.getElementById("pick-dock");
-      const bar = document.getElementById("pick-boost-bar");
-      if (!dock || !bar) {
-        return;
-      }
-      const slipId = dock.getAttribute("data-slip-id") || "";
-      if (!slipId) {
-        return;
-      }
-      const book = dock.getAttribute("data-boost-book") || "";
-      const boostPct = dock.getAttribute("data-boost-pct") || "";
-      if (book) {
-        writeBoostGoalPrefill(slipId, { book, boostPct });
-      } else if (!bar.hasAttribute("data-boost-active")) {
-        writeBoostGoalPrefill(slipId, null);
-      }
-    }
-    document.addEventListener("DOMContentLoaded", syncBoostGoalPrefillFromDOM);
-    document.addEventListener("htmx:afterSwap", syncBoostGoalPrefillFromDOM);
-    document.addEventListener("htmx:oobAfterSwap", syncBoostGoalPrefillFromDOM);
-    document.addEventListener("htmx:configRequest", (event) => {
-      const detail = event && event.detail;
-      if (!detail || !detail.path || String(detail.verb || "").toLowerCase() !== "get") {
-        return;
-      }
-      const match = /^\/slips\/(\d+)\/wagers\/me(?:\?.*)?$/.exec(detail.path);
-      if (!match) {
-        return;
-      }
-      const prefill = readBoostGoalPrefill(match[1]);
-      if (!prefill) {
-        return;
-      }
-      detail.parameters = detail.parameters || {};
-      if (!detail.parameters.book && !/[?&]book=/.test(detail.path)) {
-        detail.parameters.book = prefill.book;
-      }
-      if (prefill.boostPct && !detail.parameters.boost && !/[?&]boost=/.test(detail.path)) {
-        detail.parameters.boost = prefill.boostPct;
-      }
-    });
-    document.addEventListener("htmx:beforeOnLoad", (event) => {
-      const detail = event && event.detail;
-      const elt = detail && detail.elt;
-      const xhr = detail && detail.xhr;
-      if (!elt || !xhr || !elt.matches || !elt.matches("[data-draft-commit-form]")) {
-        return;
-      }
-      const action = elt.getAttribute("hx-post") || "";
-      const draftMatch = /^\/slips\/(\d+)\/commit$/.exec(action);
-      const redirect = xhr.getResponseHeader && xhr.getResponseHeader("Hx-Redirect");
-      const targetMatch = redirect && /^\/slips\/(\d+)$/.exec(redirect.trim());
-      if (!draftMatch || !targetMatch) {
-        return;
-      }
-      const prefill = readBoostGoalPrefill(draftMatch[1]);
-      if (prefill) {
-        writeBoostGoalPrefill(targetMatch[1], prefill);
-        if (draftMatch[1] !== targetMatch[1]) {
-          writeBoostGoalPrefill(draftMatch[1], null);
-        }
-      }
-    });
-    document.addEventListener("DOMContentLoaded", () => {
-      if (document.querySelector("#pick-tray-sheet #pick-boost-bar details[open]")) {
-        const trigger = document.querySelector('#pick-dock [data-track="open-tray"]');
-        if (trigger) {
-          trigger.click();
-        }
-      }
-    });
-    return { syncTrayBankroll, showToast };
+    return { flushEngagement };
   }
 
   // web/client/main.ts
   var ctx = { bus: createLifecycleBus() };
-  initSheets(ctx);
-  var legacy = initLegacy();
+  var legacyHooks = null;
+  initTime(ctx);
+  initSheets(ctx, {
+    resolveSheetTrigger: modalTriggerOutsideSearch,
+    closeUniversalSearch
+  });
+  initServiceWorker();
+  initPushFeature(ctx, {
+    flushEngagement() {
+      legacyHooks?.flushEngagement();
+    }
+  });
+  initImages(ctx);
+  initTheme(ctx);
+  initClipboard(ctx);
+  initShare(ctx, { copyText, sayCopied, loadHtml2Canvas });
+  initForms(ctx);
+  initSandboxPhone(ctx);
+  initSlipCreate(ctx);
+  initBankroll(ctx);
+  initBoost(ctx);
+  legacyHooks = initLegacy();
   initScrollState(ctx);
-  initStakePreview(ctx, (container, stake) => legacy.syncTrayBankroll(container, stake));
+  initStakePreview(ctx, syncTrayBankroll);
   initOptimisticPicks(ctx);
   initRecord(ctx);
   initFeedback(ctx);
@@ -6844,7 +6958,7 @@
   initStrips(ctx);
   initTerms(ctx);
   initPlayPopovers(ctx);
-  initSearch(ctx, (message, tone) => legacy.showToast(message, tone));
+  initSearch(ctx, showToast);
   initTrail(ctx);
   initSlipCharts(ctx);
   initRecordCharts(ctx);

@@ -41,6 +41,8 @@ export function selectorMatches(attrs: Map<string, string>, tagName: string, sel
 
 export class FakeElement {
   tagName: string;
+  nodeType = 1;
+  isConnected = true;
   parent: FakeElement | null = null;
   children: FakeElement[] = [];
   attrs = new Map<string, string>();
@@ -49,12 +51,21 @@ export class FakeElement {
   dataset: Record<string, string> = {};
   textContent = "";
   href = "";
+  id = "";
   hidden = false;
+  checked = false;
+  disabled = false;
+  open = false;
+  value = "";
   style: Record<string, string> = {};
   offsetWidth = 0;
   offsetHeight = 0;
   scrollLeft = 0;
   scrollWidth = 0;
+  scrollTop = 0;
+  clicked = 0;
+  submitted = 0;
+  listeners = new Map<string, Array<(event: Event) => void>>();
   rect: FakeRect = { left: 0, right: 0, width: 0, top: 0, bottom: 0, height: 0 };
 
   constructor(tag = "DIV") {
@@ -80,6 +91,12 @@ export class FakeElement {
 
   setAttribute(name: string, value: string): void {
     this.attrs.set(name, value);
+    if (name === "id") {
+      this.id = value;
+    }
+    if (name === "open") {
+      this.open = true;
+    }
   }
 
   getAttribute(name: string): string | null {
@@ -88,6 +105,12 @@ export class FakeElement {
 
   removeAttribute(name: string): void {
     this.attrs.delete(name);
+    if (name === "id") {
+      this.id = "";
+    }
+    if (name === "open") {
+      this.open = false;
+    }
   }
 
   hasAttribute(name: string): boolean {
@@ -105,7 +128,27 @@ export class FakeElement {
   }
 
   matches(selector: string): boolean {
-    return selectorMatches(this.attrs, this.tagName, selector);
+    return selector.split(",").some((part) => {
+      let candidate = part.trim();
+      if (!candidate) {
+        return false;
+      }
+      if (candidate.startsWith("#") && !candidate.includes(" ") && !candidate.includes("[")) {
+        return this.id === candidate.slice(1);
+      }
+      if (candidate.startsWith(".") && !candidate.includes(" ") && !candidate.includes("[")) {
+        return this.classes.has(candidate.slice(1));
+      }
+      let checked = false;
+      if (candidate.endsWith(":checked")) {
+        checked = true;
+        candidate = candidate.slice(0, -":checked".length);
+      }
+      if (checked && !this.checked) {
+        return false;
+      }
+      return selectorMatches(this.attrs, this.tagName, candidate);
+    });
   }
 
   closest(selector: string): FakeElement | null {
@@ -129,8 +172,45 @@ export class FakeElement {
     return child;
   }
 
+  append(...nodes: FakeElement[]): void {
+    for (const node of nodes) {
+      this.appendChild(node);
+    }
+  }
+
+  remove(): void {
+    if (!this.parent) {
+      return;
+    }
+    this.parent.children = this.parent.children.filter((child) => child !== this);
+    this.parent = null;
+  }
+
   replaceChildren(): void {
     this.children = [];
+  }
+
+  select(): void {}
+
+  click(): void {
+    this.clicked += 1;
+    this.dispatchEvent({ type: "click", target: this } as unknown as Event);
+  }
+
+  submit(): void {
+    this.submitted += 1;
+  }
+
+  addEventListener(type: string, listener: (event: Event) => void): void {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+
+  dispatchEvent(event: Event): void {
+    for (const listener of [...(this.listeners.get(event.type) ?? [])]) {
+      listener(event);
+    }
   }
 
   querySelector(selector: string): FakeElement | null {
@@ -167,17 +247,53 @@ export class FakeElement {
   }
 }
 
+function matchesTree(root: FakeElement, selector: string): FakeElement[] {
+  const found: FakeElement[] = [];
+  if (root.matches(selector)) {
+    found.push(root);
+  }
+  found.push(...root.querySelectorAll(selector));
+  return found;
+}
+
+function findAll(root: FakeElement, predicate: (element: FakeElement) => boolean): FakeElement[] {
+  const found: FakeElement[] = [];
+  if (predicate(root)) {
+    found.push(root);
+  }
+  for (const child of root.children) {
+    found.push(...findAll(child, predicate));
+  }
+  return found;
+}
+
 type Listener = (event: Event) => void;
 
 export class FakeDocument {
   activeElement: unknown = null;
+  body = new FakeElement("BODY");
+  documentElement = new FakeElement("HTML");
+  head = new FakeElement("HEAD");
+  cookie = "";
+  hidden = false;
+  readyState: DocumentReadyState = "complete";
   elements: FakeElement[] = [];
+  created: FakeElement[] = [];
   listeners = new Map<string, Listener[]>();
 
-  addEventListener(type: string, listener: Listener): void {
+  addEventListener(type: string, listener: Listener, _options?: boolean | AddEventListenerOptions): void {
+    void _options;
     const list = this.listeners.get(type) ?? [];
     list.push(listener);
     this.listeners.set(type, list);
+  }
+
+  removeEventListener(type: string, listener: Listener): void {
+    const list = this.listeners.get(type) ?? [];
+    this.listeners.set(
+      type,
+      list.filter((entry) => entry !== listener),
+    );
   }
 
   dispatch(type: string, event: Event): void {
@@ -187,10 +303,35 @@ export class FakeDocument {
   }
 
   createElement(tag: string): FakeElement {
-    return new FakeElement(tag.toUpperCase());
+    const element = new FakeElement(tag.toUpperCase());
+    this.created.push(element);
+    return element;
+  }
+
+  getElementById(id: string): FakeElement | null {
+    for (const root of this.elements) {
+      const match = findAll(root, (element) => element.id === id || element.attrs.get("id") === id)[0];
+      if (match) {
+        return match;
+      }
+    }
+    return findAll(this.body, (element) => element.id === id || element.attrs.get("id") === id)[0] ?? null;
+  }
+
+  querySelector(selector: string): FakeElement | null {
+    return this.querySelectorAll(selector)[0] ?? null;
   }
 
   querySelectorAll(selector: string): FakeElement[] {
-    return this.elements.filter((element) => element.matches(selector));
+    const found: FakeElement[] = [];
+    for (const root of this.elements) {
+      found.push(...matchesTree(root, selector));
+    }
+    for (const match of matchesTree(this.body, selector)) {
+      if (!found.includes(match)) {
+        found.push(match);
+      }
+    }
+    return found;
   }
 }
