@@ -5,7 +5,7 @@
 // theme selection, layout measurements, actions, and screenshots. It adds no
 // dependency beyond Node 22's built-ins.
 
-import { spawn, spawnSync } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
 import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import net from "node:net";
@@ -30,9 +30,7 @@ if (typeof AbortSignal === "undefined" || typeof AbortSignal.timeout !== "functi
 }
 if (nodeMajor < MIN_NODE_MAJOR || missingFeatures.length > 0) {
   const detail =
-    missingFeatures.length > 0
-      ? `missing ${missingFeatures.join(", ")}`
-      : `found Node v${process.versions.node}`;
+    missingFeatures.length > 0 ? `missing ${missingFeatures.join(", ")}` : `found Node v${process.versions.node}`;
   throw new Error(
     `phone-harness requires Node.js ${MIN_NODE_MAJOR} or newer with global WebSocket, ` +
       `Headers.getSetCookie, and AbortSignal.timeout (${detail})`,
@@ -41,11 +39,216 @@ if (nodeMajor < MIN_NODE_MAJOR || missingFeatures.length > 0) {
 
 export const DEFAULT_THEMES = ["paper-turf", "almanac"];
 export const THEMES = ["paper-turf", "redzone", "almanac", "thanksgiving", "christmas"];
-export const VIEWPORTS = [
+export interface Viewport {
+  id: string;
+  label: string;
+  width: number;
+  height: number;
+}
+export const VIEWPORTS: Viewport[] = [
   { id: "compact", label: "compact floor", width: 360, height: 800 },
   { id: "reference", label: "Pixel 8 reference", width: 412, height: 915 },
   { id: "large", label: "large phone", width: 448, height: 997 },
 ];
+
+export interface Route {
+  name: string;
+  path: string;
+  blocks?: string[];
+}
+
+export interface SandboxFixture {
+  path: string;
+  provenance: string;
+  note: string;
+}
+
+export interface SandboxPersonaInfo {
+  id: string;
+  email: string;
+  name: string;
+}
+
+export interface SandboxBuildInfo {
+  revision: string;
+  modified: boolean;
+  goVersion: string;
+}
+
+export interface SandboxInfo {
+  mode: string;
+  stage: string;
+  clock: string;
+  personas: SandboxPersonaInfo[];
+  build: SandboxBuildInfo;
+  fixtures: Record<string, SandboxFixture>;
+}
+
+export interface ClippedName {
+  text: string;
+  clientWidth: number;
+  scrollWidth: number;
+}
+
+export interface SignalsMeasurement {
+  firstRowTop: number | null;
+  rows: Array<{ height: number; text: string }>;
+}
+
+export interface PickBoardCard {
+  key: string;
+  top: number;
+  relativeTop: number;
+}
+
+export type PickBoardMeasurement =
+  | { missingDetail: true }
+  | {
+      missingDetail: false;
+      detailTop: number;
+      firstCard: PickBoardCard | null;
+      rows: Array<{ id: string; height: number }>;
+      cells: Array<{ height: number; text: string }>;
+      clippedNames: ClippedName[];
+      truncatedNames: string[];
+    };
+
+export interface ResearchMeasurement {
+  present: true;
+  chart: {
+    top: number;
+    dense: boolean;
+    hideResults: boolean;
+    scroll: {
+      clientWidth: number;
+      scrollWidth: number;
+      overflowX: string;
+    } | null;
+  } | null;
+  bars: Array<{ width: number; height: number }>;
+  ownLineTicks: number;
+  weather: string[];
+  correlated: Array<{ key: string; height: number }>;
+  marketStrip: {
+    clientWidth: number;
+    scrollWidth: number;
+    scrollable: boolean;
+    overflowX: string;
+    chipCount: number;
+    chipHeights: number[];
+    hasActive: boolean;
+  } | null;
+  beatOwnLine: string | null;
+  oppDefense: { present: true; bars: number } | null;
+  clippedNames: ClippedName[];
+  minFontSize: number | null;
+  minFontText: string;
+}
+
+export interface PageMeasurement {
+  innerWidth: number;
+  scrollWidth: number;
+  bodyScrollWidth: number;
+  overflow: number;
+  scrollY: number;
+  pickBoard: PickBoardMeasurement | null;
+  signals: SignalsMeasurement | null;
+  research?: ResearchMeasurement | null;
+}
+
+export interface ClipRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface Action {
+  kind: string;
+  target?: string;
+}
+
+export interface DevToolsTarget {
+  type?: string;
+  webSocketDebuggerUrl?: string;
+}
+
+export interface CDPMethodMap {
+  "Page.enable": { params: Record<string, never>; result: Record<string, never> };
+  "Runtime.enable": { params: Record<string, never>; result: Record<string, never> };
+  "Network.enable": { params: Record<string, never>; result: Record<string, never> };
+  "Network.setBlockedURLs": { params: { urls: string[] }; result: Record<string, never> };
+  "Network.setCookie": {
+    params: { name: string; value: string; url: string; path: string };
+    result: { success?: boolean };
+  };
+  "Emulation.setDeviceMetricsOverride": {
+    params: {
+      width: number;
+      height: number;
+      deviceScaleFactor: number;
+      mobile: boolean;
+      screenWidth: number;
+      screenHeight: number;
+    };
+    result: Record<string, never>;
+  };
+  "Page.navigate": {
+    params: { url: string };
+    result: { frameId?: string; loaderId?: string; errorText?: string };
+  };
+  "Page.captureScreenshot": {
+    params: {
+      format: "png";
+      clip?: { x: number; y: number; width: number; height: number; scale: number };
+      captureBeyondViewport?: boolean;
+    };
+    result: { data: string };
+  };
+  "Runtime.evaluate": {
+    params: { expression: string; awaitPromise: boolean; returnByValue: boolean };
+    result: {
+      result: { type: string; value?: unknown };
+      exceptionDetails?: unknown;
+    };
+  };
+}
+
+export type CDPMethod = keyof CDPMethodMap;
+
+export interface CDPEventMap {
+  "Page.loadEventFired": { timestamp: number };
+}
+
+export type CDPEvent = keyof CDPEventMap;
+
+export interface StoppableResource {
+  stop(): Promise<void>;
+}
+
+export interface SandboxHandle extends StoppableResource {
+  base: string;
+  workDir: string;
+}
+
+export interface ChromeHandle extends StoppableResource {
+  cdp: CDP;
+}
+
+export interface CDPMessage {
+  id?: number;
+  method?: string;
+  params?: unknown;
+  result?: unknown;
+  error?: unknown;
+}
+
+export interface PendingCall {
+  resolve(value: unknown): void;
+  reject(error: Error): void;
+  timer: NodeJS.Timeout;
+}
+
 const MAX_ROW_HEIGHT = 64;
 const MAX_WRAPPED_ROW_HEIGHT = 80;
 const MAX_FIRST_CARD_OFFSET = 128;
@@ -56,23 +259,34 @@ const DEFAULT_CDP_TIMEOUT_MS = 30000;
 
 // The first market card is measured from the top of #pick-detail, where the
 // phone detail chrome (sticky game header + market tabs) owns this budget.
-const PICK_DETAIL_BUDGET_NOTE =
-  "first market card offset is measured from #pick-detail's top";
+const PICK_DETAIL_BUDGET_NOTE = "first market card offset is measured from #pick-detail's top";
 
-export function rowLimit(width) {
+export function rowLimit(width: number): number {
   return width < 412 ? MAX_WRAPPED_ROW_HEIGHT : MAX_ROW_HEIGHT;
 }
 
-function sleep(ms) {
+export function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+export function isMainModule(moduleUrl: string): boolean {
+  const entry = process.argv[1];
+  if (!entry) {
+    return false;
+  }
+  return path.resolve(entry) === fileURLToPath(moduleUrl);
+}
+
+function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-const activeResources = new Set();
+const activeResources = new Set<StoppableResource>();
 let signalHandlersInstalled = false;
-let stopAllPromise = null;
+let stopAllPromise: Promise<void> | null = null;
 let shuttingDown = false;
 
-async function handleSignal(exitCode) {
+async function handleSignal(exitCode: number): Promise<void> {
   if (shuttingDown) {
     return;
   }
@@ -109,19 +323,19 @@ function uninstallSignalHandlers() {
   process.removeListener("SIGTERM", onSigterm);
 }
 
-function registerResource(resource) {
+function registerResource(resource: StoppableResource): void {
   activeResources.add(resource);
   installSignalHandlers();
 }
 
-function unregisterResource(resource) {
+function unregisterResource(resource: StoppableResource): void {
   activeResources.delete(resource);
   if (activeResources.size === 0) {
     uninstallSignalHandlers();
   }
 }
 
-export async function stopAll() {
+export async function stopAll(): Promise<void> {
   if (stopAllPromise) {
     return stopAllPromise;
   }
@@ -138,8 +352,8 @@ export async function stopAll() {
   }
 }
 
-export async function findChrome() {
-  const candidates = [];
+export async function findChrome(): Promise<string> {
+  const candidates: string[] = [];
   if (process.env.CHROME_BIN) {
     candidates.push(process.env.CHROME_BIN);
   }
@@ -165,28 +379,33 @@ export async function findChrome() {
   throw new Error("Chrome not found; set CHROME_BIN to a Chrome or Chromium binary");
 }
 
-function freePort() {
+function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = net.createServer();
     server.on("error", reject);
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
+      if (!address || typeof address === "string") {
+        server.close();
+        reject(new Error("could not determine a free port"));
+        return;
+      }
       server.close(() => resolve(address.port));
     });
   });
 }
 
-function processExited(proc) {
+function processExited(proc: ChildProcess): boolean {
   return proc.exitCode !== null || proc.signalCode !== null;
 }
 
-function waitForExit(proc, timeoutMs) {
+function waitForExit(proc: ChildProcess, timeoutMs: number): Promise<boolean> {
   if (processExited(proc)) {
     return Promise.resolve(true);
   }
   return new Promise((resolve) => {
     let settled = false;
-    const finish = (exited) => {
+    const finish = (exited: boolean): void => {
       if (settled) {
         return;
       }
@@ -201,7 +420,7 @@ function waitForExit(proc, timeoutMs) {
   });
 }
 
-async function terminateProcess(proc, graceMs) {
+async function terminateProcess(proc: ChildProcess, graceMs: number): Promise<void> {
   if (processExited(proc)) {
     return;
   }
@@ -212,7 +431,7 @@ async function terminateProcess(proc, graceMs) {
   }
 }
 
-async function waitForHealth(base, server, readLog) {
+async function waitForHealth(base: string, server: ChildProcess, readLog: () => string): Promise<void> {
   const deadline = Date.now() + 30000;
   while (Date.now() < deadline) {
     if (processExited(server)) {
@@ -231,18 +450,18 @@ async function waitForHealth(base, server, readLog) {
   throw new Error(`sandbox server did not become healthy in 30s\n${readLog()}`);
 }
 
-export async function startSandbox() {
+export async function startSandbox(): Promise<SandboxHandle> {
   const tmpRoot = path.join(repoRoot, "tmp");
   await mkdir(tmpRoot, { recursive: true });
   const workDir = await mkdtemp(path.join(tmpRoot, "phone-audit-"));
-  let server;
-  let stopPromise;
+  let server: ChildProcess | undefined;
+  let stopPromise: Promise<void> | undefined;
   // Register before the build and health wait so an interrupt during the
   // slowest startup steps still stops the server and removes the temp dir.
-  const handle = {
+  const handle: SandboxHandle = {
     base: "",
     workDir,
-    stop() {
+    stop(): Promise<void> {
       if (!stopPromise) {
         stopPromise = (async () => {
           try {
@@ -277,7 +496,7 @@ export async function startSandbox() {
 
     const port = await freePort();
     let log = "";
-    server = spawn(binary, [], {
+    const child = spawn(binary, [], {
       cwd: workDir,
       env: {
         ...process.env,
@@ -289,17 +508,21 @@ export async function startSandbox() {
       },
       stdio: ["ignore", "pipe", "pipe"],
     });
-    const appendLog = (chunk) => {
+    if (!child.stdout || !child.stderr) {
+      throw new Error("sandbox server did not expose stdout and stderr");
+    }
+    server = child;
+    const appendLog = (chunk: Buffer): void => {
       log += chunk.toString();
       if (log.length > 12000) {
         log = log.slice(-12000);
       }
     };
-    server.stdout.on("data", appendLog);
-    server.stderr.on("data", appendLog);
+    child.stdout.on("data", appendLog);
+    child.stderr.on("data", appendLog);
 
     const base = `http://127.0.0.1:${port}`;
-    await waitForHealth(base, server, () => log);
+    await waitForHealth(base, child, () => log);
     handle.base = base;
     return handle;
   } catch (error) {
@@ -309,12 +532,15 @@ export async function startSandbox() {
 }
 
 export class CookieClient {
-  constructor(base) {
+  base: string;
+  cookies: Map<string, string>;
+
+  constructor(base: string) {
     this.base = base;
     this.cookies = new Map();
   }
 
-  absorb(response) {
+  absorb(response: Response): void {
     const values = response.headers.getSetCookie ? response.headers.getSetCookie() : [];
     for (const header of values) {
       const [pair] = header.split(";");
@@ -332,11 +558,11 @@ export class CookieClient {
     }
   }
 
-  cookieHeader() {
+  cookieHeader(): string {
     return [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
   }
 
-  async request(pathname, init = {}) {
+  async request(pathname: string, init: RequestInit = {}): Promise<Response> {
     const headers = new Headers(init.headers || {});
     if (this.cookies.size > 0) {
       headers.set("Cookie", this.cookieHeader());
@@ -350,7 +576,7 @@ export class CookieClient {
     return response;
   }
 
-  async text(pathname) {
+  async text(pathname: string): Promise<string> {
     const response = await this.request(pathname);
     const body = await response.text();
     if (!response.ok) {
@@ -360,7 +586,10 @@ export class CookieClient {
   }
 }
 
-export async function signIn(base, { email = "ada@sandbox.test", name = "Ada" } = {}) {
+export async function signIn(
+  base: string,
+  { email = "ada@sandbox.test", name = "Ada" }: { email?: string; name?: string } = {},
+): Promise<CookieClient> {
   const client = new CookieClient(base);
   const body = new URLSearchParams({ email, name }).toString();
   const login = await client.request("/dev/login", {
@@ -375,8 +604,15 @@ export async function signIn(base, { email = "ada@sandbox.test", name = "Ada" } 
   return client;
 }
 
-class CDP {
-  constructor(url) {
+export class CDP {
+  ws: WebSocket;
+  nextID: number;
+  pending: Map<number, PendingCall>;
+  handlers: Map<string, Array<(params: unknown) => void>>;
+  closed: boolean;
+  ready: Promise<void>;
+
+  constructor(url: string) {
     this.ws = new WebSocket(url);
     this.nextID = 0;
     this.pending = new Map();
@@ -384,14 +620,14 @@ class CDP {
     this.closed = false;
     this.ready = new Promise((resolve, reject) => {
       let settled = false;
-      const resolveReady = () => {
+      const resolveReady = (): void => {
         if (settled) {
           return;
         }
         settled = true;
         resolve();
       };
-      const rejectReady = (error) => {
+      const rejectReady = (error: Error): void => {
         if (settled) {
           return;
         }
@@ -411,9 +647,19 @@ class CDP {
       });
     });
     this.ws.addEventListener("message", (event) => {
-      const message = JSON.parse(event.data);
-      if (message.id && this.pending.has(message.id)) {
+      if (typeof event.data !== "string") {
+        return;
+      }
+      const parsed: unknown = JSON.parse(event.data);
+      if (typeof parsed !== "object" || parsed === null) {
+        return;
+      }
+      const message = parsed as CDPMessage;
+      if (typeof message.id === "number" && this.pending.has(message.id)) {
         const pending = this.pending.get(message.id);
+        if (!pending) {
+          return;
+        }
         this.pending.delete(message.id);
         clearTimeout(pending.timer);
         if (message.error) {
@@ -423,16 +669,16 @@ class CDP {
         }
         return;
       }
-      if (!message.method) {
+      if (typeof message.method !== "string") {
         return;
       }
-      for (const handler of this.handlers.get(message.method) || []) {
+      for (const handler of this.handlers.get(message.method) ?? []) {
         handler(message.params);
       }
     });
   }
 
-  rejectPending(error) {
+  rejectPending(error: Error): void {
     this.closed = true;
     for (const [id, pending] of this.pending) {
       clearTimeout(pending.timer);
@@ -441,13 +687,17 @@ class CDP {
     }
   }
 
-  async send(method, params = {}, timeoutMs = DEFAULT_CDP_TIMEOUT_MS) {
+  async send<M extends CDPMethod>(
+    method: M,
+    params: CDPMethodMap[M]["params"],
+    timeoutMs = DEFAULT_CDP_TIMEOUT_MS,
+  ): Promise<CDPMethodMap[M]["result"]> {
     await this.ready;
     if (this.closed) {
       throw new Error("Chrome DevTools socket closed");
     }
     const id = ++this.nextID;
-    return new Promise((resolve, reject) => {
+    return new Promise<CDPMethodMap[M]["result"]>((resolve, reject) => {
       const timer = setTimeout(() => {
         if (!this.pending.has(id)) {
           return;
@@ -455,38 +705,44 @@ class CDP {
         this.pending.delete(id);
         reject(new Error(`CDP ${method} timed out after ${timeoutMs}ms`));
       }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer });
+      this.pending.set(id, {
+        resolve: (value) => resolve(value as CDPMethodMap[M]["result"]),
+        reject,
+        timer,
+      });
       try {
         this.ws.send(JSON.stringify({ id, method, params }));
       } catch (error) {
         clearTimeout(timer);
         this.pending.delete(id);
-        reject(error);
+        reject(error instanceof Error ? error : new Error(String(error)));
       }
     });
   }
 
-  on(method, handler) {
-    const list = this.handlers.get(method) || [];
+  on(method: CDPEvent, handler: (params: unknown) => void): void {
+    const list = this.handlers.get(method) ?? [];
     list.push(handler);
     this.handlers.set(method, list);
   }
 
-  once(method, timeoutMs = 15000) {
-    let handler;
-    let timer;
-    const promise = new Promise((resolve, reject) => {
-      const remove = () => {
+  once<E extends CDPEvent>(method: E, timeoutMs = 15000): { promise: Promise<CDPEventMap[E]>; cancel: () => void } {
+    let handler: (params: unknown) => void;
+    let timer: NodeJS.Timeout | undefined;
+    const promise = new Promise<CDPEventMap[E]>((resolve, reject) => {
+      const remove = (): void => {
         const list = this.handlers.get(method);
         const index = list ? list.indexOf(handler) : -1;
-        if (index >= 0) {
+        if (list && index >= 0) {
           list.splice(index, 1);
         }
       };
       handler = (params) => {
-        clearTimeout(timer);
+        if (timer) {
+          clearTimeout(timer);
+        }
         remove();
-        resolve(params);
+        resolve(params as CDPEventMap[E]);
       };
       timer = setTimeout(() => {
         remove();
@@ -494,11 +750,13 @@ class CDP {
       }, timeoutMs);
       this.on(method, handler);
     });
-    const cancel = () => {
-      clearTimeout(timer);
+    const cancel = (): void => {
+      if (timer) {
+        clearTimeout(timer);
+      }
       const list = this.handlers.get(method);
       const index = list ? list.indexOf(handler) : -1;
-      if (index >= 0) {
+      if (list && index >= 0) {
         list.splice(index, 1);
       }
     };
@@ -506,7 +764,7 @@ class CDP {
   }
 }
 
-async function readDevToolsPort(userDataDir) {
+async function readDevToolsPort(userDataDir: string): Promise<number | null> {
   const raw = await readFile(path.join(userDataDir, "DevToolsActivePort"), "utf8");
   const [portLine] = raw.split(/\r?\n/);
   const port = Number.parseInt(portLine, 10);
@@ -516,16 +774,15 @@ async function readDevToolsPort(userDataDir) {
   return port;
 }
 
-export async function launchChrome(chromePath) {
+export async function launchChrome(chromePath: string): Promise<ChromeHandle> {
   const userDataDir = await mkdtemp(path.join(os.tmpdir(), "parlay-phone-audit-"));
-  let proc;
-  let cdp;
-  let stopPromise;
+  let proc: ChildProcess | undefined;
+  let cdp: CDP | undefined;
+  let stopPromise: Promise<void> | undefined;
   // Register before Chrome spawns so an interrupt during startup still kills
   // the browser and removes the temp user-data dir.
-  const handle = {
-    cdp: null,
-    stop() {
+  const handle: StoppableResource = {
+    stop(): Promise<void> {
       if (!stopPromise) {
         stopPromise = (async () => {
           try {
@@ -570,7 +827,7 @@ export async function launchChrome(chromePath) {
       { stdio: "ignore" },
     );
 
-    let target;
+    let target: DevToolsTarget | undefined;
     const deadline = Date.now() + 15000;
     while (Date.now() < deadline) {
       if (processExited(proc)) {
@@ -582,10 +839,14 @@ export async function launchChrome(chromePath) {
           const response = await fetch(`http://127.0.0.1:${port}/json/list`, {
             signal: AbortSignal.timeout(1000),
           });
-          const targets = await response.json();
-          target = targets.find((entry) => entry.type === "page");
-          if (target) {
-            break;
+          const targets: unknown = await response.json();
+          if (Array.isArray(targets)) {
+            target = targets
+              .filter(isDevToolsTarget)
+              .find((entry) => entry.type === "page" && typeof entry.webSocketDebuggerUrl === "string");
+            if (target) {
+              break;
+            }
           }
         }
       } catch {
@@ -593,25 +854,28 @@ export async function launchChrome(chromePath) {
       }
       await sleep(100);
     }
-    if (!target) {
+    if (!target?.webSocketDebuggerUrl) {
       throw new Error("Chrome DevTools endpoint did not become ready");
     }
 
     cdp = new CDP(target.webSocketDebuggerUrl);
-    handle.cdp = cdp;
-    await cdp.send("Page.enable");
-    await cdp.send("Runtime.enable");
-    await cdp.send("Network.enable");
+    await cdp.send("Page.enable", {});
+    await cdp.send("Runtime.enable", {});
+    await cdp.send("Network.enable", {});
     await cdp.send("Network.setBlockedURLs", { urls: ["https://*", "*espncdn.com*"] });
 
-    return handle;
+    return { cdp, stop: () => handle.stop() };
   } catch (error) {
     await handle.stop();
     throw error;
   }
 }
 
-async function evaluate(cdp, expression, awaitPromise = false) {
+function isDevToolsTarget(value: unknown): value is DevToolsTarget {
+  return typeof value === "object" && value !== null;
+}
+
+async function evaluate<T>(cdp: CDP, expression: string, awaitPromise = false): Promise<T> {
   const result = await cdp.send("Runtime.evaluate", {
     expression,
     awaitPromise,
@@ -620,11 +884,20 @@ async function evaluate(cdp, expression, awaitPromise = false) {
   if (result.exceptionDetails) {
     throw new Error(`page evaluate failed: ${JSON.stringify(result.exceptionDetails)}`);
   }
-  return result.result.value;
+  return result.result.value as T;
 }
 
-export async function openPage(cdp, { base, viewport, cookies } = {}) {
+export interface OpenPageOptions {
+  base?: string;
+  viewport?: Viewport;
+  cookies?: Map<string, string> | Record<string, string>;
+}
+
+export async function openPage(cdp: CDP, { base, viewport, cookies }: OpenPageOptions = {}): Promise<CDP> {
   if (cookies) {
+    if (!base) {
+      throw new Error("openPage requires a base URL when setting cookies");
+    }
     const entries = cookies instanceof Map ? cookies : Object.entries(cookies);
     for (const [name, value] of entries) {
       await cdp.send("Network.setCookie", {
@@ -648,9 +921,9 @@ export async function openPage(cdp, { base, viewport, cookies } = {}) {
   return cdp;
 }
 
-export async function navigate(cdp, url) {
+export async function navigate(cdp: CDP, url: string): Promise<void> {
   const loaded = cdp.once("Page.loadEventFired", 20000);
-  let result;
+  let result: CDPMethodMap["Page.navigate"]["result"];
   try {
     result = await cdp.send("Page.navigate", { url });
   } catch (err) {
@@ -679,7 +952,7 @@ export async function navigate(cdp, url) {
   await sleep(40);
 }
 
-export async function setTheme(cdp, theme) {
+export async function setTheme(cdp: CDP, theme: string): Promise<void> {
   await evaluate(
     cdp,
     `(async () => {
@@ -858,14 +1131,14 @@ const PAGE_EXPRESSION = `(async () => {
 
 const MEASUREMENT_BLOCKS = new Set(["pickBoard", "signals", "research"]);
 
-function measureExpression(blocks = []) {
+function measureExpression(blocks: string[] = []): string {
   const wanted = new Set(blocks);
   for (const block of wanted) {
     if (!MEASUREMENT_BLOCKS.has(block)) {
       throw new Error(`unknown measurement block: ${block}`);
     }
   }
-  const code = [];
+  const code: string[] = [];
   if (wanted.has("signals")) {
     code.push(SIGNALS_BLOCK);
   }
@@ -878,19 +1151,336 @@ function measureExpression(blocks = []) {
   return PAGE_EXPRESSION.replace("__BLOCKS__", () => code.join("\n"));
 }
 
-export function blocksFor(route) {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function requireRecord(value: unknown, label: string): Record<string, unknown> {
+  if (!isRecord(value)) {
+    throw new Error(`${label} must be an object`);
+  }
+  return value;
+}
+
+function readField(record: Record<string, unknown>, key: string, label: string): unknown {
+  if (!(key in record)) {
+    throw new Error(`${label} is missing ${key}`);
+  }
+  return record[key];
+}
+
+function readString(record: Record<string, unknown>, key: string, label: string): string {
+  const value = readField(record, key, label);
+  if (typeof value !== "string") {
+    throw new Error(`${label}.${key} must be a string`);
+  }
+  return value;
+}
+
+function readNumber(record: Record<string, unknown>, key: string, label: string): number {
+  const value = readField(record, key, label);
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`${label}.${key} must be a finite number`);
+  }
+  return value;
+}
+
+function readBoolean(record: Record<string, unknown>, key: string, label: string): boolean {
+  const value = readField(record, key, label);
+  if (typeof value !== "boolean") {
+    throw new Error(`${label}.${key} must be a boolean`);
+  }
+  return value;
+}
+
+function readArray(record: Record<string, unknown>, key: string, label: string): unknown[] {
+  const value = readField(record, key, label);
+  if (!Array.isArray(value)) {
+    throw new Error(`${label}.${key} must be an array`);
+  }
+  return value;
+}
+
+function readStringArray(record: Record<string, unknown>, key: string, label: string): string[] {
+  return readArray(record, key, label).map((entry, index) => {
+    if (typeof entry !== "string") {
+      throw new Error(`${label}.${key}[${index}] must be a string`);
+    }
+    return entry;
+  });
+}
+
+function parseClippedNames(value: unknown, label: string): ClippedName[] {
+  if (!Array.isArray(value)) {
+    throw new Error(`${label} must be an array`);
+  }
+  return value.map((entry, index) => {
+    const item = requireRecord(entry, `${label}[${index}]`);
+    const itemLabel = `${label}[${index}]`;
+    return {
+      text: readString(item, "text", itemLabel),
+      clientWidth: readNumber(item, "clientWidth", itemLabel),
+      scrollWidth: readNumber(item, "scrollWidth", itemLabel),
+    };
+  });
+}
+
+export function parseSandboxInfo(value: unknown): SandboxInfo {
+  const record = requireRecord(value, "sandbox info");
+  const label = "sandbox info";
+  const personasValue = readArray(record, "personas", label);
+  const personas = personasValue.map((entry, index) => {
+    const item = requireRecord(entry, `${label}.personas[${index}]`);
+    const itemLabel = `${label}.personas[${index}]`;
+    return {
+      id: readString(item, "id", itemLabel),
+      email: readString(item, "email", itemLabel),
+      name: readString(item, "name", itemLabel),
+    };
+  });
+  const buildRecord = requireRecord(readField(record, "build", label), `${label}.build`);
+  const build: SandboxBuildInfo = {
+    revision: readString(buildRecord, "revision", `${label}.build`),
+    modified: readBoolean(buildRecord, "modified", `${label}.build`),
+    goVersion: readString(buildRecord, "goVersion", `${label}.build`),
+  };
+  const fixturesRecord = requireRecord(readField(record, "fixtures", label), `${label}.fixtures`);
+  const fixtures: Record<string, SandboxFixture> = {};
+  for (const [name, fixtureValue] of Object.entries(fixturesRecord)) {
+    const fixtureLabel = `${label}.fixtures.${name}`;
+    const fixtureRecord = requireRecord(fixtureValue, fixtureLabel);
+    fixtures[name] = {
+      path: readString(fixtureRecord, "path", fixtureLabel),
+      provenance: readString(fixtureRecord, "provenance", fixtureLabel),
+      note: readString(fixtureRecord, "note", fixtureLabel),
+    };
+  }
+  return {
+    mode: readString(record, "mode", label),
+    stage: readString(record, "stage", label),
+    clock: readString(record, "clock", label),
+    personas,
+    build,
+    fixtures,
+  };
+}
+
+function parsePickBoard(value: unknown, label: string): PickBoardMeasurement {
+  const record = requireRecord(value, label);
+  if ("missingDetail" in record && typeof record.missingDetail !== "boolean") {
+    throw new Error(`${label}.missingDetail must be a boolean`);
+  }
+  if (record.missingDetail === true) {
+    return { missingDetail: true };
+  }
+  let firstCard: PickBoardCard | null = null;
+  const firstCardValue = readField(record, "firstCard", label);
+  if (firstCardValue !== null) {
+    const cardRecord = requireRecord(firstCardValue, `${label}.firstCard`);
+    firstCard = {
+      key: readString(cardRecord, "key", `${label}.firstCard`),
+      top: readNumber(cardRecord, "top", `${label}.firstCard`),
+      relativeTop: readNumber(cardRecord, "relativeTop", `${label}.firstCard`),
+    };
+  }
+  const rows = readArray(record, "rows", label).map((entry, index) => {
+    const itemLabel = `${label}.rows[${index}]`;
+    const item = requireRecord(entry, itemLabel);
+    return {
+      id: readString(item, "id", itemLabel),
+      height: readNumber(item, "height", itemLabel),
+    };
+  });
+  const cells = readArray(record, "cells", label).map((entry, index) => {
+    const itemLabel = `${label}.cells[${index}]`;
+    const item = requireRecord(entry, itemLabel);
+    return {
+      height: readNumber(item, "height", itemLabel),
+      text: readString(item, "text", itemLabel),
+    };
+  });
+  return {
+    missingDetail: false,
+    detailTop: readNumber(record, "detailTop", label),
+    firstCard,
+    rows,
+    cells,
+    clippedNames: parseClippedNames(readField(record, "clippedNames", label), `${label}.clippedNames`),
+    truncatedNames: readStringArray(record, "truncatedNames", label),
+  };
+}
+
+function parseSignals(value: unknown, label: string): SignalsMeasurement {
+  const record = requireRecord(value, label);
+  const firstRowTopValue = readField(record, "firstRowTop", label);
+  let firstRowTop: number | null = null;
+  if (firstRowTopValue !== null) {
+    if (typeof firstRowTopValue !== "number" || !Number.isFinite(firstRowTopValue)) {
+      throw new Error(`${label}.firstRowTop must be a finite number or null`);
+    }
+    firstRowTop = firstRowTopValue;
+  }
+  const rows = readArray(record, "rows", label).map((entry, index) => {
+    const itemLabel = `${label}.rows[${index}]`;
+    const item = requireRecord(entry, itemLabel);
+    return {
+      height: readNumber(item, "height", itemLabel),
+      text: readString(item, "text", itemLabel),
+    };
+  });
+  return { firstRowTop, rows };
+}
+
+function parseResearch(value: unknown, label: string): ResearchMeasurement {
+  const record = requireRecord(value, label);
+  if (record.present !== true) {
+    throw new Error(`${label}.present must be true`);
+  }
+  let chart: ResearchMeasurement["chart"] = null;
+  const chartValue = readField(record, "chart", label);
+  if (chartValue !== null) {
+    const chartRecord = requireRecord(chartValue, `${label}.chart`);
+    const chartLabel = `${label}.chart`;
+    let scroll: NonNullable<ResearchMeasurement["chart"]>["scroll"] = null;
+    const scrollValue = readField(chartRecord, "scroll", chartLabel);
+    if (scrollValue !== null) {
+      const scrollRecord = requireRecord(scrollValue, `${chartLabel}.scroll`);
+      const scrollLabel = `${chartLabel}.scroll`;
+      scroll = {
+        clientWidth: readNumber(scrollRecord, "clientWidth", scrollLabel),
+        scrollWidth: readNumber(scrollRecord, "scrollWidth", scrollLabel),
+        overflowX: readString(scrollRecord, "overflowX", scrollLabel),
+      };
+    }
+    chart = {
+      top: readNumber(chartRecord, "top", chartLabel),
+      dense: readBoolean(chartRecord, "dense", chartLabel),
+      hideResults: readBoolean(chartRecord, "hideResults", chartLabel),
+      scroll,
+    };
+  }
+  const bars = readArray(record, "bars", label).map((entry, index) => {
+    const itemLabel = `${label}.bars[${index}]`;
+    const item = requireRecord(entry, itemLabel);
+    return {
+      width: readNumber(item, "width", itemLabel),
+      height: readNumber(item, "height", itemLabel),
+    };
+  });
+  const correlated = readArray(record, "correlated", label).map((entry, index) => {
+    const itemLabel = `${label}.correlated[${index}]`;
+    const item = requireRecord(entry, itemLabel);
+    return {
+      key: readString(item, "key", itemLabel),
+      height: readNumber(item, "height", itemLabel),
+    };
+  });
+  let marketStrip: ResearchMeasurement["marketStrip"] = null;
+  const stripValue = readField(record, "marketStrip", label);
+  if (stripValue !== null) {
+    const stripRecord = requireRecord(stripValue, `${label}.marketStrip`);
+    const stripLabel = `${label}.marketStrip`;
+    marketStrip = {
+      clientWidth: readNumber(stripRecord, "clientWidth", stripLabel),
+      scrollWidth: readNumber(stripRecord, "scrollWidth", stripLabel),
+      scrollable: readBoolean(stripRecord, "scrollable", stripLabel),
+      overflowX: readString(stripRecord, "overflowX", stripLabel),
+      chipCount: readNumber(stripRecord, "chipCount", stripLabel),
+      chipHeights: readArray(stripRecord, "chipHeights", stripLabel).map((height, index) => {
+        if (typeof height !== "number" || !Number.isFinite(height)) {
+          throw new Error(`${stripLabel}.chipHeights[${index}] must be a finite number`);
+        }
+        return height;
+      }),
+      hasActive: readBoolean(stripRecord, "hasActive", stripLabel),
+    };
+  }
+  const beatOwnLineValue = readField(record, "beatOwnLine", label);
+  if (beatOwnLineValue !== null && typeof beatOwnLineValue !== "string") {
+    throw new Error(`${label}.beatOwnLine must be a string or null`);
+  }
+  let oppDefense: ResearchMeasurement["oppDefense"] = null;
+  const oppDefenseValue = readField(record, "oppDefense", label);
+  if (oppDefenseValue !== null) {
+    const oppRecord = requireRecord(oppDefenseValue, `${label}.oppDefense`);
+    const oppLabel = `${label}.oppDefense`;
+    if (oppRecord.present !== true) {
+      throw new Error(`${oppLabel}.present must be true`);
+    }
+    oppDefense = { present: true, bars: readNumber(oppRecord, "bars", oppLabel) };
+  }
+  const minFontSizeValue = readField(record, "minFontSize", label);
+  if (minFontSizeValue !== null && (typeof minFontSizeValue !== "number" || !Number.isFinite(minFontSizeValue))) {
+    throw new Error(`${label}.minFontSize must be a finite number or null`);
+  }
+  return {
+    present: true,
+    chart,
+    bars,
+    ownLineTicks: readNumber(record, "ownLineTicks", label),
+    weather: readStringArray(record, "weather", label),
+    correlated,
+    marketStrip,
+    beatOwnLine: beatOwnLineValue,
+    oppDefense,
+    clippedNames: parseClippedNames(readField(record, "clippedNames", label), `${label}.clippedNames`),
+    minFontSize: minFontSizeValue,
+    minFontText: readString(record, "minFontText", label),
+  };
+}
+
+export function parsePageMeasurement(value: unknown): PageMeasurement {
+  const record = requireRecord(value, "page measurement");
+  const label = "page measurement";
+  const pickBoardValue = readField(record, "pickBoard", label);
+  const signalsValue = readField(record, "signals", label);
+  let research: ResearchMeasurement | null | undefined;
+  if ("research" in record) {
+    research = record.research === null ? null : parseResearch(record.research, `${label}.research`);
+  }
+  const measurement: PageMeasurement = {
+    innerWidth: readNumber(record, "innerWidth", label),
+    scrollWidth: readNumber(record, "scrollWidth", label),
+    bodyScrollWidth: readNumber(record, "bodyScrollWidth", label),
+    overflow: readNumber(record, "overflow", label),
+    scrollY: readNumber(record, "scrollY", label),
+    pickBoard: pickBoardValue === null ? null : parsePickBoard(pickBoardValue, `${label}.pickBoard`),
+    signals: signalsValue === null ? null : parseSignals(signalsValue, `${label}.signals`),
+  };
+  if (research !== undefined) {
+    measurement.research = research;
+  }
+  return measurement;
+}
+
+export function blocksFor(route: Pick<Route, "blocks">): string[] {
   return Array.isArray(route.blocks) ? route.blocks : [];
 }
 
-export async function measure(cdp, { route, blocks, theme } = {}) {
+export interface MeasureOptions {
+  route?: Route;
+  blocks?: string[];
+  theme?: string;
+}
+
+export async function measure(cdp: CDP, { route, blocks, theme }: MeasureOptions = {}): Promise<PageMeasurement> {
   if (theme) {
     await setTheme(cdp, theme);
   }
   const resolvedBlocks = blocks ?? (route ? blocksFor(route) : []);
-  return evaluate(cdp, measureExpression(resolvedBlocks), true);
+  const value = await evaluate<unknown>(cdp, measureExpression(resolvedBlocks), true);
+  return parsePageMeasurement(value);
 }
 
-export function validate({ route, viewport, theme, measurement, failures }) {
+export interface ValidateOptions {
+  route: Route;
+  viewport: Viewport;
+  theme: string;
+  measurement: PageMeasurement;
+  failures: string[];
+}
+
+export function validate({ route, viewport, theme, measurement, failures }: ValidateOptions): void {
   const where = `${route.name} at ${viewport.width}×${viewport.height} (${theme})`;
   const blocks = blocksFor(route);
   if (measurement.overflow > 1) {
@@ -901,7 +1491,7 @@ export function validate({ route, viewport, theme, measurement, failures }) {
   }
 
   for (const block of blocks) {
-    const value = measurement[block];
+    const value = (measurement as unknown as Record<string, unknown>)[block];
     if (value == null) {
       // signals, pickBoard, and research report their own missing-block
       // failures below; a generic message here would duplicate them and change
@@ -920,7 +1510,7 @@ export function validate({ route, viewport, theme, measurement, failures }) {
     if (!board || board.rows.length === 0) {
       failures.push(`${where}: no visible signal rows found on the Good Price tab`);
     } else {
-      if (board.firstRowTop > MAX_SIGNAL_FIRST_ROW_TOP) {
+      if (board.firstRowTop != null && board.firstRowTop > MAX_SIGNAL_FIRST_ROW_TOP) {
         failures.push(
           `${where}: first signal row starts ${board.firstRowTop.toFixed(1)}px from the top ` +
             `(limit ${MAX_SIGNAL_FIRST_ROW_TOP}px)`,
@@ -929,8 +1519,7 @@ export function validate({ route, viewport, theme, measurement, failures }) {
       for (const row of board.rows) {
         if (row.height > limit + 0.01) {
           failures.push(
-            `${where}: signal row "${row.text}" is ${row.height.toFixed(1)}px tall ` +
-              `(limit ${limit}px)`,
+            `${where}: signal row "${row.text}" is ${row.height.toFixed(1)}px tall ` + `(limit ${limit}px)`,
           );
         }
       }
@@ -997,7 +1586,11 @@ export function validate({ route, viewport, theme, measurement, failures }) {
   }
 
   const researchRowLimit = rowLimit(viewport.width);
-  const scrollContainer = (label, box, overflowX) => {
+  const scrollContainer = (
+    label: string,
+    box: { scrollWidth: number; clientWidth: number },
+    overflowX: string,
+  ): void => {
     if (box.scrollWidth <= box.clientWidth + 1) {
       return;
     }
@@ -1014,11 +1607,7 @@ export function validate({ route, viewport, theme, measurement, failures }) {
   } else if (!research.chart.scroll) {
     failures.push(`${where}: [data-player-chart-scroll] is missing on the research route`);
   } else {
-    scrollContainer(
-      "player chart",
-      research.chart.scroll,
-      research.chart.scroll.overflowX,
-    );
+    scrollContainer("player chart", research.chart.scroll, research.chart.scroll.overflowX);
   }
 
   const strip = research.marketStrip;
@@ -1031,10 +1620,7 @@ export function validate({ route, viewport, theme, measurement, failures }) {
     }
     for (const height of strip.chipHeights) {
       if (height > researchRowLimit + 0.01) {
-        failures.push(
-          `${where}: market chip is ${height.toFixed(1)}px tall ` +
-            `(limit ${researchRowLimit}px)`,
-        );
+        failures.push(`${where}: market chip is ${height.toFixed(1)}px tall ` + `(limit ${researchRowLimit}px)`);
       }
     }
   }
@@ -1064,9 +1650,9 @@ export function validate({ route, viewport, theme, measurement, failures }) {
   }
 }
 
-export async function act(cdp, action) {
-  let kind;
-  let target;
+export async function act(cdp: CDP, action: string | Action): Promise<void> {
+  let kind: string;
+  let target: string | undefined;
   if (typeof action === "string") {
     const separator = action.indexOf(":");
     if (separator < 0) {
@@ -1162,8 +1748,8 @@ export async function act(cdp, action) {
   throw new Error(`unknown action kind: ${kind}`);
 }
 
-export async function clipRect(cdp, selector) {
-  const rect = await evaluate(
+export async function clipRect(cdp: CDP, selector: string): Promise<ClipRect> {
+  const rect = await evaluate<ClipRect | null>(
     cdp,
     `(() => {
       const el = document.querySelector(${JSON.stringify(selector)});
@@ -1193,8 +1779,22 @@ export async function clipRect(cdp, selector) {
   };
 }
 
-export async function screenshot(cdp, { clip, path: outputPath } = {}) {
-  const params = { format: "png" };
+export interface ScreenshotOptions {
+  clip?: ClipRect;
+  path?: string;
+}
+
+export interface ScreenshotResult {
+  path: string | null;
+  bytes: number;
+  buffer: Buffer;
+}
+
+export async function screenshot(
+  cdp: CDP,
+  { clip, path: outputPath }: ScreenshotOptions = {},
+): Promise<ScreenshotResult> {
+  const params: CDPMethodMap["Page.captureScreenshot"]["params"] = { format: "png" };
   if (clip) {
     params.clip = { ...clip, scale: 1 };
     params.captureBeyondViewport = true;

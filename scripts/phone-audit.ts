@@ -5,31 +5,36 @@
 // board geometry, clipped primary names, the first market card offset, and
 // the two showcase research fixtures' chart, strip, and row geometry.
 //
-// Usage: node scripts/phone-audit.mjs [--all-themes]
+// Usage: node scripts/phone-audit.ts [--all-themes]
 
 import process from "node:process";
 import {
   DEFAULT_THEMES,
   THEMES,
   VIEWPORTS,
+  type ChromeHandle,
+  type Route,
+  errorMessage,
   findChrome,
+  isMainModule,
   launchChrome,
   measure,
   navigate,
   openPage,
+  parseSandboxInfo,
   setTheme,
   signIn,
   startSandbox,
   validate,
-} from "./phone-harness.mjs";
+} from "./phone-harness.ts";
 
-function parseArgs(argv) {
+export function parseArgs(argv: string[]): { allThemes: boolean } {
   let allThemes = false;
   for (const arg of argv) {
     if (arg === "--all-themes") {
       allThemes = true;
     } else if (arg === "--help" || arg === "-h") {
-      console.log("Usage: node scripts/phone-audit.mjs [--all-themes]");
+      console.log("Usage: node scripts/phone-audit.ts [--all-themes]");
       process.exit(0);
     } else {
       throw new Error(`unknown argument: ${arg}`);
@@ -38,7 +43,7 @@ function parseArgs(argv) {
   return { allThemes };
 }
 
-async function discoverRoutes(base) {
+export async function discoverRoutes(base: string): Promise<{ routes: Route[]; cookies: Map<string, string> }> {
   const client = await signIn(base);
 
   const home = await client.text("/");
@@ -71,7 +76,7 @@ async function discoverRoutes(base) {
   }
   const sharePath = shareMatch[1].replaceAll("&amp;", "&");
 
-  const routes = [
+  const routes: Route[] = [
     { name: "Week", path: weekPath },
     { name: "Pick slate", path: pickPath },
     { name: "Pick detail", path: `${pickPath}?game=${encodeURIComponent(gameID)}`, blocks: ["pickBoard"] },
@@ -91,8 +96,8 @@ async function discoverRoutes(base) {
   ];
 
   const infoBody = await client.text("/dev/sandbox/info");
-  const info = JSON.parse(infoBody);
-  const fixtures = info.fixtures || {};
+  const info = parseSandboxInfo(JSON.parse(infoBody) as unknown);
+  const fixtures = info.fixtures;
   if (Object.keys(fixtures).length === 0) {
     throw new Error("/dev/sandbox/info returned no showcase fixtures");
   }
@@ -111,19 +116,19 @@ async function discoverRoutes(base) {
   return { routes, cookies: client.cookies };
 }
 
-async function main() {
+async function main(): Promise<void> {
   const { allThemes } = parseArgs(process.argv.slice(2));
   const themes = allThemes ? THEMES : DEFAULT_THEMES;
   const chromePath = await findChrome();
 
   const sandbox = await startSandbox();
-  let chrome;
+  let chrome: ChromeHandle | undefined;
   try {
     const discovery = await discoverRoutes(sandbox.base);
     chrome = await launchChrome(chromePath);
     const { cdp } = chrome;
 
-    const failures = [];
+    const failures: string[] = [];
     let checks = 0;
     for (const viewport of VIEWPORTS) {
       await openPage(cdp, {
@@ -162,7 +167,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(`phone-audit: ${error.message}`);
-  process.exitCode = 1;
-});
+if (isMainModule(import.meta.url)) {
+  void main().catch((error: unknown) => {
+    console.error(`phone-audit: ${errorMessage(error)}`);
+    process.exitCode = 1;
+  });
+}

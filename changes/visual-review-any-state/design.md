@@ -491,7 +491,7 @@ fixed)
       `eslint.config.js`, Prettier config, Node 24 in `mise.toml`, the `tooling-*` tasks, `npm ci` in `mise run setup`,
       the pre-commit and pre-push jobs, the CI `tooling` job, the fast checks in `good-vibes.toml`, and `node_modules`
       in `.gitignore` and `.dockerignore`.
-- [ ] Convert `phone-harness`, `phone-audit`, and `phone-review` to `.ts` with explicit `.ts` imports, a typed DevTools
+- [x] Convert `phone-harness`, `phone-audit`, and `phone-review` to `.ts` with explicit `.ts` imports, a typed DevTools
       method map, and guards for the info route and the page measurements, keeping zero runtime dependencies.
 - [ ] Add `scripts/phone-harness.test.ts` and `scripts/phone-review.test.ts` for option parsing, freshness, the cookie
       jar, clip math, the guards, and DevTools dispatch, prove the converted audit prints the same report as before on

@@ -4,7 +4,7 @@
 // fixture or route at one viewport and theme, applies optional actions, writes
 // a PNG, and prints one JSON object of measurements on stdout.
 //
-// Usage: node scripts/phone-review.mjs (--fixture <name> | --route <path>)
+// Usage: node scripts/phone-review.ts (--fixture <name> | --route <path>)
 //          [--viewport compact|reference|large] [--theme <id>]
 //          [--act <kind>:<target>]... [--clip <selector>]
 //          [--out <path>] [--reuse <url>] [--allow-stale]
@@ -16,29 +16,57 @@ import { fileURLToPath } from "node:url";
 import {
   THEMES,
   VIEWPORTS,
+  type ClipRect,
+  type CookieClient,
+  type SandboxFixture,
+  type SandboxInfo,
   act,
   clipRect,
+  errorMessage,
   findChrome,
+  isMainModule,
   launchChrome,
   measure,
   navigate,
   openPage,
+  parseSandboxInfo,
   screenshot,
   setTheme,
   signIn,
   startSandbox,
   stopAll,
-} from "./phone-harness.mjs";
+} from "./phone-harness.ts";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-const USAGE = `Usage: node scripts/phone-review.mjs (--fixture <name> | --route <path>)
+const USAGE = `Usage: node scripts/phone-review.ts (--fixture <name> | --route <path>)
   [--viewport compact|reference|large] [--theme <id>]
   [--act <kind>:<target>]... [--clip <selector>]
   [--out <path>] [--reuse <url>] [--allow-stale]`;
 
-function parseArgs(argv) {
-  const options = {
+export interface ReviewOptions {
+  fixture: string | null;
+  route: string | null;
+  viewport: string;
+  theme: string;
+  actions: string[];
+  clip: string | null;
+  out: string | null;
+  reuse: string | null;
+  allowStale: boolean;
+}
+
+type ValueKey = "fixture" | "route" | "viewport" | "theme" | "clip" | "out" | "reuse";
+
+export interface BuildStamp {
+  revision: string;
+  modified: boolean;
+}
+
+export type Freshness = "unverified" | "current" | "stale";
+
+export function parseArgs(argv: string[]): ReviewOptions {
+  const options: ReviewOptions = {
     fixture: null,
     route: null,
     viewport: "reference",
@@ -49,7 +77,7 @@ function parseArgs(argv) {
     reuse: null,
     allowStale: false,
   };
-  const valueFlags = new Map([
+  const valueFlags = new Map<string, ValueKey>([
     ["--fixture", "fixture"],
     ["--route", "route"],
     ["--viewport", "viewport"],
@@ -72,7 +100,7 @@ function parseArgs(argv) {
       options.allowStale = true;
       continue;
     }
-    let inlineValue = null;
+    let inlineValue: string | null = null;
     const equals = arg.indexOf("=");
     if (equals > 0 && arg.startsWith("--")) {
       inlineValue = arg.slice(equals + 1);
@@ -117,9 +145,9 @@ function parseArgs(argv) {
   return options;
 }
 
-function normalizeBase(raw) {
+export function normalizeBase(raw: string): string {
   const trimmed = raw.replace(/\/+$/, "");
-  let parsed;
+  let parsed: URL;
   try {
     parsed = new URL(trimmed);
   } catch {
@@ -131,7 +159,7 @@ function normalizeBase(raw) {
   return trimmed;
 }
 
-function routeScreen(pathname) {
+export function routeScreen(pathname: string): string {
   const clean = pathname.split(/[?#]/)[0];
   const slug = clean
     .replace(/^\/+|\/+$/g, "")
@@ -140,13 +168,17 @@ function routeScreen(pathname) {
   return slug || "home";
 }
 
-async function fetchInfo(client, base, { reuse }) {
-  const reject = (detail) => new Error(`not a sandbox server: ${base} (${detail})`);
-  let response;
+export async function fetchInfo(
+  client: CookieClient,
+  base: string,
+  { reuse }: { reuse: boolean },
+): Promise<SandboxInfo> {
+  const reject = (detail: string): Error => new Error(`not a sandbox server: ${base} (${detail})`);
+  let response: Response;
   try {
     response = await client.request("/dev/sandbox/info");
   } catch (error) {
-    throw reject(`GET /dev/sandbox/info failed: ${error.message}`);
+    throw reject(`GET /dev/sandbox/info failed: ${errorMessage(error)}`);
   }
   const body = await response.text();
   if (!response.ok) {
@@ -155,19 +187,21 @@ async function fetchInfo(client, base, { reuse }) {
     }
     throw new Error(`GET /dev/sandbox/info returned ${response.status}: ${body.slice(0, 200)}`);
   }
-  let info;
+  let info: unknown;
   try {
-    info = JSON.parse(body);
+    info = JSON.parse(body) as unknown;
   } catch {
     throw reject("GET /dev/sandbox/info was not JSON");
   }
-  if (info.mode !== "sandbox") {
-    throw reject(`mode is ${JSON.stringify(info.mode)}`);
+  const mode =
+    typeof info === "object" && info !== null && "mode" in info ? (info as { mode?: unknown }).mode : undefined;
+  if (mode !== "sandbox") {
+    throw reject(`mode is ${JSON.stringify(mode)}`);
   }
-  return info;
+  return parseSandboxInfo(info);
 }
 
-function headRevision() {
+export function headRevision(): string | null {
   const result = spawnSync("git", ["rev-parse", "HEAD"], { cwd: repoRoot, encoding: "utf8" });
   if (result.status !== 0) {
     return null;
@@ -176,7 +210,10 @@ function headRevision() {
   return revision || null;
 }
 
-function resolveFreshness(build, { reuse, allowStale, base }) {
+export function resolveFreshness(
+  build: BuildStamp,
+  { reuse, allowStale, base }: { reuse: boolean; allowStale: boolean; base: string },
+): Freshness {
   const head = headRevision();
   if (build.modified) {
     return "unverified";
@@ -196,25 +233,28 @@ function resolveFreshness(build, { reuse, allowStale, base }) {
   return "stale";
 }
 
-async function review(options) {
+export async function review(options: ReviewOptions): Promise<void> {
   const viewport = VIEWPORTS.find((entry) => entry.id === options.viewport);
+  if (!viewport) {
+    throw new Error(`unknown viewport "${options.viewport}"`);
+  }
   const chromePath = await findChrome();
 
-  let base;
-  let client;
-  let info;
+  let base: string;
+  let client: CookieClient;
+  let info: SandboxInfo;
   if (options.reuse) {
     base = normalizeBase(options.reuse);
     try {
       client = await signIn(base);
     } catch (error) {
-      throw new Error(`not a sandbox server: ${base} (dev sign-in failed: ${error.message})`);
+      throw new Error(`not a sandbox server: ${base} (dev sign-in failed: ${errorMessage(error)})`, {
+        cause: error,
+      });
     }
     info = await fetchInfo(client, base, { reuse: true });
     if (info.stage !== "morning") {
-      throw new Error(
-        `sandbox server at ${base} is in stage "${info.stage}"; --reuse requires the "morning" stage`,
-      );
+      throw new Error(`sandbox server at ${base} is in stage "${info.stage}"; --reuse requires the "morning" stage`);
     }
   } else {
     const sandbox = await startSandbox();
@@ -223,24 +263,28 @@ async function review(options) {
     info = await fetchInfo(client, base, { reuse: false });
   }
 
-  let fixture = null;
-  let routePath;
+  let fixture: SandboxFixture | null = null;
+  let routePath: string;
   if (options.fixture) {
-    const fixtures = info.fixtures || {};
-    fixture = fixtures[options.fixture];
-    if (!fixture) {
+    const fixtures = info.fixtures;
+    const found = fixtures[options.fixture];
+    if (!found) {
       const names = Object.keys(fixtures).sort();
       const available = names.length > 0 ? names.join(", ") : "none (use --route)";
       throw new Error(`unknown fixture "${options.fixture}"; available: ${available}`);
     }
+    fixture = found;
     routePath = fixture.path;
   } else {
+    if (!options.route) {
+      throw new Error("one of --fixture or --route is required");
+    }
     routePath = options.route;
   }
 
-  const build = {
-    revision: info.build?.revision || "",
-    modified: Boolean(info.build?.modified),
+  const build: BuildStamp = {
+    revision: info.build.revision || "",
+    modified: Boolean(info.build.modified),
   };
   const freshness = resolveFreshness(build, {
     reuse: Boolean(options.reuse),
@@ -266,7 +310,7 @@ async function review(options) {
   }
   const measurement = await measure(cdp, { blocks: [] });
 
-  let clip = null;
+  let clip: { selector: string; rect: ClipRect } | null = null;
   if (options.clip) {
     clip = { selector: options.clip, rect: await clipRect(cdp, options.clip) };
   }
@@ -295,7 +339,7 @@ async function review(options) {
   );
 }
 
-async function main() {
+async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   try {
     await review(options);
@@ -304,7 +348,9 @@ async function main() {
   }
 }
 
-main().catch((error) => {
-  console.error(`phone-review: ${error.message}`);
-  process.exitCode = 1;
-});
+if (isMainModule(import.meta.url)) {
+  void main().catch((error: unknown) => {
+    console.error(`phone-review: ${errorMessage(error)}`);
+    process.exitCode = 1;
+  });
+}
