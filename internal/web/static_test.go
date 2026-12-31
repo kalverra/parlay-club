@@ -173,30 +173,6 @@ func TestAppJSLoadsShareCaptureFromBodyAndDropsBugModal(t *testing.T) {
 	}
 }
 
-func TestAppJSPausesAndResumesLiveEventSource(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		"liveIdleTimeoutMs = 3 * 60 * 1000",
-		`"pointerdown"`,
-		`"keydown"`,
-		`"scroll"`,
-		`"touchstart"`,
-		`"htmx:beforeRequest"`,
-		`"visibilitychange"`,
-		`"focus"`,
-		`"pagehide"`,
-		"passive: true",
-		"pauseLive",
-		"resumeLive",
-		"refreshLive",
-	} {
-		assert.Contains(t, script, want)
-	}
-}
-
 func TestAppJSRegistersTheServiceWorker(t *testing.T) {
 	t.Parallel()
 
@@ -204,97 +180,6 @@ func TestAppJSRegistersTheServiceWorker(t *testing.T) {
 
 	assert.Contains(t, script, `navigator.serviceWorker.register("/sw.js")`)
 	assert.Contains(t, script, `"serviceWorker" in navigator`, "browsers without a worker skip registration")
-}
-
-func TestAppJSHonorsTheLiveStateFrame(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`addEventListener("live-state"`,
-		"JSON.parse",
-		"liveServerLive",
-		"shouldArmLiveIdleTimer(liveURL, document.hidden, liveIdlePaused, liveServerLive)",
-		"data-live-label",
-		`querySelectorAll<HTMLElement>("[data-live-status]")`,
-		`querySelectorAll<HTMLElement>("[data-live-resume]")`,
-		`"Reconnecting…"`,
-		`"paused"`,
-	} {
-		assert.Contains(t, script, want)
-	}
-
-	assert.Contains(t, script, "clearLiveIdleTimer()", "a live window cancels the idle timer")
-}
-
-func TestAppJSReappliesLiveStatusAfterSwaps(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	start := strings.Index(script, "export function initLiveStream")
-	require.NotEqual(t, -1, start, "the live stream module exists")
-	stream := script[start:]
-	after := strings.Index(stream, `ctx.bus.on("htmx:afterSwap"`)
-	require.NotEqual(t, -1, after, "the swap handler exists")
-	rest := stream[after:]
-	end := strings.Index(rest, `ctx.bus.on("htmx:oobAfterSwap"`)
-	require.NotEqual(t, -1, end, "the out-of-band handler closes the swap handler")
-
-	assert.Contains(t, rest[:end], "renderLiveStatus()", "a swapped partial gets the live state back")
-}
-
-func TestAppJSSwapsSlipShellWhenLiveModeFlips(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	assert.Contains(t, script, `section[data-live-mode]`)
-	assert.Contains(t, script, `getAttribute("data-live-mode")`)
-	assert.Contains(t, script, `target: "#slip-shell"`)
-	assert.Contains(t, script, `select: "#slip-shell"`)
-	assert.Contains(t, script, `swap: "outerHTML"`)
-	assert.NotContains(t, script, `window.location.reload()`, "a live-mode flip swaps the shell in place")
-}
-
-func TestAppJSWakesTheStreamAtKickoff(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	assert.Contains(t, script, `data-next-kickoff`)
-	assert.Contains(t, script, `kickoffWakeWindowMs = 6 * 60 * 60 * 1000`)
-	assert.Contains(t, script, "kickoffWakeDelayMs")
-	assert.Contains(t, script, "closeLive();")
-	assert.Contains(t, script, "resetLiveIdleTimer();")
-	assert.Contains(t, script, "scheduleKickoffWake()", "the page arms the wake-up on load")
-}
-
-func TestAppJSFlashesChangedLiveValues(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`"data-live-key"`,
-		"snapshotLiveValues",
-		"rememberLiveValues",
-		"takeLiveValues",
-		`liveFlashClass = "live-flash"`,
-		"flashLiveChanges",
-		"animationend",
-		"animationcancel",
-	} {
-		assert.Contains(t, script, want)
-	}
-
-	before := strings.Index(script, `ctx.bus.on("htmx:beforeSwap"`)
-	require.NotEqual(t, -1, before, "the swap handler snapshots old values")
-	after := strings.Index(script, `ctx.bus.on("htmx:afterSwap"`)
-	require.NotEqual(t, -1, after, "the swap handler flashes new values")
-	assert.Contains(t, script[before:after], "rememberLiveValues(")
-	assert.Contains(t, script[after:], "flashLiveChanges(")
 }
 
 func TestAppJSSharesSlipCardAndLink(t *testing.T) {
@@ -1108,50 +993,4 @@ func TestAppJSKeepsClientTimingsFreeOfUserData(t *testing.T) {
 	} {
 		assert.NotContains(t, section, unwanted)
 	}
-}
-
-func TestAppJSPreservesLivePanelStateAcrossSwaps(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`liveFilterAliveStorageKey = "pc_live_filter_alive"`,
-		"liveSlipOpenOverrides = new Map<string, boolean>()",
-		"readSessionFlag(liveFilterAliveStorageKey",
-		"writeSessionFlag(liveFilterAliveStorageKey",
-		"export function snapshotLivePanelState(",
-		"export function applyLiveFilterAlive(panelState: LivePanelState, panel: HTMLElement | null): void {",
-		"export function restoreLivePanelState(",
-		`"details[data-live-slip-card] > summary"`,
-		`if (!summary || target.closest("a"))`,
-		`liveSlipOpenOverrides.set(slipID, !card.hasAttribute("open"))`,
-		`"details[data-live-leg-research][open]"`,
-		`"details[data-live-leg-research]"`,
-		`"[data-live-filter-alive]"`,
-		`button.setAttribute("aria-pressed", liveFilterAlive ? "true" : "false")`,
-		`card.hidden = liveFilterAlive && !isAlive`,
-		`state === "alive" || state === "upcoming"`,
-		`card.setAttribute("open", "")`,
-		`card.removeAttribute("open")`,
-		`details.setAttribute("open", "")`,
-	} {
-		assert.Contains(t, script, want)
-	}
-
-	start := strings.Index(script, "// Keep /live UI state")
-	require.NotEqual(t, -1, start)
-	end := strings.Index(script[start:], "// Live updates.")
-	require.NotEqual(t, -1, end)
-	panel := script[start : start+end]
-	before := strings.Index(panel, `ctx.bus.on("htmx:beforeSwap"`)
-	require.NotEqual(t, -1, before)
-	after := strings.Index(panel, `ctx.bus.on("htmx:afterSwap"`)
-	require.NotEqual(t, -1, after)
-	assert.Contains(t, panel[before:after], "snapshotLivePanelState(state, detail.target || null)")
-	assert.Contains(
-		t,
-		panel[after:],
-		"restoreLivePanelState(state, detail.target instanceof Element ? detail.target : null, swappedRoot(event))",
-	)
 }

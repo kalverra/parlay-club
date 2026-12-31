@@ -43,7 +43,7 @@ let sandbox;
 let chrome;
 let client;
 
-async function openScenario(cdp, id = "slip-open") {
+async function selectScenario(id) {
   const info = await readSandboxInfo(client);
   const declaration = info.scenarios.find((entry) => entry.id === id);
   if (!declaration) {
@@ -58,6 +58,11 @@ async function openScenario(cdp, id = "slip-open") {
   if (!scenario) {
     throw new Error(`resolved sandbox scenario catalog is missing ${id}`);
   }
+  return { selected, scenario };
+}
+
+async function openScenario(cdp, id = "slip-open") {
+  const { selected, scenario } = await selectScenario(id);
   await openPage(cdp, {
     base: sandbox.base,
     viewport: REFERENCE_VIEWPORT,
@@ -951,4 +956,383 @@ test("a term drill link inside an acting control leaves the tap to the control",
   assert.equal(result.buttonClicks, 1, "the acting control still receives the click");
   assert.equal(result.prevented, true, "the term drill link does not navigate");
   assert.equal(result.floating, false, "no term tip opens for the link inside the control");
+});
+
+test("live status renders, survives a panel swap, and pauses and resumes with the stream", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "live");
+  await waitFor(
+    cdp,
+    `(() => {
+      const status = document.querySelector("#live-panel [data-live-status]");
+      const resume = document.querySelector("#live-panel [data-live-resume]");
+      return status instanceof HTMLElement
+        && status.getAttribute("data-live-state") === "live"
+        && resume instanceof HTMLElement;
+    })()`,
+    { label: "live status to receive the stream handshake" },
+  );
+  const initial = await evaluate(
+    cdp,
+    `(() => {
+      const status = document.querySelector("#live-panel [data-live-status]");
+      const resume = document.querySelector("#live-panel [data-live-resume]");
+      if (!(status instanceof HTMLElement) || !(resume instanceof HTMLElement)) {
+        return null;
+      }
+      return {
+        label: (status.textContent || "").trim(),
+        state: status.getAttribute("data-live-state"),
+        hidden: status.hidden || status.classList.contains("hidden"),
+        resumeHidden: resume.hidden || resume.classList.contains("hidden"),
+        url: document.querySelector("section[data-live-url]")?.getAttribute("data-live-url") || "",
+      };
+    })()`,
+  );
+  assert.ok(initial, "the live page exposes status and resume controls");
+  assert.equal(initial.label, "LIVE");
+  assert.equal(initial.state, "live");
+  assert.equal(initial.hidden, false);
+  assert.equal(initial.resumeHidden, true);
+  assert.equal(initial.url, "/live/events");
+
+  await evaluate(cdp, 'document.querySelector("#live-panel").setAttribute("data-swap-probe", "old"); true');
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(
+        cdp,
+        'htmx.ajax("GET", "/live/panel", { target: "#live-panel", swap: "outerHTML" }); true',
+      );
+    },
+    `(() => {
+      const panel = document.querySelector("#live-panel");
+      const status = panel?.querySelector("[data-live-status]");
+      const resume = panel?.querySelector("[data-live-resume]");
+      return panel instanceof HTMLElement
+        && !panel.hasAttribute("data-swap-probe")
+        && status instanceof HTMLElement
+        && status.getAttribute("data-live-state") === "live"
+        && !status.hidden
+        && resume instanceof HTMLElement
+        && resume.hidden;
+    })()`,
+    { label: "live status to render again after the panel swap" },
+  );
+
+  await evaluate(cdp, 'window.dispatchEvent(new Event("pagehide")); true');
+  await waitFor(
+    cdp,
+    `(() => {
+      const status = document.querySelector("#live-panel [data-live-status]");
+      const resume = document.querySelector("#live-panel [data-live-resume]");
+      return status instanceof HTMLElement
+        && status.hidden
+        && resume instanceof HTMLElement
+        && !resume.hidden;
+    })()`,
+    { label: "pagehide to pause the live stream" },
+  );
+
+  const network = captureNetwork(cdp);
+  try {
+    network.clear();
+    await evaluate(cdp, 'document.querySelector("#live-panel [data-live-resume]").click(); true');
+    await network.waitForRequest("/live/events", { label: "live stream reconnect" });
+    await waitFor(
+      cdp,
+      `(() => {
+        const status = document.querySelector("#live-panel [data-live-status]");
+        const resume = document.querySelector("#live-panel [data-live-resume]");
+        return status instanceof HTMLElement
+          && !status.hidden
+          && status.getAttribute("data-live-state") === "live"
+          && resume instanceof HTMLElement
+          && resume.hidden;
+      })()`,
+      { label: "resume to restore the live status" },
+    );
+  } finally {
+    network.stop();
+  }
+});
+
+test("alive filter applies, toggles off, and persists across a live panel swap", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "live");
+  await waitFor(
+    cdp,
+    `(() => {
+      const button = document.querySelector("#live-panel [data-live-filter-alive]");
+      const card = document.querySelector("#live-panel details[data-live-slip-card]");
+      return button instanceof HTMLElement && card instanceof HTMLElement;
+    })()`,
+    { label: "live filter and slip card" },
+  );
+  const initial = await evaluate(
+    cdp,
+    `(() => {
+      const button = document.querySelector("#live-panel [data-live-filter-alive]");
+      const card = document.querySelector("#live-panel details[data-live-slip-card]");
+      if (!(button instanceof HTMLElement) || !(card instanceof HTMLElement)) {
+        return null;
+      }
+      return {
+        pressed: button.getAttribute("aria-pressed"),
+        hidden: card.hidden,
+        state: card.getAttribute("data-live-slip-state"),
+      };
+    })()`,
+  );
+  assert.ok(initial, "the live panel exposes its filter button and a card");
+  assert.equal(initial.pressed, "false");
+  assert.equal(initial.hidden, false);
+  assert.notEqual(initial.state, "alive", "the sandbox live card is busted so the filter hides it");
+
+  await evaluate(cdp, 'document.querySelector("#live-panel [data-live-filter-alive]").click(); true');
+  await waitFor(
+    cdp,
+    `(() => {
+      const button = document.querySelector("#live-panel [data-live-filter-alive]");
+      const card = document.querySelector("#live-panel details[data-live-slip-card]");
+      return button?.getAttribute("aria-pressed") === "true"
+        && card instanceof HTMLElement
+        && card.hidden
+        && sessionStorage.getItem("pc_live_filter_alive") === "1";
+    })()`,
+    { label: "alive filter to hide the busted card" },
+  );
+
+  await evaluate(cdp, 'document.querySelector("#live-panel").setAttribute("data-swap-probe", "old"); true');
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(
+        cdp,
+        'htmx.ajax("GET", "/live/panel", { target: "#live-panel", swap: "outerHTML" }); true',
+      );
+    },
+    `(() => {
+      const panel = document.querySelector("#live-panel");
+      const button = panel?.querySelector("[data-live-filter-alive]");
+      const card = panel?.querySelector("details[data-live-slip-card]");
+      return panel instanceof HTMLElement
+        && !panel.hasAttribute("data-swap-probe")
+        && button?.getAttribute("aria-pressed") === "true"
+        && card instanceof HTMLElement
+        && card.hidden;
+    })()`,
+    { label: "alive filter to persist across the live panel swap" },
+  );
+
+  await evaluate(cdp, 'document.querySelector("#live-panel [data-live-filter-alive]").click(); true');
+  await waitFor(
+    cdp,
+    `(() => {
+      const button = document.querySelector("#live-panel [data-live-filter-alive]");
+      const card = document.querySelector("#live-panel details[data-live-slip-card]");
+      return button?.getAttribute("aria-pressed") === "false"
+        && card instanceof HTMLElement
+        && !card.hidden
+        && sessionStorage.getItem("pc_live_filter_alive") === "0";
+    })()`,
+    { label: "alive filter to toggle off and reveal the card" },
+  );
+});
+
+test("publish asks an open live page to refetch its panel over the stream", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "live");
+  await waitFor(cdp, 'document.querySelector("#live-panel [data-live-status]")?.getAttribute("data-live-state") === "live"', {
+    label: "live stream handshake before publish",
+  });
+  const network = captureNetwork(cdp);
+  try {
+    await evaluate(cdp, 'document.querySelector("#live-panel").setAttribute("data-publish-probe", "old"); true');
+    await waitForSwap(
+      cdp,
+      async () => {
+        const response = await client.request("/dev/sandbox/publish", {
+          method: "POST",
+          headers: { "Hx-Request": "true" },
+        });
+        await response.text();
+        assert.equal(response.status, 204, "publish answers without a body");
+      },
+      `(() => {
+        const panel = document.querySelector("#live-panel");
+        const status = panel?.querySelector("[data-live-status]");
+        return panel instanceof HTMLElement
+          && !panel.hasAttribute("data-publish-probe")
+          && status instanceof HTMLElement
+          && status.getAttribute("data-live-state") === "live"
+          && !status.hidden;
+      })()`,
+      { label: "live panel refetch after publish", timeoutMs: 15000 },
+    );
+    const request = await network.waitForRequest("/live/panel", { label: "live panel refetch request" });
+    assert.equal(request.method, "GET");
+    assert.equal(await evaluate(cdp, "window.location.pathname"), "/live", "publish refetches without a page reload");
+  } finally {
+    network.stop();
+  }
+});
+
+test("a graded slip's bye frame tears down its stream into the paused state", { timeout: 60000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "slip-open");
+  await waitFor(cdp, 'document.querySelector("section[data-live-url]")?.getAttribute("data-live-url") !== null', {
+    label: "open slip page live stream url",
+  });
+
+  const { selected, scenario } = await selectScenario("slip-midgame");
+  await openPage(cdp, { base: sandbox.base, cookies: selected.cookies });
+  const slipPath = scenario.path;
+  await evaluate(
+    cdp,
+    `(() => {
+      document.querySelector("section[data-live-mode]")?.setAttribute("data-live-mode", "true");
+      return true;
+    })()`,
+  );
+  await evaluate(cdp, 'window.dispatchEvent(new Event("pagehide")); true');
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(
+        cdp,
+        `htmx.ajax("GET", ${JSON.stringify(slipPath)}, {
+          target: "#slip-shell",
+          select: "#slip-shell",
+          swap: "outerHTML",
+        }); true`,
+      );
+    },
+    `(() => {
+      const status = document.querySelector("#slip-panel [data-live-status]");
+      const resume = document.querySelector("#slip-panel [data-live-resume]");
+      return status instanceof HTMLElement && status.hidden && resume instanceof HTMLElement && !resume.hidden;
+    })()`,
+    { label: "graded slip panel with the paused stream controls" },
+  );
+
+  const network = captureNetwork(cdp);
+  try {
+    network.clear();
+    await evaluate(cdp, 'document.querySelector("#slip-panel [data-live-resume]").click(); true');
+    await network.waitForRequest(`${slipPath}/events`, { label: "graded slip stream reconnect" });
+    await waitFor(
+      cdp,
+      `(() => {
+        const status = document.querySelector("#slip-panel [data-live-status]");
+        const resume = document.querySelector("#slip-panel [data-live-resume]");
+        return status instanceof HTMLElement
+          && status.hidden
+          && resume instanceof HTMLElement
+          && !resume.hidden
+          && !resume.classList.contains("hidden");
+      })()`,
+      { label: "bye frame to leave the graded slip stream paused", timeoutMs: 15000 },
+    );
+  } finally {
+    network.stop();
+  }
+});
+
+test("changed live values flash after a real slip panel swap", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "slip-midgame");
+  await waitFor(cdp, 'document.querySelector("#slip-panel [data-live-key]") !== null', {
+    label: "live slip values",
+  });
+  const chosen = await evaluate(
+    cdp,
+    `(() => {
+      const panel = document.querySelector("#slip-panel");
+      if (!(panel instanceof HTMLElement)) {
+        return null;
+      }
+      const firstByKey = new Map();
+      for (const element of panel.querySelectorAll("[data-live-key]")) {
+        const key = element.getAttribute("data-live-key");
+        if (key && !firstByKey.has(key) && element instanceof HTMLElement) {
+          firstByKey.set(key, element);
+        }
+      }
+      const entry = [...firstByKey.entries()].find(([, element]) => element.textContent.trim() !== "");
+      if (!entry) {
+        return null;
+      }
+      const [key, element] = entry;
+      element.textContent = "stale-before-swap";
+      return { key };
+    })()`,
+  );
+  assert.ok(chosen && chosen.key, "the slip panel exposes a live value to change");
+
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(
+        cdp,
+        `htmx.ajax("GET", window.location.pathname + "/panel", {
+          target: "#slip-panel",
+          swap: "outerHTML",
+        }); true`,
+      );
+    },
+    `[...document.querySelectorAll("#slip-panel [data-live-key]")].some((element) =>
+      element.getAttribute("data-live-key") === ${JSON.stringify(chosen.key)}
+      && element.classList.contains("live-flash"))`,
+    { label: "changed live value to flash after the swap" },
+  );
+});
+
+test("a live mode flip swaps the slip shell in place without reloading", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "slip-midgame");
+  await waitFor(
+    cdp,
+    `(() => {
+      const root = document.querySelector("section[data-live-mode]");
+      const panel = document.querySelector("#slip-panel");
+      const shell = document.querySelector("#slip-shell");
+      return root?.getAttribute("data-live-mode") === "true"
+        && panel?.getAttribute("data-live-mode") === "true"
+        && shell instanceof HTMLElement;
+    })()`,
+    { label: "live slip shell and panel" },
+  );
+  const slipPath = await evaluate(cdp, "window.location.pathname");
+  await evaluate(
+    cdp,
+    `(() => {
+      window.__clientBehaviorNoReload = "kept";
+      document.querySelector("section[data-live-mode]")?.setAttribute("data-live-mode", "false");
+      document.querySelector("#slip-shell")?.setAttribute("data-shell-probe", "old");
+      return true;
+    })()`,
+  );
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(
+        cdp,
+        `htmx.ajax("GET", window.location.pathname + "/panel", {
+          target: "#slip-panel",
+          swap: "outerHTML",
+        }); true`,
+      );
+    },
+    `(() => {
+      const root = document.querySelector("section[data-live-mode]");
+      const shell = document.querySelector("#slip-shell");
+      return root?.getAttribute("data-live-mode") === "true"
+        && shell instanceof HTMLElement
+        && !shell.hasAttribute("data-shell-probe")
+        && window.__clientBehaviorNoReload === "kept";
+    })()`,
+    { label: "live mode flip to swap the slip shell in place", timeoutMs: 15000 },
+  );
+  assert.equal(await evaluate(cdp, "window.location.pathname"), slipPath);
 });
