@@ -443,7 +443,7 @@ func TestPickBoardShowsChipsSortsAndDock(t *testing.T) {
 	assert.Contains(t, body, "All")
 	assert.Contains(t, body, "Lines")
 	assert.Contains(t, body, "Passing")
-	assert.Contains(t, body, "Any time")
+	assert.NotContains(t, body, ">Any time<")
 	assert.Contains(t, body, "Group by")
 	assert.Contains(t, body, "Market")
 	assert.Contains(t, body, "Popular", "the open game's sort chips start at popular")
@@ -521,9 +521,9 @@ func TestPickSignalChipsFilterSlateAndDetail(t *testing.T) {
 	assert.Contains(t, goodChip, `hx-target="#pick-body"`)
 	assert.Contains(t, goodChip, `hx-indicator="#pick-body"`)
 
-	statsChip := anchorContaining(t, body, `data-signal-chip="stats"`)
-	assert.Equal(t, "Stats Edge 1", visibleText(statsChip))
-	assert.Contains(t, statsChip, "sig=stats")
+	statsChip := anchorContaining(t, body, `data-signal-chip="promising"`)
+	assert.Equal(t, "Promising Picks 1", visibleText(statsChip))
+	assert.Contains(t, statsChip, "sig=promising")
 
 	// Active signal filters the open game's rows and renders a clearable chip
 	// that swaps the whole body back to every line without losing the game.
@@ -543,7 +543,7 @@ func TestPickSignalChipsFilterSlateAndDetail(t *testing.T) {
 	assert.Contains(t, clearChip, `hx-indicator="#pick-body"`)
 	assert.Contains(t, clearChip, fmt.Sprintf(`hx-push-url="/slips/%d/pick?`, fixture.slip.ID))
 
-	statsDetail := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&sig=stats").Body.String())
+	statsDetail := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&sig=promising").Body.String())
 	assert.Contains(t, statsDetail, `data-active-signal="stats"`)
 	assert.Contains(t, statsDetail, "Khalil Shakir")
 	assert.NotContains(t, statsDetail, "Josh Allen", "a prop without a stats edge is filtered out")
@@ -558,32 +558,32 @@ func TestPickSignalChipsFilterSlateAndDetail(t *testing.T) {
 	slateRec := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(slateRec, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet,
-		fmt.Sprintf("/slips/%d/pick/slate?sig=stats", fixture.slip.ID), nil,
+		fmt.Sprintf("/slips/%d/pick/slate?sig=promising", fixture.slip.ID), nil,
 	))
 	require.Equal(t, http.StatusOK, slateRec.Code, slateRec.Body.String())
 	slateBody := slateRec.Body.String()
 	assert.Contains(t, slateBody, `name="sig" value="stats"`)
 	assert.Contains(t, slateBody, "game="+game.ID)
 	assert.NotContains(t, slateBody, "game="+other.ID)
-	assert.Contains(t, slateBody, "sig=stats", "window and game links keep the signal")
+	assert.Contains(t, slateBody, "sig=promising", "window and game links keep the signal")
 
 	resultsRec := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(resultsRec, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet,
-		fmt.Sprintf("/slips/%d/pick/results?q=shakir&sig=stats", fixture.slip.ID), nil,
+		fmt.Sprintf("/slips/%d/pick/results?q=shakir&sig=promising", fixture.slip.ID), nil,
 	))
 	require.Equal(t, http.StatusOK, resultsRec.Code, resultsRec.Body.String())
-	assert.Contains(t, resultsRec.Header().Get("Hx-Push-Url"), "sig=stats")
+	assert.Contains(t, resultsRec.Header().Get("Hx-Push-Url"), "sig=promising")
 
 	tabRec := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(tabRec, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet,
-		fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=lines&sig=stats", fixture.slip.ID, game.ID), nil,
+		fmt.Sprintf("/slips/%d/pick/detail?game=%s&cat=lines&sig=promising", fixture.slip.ID, game.ID), nil,
 	))
 	require.Equal(t, http.StatusOK, tabRec.Code, tabRec.Body.String())
 	assert.Contains(t, tabRec.Body.String(), `data-signal="stats"`)
 	assert.Contains(t, tabRec.Body.String(), `name="sig" value="stats"`)
-	assert.Contains(t, tabRec.Body.String(), "sig=stats")
+	assert.Contains(t, tabRec.Body.String(), "sig=promising")
 
 	// Legacy ?q= is ignored so old bookmarks never trap a person in a filtered board.
 	legacySearch := html.UnescapeString(pickBoard(t, fixture, "q=zzz&sig=ev").Body.String())
@@ -591,12 +591,12 @@ func TestPickSignalChipsFilterSlateAndDetail(t *testing.T) {
 	assert.NotContains(t, legacySearch, "Nothing matches that search")
 
 	// Empty states name the active signal instead of blaming a search.
-	emptyDetail := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=lines&sig=stats").Body.String())
-	assert.Contains(t, emptyDetail, "No lines in this game match Stats Edge.")
+	emptyDetail := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=lines&sig=promising").Body.String())
+	assert.Contains(t, emptyDetail, "No lines in this game match Promising Picks.")
 	assert.Contains(t, emptyDetail, "Show all lines")
 
 	// The other game still has no matching signal for any chip.
-	for _, query := range []string{"sig=ev", "sig=good_price", "sig=stats"} {
+	for _, query := range []string{"sig=ev", "sig=good_price", "sig=promising"} {
 		rec := pickBoard(t, fixture, query)
 		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 		assert.Contains(t, rec.Body.String(), "game="+game.ID)
@@ -627,10 +627,10 @@ func TestPickSignalFiltersMakeNoExtraSyncCalls(t *testing.T) {
 
 	// A full board visit keeps its normal pick-lines freshness kick; switching
 	// signal filters afterwards adds no paid sync calls.
-	get(fmt.Sprintf("/slips/%d/pick?sig=stats", fixture.slip.ID))
+	get(fmt.Sprintf("/slips/%d/pick?sig=promising", fixture.slip.ID))
 	require.Len(t, refresher.linesCalls, 1)
 	get(fmt.Sprintf("/slips/%d/pick/results?sig=ev", fixture.slip.ID))
-	get(fmt.Sprintf("/slips/%d/pick/slate?sig=stats", fixture.slip.ID))
+	get(fmt.Sprintf("/slips/%d/pick/slate?sig=promising", fixture.slip.ID))
 	assert.Len(t, refresher.linesCalls, 1)
 	assert.Empty(t, refresher.gameCalls)
 
@@ -2445,9 +2445,6 @@ func TestPickBoardFiltersSlateBySlipSlateScope(t *testing.T) {
 	assert.Contains(t, bodyThu, "BAL @ JAX")
 	assert.NotContains(t, bodyThu, "MIA @ DET")
 	assert.NotContains(t, bodyThu, "MIN @ BUF")
-	assert.Contains(t, bodyThu, "win=thursday")
-	assert.NotContains(t, bodyThu, "win=sun_early")
-	assert.NotContains(t, bodyThu, "win=monday")
 
 	// Attempting to open out-of-scope Sunday game falls back without opening it.
 	recThuDetail := httptest.NewRecorder()
@@ -2478,9 +2475,6 @@ func TestPickBoardFiltersSlateBySlipSlateScope(t *testing.T) {
 	assert.NotContains(t, bodySun, "BAL @ JAX")
 	assert.Contains(t, bodySun, "MIA @ DET")
 	assert.Contains(t, bodySun, "MIN @ BUF")
-	assert.NotContains(t, bodySun, "win=thursday")
-	assert.Contains(t, bodySun, "win=sun_early")
-	assert.Contains(t, bodySun, "win=monday")
 
 	// 3. Full Week slip (fixture.slip) includes all games.
 	recFull := httptest.NewRecorder()
@@ -2492,9 +2486,6 @@ func TestPickBoardFiltersSlateBySlipSlateScope(t *testing.T) {
 	assert.Contains(t, bodyFull, "BAL @ JAX")
 	assert.Contains(t, bodyFull, "MIA @ DET")
 	assert.Contains(t, bodyFull, "MIN @ BUF")
-	assert.Contains(t, bodyFull, "win=thursday")
-	assert.Contains(t, bodyFull, "win=sun_early")
-	assert.Contains(t, bodyFull, "win=monday")
 }
 
 func TestPickBoardRendersLogosAndPortraits(t *testing.T) {
@@ -2699,16 +2690,16 @@ func TestPickBoardAndPartialsSyncRules(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, []int64{fixture.slip.WeekID}, refresher.linesCalls)
 	assert.Empty(t, refresher.gameCalls)
-	assert.Contains(t, rec.Body.String(), refreshAction)
+	assert.NotContains(t, rec.Body.String(), refreshAction, "pick slate omits the manual Refresh odds button")
 
-	// 2. pickBoard with upcoming game selected: calls SyncPickGame and renders Refresh button in detail too.
+	// 2. pickBoard with upcoming game selected: calls SyncPickGame and renders Refresh button in detail only.
 	rec = httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick?game=%s", fixture.slip.ID, upcoming.ID), nil,
 	))
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, []pickSyncCall{{weekID: fixture.slip.WeekID, gameID: upcoming.ID}}, refresher.gameCalls)
-	assert.Equal(t, 2, strings.Count(rec.Body.String(), refreshAction))
+	assert.Equal(t, 1, strings.Count(rec.Body.String(), refreshAction))
 
 	// 3. pickResults without game selected: 0 extra sync calls.
 	before := refresher.totalCalls()
@@ -4834,7 +4825,7 @@ func TestPickBoardGameCardsCondenseLinesWeatherGradesAndPlayers(t *testing.T) {
 	addGameOdds(t, fixture.store, indoor.ID)
 
 	body := html.UnescapeString(pickBoard(t, fixture, "").Body.String())
-	cardsIdx := strings.Index(body, "Refresh odds")
+	cardsIdx := strings.Index(body, `id="pick-state"`)
 	require.Greater(t, cardsIdx, -1)
 	cardsBody := body[cardsIdx:]
 

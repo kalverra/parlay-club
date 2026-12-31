@@ -367,7 +367,7 @@ const (
 	SignalNone      SignalFilter = ""
 	SignalEV        SignalFilter = "ev"
 	SignalGoodPrice SignalFilter = "good_price"
-	SignalStats     SignalFilter = "stats"
+	SignalStats     SignalFilter = "promising"
 )
 
 // SignalFilters lists the signal filter chips in display order.
@@ -396,7 +396,7 @@ func (f SignalFilter) Label() string {
 	case SignalGoodPrice:
 		return "Good Price"
 	case SignalStats:
-		return "Stats Edge"
+		return "Promising Picks"
 	default:
 		return ""
 	}

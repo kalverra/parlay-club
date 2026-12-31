@@ -219,12 +219,12 @@ func TestPickShelfReturnURLPreservesBuildModeAndSignal(t *testing.T) {
 		},
 	}
 	got := pickShelfReturnURL(input, "g1")
-	assert.Equal(t, "/build?game=g1&sig=stats&slip_id=7", got)
+	assert.Equal(t, "/build?game=g1&sig=promising&slip_id=7", got)
 	assert.NotContains(t, got, "q=burrow", "retired search text is not carried in shelf links")
 	assert.NotContains(t, got, "build=1")
 
 	input.State.Build = false
-	assert.Equal(t, "/slips/7/pick?game=g1&sig=stats", pickShelfReturnURL(input, "g1"))
+	assert.Equal(t, "/slips/7/pick?game=g1&sig=promising", pickShelfReturnURL(input, "g1"))
 }
 
 func TestBuildFeaturedGameShelfBestFitsAndStack(t *testing.T) {
@@ -308,4 +308,37 @@ func TestBuildFeaturedGameShelfBestFitsAndStack(t *testing.T) {
 	plainShelf := buildFeaturedGameShelf(plain, featuredTestLoader{})
 	require.NotNil(t, plainShelf)
 	assert.Nil(t, plainShelf.Stack)
+}
+
+func TestFeaturedQuickPickViewsUseDisplayedLegsOnly(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
+	games, _ := featuredTestGames(now)
+	base := board.StarterBase{
+		Style:        board.StyleCleanLines,
+		Name:         "Clean Lines",
+		Tagline:      "Game lines and moneylines with low hold.",
+		CombinedOdds: 5130, // stale slip-wide combined odds including friends' legs
+		SGPNote:      featuredShelfSGPTaxNote,
+		Legs: []board.LegHighlight{
+			{
+				Row:    board.Row{GameID: "g1", Market: "SPREAD", Team: "MIA", Odds: 100, Text: "MIA +3.5"},
+				Report: analyzer.LegReport{Hit: analyzer.HitChance{Percent: "49%", Band: 2, NoVig: true}},
+			},
+			{
+				Row:    board.Row{GameID: "g2", Market: "SPREAD", Team: "DEN", Odds: -105, Text: "DEN -2.5"},
+				Report: analyzer.LegReport{Hit: analyzer.HitChance{Percent: "50%", Band: 2, NoVig: true}},
+			},
+		},
+	}
+
+	views := featuredQuickPickViews([]board.StarterBase{base}, games, 4, "/slips/1/pick")
+	require.Len(t, views, 1)
+	card := views[0]
+	assert.Empty(t, card.SGPNote, "legs from different games must not show SGP warning")
+	assert.Equal(t, "+290", card.CombinedPriceChance.Price)
+	assert.Equal(t, "ui-badge ui-badge--pill chance-3", card.CombinedPriceChance.ChanceClass)
+	assert.Equal(t, "$10 profits $29.05", card.ProfitPreview)
+	assert.Equal(t, "ui-badge ui-badge--pill chance-2", card.Legs[0].PriceChance.ChanceClass)
 }

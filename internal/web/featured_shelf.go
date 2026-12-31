@@ -4,11 +4,14 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/research"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
@@ -70,13 +73,14 @@ type FeaturedLegLineView struct {
 }
 
 // FeaturedQuickPickView is one named Quick Pick card with its combined grade,
-// price-chance pair, compact legs, and one + Add batch form.
+// price-chance pair, profit preview, compact legs, and one + Add batch form.
 type FeaturedQuickPickView struct {
 	Style               string
 	Name                string
 	Tagline             string
 	Grade               ParlayGradeView
 	CombinedPriceChance PriceChanceView
+	ProfitPreview       string
 	SGPNote             string
 	Legs                []FeaturedLegLineView
 	LegCount            int
@@ -89,6 +93,7 @@ type FeaturedFinishView struct {
 	Label               string
 	Grade               ParlayGradeView
 	CombinedPriceChance PriceChanceView
+	ProfitPreview       string
 	Legs                []FeaturedLegLineView
 	LegCount            int
 	TotalLegs           int
@@ -129,6 +134,7 @@ type FeaturedStackCardView struct {
 	Tagline             string
 	Grade               ParlayGradeView
 	CombinedPriceChance PriceChanceView
+	ProfitPreview       string
 	SGPNote             string
 	Legs                []FeaturedLegLineView
 	LegCount            int
@@ -378,9 +384,35 @@ func featuredQuickPickViews(
 		if len(legs) == 0 {
 			continue
 		}
-		combinedChance := base.CombinedChance
+		// Compute displayed combined odds, hit chance, profit preview, and SGP
+		// warning strictly from the legs shown on the card so friends' existing
+		// slip legs never inflate the card's numbers or trigger a bogus SGP note.
+		parlayLegs := make([]parlay.Leg, 0, len(base.Legs))
+		chances := make([]analyzer.HitChance, 0, len(base.Legs))
+		seenGames := make(map[string]bool, len(base.Legs))
+		sharesGame := false
+		for _, leg := range base.Legs {
+			parlayLegs = append(parlayLegs, parlay.Leg{
+				Decimal: parlay.AmericanToDecimal(leg.Row.Odds),
+				Result:  parlay.Pending,
+			})
+			chances = append(chances, leg.Report.Hit)
+			if leg.Row.GameID != "" {
+				if seenGames[leg.Row.GameID] {
+					sharesGame = true
+				}
+				seenGames[leg.Row.GameID] = true
+			}
+		}
+		combinedDec := parlay.CombinedOdds(parlayLegs)
+		combinedOdds := parlay.DecimalToAmerican(combinedDec)
+		combinedChance := analyzer.CombineHitChances(chances)
 		if combinedChance.Percent == "" {
-			combinedChance = analyzer.HitChanceFromPrice(base.CombinedOdds)
+			combinedChance = analyzer.HitChanceFromPrice(combinedOdds)
+		}
+		sgpNote := ""
+		if sharesGame {
+			sgpNote = featuredShelfSGPTaxNote
 		}
 		name := base.Name
 		if name == "" {
@@ -391,14 +423,35 @@ func featuredQuickPickViews(
 			Name:                name,
 			Tagline:             base.Tagline,
 			Grade:               parlayGradeView(base.Grade, from),
-			CombinedPriceChance: newPriceChanceView(base.CombinedOdds, combinedChance),
-			SGPNote:             base.SGPNote,
+			CombinedPriceChance: featuredPriceChanceWithPill(combinedOdds, combinedChance),
+			ProfitPreview:       parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
+			SGPNote:             sgpNote,
 			Legs:                legs,
 			LegCount:            len(legs),
 			CanAdd:              remainingSlots >= len(legs),
 		})
 	}
 	return views
+}
+
+func featuredPriceChanceWithPill(odds int, hit analyzer.HitChance) PriceChanceView {
+	pc := newPriceChanceView(odds, hit)
+	if pc.Chance != "" && hit.Band > 0 {
+		pc.ChanceClass = fmt.Sprintf("ui-badge ui-badge--pill chance-%d", hit.Band)
+	}
+	return pc
+}
+
+func parseFeaturedOdds(price string) int {
+	trimmed := strings.TrimSpace(strings.ReplaceAll(price, "−", "-"))
+	if trimmed == "" || trimmed == "—" {
+		return 0
+	}
+	val, err := strconv.Atoi(trimmed)
+	if err != nil {
+		return 0
+	}
+	return val
 }
 
 func featuredLegsFromHighlights(
@@ -429,7 +482,7 @@ func featuredLegsFromHighlights(
 			Text:        leg.Row.Text,
 			Matchup:     matchup,
 			TeamLogo:    logos[leg.Row.Team],
-			PriceChance: newPriceChanceView(leg.Row.Odds, leg.Report.Hit),
+			PriceChance: featuredPriceChanceWithPill(leg.Row.Odds, leg.Report.Hit),
 		})
 	}
 	return legs
@@ -506,10 +559,23 @@ func featuredFinishCard(input featuredShelfInput, risk board.RiskMode) *Featured
 			PriceChance: leg.PriceChance,
 		})
 	}
+	combinedPriceChance := auto.CombinedPriceChance
+	if odds := parseFeaturedOdds(combinedPriceChance.Price); odds != 0 {
+		if combinedPriceChance.Chance != "" && combinedPriceChance.ChanceClass == "" {
+			if band := analyzer.HitChanceFromPrice(odds).Band; band > 0 {
+				combinedPriceChance.ChanceClass = fmt.Sprintf("ui-badge ui-badge--pill chance-%d", band)
+			}
+		}
+	}
+	profitPreview := ""
+	if odds := parseFeaturedOdds(combinedPriceChance.Price); odds != 0 {
+		profitPreview = parlay.FormatProfitPreview(parlay.DefaultPreviewStake, parlay.AmericanToDecimal(odds))
+	}
 	return &FeaturedFinishView{
 		Label:               auto.Label,
 		Grade:               parlayGradeView(auto.Grade, pickShelfReturnURL(input, input.GameID)),
-		CombinedPriceChance: auto.CombinedPriceChance,
+		CombinedPriceChance: combinedPriceChance,
+		ProfitPreview:       profitPreview,
 		Legs:                legs,
 		LegCount:            auto.LegCount,
 		TotalLegs:           auto.TotalLegs,
@@ -605,7 +671,7 @@ func featuredFitTag(card research.BestFitCard) (string, string, string) {
 	case card.Report.Value.Tag == analyzer.PriceTagGood:
 		return "Good Price", "good-price", "border-grade-clean bg-grade-clean-soft text-grade-clean-ink"
 	case card.HasStatsProof:
-		return "Stats edge", "stats-edge", "border-accent bg-accent-soft text-ink"
+		return "Promising Pick", "promising-picks", "border-accent bg-accent-soft text-ink"
 	default:
 		return "", "", ""
 	}
@@ -637,15 +703,27 @@ func featuredGameStackCard(input featuredShelfInput, loader featuredStarterLoade
 		if len(legs) < 2 {
 			continue
 		}
-		combinedChance := base.CombinedChance
+		parlayLegs := make([]parlay.Leg, 0, len(base.Legs))
+		chances := make([]analyzer.HitChance, 0, len(base.Legs))
+		for _, leg := range base.Legs {
+			parlayLegs = append(parlayLegs, parlay.Leg{
+				Decimal: parlay.AmericanToDecimal(leg.Row.Odds),
+				Result:  parlay.Pending,
+			})
+			chances = append(chances, leg.Report.Hit)
+		}
+		combinedDec := parlay.CombinedOdds(parlayLegs)
+		combinedOdds := parlay.DecimalToAmerican(combinedDec)
+		combinedChance := analyzer.CombineHitChances(chances)
 		if combinedChance.Percent == "" {
-			combinedChance = analyzer.HitChanceFromPrice(base.CombinedOdds)
+			combinedChance = analyzer.HitChanceFromPrice(combinedOdds)
 		}
 		return &FeaturedStackCardView{
 			Name:                base.Name,
 			Tagline:             base.Tagline,
 			Grade:               parlayGradeView(base.Grade, from),
-			CombinedPriceChance: newPriceChanceView(base.CombinedOdds, combinedChance),
+			CombinedPriceChance: featuredPriceChanceWithPill(combinedOdds, combinedChance),
+			ProfitPreview:       parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
 			SGPNote:             featuredShelfSGPTaxNote,
 			Legs:                legs,
 			LegCount:            len(legs),

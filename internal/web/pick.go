@@ -53,23 +53,51 @@ type PickBodyView struct {
 // PickSlateView is the game list: kickoff-window chips and one card per
 // upcoming game.
 type PickSlateView struct {
-	SlipID      int64
-	StateFields []PickHiddenField
-	RefreshURL  string
-	CanRefresh  bool
-	Detail      bool
-	WeekShelf   *FeaturedShelfView
-	Signals     []PickChip
-	SignalLabel string
-	WindowLabel string
-	Cards       []PickGameCardView
-	Windows     []PickChip
-	Started     int
-	Empty       bool
-	NoGames     bool
-	NoLines     bool
-	AllStarted  bool
+	SlipID             int64
+	StateFields        []PickHiddenField
+	RefreshURL         string
+	CanRefresh         bool
+	Detail             bool
+	WeekShelf          *FeaturedShelfView
+	Signals            []PickChip
+	SignalLabel        string
+	SignalExplain      string
+	SignalCount        int
+	SignalClearHref    string
+	SignalClearPushURL string
+	SignalLegs         []PickSignalLegView
+	SignalLegsMore     int
+	SignalAddURL       string
+	WindowLabel        string
+	Cards              []PickGameCardView
+	Windows            []PickChip
+	Started            int
+	Empty              bool
+	NoGames            bool
+	NoLines            bool
+	AllStarted         bool
 }
+
+// PickSignalLegView is one compact matching leg surfaced directly under the
+// Signals bar when a signal filter is active.
+type PickSignalLegView struct {
+	GameID      string
+	MarketType  string
+	Team        string
+	Side        string
+	PlayerName  string
+	PlayerID    string
+	Line        string
+	OddsValue   int
+	IsAlt       bool
+	Text        string
+	Matchup     string
+	TeamLogo    string
+	PriceChance PriceChanceView
+	CanAdd      bool
+}
+
+const signalLegsLimit = 8
 
 // GameGradeBadge is one non-zero price-tag count pill on a game card.
 type GameGradeBadge struct {
@@ -811,11 +839,12 @@ func (h *slipHandlers) pickPageData(
 	remainingSlots := max(pickLegLimit(slip)-len(view.Mine), 0)
 	atLimit := remainingSlots == 0
 	if slateModel.OpenGame == nil {
+		filteredRows := filterRowsBySignal(rows, state.Signal)
 		slate.WeekShelf = buildFeaturedWeekShelf(featuredShelfInput{
 			Slip:           slip,
 			View:           &view,
 			Games:          view.Games,
-			Rows:           filterRowsBySignal(rows, state.Signal),
+			Rows:           filteredRows,
 			BoardGames:     boardGames,
 			BoardStats:     boardStats,
 			HomeBook:       homeBook,
@@ -825,6 +854,12 @@ func (h *slipHandlers) pickPageData(
 			Boost:          state.Boost,
 			State:          state,
 		}, h.featuredStarterLoader())
+		if state.Signal != board.SignalNone && slip.Status.IsEditable() {
+			slate.SignalAddURL = fmt.Sprintf("/slips/%d/legs", slip.ID)
+			slate.SignalLegs, slate.SignalLegsMore = buildPickSignalLegs(
+				filteredRows, view.Games, remainingSlots > 0,
+			)
+		}
 	}
 	AddBoardTiming(ctx, time.Since(slateStart))
 	body := PickBodyView{
@@ -1082,7 +1117,12 @@ func buildPickSlate(
 	if slip.Status.IsEditable() && len(rows) > 0 && !model.NoGames && !model.NoLines && !model.AllStarted {
 		slate.Signals = signalChips(slip.ID, model.SignalCounts, state)
 		if state.Signal != board.SignalNone {
+			clearState := state.With(fieldSignal, "")
 			slate.SignalLabel = state.Signal.Label()
+			slate.SignalExplain = signalFilterExplainer(state.Signal)
+			slate.SignalCount = model.SignalCounts[state.Signal]
+			slate.SignalClearHref = clearState.ResultsURL(slip.ID)
+			slate.SignalClearPushURL = clearState.PageURL(slip.ID)
 		}
 	}
 	if state.Window != "" {
@@ -3300,6 +3340,61 @@ func filterRowsBySignal(rows []board.Row, signal board.SignalFilter) []board.Row
 		}
 	}
 	return out
+}
+
+func signalFilterExplainer(signal board.SignalFilter) string {
+	switch signal {
+	case board.SignalEV:
+		return "Priced better than the sharp fair line (at least +0.5% expected value)."
+	case board.SignalGoodPrice:
+		return "Better price than the market median, with lower book hold."
+	case board.SignalStats:
+		return "Backed by 2+ stats cues (recent form, usage, defense EPA, or injuries) and not a Rip Off price."
+	default:
+		return ""
+	}
+}
+
+func buildPickSignalLegs(rows []board.Row, games []db.Game, canAdd bool) ([]PickSignalLegView, int) {
+	if len(rows) == 0 {
+		return nil, 0
+	}
+	matchups := featuredMatchups(games)
+	logos := featuredTeamLogos(games)
+	total := len(rows)
+	limit := min(total, signalLegsLimit)
+	views := make([]PickSignalLegView, 0, limit)
+	for _, row := range rows[:limit] {
+		line := ""
+		if row.Line != nil {
+			line = formatFloat(*row.Line)
+		}
+		matchup := matchups[row.GameID]
+		if matchup == "" {
+			matchup = row.GameID
+		}
+		hit := row.Report.Hit
+		if hit.Percent == "" {
+			hit = analyzer.HitChanceFromPrice(row.Odds)
+		}
+		views = append(views, PickSignalLegView{
+			GameID:      row.GameID,
+			MarketType:  row.Market,
+			Team:        row.Team,
+			Side:        row.Side,
+			PlayerName:  row.PlayerName,
+			PlayerID:    row.PlayerID,
+			Line:        line,
+			OddsValue:   row.Odds,
+			IsAlt:       row.IsAlt,
+			Text:        row.Text,
+			Matchup:     matchup,
+			TeamLogo:    logos[row.Team],
+			PriceChance: featuredPriceChanceWithPill(row.Odds, hit),
+			CanAdd:      canAdd && row.Picked == 0,
+		})
+	}
+	return views, max(total-len(views), 0)
 }
 
 func applyVersusDetailMeta(

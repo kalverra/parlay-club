@@ -358,7 +358,7 @@ func TestDocsGlossaryRendersEveryAnchorAndFilters(t *testing.T) {
 		"price-edge",
 		"ev",
 		"good-price",
-		"stats-edge",
+		"promising-picks",
 		"vig",
 		"fair-odds",
 		"xyds",

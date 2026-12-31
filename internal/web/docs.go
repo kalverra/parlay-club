@@ -444,11 +444,11 @@ var glossaryEntries = []GlossaryEntry{
 		Example:  "A low-hold spread at a friendly number can earn Good Price.",
 	},
 	{
-		Slug:     "stats-edge",
-		Term:     "Stats edge",
+		Slug:     "promising-picks",
+		Term:     "Promising Picks",
 		Category: "Usage & efficiency",
-		Summary:  "A Best Fit tag for a leg whose usage or efficiency numbers (last five, opportunity, EPA, or vacated usage) back the pick.",
-		Example:  "A receiver drawing more targets than the line expects can carry a Stats edge tag.",
+		Summary:  "A leg backed by at least two football stats signals (last five, opportunity, defense EPA matchup, or vacated usage) and not priced as a Rip Off.",
+		Example:  "A receiver facing a weak pass defense with an injured teammate freeing up targets — at a Fair or Good price — qualifies.",
 	},
 	{
 		Slug:     "vig",

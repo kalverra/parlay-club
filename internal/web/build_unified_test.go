@@ -159,7 +159,7 @@ func TestBuildRoutePreservesBuildURLOnHTMXPushesAndReload(t *testing.T) {
 	pageBody := page.Body.String()
 	assert.Contains(t, pageBody, fmt.Sprintf(`hx-get="/slips/%d/pick/results"`, fixture.slip.ID))
 	assert.Contains(t, pageBody, fmt.Sprintf(`hx-push-url="/build?game=%s&amp;slip_id=%d"`, game.ID, fixture.slip.ID))
-	assert.Contains(t, pageBody, fmt.Sprintf(`hx-get="/slips/%d/pick/results?build=1"`, fixture.slip.ID))
+	assert.Contains(t, pageBody, fmt.Sprintf(`hx-get="/slips/%d/pick/results?build=1&amp;sig=ev"`, fixture.slip.ID))
 
 	// A filter swap pushes /build, not the partial URL, and keeps the build
 	// flag in #pick-state for the next request. Legacy ?q= is dropped.

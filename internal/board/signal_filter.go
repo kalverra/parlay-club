@@ -48,24 +48,30 @@ func gameHasUnpickedSignal(rows []Row, signal SignalFilter) bool {
 	return false
 }
 
-// RowHasStatsEdge reports whether cached deterministic research signals back a
-// board row: a favorable L5 hit rate, favorable actual-vs-expected usage, a
-// positive opponent EPA matchup, or same-position vacated usage. It shares its
-// predicates with internal/research so both surfaces agree.
+// RowHasStatsEdge reports whether at least two independent cached deterministic
+// research signals agree in favor of a board row (and the price is not tagged
+// Rip Off): favorable L5 hit rate, favorable actual-vs-expected usage, a
+// positive opponent EPA matchup, or same-position vacated usage. Requiring two
+// signals keeps Stats Edge selective rather than lighting up on a single cue
+// the market already prices in.
 func RowHasStatsEdge(row Row, game analyzer.Game, stats analyzer.PlayerStats) bool {
 	if row.Market == "" || row.Market == "OTHER" {
 		return false
 	}
+	if row.Report.Value.Tag == analyzer.PriceTagRipOff && row.DK != nil && row.FD != nil {
+		return false
+	}
+	count := 0
 	if l5, ok := signals.L5(row.Market, row.Side, row.Line, stats); ok && l5.Favorable {
-		return true
+		count++
 	}
 	if opp, ok := signals.Opportunity(row.Market, row.Side, stats); ok && opp.Favorable {
-		return true
+		count++
 	}
 	if def, ok := signals.DefenseMatchup(row.Market, row.Team, row.Side, game); ok && def.Tone == "positive" {
-		return true
+		count++
 	}
-	_, names := signals.VacatedUsage(
+	if _, names := signals.VacatedUsage(
 		row.Market,
 		row.Team,
 		row.Side,
@@ -74,6 +80,8 @@ func RowHasStatsEdge(row Row, game analyzer.Game, stats analyzer.PlayerStats) bo
 		row.PlayerName,
 		game,
 		stats,
-	)
-	return len(names) > 0
+	); len(names) > 0 {
+		count++
+	}
+	return count >= 2
 }

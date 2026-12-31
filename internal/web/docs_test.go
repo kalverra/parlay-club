@@ -40,7 +40,7 @@ func TestGlossaryEntriesAreUniqueAndComplete(t *testing.T) {
 		"price-edge",
 		"ev",
 		"good-price",
-		"stats-edge",
+		"promising-picks",
 		"vig",
 		"fair-odds",
 		"xyds",
@@ -237,18 +237,18 @@ func TestFilterGlossary(t *testing.T) {
 	}{
 		{name: "empty query keeps every entry", query: ""},
 		{name: "whitespace keeps every entry", query: "   "},
-		{name: "term match", query: "epa", wantSlugs: []string{"stats-edge", "epa", "separation"}},
+		{name: "term match", query: "epa", wantSlugs: []string{"promising-picks", "epa", "separation"}},
 		{
 			name:      "match ignores case",
 			query:     "EPA",
-			wantSlugs: []string{"stats-edge", "epa", "separation"},
+			wantSlugs: []string{"promising-picks", "epa", "separation"},
 		},
 		{name: "trims the query", query: "  de-vig  ", wantSlugs: []string{"de-vig", "fair-odds"}},
 		{
 			name:  "matches a category",
 			query: "usage & efficiency",
 			wantSlugs: []string{
-				"stats-edge",
+				"promising-picks",
 				"xyds",
 				"expected-interceptions",
 				"cpoe",
@@ -343,7 +343,7 @@ func TestTermTipPartialRendersAndEscapes(t *testing.T) {
 	for _, slug := range []string{
 		"ev",
 		"good-price",
-		"stats-edge",
+		"promising-picks",
 		"vig",
 		"fair-odds",
 		"implied-prob",
