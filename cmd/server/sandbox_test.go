@@ -2104,6 +2104,9 @@ func TestSandboxPhoneViewPreviewFrame(t *testing.T) {
 			assert.Contains(t, response.body, `target="_top"`)
 			assert.Contains(t, response.body, "--phone-width: 393px")
 			assert.Contains(t, response.body, "--phone-height: 852px")
+			assert.Contains(t, response.body, `data-phone-size`)
+			assert.Contains(t, response.body, "393 × 852")
+			assert.Contains(t, response.body, "448 × 997")
 			assert.NotContains(t, response.body, "evil.example")
 			assert.NotContains(t, response.body, "data-app-header")
 			assert.NotContains(t, response.body, "data-close-sandbox-drawer")
@@ -2115,13 +2118,20 @@ func TestSandboxPhoneViewPreviewFrame(t *testing.T) {
 	assert.Contains(t, controls.body, `href="/dev/sandbox/phone"`)
 	assert.Contains(t, controls.body, "Open phone view")
 
-	// The clone drawer shares the partial but has no phone view route.
+	// The clone drawer shares the phone view toggle, and its phone shell omits
+	// the link to the synthetic-only controls page.
 	renderer, err := sharedServerRenderer()
 	require.NoError(t, err)
 	cloneDrawer, err := renderer.RenderPartial("sandbox-drawer", sandboxControlsPage{Clone: true})
 	require.NoError(t, err)
-	assert.NotContains(t, string(cloneDrawer), "data-sandbox-phone-toggle")
-	assert.NotContains(t, string(cloneDrawer), "/dev/sandbox/phone")
+	assert.Contains(t, string(cloneDrawer), "data-sandbox-phone-toggle")
+	assert.Contains(t, string(cloneDrawer), "/dev/sandbox/phone")
+	assert.NotContains(t, string(cloneDrawer), "/dev/sandbox/reminders")
+
+	cloneShell, err := renderer.RenderPartial("sandbox-phone", sandboxPhonePage{Target: "/record"})
+	require.NoError(t, err)
+	assert.Contains(t, string(cloneShell), `href="/record"`)
+	assert.NotContains(t, string(cloneShell), `href="/dev/sandbox"`)
 }
 
 func TestSandboxPhoneTargetValidation(t *testing.T) {

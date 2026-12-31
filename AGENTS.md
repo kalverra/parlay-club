@@ -15,7 +15,10 @@ A friendly way to manage collaboratively building parlays with friends.
 - Google OAuth is the only auth model. No custom accounts or permissions.
 - The app tracks bets; people place them. No sportsbook integrations and no money handling. Deterministic logic only.
   The analyzer and every request path run plain Go rules, with no LLM calls.
-- Phone first. Build and check every screen at phone width, then widen.
+- Phone first, shaped for a Pixel 8 (412 × 915 CSS px). Design and check every screen there, then widen. At that size a
+  screen should carry about as much as a sportsbook app: rows of repeated items stay short (a pick row at most 64px
+  tall), and the first item starts within about 120px of the top. Nothing may break or scroll sideways at 360px, and 448
+  × 997 must not look empty. The sandbox phone view renders 412 × 915 and 448 × 997; check 360px in a browser.
 
 ## Free-tier guardrails
 

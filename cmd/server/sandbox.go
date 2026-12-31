@@ -615,9 +615,11 @@ func (r *sandboxRuntime) drawer(w http.ResponseWriter, req *http.Request) {
 }
 
 // sandboxPhonePage is the data for the standalone phone preview shell. Target
-// is the validated same-site path loaded inside the phone-sized iframe.
+// is the validated same-site path loaded inside the phone-sized iframe, and
+// ShowControls shows the toolbar link to the full sandbox controls page.
 type sandboxPhonePage struct {
-	Target string
+	Target       string
+	ShowControls bool
 }
 
 const sandboxPhoneDefaultTarget = "/"
@@ -648,7 +650,18 @@ func sandboxPhoneTarget(raw string) string {
 // iframe loading the requested same-site path. The iframe is a real viewport,
 // so the ordinary app layout renders at phone sizes with no CSS changes.
 func (r *sandboxRuntime) phone(w http.ResponseWriter, req *http.Request) {
-	if r.renderer == nil {
+	serveSandboxPhone(w, req, r.renderer, r.logger, true)
+}
+
+// serveSandboxPhone is shared by the synthetic sandbox and the prod clone.
+func serveSandboxPhone(
+	w http.ResponseWriter,
+	req *http.Request,
+	renderer *webui.Renderer,
+	logger zerolog.Logger,
+	showControls bool,
+) {
+	if renderer == nil {
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
 	}
@@ -657,10 +670,13 @@ func (r *sandboxRuntime) phone(w http.ResponseWriter, req *http.Request) {
 		return
 	}
 
-	page := sandboxPhonePage{Target: sandboxPhoneTarget(req.URL.Query().Get("to"))}
-	html, err := r.renderer.RenderPartial("sandbox-phone", page)
+	page := sandboxPhonePage{
+		Target:       sandboxPhoneTarget(req.URL.Query().Get("to")),
+		ShowControls: showControls,
+	}
+	html, err := renderer.RenderPartial("sandbox-phone", page)
 	if err != nil {
-		r.logger.Error().Err(err).Msg("render sandbox phone view")
+		logger.Error().Err(err).Msg("render sandbox phone view")
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
 	}

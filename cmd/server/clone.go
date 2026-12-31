@@ -97,7 +97,14 @@ func (r *cloneRuntime) Chrome(context.Context) *web.SandboxChrome {
 // group-scoped middleware so auth and CSRF behave like the rest of the app.
 func (r *cloneRuntime) MountRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /dev/sandbox/drawer", r.drawer)
+	mux.HandleFunc("GET /dev/sandbox/phone", r.phone)
 	mux.HandleFunc("POST /dev/sandbox/stage", r.selectStage)
+}
+
+// phone renders the same phone preview shell as the synthetic sandbox, without
+// the link to the clone's absent controls page.
+func (r *cloneRuntime) phone(w http.ResponseWriter, req *http.Request) {
+	serveSandboxPhone(w, req, r.renderer, r.logger, false)
 }
 
 func (r *cloneRuntime) drawer(w http.ResponseWriter, req *http.Request) {

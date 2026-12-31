@@ -86,6 +86,24 @@ func TestCloneSelectStageSwitchesToSiblingDB(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, missingRec.Code)
 }
 
+func TestCloneMountsPhoneViewRoute(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedServerRenderer()
+	require.NoError(t, err)
+	runtime := &cloneRuntime{renderer: renderer}
+	mux := http.NewServeMux()
+	runtime.MountRoutes(mux)
+
+	req := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/dev/sandbox/phone?to=%2Frecord", nil,
+	)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	assert.Equal(t, http.StatusUnauthorized, rec.Code,
+		"the clone mounts the phone route behind the signed-in check")
+}
+
 func TestCloneChromeUsesStageLabel(t *testing.T) {
 	t.Parallel()
 

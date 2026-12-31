@@ -62,6 +62,15 @@
         white-space: nowrap;
       }
       .phone-link:hover { border-color: #94a3b8; }
+      .phone-size-select {
+        background: #0f172a;
+        color: #e2e8f0;
+        border: 1px solid #334155;
+        border-radius: 8px;
+        padding: 6px 8px;
+        font: inherit;
+        max-width: 16rem;
+      }
       .phone-stage { display: flex; justify-content: center; padding: 16px; }
       .phone-device {
         flex: none;
@@ -95,11 +104,17 @@
         <span class="phone-path" data-phone-path>{{.Target}}</span>
       </div>
       <div class="phone-actions">
+        <select class="phone-size-select" data-phone-size aria-label="Phone screen size">
+          <option value="iphone" data-width="393" data-height="852" selected>iPhone 15/16 · 393 × 852</option>
+          <option value="pixel" data-width="412" data-height="915">Pixel 8/9 · 412 × 915</option>
+          <option value="pixel-xl" data-width="448" data-height="997">Pixel 8/9/10 Pro XL · 448 × 997</option>
+          <option value="iphone-plus" data-width="430" data-height="932">iPhone 15/16 Pro Max · 430 × 932</option>
+        </select>
         <div class="phone-scale-group" role="group" aria-label="Phone scale">
-          <button type="button" data-track="sandbox-phone-scale" data-phone-scale="fit" aria-pressed="true">Fit</button>
-          <button type="button" data-track="sandbox-phone-scale" data-phone-scale="actual" aria-pressed="false">1:1</button>
+          <button type="button" data-track="sandbox-phone-scale" data-phone-scale="actual" aria-pressed="true">1:1</button>
+          <button type="button" data-track="sandbox-phone-scale" data-phone-scale="fit" aria-pressed="false">Fit</button>
         </div>
-        <a href="/dev/sandbox" target="_top" class="phone-link">Sandbox</a>
+        {{if .ShowControls}}<a href="/dev/sandbox" target="_top" class="phone-link">Sandbox</a>{{end}}
         <a href="{{.Target}}" target="_top" class="phone-link" data-phone-web-link>Web view</a>
       </div>
     </header>
@@ -121,7 +136,8 @@
         var webLink = document.querySelector("[data-phone-web-link]");
         var pathLabel = document.querySelector("[data-phone-path]");
         var scaleButtons = document.querySelectorAll("[data-phone-scale]");
-        var mode = "fit";
+        var sizeSelect = document.querySelector("[data-phone-size]");
+        var mode = "actual";
         var phoneWidth = 393;
         var phoneHeight = 852;
         function applyScale() {
@@ -149,11 +165,43 @@
         }
         scaleButtons.forEach(function (button) {
           button.addEventListener("click", function () {
-            mode = button.getAttribute("data-phone-scale") || "fit";
+            mode = button.getAttribute("data-phone-scale") || "actual";
             syncToggleButtons();
             applyScale();
           });
         });
+        function applySize(key) {
+          if (!sizeSelect) {
+            return;
+          }
+          var option = sizeSelect.querySelector('option[value="' + key + '"]');
+          if (!option) {
+            option = sizeSelect.options[sizeSelect.selectedIndex];
+          }
+          phoneWidth = parseInt(option.getAttribute("data-width"), 10) || phoneWidth;
+          phoneHeight = parseInt(option.getAttribute("data-height"), 10) || phoneHeight;
+          root.style.setProperty("--phone-width", phoneWidth + "px");
+          root.style.setProperty("--phone-height", phoneHeight + "px");
+          sizeSelect.value = option.value;
+          applyScale();
+        }
+        if (sizeSelect) {
+          var savedSize = null;
+          try {
+            savedSize = window.localStorage.getItem("pc_sandbox_phone_size_v2");
+          } catch (error) {
+            savedSize = null;
+          }
+          applySize(savedSize || sizeSelect.value);
+          sizeSelect.addEventListener("change", function () {
+            applySize(sizeSelect.value);
+            try {
+              window.localStorage.setItem("pc_sandbox_phone_size_v2", sizeSelect.value);
+            } catch (error) {
+              // Storage may be unavailable in private windows; the selection still applies.
+            }
+          });
+        }
         window.addEventListener("resize", applyScale);
         function syncFrameLocation() {
           try {
@@ -184,7 +232,9 @@
           }
         });
         syncToggleButtons();
-        applyScale();
+        if (!sizeSelect) {
+          applyScale();
+        }
       })();
     </script>
   </body>

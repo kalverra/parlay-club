@@ -63,7 +63,8 @@ missing clone file fails startup instead of creating an empty one. See [Configur
 The run is writable, so you can add picks, lock in, and grade. Re-running `mise run clone` resets every stage.
 
 Sign in with the dev form using the synthetic address the tool prints, such as `clone-1@clone.test`. Each one maps to
-the real person whose name it keeps.
+the real person whose name it keeps. The header stage drawer also offers Phone view, which opens the current clone
+screen inside the same 393 × 852 phone frame as the synthetic sandbox.
 
 ## What each stage does
 
