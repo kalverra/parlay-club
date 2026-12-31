@@ -27,6 +27,7 @@ const VIEWPORTS = [
 const MAX_ROW_HEIGHT = 64;
 const MAX_WRAPPED_ROW_HEIGHT = 80;
 const MAX_FIRST_CARD_OFFSET = 128;
+const MAX_SIGNAL_FIRST_ROW_TOP = 128;
 const MIN_PICK_CELL_HEIGHT = 44;
 
 // The first market card is measured from the top of #pick-detail, where the
@@ -273,6 +274,7 @@ async function discoverRoutes(base) {
     { name: "Week", path: weekPath },
     { name: "Pick slate", path: pickPath },
     { name: "Pick detail", path: `${pickPath}?game=${encodeURIComponent(gameID)}`, pickBoard: true },
+    { name: "Signals", path: `${slipPath}/pick/signals?sig=good_price`, signals: true },
     { name: "Slip", path: slipPath },
     { name: "Live", path: "/live" },
     { name: "Pick-Em", path: "/pickem" },
@@ -483,7 +485,21 @@ async function navigate(cdp, url) {
   await sleep(40);
 }
 
-function measureExpression({ theme, pickBoard }) {
+function measureExpression({ theme, pickBoard, signals }) {
+  const signalsCode = signals
+    ? `
+      const signalRows = [...document.querySelectorAll("[data-signal-row]")].filter(visible);
+      result.signals = {
+        firstRowTop: signalRows.length > 0
+          ? signalRows[0].getBoundingClientRect().top + window.scrollY
+          : null,
+        rows: signalRows.map((row) => ({
+          height: row.getBoundingClientRect().height,
+          text: (row.innerText || "").trim().replace(/\\s+/g, " ").slice(0, 48),
+        })),
+      };`
+    : "";
+
   const pickBoardCode = pickBoard
     ? `
       const detail = document.querySelector("#pick-detail");
@@ -544,7 +560,9 @@ function measureExpression({ theme, pickBoard }) {
       bodyScrollWidth: document.body ? document.body.scrollWidth : root.scrollWidth,
       overflow: Math.max(root.scrollWidth, document.body ? document.body.scrollWidth : 0) - window.innerWidth,
       pickBoard: null,
+      signals: null,
     };
+    ${signalsCode}
     ${pickBoardCode}
     return result;
   })()`;
@@ -557,6 +575,29 @@ function validateMeasurement({ route, viewport, theme, measurement, failures }) 
       `${where}: horizontal overflow ${measurement.overflow}px ` +
         `(scrollWidth ${Math.max(measurement.scrollWidth, measurement.bodyScrollWidth)} > ${measurement.innerWidth})`,
     );
+  }
+
+  if (route.signals) {
+    const board = measurement.signals;
+    const rowLimit = viewport.width < 412 ? MAX_WRAPPED_ROW_HEIGHT : MAX_ROW_HEIGHT;
+    if (!board || board.rows.length === 0) {
+      failures.push(`${where}: no visible signal rows found on the Good Price tab`);
+    } else {
+      if (board.firstRowTop > MAX_SIGNAL_FIRST_ROW_TOP) {
+        failures.push(
+          `${where}: first signal row starts ${board.firstRowTop.toFixed(1)}px from the top ` +
+            `(limit ${MAX_SIGNAL_FIRST_ROW_TOP}px)`,
+        );
+      }
+      for (const row of board.rows) {
+        if (row.height > rowLimit + 0.01) {
+          failures.push(
+            `${where}: signal row "${row.text}" is ${row.height.toFixed(1)}px tall ` +
+              `(limit ${rowLimit}px)`,
+          );
+        }
+      }
+    }
   }
 
   if (!route.pickBoard) {
@@ -648,7 +689,11 @@ async function main() {
         for (const theme of themes) {
           const measurement = await evaluate(
             cdp,
-            measureExpression({ theme, pickBoard: Boolean(route.pickBoard) }),
+            measureExpression({
+              theme,
+              pickBoard: Boolean(route.pickBoard),
+              signals: Boolean(route.signals),
+            }),
             true,
           );
           validateMeasurement({ route, viewport, theme, measurement, failures });

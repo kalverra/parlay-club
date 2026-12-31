@@ -130,7 +130,9 @@
       </div>
     </details>
   </div>
-  <p class="text-2xs leading-tight text-ink-muted" data-signal-note>{{template "term-tip" .Note.Tip}} {{.Note.Caveat}}</p>
+  <div class="flex flex-wrap items-baseline gap-x-1 text-2xs leading-tight text-ink-muted" data-signal-note>
+    {{template "term-tip" .Note.Tip}}<span>{{.Note.Caveat}}</span>
+  </div>
   {{if .NoLines}}
     <p class="ui-card border-dashed p-4 text-sm text-ink-muted" data-signal-empty="no-lines">{{.EmptyLine}}</p>
   {{else if .SignalEmpty}}

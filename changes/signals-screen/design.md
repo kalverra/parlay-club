@@ -349,7 +349,7 @@ pass)
       `docs/reference/routes.md`.
 - [x] Add the `from=signals` case to `addLeg` with the row, full-slip, and no-match responses, and the `board-updated`
       refetch on `#signals-body`. Test each response, the 422 refusals, and a Draft slip.
-- [ ] Add the screen to `scripts/phone-audit.mjs` on its `Good Price` tab. Measure `[data-signal-row]` height against
+- [x] Add the screen to `scripts/phone-audit.mjs` on its `Good Price` tab. Measure `[data-signal-row]` height against
       the existing row limits and the first row's top against 128px from the top of the page, and fail when no row is
       found. Fix what it reports.
 
