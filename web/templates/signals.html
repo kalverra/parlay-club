@@ -14,7 +14,17 @@
 {{end}}
 
 {{define "signals-body"}}
-<div id="signals-body" class="space-y-1.5" data-signal-screen>
+<div
+  id="signals-body"
+  class="space-y-1.5"
+  data-signal-screen
+  hx-get="{{.RefreshURL}}"
+  hx-trigger="board-updated from:body"
+  hx-include="#signals-state"
+  hx-swap="outerHTML"
+  hx-sync="this:drop"
+  hx-disinherit="hx-include hx-sync"
+>
   <div id="signals-state" class="hidden">{{template "pick-state-fields" .StateFields}}</div>
   <div class="flex min-w-0 items-center gap-1">
     <div class="ui-strip no-scrollbar min-w-0 flex-1 overflow-x-auto" role="group" aria-label="Signals">
@@ -187,7 +197,7 @@
         <form
           hx-post="/slips/{{.SlipID}}/legs"
           hx-include="#signals-state"
-          hx-target="#signals-body"
+          hx-target="closest li"
           hx-swap="outerHTML"
         >
           <input type="hidden" name="from" value="signals">

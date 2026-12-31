@@ -2061,6 +2061,9 @@ func (h *slipHandlers) addLeg(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Hx-Trigger", "tray-updated, slip-updated")
 		h.renderPartialCtx(r.Context(), w, "pick-body", data.Body)
 		return
+	case "signals":
+		h.renderSignalsAddedLeg(w, r, slip, created)
+		return
 	case "search":
 		w.Header().Set(
 			"Hx-Trigger",

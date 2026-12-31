@@ -3,6 +3,7 @@ package web_test
 import (
 	"fmt"
 	"html"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -443,6 +444,313 @@ func TestSignalsRoutesMakeNoSyncCalls(t *testing.T) {
 	))
 	get(fmt.Sprintf("/slips/%d/pick/signals/list?sig=promising", fixture.slip.ID))
 	assert.Equal(t, 0, refresher.totalCalls(), "the Signals screen and list never kick a paid sync")
+}
+
+var (
+	signalRowBlockRE = regexp.MustCompile(`(?s)<li[^>]*data-signal-row[^>]*>.*?</li>`)
+	signalHiddenRE   = regexp.MustCompile(`<input type="hidden" name="([^"]+)" value="([^"]*)"`)
+)
+
+func signalsRowForms(t *testing.T, body string) []url.Values {
+	t.Helper()
+
+	var forms []url.Values
+	for _, match := range signalRowBlockRE.FindAllString(body, -1) {
+		form := url.Values{}
+		for _, input := range signalHiddenRE.FindAllStringSubmatch(match, -1) {
+			form.Set(input[1], html.UnescapeString(input[2]))
+		}
+		if form.Get("game_id") != "" {
+			forms = append(forms, form)
+		}
+	}
+	require.NotEmpty(t, forms, "page has no signal row add forms")
+	return forms
+}
+
+func signalsStateForm(t *testing.T, body string) url.Values {
+	t.Helper()
+
+	start := strings.Index(body, `id="signals-state"`)
+	require.NotEqual(t, -1, start, "page has no signals state block")
+	rest := body[start:]
+	tagEnd := strings.Index(rest, ">")
+	require.NotEqual(t, -1, tagEnd)
+	rest = rest[tagEnd:]
+	closeAt := strings.Index(rest, "</div>")
+	require.NotEqual(t, -1, closeAt)
+	form := url.Values{}
+	for _, input := range signalHiddenRE.FindAllStringSubmatch(rest[:closeAt], -1) {
+		form.Set(input[1], html.UnescapeString(input[2]))
+	}
+	return form
+}
+
+func signalsAddForm(t *testing.T, page string, row url.Values) url.Values {
+	t.Helper()
+
+	form := url.Values{}
+	maps.Copy(form, row)
+	for key, values := range signalsStateForm(t, page) {
+		if _, exists := form[key]; !exists {
+			form[key] = values
+		}
+	}
+	return form
+}
+
+func postSignalsAdd(
+	t *testing.T,
+	handler http.Handler,
+	slipID int64,
+	form url.Values,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	return postForm(t, handler, fmt.Sprintf("/slips/%d/legs", slipID), form)
+}
+
+func TestSignalsAddLegSwapsOneRowAndFiresTriggers(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	seedSignalBoard(t, fixture)
+
+	page := html.UnescapeString(signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=ev").Body.String())
+	forms := signalsRowForms(t, page)
+	require.Len(t, forms, 1)
+
+	rec := postSignalsAdd(t, fixture.handler, fixture.slip.ID, signalsAddForm(t, page, forms[0]))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Header().Get("Hx-Trigger"), "tray-updated")
+	assert.Contains(t, rec.Header().Get("Hx-Trigger"), "slip-updated")
+	assert.Empty(t, rec.Header().Get("Hx-Retarget"), "one swap stays on its row")
+	body := html.UnescapeString(rec.Body.String())
+	assert.Equal(t, 1, strings.Count(body, "data-signal-row"))
+	assert.Contains(t, body, `data-signal-added`)
+	assert.Contains(t, body, "Added")
+	assert.Contains(t, body, `data-signal-reason`)
+	assert.Contains(t, body, `data-price-chance`)
+	assert.Contains(t, body, "Pays ")
+	assert.NotContains(t, body, `id="signals-body"`)
+	assert.NotContains(t, body, `name="from" value="signals"`, "the swapped row shows Added instead of + Add")
+
+	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+	require.Len(t, legs, 1)
+}
+
+func TestSignalsAddLegLastSlotRetargetsBody(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 1)
+	seedSignalBoard(t, fixture)
+
+	page := html.UnescapeString(signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price").Body.String())
+	forms := signalsRowForms(t, page)
+	require.GreaterOrEqual(t, len(forms), 2)
+
+	rec := postSignalsAdd(t, fixture.handler, fixture.slip.ID, signalsAddForm(t, page, forms[0]))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "#signals-body", rec.Header().Get("Hx-Retarget"))
+	assert.Contains(t, rec.Header().Get("Hx-Trigger"), "tray-updated")
+	assert.Contains(t, rec.Header().Get("Hx-Trigger"), "slip-updated")
+	body := html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, `id="signals-body"`)
+	assert.Contains(t, body, "Your slip is full.")
+	assert.NotContains(t, body, `name="from" value="signals"`, "every + Add is gone on a full slip")
+	assert.NotContains(t, body, "data-signal-added")
+	assert.Equal(t, len(forms)-1, strings.Count(body, "data-signal-row"))
+
+	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+	require.Len(t, legs, 1)
+}
+
+func TestSignalsAddLegWithNoMatchingRowAnswersBody(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game, _ := seedSignalBoard(t, fixture)
+	form := url.Values{
+		"from":        {"signals"},
+		"game_id":     {game.ID},
+		"market_type": {"TOTAL"},
+		"team":        {"BUF"},
+		"side":        {"OVER"},
+		"line":        {"999"},
+		"odds":        {"-110"},
+		"sig":         {"ev"},
+	}
+
+	rec := postSignalsAdd(t, fixture.handler, fixture.slip.ID, form)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "#signals-body", rec.Header().Get("Hx-Retarget"))
+	assert.Contains(t, rec.Header().Get("Hx-Trigger"), "tray-updated")
+	assert.Contains(t, rec.Header().Get("Hx-Trigger"), "slip-updated")
+	body := html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, `id="signals-body"`)
+	assert.Contains(t, body, `data-signal-row`)
+	assert.Contains(t, body, `name="from" value="signals"`, "the rest of the list keeps its add buttons")
+	assert.NotContains(t, body, `data-signal-added`)
+
+	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+	require.Len(t, legs, 1)
+}
+
+func TestSignalsAddLegRefusalsAnswer422(t *testing.T) {
+	t.Parallel()
+
+	t.Run("full slip", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 1)
+		seedSignalBoard(t, fixture)
+		page := html.UnescapeString(signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price").Body.String())
+		forms := signalsRowForms(t, page)
+
+		first := addLeg(t, fixture.handler, fixture.slip.ID, "BUF ML")
+		require.Equal(t, http.StatusOK, first.Code, first.Body.String())
+
+		rec := postSignalsAdd(t, fixture.handler, fixture.slip.ID, signalsAddForm(t, page, forms[0]))
+		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+		assert.Contains(t, rec.Body.String(), "you've already added all your legs")
+		assert.Empty(t, rec.Header().Get("Hx-Trigger"))
+
+		legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+		require.NoError(t, err)
+		assert.Len(t, legs, 1)
+	})
+
+	t.Run("kicked off game", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		addGame(t, fixture, gameKickoff())
+		started, err := fixture.store.UpsertGame(t.Context(), db.Game{
+			ID:        "signals-started",
+			WeekID:    fixture.week.ID,
+			HomeTeam:  "NYJ",
+			AwayTeam:  "NE",
+			HomeName:  "New York Jets",
+			AwayName:  "New England Patriots",
+			Kickoff:   time.Now().UTC().Add(-time.Hour).Truncate(time.Second),
+			Status:    db.GameScheduled,
+			UpdatedAt: time.Now().UTC(),
+		})
+		require.NoError(t, err)
+
+		form := url.Values{
+			"from":        {"signals"},
+			"game_id":     {started.ID},
+			"market_type": {"ML"},
+			"team":        {"NE"},
+			"side":        {"TEAM"},
+			"odds":        {"-110"},
+			"sig":         {"ev"},
+		}
+		rec := postSignalsAdd(t, fixture.handler, fixture.slip.ID, form)
+		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+		assert.Contains(t, rec.Body.String(), "that game already kicked off")
+		assert.Empty(t, rec.Header().Get("Hx-Trigger"))
+
+		legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+		require.NoError(t, err)
+		assert.Empty(t, legs)
+	})
+
+	t.Run("versus range", func(t *testing.T) {
+		t.Parallel()
+
+		fixture := newSlipFixture(t, 2)
+		game, _ := seedSignalBoard(t, fixture)
+		strict, err := fixture.store.CreateSlipWithOptions(
+			t.Context(),
+			fixture.group.ID,
+			fixture.week.ID,
+			nil,
+			"Strict Signals Duel",
+			db.SlateScopeFullWeek,
+			2,
+			[]int64{fixture.user.ID},
+			db.SlipCreateOptions{
+				Mode: db.SlipModeVersus,
+				Rules: db.VersusRules{
+					ChanceRule: db.ChanceRulePerLeg,
+					MinPct:     new(99),
+					MaxPct:     new(99),
+				},
+			},
+		)
+		require.NoError(t, err)
+
+		form := url.Values{
+			"from":        {"signals"},
+			"game_id":     {game.ID},
+			"market_type": {"ML"},
+			"team":        {"BUF"},
+			"side":        {"TEAM"},
+			"odds":        {"120"},
+			"sig":         {"ev"},
+		}
+		rec := postSignalsAdd(t, fixture.handler, strict.ID, form)
+		assert.Equal(t, http.StatusUnprocessableEntity, rec.Code, rec.Body.String())
+		assert.Contains(t, rec.Body.String(), "outside this Versus slip's rules")
+		assert.Empty(t, rec.Header().Get("Hx-Trigger"))
+
+		legs, err := fixture.store.LegsForSlip(t.Context(), strict.ID)
+		require.NoError(t, err)
+		assert.Empty(t, legs)
+	})
+}
+
+func TestSignalsAddLegOnDraftSlip(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	seedSignalBoard(t, fixture)
+	draft, err := fixture.store.FindOrCreateDraftSlip(t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID)
+	require.NoError(t, err)
+
+	pageRec := signalsGet(t, fixture.handler, draft.ID, "", "sig=good_price")
+	require.Equal(t, http.StatusOK, pageRec.Code, pageRec.Body.String())
+	page := html.UnescapeString(pageRec.Body.String())
+	forms := signalsRowForms(t, page)
+
+	rec := postSignalsAdd(t, fixture.handler, draft.ID, signalsAddForm(t, page, forms[0]))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Contains(t, rec.Header().Get("Hx-Trigger"), "tray-updated")
+	assert.Contains(t, rec.Header().Get("Hx-Trigger"), "slip-updated")
+	assert.Empty(t, rec.Header().Get("Hx-Retarget"))
+	body := html.UnescapeString(rec.Body.String())
+	assert.Contains(t, body, `data-signal-row`)
+	assert.Contains(t, body, `data-signal-added`)
+
+	legs, err := fixture.store.LegsForSlip(t.Context(), draft.ID)
+	require.NoError(t, err)
+	require.Len(t, legs, 1)
+	assert.Equal(t, draft.ID, legs[0].SlipID)
+}
+
+func TestSignalsBodyRefetchesOnBoardUpdated(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	seedSignalBoard(t, fixture)
+
+	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	tag := regexp.MustCompile(`(?s)<div[^>]*id="signals-body"[^>]*>`).FindString(rec.Body.String())
+	require.NotEmpty(t, tag)
+	assert.Contains(t, tag, fmt.Sprintf(`hx-get="/slips/%d/pick/signals/list"`, fixture.slip.ID))
+	assert.Contains(t, tag, `hx-trigger="board-updated from:body"`)
+	assert.Contains(t, tag, `hx-include="#signals-state"`)
+	assert.Contains(t, tag, `hx-swap="outerHTML"`)
+
+	listed := signalsGet(t, fixture.handler, fixture.slip.ID, "/list", "sig=good_price")
+	require.Equal(t, http.StatusOK, listed.Code, listed.Body.String())
+	listTag := regexp.MustCompile(`(?s)<div[^>]*id="signals-body"[^>]*>`).FindString(listed.Body.String())
+	assert.Equal(t, tag, listTag, "the partial keeps the same refetch attributes")
 }
 
 func signalsTestWindow(kickoff time.Time) string {

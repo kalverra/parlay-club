@@ -347,7 +347,7 @@ pass)
       `client_timing.go`, `app.js`, and `scripts/weekly-stats.py`. Test wording, state round trips, locked-slip
       redirects, Versus rows, privacy, and no sync calls. Add both routes and their parameters to
       `docs/reference/routes.md`.
-- [ ] Add the `from=signals` case to `addLeg` with the row, full-slip, and no-match responses, and the `board-updated`
+- [x] Add the `from=signals` case to `addLeg` with the row, full-slip, and no-match responses, and the `board-updated`
       refetch on `#signals-body`. Test each response, the 422 refusals, and a Draft slip.
 - [ ] Add the screen to `scripts/phone-audit.mjs` on its `Good Price` tab. Measure `[data-signal-row]` height against
       the existing row limits and the first row's top against 128px from the top of the page, and fail when no row is

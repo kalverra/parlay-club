@@ -234,6 +234,17 @@ func signalSelectionIdentity(row Row) string {
 	}, "\x00")
 }
 
+// SignalReasonFor explains why one row matched signal, using the same rules
+// as BuildSignalList.
+func SignalReasonFor(
+	signal SignalFilter,
+	row Row,
+	games map[string]analyzer.Game,
+	stats map[string]analyzer.PlayerStats,
+) SignalReason {
+	return buildSignalReason(normalizeListSignal(signal), row, games[row.GameID], stats)
+}
+
 func buildSignalReason(
 	signal SignalFilter,
 	row Row,

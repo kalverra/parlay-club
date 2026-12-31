@@ -45,6 +45,7 @@ type SignalsBodyView struct {
 	SlipID          int64
 	State           signalsState
 	StateFields     []PickHiddenField
+	RefreshURL      string
 	Tabs            []PickChip
 	Markets         []PickChip
 	Games           []PickChip
@@ -380,6 +381,53 @@ func signalsPickBoardURL(slipID int64) string {
 	return fmt.Sprintf("/slips/%d/pick", slipID)
 }
 
+// renderSignalsAddedLeg answers a from=signals add with just that row marked
+// Added, so it stays put under a second tap. When the slip is now full, or the
+// new leg is not a row on this board, it answers with the whole body instead.
+func (h *slipHandlers) renderSignalsAddedLeg(
+	w http.ResponseWriter,
+	r *http.Request,
+	slip db.Slip,
+	created db.Leg,
+) {
+	state := parseSignalsState(r, slip, h.deps.now())
+	state, loaded, err := h.loadSignals(r.Context(), slip, state)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	w.Header().Set("Hx-Trigger", "tray-updated, slip-updated")
+	remainingSlots := max(pickLegLimit(slip)-len(loaded.picks.Mine), 0)
+	row, found := signalPickedRow(loaded.rows, created.ID)
+	if remainingSlots == 0 || !found {
+		w.Header().Set("Hx-Retarget", "#signals-body")
+		h.renderPartialCtx(r.Context(), w, "signals-body", buildSignalsBody(slip, state, loaded))
+		return
+	}
+	matchups := featuredMatchups(loaded.picks.Games)
+	reason := board.SignalReasonFor(state.Signal, row, loaded.games, loaded.stats)
+	view := signalRowView(
+		state,
+		slip,
+		row,
+		reason,
+		matchups,
+		state.PageURL(slip.ID),
+		remainingSlots,
+	)
+	view.Added = true
+	h.renderPartialCtx(r.Context(), w, "signal-row", view)
+}
+
+func signalPickedRow(rows []board.Row, legID int64) (board.Row, bool) {
+	for _, row := range rows {
+		if row.Picked == legID {
+			return row, true
+		}
+	}
+	return board.Row{}, false
+}
+
 func (h *slipHandlers) signalsPageData(
 	ctx context.Context,
 	slip db.Slip,
@@ -481,6 +529,10 @@ func (h *slipHandlers) signalsBody(
 	if err != nil {
 		return SignalsBodyView{}, err
 	}
+	return buildSignalsBody(slip, state, loaded), nil
+}
+
+func buildSignalsBody(slip db.Slip, state signalsState, loaded signalsLoaded) SignalsBodyView {
 	list := loaded.list
 	remainingSlots := max(pickLegLimit(slip)-len(loaded.picks.Mine), 0)
 	matchups := featuredMatchups(loaded.picks.Games)
@@ -491,6 +543,7 @@ func (h *slipHandlers) signalsBody(
 		SlipID:      slip.ID,
 		State:       state,
 		StateFields: state.HiddenFields(),
+		RefreshURL:  signalsRefreshURL(slip.ID),
 		Tabs:        signalsTabs(state, slip.ID, list),
 		Markets:     signalsMarketChips(state, slip.ID, list),
 		Games:       signalsGameChips(state, slip.ID, gameLabels),
@@ -512,7 +565,11 @@ func (h *slipHandlers) signalsBody(
 	body.ClearHref = cleared.ListURL(slip.ID)
 	body.ClearPushURL = cleared.PageURL(slip.ID)
 	fillSignalsEmptyState(&body, state, len(loaded.rows), len(body.Rows))
-	return body, nil
+	return body
+}
+
+func signalsRefreshURL(slipID int64) string {
+	return fmt.Sprintf("/slips/%d/pick/signals/list", slipID)
 }
 
 func signalsTabs(state signalsState, slipID int64, list board.SignalList) []PickChip {
@@ -684,54 +741,68 @@ func signalsRows(
 ) []SignalRowView {
 	rows := make([]SignalRowView, 0, len(list.Legs))
 	for _, leg := range list.Legs {
-		row := leg.Row
-		hit := row.Report.Hit
-		if hit.Percent == "" {
-			hit = analyzer.HitChanceFromPrice(row.Odds)
-		}
-		line := ""
-		if row.Line != nil {
-			line = formatFloat(*row.Line)
-		}
-		selection := db.SelectionKey{
-			GameID:     row.GameID,
-			MarketType: row.Market,
-			Team:       row.Team,
-			PlayerName: row.PlayerName,
-			PlayerID:   row.PlayerID,
-			Side:       row.Side,
-		}
-		outside := rowOutsideVersusRules(row, slip)
-		matchup := matchups[row.GameID]
-		if matchup == "" {
-			matchup = row.GameID
-		}
-		view := SignalRowView{
-			SlipID:       slip.ID,
-			GameID:       row.GameID,
-			Market:       row.Market,
-			Team:         row.Team,
-			PlayerName:   row.PlayerName,
-			PlayerID:     row.PlayerID,
-			Side:         row.Side,
-			Line:         line,
-			Odds:         row.Odds,
-			IsAlt:        row.IsAlt,
-			Text:         row.Text,
-			Matchup:      matchup,
-			Reason:       signalReasonLine(state.Signal, row, leg.Reason),
-			ResearchURL:  betResearchHrefWithLine(selection, pageURL, slip.ID, row.Line, row.IsAlt),
-			PriceChance:  newPriceChanceView(row.Odds, hit),
-			From:         pageURL,
-			CanAdd:       remainingSlots > 0 && !outside,
-			OutsideRules: outside,
-		}
-		if outside {
-			view.OutsideRulesLabel = "Outside rules"
-		}
-		rows = append(rows, view)
+		rows = append(
+			rows,
+			signalRowView(state, slip, leg.Row, leg.Reason, matchups, pageURL, remainingSlots),
+		)
 	}
 	return rows
+}
+
+func signalRowView(
+	state signalsState,
+	slip db.Slip,
+	row board.Row,
+	reason board.SignalReason,
+	matchups map[string]string,
+	pageURL string,
+	remainingSlots int,
+) SignalRowView {
+	hit := row.Report.Hit
+	if hit.Percent == "" {
+		hit = analyzer.HitChanceFromPrice(row.Odds)
+	}
+	line := ""
+	if row.Line != nil {
+		line = formatFloat(*row.Line)
+	}
+	selection := db.SelectionKey{
+		GameID:     row.GameID,
+		MarketType: row.Market,
+		Team:       row.Team,
+		PlayerName: row.PlayerName,
+		PlayerID:   row.PlayerID,
+		Side:       row.Side,
+	}
+	outside := rowOutsideVersusRules(row, slip)
+	matchup := matchups[row.GameID]
+	if matchup == "" {
+		matchup = row.GameID
+	}
+	view := SignalRowView{
+		SlipID:       slip.ID,
+		GameID:       row.GameID,
+		Market:       row.Market,
+		Team:         row.Team,
+		PlayerName:   row.PlayerName,
+		PlayerID:     row.PlayerID,
+		Side:         row.Side,
+		Line:         line,
+		Odds:         row.Odds,
+		IsAlt:        row.IsAlt,
+		Text:         row.Text,
+		Matchup:      matchup,
+		Reason:       signalReasonLine(state.Signal, row, reason),
+		ResearchURL:  betResearchHrefWithLine(selection, pageURL, slip.ID, row.Line, row.IsAlt),
+		PriceChance:  newPriceChanceView(row.Odds, hit),
+		From:         pageURL,
+		CanAdd:       remainingSlots > 0 && !outside,
+		OutsideRules: outside,
+	}
+	if outside {
+		view.OutsideRulesLabel = "Outside rules"
+	}
+	return view
 }
 
 func fillSignalsEmptyState(body *SignalsBodyView, state signalsState, totalRows, shownRows int) {

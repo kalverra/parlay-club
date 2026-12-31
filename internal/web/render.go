@@ -95,6 +95,7 @@ var partialFiles = map[string]string{
 	"pick-detail":                   partialsFile,
 	"pick-detail-empty":             partialsFile,
 	"signals-body":                  "templates/signals.html",
+	"signal-row":                    "templates/signals.html",
 	"pick-line-group":               partialsFile,
 	"price-chance":                  partialsFile,
 	"chance-explain":                partialsFile,
