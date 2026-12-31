@@ -4778,7 +4778,7 @@
     {{end}}
     {{template "pick-state" (dict "Fields" .StateFields "OOB" false)}}
 
-    <div class="space-y-1">
+    <div class="space-y-2">
       {{if .Signals}}
         <div
           class="ui-strip no-scrollbar -mx-1 overflow-x-auto"
@@ -4996,25 +4996,25 @@
       </div>
       <div class="flex shrink-0 items-center gap-1">
         <details
-          class="group/detail-filters {{if .FiltersActive}}text-page-ink{{else}}text-page-muted{{end}}"
+          class="group/detail-filters {{if .FiltersActive}}text-ink{{else}}text-chrome-muted{{end}}"
           data-keep-open="detail-filters"
           data-detail-filters
           {{if .FiltersActive}}data-filters-active{{end}}
         >
           <summary
-            class="ui-chip ui-chip--compact cursor-pointer list-none px-1.5 {{if .FiltersActive}}border-accent bg-accent-soft text-page-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}} [&::-webkit-details-marker]:hidden"
+            class="ui-chip ui-chip--compact cursor-pointer list-none px-1.5 {{if .FiltersActive}}border-accent bg-accent-soft text-ink{{else}}border-chrome-border bg-chrome text-chrome-ink hover:bg-chrome-border/40{{end}} [&::-webkit-details-marker]:hidden"
           >
             <span>Filters</span>
             {{if .FiltersActive}}<span class="inline-block h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true"></span>{{end}}
-            <span class="ui-disclosure-chevron text-page-muted" aria-hidden="true">&#9662;</span>
+            <span class="ui-disclosure-chevron text-ink-muted" aria-hidden="true">&#9662;</span>
           </summary>
-          <div class="ui-disclosure-body absolute inset-x-0 top-full z-30 mt-1 max-h-[60vh] space-y-1.5 overflow-y-auto rounded-lg border border-line bg-surface p-2 text-page-ink shadow-xl">
-            {{if .FiltersSummary}}<p class="truncate px-1 text-2xs font-medium text-page-muted" data-detail-filters-summary>{{.FiltersSummary}}</p>{{end}}
+          <div class="ui-disclosure-body absolute inset-x-0 top-full z-30 mt-1 max-h-[60vh] space-y-1.5 overflow-y-auto rounded-lg border border-line bg-surface p-2 text-ink shadow-xl">
+            {{if .FiltersSummary}}<p class="truncate px-1 text-2xs font-medium text-ink-muted" data-detail-filters-summary>{{.FiltersSummary}}</p>{{end}}
             <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
                 {{if .Teams}}
                   <div class="flex items-center gap-1" role="group" aria-label="Team">
-                    <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Team</span>
+                    <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Team</span>
                     {{range .Teams}}
                       <a
                         href="{{.PushURL}}"
@@ -5024,7 +5024,7 @@
                         hx-swap="outerHTML"
                         hx-push-url="{{.PushURL}}"
                         {{if .Active}}aria-current="true"{{end}}
-                        class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
+                        class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-ink-muted hover:text-ink{{end}}"
                         >{{.Label}}</a
                       >
                     {{end}}
@@ -5032,7 +5032,7 @@
                 {{end}}
 
                 <div class="flex items-center gap-1" role="group" aria-label="Group by">
-                  <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Group</span>
+                  <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Group</span>
                   {{range .Groups}}
                     <a
                       href="{{.PushURL}}"
@@ -5042,7 +5042,7 @@
                       hx-swap="outerHTML"
                       hx-push-url="{{.PushURL}}"
                       {{if .Active}}aria-current="true"{{end}}
-                      class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
+                      class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-ink-muted hover:text-ink{{end}}"
                       >{{.Label}}</a
                     >
                   {{end}}
@@ -5051,7 +5051,7 @@
 
               <div class="flex flex-wrap items-center gap-x-3 gap-y-0.5">
                 <div class="flex flex-wrap items-center gap-1" role="group" aria-label="Sort">
-                  <span class="text-2xs font-semibold uppercase tracking-wide text-page-muted">Sort</span>
+                  <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Sort</span>
                   {{range .Sorts}}
                     <a
                       href="{{.PushURL}}"
@@ -5061,12 +5061,12 @@
                       hx-swap="outerHTML"
                       hx-push-url="{{.PushURL}}"
                       {{if .Active}}aria-current="true"{{end}}
-                      class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-page-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-page-muted hover:text-page-ink{{end}}"
+                      class="inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5 text-xs font-medium {{if .Active}}text-ink underline decoration-accent decoration-2 underline-offset-4{{else}}text-ink-muted hover:text-ink{{end}}"
                       >{{.Label}}</a
                     >
                   {{end}}
                 </div>
-                <div class="flex items-center gap-2 text-2xs font-medium text-page-muted" aria-label="Price color key">
+                <div class="flex items-center gap-2 text-2xs font-medium text-ink-muted" aria-label="Price color key">
                   <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-grade-clean bg-grade-clean-soft" aria-hidden="true"></span>Good</span>
                   <span class="inline-flex items-center gap-1"><span class="inline-block h-2 w-2 rounded-full border border-danger bg-danger-soft" aria-hidden="true"></span>Rip Off</span>
                 </div>
