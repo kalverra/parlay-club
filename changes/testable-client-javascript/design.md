@@ -439,7 +439,7 @@ broken app)
 - [x] Move scroll and open-state preservation, optimistic picks, interaction feedback, dock reserve and pulse, and stake
       preview into `features/scroll-state.ts`, `features/optimistic-picks.ts`, `features/feedback.ts`,
       `features/dock.ts`, and `features/stake-preview.ts`, with unit tests for snapshot, restore, and dollar formatting.
-- [ ] Add behavior tests for scroll and open-state restore across a pick swap, optimistic pick and revert, dock pulse,
+- [x] Add behavior tests for scroll and open-state restore across a pick swap, optimistic pick and revert, dock pulse,
       and stake sync between dock and sheet, then delete the Go tests those replace.
 
 ### Phase 7: Move search, Record Book, and the trail
