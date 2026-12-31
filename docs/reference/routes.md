@@ -119,7 +119,7 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /docs`               | Docs hub: quick jumps, "How systems work" explainers, and common questions                       |
 | `GET /docs/glossary`      | Searchable glossary of betting and app terms (optional `?q=`)                                    |
 | `GET /docs/grading`       | Catalog-driven Grading & Rules inside Docs; same page as `/analyzer/guide`                       |
-| `GET /docs/market-eval`   | Full-slate archived NFL market calibration, Price tag, Parlay grade, and linter eval charts      |
+| `GET /docs/market-eval`   | Full-slate archived NFL market calibration, Price tag, Parlay grade, ticket calibration, and linter eval charts |
 | `GET /docs/evals`         | 301 to `/docs/grading`; retired Grading Results path                                              |
 | `GET /analyzer/guide`     | Catalog-driven grading guide: Hit chance, Price tag, Parlay grade, pacing, and the linter      |
 | `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
@@ -678,7 +678,7 @@ See [Docs hub](../concepts/docs-hub.md) and [Analyzer](../concepts/analyzer.md).
 | `GET /docs`             | Docs hub: quick jumps, six "How systems work" explainers, and common questions | Full page; optional `?from=` back-arrow override. |
 | `GET /docs/glossary`    | Searchable glossary of betting and app terms                                    | Full page; optional `?q=` search and `?from=` back-arrow override. |
 | `GET /docs/terms.json`  | Pre-annotated static term registry for the drill-in explainer card              | `application/json`; `public, max-age=3600`; zero database reads. |
-| `GET /docs/market-eval` | Full-slate archived NFL market calibration, Price tag, Parlay grade, and linter charts | Full page from `eval.ReportCache.Get` (zero archive scans); optional `?from=` back-arrow override. |
+| `GET /docs/market-eval` | Full-slate archived NFL market calibration, Price tag, Parlay grade, ticket calibration, and linter charts | Full page from `eval.ReportCache.Get` (zero archive scans); optional `?from=` back-arrow override. |
 
 The three page routes render behind `RequireUser` and `Scope`, set `page.Tab = TabDocs`, and share the `docs-nav`
 switcher (`Overview`, `Glossary`, `Grading & Rules`), forwarding `?from=` when `safeReturnPath` accepts it.

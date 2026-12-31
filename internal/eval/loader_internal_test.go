@@ -135,6 +135,150 @@ func TestBuildCanonicalLegsBackfillsTeamAndDeduplicates(t *testing.T) {
 	assert.Empty(t, totalLeg.Team, "TOTAL market must keep empty team")
 }
 
+func TestBuildCanonicalLegsResolvesTeamFromGameRows(t *testing.T) {
+	t.Parallel()
+
+	game := db.Game{
+		ID:       "g-ne-buf",
+		HomeTeam: "NE",
+		AwayTeam: "BUF",
+	}
+	line := 225.5
+	rows := []db.Odds{
+		{
+			Book:       "draftkings",
+			MarketType: "PASS_YDS",
+			Team:       "",
+			PlayerName: "Drake Maye",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -115,
+		},
+		{
+			Book:       "fanduel",
+			MarketType: "PASS_YDS",
+			Team:       "NE",
+			PlayerName: "Drake Maye",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -105,
+		},
+	}
+
+	var nextID int64 = 1
+	legs := buildCanonicalLegs(game, rows, nil, &nextID)
+	require.Len(t, legs, 1, "expected rows with and without a team to merge into one leg")
+
+	assert.Equal(t, "NE", legs[0].Team)
+	assert.Empty(t, legs[0].PlayerID)
+	// Median implied probability of -115 and -105 is near -110.
+	assert.InDelta(t, -110, legs[0].Odds, 1)
+}
+
+func TestBuildCanonicalLegsKeepsSharedNamesApart(t *testing.T) {
+	t.Parallel()
+
+	game := db.Game{
+		ID:       "g-ne-buf",
+		HomeTeam: "NE",
+		AwayTeam: "BUF",
+	}
+	roster := []db.RosterPlayer{
+		{
+			AthleteID: "espn-ne-smith",
+			FullName:  "Alex Smith",
+			NormName:  db.NormalizePlayerName("Alex Smith"),
+			Team:      "NE",
+			Position:  "WR",
+		},
+		{
+			AthleteID: "espn-buf-smith",
+			FullName:  "Alex Smith",
+			NormName:  db.NormalizePlayerName("Alex Smith"),
+			Team:      "BUF",
+			Position:  "CB",
+		},
+	}
+	line := 40.5
+	rows := []db.Odds{
+		{
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			Team:       "NE",
+			PlayerName: "Alex Smith",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -110,
+		},
+		{
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			Team:       "BUF",
+			PlayerName: "Alex Smith",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -110,
+		},
+		{
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			Team:       "",
+			PlayerName: "Alex Smith",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -110,
+		},
+	}
+
+	var nextID int64 = 1
+	legs := buildCanonicalLegs(game, rows, roster, &nextID)
+	require.Len(t, legs, 3, "shared-name teams stay apart and the blank row stays blank")
+
+	byTeam := make(map[string]analyzer.Leg, len(legs))
+	for _, leg := range legs {
+		byTeam[leg.Team] = leg
+	}
+	require.Contains(t, byTeam, "NE")
+	require.Contains(t, byTeam, "BUF")
+	require.Contains(t, byTeam, "")
+
+	assert.Equal(t, "espn-ne-smith", byTeam["NE"].PlayerID)
+	assert.Equal(t, "WR", byTeam["NE"].Position)
+	assert.Equal(t, "espn-buf-smith", byTeam["BUF"].PlayerID)
+	assert.Equal(t, "CB", byTeam["BUF"].Position)
+	assert.Empty(t, byTeam[""].PlayerID, "blank row of a shared name must keep no athlete ID")
+	assert.Empty(t, byTeam[""].Position, "blank row of a shared name must keep no position")
+}
+
+func TestBuildCanonicalLegsLeavesNeverKnownTeamBlank(t *testing.T) {
+	t.Parallel()
+
+	game := db.Game{
+		ID:       "g-ne-buf",
+		HomeTeam: "NE",
+		AwayTeam: "BUF",
+	}
+	line := 24.5
+	rows := []db.Odds{
+		{
+			Book:       "draftkings",
+			MarketType: "REC_YDS",
+			Team:       "",
+			PlayerName: "Mystery Player",
+			Side:       "OVER",
+			Line:       &line,
+			Price:      -110,
+		},
+	}
+
+	var nextID int64 = 1
+	legs := buildCanonicalLegs(game, rows, nil, &nextID)
+	require.Len(t, legs, 1)
+
+	assert.Empty(t, legs[0].Team)
+	assert.Empty(t, legs[0].PlayerID)
+}
+
 func TestLookupQuoteHoldEmptyTeamFallback(t *testing.T) {
 	t.Parallel()
 
@@ -280,9 +424,11 @@ func TestBuildCanonicalLegsPairClassificationSameTeamAndOpp(t *testing.T) {
 		})
 	}
 
-	summary := buildPairDiscovery(MarketSlate{Games: games}, 10)
-	byArch := make(map[string]PairCorrelationRow, len(summary.GreenCandidates))
-	for _, row := range summary.GreenCandidates {
+	summary, err := buildPairDiscoveryCtx(context.Background(), MarketSlate{Games: games}, Options{MinPairSamples: 10})
+	require.NoError(t, err)
+	green := summary.GreenCandidates()
+	byArch := make(map[string]PairEstimate, len(green))
+	for _, row := range green {
 		byArch[row.Archetype] = row
 	}
 

@@ -22,9 +22,14 @@ type Filter struct {
 // surfacing a structural market-pair correlation candidate.
 const DefaultMinPairSamples = 30
 
+// DefaultMinPairGames is the default minimum distinct game count required
+// before surfacing a structural market-pair correlation candidate.
+const DefaultMinPairGames = 20
+
 // Options configures optional thresholds for EvaluateSlateWithOptions.
 type Options struct {
 	MinPairSamples int // defaults to DefaultMinPairSamples (30) when <= 0
+	MinPairGames   int // defaults to DefaultMinPairGames (20) when <= 0
 }
 
 // MarketFamily groups markets into calibration families.
@@ -193,31 +198,40 @@ type LinterCorrelationRow struct {
 	LiftPct           float64 `json:"lift_pct"`
 }
 
-// PairCorrelationRow summarizes one structural same-game market-pair archetype
-// that met the minimum sample threshold and 95% confidence filter.
-type PairCorrelationRow struct {
-	Archetype         string   `json:"archetype"`
-	Direction         string   `json:"direction"`    // "red" or "green"
-	Relationship      string   `json:"relationship"` // "same_team", "opp", or "game"
-	Pairs             int      `json:"pairs"`
-	JointHits         int      `json:"joint_hits"`
-	EmpiricalJointPct float64  `json:"empirical_joint_pct"`
-	ExpectedJointPct  float64  `json:"expected_joint_pct"`
-	LiftPct           float64  `json:"lift_pct"`
-	LiftCILowPct      float64  `json:"lift_ci_low_pct"`
-	LiftCIHighPct     float64  `json:"lift_ci_high_pct"`
-	ZScore            float64  `json:"z_score"`
-	CoveredByLinter   bool     `json:"covered_by_linter"`
-	CoveredCodes      []string `json:"covered_codes,omitempty"`
+// ChanceRange is the middle 90% of predicted leg chances seen for one side of
+// a pair archetype, stored as percentages.
+type ChanceRange struct {
+	LowPct  float64 `json:"low_pct"`
+	HighPct float64 `json:"high_pct"`
 }
 
-// PairDiscoverySummary holds discovered same-game Red conflicts and Green
-// stacks after minimum-sample and 95% confidence filtering.
+// PairEstimate summarizes one structural same-game market-pair archetype that
+// met the minimum pair and game thresholds.
+type PairEstimate struct {
+	Archetype         string      `json:"archetype"`
+	Relationship      string      `json:"relationship"` // "same_player", "same_team", "opp", or "game"
+	Pairs             int         `json:"pairs"`
+	Games             int         `json:"games"`
+	JointHits         int         `json:"joint_hits"`
+	EmpiricalJointPct float64     `json:"empirical_joint_pct"`
+	ExpectedJointPct  float64     `json:"expected_joint_pct"`
+	LiftPct           float64     `json:"lift_pct"`
+	ShrunkLiftPct     float64     `json:"shrunk_lift_pct"`
+	LiftCILowPct      float64     `json:"lift_ci_low_pct"`
+	LiftCIHighPct     float64     `json:"lift_ci_high_pct"`
+	ChanceA           ChanceRange `json:"chance_a"`
+	ChanceB           ChanceRange `json:"chance_b"`
+	CoveredCodes      []string    `json:"covered_codes,omitempty"`
+}
+
+// PairDiscoverySummary holds one shrunk lift estimate per scored same-game pair
+// archetype. RedCandidates and GreenCandidates are derived views.
 type PairDiscoverySummary struct {
-	MinSamples          int                  `json:"min_samples"`
-	EvaluatedArchetypes int                  `json:"evaluated_archetypes"`
-	RedCandidates       []PairCorrelationRow `json:"red_candidates"`
-	GreenCandidates     []PairCorrelationRow `json:"green_candidates"`
+	MinSamples          int            `json:"min_samples"`
+	MinGames            int            `json:"min_games"`
+	EvaluatedArchetypes int            `json:"evaluated_archetypes"`
+	SeenArchetypes      int            `json:"seen_archetypes"`
+	Estimates           []PairEstimate `json:"estimates"`
 }
 
 // PolicyBacktestRow summarizes simulated weekly parlay outcomes for one
@@ -261,6 +275,52 @@ type ParlayGradeSummary struct {
 	Rows           []ParlayGradeRow `json:"rows"`
 }
 
+// TicketGap summarizes predicted versus actual hit rate for one ticket scope.
+type TicketGap struct {
+	Tickets     int     `json:"tickets"`
+	Games       int     `json:"games"`
+	Won         int     `json:"won"`
+	ExpectedPct float64 `json:"expected_pct"`
+	ActualPct   float64 `json:"actual_pct"`
+	GapPct      float64 `json:"gap_pct"`
+	LowPct      float64 `json:"low_pct"`
+	HighPct     float64 `json:"high_pct"`
+	Enough      bool    `json:"enough"`
+}
+
+// TicketCalibrationRow compares same-game and cross-game ticket gaps for one
+// lean and leg-count group. ExcessPct is the same-game gap minus the
+// cross-game gap, with an interval computed on that difference itself.
+type TicketCalibrationRow struct {
+	Lean       string    `json:"lean"`
+	Size       string    `json:"size"`
+	Same       TicketGap `json:"same"`
+	Cross      TicketGap `json:"cross"`
+	ExcessPct  float64   `json:"excess_pct"`
+	ExcessLow  float64   `json:"excess_low_pct"`
+	ExcessHigh float64   `json:"excess_high_pct"`
+	Enough     bool      `json:"enough"`
+}
+
+// TicketChanceBucket summarizes ticket calibration for one predicted-chance
+// bucket within a lean and scope.
+type TicketChanceBucket struct {
+	Lean   string    `json:"lean"`
+	Scope  string    `json:"scope"`
+	Label  string    `json:"label"`
+	MinPct float64   `json:"min_pct"`
+	MaxPct float64   `json:"max_pct"`
+	Gap    TicketGap `json:"gap"`
+}
+
+// TicketCalibration summarizes same-game and cross-game synthetic ticket
+// outcomes by lean, leg-count group, and predicted-chance bucket.
+type TicketCalibration struct {
+	WeeksEvaluated int                    `json:"weeks_evaluated"`
+	Rows           []TicketCalibrationRow `json:"rows"`
+	Buckets        []TicketChanceBucket   `json:"buckets"`
+}
+
 // Report is the complete offline evaluation output for a MarketSlate.
 type Report struct {
 	Coverage           DataCoverage            `json:"coverage"`
@@ -271,4 +331,5 @@ type Report struct {
 	PairDiscovery      PairDiscoverySummary    `json:"pair_discovery"`
 	PolicyBacktests    []PolicyBacktestRow     `json:"policy_backtests"`
 	ParlayGrades       ParlayGradeSummary      `json:"parlay_grades"`
+	TicketCalibration  TicketCalibration       `json:"ticket_calibration"`
 }

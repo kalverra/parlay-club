@@ -818,18 +818,14 @@ func TestEvaluateSlatePairDiscovery(t *testing.T) {
 	assert.Equal(t, eval.DefaultMinPairSamples, report.PairDiscovery.MinSamples)
 	assert.Positive(t, report.PairDiscovery.EvaluatedArchetypes)
 
-	redByArch := make(map[string]eval.PairCorrelationRow)
-	for _, r := range report.PairDiscovery.RedCandidates {
-		assert.Equal(t, "red", r.Direction)
+	redByArch := make(map[string]eval.PairEstimate)
+	for _, r := range report.PairDiscovery.RedCandidates() {
 		assert.Less(t, r.LiftCIHighPct, 0.0)
-		assert.Less(t, r.ZScore, 0.0)
 		redByArch[r.Archetype] = r
 	}
-	greenByArch := make(map[string]eval.PairCorrelationRow)
-	for _, r := range report.PairDiscovery.GreenCandidates {
-		assert.Equal(t, "green", r.Direction)
+	greenByArch := make(map[string]eval.PairEstimate)
+	for _, r := range report.PairDiscovery.GreenCandidates() {
 		assert.Greater(t, r.LiftCILowPct, 0.0)
-		assert.Greater(t, r.ZScore, 0.0)
 		greenByArch[r.Archetype] = r
 	}
 
@@ -839,14 +835,14 @@ func TestEvaluateSlatePairDiscovery(t *testing.T) {
 	assert.Equal(t, "game", favUnder.Relationship)
 	assert.Equal(t, 32, favUnder.Pairs)
 	assert.Equal(t, 0, favUnder.JointHits)
-	assert.True(t, favUnder.CoveredByLinter)
+	assert.NotEmpty(t, favUnder.CoveredCodes)
 	assert.Contains(t, favUnder.CoveredCodes, "fav_spread_under")
 
 	// Uncovered Red: (fav_spread, opp_anytime_td_yes)
 	oppTD, ok := redByArch["(fav_spread, opp_anytime_td_yes)"]
 	require.True(t, ok, "expected (fav_spread, opp_anytime_td_yes) in red candidates")
 	assert.Equal(t, "opp", oppTD.Relationship)
-	assert.False(t, oppTD.CoveredByLinter)
+	assert.Empty(t, oppTD.CoveredCodes)
 	assert.Empty(t, oppTD.CoveredCodes)
 
 	// Covered Green: (pass_yds_over, same_team_rec_yds_over)
@@ -855,14 +851,14 @@ func TestEvaluateSlatePairDiscovery(t *testing.T) {
 	assert.Equal(t, "same_team", stack.Relationship)
 	assert.Equal(t, 32, stack.Pairs)
 	assert.Equal(t, 24, stack.JointHits)
-	assert.True(t, stack.CoveredByLinter)
+	assert.NotEmpty(t, stack.CoveredCodes)
 	assert.Contains(t, stack.CoveredCodes, "pass_catch_stack")
 
 	// Uncovered Green: (pass_yds_over, opp_rush_yds_over)
 	oppRush, ok := greenByArch["(pass_yds_over, opp_rush_yds_over)"]
 	require.True(t, ok, "expected (pass_yds_over, opp_rush_yds_over) in green candidates")
 	assert.Equal(t, "opp", oppRush.Relationship)
-	assert.False(t, oppRush.CoveredByLinter)
+	assert.Empty(t, oppRush.CoveredCodes)
 
 	// Noisy pair (25% vs 25%) must be filtered out by 95% CI.
 	_, noisyRed := redByArch["(fav_spread, opp_rush_att_over)"]
@@ -873,9 +869,11 @@ func TestEvaluateSlatePairDiscovery(t *testing.T) {
 	// Higher min-samples threshold filters everything out.
 	strict := eval.EvaluateSlateWithOptions(slate, eval.Options{MinPairSamples: 35})
 	assert.Equal(t, 35, strict.PairDiscovery.MinSamples)
-	assert.Equal(t, report.PairDiscovery.EvaluatedArchetypes, strict.PairDiscovery.EvaluatedArchetypes)
-	assert.Empty(t, strict.PairDiscovery.RedCandidates)
-	assert.Empty(t, strict.PairDiscovery.GreenCandidates)
+	assert.Equal(t, report.PairDiscovery.SeenArchetypes, strict.PairDiscovery.SeenArchetypes)
+	assert.Zero(t, strict.PairDiscovery.EvaluatedArchetypes)
+	assert.Empty(t, strict.PairDiscovery.Estimates)
+	assert.Empty(t, strict.PairDiscovery.RedCandidates())
+	assert.Empty(t, strict.PairDiscovery.GreenCandidates())
 }
 
 func TestPairDiscoveryExcludesBookRefusesAndSeparatesSamePlayer(t *testing.T) {
@@ -884,11 +882,26 @@ func TestPairDiscoveryExcludesBookRefusesAndSeparatesSamePlayer(t *testing.T) {
 	var games []eval.EvaluatedGame
 	for i := 1; i <= 30; i++ {
 		gid := fmt.Sprintf("g-%d", i)
-		// Teammates QB1 PASS_YDS OVER (always wins) + WR1 REC_YDS UNDER (always loses):
-		// 0% joint hit vs 25% expected => Red candidate under same_team, NOT covered by book_refuses.
-		// Same-player opposite-side WR1 REC_YDS OVER + WR1 REC_YDS UNDER triggers book_refuses and must be excluded.
-		// Same-player distinct props RB1 RUSH_YDS OVER (always wins) + RB1 REC_YDS OVER (always wins):
-		// 100% joint hit vs 25% expected => Green candidate under same_player.
+		// Teammates QB1 PASS_YDS OVER (20/30) + WR1 REC_YDS UNDER (6/30) never hit
+		// together: 0% joint hit vs 13.3% expected => Red candidate under same_team,
+		// NOT covered by book_refuses.
+		// Same-player opposite-side WR1 REC_YDS OVER + WR1 REC_YDS UNDER triggers
+		// book_refuses and must be excluded.
+		// Same-player distinct props RB1 RUSH_YDS OVER + RB1 REC_YDS OVER win
+		// together 24/30: 80% joint hit vs 64% expected => Green candidate under
+		// same_player.
+		passResult, rushResult, recOverResult := parlay.Lost, parlay.Lost, parlay.Lost
+		if i <= 20 {
+			passResult = parlay.Won
+		}
+		if i <= 24 {
+			rushResult = parlay.Won
+			recOverResult = parlay.Won
+		}
+		recUnderResult := parlay.Lost
+		if i > 24 {
+			recUnderResult = parlay.Won
+		}
 		games = append(games, eval.EvaluatedGame{
 			Game:    analyzer.Game{ID: gid, Home: "BUF", Away: "MIA"},
 			Season:  2025,
@@ -901,7 +914,7 @@ func TestPairDiscoveryExcludesBookRefusesAndSeparatesSamePlayer(t *testing.T) {
 						PlayerID: "qb1", PlayerName: "Josh Allen", Position: "QB",
 						Side: "OVER", Line: new(255.5), Odds: -110,
 					},
-					Result: parlay.Won,
+					Result: passResult,
 					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
 				},
 				{
@@ -911,7 +924,7 @@ func TestPairDiscoveryExcludesBookRefusesAndSeparatesSamePlayer(t *testing.T) {
 						PlayerID: "wr1", PlayerName: "Khalil Shakir", Position: "WR",
 						Side: "OVER", Line: new(55.5), Odds: -110,
 					},
-					Result: parlay.Won,
+					Result: recOverResult,
 					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
 				},
 				{
@@ -921,7 +934,7 @@ func TestPairDiscoveryExcludesBookRefusesAndSeparatesSamePlayer(t *testing.T) {
 						PlayerID: "wr1", PlayerName: "Khalil Shakir", Position: "WR",
 						Side: "UNDER", Line: new(55.5), Odds: -110,
 					},
-					Result: parlay.Lost,
+					Result: recUnderResult,
 					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
 				},
 				{
@@ -931,7 +944,7 @@ func TestPairDiscoveryExcludesBookRefusesAndSeparatesSamePlayer(t *testing.T) {
 						PlayerID: "rb1", PlayerName: "James Cook", Position: "RB",
 						Side: "OVER", Line: new(65.5), Odds: -110,
 					},
-					Result: parlay.Won,
+					Result: rushResult,
 					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
 				},
 				{
@@ -941,7 +954,7 @@ func TestPairDiscoveryExcludesBookRefusesAndSeparatesSamePlayer(t *testing.T) {
 						PlayerID: "rb1", PlayerName: "James Cook", Position: "RB",
 						Side: "OVER", Line: new(20.5), Odds: -110,
 					},
-					Result: parlay.Won,
+					Result: recOverResult,
 					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
 				},
 			},
@@ -949,13 +962,13 @@ func TestPairDiscoveryExcludesBookRefusesAndSeparatesSamePlayer(t *testing.T) {
 	}
 
 	report := eval.EvaluateSlate(eval.MarketSlate{Games: games})
-	redByArch := make(map[string]eval.PairCorrelationRow)
-	for _, r := range report.PairDiscovery.RedCandidates {
+	redByArch := make(map[string]eval.PairEstimate)
+	for _, r := range report.PairDiscovery.RedCandidates() {
 		assert.NotContains(t, r.CoveredCodes, "book_refuses")
 		redByArch[r.Archetype] = r
 	}
-	greenByArch := make(map[string]eval.PairCorrelationRow)
-	for _, r := range report.PairDiscovery.GreenCandidates {
+	greenByArch := make(map[string]eval.PairEstimate)
+	for _, r := range report.PairDiscovery.GreenCandidates() {
 		greenByArch[r.Archetype] = r
 	}
 
@@ -969,14 +982,14 @@ func TestPairDiscoveryExcludesBookRefusesAndSeparatesSamePlayer(t *testing.T) {
 	assert.Equal(t, "same_team", teammateRed.Relationship)
 	assert.Equal(t, 30, teammateRed.Pairs)
 	assert.Equal(t, 0, teammateRed.JointHits)
-	assert.False(t, teammateRed.CoveredByLinter)
+	assert.Empty(t, teammateRed.CoveredCodes)
 
 	// Same-player distinct props are grouped under same_player.
 	samePlayerGreen, ok := greenByArch["(rec_yds_over, same_player_rush_yds_over)"]
 	require.True(t, ok, "expected (rec_yds_over, same_player_rush_yds_over) in green candidates")
 	assert.Equal(t, "same_player", samePlayerGreen.Relationship)
 	assert.Equal(t, 30, samePlayerGreen.Pairs)
-	assert.Equal(t, 30, samePlayerGreen.JointHits)
+	assert.Equal(t, 24, samePlayerGreen.JointHits)
 }
 
 func TestPolicyBacktesting(t *testing.T) {
@@ -1691,12 +1704,12 @@ func TestPairDiscoveryMarginalBaselineFiltersSkewAndKeepsTrueCorrelation(t *test
 
 	report := eval.EvaluateSlate(eval.MarketSlate{Games: games})
 
-	redByArch := make(map[string]eval.PairCorrelationRow, len(report.PairDiscovery.RedCandidates))
-	for _, r := range report.PairDiscovery.RedCandidates {
+	redByArch := make(map[string]eval.PairEstimate, len(report.PairDiscovery.RedCandidates()))
+	for _, r := range report.PairDiscovery.RedCandidates() {
 		redByArch[r.Archetype] = r
 	}
-	greenByArch := make(map[string]eval.PairCorrelationRow, len(report.PairDiscovery.GreenCandidates))
-	for _, r := range report.PairDiscovery.GreenCandidates {
+	greenByArch := make(map[string]eval.PairEstimate, len(report.PairDiscovery.GreenCandidates()))
+	for _, r := range report.PairDiscovery.GreenCandidates() {
 		greenByArch[r.Archetype] = r
 	}
 
@@ -1712,6 +1725,13 @@ func TestPairDiscoveryMarginalBaselineFiltersSkewAndKeepsTrueCorrelation(t *test
 	assert.InDelta(t, 70.0, stack.EmpiricalJointPct, 1e-6)
 	assert.InDelta(t, 49.0, stack.ExpectedJointPct, 1e-6)
 	assert.InDelta(t, 21.0, stack.LiftPct, 1e-6)
+	assert.Greater(t, stack.ShrunkLiftPct, 0.0)
+	assert.Less(t, stack.ShrunkLiftPct, stack.LiftPct)
+	assert.Equal(t, 40, stack.Games)
+	assert.InDelta(t, 50.0, stack.ChanceA.LowPct, 1e-6)
+	assert.InDelta(t, 50.0, stack.ChanceA.HighPct, 1e-6)
+	assert.InDelta(t, 50.0, stack.ChanceB.LowPct, 1e-6)
+	assert.InDelta(t, 50.0, stack.ChanceB.HighPct, 1e-6)
 
 	// True negative correlation surfaces with marginal baseline 25% (0.5 * 0.5).
 	neg, ok := redByArch["(fav_spread, opp_rec_yds_over)"]
@@ -1719,6 +1739,85 @@ func TestPairDiscoveryMarginalBaselineFiltersSkewAndKeepsTrueCorrelation(t *test
 	assert.InDelta(t, 0.0, neg.EmpiricalJointPct, 1e-6)
 	assert.InDelta(t, 25.0, neg.ExpectedJointPct, 1e-6)
 	assert.InDelta(t, -25.0, neg.LiftPct, 1e-6)
+}
+
+func TestPairEstimateRequiresMinGamesAndSkipsUnknownTeamProps(t *testing.T) {
+	t.Parallel()
+
+	// Five games with four same-team receivers each yield 30 pairs of one
+	// same_team archetype but only 5 distinct games.
+	const numGames = 5
+	games := make([]eval.EvaluatedGame, 0, numGames)
+	for gi := range numGames {
+		gid := fmt.Sprintf("g-%d", gi)
+		legs := make([]eval.EvaluatedLeg, 0, 5)
+		for wi := range 4 {
+			res := parlay.Lost
+			if (gi+wi)%2 == 0 {
+				res = parlay.Won
+			}
+			legs = append(legs, eval.EvaluatedLeg{
+				GameID: gid,
+				Leg: analyzer.Leg{
+					ID:         int64(gi*10 + wi + 1),
+					GameID:     gid,
+					Market:     "REC_YDS",
+					Team:       "BUF",
+					PlayerID:   fmt.Sprintf("wr%d", wi),
+					PlayerName: fmt.Sprintf("Receiver %d", wi),
+					Position:   "WR",
+					Side:       "OVER",
+					Line:       new(55.5),
+					Odds:       -110,
+				},
+				Result: res,
+				Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+			})
+		}
+		// A prop whose team is still unknown must not join any pair.
+		legs = append(legs, eval.EvaluatedLeg{
+			GameID: gid,
+			Leg: analyzer.Leg{
+				ID:         int64(gi*10 + 9),
+				GameID:     gid,
+				Market:     "KICKER_PTS",
+				PlayerID:   "k1",
+				PlayerName: "Kicker One",
+				Side:       "OVER",
+				Line:       new(7.5),
+				Odds:       -110,
+			},
+			Result: parlay.Won,
+			Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+		})
+		games = append(games, eval.EvaluatedGame{
+			Game:    analyzer.Game{ID: gid, Home: "BUF", Away: "MIA"},
+			Season:  2025,
+			WeekNum: 1,
+			Legs:    legs,
+		})
+	}
+	slate := eval.MarketSlate{Games: games}
+
+	defaults := eval.EvaluateSlate(slate)
+	assert.Equal(t, eval.DefaultMinPairGames, defaults.PairDiscovery.MinGames)
+	assert.Equal(t, 1, defaults.PairDiscovery.SeenArchetypes)
+	assert.Zero(t, defaults.PairDiscovery.EvaluatedArchetypes)
+	assert.Empty(t, defaults.PairDiscovery.Estimates)
+	assert.Empty(t, defaults.PairDiscovery.GreenCandidates())
+
+	lowered := eval.EvaluateSlateWithOptions(slate, eval.Options{
+		MinPairSamples: 30,
+		MinPairGames:   5,
+	})
+	assert.Equal(t, 5, lowered.PairDiscovery.MinGames)
+	assert.Equal(t, 1, lowered.PairDiscovery.SeenArchetypes)
+	require.Len(t, lowered.PairDiscovery.Estimates, 1)
+	estimate := lowered.PairDiscovery.Estimates[0]
+	assert.Equal(t, "(rec_yds_over, same_team_rec_yds_over)", estimate.Archetype)
+	assert.Equal(t, 30, estimate.Pairs)
+	assert.Equal(t, 5, estimate.Games)
+	assert.NotContains(t, estimate.Archetype, "kicker")
 }
 
 func TestEvaluateSlateLinterCorrelationsYellowAndMarginalBaseline(t *testing.T) {

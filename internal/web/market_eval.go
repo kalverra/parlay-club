@@ -13,19 +13,20 @@ import (
 // MarketEvalPage is the view model for GET /docs/market-eval.
 type MarketEvalPage struct {
 	Page
-	Nav             []DocsNavView
-	HasSnapshot     bool
-	HasData         bool
-	ComputedAt      string
-	Coverage        MarketEvalCoverageView
-	Calibration     MarketEvalCalibrationView
-	Families        []MarketEvalFamilyView
-	PriceTags       []MarketEvalPriceTagView
-	PriceTagChart   MarketEvalBarChartView
-	ParlayGrades    []MarketEvalParlayGradeView
-	ParlayChart     MarketEvalBarChartView
-	ParlayContext   MarketEvalParlayContextView
-	PolicyBacktests []MarketEvalPolicyView
+	Nav               []DocsNavView
+	HasSnapshot       bool
+	HasData           bool
+	ComputedAt        string
+	Coverage          MarketEvalCoverageView
+	Calibration       MarketEvalCalibrationView
+	Families          []MarketEvalFamilyView
+	PriceTags         []MarketEvalPriceTagView
+	PriceTagChart     MarketEvalBarChartView
+	TicketCalibration MarketEvalTicketCalibrationView
+	ParlayGrades      []MarketEvalParlayGradeView
+	ParlayChart       MarketEvalBarChartView
+	ParlayContext     MarketEvalParlayContextView
+	PolicyBacktests   []MarketEvalPolicyView
 	// SmallPolicyBacktests holds core 2-3 leg builds; LargePolicyBacktests
 	// holds the 4-6 leg group constructions. PolicyBacktests stays populated
 	// with the full flat list for callers that want everything at once.
@@ -160,6 +161,39 @@ type MarketEvalLinterView struct {
 	LiftNegative     bool
 }
 
+// MarketEvalTicketCalibrationView holds the same-game excess chart, table
+// rows, and predicted-chance buckets for practice ticket calibration.
+type MarketEvalTicketCalibrationView struct {
+	WeeksEvaluated int
+	Chart          MarketEvalBarChartView
+	Rows           []MarketEvalTicketRowView
+	Buckets        []MarketEvalTicketBucketView
+}
+
+// MarketEvalTicketRowView is one lean and ticket-size row in the ticket
+// calibration table.
+type MarketEvalTicketRowView struct {
+	Ticket          string
+	WeSaid          string
+	WeSaidHint      string
+	SameGame        string
+	DifferentGames  string
+	SameGameExtra   string
+	SameGameExtraCI string
+}
+
+// MarketEvalTicketBucketView is one predicted-chance bucket in the ticket
+// calibration disclosure.
+type MarketEvalTicketBucketView struct {
+	Ticket  string
+	Scope   string
+	Bucket  string
+	Tickets int
+	WeSaid  string
+	Actual  string
+	Gap     string
+}
+
 // MarketEvalBarChartView holds precomputed coordinates for a horizontal
 // diverging ROI bar SVG.
 type MarketEvalBarChartView struct {
@@ -224,6 +258,7 @@ func buildMarketEvalPage(base MarketEvalPage, snap *eval.Snapshot) MarketEvalPag
 	base.Calibration = buildCalibrationView(report.OverallCalibration)
 	base.Families = buildFamilyViews(report.FamilyCalibrations)
 	base.PriceTags, base.PriceTagChart = buildPriceTagViews(report.PriceTagEfficiency)
+	base.TicketCalibration = buildTicketCalibrationView(report.TicketCalibration)
 	base.ParlayContext = MarketEvalParlayContextView{
 		WeeksEvaluated: report.ParlayGrades.WeeksEvaluated,
 		UniqueGames:    report.ParlayGrades.UniqueGames,
@@ -332,6 +367,7 @@ type divergingBarInput struct {
 	Label   string
 	ROIPct  float64
 	HasData bool
+	Neutral bool
 }
 
 func buildDivergingBarChart(items []divergingBarInput, ariaLabel string) MarketEvalBarChartView {
@@ -372,9 +408,15 @@ func buildDivergingBarChart(items []divergingBarInput, ariaLabel string) MarketE
 			width = w
 			if item.ROIPct >= 0 {
 				rectX = zeroX
-				barClass = "fill-positive"
 			} else {
 				rectX = zeroX - w
+			}
+			switch {
+			case item.Neutral:
+				barClass = "fill-line-strong"
+			case item.ROIPct >= 0:
+				barClass = "fill-positive"
+			default:
 				barClass = "fill-danger"
 			}
 		}
@@ -398,6 +440,143 @@ func buildDivergingBarChart(items []divergingBarInput, ariaLabel string) MarketE
 		AriaLabel: ariaLabel,
 		Bars:      bars,
 	}
+}
+
+func buildTicketCalibrationView(cal eval.TicketCalibration) MarketEvalTicketCalibrationView {
+	view := MarketEvalTicketCalibrationView{
+		WeeksEvaluated: cal.WeeksEvaluated,
+		Rows:           make([]MarketEvalTicketRowView, 0, len(cal.Rows)),
+		Buckets:        make([]MarketEvalTicketBucketView, 0, len(cal.Buckets)),
+	}
+	bars := make([]divergingBarInput, 0, len(cal.Rows))
+
+	for _, r := range cal.Rows {
+		label := ticketLeanTitle(r.Lean) + " " + ticketSizeTitle(r.Size)
+		weSaid, weSaidHint := ticketExpected(r)
+		row := MarketEvalTicketRowView{
+			Ticket:         label,
+			WeSaid:         weSaid,
+			WeSaidHint:     weSaidHint,
+			SameGame:       ticketGapActual(r.Same),
+			DifferentGames: ticketGapActual(r.Cross),
+			SameGameExtra:  tooFewToSay,
+		}
+		if r.Enough {
+			row.SameGameExtra = fmt.Sprintf("%+.1f%%", r.ExcessPct)
+			row.SameGameExtraCI = fmt.Sprintf("%+.1f%% to %+.1f%%", r.ExcessLow, r.ExcessHigh)
+		}
+		view.Rows = append(view.Rows, row)
+		bars = append(bars, divergingBarInput{
+			Label:   ticketLeanTitle(r.Lean) + " " + ticketSizeNumber(r.Size),
+			ROIPct:  r.ExcessPct,
+			HasData: r.Enough,
+			Neutral: true,
+		})
+	}
+
+	view.Chart = buildDivergingBarChart(
+		bars,
+		"Practice ticket same-game excess gap percentage horizontal bar chart by lean and ticket size.",
+	)
+
+	for _, b := range cal.Buckets {
+		if b.Gap.Tickets == 0 {
+			continue
+		}
+		bucket := MarketEvalTicketBucketView{
+			Ticket:  ticketLeanTitle(b.Lean),
+			Scope:   ticketScopeTitle(b.Scope),
+			Bucket:  b.Label,
+			Tickets: b.Gap.Tickets,
+			WeSaid:  fmt.Sprintf("%.1f%%", b.Gap.ExpectedPct),
+			Actual:  ticketGapActual(b.Gap),
+			Gap:     tooFewToSay,
+		}
+		if b.Gap.Enough {
+			bucket.Gap = fmt.Sprintf("%+.1f%%", b.Gap.GapPct)
+		}
+		view.Buckets = append(view.Buckets, bucket)
+	}
+	return view
+}
+
+func ticketLeanTitle(lean string) string {
+	switch lean {
+	case "over":
+		return "Over"
+	case "under":
+		return "Under"
+	case "mixed":
+		return "Mixed"
+	case "":
+		return "–"
+	default:
+		return strings.ToUpper(lean[:1]) + lean[1:]
+	}
+}
+
+func ticketSizeTitle(size string) string {
+	switch size {
+	case "2-3":
+		return "2–3 legs"
+	case "4-6":
+		return "4–6 legs"
+	case "":
+		return ""
+	default:
+		return size + " legs"
+	}
+}
+
+func ticketSizeNumber(size string) string {
+	switch size {
+	case "2-3":
+		return "2–3"
+	case "4-6":
+		return "4–6"
+	default:
+		return size
+	}
+}
+
+func ticketScopeTitle(scope string) string {
+	switch scope {
+	case "same":
+		return "Same game"
+	case "cross":
+		return "Different games"
+	case "":
+		return "–"
+	default:
+		return scope
+	}
+}
+
+const (
+	tooFewToSay                 = "Too few to say"
+	ticketExpectedSameThreshold = 0.05
+)
+
+func ticketExpected(r eval.TicketCalibrationRow) (text, hint string) {
+	switch {
+	case r.Same.Tickets == 0 && r.Cross.Tickets == 0:
+		return "–", ""
+	case r.Same.Tickets == 0:
+		return fmt.Sprintf("%.1f%%", r.Cross.ExpectedPct), "different games"
+	case r.Cross.Tickets == 0:
+		return fmt.Sprintf("%.1f%%", r.Same.ExpectedPct), ""
+	case math.Abs(r.Same.ExpectedPct-r.Cross.ExpectedPct) < ticketExpectedSameThreshold:
+		return fmt.Sprintf("%.1f%%", r.Same.ExpectedPct), ""
+	default:
+		return fmt.Sprintf("%.1f%% / %.1f%%", r.Same.ExpectedPct, r.Cross.ExpectedPct), "same / different games"
+	}
+}
+
+func ticketGapActual(g eval.TicketGap) string {
+	if !g.Enough {
+		return tooFewToSay
+	}
+	return fmt.Sprintf("%.1f%%", g.ActualPct)
 }
 
 func buildPriceTagViews(rows []eval.PriceTagEfficiencyRow) ([]MarketEvalPriceTagView, MarketEvalBarChartView) {

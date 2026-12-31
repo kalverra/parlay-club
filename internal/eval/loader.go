@@ -249,24 +249,141 @@ type rosterLookupEntry struct {
 	team      string
 }
 
+type playerIdentity struct {
+	team      string
+	athleteID string
+	position  string
+}
+
+// canonicalRow returns the implied probability and normalized market for a row
+// that can become a canonical leg. Rows without a valid price or market are
+// skipped before both player resolution and grouping.
+func canonicalRow(row db.Odds) (prob float64, market string, ok bool) {
+	prob = parlay.ImpliedProb(row.Price)
+	if !(prob > 0 && prob < 1) {
+		return 0, "", false
+	}
+	market = strings.ToUpper(strings.TrimSpace(row.MarketType))
+	if market == "" {
+		return 0, "", false
+	}
+	return prob, market, true
+}
+
+// resolvePlayers returns one identity per row, parallel to rows by index, built
+// per normalized player name for the game before rows are grouped. The
+// archived roster wins; a name missing a team on every row takes the single
+// home or away team seen on the game's own rows. When both teams appear for one
+// name, two players share it, so each row keeps its own team, roster athlete
+// ID, and position, while blank-team rows of that name stay blank.
+func resolvePlayers(
+	game db.Game,
+	rows []db.Odds,
+	rosterPlayers []db.RosterPlayer,
+) []playerIdentity {
+	identities := make([]playerIdentity, len(rows))
+	rosterIdx := indexRosterPlayers(rosterPlayers)
+	homeTeam := strings.ToUpper(strings.TrimSpace(game.HomeTeam))
+	awayTeam := strings.ToUpper(strings.TrimSpace(game.AwayTeam))
+	validTeam := func(team string) bool {
+		return team != "" && (team == homeTeam || team == awayTeam)
+	}
+
+	teamsByName := make(map[string]map[string]struct{})
+	for _, row := range rows {
+		_, market, ok := canonicalRow(row)
+		if !ok || market == "TOTAL" {
+			continue
+		}
+		normName := db.NormalizePlayerName(strings.TrimSpace(row.PlayerName))
+		if normName == "" {
+			continue
+		}
+		team := strings.ToUpper(strings.TrimSpace(row.Team))
+		if !validTeam(team) {
+			continue
+		}
+		teams := teamsByName[normName]
+		if teams == nil {
+			teams = make(map[string]struct{})
+			teamsByName[normName] = teams
+		}
+		teams[team] = struct{}{}
+	}
+
+	type nameResolution struct {
+		identity playerIdentity
+		shared   bool
+	}
+	resolvedNames := make(map[string]nameResolution, len(teamsByName))
+	for i, row := range rows {
+		market := strings.ToUpper(strings.TrimSpace(row.MarketType))
+		team := strings.ToUpper(strings.TrimSpace(row.Team))
+		if market == "TOTAL" {
+			team = ""
+		}
+		normName := db.NormalizePlayerName(strings.TrimSpace(row.PlayerName))
+		if normName == "" {
+			identities[i] = playerIdentity{team: team}
+			continue
+		}
+
+		res, ok := resolvedNames[normName]
+		if !ok {
+			teams := teamsByName[normName]
+			res.shared = len(teams) > 1
+			if !res.shared {
+				representativeTeam := ""
+				for seen := range teams {
+					representativeTeam = seen
+				}
+				if entry, found := lookupRosterPlayer(rosterIdx, normName, representativeTeam); found {
+					res.identity.athleteID = entry.athleteID
+					res.identity.position = entry.position
+					if validTeam(entry.team) {
+						res.identity.team = entry.team
+					}
+				}
+				if res.identity.team == "" && representativeTeam != "" {
+					res.identity.team = representativeTeam
+				}
+			}
+			resolvedNames[normName] = res
+		}
+
+		if !res.shared {
+			identity := res.identity
+			if team != "" {
+				identity.team = team
+			}
+			identities[i] = identity
+			continue
+		}
+
+		identity := playerIdentity{team: team}
+		if team != "" {
+			if entry, found := rosterIdx[normName+"|"+team]; found {
+				identity.athleteID = entry.athleteID
+				identity.position = entry.position
+			}
+		}
+		identities[i] = identity
+	}
+	return identities
+}
+
 func buildCanonicalLegs(
 	game db.Game,
 	rows []db.Odds,
 	rosterPlayers []db.RosterPlayer,
 	nextLegID *int64,
 ) []analyzer.Leg {
-	rosterIdx := indexRosterPlayers(rosterPlayers)
+	identities := resolvePlayers(game, rows, rosterPlayers)
 	groups := make(map[canonicalKey]*canonicalGroup, len(rows))
-	homeTeam := strings.ToUpper(strings.TrimSpace(game.HomeTeam))
-	awayTeam := strings.ToUpper(strings.TrimSpace(game.AwayTeam))
 
-	for _, row := range rows {
-		prob := parlay.ImpliedProb(row.Price)
-		if !(prob > 0 && prob < 1) {
-			continue
-		}
-		market := strings.ToUpper(strings.TrimSpace(row.MarketType))
-		if market == "" {
+	for i, row := range rows {
+		prob, market, ok := canonicalRow(row)
+		if !ok {
 			continue
 		}
 		team := strings.ToUpper(strings.TrimSpace(row.Team))
@@ -274,19 +391,18 @@ func buildCanonicalLegs(
 		if market == "ANYTIME_TD" && side == "" {
 			side = "YES"
 		}
-		if market == "TOTAL" {
-			team = ""
-		}
 
 		playerName := strings.TrimSpace(row.PlayerName)
 		normPlayer := db.NormalizePlayerName(playerName)
 		var playerID, position string
 		if normPlayer != "" {
-			if entry, ok := lookupRosterPlayer(rosterIdx, normPlayer, team); ok {
-				playerID = entry.athleteID
-				position = entry.position
-				team = backfillPropTeam(team, market, entry.team, homeTeam, awayTeam)
-			}
+			identity := identities[i]
+			team = identity.team
+			playerID = identity.athleteID
+			position = identity.position
+		}
+		if market == "TOTAL" {
+			team = ""
 		}
 
 		playerKey := normPlayer
@@ -383,16 +499,6 @@ func buildCanonicalLegs(
 		})
 	}
 	return legs
-}
-
-func backfillPropTeam(team, market, entryTeam, homeTeam, awayTeam string) string {
-	if team != "" || market == "TOTAL" || entryTeam == "" {
-		return team
-	}
-	if entryTeam == homeTeam || entryTeam == awayTeam {
-		return entryTeam
-	}
-	return team
 }
 
 func compareCanonicalKeys(a, b canonicalKey) int {
