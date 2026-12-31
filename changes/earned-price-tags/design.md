@@ -252,7 +252,7 @@ up as an empty shelf or a stale report rather than a failure).
 - [x] Check the board readers (highlights pools, Quick Picks, the Signals `Good Price` tab, the optimizer, the explore
       tag filter) against the new tags, fix any surface that hard-codes the old score or cutpoints or that now reads a
       score in its copy, and pin with tests that each pool still fills from `Fair Price` and never emits `Rip Off`.
-- [ ] Bump `eval.SnapshotVersion` so no stale market-eval snapshot is served, keep policy rows printing when a
+- [x] Bump `eval.SnapshotVersion` so no stale market-eval snapshot is served, keep policy rows printing when a
       `Good Price` policy finds no legs, confirm a replayed settled slip reports the new tags in the Record Book, and
       update the affected record, replay, eval, and web tests.
 

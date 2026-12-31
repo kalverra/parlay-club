@@ -203,6 +203,9 @@ func TestRecordPartReportLoadsReplayGrades(t *testing.T) {
 	assert.NotContains(t, body, "<html")
 	assert.Contains(t, body, `data-transparency-section`)
 	assert.Contains(t, body, "By Parlay grade")
+	assert.Contains(t, body, "By Price tag")
+	assert.Contains(t, body, "Fair Price")
+	assert.Contains(t, body, "5 legs (5-0)")
 	_, cached := f.replayCache.GetCached(f.group.ID, 2025)
 	assert.True(t, cached)
 }

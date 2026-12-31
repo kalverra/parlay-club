@@ -320,7 +320,7 @@ func TestReportCacheGCSUnavailableCases(t *testing.T) {
 				t.Helper()
 				fake.put(
 					marketEvalObject("20261228T010000Z"),
-					testPayloadJSON(t, "v2", time.Now().UTC(), 2),
+					testPayloadJSON(t, "v3", time.Now().UTC(), 2),
 				)
 			},
 			wantList:  1,
@@ -687,7 +687,7 @@ func TestFileReportSourceCleanMisses(t *testing.T) {
 				path := filepath.Join(t.TempDir(), "old.json")
 				require.NoError(t, os.WriteFile(
 					path,
-					testPayloadJSON(t, "v2", time.Now().UTC(), 2),
+					testPayloadJSON(t, "v3", time.Now().UTC(), 2),
 					0o600,
 				))
 				return path
@@ -864,6 +864,13 @@ func TestDecodeSnapshotPayloadRejectsBadData(t *testing.T) {
 
 	_, ok = decodeSnapshotPayload([]byte(`{"version":"other"}`))
 	assert.False(t, ok)
-	_, ok = decodeSnapshotPayload([]byte(`{"version":"v2"}`))
-	assert.False(t, ok)
+	for _, old := range []string{"v2", "v3"} {
+		_, ok = decodeSnapshotPayload([]byte(`{"version":"` + old + `"}`))
+		assert.False(t, ok, "old snapshot version %s must be rejected", old)
+	}
+}
+
+func TestSnapshotVersionPinned(t *testing.T) {
+	t.Parallel()
+	assert.Equal(t, "v4", SnapshotVersion)
 }

@@ -992,6 +992,45 @@ func TestPairDiscoveryExcludesBookRefusesAndSeparatesSamePlayer(t *testing.T) {
 	assert.Equal(t, 24, samePlayerGreen.JointHits)
 }
 
+func TestPolicyBacktestsKeepEmptyGoodPriceRows(t *testing.T) {
+	t.Parallel()
+
+	games := []eval.EvaluatedGame{
+		evalTestGame("w1-g1", "H1", "A1", 1, []eval.EvaluatedLeg{
+			evalTestLeg(1, "w1-g1", 1, analyzer.Leg{
+				Market: "SPREAD", Team: "H1", Side: "H1", Line: new(-3.5), Odds: -110,
+			}, 0.60, 1, analyzer.PriceTagFair, 86, 0.04, parlay.Won),
+		}),
+		evalTestGame("w1-g2", "H2", "A2", 1, []eval.EvaluatedLeg{
+			evalTestLeg(2, "w1-g2", 1, analyzer.Leg{
+				Market: "SPREAD", Team: "H2", Side: "H2", Line: new(-3.5), Odds: -110,
+			}, 0.60, 1, analyzer.PriceTagFair, 86, 0.04, parlay.Won),
+		}),
+	}
+
+	report := eval.EvaluateSlate(eval.MarketSlate{Games: games})
+	byPolicy := make(map[string]eval.PolicyBacktestRow, len(report.PolicyBacktests))
+	for _, row := range report.PolicyBacktests {
+		byPolicy[row.Policy] = row
+	}
+	for _, key := range []string{
+		"2leg_safe",
+		"3leg_balanced",
+		"3leg_longshot",
+		"cross_game_2leg",
+		"4leg_safe",
+		"5leg_safe",
+		"6leg_safe",
+		"5leg_balanced",
+		"5leg_longshot",
+		"5leg_green_hybrid",
+	} {
+		row, ok := byPolicy[key]
+		require.Truef(t, ok, "Good Price policy row %s must stay in the report", key)
+		assert.Zerof(t, row.Slips, "Good Price policy %s should have no slips without Good Price legs", key)
+	}
+}
+
 func TestPolicyBacktesting(t *testing.T) {
 	if testing.Short() {
 		t.Skip("skipping policy backtesting in -short mode")
