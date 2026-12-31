@@ -565,3 +565,7 @@ report a pass)
       count in the phase handoff.
 - [ ] Update the enforcement section of `docs/concepts/phone-ui.md` to describe the catalog, the new rules, and
       allowances.
+
+## Reviews
+
+- [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

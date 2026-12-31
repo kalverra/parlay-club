@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Unit tests for the phone review CLI: flag parsing, route naming, freshness,
 // and the sandbox info guard.
 

@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-const MIN_NODE_MAJOR = 22;
+const MIN_NODE_MAJOR = 24;
 const nodeMajor = Number.parseInt(process.versions.node.split(".")[0], 10);
 const missingFeatures = [];
 if (typeof WebSocket === "undefined") {
@@ -51,10 +51,12 @@ export const VIEWPORTS: Viewport[] = [
   { id: "large", label: "large phone", width: 448, height: 997 },
 ];
 
+export type MeasurementBlock = "pickBoard" | "signals" | "research";
+
 export interface Route {
   name: string;
   path: string;
-  blocks?: string[];
+  blocks?: MeasurementBlock[];
 }
 
 export interface SandboxFixture {
@@ -163,9 +165,20 @@ export interface ClipRect {
   height: number;
 }
 
-export interface Action {
-  kind: string;
-  target?: string;
+export type Action =
+  { kind: "wait"; target: string } | { kind: "click"; target: string } | { kind: "scroll"; target: string };
+
+export function parseAction(action: string): Action {
+  const separator = action.indexOf(":");
+  if (separator < 0) {
+    throw new Error(`invalid action "${action}"; expected kind:target`);
+  }
+  const kind = action.slice(0, separator);
+  const target = action.slice(separator + 1);
+  if (kind === "wait" || kind === "click" || kind === "scroll") {
+    return { kind, target };
+  }
+  throw new Error(`unknown action kind: ${kind}`);
 }
 
 export interface DevToolsTarget {
@@ -1131,7 +1144,7 @@ const PAGE_EXPRESSION = `(async () => {
 
 const MEASUREMENT_BLOCKS = new Set(["pickBoard", "signals", "research"]);
 
-function measureExpression(blocks: string[] = []): string {
+function measureExpression(blocks: MeasurementBlock[] = []): string {
   const wanted = new Set(blocks);
   for (const block of wanted) {
     if (!MEASUREMENT_BLOCKS.has(block)) {
@@ -1453,13 +1466,13 @@ export function parsePageMeasurement(value: unknown): PageMeasurement {
   return measurement;
 }
 
-export function blocksFor(route: Pick<Route, "blocks">): string[] {
+export function blocksFor(route: Pick<Route, "blocks">): MeasurementBlock[] {
   return Array.isArray(route.blocks) ? route.blocks : [];
 }
 
 export interface MeasureOptions {
   route?: Route;
-  blocks?: string[];
+  blocks?: MeasurementBlock[];
   theme?: string;
 }
 
@@ -1491,16 +1504,17 @@ export function validate({ route, viewport, theme, measurement, failures }: Vali
   }
 
   for (const block of blocks) {
-    const value = (measurement as unknown as Record<string, unknown>)[block];
+    const blockName: string = block;
+    const value = measurement[block];
     if (value == null) {
       // signals, pickBoard, and research report their own missing-block
       // failures below; a generic message here would duplicate them and change
       // audit output.
-      if (block !== "signals" && block !== "pickBoard" && block !== "research") {
-        failures.push(`${where}: declared measurement block "${block}" is missing`);
+      if (blockName !== "signals" && blockName !== "pickBoard" && blockName !== "research") {
+        failures.push(`${where}: declared measurement block "${blockName}" is missing`);
       }
     } else if (typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 0) {
-      failures.push(`${where}: declared measurement block "${block}" is empty`);
+      failures.push(`${where}: declared measurement block "${blockName}" is empty`);
     }
   }
 
@@ -1651,101 +1665,94 @@ export function validate({ route, viewport, theme, measurement, failures }: Vali
 }
 
 export async function act(cdp: CDP, action: string | Action): Promise<void> {
-  let kind: string;
-  let target: string | undefined;
-  if (typeof action === "string") {
-    const separator = action.indexOf(":");
-    if (separator < 0) {
-      throw new Error(`invalid action "${action}"; expected kind:target`);
-    }
-    kind = action.slice(0, separator);
-    target = action.slice(separator + 1);
-  } else if (action && typeof action === "object") {
-    kind = action.kind;
-    target = action.target;
-  } else {
-    throw new Error("invalid action");
-  }
+  const resolved = typeof action === "string" ? parseAction(action) : action;
 
-  if (kind === "wait") {
-    const ms = Number(target);
-    if (!Number.isFinite(ms) || ms < 0) {
-      throw new Error(`invalid wait action: ${target}`);
+  switch (resolved.kind) {
+    case "wait": {
+      const ms = Number(resolved.target);
+      if (!Number.isFinite(ms) || ms < 0) {
+        throw new Error(`invalid wait action: ${resolved.target}`);
+      }
+      await sleep(ms);
+      return;
     }
-    await sleep(ms);
-    return;
-  }
 
-  if (kind === "click") {
-    if (!target) {
-      throw new Error("click action requires a selector");
+    case "click": {
+      const target = resolved.target;
+      if (!target) {
+        throw new Error("click action requires a selector");
+      }
+      const clicked = await evaluate(
+        cdp,
+        `(() => {
+          const el = document.querySelector(${JSON.stringify(target)});
+          if (!el) {
+            return false;
+          }
+          el.click();
+          return true;
+        })()`,
+      );
+      if (!clicked) {
+        throw new Error(`click target not found: ${target}`);
+      }
+      await evaluate(
+        cdp,
+        `(async () => {
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return true;
+        })()`,
+        true,
+      );
+      return;
     }
-    const clicked = await evaluate(
-      cdp,
-      `(() => {
-        const el = document.querySelector(${JSON.stringify(target)});
-        if (!el) {
-          return false;
-        }
-        el.click();
-        return true;
-      })()`,
-    );
-    if (!clicked) {
-      throw new Error(`click target not found: ${target}`);
-    }
-    await evaluate(
-      cdp,
-      `(async () => {
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        return true;
-      })()`,
-      true,
-    );
-    return;
-  }
 
-  if (kind === "scroll") {
-    if (!target) {
-      throw new Error("scroll action requires a selector, y, top, or bottom");
-    }
-    if (target === "top" || target === "bottom") {
-      const expression = target === "top" ? "0" : "document.documentElement.scrollHeight";
-      await evaluate(cdp, `(() => { window.scrollTo(0, ${expression}); return true; })()`);
-    } else {
-      const numeric = Number(target);
-      if (Number.isFinite(numeric)) {
-        await evaluate(cdp, `(() => { window.scrollTo(0, ${numeric}); return true; })()`);
+    case "scroll": {
+      const target = resolved.target;
+      if (!target) {
+        throw new Error("scroll action requires a selector, y, top, or bottom");
+      }
+      if (target === "top" || target === "bottom") {
+        const expression = target === "top" ? "0" : "document.documentElement.scrollHeight";
+        await evaluate(cdp, `(() => { window.scrollTo(0, ${expression}); return true; })()`);
       } else {
-        const scrolled = await evaluate(
-          cdp,
-          `(() => {
-            const el = document.querySelector(${JSON.stringify(target)});
-            if (!el) {
-              return false;
-            }
-            const top = el.getBoundingClientRect().top + window.scrollY;
-            window.scrollTo(0, Math.max(0, top));
-            return true;
-          })()`,
-        );
-        if (!scrolled) {
-          throw new Error(`scroll target not found: ${target}`);
+        const numeric = Number(target);
+        if (Number.isFinite(numeric)) {
+          await evaluate(cdp, `(() => { window.scrollTo(0, ${numeric}); return true; })()`);
+        } else {
+          const scrolled = await evaluate(
+            cdp,
+            `(() => {
+              const el = document.querySelector(${JSON.stringify(target)});
+              if (!el) {
+                return false;
+              }
+              const top = el.getBoundingClientRect().top + window.scrollY;
+              window.scrollTo(0, Math.max(0, top));
+              return true;
+            })()`,
+          );
+          if (!scrolled) {
+            throw new Error(`scroll target not found: ${target}`);
+          }
         }
       }
+      await evaluate(
+        cdp,
+        `(async () => {
+          await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          return true;
+        })()`,
+        true,
+      );
+      return;
     }
-    await evaluate(
-      cdp,
-      `(async () => {
-        await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-        return true;
-      })()`,
-      true,
-    );
-    return;
-  }
 
-  throw new Error(`unknown action kind: ${kind}`);
+    default: {
+      const exhaustive: never = resolved;
+      throw new Error(`unknown action kind: ${JSON.stringify(exhaustive)}`);
+    }
+  }
 }
 
 export async function clipRect(cdp: CDP, selector: string): Promise<ClipRect> {

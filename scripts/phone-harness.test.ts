@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Unit tests for the phone harness: cookie jar, clip math, JSON guards, and
 // DevTools message dispatch.
 
@@ -9,6 +8,7 @@ import {
   CDP,
   CookieClient,
   clipRect,
+  parseAction,
   parsePageMeasurement,
   parseSandboxInfo,
   type CDPMessage,
@@ -372,4 +372,12 @@ void test("parsePageMeasurement accepts all blocks and names missing fields", ()
       }),
     /page measurement\.research\.chart\.dense must be a boolean/,
   );
+});
+
+void test("parseAction returns a discriminated action or throws", () => {
+  assert.deepEqual(parseAction("wait:250"), { kind: "wait", target: "250" });
+  assert.deepEqual(parseAction("click:#filters"), { kind: "click", target: "#filters" });
+  assert.deepEqual(parseAction("scroll:bottom"), { kind: "scroll", target: "bottom" });
+  assert.throws(() => parseAction("scroll"), /expected kind:target/);
+  assert.throws(() => parseAction("hover:#filters"), /unknown action kind: hover/);
 });

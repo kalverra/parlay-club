@@ -68,13 +68,13 @@ pre-commit:
           - name: prettier
             tags: [lint, format]
             glob: "scripts/**/*.ts"
-            run: mise exec -- npx prettier --write {staged_files}
+            run: mise exec -- ./node_modules/.bin/prettier --write {staged_files}
             stage_fixed: true
 
           - name: eslint
             tags: [lint]
             glob: "scripts/**/*.ts"
-            run: mise exec -- npx eslint --fix --max-warnings=0 {staged_files}
+            run: mise exec -- ./node_modules/.bin/eslint --fix --max-warnings=0 {staged_files}
             stage_fixed: true
 
           - name: rumdl
