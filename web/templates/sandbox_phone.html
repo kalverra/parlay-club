@@ -6,8 +6,8 @@
     <title>Phone view · Sunday Parlay Club</title>
     <style>
       :root {
-        --phone-width: 393px;
-        --phone-height: 852px;
+        --phone-width: 412px;
+        --phone-height: 915px;
         --phone-scale: 1;
         --phone-bar-height: 52px;
       }
@@ -105,8 +105,9 @@
       </div>
       <div class="phone-actions">
         <select class="phone-size-select" data-phone-size aria-label="Phone screen size">
-          <option value="iphone" data-width="393" data-height="852" selected>iPhone 15/16 · 393 × 852</option>
-          <option value="pixel" data-width="412" data-height="915">Pixel 8/9 · 412 × 915</option>
+          <option value="floor" data-width="360" data-height="800">Compact floor · 360 × 800</option>
+          <option value="iphone" data-width="393" data-height="852">iPhone 15/16 · 393 × 852</option>
+          <option value="pixel" data-width="412" data-height="915" selected>Pixel 8/9 · 412 × 915</option>
           <option value="pixel-xl" data-width="448" data-height="997">Pixel 8/9/10 Pro XL · 448 × 997</option>
           <option value="iphone-plus" data-width="430" data-height="932">iPhone 15/16 Pro Max · 430 × 932</option>
         </select>
@@ -138,8 +139,8 @@
         var scaleButtons = document.querySelectorAll("[data-phone-scale]");
         var sizeSelect = document.querySelector("[data-phone-size]");
         var mode = "actual";
-        var phoneWidth = 393;
-        var phoneHeight = 852;
+        var phoneWidth = 412;
+        var phoneHeight = 915;
         function applyScale() {
           var scale = 1;
           if (mode === "fit") {
@@ -188,7 +189,7 @@
         if (sizeSelect) {
           var savedSize = null;
           try {
-            savedSize = window.localStorage.getItem("pc_sandbox_phone_size_v2");
+            savedSize = window.localStorage.getItem("pc_sandbox_phone_size_v3");
           } catch (error) {
             savedSize = null;
           }
@@ -196,7 +197,7 @@
           sizeSelect.addEventListener("change", function () {
             applySize(sizeSelect.value);
             try {
-              window.localStorage.setItem("pc_sandbox_phone_size_v2", sizeSelect.value);
+              window.localStorage.setItem("pc_sandbox_phone_size_v3", sizeSelect.value);
             } catch (error) {
               // Storage may be unavailable in private windows; the selection still applies.
             }

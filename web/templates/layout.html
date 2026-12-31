@@ -25,7 +25,7 @@
 
     {{if or .WeekLabel .User .Groups .Back}}
     <header data-app-header class="ui-site-header sticky top-0 z-30 border-b border-chrome-border bg-chrome/95 text-chrome-ink backdrop-blur pt-[env(safe-area-inset-top)]">
-      <div class="mx-auto flex h-14 w-full {{if .Wide}}max-w-6xl{{else}}max-w-3xl{{end}} items-center gap-1.5 px-2.5 sm:gap-2 sm:px-3">
+      <div class="mx-auto flex h-12 w-full {{if .Wide}}max-w-6xl{{else}}max-w-3xl{{end}} items-center gap-1.5 px-2.5 sm:h-14 sm:gap-2 sm:px-3">
         {{if .Back}}
           <a
             href="{{.Back.Href}}"
@@ -198,7 +198,7 @@
 
     <main
       id="content"
-      class="mx-auto w-full {{if .Wide}}max-w-6xl{{else}}max-w-3xl{{end}} px-4 pt-4 {{if .Wide}}pb-4 lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden {{if .Tab}}lg:pb-[calc(var(--tab-bar-h)+1rem)]{{else}}lg:pb-4{{end}}{{else}}pb-[calc(8.5rem+env(safe-area-inset-bottom))]{{end}}"
+      class="mx-auto w-full {{if .Wide}}max-w-6xl{{else}}max-w-3xl{{end}} px-2.5 pt-2.5 sm:px-4 sm:pt-4 {{if .Wide}}pb-4 lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden {{if .Tab}}lg:pb-[calc(var(--tab-bar-h)+1rem)]{{else}}lg:pb-4{{end}}{{else}}pb-[calc(8.5rem+env(safe-area-inset-bottom))]{{end}}"
     >
       {{template "content" .}}
     </main>

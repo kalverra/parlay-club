@@ -302,7 +302,7 @@ bar, dock, and touch-floor invariants)
       compact `.ui-segmented` with `44px` expanded hit areas, `.ui-identity-wrap`) in `web/tailwind/input.css`,
       preserving `@layer components` ordering and regenerating `web/static/app.css`, with CSS contract tests in
       `internal/web/template_components_test.go`.
-- [ ] Tighten `web/templates/layout.html` for phones (`h-12 sm:h-14` header, `px-2.5 pt-2.5 sm:px-4 sm:pt-4` main
+- [x] Tighten `web/templates/layout.html` for phones (`h-12 sm:h-14` header, `px-2.5 pt-2.5 sm:px-4 sm:pt-4` main
       container, keeping `44px` header buttons and dock/tab-bar clearance intact) and update
       `web/templates/sandbox_phone.html` to default to `412 × 915` and include the `360 × 800` compact floor preset,
       updating `internal/web/layout_test.go` and sandbox phone tests.
@@ -375,3 +375,7 @@ CI/local runs)
       `mise run phone-audit` in `mise.toml` to assert zero horizontal overflow, pick-row height `<= 64px` (`<= 80px`
       wrapped), first-card top offset `<= 128px`, `>= 44px` pick cells, and zero clipped player names at `360 × 800`,
       `412 × 915`, and `448 × 997` across all five themes.
+
+## Reviews
+
+- [x] Phase 1 review: agy@gemini-4-neon-medium

@@ -247,6 +247,24 @@ func TestLayoutShipsTheInstallShell(t *testing.T) {
 	assert.Contains(t, out, clearance, "content clears the dock stacked on the bar")
 }
 
+func TestLayoutUsesPhoneCompactShell(t *testing.T) {
+	t.Parallel()
+
+	out := renderPage(t, "slip", webui.Page{
+		Title:     "Slip",
+		Tab:       webui.TabWeek,
+		WeekLabel: "Week 9",
+		User:      &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
+	})
+
+	assert.Contains(t, out, "h-12 w-full", "the phone header trims to 48px")
+	assert.Contains(t, out, "sm:h-14", "the header restores its desktop height")
+	assert.Contains(t, out, "px-2.5 pt-2.5 sm:px-4 sm:pt-4", "main uses phone-compact gutters")
+	assert.Contains(t, out, "min-h-11", "header controls keep the 44px tap floor")
+	assert.Contains(t, out, "pb-[calc(8.5rem+env(safe-area-inset-bottom))]",
+		"content still clears the dock stacked on the tab bar")
+}
+
 // The dock and the tab bar are both fixed to the bottom, so one shared token
 // must own the height between them.
 func TestLayoutTabBarAndDockShareOneHeightToken(t *testing.T) {
@@ -386,7 +404,7 @@ func TestLayoutHeaderUniversalSearchFitsPhoneWidth(t *testing.T) {
 		},
 	})
 
-	assert.Contains(t, out, "gap-1.5 px-2.5 sm:gap-2 sm:px-3")
+	assert.Contains(t, out, "gap-1.5 px-2.5 sm:h-14 sm:gap-2 sm:px-3")
 	assert.NotContains(t, out, `<span class="flex-1"></span>`)
 	assert.Contains(t, out, `class="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2"`)
 

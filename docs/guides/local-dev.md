@@ -86,8 +86,9 @@ bottom-sheet drawer (`GET /dev/sandbox/drawer`) on any screen so you can switch 
 leaving `/record`, `/build`, or `/slips/{id}`. Both the drawer and `/dev/sandbox` show the active stage, the scenario
 time, who the browser is signed in as, and the active group, alongside the four stages and the four seeded people.
 
-Tap **Phone view** in the drawer (or **Open phone view** on `/dev/sandbox`) to load the same screen in a 393 × 852 phone
-frame with Fit/1:1 scale. **Web view** in the frame toolbar or the drawer returns to the same path at browser width.
+Tap **Phone view** in the drawer (or **Open phone view** on `/dev/sandbox`) to load the same screen in a 412 × 915 phone
+frame (with a 360 × 800 compact floor preset) and Fit/1:1 scale. **Web view** in the frame toolbar or the drawer returns
+to the same path at browser width.
 
 The stage buttons post to `/dev/sandbox/stage`. Each one rebuilds the Sunday morning baseline first, so every button
 works from any previous state, then runs the real refresh at that stage's clock:

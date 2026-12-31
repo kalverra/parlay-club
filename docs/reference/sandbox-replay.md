@@ -106,14 +106,14 @@ current screen (`/record`, `/build`, `/slips/{id}`, etc.) in place with the upda
 
 ## Phone view
 
-`GET /dev/sandbox/phone` renders a bare shell around an iframe sized to 393 × 852 CSS pixels (the standard iPhone 15/16
-viewport; the toolbar also switches to standard Pixel 8/9 412 × 915, Pixel 8/9/10 Pro XL 448 × 997, and iPhone Pro Max
-430 × 932) so the ordinary responsive layout renders at phone widths without CSS changes. The shell has no app script or
-SSE stream of its own; the iframe loads the requested same-site `to` path using the shared session cookies, so HTMX,
-dialogs, the tab bar, and the sandbox drawer behave exactly as they do in a browser. The toolbar offers 1:1 (unscaled,
-the default) and Fit (scaled down to the window when needed, keeping the iframe's layout viewport at 393 × 852) plus a
-Web view link that returns to the iframe's current path. `?to=` accepts only same-site absolute paths and falls back to
-`/` for external, protocol-relative, or nested phone-view targets.
+`GET /dev/sandbox/phone` renders a bare shell around an iframe sized to 412 × 915 CSS pixels (the Pixel 8 reference
+viewport; the toolbar also switches to the 360 × 800 compact floor, iPhone 15/16 393 × 852, Pixel 8/9/10 Pro XL 448 ×
+997, and iPhone Pro Max 430 × 932) so the ordinary responsive layout renders at phone widths without CSS changes. The
+shell has no app script or SSE stream of its own; the iframe loads the requested same-site `to` path using the shared
+session cookies, so HTMX, dialogs, the tab bar, and the sandbox drawer behave exactly as they do in a browser. The
+toolbar offers 1:1 (unscaled, the default) and Fit (scaled down to the window when needed, keeping the iframe's layout
+viewport at 412 × 915) plus a Web view link that returns to the iframe's current path. `?to=` accepts only same-site
+absolute paths and falls back to `/` for external, protocol-relative, or nested phone-view targets.
 
 ## Reset and seeded people
 

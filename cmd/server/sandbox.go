@@ -646,7 +646,7 @@ func sandboxPhoneTarget(raw string) string {
 	return target
 }
 
-// phone renders the sandbox phone preview: a bare shell around a 393x852
+// phone renders the sandbox phone preview: a bare shell around a 412x915
 // iframe loading the requested same-site path. The iframe is a real viewport,
 // so the ordinary app layout renders at phone sizes with no CSS changes.
 func (r *sandboxRuntime) phone(w http.ResponseWriter, req *http.Request) {
