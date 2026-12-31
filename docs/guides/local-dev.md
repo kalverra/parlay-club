@@ -142,28 +142,33 @@ measurements. It needs Node 24 (pinned in `mise.toml`) with global `WebSocket`, 
 TypeScript and run directly through Node's type stripping, with no install or build step.
 
 ```sh
+mise run phone-review -- --scenario slip-history-lost --viewport reference
 mise run phone-review -- --fixture research-crowded --viewport reference
-mise run phone-review -- --route /build --viewport reference --theme paper-turf
 mise run phone-review -- --route /build --viewport compact --act scroll:bottom
 ```
 
-Use `--fixture <name>` for a named showcase fixture (`research-crowded` or `research-wide-markets`) or `--route <path>`
-for any sandbox path. Unknown fixture names print the available names.
+`--scenario <id>` picks a named review state from `GET /dev/sandbox/info` (for example `week-shared`, `week-solo`,
+`slip-history-lost`, `live`, or `share-signed-out`). The sandbox resolves the scenario's stage, persona, group, path,
+and IDs, so the command names the state it opens instead of relying on a hand-written URL. Unknown ids list the
+available scenarios. `--fixture <name>` picks a named showcase fixture (`research-crowded` or `research-wide-markets`),
+and `--route <path>` opens any sandbox path. For route and fixture reviews, `--stage <id>`, `--persona <id>`, and
+`--group <sunday-sandbox|me>` override the sandbox's current stage, signed-in persona, and active group; they are
+refused with `--scenario`, because the catalog already declares them.
 
 `--viewport` is `compact` (`360 × 800`), `reference` (`412 × 915`, default), or `large` (`448 × 997`); `--theme`
 defaults to `paper-turf`. Repeat `--act <kind>:<target>` to apply `scroll:<selector|y|top|bottom>`, `click:<selector>`,
 or `wait:<ms>` in order. `--clip <selector>` crops the PNG to one element, and `--out <path>` overrides the default
 `tmp/phone-review/<screen>-<viewport>-<theme>.png`.
 
-The command prints one JSON object on stdout (screen, URL, viewport, theme, actions, stage, build stamp, freshness,
-fixture provenance and note, measurements including `overflow` and `scrollY`, clip rect, and PNG path) and a short human
-summary on stderr. By default it builds a fresh sandbox binary first and exits non-zero with the compiler output on a
-build failure, so a screenshot never shows an old binary.
+The command prints one JSON object on stdout (screen, scenario, URL, viewport, theme, actions, stage, persona, group,
+group id, build stamp, freshness, fixture or scenario provenance and note, measurements including `overflow` and
+`scrollY`, clip rect, and PNG path) and a short human summary on stderr. By default it builds a fresh sandbox binary
+first and exits non-zero with the compiler output on a build failure, so a screenshot never shows an old binary.
 
 `--reuse <url>` skips the build and points at a running offline sandbox on a free port. It signs in, requires
-`GET /dev/sandbox/info` to answer as a sandbox (a normal dev server fails with "not a sandbox server"), refuses any
-stage but `morning`, and compares the server's `vcs.revision` with `git rev-parse HEAD`, failing unless `--allow-stale`
-is passed. A dirty build prints `build.modified` and `freshness: "unverified"` without failing.
+`GET /dev/sandbox/info` to answer as a sandbox (a normal dev server fails with "not a sandbox server"), accepts any
+stage, and compares the server's `vcs.revision` with `git rev-parse HEAD`, failing unless `--allow-stale` is passed. A
+dirty build prints `build.modified` and `freshness: "unverified"` without failing.
 
 Remote images stay blocked (`https://*`, `*espncdn.com*`) so runs are identical offline; screenshots show initials
 fallbacks instead of portraits.

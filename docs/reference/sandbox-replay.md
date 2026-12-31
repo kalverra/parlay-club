@@ -77,6 +77,46 @@ group cookies. The route answers `HX-Refresh`, and the controller publishes the 
 writes commit. A page-load refresh and a stage change share one mutex, so a pass that began earlier finishes before the
 chosen stage and cannot put morning data back.
 
+## Review scenarios
+
+`GET /dev/sandbox/info` publishes a `scenarios` catalog and the request's `active` persona and group alongside `mode`,
+`stage`, `clock`, `personas`, `build`, and `fixtures`. `internal/sandbox/review.go` declares the scenarios without row
+IDs: each names a stage, persona, group scope (`sunday-sandbox` for the shared group or `me` for a solo group, empty
+when signed out), target resolver, optional measurement blocks, and optional actions. Resolving fills `groupId`,
+`groupName`, and `path` from the current stage's seed and store. A target that cannot resolve makes the info route
+answer 500 with the scenario named, so a data change cannot shrink the review set quietly.
+
+| Scenario | Stage | Persona | Group | Target |
+| --- | --- | --- | --- | --- |
+| `week-shared` | `morning` | Ada | `sunday-sandbox` | `week` |
+| `week-solo` | `morning` | Ada | `me` | `week` |
+| `week-outsider` | `morning` | Dex | `me` | `week` |
+| `slip-open` | `morning` | Ada | `sunday-sandbox` | `slip:current` |
+| `slip-draft-solo` | `morning` | Ada | `me` | `slip:draft` |
+| `pick-slate` | `morning` | Ada | `sunday-sandbox` | `pick-slate` |
+| `pick-detail` | `morning` | Ada | `sunday-sandbox` | `pick-detail` |
+| `signals` | `morning` | Ada | `sunday-sandbox` | `signals` |
+| `groups`, `profile`, `bankroll`, `pickem`, `build` | `morning` | Ada | `sunday-sandbox` | fixed paths |
+| `research-crowded`, `research-wide-markets` | `morning` | Ada | `sunday-sandbox` | `research:*` |
+| `slip-history-won`, `slip-history-lost` | `morning` | Ada | `sunday-sandbox` | `slip:history-*` |
+| `share-signed-out`, `login-signed-out` | `morning` | none | none | `share`, `login` |
+| `live`, `slip-midgame` | `early-loss` | Ada | `sunday-sandbox` | `live`, `slip:current` |
+| `record`, `recap`, `slip-settled-win` | `all-clear` | Ada | `sunday-sandbox` | fixed paths, `slip:current` |
+| `slip-final` | `sunday-complete` | Ada | `sunday-sandbox` | `slip:current` |
+
+The catalog covers the sixteen screens the audit checks plus states such as the solo week, history slips, signed-out
+share and login pages, the live game, and settled slips. All 25 resolve under the four existing stages, personas, and
+group scopes; states the sandbox cannot produce (a locked but ungraded populated slip, a persisted empty slip, a
+populated solo slip) are not declared. The `share` target ensures the current slip's share token exists when first
+resolved. `GET /dev/sandbox/info` still requires a signed-in session, so signed-out scenarios read the catalog while
+signed in and then open their page with no cookies.
+
+`phone-review` selects the state through these routes: `--scenario <id>` uses the catalog and its declared stage,
+persona, and group; `--stage <id>`, `--persona <id>`, and `--group <sunday-sandbox|me>` override a `--route` or
+`--fixture` review and are refused with `--scenario`. The command prints the resolved scenario, stage, persona, group,
+and group id in its JSON and summary. `--reuse <url>` accepts a running sandbox in any stage, still requires a sandbox
+server, and still refuses a stale build unless `--allow-stale` is passed.
+
 ## In-app sandbox drawer
 
 Every signed-in page in sandbox mode exposes the controls through a collapsible header drawer so you can switch stages

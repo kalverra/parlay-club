@@ -4,7 +4,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { parseArgs as parseAuditArgs } from "./phone-audit.ts";
-import { fetchInfo, headRevision, normalizeBase, parseArgs, resolveFreshness, routeScreen } from "./phone-review.ts";
+import {
+  fetchInfo,
+  findScenario,
+  headRevision,
+  normalizeBase,
+  parseArgs,
+  resolveFreshness,
+  routeScreen,
+  routeStateTarget,
+} from "./phone-review.ts";
 import { type CookieClient, type SandboxInfo } from "./phone-harness.ts";
 
 function validInfo(): Record<string, unknown> {
@@ -32,6 +41,20 @@ function validInfo(): Record<string, unknown> {
         provenance: "derived",
         note: "",
       },
+      {
+        id: "week-solo",
+        stage: "morning",
+        persona: "ada",
+        group: "me",
+        groupId: 9,
+        groupName: "Me",
+        target: "week",
+        path: "/groups/9/week",
+        blocks: [],
+        actions: [],
+        provenance: "derived",
+        note: "",
+      },
     ],
     active: { persona: "ada", groupId: 7, groupName: "Sunday Sandbox" },
   };
@@ -43,11 +66,31 @@ function stubClient(response: Response | Error): CookieClient {
   } as unknown as CookieClient;
 }
 
-void test("parseArgs reads fixture, route, and override flags", () => {
+void test("parseArgs reads fixture, route, scenario, and state flags", () => {
   assert.deepEqual(parseArgs(["--fixture", "research-crowded"]), {
+    scenario: null,
     fixture: "research-crowded",
     route: null,
+    stage: null,
+    persona: null,
+    group: null,
     viewport: "reference",
+    theme: "paper-turf",
+    actions: [],
+    clip: null,
+    out: null,
+    reuse: null,
+    allowStale: false,
+  });
+
+  assert.deepEqual(parseArgs(["--scenario=slip-history-lost", "--viewport", "compact"]), {
+    scenario: "slip-history-lost",
+    fixture: null,
+    route: null,
+    stage: null,
+    persona: null,
+    group: null,
+    viewport: "compact",
     theme: "paper-turf",
     actions: [],
     clip: null,
@@ -59,6 +102,9 @@ void test("parseArgs reads fixture, route, and override flags", () => {
   assert.deepEqual(
     parseArgs([
       "--route=/build",
+      "--stage=early-loss",
+      "--persona=dex",
+      "--group=me",
       "--viewport=compact",
       "--theme=almanac",
       "--act=scroll:bottom",
@@ -70,8 +116,12 @@ void test("parseArgs reads fixture, route, and override flags", () => {
       "--allow-stale",
     ]),
     {
+      scenario: null,
       fixture: null,
       route: "/build",
+      stage: "early-loss",
+      persona: "dex",
+      group: "me",
       viewport: "compact",
       theme: "almanac",
       actions: ["scroll:bottom", "click:#filters"],
@@ -84,9 +134,26 @@ void test("parseArgs reads fixture, route, and override flags", () => {
 });
 
 void test("parseArgs refuses conflicting or invalid flags", () => {
-  assert.throws(() => parseArgs(["--fixture", "x", "--route", "/build"]), /choose one of --fixture or --route/);
-  assert.throws(() => parseArgs([]), /one of --fixture or --route is required/);
+  assert.throws(
+    () => parseArgs(["--fixture", "x", "--route", "/build"]),
+    /choose one of --scenario, --fixture, or --route/,
+  );
+  assert.throws(
+    () => parseArgs(["--scenario", "week-shared", "--route", "/build"]),
+    /choose one of --scenario, --fixture, or --route/,
+  );
+  assert.throws(() => parseArgs([]), /one of --scenario, --fixture, or --route is required/);
   assert.throws(() => parseArgs(["--route", "build"]), /--route must be an absolute path/);
+  assert.throws(
+    () => parseArgs(["--scenario", "week-shared", "--stage", "early-loss"]),
+    /--scenario cannot be combined with --stage/,
+  );
+  assert.throws(
+    () => parseArgs(["--scenario", "week-shared", "--persona", "ada", "--group", "me"]),
+    /--scenario cannot be combined with --persona, --group/,
+  );
+  assert.throws(() => parseArgs(["--route", "/build", "--stage", "tonight"]), /unknown stage "tonight"/);
+  assert.throws(() => parseArgs(["--route", "/build", "--group", "galaxy"]), /unknown group "galaxy"/);
   assert.throws(() => parseArgs(["--fixture", "x", "--viewport", "desktop"]), /unknown viewport "desktop"/);
   assert.throws(() => parseArgs(["--fixture", "x", "--theme", "neon"]), /unknown theme "neon"/);
   assert.throws(() => parseArgs(["--fixture", "x", "--bogus"]), /unknown argument: --bogus/);
@@ -191,5 +258,40 @@ void test("fetchInfo runs the sandbox info guard on the payload", async () => {
   await assert.rejects(
     fetchInfo(stubClient(new Response(JSON.stringify(incomplete), { status: 200 })), "http://x", { reuse: true }),
     /sandbox info is missing build/,
+  );
+});
+
+void test("findScenario and routeStateTarget resolve catalog states", async () => {
+  const info = await fetchInfo(stubClient(new Response(JSON.stringify(validInfo()), { status: 200 })), "http://x", {
+    reuse: true,
+  });
+
+  assert.equal(findScenario(info, "week-shared").path, "/groups/7/week");
+  assert.throws(() => findScenario(info, "missing"), /unknown scenario "missing"; available: week-shared, week-solo/);
+
+  assert.deepEqual(routeStateTarget(info, parseArgs(["--route", "/build"])), {
+    stage: "morning",
+    persona: "ada",
+    group: "sunday-sandbox",
+  });
+  assert.deepEqual(
+    routeStateTarget(
+      info,
+      parseArgs(["--route", "/record", "--stage", "all-clear", "--persona", "dex", "--group", "me"]),
+    ),
+    { stage: "all-clear", persona: "dex", group: "me" },
+  );
+
+  const soloInfo: SandboxInfo = { ...info, active: { persona: "ada", groupId: 9, groupName: "Me" } };
+  assert.deepEqual(routeStateTarget(soloInfo, parseArgs(["--fixture", "research-crowded"])), {
+    stage: "morning",
+    persona: "ada",
+    group: "me",
+  });
+
+  const unknownGroupInfo: SandboxInfo = { ...info, active: { persona: "ada", groupId: 99, groupName: "Other" } };
+  assert.throws(
+    () => routeStateTarget(unknownGroupInfo, parseArgs(["--route", "/build"])),
+    /pass --group sunday-sandbox or --group me/,
   );
 });

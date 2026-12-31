@@ -4,7 +4,9 @@
 // fixture or route at one viewport and theme, applies optional actions, writes
 // a PNG, and prints one JSON object of measurements on stdout.
 //
-// Usage: node scripts/phone-review.ts (--fixture <name> | --route <path>)
+// Usage: node scripts/phone-review.ts
+//          (--scenario <id> | --fixture <name> | --route <path>)
+//          [--stage <id>] [--persona <id>] [--group sunday-sandbox|me]
 //          [--viewport compact|reference|large] [--theme <id>]
 //          [--act <kind>:<target>]... [--clip <selector>]
 //          [--out <path>] [--reuse <url>] [--allow-stale]
@@ -20,6 +22,8 @@ import {
   type CookieClient,
   type SandboxFixture,
   type SandboxInfo,
+  type SandboxScenario,
+  type StateTarget,
   act,
   clipRect,
   errorMessage,
@@ -31,6 +35,7 @@ import {
   openPage,
   parseSandboxInfo,
   screenshot,
+  selectState,
   setTheme,
   signIn,
   startSandbox,
@@ -39,14 +44,23 @@ import {
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-const USAGE = `Usage: node scripts/phone-review.ts (--fixture <name> | --route <path>)
+const USAGE = `Usage: node scripts/phone-review.ts
+  (--scenario <id> | --fixture <name> | --route <path>)
+  [--stage <id>] [--persona <id>] [--group sunday-sandbox|me]
   [--viewport compact|reference|large] [--theme <id>]
   [--act <kind>:<target>]... [--clip <selector>]
   [--out <path>] [--reuse <url>] [--allow-stale]`;
 
+export const STAGES = ["morning", "early-loss", "all-clear", "sunday-complete"];
+export const GROUPS = ["sunday-sandbox", "me"];
+
 export interface ReviewOptions {
+  scenario: string | null;
   fixture: string | null;
   route: string | null;
+  stage: string | null;
+  persona: string | null;
+  group: string | null;
   viewport: string;
   theme: string;
   actions: string[];
@@ -56,7 +70,8 @@ export interface ReviewOptions {
   allowStale: boolean;
 }
 
-type ValueKey = "fixture" | "route" | "viewport" | "theme" | "clip" | "out" | "reuse";
+type ValueKey =
+  "scenario" | "fixture" | "route" | "stage" | "persona" | "group" | "viewport" | "theme" | "clip" | "out" | "reuse";
 
 export interface BuildStamp {
   revision: string;
@@ -67,8 +82,12 @@ export type Freshness = "unverified" | "current" | "stale";
 
 export function parseArgs(argv: string[]): ReviewOptions {
   const options: ReviewOptions = {
+    scenario: null,
     fixture: null,
     route: null,
+    stage: null,
+    persona: null,
+    group: null,
     viewport: "reference",
     theme: "paper-turf",
     actions: [],
@@ -78,8 +97,12 @@ export function parseArgs(argv: string[]): ReviewOptions {
     allowStale: false,
   };
   const valueFlags = new Map<string, ValueKey>([
+    ["--scenario", "scenario"],
     ["--fixture", "fixture"],
     ["--route", "route"],
+    ["--stage", "stage"],
+    ["--persona", "persona"],
+    ["--group", "group"],
     ["--viewport", "viewport"],
     ["--theme", "theme"],
     ["--clip", "clip"],
@@ -125,14 +148,30 @@ export function parseArgs(argv: string[]): ReviewOptions {
     options[key] = value;
   }
 
-  if (options.fixture && options.route) {
-    throw new Error("choose one of --fixture or --route, not both");
+  const selectors = [options.scenario, options.fixture, options.route].filter((value) => value !== null);
+  if (selectors.length > 1) {
+    throw new Error("choose one of --scenario, --fixture, or --route, not more than one");
   }
-  if (!options.fixture && !options.route) {
-    throw new Error("one of --fixture or --route is required");
+  if (selectors.length === 0) {
+    throw new Error("one of --scenario, --fixture, or --route is required");
+  }
+  const overrides = [options.stage, options.persona, options.group].some((value) => value !== null);
+  if (options.scenario && overrides) {
+    const flags = [
+      options.stage !== null ? "--stage" : null,
+      options.persona !== null ? "--persona" : null,
+      options.group !== null ? "--group" : null,
+    ].filter((flag): flag is string => flag !== null);
+    throw new Error(`--scenario cannot be combined with ${flags.join(", ")}; use one or the other`);
   }
   if (options.route && !options.route.startsWith("/")) {
     throw new Error("--route must be an absolute path starting with /");
+  }
+  if (options.stage && !STAGES.includes(options.stage)) {
+    throw new Error(`unknown stage "${options.stage}"; choose ${STAGES.join(", ")}`);
+  }
+  if (options.group && !GROUPS.includes(options.group)) {
+    throw new Error(`unknown group "${options.group}"; choose ${GROUPS.join(", ")}`);
   }
   if (!VIEWPORTS.some((viewport) => viewport.id === options.viewport)) {
     throw new Error(
@@ -143,6 +182,36 @@ export function parseArgs(argv: string[]): ReviewOptions {
     throw new Error(`unknown theme "${options.theme}"; choose ${THEMES.join(", ")}`);
   }
   return options;
+}
+
+export function findScenario(info: SandboxInfo, id: string): SandboxScenario {
+  const found = info.scenarios.find((scenario) => scenario.id === id);
+  if (!found) {
+    const names = info.scenarios.map((scenario) => scenario.id).sort();
+    const available = names.length > 0 ? names.join(", ") : "none";
+    throw new Error(`unknown scenario "${id}"; available: ${available}`);
+  }
+  return found;
+}
+
+function groupScopeFor(info: SandboxInfo, groupId: number): string | null {
+  const match = info.scenarios.find((scenario) => scenario.group && scenario.groupId === groupId);
+  return match ? match.group : null;
+}
+
+export function routeStateTarget(info: SandboxInfo, options: ReviewOptions): StateTarget {
+  const stage = options.stage ?? info.stage;
+  const persona = options.persona ?? info.active.persona;
+  const group = options.group ?? groupScopeFor(info, info.active.groupId);
+  if (!persona) {
+    throw new Error("could not determine the signed-in persona; pass --persona and --group");
+  }
+  if (!group) {
+    throw new Error(
+      `could not map active group "${info.active.groupName || info.active.groupId}" to a group scope; pass --group sunday-sandbox or --group me`,
+    );
+  }
+  return { stage, persona, group };
 }
 
 export function normalizeBase(raw: string): string {
@@ -253,33 +322,11 @@ export async function review(options: ReviewOptions): Promise<void> {
       });
     }
     info = await fetchInfo(client, base, { reuse: true });
-    if (info.stage !== "morning") {
-      throw new Error(`sandbox server at ${base} is in stage "${info.stage}"; --reuse requires the "morning" stage`);
-    }
   } else {
     const sandbox = await startSandbox();
     base = sandbox.base;
     client = await signIn(base);
     info = await fetchInfo(client, base, { reuse: false });
-  }
-
-  let fixture: SandboxFixture | null = null;
-  let routePath: string;
-  if (options.fixture) {
-    const fixtures = info.fixtures;
-    const found = fixtures[options.fixture];
-    if (!found) {
-      const names = Object.keys(fixtures).sort();
-      const available = names.length > 0 ? names.join(", ") : "none (use --route)";
-      throw new Error(`unknown fixture "${options.fixture}"; available: ${available}`);
-    }
-    fixture = found;
-    routePath = fixture.path;
-  } else {
-    if (!options.route) {
-      throw new Error("one of --fixture or --route is required");
-    }
-    routePath = options.route;
   }
 
   const build: BuildStamp = {
@@ -292,8 +339,47 @@ export async function review(options: ReviewOptions): Promise<void> {
     base,
   });
 
-  const screen = options.fixture || routeScreen(routePath);
-  const data = fixture ? { provenance: fixture.provenance, note: fixture.note } : null;
+  let fixture: SandboxFixture | null = null;
+  let scenario: SandboxScenario | null = null;
+  let routePath: string;
+  let target: StateTarget;
+  if (options.scenario) {
+    const declared = findScenario(info, options.scenario);
+    target = { stage: declared.stage, persona: declared.persona, group: declared.group };
+    routePath = declared.path;
+  } else if (options.fixture) {
+    const fixtures = info.fixtures;
+    const found = fixtures[options.fixture];
+    if (!found) {
+      const names = Object.keys(fixtures).sort();
+      const available = names.length > 0 ? names.join(", ") : "none (use --route)";
+      throw new Error(`unknown fixture "${options.fixture}"; available: ${available}`);
+    }
+    fixture = found;
+    routePath = fixture.path;
+    target = routeStateTarget(info, options);
+  } else {
+    if (!options.route) {
+      throw new Error("one of --scenario, --fixture, or --route is required");
+    }
+    routePath = options.route;
+    target = routeStateTarget(info, options);
+  }
+
+  const selected = await selectState(client, target);
+  if (options.scenario) {
+    scenario = findScenario(selected.info, options.scenario);
+    routePath = scenario.path;
+  }
+
+  const actions = [...(scenario?.actions ?? []), ...options.actions];
+  const blocks = scenario?.blocks ?? [];
+  const screen = scenario ? scenario.id : options.fixture || routeScreen(routePath);
+  const data = scenario
+    ? { provenance: scenario.provenance, note: scenario.note }
+    : fixture
+      ? { provenance: fixture.provenance, note: fixture.note }
+      : null;
   const filename = `${screen}-${viewport.id}-${options.theme}.png`;
   const outputAbs = options.out
     ? path.resolve(process.cwd(), options.out)
@@ -302,13 +388,13 @@ export async function review(options: ReviewOptions): Promise<void> {
 
   const chrome = await launchChrome(chromePath);
   const { cdp } = chrome;
-  await openPage(cdp, { base, viewport, cookies: client.cookies });
+  await openPage(cdp, { base, viewport, cookies: selected.cookies });
   await navigate(cdp, `${base}${routePath}`);
   await setTheme(cdp, options.theme);
-  for (const action of options.actions) {
+  for (const action of actions) {
     await act(cdp, action);
   }
-  const measurement = await measure(cdp, { blocks: [] });
+  const measurement = await measure(cdp, { blocks });
 
   let clip: { selector: string; rect: ClipRect } | null = null;
   if (options.clip) {
@@ -318,11 +404,15 @@ export async function review(options: ReviewOptions): Promise<void> {
 
   const payload = {
     screen,
+    scenario: scenario ? scenario.id : null,
     url: routePath,
     viewport: viewport.id,
     theme: options.theme,
-    actions: options.actions,
-    stage: info.stage,
+    actions,
+    stage: selected.stage,
+    persona: selected.persona,
+    group: selected.group,
+    groupId: selected.groupId,
     build,
     freshness,
     data,
@@ -333,7 +423,9 @@ export async function review(options: ReviewOptions): Promise<void> {
   console.log(JSON.stringify(payload, null, 2));
   console.error(
     `phone-review: ${screen} ${viewport.id} ${options.theme} -> ${displayPath} ` +
-      `(stage ${info.stage}, build ${build.revision || "unknown"}, ` +
+      `(scenario ${scenario ? scenario.id : "none"}, stage ${selected.stage}, ` +
+      `persona ${selected.persona || "signed-out"}, group ${selected.group || "none"}, ` +
+      `groupId ${selected.groupId}, build ${build.revision || "unknown"}, ` +
       `build.modified=${build.modified}, freshness=${freshness}, ` +
       `overflow ${measurement.overflow}px)`,
   );
