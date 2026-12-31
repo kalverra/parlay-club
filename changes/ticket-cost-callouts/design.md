@@ -9,12 +9,20 @@ rule picks at most one callout. The old grade shrinks to a hidden build score th
 - The callout order is fixed: first Red finding, then the worst `Rip Off` leg, then bloat. Nothing else fires one.
 - `one_game_pile` and `same_game_parlay` move from Yellow to a new quieter level, Note.
 - Process vs. Outcome reads "did a callout fire?" instead of a letter.
+- Findings render as **leg links**: one row per finding with leg pictures, a symbol, and a short label. The analyzer
+  owns the label and one short sentence; the row shows the sentence only when opened.
+- `Fair Price` loses its badge on every leg. The tag itself, its slug, and its rows do not change, because ranking,
+  filters, replay, and reports read them.
 
 **Ruled out:**
 
 - A new letter curve, or a letter for the cut. Neither can be explained in one sentence.
 - Coloring the cut. It mostly follows leg count, so a red cut would scold people for long parlays.
 - Making the typed sportsbook price part of the cut. `record-real-wager-odds` settles that price first.
+- Trimming today's paragraphs in place, or repeating a finding under each leg. Names and lines are already on the rows.
+- Drawing connector lines between leg rows. Linked legs are often far apart, and a teammate's leg is not in the tray
+  list.
+- Returning an empty tag for a fair leg. An empty tag already means "not graded", and board pools skip it.
 - Deleting the numeric score. Highlights, the optimizer, and starter bases sort by it.
 
 **Touches:** `internal/analyzer`, `internal/web` with its templates, `internal/board`, `internal/research`,
@@ -23,9 +31,10 @@ rule picks at most one callout. The old grade shrinks to a hidden build score th
 **Must not change:** Hit chance, Price tags, expected value, pacing, when any construction rule fires, the numeric
 result of `ScoreParlay` and `TicketHoldPct`, and which legs Quick Picks, Finish my slip, and starter bases return.
 
-**Done when:** no page prints a Parlay letter or score; every ticket with a priced leg shows its cut; a slip with no
-problem shows no verdict; a Versus player never sees another player's leg through the cut or callout; suggestion output
-is the same before and after; and the replayed clone reports cut bands and a callout rate near 2 in 31 slips.
+**Done when:** no page prints a Parlay letter or score; no leg wears a `Fair Price` badge; every ticket with a priced
+leg shows its cut; a slip with no problem shows no verdict; a Versus player never sees another player's leg through the
+cut, callout, or leg links; no finding shows a full sentence until tapped or appears twice on one screen; suggestion
+output is the same before and after; and the replayed clone reports cut bands and a callout rate near 2 in 31 slips.
 
 ## Context
 
@@ -57,7 +66,13 @@ Constraints:
 - Yellow findings subtract points in the optimizer, so a rule that leaves Yellow must still count there.
 - Nothing here is stored on a slip. The Record Book replays, so history follows the new rules with no migration. The
   market report snapshot is stored and keyed by `eval.SnapshotVersion`.
-- This change starts after `earned-price-tags`, so `Rip Off` always means a measured problem, including heavy chalk.
+- `earned-price-tags` has landed, so `Rip Off` always means a measured problem, including heavy chalk.
+- In the tray, `traySlipNotes` prints Yellow findings as paragraphs and `trayLintBadgesForLeg` repeats each Red or Green
+  one under every leg it names, with a `Rip Off` verdict there too. The slip panel shows the same findings as
+  `slip-review-tags`. Both take `LintFinding.Title` and `Detail`, and `Detail` spells out every leg through `describe`.
+- `LegVisual` already draws a player's portrait or a team logo, with initials when there is no photo.
+- The tray lists only the viewer's legs, but a Co-Op finding can name a teammate's leg. A `leg-visual` inside a row's
+  `<summary>` must stay plain spans.
 
 ## Approach
 
@@ -84,7 +99,7 @@ type BookCut struct {
 
 // Callout is the one problem worth raising. The zero value means none.
 type Callout struct {
-    Code, Title, Detail string
+    Code, Short, Title, Detail string
     LegIDs              []int64
 }
 
@@ -130,10 +145,10 @@ flowchart TD
   B -->|"no"| N["No callout, and no praise"]
 ```
 
-The codes are `callout_conflict`, `callout_rip_off`, and `callout_bloat`. The title names the leg or problem, and the
-detail gives the reason and one thing to change. A `Rip Off` callout reuses the leg's own verdict. A Red finding shown
-as the callout is dropped from the construction tags on that surface, so nobody reads it twice. Other Red findings keep
-their tags.
+The codes are `callout_conflict`, `callout_rip_off`, and `callout_bloat`. `Short` is the red finding's own label,
+"Overpriced leg", or "Long build, thin pay". The title names the leg or problem, and the detail gives the reason and one
+thing to change. A `Rip Off` callout reuses the leg's own verdict. A Red finding shown as the callout is dropped from
+the construction tags on that surface, so nobody reads it twice. Other Red findings keep their tags.
 
 ### Note severity
 
@@ -143,6 +158,95 @@ longer tells people to split across games. Notes render in neutral colors.
 
 The optimizer has its own count of Yellow findings. It counts Note findings the same way, in both the pair tables and
 the final scoring, so its ranking does not move.
+
+### Leg links
+
+`LintFinding` gains `Kind` and `Short`, and `Detail` is rewritten to one sentence with no player names or lines.
+
+```go
+type LintKind string // "together", "apart", "crowded", "book", "report"
+
+type LintFinding struct {
+    // existing fields, plus:
+    Kind  LintKind
+    Short string // at most 24 characters, such as "Rise together"
+}
+```
+
+| Code | Kind | Short |
+| ---- | ---- | ----- |
+| `pass_catch_stack` | together | Rise together |
+| `quiet_game_stack` | together | Both want a quiet day |
+| `shootout_stack` | together | All need a shootout |
+| `clock_drain_stack` | together | Same game script |
+| `fav_rb_td` | together | A lead helps the TD |
+| `dog_passing_stack` | together | Chasing helps both |
+| `trailing_rb` | apart | Trailing cuts runs |
+| `total_contradiction` | apart | Under fights the overs |
+| `total_over_contradiction` | apart | Over fights the unders |
+| `fav_spread_under` | apart | Blowout vs. quiet game |
+| `blowout_passing` | apart | Blowout cuts passing |
+| `dog_spread_fav_ml` | apart | Needs a narrow win |
+| `dog_spread_fav_ml_middle` | apart | Room in the middle |
+| `pass_vs_rush` | apart | Share the ball |
+| `td_cluster` | crowded | Same end zone |
+| `receiver_cluster` | crowded | Share the targets |
+| `book_refuses` | book | Books won't take it |
+| `book_may_refuse` | book | Books may block it |
+| `injured_player` | report | The listed status, such as "Questionable" |
+| `weather_over` | report | Weather risk |
+| `one_game_pile`, `same_game_parlay` | crowded | "3 in one game" |
+
+Use the catalog's exact code strings where this table differs. Severity still sets the color, and `Kind` sets the
+symbol, so color is never the only signal.
+
+What each finding becomes on a slip:
+
+```mermaid
+flowchart TD
+  F["Findings for this viewer"] --> C{"Is it the callout?"}
+  C -->|"yes"| CO["Callout row, on top"]
+  C -->|"no"| N{"Note severity?"}
+  N -->|"yes"| CH["Small chip beside the cut:<br/>3 in one game"]
+  N -->|"no"| RO["Leg link row:<br/>pictures, symbol, label"]
+  RO --> M["Up to three rows,<br/>then a + more control"]
+  RO -.->|"opened"| D["One sentence, the legs by name<br/>and owner, and the guide link"]
+  RO --> G["Matching symbol<br/>on each named leg row"]
+```
+
+- **Row.** One `leg-link` partial, built on `<details>` so it works without script. Closed, it is a single line at least
+  44px tall: up to three overlapping small pictures (then `+N`), the symbol, and `Short`. Rows sort Red, Yellow, Green.
+- **Callout.** The same partial in a stronger style, so there is one thing to learn. It counts toward the three rows.
+- **Leg rows.** Each named leg gets one symbol after its name, for its loudest finding, with screen-reader text. It is a
+  plain span and leaves the row at 64px or less. The paragraphs under legs go away, including the `Rip Off` verdict: the
+  pill already says `Rip Off`, and the reason is in the leg's receipt.
+- **Same-game line.** "Straight math" and the "Books know these move together" sentence leave the findings. The cut
+  receipt's same-game note carries that point once.
+- **Small pictures.** `leg-visual` gets a compact size with no jersey number.
+- **Slip panel.** It uses the same rows in place of its finding tags, so the tray and panel match.
+
+For the slip that prompted this (Rattler over, Olave over, Etienne over), five paragraphs become a "3 in one game" chip
+and two rows: Rattler and Olave "Rise together", and Rattler and Etienne "Share the ball".
+
+### Fair Price without a badge
+
+`ValuePillView` gains `Badge bool`, set in the one place that builds it and true only for `Good Price` and `Rip Off`.
+`Has` keeps its meaning, so receipts and other readers still know the leg was graded.
+
+| Surface | Fair leg |
+| ------- | -------- |
+| `leg-value-pill`, so the slip, tray detail, research, and Live | No pill |
+| Tray's closed leg row | No pill |
+| Record Book member leg history | No pill |
+| Research price label | Blank instead of `Fair Price`; `+EV` and `Low Vig` stay |
+| Pick cells and market buttons | No change; a fair cell is already plain |
+| Highlights and Quick Picks help text | "Picks with no price problem" instead of naming both tags |
+| Film Room God and Glue Eater rules | "picks that weren't a Rip Off"; the rule itself is unchanged |
+| Grouped board view, tag filters, Record Book and market report tables, guide, glossary | Keep the name |
+
+A fair leg's verdict and rows move into its Hit chance receipt under a plain "Price" heading, with the guide link, so
+"no market read yet" and the guessed-hold note stay one tap away. Live has no Hit chance receipt, so a fair leg shows
+nothing there. An ungraded leg must not look checked: its receipt has no "Price" part at all.
 
 ### Per-viewer slips
 
@@ -158,8 +262,8 @@ line under it when there is one.
 
 - **Receipt.** A 100-wide bar with the book's part filled in, then the headline, the costliest legs, one comparison ("A
   single -110 bet: about $5"), and the notes. The bar has a text label for screen readers.
-- **Slip panel and tray.** The chip takes the letter's place in the `slip-review-tags` strip. The callout gets its own
-  short line, visible without a tap.
+- **Slip panel and tray.** The chip takes the letter's place in the `slip-review-tags` strip. The callout's short label
+  sits on its own line, visible without a tap.
 - **Quick Picks, Finish my slip, starter bases, stacks.** The `Short` chip only. Their `Reason` text stops using the
   grade verdict and uses the cut headline.
 - **Research fit text.** "Your slip goes from Grade B to Grade A" becomes "Book's cut goes from about $14 to about $17
@@ -218,6 +322,14 @@ flowchart LR
   value; a Red callout is not repeated in the tags.
 - **Versus:** before reveal, the rendered page for one player holds no text, leg ID, or cut from another player's legs.
   After reveal, the cut still covers only the viewer's ticket. A viewer with no legs sees neither.
+- **Leg links:** every catalog code has a `Kind` and a `Short` of 24 characters or fewer; every `Detail` is one sentence
+  of at most 100 characters and names no player; a finding code and leg set renders once per page; the fourth row sits
+  behind the "more" control; missing photos fall back to initials; a teammate's leg shows its owner when opened.
+- **The slip in the screenshot:** rebuild it as a test fixture and check it renders one chip, two closed rows, and
+  matching symbols on the leg rows, with no visible sentence.
+- **Fair Price:** a render test over the slip, tray, research, Live, featured cards, and member history finds no
+  `Fair Price` badge on a fair leg, and still finds `Good Price` and `Rip Off`. A fair leg's Hit chance receipt holds
+  its verdict and rows. The grouped board view, filters, and tables still name the tag.
 - **Ranking:** capture the ordered legs from highlights, the optimizer in all three modes, and starter bases on the
   existing test slates before the change, and assert the same output after it.
 - **No letters:** a render test over the slip, tray, Build, research, Record Book, recap, guide, and market report finds
@@ -234,6 +346,10 @@ flowchart LR
 - **A Versus pick leaks.** The callout names legs, which the letter never did. The render test above is the guard.
 - **Suggestions shift.** Dropping Yellow from two rules, or a missed `Letter == ""` check, would change results without
   failing a normal test. The captured output catches it.
+- **Labels get too clever.** Four words can confuse more than a paragraph. Show the rows to two members and ask what
+  each one means before closing the change.
+- **"Rise together" reads as a tip.** Linked legs are not a better bet. The opened sentence stays neutral, and the cut
+  receipt says books pay less for them.
 - **The cut reads as exact.** Same-game discounts and guessed holds make it low. "About" sits in the headline itself,
   not only in the notes.
 - **The cut reads as a nudge.** "Less than $1" could sound like a green light. It has no color and no praise, and it
@@ -242,8 +358,11 @@ flowchart LR
   a quarter of the real slips get a callout, stop and report it instead of tuning the rule here.
 - **Few flagged slips in the Record Book.** Most slips will sit on the not-flagged side, about 29 of 31 today. That is
   honest, and the low-sample note still applies.
-- **Overlapping edits.** `price-tag-badge-explainer` edits the same template file. Whichever lands second has to merge
-  with care.
+- **A missing badge reads as "good".** It means nothing stood out, not that we checked and liked it. The receipt says
+  which.
+- **Overlapping edits.** `price-tag-badge-explainer` adds links inside `leg-value-pill` and says every tag badge stays
+  visible. If it lands first, its fair-tag links move with the receipt. If this lands first, its `Fair Price` explainer
+  is needed only on the Record Book and market report tables, and its proposal needs that edit.
 
 ## TODO
 
@@ -280,7 +399,36 @@ Risk: medium (render tests catch leftover letters and leaks, but phone layout ne
       old anchor working, point the help bubbles at the new one, and check the changed screens at all three phone
       widths.
 
-### Phase 3: Move the Record Book off letters
+### Phase 3: Turn findings into picture rows
+
+Complexity: medium (analyzer copy, viewer scope, and two screens that show findings differently today have to meet in
+one partial)
+
+Risk: medium (tests catch repeats, long copy, and leaks, but whether a row reads clearly on a phone needs a person)
+
+- [ ] Add `Kind` and `Short` to every finding, rewrite each `Detail` as one short sentence with no names, drop the
+      same-game sentence from Green findings, and show the new labels in the catalog and guide. Keep
+      `CheckComboConflict` and its pick board message as they are. Test the length and no-name rules over every code,
+      and update the linter tables in `docs/reference/analyzer-rules.md`.
+- [ ] Build the `leg-link` partial and the compact `leg-visual`, use them on the tray and slip panel for the callout and
+      findings, add the Note chips and the symbol on each named leg row, and remove the paragraph notes, the per-leg
+      repeats, and the straight-math line with their styles. Add the screenshot slip as a fixture, cover repeats, the
+      three-row limit, and Versus with render tests, check all three phone widths, and update `docs/concepts/slips.md`
+      and `docs/concepts/phone-ui.md`.
+
+### Phase 4: Drop the Fair Price badge
+
+Complexity: low (one flag on the shared view decides it, and the few places that print the tag directly are listed)
+
+Risk: medium (render tests cover the badges, but moving the receipt could strand the price reason on a screen they miss)
+
+- [ ] Add `Badge` to the shared price view, hide the fair pill on every leg surface in the design's table, move a fair
+      leg's verdict and rows into its Hit chance receipt, blank the fair research label, and reword the highlights help
+      text and the two Record Book rules. Cover each surface and the ungraded case with render tests, and update the
+      `Price tag` glossary entry, `docs/concepts/analyzer.md`, `docs/concepts/slips.md`, and
+      `docs/concepts/record-book.md`.
+
+### Phase 5: Move the Record Book off letters
 
 Complexity: medium (replay, rollups, a chart, the recap, and the losing-streak note share one input that changes shape)
 
@@ -292,7 +440,7 @@ Risk: medium (settled slips read differently at once, and chart placement is onl
 - [ ] Turn the grade table into the four cut bands and the matrix into flagged and not-flagged columns, update the units
       chart labels, cover empty and unchecked slips with tests, and update `docs/concepts/record-book.md`.
 
-### Phase 4: Remove the letter and measure
+### Phase 6: Remove the letter and measure
 
 Complexity: medium (the hidden score has to outlive the type that carried it, across board, research, and eval)
 
