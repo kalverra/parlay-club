@@ -141,14 +141,16 @@ measurements. It needs Node 22 or newer with global `WebSocket`, `Headers.getSet
 the same Chrome binary as the audit (`CHROME_BIN` overrides discovery).
 
 ```sh
-mise run phone-review -- --fixture research-crowded --viewport reference --theme paper-turf
-mise run phone-review -- --route /build --viewport compact --act scroll:bottom --clip "#research-player"
+mise run phone-review -- --route /build --viewport reference --theme paper-turf
+mise run phone-review -- --route /build --viewport compact --act scroll:bottom
 ```
 
-Use `--fixture <name>` for a named showcase fixture or `--route <path>` for any sandbox path. `--viewport` is `compact`
-(`360 × 800`), `reference` (`412 × 915`, default), or `large` (`448 × 997`); `--theme` defaults to `paper-turf`. Repeat
-`--act <kind>:<target>` to apply `scroll:<selector|y|top|bottom>`, `click:<selector>`, or `wait:<ms>` in order.
-`--clip <selector>` crops the PNG to one element, and `--out <path>` overrides the default
+Use `--fixture <name>` for a named showcase fixture or `--route <path>` for any sandbox path. Named fixtures arrive with
+the research showcase; until then `--fixture` fails and prints `available: none (use --route)`.
+
+`--viewport` is `compact` (`360 × 800`), `reference` (`412 × 915`, default), or `large` (`448 × 997`); `--theme`
+defaults to `paper-turf`. Repeat `--act <kind>:<target>` to apply `scroll:<selector|y|top|bottom>`, `click:<selector>`,
+or `wait:<ms>` in order. `--clip <selector>` crops the PNG to one element, and `--out <path>` overrides the default
 `tmp/phone-review/<screen>-<viewport>-<theme>.png`.
 
 The command prints one JSON object on stdout (screen, URL, viewport, theme, actions, stage, build stamp, freshness,

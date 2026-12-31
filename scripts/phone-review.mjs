@@ -150,7 +150,7 @@ async function fetchInfo(client, base, { reuse }) {
   }
   const body = await response.text();
   if (!response.ok) {
-    if (reuse || response.status === 404 || response.status === 302) {
+    if (reuse) {
       throw reject(`GET /dev/sandbox/info returned ${response.status}`);
     }
     throw new Error(`GET /dev/sandbox/info returned ${response.status}: ${body.slice(0, 200)}`);
