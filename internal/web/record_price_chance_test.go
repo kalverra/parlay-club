@@ -26,7 +26,7 @@ func recordHighlightCard(t *testing.T, body, marker string) string {
 	return body[start : start+end]
 }
 
-func seedRecordChanceGame(t *testing.T, f *slipFixture, week db.Week) (string, time.Time) {
+func seedRecordChanceGame(t *testing.T, f *slipFixture, week db.Week) string {
 	t.Helper()
 	ctx := t.Context()
 	kickoff := time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC)
@@ -93,7 +93,7 @@ func seedRecordChanceGame(t *testing.T, f *slipFixture, week db.Week) (string, t
 		},
 	})
 	require.NoError(t, err)
-	return gameID, kickoff
+	return gameID
 }
 
 func TestRecordBookCarriesReplayedChanceAfterPruneAndFallsBackWhenCold(t *testing.T) {
@@ -103,7 +103,7 @@ func TestRecordBookCarriesReplayedChanceAfterPruneAndFallsBackWhenCold(t *testin
 	ctx := t.Context()
 	week, err := f.store.UpsertWeek(ctx, 2025, 2, 1)
 	require.NoError(t, err)
-	gameID, _ := seedRecordChanceGame(t, f, week)
+	gameID := seedRecordChanceGame(t, f, week)
 
 	seedWebGradedSlip(t, f, week.ID, "Win +150", parlay.Won, []db.Leg{{
 		UserID:     f.user.ID,

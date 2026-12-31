@@ -5,8 +5,8 @@ type: reference
 summary: Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
 tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa, telemetry, engagement, screen-time]
 budget:
-  max_lines: 920
-  reason: Single reference table covering every HTTP route (including the Quick Picks batch-add route rows and featured shelf paragraphs), bankroll endpoints, Record Book fragment part, HTMX partial, three-tab bottom bar, universal group switcher, per-group Record Book redirect, header navigation parent table and trail contract, theme token, and the client timing and engagement beacon contracts in one place; splitting it would scatter the middleware and status-code rules readers need together.
+  max_lines: 930
+  reason: Single reference table covering every HTTP route (including the Quick Picks batch-add route rows, featured shelf paragraphs, and chance-badge explainer behavior), bankroll endpoints, Record Book fragment part, HTMX partial, three-tab bottom bar, universal group switcher, per-group Record Book redirect, header navigation parent table and trail contract, theme token, and the client timing and engagement beacon contracts in one place; splitting it would scatter the middleware and status-code rules readers need together.
 ---
 
 # Routes
@@ -411,13 +411,14 @@ Inside the open game, the detail has a pinned header with the back link, matchup
 horizontal category chip bar (`All` plus non-empty categories). Below—when the slip is editable, the viewer has open
 slots, and `cat` is empty (`All`)—sits the single-game `featured-shelf`: **Best fits in this game** (up to 4
 conflict-free legs) plus at most one **Same-game stack** card carrying the SGP-tax note. Each Best Fit has a tag, fit
-reason, price-chance pair, `+ Add` (`from=pick`), and `Why?` preview loading `GET /build/bet/preview`. Omitted on
-narrowed category tabs. The `Group by` switcher (`Category` default, `Player`, `Grade`) and sort chips (`Popular`,
-`Grade`, `Player`, `Odds`, `Line`, `Matchup`) follow. Category, `Group by`, and sort chips swap `#pick-detail` and push
-the full page URL, leaving the slate and its scroll alone. `#pick-detail` re-fetches itself on `board-updated`, and a
-`#pick-detail` swap out-of-band syncs the standalone hidden `#pick-state` block in the slate. Pick forms and refresh
-buttons use `hx-include="#pick-state"`; legacy `?q=` is ignored and dropped from URLs. The "All games" back link drops
-`game`, `group`, `cat`, `tf`, and `sort`, keeps `win` and `eligible`, and swaps `#pick-body`.
+reason, price-chance pair, `+ Add` (`from=pick`), and `Why?` preview loading `GET /build/bet/preview`. Free chance
+badges open the shared explainer card unless an acting control owns the tap. Omitted on narrowed category tabs. The
+`Group by` switcher (`Category` default, `Player`, `Grade`) and sort chips (`Popular`, `Grade`, `Player`, `Odds`,
+`Line`, `Matchup`) follow. Category, `Group by`, and sort chips swap `#pick-detail` and push the full page URL, leaving
+the slate and its scroll alone. `#pick-detail` re-fetches itself on `board-updated`, and a `#pick-detail` swap
+out-of-band syncs the standalone hidden `#pick-state` block in the slate. Pick forms and refresh buttons use
+`hx-include="#pick-state"`; legacy `?q=` is ignored and dropped from URLs. The "All games" back link drops `game`,
+`group`, `cat`, `tf`, and `sort`, keeps `win` and `eligible`, and swaps `#pick-body`.
 
 `GET /slips/{id}/pick/detail` answers with `#pick-detail`: the open game's header, category chips, `Group by` and sort
 chips, and collapsible `<details data-section=... data-keep-open=...>` sections (`Lines` or `Players` in
@@ -560,7 +561,9 @@ totals plot and label the focus team's own score in a "Team totals" panel and dr
 pill, while game totals keep combined game points and O/U pills; tapping or hovering a margin/total bar highlights its
 game label and colored ATS/O-U line pill below; EPA matchup bars are static. A compact conditions and key injuries card
 follows; book prices stay collapsed at the bottom in a visual table with FanDuel/DraftKings logos, line, price, and
-chance.
+chance. The Hit chance receipt keeps its source label, payout share, and payout multiple and adds a "What hit chance
+means" lead drill link plus a "See how accurate these chances are" calibration link; book price chance badges open the
+shared explainer card.
 
 `GET /bets/add-sheet` reads `game_id`, `market` (or `market_type`), `side`, `team`, `player_id`, `player_name`, `line`,
 `is_alt` (forced on for 2+/3+ TD lines), `odds`, `selection`, and `return` (`safeReturnPath`, default `/build`),

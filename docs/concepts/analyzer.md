@@ -61,6 +61,12 @@ Four spectrum tokens, `--chance-1` through `--chance-4` (with matching border an
 across every theme. They never reuse the grade, danger, warning, or positive palettes. A leg's chance does not change
 when other legs join the slip; only its payout-share line does.
 
+Every visible chance badge explains itself. A free badge (outside a button, link, summary, label, form control, or
+another disclosure) opens the shared term card with its kind's plain meaning and a "See how accurate these chances are"
+link to calibration or the live docs, falling back to the glossary entry without script. A badge inside an acting
+control stays plain. A receipt keeps its source, payout share, and payout multiple and adds a "What hit chance means"
+lead link plus the calibration link.
+
 ## Price tag
 
 A leg with a price and a known market gets a Price tag (`Good Price`, `Fair Price`, or `Rip Off`), scored as
