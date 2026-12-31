@@ -238,7 +238,7 @@ Complexity: low (a prose edit to one design doc in another change, with no code 
 
 Risk: low (the other change is designed but unbuilt, so nothing depends on the removed lines)
 
-- [ ] Remove the game-card count-badge references from `changes/price-tag-badge-explainer/design.md`, in its Context,
+- [x] Remove the game-card count-badge references from `changes/price-tag-badge-explainer/design.md`, in its Context,
       Approach, Verification, and the Phase 2 absence assertion, so its implementer does not build for badges this
       change removed.
 

@@ -21,8 +21,8 @@ get one, the receipt's score, verdict, and scoring rows, the Hit chance explaine
 - Every Price tag receipt shows what the tag compares and why it applies, in plain words, with a link to the Price tag
   section of Grading & Rules that returns to the screen the person came from, and keeps its score, verdict, and rows.
 - A Price tag badge that sits as plain text outside any control opens the shared card on tap, with the same content.
-- A Price tag inside a pick cell, a leg row, a card link, or a summary does nothing on its own, and the tap does what
-  the control does.
+- A Price tag inside a pick cell, a leg row, or a summary does nothing on its own, and the tap does what the control
+  does.
 - No new client script exists; the card behavior is the chance badge explainer's.
 
 ## Context
@@ -39,8 +39,7 @@ the CSS class from `priceTagClass`, the score, the verdict sentence, and the sco
   become the trigger.
 
 Everywhere else a Price tag is not a tappable badge: pick cells carry their grade through the `ui-ticket-cell` `--good`,
-`--fair`, and `--ripoff` styles, game cards show a count badge inside a card link, and best-fit cards show their own fit
-tags, which are not Price tags.
+`--fair`, and `--ripoff` styles, and best-fit cards show their own fit tags, which are not Price tags.
 
 The registry already has `good-price`, whose summary names the 88 cutoff and what moves the score. `fair-price` and
 `rip-off` do not exist. Glossary slugs are hyphenated, and the analyzer's `rip_off` slug is not, so the design keeps
@@ -58,7 +57,7 @@ flowchart LR
   subgraph Before["Before"]
     PILL["Price tag pill<br/>details summary"] --> RCPT["Receipt<br/>score, verdict, rows"]
     SPAN["Plain tag span<br/>Record Book, market eval"] -->|tap| NONE["Nothing"]
-    INNER["Tag inside a cell style,<br/>card link, or row summary"] -->|tap| ACT["The control's action"]
+    INNER["Tag inside a cell style or row summary"] -->|tap| ACT["The control's action"]
   end
 ```
 
@@ -133,8 +132,7 @@ func priceTagTermSlug(tag analyzer.PriceTag) string {
 
 The two Record Book rows and the market eval page render the tag through the chance change's explain trigger with a
 `data-price-explain` marker, the tag's glossary slug, the `leg` context, the label `Further reading: Grading & Rules`,
-and `/docs/grading#value-grade` as the link. The badge keeps its existing tag class. The game card count badges, which
-sit inside a card link, keep their plain spans, and the pick cells are untouched.
+and `/docs/grading#value-grade` as the link. The badge keeps its existing tag class. The pick cells are untouched.
 
 The acting-control rule from the chance change applies unchanged: the server never renders a trigger inside an acting
 control, and the client guard already refuses to open a card for one.
@@ -153,7 +151,7 @@ Page-render guard, over the same fixture list the chance change uses:
 
 - No `data-price-explain` anchor sits inside a `button`, `a[href]`, `summary`, `label`, a form control, or an existing
   term card, and each free surface that had a plain tag span now has a trigger.
-- Game card count badges and pick cells still render no trigger.
+- Pick cells still render no trigger.
 - A slip row, the tray, and the Live screen still show the full receipt with its new links.
 
 The static tests for the card, the guard, and swap closing come from the chance change and need no new assertions; this
@@ -163,8 +161,8 @@ One line for the standard checks: `go generate ./... && golangci-lint run ./... 
 
 Manual pass at 360px in two themes: open a Price tag receipt on a slip row, in the tray, and on Live, follow the lead
 into the card and then to Grading & Rules and back; open a plain tag on a Record Book row and on the market eval page;
-tap a game card and a pick cell and confirm neither opens a card; load with script disabled and confirm the lead goes to
-the glossary and the further-reading link goes to the guide.
+tap a pick cell and confirm it does not open a card; load with script disabled and confirm the lead goes to the glossary
+and the further-reading link goes to the guide.
 
 ## Risks
 
@@ -205,6 +203,6 @@ pass catch it)
       with the tag's glossary slug, the `leg` context, the further-reading label and href, and a `data-price-explain`
       marker.
 - [ ] Extend the page-render guard to `data-price-explain` with presence assertions for both pages and absence
-  assertions for game cards and pick cells.
+  assertions for pick cells.
 - [ ] Update the Record Book and market eval paragraphs in `docs/concepts/record-book.md` and
       `docs/reference/routes.md`.
