@@ -128,7 +128,7 @@ function setResearchBarActive(bar: Element | null, active: boolean): void {
   }
 }
 
-export function cancelResearchBarLeave(state: ResearchChartState): void {
+function cancelResearchBarLeave(state: ResearchChartState): void {
   if (state.researchBarLeaveTimer !== null) {
     window.clearTimeout(state.researchBarLeaveTimer);
     state.researchBarLeaveTimer = null;

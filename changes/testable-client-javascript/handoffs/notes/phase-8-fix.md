@@ -2,7 +2,7 @@
 
 ## Done
 
-- Replaced the module-level research bar globals in `web/client/features/charts/research.ts` with `ResearchChartState`, `createResearchChartState()`, and init-local state, exporting `openResearchBar`, `closeResearchBar`, and `cancelResearchBarLeave` for unit tests.
+- Replaced the module-level research bar globals in `web/client/features/charts/research.ts` with `ResearchChartState`, `createResearchChartState()`, and init-local state, exporting only the open and close helpers that unit tests drive.
 - Added a unit test that drives `openResearchBar` and `closeResearchBar` through explicit state and the detail strip.
 - Passed the injected document through `applySlipChartOverlay` to its toggle-button query and threaded it from `restoreSlipChartOverlays` and `toggleSlipChartOverlay`, so the `doc` seam is honored end to end.
 - Extracted `selectorMatches`, `FakeElement`, and `FakeDocument` into `web/client/core/fake-dom.ts` and rebuilt the three chart test files on the shared fixtures.
