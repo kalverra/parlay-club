@@ -1,6 +1,6 @@
 ---
 slug: testable-client-javascript
-status: designed
+status: implementing
 created: "2026-12-31"
 summary: Convert the client script to typed feature modules compiled into the existing single cached asset, with executable tests and typecheck, lint, format, build, and test gates in mise, the git hooks, and CI.
 accepted_by:

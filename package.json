@@ -7,14 +7,21 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.scripts.json",
+    "typecheck:client": "tsc --noEmit -p tsconfig.client.json",
     "lint": "eslint \"scripts/**/*.ts\" --max-warnings=0 --no-error-on-unmatched-pattern",
-    "format": "prettier --write \"scripts/**/*.ts\" \"eslint.config.js\" \".prettierrc.json\" \"tsconfig.json\" \"tsconfig.scripts.json\" \"package.json\"",
-    "format:check": "prettier --check \"scripts/**/*.ts\" \"eslint.config.js\" \".prettierrc.json\" \"tsconfig.json\" \"tsconfig.scripts.json\" \"package.json\"",
-    "test": "node --test scripts/*.test.ts"
+    "lint:client": "eslint \"web/client/**/*.ts\" --max-warnings=0 --no-error-on-unmatched-pattern",
+    "format": "prettier --write \"scripts/**/*.ts\" \"eslint.config.js\" \".prettierrc.json\" \"tsconfig.json\" \"tsconfig.scripts.json\" \"tsconfig.client.json\" \"package.json\"",
+    "format:check": "prettier --check \"scripts/**/*.ts\" \"eslint.config.js\" \".prettierrc.json\" \"tsconfig.json\" \"tsconfig.scripts.json\" \"tsconfig.client.json\" \"package.json\"",
+    "format:client": "prettier --write \"web/client/**/*.ts\"",
+    "format:check:client": "prettier --check --no-error-on-unmatched-pattern \"web/client/**/*.ts\"",
+    "test": "node --test scripts/*.test.ts",
+    "test:client": "node --test \"web/client/**/*.test.ts\"",
+    "build:client": "esbuild web/client/main.ts --bundle --format=iife --target=es2020 --outfile=web/static/app.js"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
     "eslint": "10.17.0",
     "prettier": "3.10.3",
     "typescript": "5.9.3",
