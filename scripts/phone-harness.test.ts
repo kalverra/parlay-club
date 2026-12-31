@@ -8,6 +8,7 @@ import {
   CDP,
   CookieClient,
   clipRect,
+  openPage,
   parseAction,
   parsePageMeasurement,
   parseSandboxInfo,
@@ -395,6 +396,43 @@ void test("screenshot captures a full page with neutralized sticky chrome", asyn
   });
   const restore = calls[3].params as { expression: string };
   assert.match(restore.expression, /removeAttribute/);
+});
+
+void test("openPage clears browser cookies before setting a state or opening signed out", async () => {
+  const calls: Array<{ method: string; params: unknown }> = [];
+  const cdp = {
+    send: (method: string, params: unknown) => {
+      calls.push({ method, params });
+      return Promise.resolve({});
+    },
+  } as unknown as CDP;
+  await openPage(cdp, {
+    base: "http://example.test",
+    viewport: { id: "reference", label: "reference", width: 412, height: 915 },
+    cookies: new Map([["pc_session", "abc"]]),
+  });
+  assert.deepEqual(calls, [
+    { method: "Network.clearBrowserCookies", params: {} },
+    {
+      method: "Network.setCookie",
+      params: { name: "pc_session", value: "abc", url: "http://example.test", path: "/" },
+    },
+    {
+      method: "Emulation.setDeviceMetricsOverride",
+      params: {
+        width: 412,
+        height: 915,
+        deviceScaleFactor: 1,
+        mobile: true,
+        screenWidth: 412,
+        screenHeight: 915,
+      },
+    },
+  ]);
+
+  calls.length = 0;
+  await openPage(cdp, { base: "http://example.test", cookies: new Map() });
+  assert.deepEqual(calls, [{ method: "Network.clearBrowserCookies", params: {} }]);
 });
 
 void test("screenshot keeps viewport and clip captures untouched", async () => {

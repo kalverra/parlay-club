@@ -171,6 +171,11 @@ void test("isSqueezed fires on narrow client widths and thin three-line wraps", 
   assert.equal(isSqueezed(makeText({ text: "AB", fontSize: 12, clientWidth: 14.39 })), true);
   assert.equal(isSqueezed(makeText({ text: "AB", fontSize: 12, clientWidth: 14.5 })), false);
   assert.equal(isSqueezed(makeText({ text: "AB", fontSize: 12, clientWidth: 16 })), false);
+  // Compact numeric tokens have narrow natural widths and are not squeezed columns.
+  assert.equal(isSqueezed(makeText({ text: "6%", fontSize: 12, clientWidth: 14 })), false);
+  assert.equal(isSqueezed(makeText({ text: "$0", fontSize: 12, clientWidth: 13 })), false);
+  assert.equal(isSqueezed(makeText({ text: "-6", fontSize: 11, clientWidth: 13 })), false);
+  assert.equal(isSqueezed(makeText({ text: "#1", fontSize: 11, clientWidth: 13 })), false);
 
   // Eight or more characters over three or more lines at most 2.5x the font size.
   const eightLetters = "ABCDEFGH";
@@ -897,10 +902,9 @@ void test("parseAllowances validates every field and reason", () => {
     () => parseAllowances([{ scenario: "a", rule: "bogus", selector: "#a", reason: "why" }]),
     /allowance\[0\]\.rule must be one of squeezed, clipped, low-contrast/,
   );
-  assert.throws(
-    () => parseAllowances([{ scenario: "a", rule: "squeezed", selector: "#a", reason: "   " }]),
-    /allowance\[0\]\.reason must not be empty/,
-  );
+  assert.deepEqual(parseAllowances([{ scenario: "a", rule: "squeezed", selector: "#a", reason: "   " }]), [
+    { scenario: "a", rule: "squeezed", selector: "#a", reason: "   " },
+  ]);
 });
 
 void test("loadAllowances reads and validates JSON files", async () => {
@@ -994,6 +998,44 @@ void test("applyAllowances separates used, stale, invalid, and remaining finding
   assert.deepEqual(result.used, [usedAllowance]);
   assert.deepEqual(result.stale, [staleAllowance]);
   assert.deepEqual(result.invalid, [reasonlessAllowance]);
+  assert.deepEqual(result.notChecked, []);
+});
+
+void test("applyAllowances scopes staleness to selected scenarios and reports skipped allowances", () => {
+  const finding = makeFinding({
+    scenario: "week-shared",
+    rule: "low-contrast",
+    selector: "#link",
+  });
+  const usedAllowance: Allowance = {
+    scenario: "week-shared",
+    rule: "low-contrast",
+    selector: "#link",
+    reason: "Known open contrast debt",
+  };
+  const skippedAllowance: Allowance = {
+    scenario: "week-solo",
+    rule: "clipped",
+    selector: "#actions",
+    reason: "Known open clip",
+  };
+  const staleAllowance: Allowance = {
+    scenario: "week-shared",
+    rule: "clipped",
+    selector: "#gone",
+    reason: "No longer fires",
+  };
+
+  const narrowed = applyAllowances(
+    [finding],
+    [usedAllowance, skippedAllowance, staleAllowance],
+    new Set(["week-shared"]),
+  );
+  assert.deepEqual(narrowed.allowed, [finding]);
+  assert.deepEqual(narrowed.used, [usedAllowance]);
+  assert.deepEqual(narrowed.stale, [staleAllowance]);
+  assert.deepEqual(narrowed.notChecked, [skippedAllowance]);
+  assert.deepEqual(narrowed.remaining, []);
 });
 
 void test("applyAllowances matches one allowance across viewports and themes", () => {

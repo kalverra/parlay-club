@@ -168,9 +168,22 @@ void test("parseArgs refuses conflicting or invalid flags", () => {
   assert.throws(() => parseArgs(["--fixture", "x", "--act"]), /--act needs a value/);
 });
 
-void test("parseAuditArgs reads --all-themes and rejects unknown flags", () => {
-  assert.deepEqual(parseAuditArgs([]), { allThemes: false });
-  assert.deepEqual(parseAuditArgs(["--all-themes"]), { allThemes: true });
+void test("parseAuditArgs reads --all-themes, --stage, and --scenarios and rejects unknown flags", () => {
+  assert.deepEqual(parseAuditArgs([]), { allThemes: false, stage: null, scenarios: [] });
+  assert.deepEqual(parseAuditArgs(["--all-themes"]), {
+    allThemes: true,
+    stage: null,
+    scenarios: [],
+  });
+  assert.deepEqual(parseAuditArgs(["--stage=all-clear", "--scenarios", "slip-*", "--scenarios=week-?,login-*"]), {
+    allThemes: false,
+    stage: "all-clear",
+    scenarios: ["slip-*", "week-?", "login-*"],
+  });
+  assert.throws(() => parseAuditArgs(["--stage", "tonight"]), /unknown stage "tonight"/);
+  assert.throws(() => parseAuditArgs(["--stage"]), /--stage needs a value/);
+  assert.throws(() => parseAuditArgs(["--scenarios"]), /--scenarios needs a value/);
+  assert.throws(() => parseAuditArgs(["--scenarios", " , "]), /--scenarios needs a non-empty pattern/);
   assert.throws(() => parseAuditArgs(["--bogus"]), /unknown argument: --bogus/);
 });
 

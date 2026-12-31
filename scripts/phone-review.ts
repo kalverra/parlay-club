@@ -16,6 +16,8 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
+  GROUPS,
+  STAGES,
   THEMES,
   VIEWPORTS,
   type ClipRect,
@@ -51,8 +53,7 @@ const USAGE = `Usage: node scripts/phone-review.ts
   [--act <kind>:<target>]... [--clip <selector>] [--full-page]
   [--out <path>] [--reuse <url>] [--allow-stale]`;
 
-export const STAGES = ["morning", "early-loss", "all-clear", "sunday-complete"];
-export const GROUPS = ["sunday-sandbox", "me"];
+export { GROUPS, STAGES };
 
 export interface ReviewOptions {
   scenario: string | null;

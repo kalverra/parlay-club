@@ -100,8 +100,8 @@ walks it in order rebuilds each stage once.
 | `slip:current` | the declared group's current-week slip, whose state follows the stage |
 | `slip:history-won`, `slip:history-lost` | a prior-week graded slip in the declared group with that result |
 | `slip:draft` | `/slips/draft`, the solo draft slip a one-member group gets |
-| `pick-slate`, `pick-detail`, `signals` | the current slip's pick views, with the featured game for detail and `sig=good_price` for signals |
-| `live`, `record`, `recap`, `pickem`, `bankroll`, `groups`, `build`, `login` | the fixed `/<target>` path (`profile` maps to `/me`) |
+| `pick-slate`, `pick-detail`, `signals`, `pick-tray` | the current slip's pick views, with the featured game for detail, `sig=good_price` for signals, and `/tray` for the tray |
+| `live`, `record`, `recap`, `pickem`, `bankroll`, `groups`, `build`, `login` | the fixed `/<target>` path (`profile` maps to `/me`, `grading-guide` maps to `/docs/grading`) |
 | `research:crowded`, `research:wide` | the named showcase fixture paths |
 | `share` | the current slip's `/s/{token}`, creating the share token if needed |
 
@@ -115,7 +115,8 @@ walks it in order rebuilds each stage once.
 | `pick-slate` | `morning` | Ada | `sunday-sandbox` | `pick-slate` |
 | `pick-detail` | `morning` | Ada | `sunday-sandbox` | `pick-detail` |
 | `signals` | `morning` | Ada | `sunday-sandbox` | `signals` |
-| `groups`, `profile`, `bankroll`, `pickem`, `build` | `morning` | Ada | `sunday-sandbox` | fixed paths |
+| `pick-tray` | `morning` | Ada | `sunday-sandbox` | `pick-tray` |
+| `groups`, `profile`, `bankroll`, `pickem`, `build`, `grading-guide` | `morning` | Ada | `sunday-sandbox` | fixed paths |
 | `research-crowded`, `research-wide-markets` | `morning` | Ada | `sunday-sandbox` | `research:*` |
 | `slip-history-won`, `slip-history-lost` | `morning` | Ada | `sunday-sandbox` | `slip:history-*` |
 | `share-signed-out`, `login-signed-out` | `morning` | none | none | `share`, `login` |
@@ -123,8 +124,8 @@ walks it in order rebuilds each stage once.
 | `record`, `recap`, `slip-settled-win` | `all-clear` | Ada | `sunday-sandbox` | fixed paths, `slip:current` |
 | `slip-final` | `sunday-complete` | Ada | `sunday-sandbox` | `slip:current` |
 
-The catalog covers the sixteen screens the audit checks plus states such as the solo week, history slips, signed-out
-share and login pages, the live game, and settled slips. All 25 resolve under the four existing stages, personas, and
+The catalog covers the eighteen screens the audit checks plus states such as the solo week, history slips, signed-out
+share and login pages, the live game, and settled slips. All 27 resolve under the four existing stages, personas, and
 group scopes; states the sandbox cannot produce (a locked but ungraded populated slip, a persisted empty slip, a
 populated solo slip) are not declared. `phone-review` applies a scenario's declared `actions` before any `--act` flags
 and measures its declared `blocks`. Signed-out scenarios read the catalog through a signed-in session and then open

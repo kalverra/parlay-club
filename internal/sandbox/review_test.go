@@ -21,7 +21,7 @@ func TestReviewScenariosDeclareTheCatalog(t *testing.T) {
 	t.Parallel()
 
 	scenarios := sandbox.ReviewScenarios()
-	assert.Len(t, scenarios, 25)
+	assert.Len(t, scenarios, 27)
 
 	seen := make(map[string]bool, len(scenarios))
 	personas := map[sandbox.PersonaID]bool{
@@ -51,13 +51,13 @@ func TestReviewScenariosDeclareTheCatalog(t *testing.T) {
 	fixtures := sandbox.ShowcaseFixtures()
 	crowded, ok := byScenarioID(scenarios, "research-crowded")
 	require.True(t, ok)
-	assert.Equal(t, []string{"research"}, crowded.Blocks)
+	assert.Equal(t, []string{"research", "layout"}, crowded.Blocks)
 	assert.Equal(t, fixtures["research-crowded"].Provenance, crowded.Provenance)
 	assert.Equal(t, fixtures["research-crowded"].Note, crowded.Note)
 
 	wide, ok := byScenarioID(scenarios, "research-wide-markets")
 	require.True(t, ok)
-	assert.Equal(t, []string{"research"}, wide.Blocks)
+	assert.Equal(t, []string{"research", "layout"}, wide.Blocks)
 	assert.Equal(t, fixtures["research-wide-markets"].Provenance, wide.Provenance)
 	assert.Equal(t, fixtures["research-wide-markets"].Note, wide.Note)
 }
@@ -186,9 +186,12 @@ func TestResolveScenariosBuildsPathsFromSeedAndStore(t *testing.T) {
 	assert.Equal(t, currentSlip+"/pick?game="+sandbox.FeaturedGameID, pickDetail.Path)
 	signals := requireScenario(t, resolved, "signals")
 	assert.Equal(t, currentSlip+"/pick/signals?sig=good_price", signals.Path)
+	pickTray := requireScenario(t, resolved, "pick-tray")
+	assert.Equal(t, currentSlip+"/tray", pickTray.Path)
 
 	for id, path := range map[string]string{
 		"groups":           "/groups",
+		"grading-guide":    "/docs/grading",
 		"profile":          "/me",
 		"bankroll":         "/bankroll",
 		"pickem":           "/pickem",

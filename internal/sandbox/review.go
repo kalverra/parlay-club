@@ -69,11 +69,13 @@ func ReviewScenarios() []ReviewScenario {
 			"",
 		),
 		reviewScenario("signals", Morning, PersonaAda, reviewGroupShared, "signals", []string{"signals"}, Derived, ""),
+		reviewScenario("pick-tray", Morning, PersonaAda, reviewGroupShared, "pick-tray", nil, Derived, ""),
 		reviewScenario("groups", Morning, PersonaAda, reviewGroupShared, "groups", nil, Derived, ""),
 		reviewScenario("profile", Morning, PersonaAda, reviewGroupShared, "profile", nil, Derived, ""),
 		reviewScenario("bankroll", Morning, PersonaAda, reviewGroupShared, "bankroll", nil, Derived, ""),
 		reviewScenario("pickem", Morning, PersonaAda, reviewGroupShared, "pickem", nil, Derived, ""),
 		reviewScenario("build", Morning, PersonaAda, reviewGroupShared, "build", nil, Derived, ""),
+		reviewScenario("grading-guide", Morning, PersonaAda, reviewGroupShared, "grading-guide", nil, Derived, ""),
 		reviewScenario(
 			"research-crowded", Morning, PersonaAda, reviewGroupShared, "research:crowded",
 			[]string{"research"}, crowded.Provenance, crowded.Note,
@@ -126,6 +128,7 @@ func reviewScenario(
 	if blocks == nil {
 		blocks = []string{}
 	}
+	blocks = append(append([]string{}, blocks...), "layout")
 	return ReviewScenario{
 		ID:         id,
 		Stage:      stage,
@@ -306,10 +309,18 @@ func resolveReviewTarget(
 			return "", err
 		}
 		return fmt.Sprintf("/slips/%d/pick/signals?sig=good_price", slip.ID), nil
+	case "pick-tray":
+		slip, err := reviewCurrentSlipForTarget(ctx, store, seed, group)
+		if err != nil {
+			return "", err
+		}
+		return fmt.Sprintf("/slips/%d/tray", slip.ID), nil
 	case "live", "record", "recap", "pickem", "bankroll", "groups", "build", "login":
 		return "/" + target, nil
 	case "profile":
 		return "/me", nil
+	case "grading-guide":
+		return "/docs/grading", nil
 	case "research:crowded":
 		return reviewResearchFixture("research-crowded")
 	case "research:wide", "research:wide-markets":

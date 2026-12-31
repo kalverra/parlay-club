@@ -557,13 +557,13 @@ routes to scenarios)
 Risk: medium (the audit is the only automated phone gate and runs locally, so a quiet drop in coverage would still
 report a pass)
 
-- [ ] Replace route discovery in `scripts/phone-audit.ts` with the catalog, grouped by stage, persona, and group, add
+- [x] Replace route discovery in `scripts/phone-audit.ts` with the catalog, grouped by stage, persona, and group, add
       `--stage` and `--scenarios`, report scenario, stage, persona, and group on every failure, and fail loudly when a
       scenario cannot resolve.
-- [ ] Enforce the new rules in the audit after a first run that reports counts per rule, record the known-open findings
+- [x] Enforce the new rules in the audit after a first run that reports counts per rule, record the known-open findings
       as named allowances with reasons, fail on a stale or reasonless allowance, and record the elapsed time and check
       count in the phase handoff.
-- [ ] Update the enforcement section of `docs/concepts/phone-ui.md` to describe the catalog, the new rules, and
+- [x] Update the enforcement section of `docs/concepts/phone-ui.md` to describe the catalog, the new rules, and
       allowances.
 
 ## Reviews
@@ -571,3 +571,5 @@ report a pass)
 - [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
 - [x] Phase 3 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
 - [x] Phase 5 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 6 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [ ] Final review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

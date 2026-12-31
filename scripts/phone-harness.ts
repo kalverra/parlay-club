@@ -39,6 +39,8 @@ if (nodeMajor < MIN_NODE_MAJOR || missingFeatures.length > 0) {
 
 export const DEFAULT_THEMES = ["paper-turf", "almanac"];
 export const THEMES = ["paper-turf", "redzone", "almanac", "thanksgiving", "christmas"];
+export const STAGES = ["morning", "early-loss", "all-clear", "sunday-complete"];
+export const GROUPS = ["sunday-sandbox", "me"];
 export interface Viewport {
   id: string;
   label: string;
@@ -264,6 +266,7 @@ export interface CDPMethodMap {
   "Page.enable": { params: Record<string, never>; result: Record<string, never> };
   "Runtime.enable": { params: Record<string, never>; result: Record<string, never> };
   "Network.enable": { params: Record<string, never>; result: Record<string, never> };
+  "Network.clearBrowserCookies": { params: Record<string, never>; result: Record<string, never> };
   "Network.setBlockedURLs": { params: { urls: string[] }; result: Record<string, never> };
   "Network.setCookie": {
     params: { name: string; value: string; url: string; path: string };
@@ -711,7 +714,7 @@ export interface SelectedState {
   groupName: string;
 }
 
-async function readSandboxInfo(client: CookieClient): Promise<SandboxInfo> {
+export async function readSandboxInfo(client: CookieClient): Promise<SandboxInfo> {
   const response = await client.request("/dev/sandbox/info");
   const body = await response.text();
   if (!response.ok) {
@@ -1139,6 +1142,9 @@ export async function openPage(cdp: CDP, { base, viewport, cookies }: OpenPageOp
       throw new Error("openPage requires a base URL when setting cookies");
     }
     const entries = cookies instanceof Map ? cookies : Object.entries(cookies);
+    // A shared browser can carry cookies from an earlier state, so each open
+    // starts from an empty jar; an empty map opens a signed-out page.
+    await cdp.send("Network.clearBrowserCookies", {});
     for (const [name, value] of entries) {
       await cdp.send("Network.setCookie", {
         name,

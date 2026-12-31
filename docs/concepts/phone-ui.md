@@ -202,16 +202,46 @@ Two gates keep the contract from drifting:
 - **Go contract tests** in `internal/web/template_components_test.go`, `layout_test.go`, and `static_test.go` pin the
   compact shell classes, sandbox phone presets, density tokens and primitives, pick-row geometry, touch floor, minimum
   text size, and page-size budgets.
-- **Headless-Chrome phone audit** (`scripts/phone-audit.ts`, run as `mise run phone-audit`) visits the core routes at
-  `360 × 800`, `412 × 915`, and `448 × 997` across themes and fails on horizontal overflow, pick rows `> 64px` (`> 80px`
-  when wrapped at `360px`), pick cells under `44px`, clipped player names, and a first market card more than `128px`
-  below the top of `#pick-detail`. It also visits the two named research routes (`research-crowded` and
-  `research-wide-markets`, resolved through `/dev/sandbox/info`) and fails when the research sheet overflows, the player
-  chart or market strip escapes its own horizontal scroll container, correlated rows or market chips exceed the same
-  `64px` (`80px` at `360px`) row budget, a primary identity clips, or visible text drops below `11px`. Its sibling
-  review command (`scripts/phone-review.ts`, run as `mise run phone-review`) uses the same harness for one screen,
-  viewport, theme, optional actions, and optional clip, returning a PNG plus the raw JSON measurements without adding
-  checks; see [Local development](../guides/local-dev.md#review-one-phone-screen).
+
+- **Headless-Chrome phone audit** (`scripts/phone-audit.ts`, run as `mise run phone-audit`) walks the 27 named review
+  scenarios published by `GET /dev/sandbox/info` (`internal/sandbox/review.go`) at `360 × 800`, `412 × 915`, and
+  `448 × 997` in the default `paper-turf` and `almanac` themes (`--all-themes` adds the rest). The catalog covers the
+  eighteen core screens plus the solo week, history and settled slips, the live game, and the signed-out share and login
+  pages, with each state's stage, persona, group, path, measurement blocks, and actions resolved by the sandbox. The
+  audit groups scenarios by stage, persona, and group so each stage rebuilds once, switches state through
+  `/dev/sandbox/stage`, `/dev/sandbox/persona`, and `/groups/switch`, and fails when the active persona or group does
+  not match the scenario. `--stage <id>` and `--scenarios <glob>` narrow a run; a full run takes about 20 seconds for
+  162 checks.
+
+  Existing measurements fail on horizontal overflow, pick rows `> 64px` (`> 80px` when wrapped at `360px`), pick cells
+  under `44px`, clipped player names, and a first market card more than `128px` below the top of `#pick-detail`; on the
+  research scenarios they fail when the sheet overflows, the player chart or market strip escapes its own horizontal
+  scroll container, correlated rows or market chips exceed the same row budget, a primary identity clips, or visible
+  text drops below `11px`. Every scenario also collects the `layout` block, and the pure rules in
+  `scripts/phone-rules.ts` (unit tested under `node --test`) judge it without a browser:
+
+  - **`squeezed`** catches text of eight or more characters that wraps to three or more lines in a column narrower than
+    `2.5 × font-size`, more than one word per line, and narrow columns carrying words.
+  - **`clipped`** catches horizontal overflow hidden or clipped outside an `overflow-x: auto` or `scroll` ancestor, with
+    `scrollWidth > clientWidth + 1`. `sr-only` text, intentional ellipsis with a `title` or `aria-label`, and line
+    clamps are excluded.
+  - **`low-contrast`** composites each text color against its opaque ancestor background and requires WCAG `4.5:1`, or
+    `3:1` for text at `24px` or `18.66px` bold. Contrast over an image or gradient is counted as unmeasured and never
+    fails. Color pairs are deduped by color, background, size, and weight.
+
+  Each finding names the scenario, stage, persona, group, viewport, theme, element selector, text sample, colors, and
+  measured numbers, and the audit prints per-rule counts before the failure list. Known-open findings live in
+  `scripts/phone-allow.json` as `{scenario, rule, selector, reason}` entries; an allowance matches every viewport and
+  theme for that selector, every entry must carry a reason, the audit prints every allowance it uses, and a stale
+  allowance whose scenario ran fails; `--stage` and `--scenarios` report out-of-selection allowances as not checked
+  instead. The current baseline holds 93 entries, mostly existing theme contrast debt and two readonly invite-input
+  scroll allowances, so a finding on an allowed scenario, rule, and selector stays masked in every viewport and theme
+  until the allowance is removed, and any other new finding fails until it is fixed or consciously recorded.
+
+  Its sibling review command (`scripts/phone-review.ts`, run as `mise run phone-review`) uses the same harness for one
+  screen or a named scenario, viewport, theme, optional actions, optional clip, and `--full-page` capture, returning a
+  PNG plus the raw JSON measurements without adding checks; see
+  [Local development](../guides/local-dev.md#review-one-phone-screen).
 
 ## Related
 

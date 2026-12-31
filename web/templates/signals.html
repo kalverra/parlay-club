@@ -130,8 +130,8 @@
       </div>
     </details>
   </div>
-  <div class="flex flex-wrap items-baseline gap-x-1 text-2xs leading-tight text-ink-muted" data-signal-note>
-    {{template "term-tip" .Note.Tip}}<span>{{.Note.Caveat}}</span>
+  <div class="flex min-w-0 items-baseline gap-x-1 text-2xs leading-tight text-ink-muted" data-signal-note>
+    <div class="shrink-0 whitespace-nowrap">{{template "term-tip" .Note.Tip}}</div><span class="min-w-0 truncate" title="{{.Note.Caveat}}">{{.Note.Caveat}}</span>
   </div>
   {{if .NoLines}}
     <p class="ui-card border-dashed p-4 text-sm text-ink-muted" data-signal-empty="no-lines">{{.EmptyLine}}</p>
@@ -189,7 +189,7 @@
         {{template "price-chance" (explainChance .PriceChance "leg" .From)}}
         <span class="ui-identity-wrap">{{.Matchup}}</span>
       </div>
-      <p class="mt-0.5 text-2xs leading-snug text-ink-muted min-[412px]:truncate" data-signal-reason>{{.Reason}}</p>
+      <p class="mt-0.5 text-2xs leading-snug text-ink-muted min-[412px]:truncate" title="{{.Reason}}" data-signal-reason>{{.Reason}}</p>
     </div>
     <div class="flex shrink-0 items-center gap-1">
       {{if .OutsideRules}}

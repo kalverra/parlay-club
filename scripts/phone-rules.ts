@@ -112,7 +112,9 @@ export function isSqueezed(text: LayoutText): boolean {
   if (length === 0) {
     return false;
   }
-  if (length > 1 && text.clientWidth <= SQUEEZE_CLIENT_WIDTH_RATIO * text.fontSize) {
+  // Compact numeric tokens like "6%", "$0", or "-6" are normally narrow
+  // beside their font size; the narrow-column rule only judges text with words.
+  if (length > 1 && /\p{L}/u.test(trimmed) && text.clientWidth <= SQUEEZE_CLIENT_WIDTH_RATIO * text.fontSize) {
     return true;
   }
   if (length < SQUEEZE_MIN_LENGTH || text.lineCount < SQUEEZE_MIN_LINES) {
@@ -499,6 +501,7 @@ export interface AllowanceResult {
   used: Allowance[];
   stale: Allowance[];
   invalid: Allowance[];
+  notChecked: Allowance[];
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -536,9 +539,8 @@ export function parseAllowances(value: unknown): Allowance[] {
     }
     const selector = readAllowanceString(entry, "selector", label);
     const reason = readAllowanceString(entry, "reason", label);
-    if (reason.trim().length === 0) {
-      throw new Error(`${label}.reason must not be empty`);
-    }
+    // A blank reason is reported by applyAllowances as a named invalid
+    // allowance, so the audit can name its scenario, rule, and selector.
     return { scenario, rule, selector, reason };
   });
 }
@@ -569,32 +571,39 @@ function hasReason(allowance: Allowance): boolean {
   return typeof allowance.reason === "string" && allowance.reason.trim().length > 0;
 }
 
-export function applyAllowances(findings: Finding[], allowances: Allowance[]): AllowanceResult {
+export function applyAllowances(
+  findings: Finding[],
+  allowances: Allowance[],
+  selectedScenarios?: ReadonlySet<string>,
+): AllowanceResult {
   const valid = allowances.filter(hasReason);
   const invalid = allowances.filter((allowance) => !hasReason(allowance));
+  const inScope = selectedScenarios ? valid.filter((allowance) => selectedScenarios.has(allowance.scenario)) : valid;
+  const notChecked = selectedScenarios ? valid.filter((allowance) => !selectedScenarios.has(allowance.scenario)) : [];
   const used = new Set<number>();
   const allowed: Finding[] = [];
   const remaining: Finding[] = [];
   const matches: AllowanceMatch[] = [];
 
   for (const finding of findings) {
-    const index = valid.findIndex((allowance) => allowanceMatches(finding, allowance));
+    const index = inScope.findIndex((allowance) => allowanceMatches(finding, allowance));
     if (index === -1) {
       remaining.push(finding);
       continue;
     }
     used.add(index);
     allowed.push(finding);
-    matches.push({ allowance: valid[index], finding });
+    matches.push({ allowance: inScope[index], finding });
   }
 
   return {
     allowed,
     remaining,
     matches,
-    used: valid.filter((_, index) => used.has(index)),
-    stale: valid.filter((_, index) => !used.has(index)),
+    used: inScope.filter((_, index) => used.has(index)),
+    stale: inScope.filter((_, index) => !used.has(index)),
     invalid,
+    notChecked,
   };
 }
 
