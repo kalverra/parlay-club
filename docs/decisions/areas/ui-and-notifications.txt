@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Explain percent chance badges](../ui-and-notifications/chance-badge-explainer.md) (2026-12-31): Tapping a Hit chance percent badge that is not part of an action opens one shared plain-language explainer that links to the market-wide calibration page.
 - [Slim bottom navigation bar](../ui-and-notifications/slim-bottom-nav.md) (2026-12-30): Cut the bottom navigation bar from six tabs to three core Sunday tabs (Week, Live, Build), make the top-bar group switcher available for every user, place Pick-Em under Week and Record Book on group pages, and cap bottom-bar items at five.
 - [Central term registry and drill-in explainers](../ui-and-notifications/term-explainers.md) (2026-12-30): One in-app term registry powers in-context, drill-in explainers and curated auto-linking of unambiguous betting and stats jargon.
 - [Unify UI components and interaction feedback](../ui-and-notifications/ui-consistency-and-feedback.md) (2026-12-30): Standardize the app around one shared component grammar and one global interaction-feedback layer, applied across every screen in phases.
