@@ -154,6 +154,243 @@
     return true;
   }
 
+  // web/client/features/charts/record.ts
+  function createRecordChartState() {
+    return {
+      activeChart: null,
+      activePoint: null,
+      activePinned: false
+    };
+  }
+  function recordChartPopover(chart) {
+    return chart ? chart.querySelector("[data-chart-popover]") : null;
+  }
+  function recordChartFinePointer(event) {
+    if (event.pointerType !== "mouse") {
+      return false;
+    }
+    if (typeof window.matchMedia !== "function") {
+      return true;
+    }
+    return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  }
+  function renderRecordChartPopover(popover, point) {
+    const title = (point.getAttribute("data-title") || "").trim();
+    const subtitle = (point.getAttribute("data-subtitle") || "").trim();
+    const href = (point.getAttribute("data-href") || "").trim();
+    popover.replaceChildren();
+    if (title) {
+      const heading = document.createElement("p");
+      heading.className = "font-semibold text-ink leading-snug";
+      heading.textContent = title;
+      popover.appendChild(heading);
+    }
+    if (subtitle) {
+      const detail = document.createElement("p");
+      detail.className = title ? "mt-0.5 text-ink-muted leading-snug" : "text-ink-muted leading-snug";
+      detail.textContent = subtitle;
+      popover.appendChild(detail);
+    }
+    if (href && href.startsWith("/")) {
+      const link = document.createElement("a");
+      link.href = href;
+      link.className = "mt-1.5 inline-flex items-center font-medium text-ink underline decoration-accent decoration-2 underline-offset-2 hover:text-ink-muted";
+      link.textContent = "View \u2192";
+      popover.appendChild(link);
+    }
+  }
+  function recordChartPopoverPlacement(chartRect, dotRect, popWidth, popHeight) {
+    const pad = 8;
+    const gap = 10;
+    const dotCenterX = dotRect.left - chartRect.left + dotRect.width / 2;
+    const dotTop = dotRect.top - chartRect.top;
+    const dotBottom = dotRect.bottom - chartRect.top;
+    let left = dotCenterX - popWidth / 2;
+    const maxLeft = Math.max(pad, chartRect.width - popWidth - pad);
+    left = Math.max(pad, Math.min(left, maxLeft));
+    let top = dotTop - popHeight - gap;
+    if (top < pad) {
+      top = dotBottom + gap;
+    }
+    const maxTop = Math.max(pad, chartRect.height - popHeight - pad);
+    top = Math.max(pad, Math.min(top, maxTop));
+    return { left: Math.round(left), top: Math.round(top) };
+  }
+  function positionRecordChartPopover(chart, popover, point) {
+    const chartRect = chart.getBoundingClientRect();
+    const target = point.querySelector("circle:nth-of-type(2)") || point;
+    const dotRect = target.getBoundingClientRect();
+    if (!chartRect.width || !chartRect.height) {
+      return;
+    }
+    popover.style.left = "0px";
+    popover.style.top = "0px";
+    const popWidth = popover.offsetWidth || 0;
+    const popHeight = popover.offsetHeight || 0;
+    const placement = recordChartPopoverPlacement(chartRect, dotRect, popWidth, popHeight);
+    popover.style.left = `${placement.left}px`;
+    popover.style.top = `${placement.top}px`;
+  }
+  function closeRecordChartPopover(state, chart = state.activeChart) {
+    if (state.activePoint && (!chart || chart === state.activeChart)) {
+      state.activePoint.classList.remove("is-active");
+      state.activePoint.setAttribute("aria-expanded", "false");
+    }
+    const popover = recordChartPopover(chart);
+    if (popover) {
+      popover.hidden = true;
+      popover.style.left = "";
+      popover.style.top = "";
+    }
+    if (!chart || chart === state.activeChart) {
+      state.activeChart = null;
+      state.activePoint = null;
+      state.activePinned = false;
+    }
+  }
+  function openRecordChartPoint(state, chart, point, { pinned = false } = {}) {
+    const popover = recordChartPopover(chart);
+    if (!popover || !point) {
+      return;
+    }
+    if (state.activePoint && state.activePoint !== point) {
+      state.activePoint.classList.remove("is-active");
+      state.activePoint.setAttribute("aria-expanded", "false");
+    }
+    if (state.activeChart && state.activeChart !== chart) {
+      closeRecordChartPopover(state, state.activeChart);
+    }
+    state.activeChart = chart;
+    state.activePoint = point;
+    state.activePinned = pinned;
+    point.classList.add("is-active");
+    point.setAttribute("aria-expanded", "true");
+    renderRecordChartPopover(popover, point);
+    popover.hidden = false;
+    positionRecordChartPopover(chart, popover, point);
+  }
+  function initRecordCharts(ctx2) {
+    const state = createRecordChartState();
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target && target.closest("[data-chart-popover]")) {
+        return;
+      }
+      const point = target ? target.closest("[data-chart-point]") : null;
+      const chart = point ? point.closest("[data-record-chart]") : null;
+      if (chart && point) {
+        if (state.activePoint === point && state.activePinned) {
+          closeRecordChartPopover(state, chart);
+        } else {
+          openRecordChartPoint(state, chart, point, { pinned: true });
+        }
+        return;
+      }
+      if (state.activeChart) {
+        closeRecordChartPopover(state, state.activeChart);
+      }
+    });
+    document.addEventListener(
+      "pointerenter",
+      (event) => {
+        if (!recordChartFinePointer(event)) {
+          return;
+        }
+        const target = event.target instanceof Element ? event.target : null;
+        const point = target ? target.closest("[data-chart-point]") : null;
+        const chart = point ? point.closest("[data-record-chart]") : null;
+        if (!chart || !point) {
+          return;
+        }
+        if (state.activePoint === point && state.activePinned) {
+          return;
+        }
+        openRecordChartPoint(state, chart, point, { pinned: false });
+      },
+      { capture: true }
+    );
+    document.addEventListener(
+      "pointerleave",
+      (event) => {
+        if (!recordChartFinePointer(event) || !state.activeChart || state.activePinned) {
+          return;
+        }
+        const target = event.target instanceof Element ? event.target : null;
+        if (target !== state.activeChart) {
+          return;
+        }
+        const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+        if (related && state.activeChart.contains(related)) {
+          return;
+        }
+        closeRecordChartPopover(state, state.activeChart);
+      },
+      { capture: true }
+    );
+    document.addEventListener("focusin", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const point = target ? target.closest("[data-chart-point]") : null;
+      const chart = point ? point.closest("[data-record-chart]") : null;
+      if (!chart || !point) {
+        return;
+      }
+      const keepPinned = state.activePoint === point && state.activePinned;
+      openRecordChartPoint(state, chart, point, { pinned: keepPinned });
+    });
+    document.addEventListener("focusout", (event) => {
+      if (!state.activeChart || state.activePinned) {
+        return;
+      }
+      const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+      if (related && state.activeChart.contains(related)) {
+        return;
+      }
+      closeRecordChartPopover(state, state.activeChart);
+    });
+    document.addEventListener("keydown", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (event.key === "Escape" && state.activeChart) {
+        const point = state.activePoint;
+        const chart = state.activeChart;
+        closeRecordChartPopover(state, chart);
+        if (point && document.activeElement && chart.contains(document.activeElement)) {
+          point.focus();
+        }
+        return;
+      }
+      if (event.key === "Enter" || event.key === " ") {
+        const point = target ? target.closest("[data-chart-point]") : null;
+        const chart = point ? point.closest("[data-record-chart]") : null;
+        if (!chart || !point) {
+          return;
+        }
+        event.preventDefault();
+        if (state.activePoint === point && state.activePinned) {
+          closeRecordChartPopover(state, chart);
+        } else {
+          openRecordChartPoint(state, chart, point, { pinned: true });
+        }
+      }
+    });
+    ctx2.bus.on("htmx:beforeSwap", () => {
+      if (state.activeChart) {
+        closeRecordChartPopover(state, state.activeChart);
+      }
+    });
+    window.addEventListener("resize", () => {
+      if (!state.activeChart || !state.activeChart.isConnected || !state.activePoint) {
+        if (state.activeChart) {
+          closeRecordChartPopover(state);
+        }
+        return;
+      }
+      const popover = recordChartPopover(state.activeChart);
+      if (popover && !popover.hidden) {
+        positionRecordChartPopover(state.activeChart, popover, state.activePoint);
+      }
+    });
+  }
+
   // web/client/core/dom.ts
   function isConnectedElement(value) {
     return typeof value === "object" && value !== null && "nodeType" in value && value.nodeType === 1 && "isConnected" in value && value.isConnected === true;
@@ -183,6 +420,738 @@
       return CSS.escape(value);
     }
     return String(value).replace(/["\\]/g, "\\$&");
+  }
+  function datasetIs(element, key, expected) {
+    return element.dataset[key] === expected;
+  }
+  function setDatasetString(element, key, value) {
+    element.dataset[key] = value;
+  }
+
+  // web/client/features/charts/research.ts
+  var activeResearchBar = null;
+  var activeResearchBarPinned = false;
+  var researchBarLeaveTimer = null;
+  function researchBarFinePointer(event) {
+    if (event.pointerType !== "mouse") {
+      return false;
+    }
+    if (typeof window.matchMedia !== "function") {
+      return true;
+    }
+    return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+  }
+  function researchBarChips(bar) {
+    const chips = [];
+    const add = (text) => {
+      const trimmed = (text || "").trim();
+      if (trimmed && !chips.includes(trimmed)) {
+        chips.push(trimmed);
+      }
+    };
+    add(bar.getAttribute("data-bar-opponent"));
+    add(bar.getAttribute("data-bar-def-overall"));
+    add(bar.getAttribute("data-bar-def-pos"));
+    add(bar.getAttribute("data-bar-weather"));
+    add(bar.getAttribute("data-bar-meta"));
+    add(bar.getAttribute("data-bar-own-line"));
+    for (const value of bar.querySelectorAll("[data-bar-correlated]")) {
+      const label = value.getAttribute("data-bar-correlated-label") || "";
+      const display = (value.textContent || "").trim();
+      if (display) {
+        add(label ? `${label} ${display}` : display);
+      }
+    }
+    return chips;
+  }
+  function resetResearchBarStrip(strip) {
+    if (!strip) {
+      return;
+    }
+    strip.replaceChildren();
+    const emptyAttr = strip.getAttribute("data-bar-detail-empty");
+    const emptyText = emptyAttr === null ? "Hover or tap a game bar to inspect" : emptyAttr;
+    strip.classList.remove("border-accent/50", "bg-accent-soft", "text-ink");
+    strip.classList.add("border-line", "bg-surface", "text-ink-subtle");
+    if (!emptyText) {
+      strip.hidden = true;
+      return;
+    }
+    strip.hidden = false;
+    const placeholder = document.createElement("span");
+    placeholder.textContent = emptyText;
+    strip.appendChild(placeholder);
+  }
+  function renderResearchBarStrip(scope, bar) {
+    const strip = scope ? scope.querySelector("[data-bar-detail-strip]") : null;
+    if (!strip || !bar) {
+      return;
+    }
+    const title = (bar.getAttribute("data-bar-title") || "").trim();
+    const chips = researchBarChips(bar).filter((chip) => !title.includes(chip));
+    if (!title && chips.length === 0) {
+      resetResearchBarStrip(strip);
+      return;
+    }
+    strip.hidden = false;
+    strip.replaceChildren();
+    if (title) {
+      const heading = document.createElement("span");
+      heading.className = "w-full font-semibold text-ink";
+      heading.textContent = title;
+      strip.appendChild(heading);
+    }
+    for (const chip of chips) {
+      const item = document.createElement("span");
+      item.className = "rounded border border-line bg-surface px-1.5 py-0.5";
+      item.textContent = chip;
+      strip.appendChild(item);
+    }
+    strip.classList.remove("border-line", "bg-surface", "text-ink-subtle");
+    strip.classList.add("border-accent/50", "bg-accent-soft", "text-ink");
+  }
+  function setResearchBarActive(bar, active) {
+    if (!bar) {
+      return;
+    }
+    bar.classList.toggle("is-active", active);
+    bar.setAttribute("aria-expanded", active ? "true" : "false");
+    const scope = bar.closest("[data-bar-group]") || bar.closest("[data-bar-detail-scope]");
+    if (!scope) {
+      return;
+    }
+    const bars = Array.from(scope.querySelectorAll("[data-bar-inspect]"));
+    const index = bars.indexOf(bar);
+    if (index < 0) {
+      return;
+    }
+    for (const row of scope.querySelectorAll("[data-chart-cols]")) {
+      if (row.hasAttribute("data-player-chart-plot")) {
+        continue;
+      }
+      const cell = row.children[index];
+      if (cell) {
+        cell.classList.toggle("is-bar-highlight", active);
+      }
+    }
+  }
+  function cancelResearchBarLeave() {
+    if (researchBarLeaveTimer !== null) {
+      window.clearTimeout(researchBarLeaveTimer);
+      researchBarLeaveTimer = null;
+    }
+  }
+  function closeResearchBar(bar = activeResearchBar) {
+    cancelResearchBarLeave();
+    if (!bar) {
+      activeResearchBar = null;
+      activeResearchBarPinned = false;
+      return;
+    }
+    const scope = bar.closest("[data-bar-detail-scope]");
+    setResearchBarActive(bar, false);
+    if (scope) {
+      resetResearchBarStrip(scope.querySelector("[data-bar-detail-strip]"));
+    }
+    if (activeResearchBar === bar) {
+      activeResearchBar = null;
+      activeResearchBarPinned = false;
+    }
+  }
+  function openResearchBar(bar, { pinned = false } = {}) {
+    cancelResearchBarLeave();
+    const scope = bar ? bar.closest("[data-bar-detail-scope]") : null;
+    if (!scope) {
+      return;
+    }
+    if (activeResearchBar && activeResearchBar !== bar) {
+      const prevScope = activeResearchBar.closest("[data-bar-detail-scope]");
+      setResearchBarActive(activeResearchBar, false);
+      if (prevScope && prevScope !== scope) {
+        resetResearchBarStrip(prevScope.querySelector("[data-bar-detail-strip]"));
+      }
+    }
+    activeResearchBar = bar;
+    activeResearchBarPinned = pinned;
+    setResearchBarActive(bar, true);
+    renderResearchBarStrip(scope, bar);
+  }
+  function applyResearchOverlay(chart, key) {
+    if (!chart) {
+      return;
+    }
+    for (const group of chart.querySelectorAll("[data-overlay-series]")) {
+      const show = key !== "" && group.getAttribute("data-overlay-series") === key;
+      group.toggleAttribute("hidden", !show);
+    }
+    for (const toggle of chart.querySelectorAll("[data-overlay-toggle]")) {
+      const pressed = key !== "" && toggle.getAttribute("data-overlay-toggle") === key;
+      toggle.setAttribute("aria-pressed", pressed ? "true" : "false");
+    }
+    chart.setAttribute("data-active-overlay", key);
+  }
+  function applyTeamFormMode(chart, mode) {
+    if (!chart) {
+      return;
+    }
+    const panels = Array.from(chart.querySelectorAll("[data-team-form-panel]"));
+    if (panels.length === 0) {
+      return;
+    }
+    let active = mode;
+    if (!panels.some((panel) => panel.getAttribute("data-team-form-panel") === active)) {
+      active = panels[0].getAttribute("data-team-form-panel") || "margin";
+    }
+    for (const panel of panels) {
+      const show = panel.getAttribute("data-team-form-panel") === active;
+      panel.hidden = !show;
+      panel.classList.toggle("hidden", !show);
+    }
+    for (const toggle of chart.querySelectorAll("[data-team-form-toggle]")) {
+      const pressed = toggle.getAttribute("data-team-form-toggle") === active;
+      toggle.setAttribute("aria-pressed", pressed ? "true" : "false");
+    }
+    chart.setAttribute("data-active-mode", active);
+  }
+  function applyEPAView(card, view) {
+    if (!card) {
+      return;
+    }
+    const panels = Array.from(card.querySelectorAll("[data-epa-view-panel]"));
+    if (panels.length === 0) {
+      return;
+    }
+    let active = view;
+    if (!panels.some((panel) => panel.getAttribute("data-epa-view-panel") === active)) {
+      active = panels[0].getAttribute("data-epa-view-panel") || "matchup";
+    }
+    for (const panel of panels) {
+      const show = panel.getAttribute("data-epa-view-panel") === active;
+      panel.hidden = !show;
+      panel.classList.toggle("hidden", !show);
+    }
+    for (const toggle of card.querySelectorAll("[data-epa-view-toggle]")) {
+      const pressed = toggle.getAttribute("data-epa-view-toggle") === active;
+      toggle.setAttribute("aria-pressed", pressed ? "true" : "false");
+    }
+    card.setAttribute("data-epa-view", active);
+  }
+  function initPlayerChartScroll(root) {
+    const scope = root instanceof Element || root instanceof Document ? root : document;
+    const charts = [];
+    if (scope instanceof HTMLElement && scope.matches("[data-player-chart-scroll]")) {
+      charts.push(scope);
+    }
+    if (scope.querySelectorAll) {
+      charts.push(...scope.querySelectorAll("[data-player-chart-scroll]"));
+    }
+    for (const chart of charts) {
+      if (!chart || datasetIs(chart, "scrollReady", "true")) {
+        continue;
+      }
+      setDatasetString(chart, "scrollReady", "true");
+      chart.scrollLeft = chart.scrollWidth;
+    }
+  }
+  function initResearchCharts(root) {
+    const scope = root instanceof Element || root instanceof Document ? root : document;
+    initPlayerChartScroll(scope);
+    const teamCharts = [];
+    if (scope instanceof HTMLElement && scope.matches("[data-team-form-chart]")) {
+      teamCharts.push(scope);
+    }
+    if (scope.querySelectorAll) {
+      teamCharts.push(...scope.querySelectorAll("[data-team-form-chart]"));
+    }
+    for (const chart of teamCharts) {
+      if (datasetIs(chart, "researchReady", "true")) {
+        continue;
+      }
+      setDatasetString(chart, "researchReady", "true");
+      applyTeamFormMode(chart, chart.getAttribute("data-default-mode") || "margin");
+    }
+    const epaCards = [];
+    if (scope instanceof HTMLElement && scope.matches("[data-epa-card]")) {
+      epaCards.push(scope);
+    }
+    if (scope.querySelectorAll) {
+      epaCards.push(...scope.querySelectorAll("[data-epa-card]"));
+    }
+    for (const card of epaCards) {
+      if (datasetIs(card, "researchReady", "true")) {
+        continue;
+      }
+      setDatasetString(card, "researchReady", "true");
+      applyEPAView(card, "matchup");
+    }
+    const overlayCharts = [];
+    if (scope instanceof HTMLElement && scope.matches("[data-player-chart-card]")) {
+      overlayCharts.push(scope);
+    }
+    if (scope.querySelectorAll) {
+      overlayCharts.push(...scope.querySelectorAll("[data-player-chart-card]"));
+    }
+    const seen = /* @__PURE__ */ new Set();
+    for (const chart of overlayCharts) {
+      if (!chart || seen.has(chart) || !chart.querySelector("[data-overlay-series]")) {
+        continue;
+      }
+      seen.add(chart);
+      applyResearchOverlay(chart, chart.getAttribute("data-active-overlay") || "");
+    }
+  }
+  function initResearch(ctx2) {
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", () => {
+        initResearchCharts(document);
+      });
+    } else {
+      initResearchCharts(document);
+    }
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) {
+        return;
+      }
+      const bar = target.closest("[data-bar-inspect]");
+      if (bar) {
+        if (activeResearchBar === bar && activeResearchBarPinned) {
+          closeResearchBar(bar);
+        } else {
+          openResearchBar(bar, { pinned: true });
+        }
+        return;
+      }
+      const overlayToggle = target.closest("[data-overlay-toggle]");
+      if (overlayToggle && !overlayToggle.disabled) {
+        const chart = overlayToggle.closest("[data-player-chart-card]");
+        if (chart) {
+          const key = overlayToggle.getAttribute("data-overlay-toggle") || "";
+          const current = chart.getAttribute("data-active-overlay") || "";
+          applyResearchOverlay(chart, current === key ? "" : key);
+        }
+        if (activeResearchBar) {
+          closeResearchBar(activeResearchBar);
+        }
+        return;
+      }
+      const teamToggle = target.closest("[data-team-form-toggle]");
+      if (teamToggle) {
+        const chart = teamToggle.closest("[data-team-form-chart]");
+        const mode = teamToggle.getAttribute("data-team-form-toggle") || "";
+        if (chart) {
+          applyTeamFormMode(chart, mode);
+        }
+        if (activeResearchBar) {
+          closeResearchBar(activeResearchBar);
+        }
+        return;
+      }
+      const epaToggle = target.closest("[data-epa-view-toggle]");
+      if (epaToggle) {
+        const card = epaToggle.closest("[data-epa-card]");
+        const view = epaToggle.getAttribute("data-epa-view-toggle") || "";
+        if (card) {
+          applyEPAView(card, view);
+        }
+        return;
+      }
+      if (activeResearchBar && !target.closest("[data-bar-detail-strip]")) {
+        closeResearchBar(activeResearchBar);
+      }
+    });
+    document.addEventListener(
+      "pointerenter",
+      (event) => {
+        if (!researchBarFinePointer(event)) {
+          return;
+        }
+        const target = event.target instanceof Element ? event.target : null;
+        if (target && target.closest("[data-bar-detail-strip]")) {
+          cancelResearchBarLeave();
+          return;
+        }
+        const bar = target ? target.closest("[data-bar-inspect]") : null;
+        if (!bar) {
+          return;
+        }
+        if (activeResearchBar === bar && activeResearchBarPinned) {
+          return;
+        }
+        openResearchBar(bar, { pinned: false });
+      },
+      { capture: true }
+    );
+    document.addEventListener(
+      "pointerleave",
+      (event) => {
+        if (!researchBarFinePointer(event) || !activeResearchBar || activeResearchBarPinned) {
+          return;
+        }
+        const target = event.target instanceof Element ? event.target : null;
+        const scope = target ? target.closest("[data-bar-detail-scope]") : null;
+        if (!scope || !scope.contains(activeResearchBar)) {
+          return;
+        }
+        const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+        if (related && scope.contains(related)) {
+          return;
+        }
+        cancelResearchBarLeave();
+        const barToClose = activeResearchBar;
+        researchBarLeaveTimer = window.setTimeout(() => {
+          researchBarLeaveTimer = null;
+          if (activeResearchBar === barToClose && !activeResearchBarPinned) {
+            closeResearchBar(barToClose);
+          }
+        }, 150);
+      },
+      { capture: true }
+    );
+    document.addEventListener("focusin", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      const bar = target ? target.closest("[data-bar-inspect]") : null;
+      if (!bar) {
+        return;
+      }
+      if (activeResearchBar === bar && activeResearchBarPinned) {
+        return;
+      }
+      openResearchBar(bar, { pinned: false });
+    });
+    document.addEventListener("focusout", (event) => {
+      if (!activeResearchBar || activeResearchBarPinned) {
+        return;
+      }
+      const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
+      const scope = activeResearchBar.closest("[data-bar-detail-scope]");
+      if (related && scope && scope.contains(related)) {
+        return;
+      }
+      closeResearchBar(activeResearchBar);
+    });
+    document.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || !activeResearchBar) {
+        return;
+      }
+      const bar = activeResearchBar;
+      bar.focus();
+      closeResearchBar(bar);
+    });
+    ctx2.bus.on("htmx:beforeSwap", () => {
+      if (activeResearchBar) {
+        closeResearchBar(activeResearchBar);
+      }
+    });
+    ctx2.bus.on("htmx:afterSwap", (event) => {
+      initResearchCharts(swappedRoot(event));
+    });
+  }
+
+  // web/client/features/charts/slip.ts
+  function createSlipChartState() {
+    return {
+      activeSlipChartOverlays: /* @__PURE__ */ new Map(),
+      activeScrubChart: null,
+      activeScrubPointerId: null
+    };
+  }
+  function setToggleButtonClasses(button, pressed, isChip) {
+    if (isChip) {
+      button.classList.toggle("border-accent", pressed);
+      button.classList.toggle("bg-accent-soft", pressed);
+      button.classList.toggle("text-ink", pressed);
+      button.classList.toggle("border-line-strong", !pressed);
+      button.classList.toggle("bg-surface", !pressed);
+      button.classList.toggle("text-ink-muted", !pressed);
+      return;
+    }
+    button.classList.toggle("border-accent", pressed);
+    button.classList.toggle("bg-accent-soft", pressed);
+    button.classList.toggle("border-line", !pressed);
+    button.classList.toggle("bg-surface-2", !pressed);
+  }
+  function applySlipChartOverlay(state, chart) {
+    if (!chart) {
+      return;
+    }
+    const slipID = chart.getAttribute("data-slip-chart");
+    if (!slipID) {
+      return;
+    }
+    let selectedLegID = state.activeSlipChartOverlays.get(slipID) || "";
+    if (selectedLegID !== "") {
+      const legMatch = chart.querySelector(`[data-overlay-leg="${escapeAttrValue(selectedLegID)}"]`);
+      if (!legMatch) {
+        selectedLegID = "";
+        state.activeSlipChartOverlays.delete(slipID);
+      }
+    }
+    const autoGroup = chart.querySelector('[data-chart-mode="auto"]');
+    const overlayGroup = chart.querySelector('[data-chart-mode="overlay"]');
+    if (autoGroup) {
+      autoGroup.toggleAttribute("hidden", selectedLegID !== "");
+    }
+    if (overlayGroup) {
+      overlayGroup.toggleAttribute("hidden", selectedLegID === "");
+    }
+    for (const legGroup of chart.querySelectorAll("[data-overlay-leg]")) {
+      legGroup.toggleAttribute("hidden", legGroup.getAttribute("data-overlay-leg") !== selectedLegID);
+    }
+    const yMax = chart.querySelector("[data-chart-ymax]");
+    if (yMax) {
+      const autoMax = chart.getAttribute("data-auto-max") || "100";
+      yMax.textContent = selectedLegID !== "" ? "0\u2013100%" : `0\u2013${autoMax}%`;
+    }
+    const legend = chart.querySelector("[data-chart-legend]");
+    if (legend) {
+      const activeLeg = selectedLegID ? chart.querySelector(`[data-overlay-leg="${escapeAttrValue(selectedLegID)}"]`) : null;
+      if (activeLeg) {
+        const labelEl = legend.querySelector("[data-chart-legend-label]");
+        const swatchEl = legend.querySelector("[data-chart-legend-swatch]");
+        const legLabel = activeLeg.getAttribute("data-leg-label") || "";
+        const legChance = activeLeg.getAttribute("data-leg-chance") || "";
+        const legStroke = activeLeg.getAttribute("data-leg-stroke") || "";
+        if (labelEl) {
+          labelEl.textContent = legChance ? `${legLabel} ${legChance}` : legLabel;
+        }
+        if (swatchEl) {
+          swatchEl.className = `inline-block w-3 shrink-0 border-t-2 border-dashed border-current ${legStroke}`;
+        }
+        legend.classList.remove("hidden");
+        legend.classList.add("inline-flex");
+      } else {
+        legend.classList.add("hidden");
+        legend.classList.remove("inline-flex");
+      }
+    }
+    hideChartScrub(chart);
+    const buttons = document.querySelectorAll(`[data-chart-toggle-leg][data-chart-slip="${escapeAttrValue(slipID)}"]`);
+    for (const button of buttons) {
+      const buttonLegID = button.getAttribute("data-chart-toggle-leg") || "";
+      const pressed = buttonLegID === selectedLegID;
+      button.setAttribute("aria-pressed", pressed ? "true" : "false");
+      setToggleButtonClasses(button, pressed, chart.contains(button));
+    }
+  }
+  function parseScrubPoints(raw) {
+    if (!raw) {
+      return [];
+    }
+    try {
+      const parsed = parseJSON(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  function getChartScrubPoints(state, chart) {
+    const slipID = chart.getAttribute("data-slip-chart") || "";
+    const selectedLegID = state.activeSlipChartOverlays.get(slipID) || "";
+    if (selectedLegID !== "") {
+      const legGroup = chart.querySelector(`[data-overlay-leg="${escapeAttrValue(selectedLegID)}"]`);
+      if (legGroup) {
+        const legPoints = parseScrubPoints(legGroup.getAttribute("data-leg-points"));
+        if (legPoints.length > 0) {
+          return { points: legPoints, useFullY: true, strokeClass: legGroup.getAttribute("data-leg-stroke") || "" };
+        }
+      }
+    }
+    return {
+      points: parseScrubPoints(chart.getAttribute("data-chart-points")),
+      useFullY: selectedLegID !== "",
+      strokeClass: ""
+    };
+  }
+  function findNearestScrubPoint(points, targetX) {
+    let lo = 0;
+    let hi = points.length - 1;
+    while (lo < hi) {
+      const mid = lo + hi >> 1;
+      if (points[mid].x < targetX) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
+      }
+    }
+    if (lo > 0 && Math.abs(points[lo - 1].x - targetX) <= Math.abs(points[lo].x - targetX)) {
+      return points[lo - 1];
+    }
+    return points[lo];
+  }
+  function clientXToChartX(svg, clientX) {
+    const rect = svg.getBoundingClientRect();
+    if (!rect || rect.width <= 0) {
+      return 0;
+    }
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    return ratio * 320;
+  }
+  function formatScrubReadout(pt) {
+    const timeOrClock = pt.clockLabel || pt.timeLabel || "";
+    let chance = `${pt.probPct}%`;
+    if (pt.deltaPct) {
+      chance += ` (${pt.deltaPct})`;
+    }
+    const parts = [];
+    if (timeOrClock) {
+      parts.push(timeOrClock);
+    }
+    parts.push(chance);
+    if (pt.eventNote) {
+      parts.push(pt.eventNote);
+    }
+    return parts.join(" \xB7 ");
+  }
+  function showChartScrub(state, chart, clientX) {
+    if (!chart) {
+      return;
+    }
+    const svg = chart.querySelector("svg");
+    const scrubGroup = chart.querySelector("[data-chart-scrub]");
+    const scrubLine = chart.querySelector("[data-chart-scrub-line]");
+    const scrubDot = chart.querySelector("[data-chart-scrub-dot]");
+    const readout = chart.querySelector("[data-chart-readout]");
+    if (!svg || !scrubGroup || !scrubLine || !scrubDot) {
+      return;
+    }
+    const { points, useFullY, strokeClass } = getChartScrubPoints(state, chart);
+    if (!points || points.length === 0) {
+      return;
+    }
+    const x = clientXToChartX(svg, clientX);
+    const pt = findNearestScrubPoint(points, x);
+    if (!pt) {
+      return;
+    }
+    if (!scrubDot.hasAttribute("data-default-class")) {
+      scrubDot.setAttribute("data-default-class", scrubDot.getAttribute("class") || "");
+    }
+    const defaultClass = scrubDot.getAttribute("data-default-class") || "";
+    scrubDot.setAttribute("class", strokeClass || defaultClass);
+    const y = useFullY ? pt.fullY : typeof pt.autoY === "number" ? pt.autoY : pt.fullY;
+    const px = pt.x.toFixed(1);
+    const py = y.toFixed(1);
+    scrubLine.setAttribute("x1", px);
+    scrubLine.setAttribute("x2", px);
+    scrubDot.setAttribute("cx", px);
+    scrubDot.setAttribute("cy", py);
+    scrubGroup.removeAttribute("hidden");
+    if (readout) {
+      readout.textContent = formatScrubReadout(pt);
+    }
+  }
+  function hideChartScrub(chart) {
+    if (!chart) {
+      return;
+    }
+    const scrubGroup = chart.querySelector("[data-chart-scrub]");
+    if (scrubGroup) {
+      scrubGroup.setAttribute("hidden", "");
+    }
+    const readout = chart.querySelector("[data-chart-readout]");
+    if (readout) {
+      readout.textContent = "";
+    }
+  }
+  function restoreSlipChartOverlays(state, root, doc = document) {
+    state.activeScrubChart = null;
+    state.activeScrubPointerId = null;
+    const scope = root instanceof Element || root instanceof Document ? root : doc;
+    if (scope instanceof Element && scope.matches("[data-slip-chart]")) {
+      applySlipChartOverlay(state, scope);
+    }
+    for (const chart of scope.querySelectorAll("[data-slip-chart]")) {
+      applySlipChartOverlay(state, chart);
+    }
+  }
+  function toggleSlipChartOverlay(state, slipID, legID, doc = document) {
+    const current = state.activeSlipChartOverlays.get(slipID) || "";
+    const next = legID === "" || current === legID ? "" : legID;
+    if (next === "") {
+      state.activeSlipChartOverlays.delete(slipID);
+    } else {
+      state.activeSlipChartOverlays.set(slipID, next);
+    }
+    for (const chart of doc.querySelectorAll(`[data-slip-chart="${escapeAttrValue(slipID)}"]`)) {
+      applySlipChartOverlay(state, chart);
+    }
+  }
+  function clearActiveScrub(state, event) {
+    if (!state.activeScrubChart || event.pointerId !== state.activeScrubPointerId) {
+      return;
+    }
+    hideChartScrub(state.activeScrubChart);
+    state.activeScrubChart = null;
+    state.activeScrubPointerId = null;
+  }
+  function initSlipCharts(ctx2) {
+    const state = createSlipChartState();
+    document.addEventListener("pointerdown", (event) => {
+      const pointerTarget = event.target instanceof Element ? event.target : null;
+      const svg = pointerTarget ? pointerTarget.closest("[data-slip-chart] svg") : null;
+      if (!svg) {
+        return;
+      }
+      const chart = svg.closest("[data-slip-chart]");
+      if (!chart) {
+        return;
+      }
+      state.activeScrubChart = chart;
+      state.activeScrubPointerId = event.pointerId;
+      showChartScrub(state, chart, event.clientX);
+    });
+    document.addEventListener("pointermove", (event) => {
+      if (state.activeScrubChart && event.pointerId === state.activeScrubPointerId) {
+        showChartScrub(state, state.activeScrubChart, event.clientX);
+        return;
+      }
+      if (event.pointerType === "mouse" && !state.activeScrubChart) {
+        const pointerTarget = event.target instanceof Element ? event.target : null;
+        const svg = pointerTarget ? pointerTarget.closest("[data-slip-chart] svg") : null;
+        if (svg) {
+          const chart = svg.closest("[data-slip-chart]");
+          if (chart) {
+            showChartScrub(state, chart, event.clientX);
+          }
+        }
+      }
+    });
+    document.addEventListener("pointerup", (event) => clearActiveScrub(state, event));
+    document.addEventListener("pointercancel", (event) => clearActiveScrub(state, event));
+    document.addEventListener("pointerout", (event) => {
+      if (event.pointerType !== "mouse" || state.activeScrubChart) {
+        return;
+      }
+      const pointerTarget = event.target instanceof Element ? event.target : null;
+      const svg = pointerTarget ? pointerTarget.closest("[data-slip-chart] svg") : null;
+      if (!svg) {
+        return;
+      }
+      if (event.relatedTarget instanceof Node && svg.contains(event.relatedTarget)) {
+        return;
+      }
+      const chart = svg.closest("[data-slip-chart]");
+      if (chart) {
+        hideChartScrub(chart);
+      }
+    });
+    document.addEventListener("click", (event) => {
+      const chartTarget = event.target instanceof Element ? event.target : null;
+      const toggle = chartTarget ? chartTarget.closest("[data-chart-toggle-leg][data-chart-slip]") : null;
+      if (!toggle) {
+        return;
+      }
+      const slipID = toggle.getAttribute("data-chart-slip");
+      if (!slipID) {
+        return;
+      }
+      const legID = toggle.getAttribute("data-chart-toggle-leg") || "";
+      toggleSlipChartOverlay(state, slipID, legID);
+    });
+    ctx2.bus.on("htmx:afterSwap", () => {
+      restoreSlipChartOverlays(state, document);
+    });
   }
 
   // web/client/core/pulse.ts
@@ -3412,8 +4381,6 @@
       const target = event.detail && event.detail.target || document;
       const swapRoot = swappedRoot(event);
       formatTimes(swapRoot);
-      restoreSlipChartOverlays(document);
-      initResearchCharts(swapRoot);
       const sheetTrigger = modalTriggerOutsideSearch(modalRequestTrigger(event));
       const targetID = target instanceof Element ? target.id : "";
       if (targetID === "leg-sheet-body") {
@@ -3441,11 +4408,9 @@
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", () => {
         formatTimes(document);
-        initResearchCharts(document);
       });
     } else {
       formatTimes(document);
-      initResearchCharts(document);
     }
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
@@ -4770,927 +5735,6 @@
       toggle.setAttribute("aria-expanded", isOpen ? "false" : "true");
       drawer.hidden = isOpen;
     });
-    const activeSlipChartOverlays = /* @__PURE__ */ new Map();
-    function setToggleButtonClasses(button, pressed, isChip) {
-      if (isChip) {
-        button.classList.toggle("border-accent", pressed);
-        button.classList.toggle("bg-accent-soft", pressed);
-        button.classList.toggle("text-ink", pressed);
-        button.classList.toggle("border-line-strong", !pressed);
-        button.classList.toggle("bg-surface", !pressed);
-        button.classList.toggle("text-ink-muted", !pressed);
-        return;
-      }
-      button.classList.toggle("border-accent", pressed);
-      button.classList.toggle("bg-accent-soft", pressed);
-      button.classList.toggle("border-line", !pressed);
-      button.classList.toggle("bg-surface-2", !pressed);
-    }
-    function applySlipChartOverlay(chart) {
-      if (!chart) {
-        return;
-      }
-      const slipID = chart.getAttribute("data-slip-chart");
-      if (!slipID) {
-        return;
-      }
-      let selectedLegID = activeSlipChartOverlays.get(slipID) || "";
-      if (selectedLegID !== "") {
-        const legMatch = chart.querySelector(`[data-overlay-leg="${escapeAttrValue(selectedLegID)}"]`);
-        if (!legMatch) {
-          selectedLegID = "";
-          activeSlipChartOverlays.delete(slipID);
-        }
-      }
-      const autoGroup = chart.querySelector('[data-chart-mode="auto"]');
-      const overlayGroup = chart.querySelector('[data-chart-mode="overlay"]');
-      if (autoGroup) {
-        autoGroup.toggleAttribute("hidden", selectedLegID !== "");
-      }
-      if (overlayGroup) {
-        overlayGroup.toggleAttribute("hidden", selectedLegID === "");
-      }
-      for (const legGroup of chart.querySelectorAll("[data-overlay-leg]")) {
-        legGroup.toggleAttribute("hidden", legGroup.getAttribute("data-overlay-leg") !== selectedLegID);
-      }
-      const yMax = chart.querySelector("[data-chart-ymax]");
-      if (yMax) {
-        const autoMax = chart.getAttribute("data-auto-max") || "100";
-        yMax.textContent = selectedLegID !== "" ? "0\u2013100%" : `0\u2013${autoMax}%`;
-      }
-      const legend = chart.querySelector("[data-chart-legend]");
-      if (legend) {
-        const activeLeg = selectedLegID ? chart.querySelector(`[data-overlay-leg="${escapeAttrValue(selectedLegID)}"]`) : null;
-        if (activeLeg) {
-          const labelEl = legend.querySelector("[data-chart-legend-label]");
-          const swatchEl = legend.querySelector("[data-chart-legend-swatch]");
-          const legLabel = activeLeg.getAttribute("data-leg-label") || "";
-          const legChance = activeLeg.getAttribute("data-leg-chance") || "";
-          const legStroke = activeLeg.getAttribute("data-leg-stroke") || "";
-          if (labelEl) {
-            labelEl.textContent = legChance ? `${legLabel} ${legChance}` : legLabel;
-          }
-          if (swatchEl) {
-            swatchEl.className = `inline-block w-3 shrink-0 border-t-2 border-dashed border-current ${legStroke}`;
-          }
-          legend.classList.remove("hidden");
-          legend.classList.add("inline-flex");
-        } else {
-          legend.classList.add("hidden");
-          legend.classList.remove("inline-flex");
-        }
-      }
-      hideChartScrub(chart);
-      const buttons = document.querySelectorAll(`[data-chart-toggle-leg][data-chart-slip="${escapeAttrValue(slipID)}"]`);
-      for (const button of buttons) {
-        const buttonLegID = button.getAttribute("data-chart-toggle-leg") || "";
-        const pressed = buttonLegID === selectedLegID;
-        button.setAttribute("aria-pressed", pressed ? "true" : "false");
-        setToggleButtonClasses(button, pressed, chart.contains(button));
-      }
-    }
-    let activeScrubChart = null;
-    let activeScrubPointerId = null;
-    function parseScrubPoints(raw) {
-      if (!raw) {
-        return [];
-      }
-      try {
-        const parsed = parseJSON(raw);
-        return Array.isArray(parsed) ? parsed : [];
-      } catch {
-        return [];
-      }
-    }
-    function getChartScrubPoints(chart) {
-      const slipID = chart.getAttribute("data-slip-chart") || "";
-      const selectedLegID = activeSlipChartOverlays.get(slipID) || "";
-      if (selectedLegID !== "") {
-        const legGroup = chart.querySelector(`[data-overlay-leg="${escapeAttrValue(selectedLegID)}"]`);
-        if (legGroup) {
-          const legPoints = parseScrubPoints(legGroup.getAttribute("data-leg-points"));
-          if (legPoints.length > 0) {
-            return { points: legPoints, useFullY: true, strokeClass: legGroup.getAttribute("data-leg-stroke") || "" };
-          }
-        }
-      }
-      return {
-        points: parseScrubPoints(chart.getAttribute("data-chart-points")),
-        useFullY: selectedLegID !== "",
-        strokeClass: ""
-      };
-    }
-    function findNearestScrubPoint(points, targetX) {
-      let lo = 0;
-      let hi = points.length - 1;
-      while (lo < hi) {
-        const mid = lo + hi >> 1;
-        if (points[mid].x < targetX) {
-          lo = mid + 1;
-        } else {
-          hi = mid;
-        }
-      }
-      if (lo > 0 && Math.abs(points[lo - 1].x - targetX) <= Math.abs(points[lo].x - targetX)) {
-        return points[lo - 1];
-      }
-      return points[lo];
-    }
-    function clientXToChartX(svg, clientX) {
-      const rect = svg.getBoundingClientRect();
-      if (!rect || rect.width <= 0) {
-        return 0;
-      }
-      const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-      return ratio * 320;
-    }
-    function formatScrubReadout(pt) {
-      const timeOrClock = pt.clockLabel || pt.timeLabel || "";
-      let chance = `${pt.probPct}%`;
-      if (pt.deltaPct) {
-        chance += ` (${pt.deltaPct})`;
-      }
-      const parts = [];
-      if (timeOrClock) {
-        parts.push(timeOrClock);
-      }
-      parts.push(chance);
-      if (pt.eventNote) {
-        parts.push(pt.eventNote);
-      }
-      return parts.join(" \xB7 ");
-    }
-    function showChartScrub(chart, clientX) {
-      if (!chart) {
-        return;
-      }
-      const svg = chart.querySelector("svg");
-      const scrubGroup = chart.querySelector("[data-chart-scrub]");
-      const scrubLine = chart.querySelector("[data-chart-scrub-line]");
-      const scrubDot = chart.querySelector("[data-chart-scrub-dot]");
-      const readout = chart.querySelector("[data-chart-readout]");
-      if (!svg || !scrubGroup || !scrubLine || !scrubDot) {
-        return;
-      }
-      const { points, useFullY, strokeClass } = getChartScrubPoints(chart);
-      if (!points || points.length === 0) {
-        return;
-      }
-      const x = clientXToChartX(svg, clientX);
-      const pt = findNearestScrubPoint(points, x);
-      if (!pt) {
-        return;
-      }
-      if (!scrubDot.hasAttribute("data-default-class")) {
-        scrubDot.setAttribute("data-default-class", scrubDot.getAttribute("class") || "");
-      }
-      const defaultClass = scrubDot.getAttribute("data-default-class") || "";
-      scrubDot.setAttribute("class", strokeClass || defaultClass);
-      const y = useFullY ? pt.fullY : typeof pt.autoY === "number" ? pt.autoY : pt.fullY;
-      const px = pt.x.toFixed(1);
-      const py = y.toFixed(1);
-      scrubLine.setAttribute("x1", px);
-      scrubLine.setAttribute("x2", px);
-      scrubDot.setAttribute("cx", px);
-      scrubDot.setAttribute("cy", py);
-      scrubGroup.removeAttribute("hidden");
-      if (readout) {
-        readout.textContent = formatScrubReadout(pt);
-      }
-    }
-    function hideChartScrub(chart) {
-      if (!chart) {
-        return;
-      }
-      const scrubGroup = chart.querySelector("[data-chart-scrub]");
-      if (scrubGroup) {
-        scrubGroup.setAttribute("hidden", "");
-      }
-      const readout = chart.querySelector("[data-chart-readout]");
-      if (readout) {
-        readout.textContent = "";
-      }
-    }
-    function restoreSlipChartOverlays(root) {
-      activeScrubChart = null;
-      activeScrubPointerId = null;
-      const scope = root instanceof Element || root instanceof Document ? root : document;
-      if (scope instanceof Element && scope.matches("[data-slip-chart]")) {
-        applySlipChartOverlay(scope);
-      }
-      for (const chart of scope.querySelectorAll("[data-slip-chart]")) {
-        applySlipChartOverlay(chart);
-      }
-    }
-    document.addEventListener("pointerdown", (event) => {
-      const pointerTarget = event.target instanceof Element ? event.target : null;
-      const svg = pointerTarget ? pointerTarget.closest("[data-slip-chart] svg") : null;
-      if (!svg) {
-        return;
-      }
-      const chart = svg.closest("[data-slip-chart]");
-      if (!chart) {
-        return;
-      }
-      activeScrubChart = chart;
-      activeScrubPointerId = event.pointerId;
-      showChartScrub(chart, event.clientX);
-    });
-    document.addEventListener("pointermove", (event) => {
-      if (activeScrubChart && event.pointerId === activeScrubPointerId) {
-        showChartScrub(activeScrubChart, event.clientX);
-        return;
-      }
-      if (event.pointerType === "mouse" && !activeScrubChart) {
-        const pointerTarget = event.target instanceof Element ? event.target : null;
-        const svg = pointerTarget ? pointerTarget.closest("[data-slip-chart] svg") : null;
-        if (svg) {
-          const chart = svg.closest("[data-slip-chart]");
-          if (chart) {
-            showChartScrub(chart, event.clientX);
-          }
-        }
-      }
-    });
-    function clearActiveScrub(event) {
-      if (!activeScrubChart || event.pointerId !== activeScrubPointerId) {
-        return;
-      }
-      hideChartScrub(activeScrubChart);
-      activeScrubChart = null;
-      activeScrubPointerId = null;
-    }
-    document.addEventListener("pointerup", clearActiveScrub);
-    document.addEventListener("pointercancel", clearActiveScrub);
-    document.addEventListener("pointerout", (event) => {
-      if (event.pointerType !== "mouse" || activeScrubChart) {
-        return;
-      }
-      const pointerTarget = event.target instanceof Element ? event.target : null;
-      const svg = pointerTarget ? pointerTarget.closest("[data-slip-chart] svg") : null;
-      if (!svg) {
-        return;
-      }
-      if (event.relatedTarget instanceof Node && svg.contains(event.relatedTarget)) {
-        return;
-      }
-      const chart = svg.closest("[data-slip-chart]");
-      if (chart) {
-        hideChartScrub(chart);
-      }
-    });
-    document.addEventListener("click", (event) => {
-      const chartTarget = event.target instanceof Element ? event.target : null;
-      const toggle = chartTarget ? chartTarget.closest("[data-chart-toggle-leg][data-chart-slip]") : null;
-      if (!toggle) {
-        return;
-      }
-      const slipID = toggle.getAttribute("data-chart-slip");
-      if (!slipID) {
-        return;
-      }
-      const legID = toggle.getAttribute("data-chart-toggle-leg") || "";
-      const current = activeSlipChartOverlays.get(slipID) || "";
-      const next = legID === "" || current === legID ? "" : legID;
-      if (next === "") {
-        activeSlipChartOverlays.delete(slipID);
-      } else {
-        activeSlipChartOverlays.set(slipID, next);
-      }
-      for (const chart of document.querySelectorAll(`[data-slip-chart="${escapeAttrValue(slipID)}"]`)) {
-        applySlipChartOverlay(chart);
-      }
-    });
-    let activeRecordChart = null;
-    let activeRecordChartPoint = null;
-    let activeRecordChartPinned = false;
-    function recordChartPopover(chart) {
-      return chart ? chart.querySelector("[data-chart-popover]") : null;
-    }
-    function recordChartFinePointer(event) {
-      if (event.pointerType !== "mouse") {
-        return false;
-      }
-      if (typeof window.matchMedia !== "function") {
-        return true;
-      }
-      return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-    }
-    function renderRecordChartPopover(popover, point) {
-      const title = (point.getAttribute("data-title") || "").trim();
-      const subtitle = (point.getAttribute("data-subtitle") || "").trim();
-      const href = (point.getAttribute("data-href") || "").trim();
-      popover.replaceChildren();
-      if (title) {
-        const heading = document.createElement("p");
-        heading.className = "font-semibold text-ink leading-snug";
-        heading.textContent = title;
-        popover.appendChild(heading);
-      }
-      if (subtitle) {
-        const detail = document.createElement("p");
-        detail.className = title ? "mt-0.5 text-ink-muted leading-snug" : "text-ink-muted leading-snug";
-        detail.textContent = subtitle;
-        popover.appendChild(detail);
-      }
-      if (href && href.startsWith("/")) {
-        const link = document.createElement("a");
-        link.href = href;
-        link.className = "mt-1.5 inline-flex items-center font-medium text-ink underline decoration-accent decoration-2 underline-offset-2 hover:text-ink-muted";
-        link.textContent = "View \u2192";
-        popover.appendChild(link);
-      }
-    }
-    function positionRecordChartPopover(chart, popover, point) {
-      const chartRect = chart.getBoundingClientRect();
-      const target = point.querySelector("circle:nth-of-type(2)") || point;
-      const dotRect = target.getBoundingClientRect();
-      if (!chartRect.width || !chartRect.height) {
-        return;
-      }
-      popover.style.left = "0px";
-      popover.style.top = "0px";
-      const popWidth = popover.offsetWidth || 0;
-      const popHeight = popover.offsetHeight || 0;
-      const pad = 8;
-      const gap = 10;
-      const dotCenterX = dotRect.left - chartRect.left + dotRect.width / 2;
-      const dotTop = dotRect.top - chartRect.top;
-      const dotBottom = dotRect.bottom - chartRect.top;
-      let left = dotCenterX - popWidth / 2;
-      const maxLeft = Math.max(pad, chartRect.width - popWidth - pad);
-      left = Math.max(pad, Math.min(left, maxLeft));
-      let top = dotTop - popHeight - gap;
-      if (top < pad) {
-        top = dotBottom + gap;
-      }
-      const maxTop = Math.max(pad, chartRect.height - popHeight - pad);
-      top = Math.max(pad, Math.min(top, maxTop));
-      popover.style.left = `${Math.round(left)}px`;
-      popover.style.top = `${Math.round(top)}px`;
-    }
-    function closeRecordChartPopover(chart = activeRecordChart) {
-      if (activeRecordChartPoint && (!chart || chart === activeRecordChart)) {
-        activeRecordChartPoint.classList.remove("is-active");
-        activeRecordChartPoint.setAttribute("aria-expanded", "false");
-      }
-      const popover = recordChartPopover(chart);
-      if (popover) {
-        popover.hidden = true;
-        popover.style.left = "";
-        popover.style.top = "";
-      }
-      if (!chart || chart === activeRecordChart) {
-        activeRecordChart = null;
-        activeRecordChartPoint = null;
-        activeRecordChartPinned = false;
-      }
-    }
-    function openRecordChartPoint(chart, point, { pinned = false } = {}) {
-      const popover = recordChartPopover(chart);
-      if (!popover || !point) {
-        return;
-      }
-      if (activeRecordChartPoint && activeRecordChartPoint !== point) {
-        activeRecordChartPoint.classList.remove("is-active");
-        activeRecordChartPoint.setAttribute("aria-expanded", "false");
-      }
-      if (activeRecordChart && activeRecordChart !== chart) {
-        closeRecordChartPopover(activeRecordChart);
-      }
-      activeRecordChart = chart;
-      activeRecordChartPoint = point;
-      activeRecordChartPinned = pinned;
-      point.classList.add("is-active");
-      point.setAttribute("aria-expanded", "true");
-      renderRecordChartPopover(popover, point);
-      popover.hidden = false;
-      positionRecordChartPopover(chart, popover, point);
-    }
-    document.addEventListener("click", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (target && target.closest("[data-chart-popover]")) {
-        return;
-      }
-      const point = target ? target.closest("[data-chart-point]") : null;
-      const chart = point ? point.closest("[data-record-chart]") : null;
-      if (chart && point) {
-        if (activeRecordChartPoint === point && activeRecordChartPinned) {
-          closeRecordChartPopover(chart);
-        } else {
-          openRecordChartPoint(chart, point, { pinned: true });
-        }
-        return;
-      }
-      if (activeRecordChart) {
-        closeRecordChartPopover(activeRecordChart);
-      }
-    });
-    document.addEventListener(
-      "pointerenter",
-      (event) => {
-        if (!recordChartFinePointer(event)) {
-          return;
-        }
-        const target = event.target instanceof Element ? event.target : null;
-        const point = target ? target.closest("[data-chart-point]") : null;
-        const chart = point ? point.closest("[data-record-chart]") : null;
-        if (!chart || !point) {
-          return;
-        }
-        if (activeRecordChartPoint === point && activeRecordChartPinned) {
-          return;
-        }
-        openRecordChartPoint(chart, point, { pinned: false });
-      },
-      { capture: true }
-    );
-    document.addEventListener(
-      "pointerleave",
-      (event) => {
-        if (!recordChartFinePointer(event) || !activeRecordChart || activeRecordChartPinned) {
-          return;
-        }
-        const target = event.target instanceof Element ? event.target : null;
-        if (target !== activeRecordChart) {
-          return;
-        }
-        const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-        if (related && activeRecordChart.contains(related)) {
-          return;
-        }
-        closeRecordChartPopover(activeRecordChart);
-      },
-      { capture: true }
-    );
-    document.addEventListener("focusin", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      const point = target ? target.closest("[data-chart-point]") : null;
-      const chart = point ? point.closest("[data-record-chart]") : null;
-      if (!chart || !point) {
-        return;
-      }
-      const keepPinned = activeRecordChartPoint === point && activeRecordChartPinned;
-      openRecordChartPoint(chart, point, { pinned: keepPinned });
-    });
-    document.addEventListener("focusout", (event) => {
-      if (!activeRecordChart || activeRecordChartPinned) {
-        return;
-      }
-      const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-      if (related && activeRecordChart.contains(related)) {
-        return;
-      }
-      closeRecordChartPopover(activeRecordChart);
-    });
-    document.addEventListener("keydown", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (event.key === "Escape" && activeRecordChart) {
-        const point = activeRecordChartPoint;
-        const chart = activeRecordChart;
-        closeRecordChartPopover(chart);
-        if (point && document.activeElement && chart.contains(document.activeElement)) {
-          point.focus();
-        }
-        return;
-      }
-      if (event.key === "Enter" || event.key === " ") {
-        const point = target ? target.closest("[data-chart-point]") : null;
-        const chart = point ? point.closest("[data-record-chart]") : null;
-        if (!chart || !point) {
-          return;
-        }
-        event.preventDefault();
-        if (activeRecordChartPoint === point && activeRecordChartPinned) {
-          closeRecordChartPopover(chart);
-        } else {
-          openRecordChartPoint(chart, point, { pinned: true });
-        }
-      }
-    });
-    document.addEventListener("htmx:beforeSwap", () => {
-      if (activeRecordChart) {
-        closeRecordChartPopover(activeRecordChart);
-      }
-    });
-    window.addEventListener("resize", () => {
-      if (!activeRecordChart || !activeRecordChart.isConnected || !activeRecordChartPoint) {
-        if (activeRecordChart) {
-          closeRecordChartPopover();
-        }
-        return;
-      }
-      const popover = recordChartPopover(activeRecordChart);
-      if (popover && !popover.hidden) {
-        positionRecordChartPopover(activeRecordChart, popover, activeRecordChartPoint);
-      }
-    });
-    let activeResearchBar = null;
-    let activeResearchBarPinned = false;
-    function researchBarFinePointer(event) {
-      if (event.pointerType !== "mouse") {
-        return false;
-      }
-      if (typeof window.matchMedia !== "function") {
-        return true;
-      }
-      return window.matchMedia("(hover: hover) and (pointer: fine)").matches;
-    }
-    function researchBarChips(bar) {
-      const chips = [];
-      const add = (text) => {
-        const trimmed = (text || "").trim();
-        if (trimmed && !chips.includes(trimmed)) {
-          chips.push(trimmed);
-        }
-      };
-      add(bar.getAttribute("data-bar-opponent"));
-      add(bar.getAttribute("data-bar-def-overall"));
-      add(bar.getAttribute("data-bar-def-pos"));
-      add(bar.getAttribute("data-bar-weather"));
-      add(bar.getAttribute("data-bar-meta"));
-      add(bar.getAttribute("data-bar-own-line"));
-      for (const value of bar.querySelectorAll("[data-bar-correlated]")) {
-        const label = value.getAttribute("data-bar-correlated-label") || "";
-        const display = (value.textContent || "").trim();
-        if (display) {
-          add(label ? `${label} ${display}` : display);
-        }
-      }
-      return chips;
-    }
-    function resetResearchBarStrip(strip) {
-      if (!strip) {
-        return;
-      }
-      strip.replaceChildren();
-      const emptyAttr = strip.getAttribute("data-bar-detail-empty");
-      const emptyText = emptyAttr === null ? "Hover or tap a game bar to inspect" : emptyAttr;
-      strip.classList.remove("border-accent/50", "bg-accent-soft", "text-ink");
-      strip.classList.add("border-line", "bg-surface", "text-ink-subtle");
-      if (!emptyText) {
-        strip.hidden = true;
-        return;
-      }
-      strip.hidden = false;
-      const placeholder = document.createElement("span");
-      placeholder.textContent = emptyText;
-      strip.appendChild(placeholder);
-    }
-    function renderResearchBarStrip(scope, bar) {
-      const strip = scope ? scope.querySelector("[data-bar-detail-strip]") : null;
-      if (!strip || !bar) {
-        return;
-      }
-      const title = (bar.getAttribute("data-bar-title") || "").trim();
-      const chips = researchBarChips(bar).filter((chip) => !title.includes(chip));
-      if (!title && chips.length === 0) {
-        resetResearchBarStrip(strip);
-        return;
-      }
-      strip.hidden = false;
-      strip.replaceChildren();
-      if (title) {
-        const heading = document.createElement("span");
-        heading.className = "w-full font-semibold text-ink";
-        heading.textContent = title;
-        strip.appendChild(heading);
-      }
-      for (const chip of chips) {
-        const item = document.createElement("span");
-        item.className = "rounded border border-line bg-surface px-1.5 py-0.5";
-        item.textContent = chip;
-        strip.appendChild(item);
-      }
-      strip.classList.remove("border-line", "bg-surface", "text-ink-subtle");
-      strip.classList.add("border-accent/50", "bg-accent-soft", "text-ink");
-    }
-    function setResearchBarActive(bar, active) {
-      if (!bar) {
-        return;
-      }
-      bar.classList.toggle("is-active", active);
-      bar.setAttribute("aria-expanded", active ? "true" : "false");
-      const scope = bar.closest("[data-bar-group]") || bar.closest("[data-bar-detail-scope]");
-      if (!scope) {
-        return;
-      }
-      const bars = Array.from(scope.querySelectorAll("[data-bar-inspect]"));
-      const index = bars.indexOf(bar);
-      if (index < 0) {
-        return;
-      }
-      for (const row of scope.querySelectorAll("[data-chart-cols]")) {
-        if (row.hasAttribute("data-player-chart-plot")) {
-          continue;
-        }
-        const cell = row.children[index];
-        if (cell) {
-          cell.classList.toggle("is-bar-highlight", active);
-        }
-      }
-    }
-    let researchBarLeaveTimer = null;
-    function cancelResearchBarLeave() {
-      if (researchBarLeaveTimer !== null) {
-        window.clearTimeout(researchBarLeaveTimer);
-        researchBarLeaveTimer = null;
-      }
-    }
-    function closeResearchBar(bar = activeResearchBar) {
-      cancelResearchBarLeave();
-      if (!bar) {
-        activeResearchBar = null;
-        activeResearchBarPinned = false;
-        return;
-      }
-      const scope = bar.closest("[data-bar-detail-scope]");
-      setResearchBarActive(bar, false);
-      if (scope) {
-        resetResearchBarStrip(scope.querySelector("[data-bar-detail-strip]"));
-      }
-      if (activeResearchBar === bar) {
-        activeResearchBar = null;
-        activeResearchBarPinned = false;
-      }
-    }
-    function openResearchBar(bar, { pinned = false } = {}) {
-      cancelResearchBarLeave();
-      const scope = bar ? bar.closest("[data-bar-detail-scope]") : null;
-      if (!scope) {
-        return;
-      }
-      if (activeResearchBar && activeResearchBar !== bar) {
-        const prevScope = activeResearchBar.closest("[data-bar-detail-scope]");
-        setResearchBarActive(activeResearchBar, false);
-        if (prevScope && prevScope !== scope) {
-          resetResearchBarStrip(prevScope.querySelector("[data-bar-detail-strip]"));
-        }
-      }
-      activeResearchBar = bar;
-      activeResearchBarPinned = pinned;
-      setResearchBarActive(bar, true);
-      renderResearchBarStrip(scope, bar);
-    }
-    function applyResearchOverlay(chart, key) {
-      if (!chart) {
-        return;
-      }
-      for (const group of chart.querySelectorAll("[data-overlay-series]")) {
-        const show = key !== "" && group.getAttribute("data-overlay-series") === key;
-        group.toggleAttribute("hidden", !show);
-      }
-      for (const toggle of chart.querySelectorAll("[data-overlay-toggle]")) {
-        const pressed = key !== "" && toggle.getAttribute("data-overlay-toggle") === key;
-        toggle.setAttribute("aria-pressed", pressed ? "true" : "false");
-      }
-      chart.setAttribute("data-active-overlay", key);
-    }
-    function applyTeamFormMode(chart, mode) {
-      if (!chart) {
-        return;
-      }
-      const panels = Array.from(chart.querySelectorAll("[data-team-form-panel]"));
-      if (panels.length === 0) {
-        return;
-      }
-      let active = mode;
-      if (!panels.some((panel) => panel.getAttribute("data-team-form-panel") === active)) {
-        active = panels[0].getAttribute("data-team-form-panel") || "margin";
-      }
-      for (const panel of panels) {
-        const show = panel.getAttribute("data-team-form-panel") === active;
-        panel.hidden = !show;
-        panel.classList.toggle("hidden", !show);
-      }
-      for (const toggle of chart.querySelectorAll("[data-team-form-toggle]")) {
-        const pressed = toggle.getAttribute("data-team-form-toggle") === active;
-        toggle.setAttribute("aria-pressed", pressed ? "true" : "false");
-      }
-      chart.setAttribute("data-active-mode", active);
-    }
-    function applyEPAView(card, view) {
-      if (!card) {
-        return;
-      }
-      const panels = Array.from(card.querySelectorAll("[data-epa-view-panel]"));
-      if (panels.length === 0) {
-        return;
-      }
-      let active = view;
-      if (!panels.some((panel) => panel.getAttribute("data-epa-view-panel") === active)) {
-        active = panels[0].getAttribute("data-epa-view-panel") || "matchup";
-      }
-      for (const panel of panels) {
-        const show = panel.getAttribute("data-epa-view-panel") === active;
-        panel.hidden = !show;
-        panel.classList.toggle("hidden", !show);
-      }
-      for (const toggle of card.querySelectorAll("[data-epa-view-toggle]")) {
-        const pressed = toggle.getAttribute("data-epa-view-toggle") === active;
-        toggle.setAttribute("aria-pressed", pressed ? "true" : "false");
-      }
-      card.setAttribute("data-epa-view", active);
-    }
-    function initPlayerChartScroll(root) {
-      const scope = root instanceof Element || root instanceof Document ? root : document;
-      const charts = [];
-      if (scope instanceof HTMLElement && scope.matches("[data-player-chart-scroll]")) {
-        charts.push(scope);
-      }
-      if (scope.querySelectorAll) {
-        charts.push(...scope.querySelectorAll("[data-player-chart-scroll]"));
-      }
-      for (const chart of charts) {
-        if (!chart || chart.dataset.scrollReady === "true") {
-          continue;
-        }
-        chart.dataset.scrollReady = "true";
-        chart.scrollLeft = chart.scrollWidth;
-      }
-    }
-    function initResearchCharts(root) {
-      const scope = root instanceof Element || root instanceof Document ? root : document;
-      initPlayerChartScroll(scope);
-      const teamCharts = [];
-      if (scope instanceof HTMLElement && scope.matches("[data-team-form-chart]")) {
-        teamCharts.push(scope);
-      }
-      if (scope.querySelectorAll) {
-        teamCharts.push(...scope.querySelectorAll("[data-team-form-chart]"));
-      }
-      for (const chart of teamCharts) {
-        if (chart.dataset.researchReady === "true") {
-          continue;
-        }
-        chart.dataset.researchReady = "true";
-        applyTeamFormMode(chart, chart.getAttribute("data-default-mode") || "margin");
-      }
-      const epaCards = [];
-      if (scope instanceof HTMLElement && scope.matches("[data-epa-card]")) {
-        epaCards.push(scope);
-      }
-      if (scope.querySelectorAll) {
-        epaCards.push(...scope.querySelectorAll("[data-epa-card]"));
-      }
-      for (const card of epaCards) {
-        if (card.dataset.researchReady === "true") {
-          continue;
-        }
-        card.dataset.researchReady = "true";
-        applyEPAView(card, "matchup");
-      }
-      const overlayCharts = [];
-      if (scope instanceof HTMLElement && scope.matches("[data-player-chart-card]")) {
-        overlayCharts.push(scope);
-      }
-      if (scope.querySelectorAll) {
-        overlayCharts.push(...scope.querySelectorAll("[data-player-chart-card]"));
-      }
-      const seen = /* @__PURE__ */ new Set();
-      for (const chart of overlayCharts) {
-        if (!chart || seen.has(chart) || !chart.querySelector("[data-overlay-series]")) {
-          continue;
-        }
-        seen.add(chart);
-        applyResearchOverlay(chart, chart.getAttribute("data-active-overlay") || "");
-      }
-    }
-    document.addEventListener("click", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      if (!target) {
-        return;
-      }
-      const bar = target.closest("[data-bar-inspect]");
-      if (bar) {
-        if (activeResearchBar === bar && activeResearchBarPinned) {
-          closeResearchBar(bar);
-        } else {
-          openResearchBar(bar, { pinned: true });
-        }
-        return;
-      }
-      const overlayToggle = target.closest("[data-overlay-toggle]");
-      if (overlayToggle && !overlayToggle.disabled) {
-        const chart = overlayToggle.closest("[data-player-chart-card]");
-        if (chart) {
-          const key = overlayToggle.getAttribute("data-overlay-toggle") || "";
-          const current = chart.getAttribute("data-active-overlay") || "";
-          applyResearchOverlay(chart, current === key ? "" : key);
-        }
-        if (activeResearchBar) {
-          closeResearchBar(activeResearchBar);
-        }
-        return;
-      }
-      const teamToggle = target.closest("[data-team-form-toggle]");
-      if (teamToggle) {
-        const chart = teamToggle.closest("[data-team-form-chart]");
-        const mode = teamToggle.getAttribute("data-team-form-toggle") || "";
-        if (chart) {
-          applyTeamFormMode(chart, mode);
-        }
-        if (activeResearchBar) {
-          closeResearchBar(activeResearchBar);
-        }
-        return;
-      }
-      const epaToggle = target.closest("[data-epa-view-toggle]");
-      if (epaToggle) {
-        const card = epaToggle.closest("[data-epa-card]");
-        const view = epaToggle.getAttribute("data-epa-view-toggle") || "";
-        if (card) {
-          applyEPAView(card, view);
-        }
-        return;
-      }
-      if (activeResearchBar && !target.closest("[data-bar-detail-strip]")) {
-        closeResearchBar(activeResearchBar);
-      }
-    });
-    document.addEventListener(
-      "pointerenter",
-      (event) => {
-        if (!researchBarFinePointer(event)) {
-          return;
-        }
-        const target = event.target instanceof Element ? event.target : null;
-        if (target && target.closest("[data-bar-detail-strip]")) {
-          cancelResearchBarLeave();
-          return;
-        }
-        const bar = target ? target.closest("[data-bar-inspect]") : null;
-        if (!bar) {
-          return;
-        }
-        if (activeResearchBar === bar && activeResearchBarPinned) {
-          return;
-        }
-        openResearchBar(bar, { pinned: false });
-      },
-      { capture: true }
-    );
-    document.addEventListener(
-      "pointerleave",
-      (event) => {
-        if (!researchBarFinePointer(event) || !activeResearchBar || activeResearchBarPinned) {
-          return;
-        }
-        const target = event.target instanceof Element ? event.target : null;
-        const scope = target ? target.closest("[data-bar-detail-scope]") : null;
-        if (!scope || !scope.contains(activeResearchBar)) {
-          return;
-        }
-        const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-        if (related && scope.contains(related)) {
-          return;
-        }
-        cancelResearchBarLeave();
-        const barToClose = activeResearchBar;
-        researchBarLeaveTimer = window.setTimeout(() => {
-          researchBarLeaveTimer = null;
-          if (activeResearchBar === barToClose && !activeResearchBarPinned) {
-            closeResearchBar(barToClose);
-          }
-        }, 150);
-      },
-      { capture: true }
-    );
-    document.addEventListener("focusin", (event) => {
-      const target = event.target instanceof Element ? event.target : null;
-      const bar = target ? target.closest("[data-bar-inspect]") : null;
-      if (!bar) {
-        return;
-      }
-      if (activeResearchBar === bar && activeResearchBarPinned) {
-        return;
-      }
-      openResearchBar(bar, { pinned: false });
-    });
-    document.addEventListener("focusout", (event) => {
-      if (!activeResearchBar || activeResearchBarPinned) {
-        return;
-      }
-      const related = event.relatedTarget instanceof Node ? event.relatedTarget : null;
-      const scope = activeResearchBar.closest("[data-bar-detail-scope]");
-      if (related && scope && scope.contains(related)) {
-        return;
-      }
-      closeResearchBar(activeResearchBar);
-    });
-    document.addEventListener("keydown", (event) => {
-      if (event.key !== "Escape" || !activeResearchBar) {
-        return;
-      }
-      const bar = activeResearchBar;
-      bar.focus();
-      closeResearchBar(bar);
-    });
-    document.addEventListener("htmx:beforeSwap", () => {
-      if (activeResearchBar) {
-        closeResearchBar(activeResearchBar);
-      }
-    });
     function bankrollFormatDollars(amount) {
       if (!Number.isFinite(amount)) {
         return "";
@@ -6797,4 +6841,7 @@
   initPlayPopovers(ctx);
   initSearch(ctx, (message, tone) => legacy.showToast(message, tone));
   initTrail(ctx);
+  initSlipCharts(ctx);
+  initRecordCharts(ctx);
+  initResearch(ctx);
 })();

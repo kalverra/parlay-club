@@ -2,6 +2,9 @@
 
 import type { ClientContext } from "./core/context.ts";
 import { createLifecycleBus } from "./core/htmx.ts";
+import { initRecordCharts } from "./features/charts/record.ts";
+import { initResearch } from "./features/charts/research.ts";
+import { initSlipCharts } from "./features/charts/slip.ts";
 import { initDock } from "./features/dock.ts";
 import { initFeedback } from "./features/feedback.ts";
 import { initLiveFlash } from "./features/live-flash.ts";
@@ -37,3 +40,6 @@ initTerms(ctx);
 initPlayPopovers(ctx);
 initSearch(ctx, (message, tone) => legacy.showToast(message, tone));
 initTrail(ctx);
+initSlipCharts(ctx);
+initRecordCharts(ctx);
+initResearch(ctx);

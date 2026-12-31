@@ -460,7 +460,7 @@ Complexity: medium (three chart surfaces share overlay, popover, and scrub patte
 
 Risk: medium (chart overlays restore across swaps and a lost overlay reads as a data bug)
 
-- [ ] Move slip chart overlays and scrub, the Record Book point inspector, and research chart initialization into
+- [x] Move slip chart overlays and scrub, the Record Book point inspector, and research chart initialization into
       `features/charts/*.ts`, with unit tests for overlay state and popover positioning.
 - [ ] Add behavior tests for overlay restore after a swap, scrub readout, and research chart init, then delete the Go
       tests those replace.
