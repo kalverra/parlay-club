@@ -237,7 +237,7 @@ not the archive payout effect).
 - [x] Replace the cutpoint function with the evidence decision (`valueGoodMinScore`, `valueRipOffHoldPoints`, `Rip Off`
       checked first), rework `valueVerdicts` and the fallbacks so a nothing-measured `Fair Price` says so, update
       `Catalog()` with both hold rows and the new section rule, and update the analyzer copy tests.
-- [ ] Docs: rewrite the Price tag section of `docs/reference/analyzer-rules.md` and `docs/concepts/analyzer.md`, rewrite
+- [x] Docs: rewrite the Price tag section of `docs/reference/analyzer-rules.md` and `docs/concepts/analyzer.md`, rewrite
       the glossary `Price tag` entry and the `Signal` entry's `Good Price` definition, and update the Price tag answers
       in the web docs copy so no surface still states cutpoints or a score.
 

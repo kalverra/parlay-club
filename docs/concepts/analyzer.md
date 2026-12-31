@@ -69,27 +69,29 @@ the calibration link. See [Inline term explainers](docs-hub.md#inline-term-expla
 
 ## Price tag
 
-A leg with a price and a known market gets a Price tag (`Good Price`, `Fair Price`, or `Rip Off`), scored as
-`90 + Σ Impact`. The worst case of every row together lands at 16, so no clamp is needed and a test holds
-`Score == 90 + Σ Rows.Impact`.
+A leg with a price and a known market gets a Price tag (`Good Price`, `Fair Price`, or `Rip Off`). The score starts at
+90 and sums measured rows only, so `Score == 90 + Σ Rows.Impact` still holds; the estimated hold row scores 0.
 
 | Code | Row | Fires when | Impact |
 | ---- | --- | ---------- | ------ |
 | `chalk_tax` | Heavy chalk tax | American price heavier than −250 | −251…−300: −8, −301…−400: −15, −401…−600: −25, past −600: −40 |
-| `hold_drag` | Hold drag | Measured two-way hold, else the market baseline, above 5% | −2 per point over, cap −25 |
+| `hold_drag` | Hold drag | Measured two-way hold above 5% | −2 per point over, cap −25 |
+| `hold_drag_est` | Hold drag | Estimated market baseline above 5% | 0 (info row) |
 | `key_good_side` | Key number | Spread at −2.5, −6.5, +3.5, or +7.5 | +3 |
 | `key_bad_hook` | Bad hook | Spread at −3.5, −7.5, +2.5, or +6.5 | −4 |
 | `price_best` / `price_good` | Price vs. market | Leg implied 2+ / 1+ points below the median, with 3+ books | +4 / +2 |
 | `price_short` / `price_poor` | Price vs. market | Leg implied 1+ / 2+ points above the median, with 3+ books | −2 / −5 |
 | `price_thin` | Price vs. market | Fewer than 3 books priced the leg | 0 (info row) |
 
-Price tags use three cutpoints: `Good Price` at 88–100, `Fair Price` at 85–87, and `Rip Off` at 84 or below. `Verdict`
-comes from a Go table keyed by the tag and the row with the largest absolute impact, for example "Expensive insurance.
-Pays almost nothing and can still sink you." for a chalk-tax `Rip Off`. `Facts()` returns up to three rows that moved
-the score, largest first, or the informational row when none did; the receipt renders those.
+The tag follows the evidence, not a score cutpoint. `Rip Off` comes first and needs a material measured negative
+(`chalk_tax`, `price_poor`, a measured hold 3+ points over 5%, or two negatives). `Good Price` needs a positive measured
+row (`price_best`, `price_good`, or `key_good_side`) and a score of 88 or higher. Everything else is `Fair Price`, and a
+nothing-measured one says so in its verdict. `Verdict` keys on the tag and the largest moving row; `hold_drag_est` never
+decides it. `Facts()` returns up to three rows: moving rows largest first, then info rows.
 
-Win probability is not in the score: a fair `+250` prop gets `Good Price`, and a `−500` favorite gets `Rip Off` on the
-chalk tax alone. The tag stays standalone on a slip; a leg with no game, price, or `OTHER` market gets none.
+Win probability is not in the score: a fair `+250` prop priced better than the median gets `Good Price`, a `−500`
+favorite gets `Rip Off` on chalk tax alone, and estimated high hold is only a note. The tag stays standalone on a slip;
+a leg with no game, price, or `OTHER` market gets none.
 
 ### Price against the market
 
@@ -98,8 +100,9 @@ traditional books, the median two-way hold at that line, and how many books pric
 `Game.Quotes` as `BuildSharpLineBenchmarks`' sibling. With 3+ books, the price rows compare the leg's exact selection
 and line with the median; with fewer or no quote, `price_thin` appears and the price does not move the score.
 
-Hold drag uses the measured two-way overround, else a baseline (labeled "(est.)")—see
-[Hold baselines](../reference/analyzer-rules.md#hold-baselines) for all markets (4.5% game lines to 12% anytime TD).
+Hold drag uses the measured two-way overround as `hold_drag`; without one, `hold_drag_est` notes the baseline (labeled
+"(est.)") without moving the score or tag. See [Hold baselines](../reference/analyzer-rules.md#hold-baselines) for all
+markets (4.5% game lines to 12% anytime TD).
 
 ## Parlay grade
 

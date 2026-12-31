@@ -50,18 +50,20 @@ _Avoid:_ win probability, odds of winning
 
 ## Price tag
 
-A single-leg tag (`Good Price`, `Fair Price`, or `Rip Off`) for what a leg's price is worth against the market. Its
-score starts at 90 and moves on heavy chalk, hold above 5%, key-number hooks, and price against the median book:
-`Good Price` at 88 or higher, `Fair Price` from 85 to 87, and `Rip Off` at 84 or lower. Win probability is not part of
-the score. The tag's facts list the rows that moved it, and a leg with no price or an `OTHER` market gets no tag.
+A single-leg tag (`Good Price`, `Fair Price`, or `Rip Off`) for what a leg's price is worth against the market. It reads
+measured rows only: heavy chalk, measured two-way hold above 5%, key-number hooks, and price against the median book.
+Estimated hold is a note and never moves the tag. `Good Price` needs a positive measured row and a score of 88 or
+higher, `Rip Off` needs a material measured negative or two negatives, and everything else is `Fair Price`. Win
+probability is not part of the score. The tag's facts list the rows that moved it, and a leg with no price or an `OTHER`
+market gets no tag.
 
 _Avoid:_ edge score, value grade
 
 ## Signal
 
-One of three Signals screen tabs: `+EV` (price at least 0.5% over a real fair reference), `Good Price` (Price tag score
-of 88 or higher), and `Promising Picks` (two or more favorable stats cues, not Rip Off). A signal is a hint, not a
-prediction; every pick stays allowed.
+One of three Signals screen tabs: `+EV` (price at least 0.5% over a real fair reference), `Good Price` (a Price tag
+earned by a positive measured row and a score of 88 or higher), and `Promising Picks` (two or more favorable stats cues,
+not Rip Off). A signal is a hint, not a prediction; every pick stays allowed.
 
 _Avoid:_ lock, guaranteed pick, sure thing
 
