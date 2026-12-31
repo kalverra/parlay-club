@@ -3752,6 +3752,7 @@ func TestAnalyzerTermDrillLinksInsideDisclosures(t *testing.T) {
 		From: "/slips/7",
 		Value: webui.ValuePillView{
 			Has:     true,
+			Badge:   true,
 			Tag:     "Good Price",
 			Slug:    "good",
 			Score:   91,
@@ -3793,30 +3794,34 @@ func TestAnalyzerTermDrillLinksInsideDisclosures(t *testing.T) {
 
 	reviewRaw, err := renderer.RenderPartial("slip-review-tags", webui.SlipReviewView{
 		From: "/slips/7",
-		Parlay: webui.ParlayGradeView{
-			From:    "/slips/7",
-			Has:     true,
-			Letter:  "B",
-			Class:   "grade-b",
-			Score:   80,
-			Verdict: "The SGP tax trims the fair odds.",
-			Rows: []webui.ExplanationView{{
-				Code:   "vig",
-				Label:  "Vig load",
-				Detail: "Pace stays plain.",
-			}},
+		Cut: webui.BookCutView{
+			Has:      true,
+			Headline: "The SGP tax trims the fair odds.",
+			Short:    "Cut ~$12",
+			Compare:  "A single -110 bet: about $5",
+			Notes:    []string{"Pace stays plain."},
 		},
 		Pacing: webui.PacingView{
 			Line: "2 games",
 			Note: "De-vigged fair odds move the pace.",
 		},
-		Lints: []webui.LintView{{
+		Rows: []webui.LegLinkView{{
 			Code:          "stack",
+			Kind:          "together",
+			KindLabel:     "Together",
+			Symbol:        "≈",
+			Short:         "Fair odds stack",
 			SeverityLabel: "Yellow",
 			SeverityKey:   "yellow",
 			Class:         "lint-yellow",
 			Title:         "Fair odds stack",
 			Detail:        "A +EV leg and a line drift.",
+			From:          "/slips/7",
+			Legs: []webui.AnalyzerLegView{{
+				LegID:     1,
+				Owner:     "Ada",
+				Selection: "A +EV leg",
+			}},
 		}},
 	})
 	require.NoError(t, err)

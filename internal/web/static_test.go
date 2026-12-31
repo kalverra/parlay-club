@@ -989,7 +989,7 @@ func TestTemplatesUseSharedStripsAndDisclosureChevrons(t *testing.T) {
 		`class="ui-strip no-scrollbar -mx-1 mt-1 overflow-x-auto" aria-label="Markets"`,
 		`aria-label="Signals" data-signal-filters`,
 		`aria-label="Compare leg hit chance"`,
-		`class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-parlay-receipt`,
+		`class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-book-cut-receipt`,
 		"ui-disclosure-chevron",
 	} {
 		assert.Contains(t, partials, want)

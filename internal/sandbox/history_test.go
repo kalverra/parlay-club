@@ -126,7 +126,7 @@ func TestSeedHistoryBuildsReplayableRecordBook(t *testing.T) {
 	require.Len(t, dataset.Weeks, 4)
 
 	grades := replay.BuildRecordGrades(dataset)
-	require.Len(t, grades.Slips, 4)
+	require.Len(t, grades.SlipSummaries, 4)
 
 	gradedSlips, err := store.GradedSlipsForGroupSeason(ctx, seed.SharedGroup.ID, 2026)
 	require.NoError(t, err)
@@ -136,15 +136,15 @@ func TestSeedHistoryBuildsReplayableRecordBook(t *testing.T) {
 	slipIDs := make([]int64, 0, len(gradedSlips))
 	for _, gs := range gradedSlips {
 		slipIDs = append(slipIDs, gs.Slip.ID)
-		letter := grades.Slips[gs.Slip.ID]
-		require.NotEmpty(t, letter, "slip %s missing Parlay grade", gs.Slip.Name)
-		po := analyzer.ClassifyProcessResult(letter, gs.Slip.Result)
+		summary, ok := grades.SlipSummaries[gs.Slip.ID]
+		require.True(t, ok && summary.Checked, "slip %s missing replay check", gs.Slip.Name)
+		po := analyzer.ClassifyProcessResult(summary.Checked, summary.CalloutCode != "", gs.Slip.Result)
 		require.NotEmpty(
 			t,
 			po.Label,
 			"slip %s (%s, %s) missing Process vs. Outcome",
 			gs.Slip.Name,
-			letter,
+			summary.CalloutCode,
 			gs.Slip.Result,
 		)
 		quadrants[po.Label] = true
@@ -256,9 +256,9 @@ func TestSeedHistoryBuildsReplayableRecordBook(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, datasetWithWeek9.Weeks, 5)
 	gradesWithWeek9 := replay.BuildRecordGrades(datasetWithWeek9)
-	week9Grade := gradesWithWeek9.Slips[seed.Slip.ID]
-	require.NotEmpty(t, week9Grade, "active week slip should receive a replayed Parlay grade")
-	week9PO := analyzer.ClassifyProcessResult(week9Grade, parlay.Won)
+	week9Summary, ok := gradesWithWeek9.SlipSummaries[seed.Slip.ID]
+	require.True(t, ok && week9Summary.Checked, "active week slip should receive a replayed review check")
+	week9PO := analyzer.ClassifyProcessResult(week9Summary.Checked, week9Summary.CalloutCode != "", parlay.Won)
 	require.NotEmpty(t, week9PO.Label, "active week slip should receive a Process vs. Outcome label")
 }
 

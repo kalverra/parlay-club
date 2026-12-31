@@ -469,7 +469,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 		Body:      []byte(linesBody),
 	}))
 
-	// 1-leg slip at a fair price -> Parlay A -> Lost => Tough Beat.
+	// 1-leg slip at a fair price -> clean check -> Lost => Tough Beat.
 	toughSlip, err := f.store.CreateSlip(
 		ctx, f.group.ID, wk.ID, nil, "Chalk Tough Beat", db.SlateScopeFullWeek, 1, []int64{f.user.ID},
 	)
@@ -494,8 +494,8 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	}
 	require.NoError(t, f.store.SetSlipGrade(ctx, toughSlip.ID, parlay.Lost, db.SlipGraded))
 
-	// Opposing ML legs on the same game, priced well past the market -> a C
-	// Parlay grade -> Lost => Book Donation.
+	// Opposing ML legs on the same game, priced well past the market -> a
+	// conflict callout -> Lost => Book Donation.
 	donationSlip, err := f.store.CreateSlip(
 		ctx, f.group.ID, wk.ID, nil, "Same Game Conflict", db.SlateScopeFullWeek, 2, []int64{f.user.ID},
 	)
@@ -534,7 +534,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	toughBody := html.UnescapeString(toughRec.Body.String())
 	assert.Contains(t, toughBody, `data-process-outcome="tough_beat"`)
 	assert.Contains(t, toughBody, "Tough Beat")
-	assert.Contains(t, toughBody, "Good build, didn't land. That's variance.")
+	assert.Contains(t, toughBody, "Nothing flagged, and it missed. Most parlays do.")
 	assert.Contains(t, toughBody, "badge-lost")
 
 	donationRec := httptest.NewRecorder()
@@ -546,7 +546,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	donationBody := html.UnescapeString(donationRec.Body.String())
 	assert.Contains(t, donationBody, `data-process-outcome="book_donation"`)
 	assert.Contains(t, donationBody, "Book Donation")
-	assert.Contains(t, donationBody, "Shaky build, and it didn't land.")
+	assert.Contains(t, donationBody, "We flagged a problem, and it missed.")
 	assert.Contains(t, donationBody, "badge-lost")
 
 	// /record keeps the grade report and slip history closed until opened.
@@ -564,7 +564,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	assert.NotContains(t, recBody, `data-transparency-section`)
 	assert.NotContains(t, recBody, `data-match-log-row`)
 
-	// The history part renders the graded slip list with Parlay letters and Process vs. Outcome stamps.
+	// The history part renders the graded slip list with Cut chips and Process vs. Outcome stamps.
 	historyBody := html.UnescapeString(getRecordPart(t, f, "/record/parts/history?season=2025").Body.String())
 	assert.Contains(t, historyBody, `data-record-history="coop"`)
 	assert.Contains(t, historyBody, "Chalk Tough Beat")
@@ -572,16 +572,25 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	assert.Contains(t, historyBody, `data-process-outcome="tough_beat"`)
 	assert.Contains(t, historyBody, `data-process-outcome="book_donation"`)
 	assert.Contains(t, historyBody, "Tough Beat")
-	assert.Contains(t, historyBody, "Good build, didn't land. That's variance.")
+	assert.Contains(t, historyBody, "Nothing flagged, and it missed. Most parlays do.")
 	assert.Contains(t, historyBody, "Book Donation")
-	assert.Contains(t, historyBody, "Shaky build, and it didn't land.")
+	assert.Contains(t, historyBody, "We flagged a problem, and it missed.")
+	assert.Contains(t, historyBody, "Cut ~$5")
+	assert.Contains(t, historyBody, "Cut <$1")
+	assert.NotContains(t, historyBody, "Parlay A")
+	assert.NotContains(t, historyBody, "Parlay D")
 
 	// The report part renders the grade report low-sample note and all 4 rollups.
 	reportPartBody := html.UnescapeString(getRecordPart(t, f, "/record/parts/report?season=2025").Body.String())
 	assert.Contains(t, reportPartBody, `data-transparency-section`)
 	assert.Contains(t, reportPartBody, `data-transparency-low-sample`)
 	assert.Contains(t, reportPartBody, "Small sample so far (2 graded slips, 3 decided legs)")
-	assert.Contains(t, reportPartBody, "By Parlay grade")
+	assert.Contains(t, reportPartBody, "By book’s cut")
+	assert.Contains(t, reportPartBody, "under $10")
+	assert.Contains(t, reportPartBody, "$10–19")
+	assert.Contains(t, reportPartBody, "$20–29")
+	assert.Contains(t, reportPartBody, "$30 and up")
+	assert.NotContains(t, reportPartBody, "Parlay grade")
 	assert.Contains(t, reportPartBody, "By Price tag")
 	assert.Contains(t, reportPartBody, "Hit-chance calibration")
 	assert.Contains(t, reportPartBody, "Construction checks")
@@ -594,7 +603,7 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	assert.Contains(t, reportPartBody, `href="/docs/market-eval?from=/record"`)
 	assert.Contains(t, reportPartBody, "See how the math held up across the NFL")
 
-	// /record/members/{id} renders Parlay letters and Process vs. Outcome stamps on the member's bet cards.
+	// /record/members/{id} renders Cut chips and Process vs. Outcome stamps on the member's bet cards.
 	memRec := httptest.NewRecorder()
 	memURL := fmt.Sprintf("/record/members/%d?season=2025", f.user.ID)
 	f.handler.ServeHTTP(
@@ -615,9 +624,28 @@ func TestProcessOutcomeBadgesOnSettledSlipAndRecordViews(t *testing.T) {
 	assert.Contains(t, memHistory, `data-process-outcome="tough_beat"`)
 	assert.Contains(t, memHistory, `data-process-outcome="book_donation"`)
 	assert.Contains(t, memHistory, "Tough Beat")
-	assert.Contains(t, memHistory, "Good build, didn't land. That's variance.")
+	assert.Contains(t, memHistory, "Nothing flagged, and it missed. Most parlays do.")
 	assert.Contains(t, memHistory, "Book Donation")
-	assert.Contains(t, memHistory, "Shaky build, and it didn't land.")
+	assert.Contains(t, memHistory, "We flagged a problem, and it missed.")
+	assert.Contains(t, memHistory, "Cut ~$5")
+	assert.Contains(t, memHistory, "Cut <$1")
+	assert.NotContains(t, memHistory, "Parlay A")
+	assert.NotContains(t, memHistory, "Parlay D")
+
+	// /recap shows the same Cut chips and Process vs. Outcome stamps.
+	recapRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(
+		recapRec,
+		httptest.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf("/recap?week=%d", wk.ID), nil),
+	)
+	require.Equal(t, http.StatusOK, recapRec.Code)
+	recapBody := html.UnescapeString(recapRec.Body.String())
+	assert.Contains(t, recapBody, "Cut ~$5")
+	assert.Contains(t, recapBody, "Cut <$1")
+	assert.Contains(t, recapBody, "Tough Beat")
+	assert.Contains(t, recapBody, "Book Donation")
+	assert.NotContains(t, recapBody, "Parlay A")
+	assert.NotContains(t, recapBody, "Parlay D")
 }
 
 func TestRecordBookDollarPLWithAndWithoutProtectionFee(t *testing.T) {
@@ -1345,6 +1373,11 @@ func TestRecordBookCoOpChartsPopulatedAndLowSample(t *testing.T) {
 	reportBody := html.UnescapeString(getRecordPart(t, f, "/record/parts/report?season=2025").Body.String())
 	assert.Contains(t, reportBody, `data-record-chart="process-matrix"`)
 	assert.Contains(t, reportBody, `viewBox="0 0 320 160"`)
+	assert.Contains(t, reportBody, "Flagged")
+	assert.Contains(t, reportBody, "Not flagged")
+	assert.Contains(t, reportBody, "position inside a column is the book’s cut")
+	assert.NotContains(t, reportBody, "B/C 73")
+	assert.NotContains(t, reportBody, "Parlay score")
 
 	// 2. Low-sample season hides all three charts cleanly with no empty chart boxes.
 	recLow := httptest.NewRecorder()

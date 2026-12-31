@@ -1,7 +1,10 @@
 package analyzer
 
 import (
+	"strconv"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -121,10 +124,60 @@ func lintCopyFixture() ([]Leg, map[string]Game) {
 	return legs, teams
 }
 
+// assertOneShortSentence checks that a finding detail is one sentence ending
+// in a single period and at most 100 characters.
+func assertOneShortSentence(t *testing.T, label, text string) {
+	t.Helper()
+	assert.NotEmpty(t, text, label)
+	assert.LessOrEqual(t, utf8.RuneCountInString(text), 100, "%s detail is too long: %q", label, text)
+	assert.True(t, strings.HasSuffix(text, "."), "%s detail should end with a period: %q", label, text)
+	body := strings.TrimSuffix(text, ".")
+	for _, mark := range []string{".", "!", "?"} {
+		assert.NotContains(t, body, mark, "%s detail should be one sentence: %q", label, text)
+	}
+}
+
+// assertDetailNamesNobodyOrNoLines keeps player names, owners, teams, and
+// betting lines out of the one-sentence finding detail.
+func assertDetailNamesNobodyOrNoLines(t *testing.T, label, detail string, legs []Leg) {
+	t.Helper()
+	for _, leg := range legs {
+		if leg.PlayerName != "" {
+			assert.NotContains(t, detail, leg.PlayerName, "%s detail names a player", label)
+			fields := strings.Fields(leg.PlayerName)
+			if last := fields[len(fields)-1]; len(last) >= 3 {
+				assert.NotContains(t, detail, last, "%s detail names a player", label)
+			}
+		}
+		if leg.Owner != "" {
+			assert.NotContains(t, detail, leg.Owner, "%s detail names an owner", label)
+		}
+		if leg.Team != "" {
+			assert.NotContains(t, detail, leg.Team, "%s detail names a team", label)
+		}
+		if leg.Line != nil {
+			line := strconv.FormatFloat(*leg.Line, 'f', 1, 64)
+			assert.NotContains(t, detail, line, "%s detail spells out a line", label)
+		}
+		assert.NotContains(t, detail, selection(leg), "%s detail names a selection", label)
+	}
+}
+
 //go:fix inline
 func TestLintCopyNeverLectures(t *testing.T) {
 	t.Parallel()
 
+	catalogByCode := make(map[string]CatalogEntry)
+	for _, entry := range Catalog() {
+		catalogByCode[entry.Code] = entry
+	}
+	// These rows carry a dynamic label built from the slip, so the catalog
+	// holds only an example.
+	dynamicShort := map[string]bool{
+		lintOneGamePile:    true,
+		lintSameGameParlay: true,
+		lintInjuredPlayer:  true,
+	}
 	legs, teams := lintCopyFixture()
 	findings := Lint(legs, teams)
 	require.NotEmpty(t, findings)
@@ -134,6 +187,38 @@ func TestLintCopyNeverLectures(t *testing.T) {
 		seen[finding.Code] = true
 		assertValueCopy(t, finding.Code+" title", finding.Title)
 		assertValueCopy(t, finding.Code+" detail", finding.Detail)
+		assert.NotEmpty(t, finding.Kind, finding.Code)
+		assert.NotEmpty(t, finding.Short, finding.Code)
+		assert.LessOrEqual(
+			t,
+			utf8.RuneCountInString(finding.Short),
+			24,
+			"%s short label is too long: %q",
+			finding.Code,
+			finding.Short,
+		)
+		assertOneShortSentence(t, finding.Code, finding.Detail)
+		assertDetailNamesNobodyOrNoLines(t, finding.Code, finding.Detail, legs)
+		entry, ok := catalogByCode[finding.Code]
+		require.True(t, ok, "lint code %s missing from catalog", finding.Code)
+		assert.Equal(t, entry.LintKind, finding.Kind, finding.Code)
+		assert.NotEmpty(t, entry.Short, finding.Code)
+		assert.LessOrEqual(
+			t,
+			utf8.RuneCountInString(entry.Short),
+			24,
+			"%s catalog short label is too long",
+			finding.Code,
+		)
+		if !dynamicShort[finding.Code] {
+			assert.Equal(t, entry.Short, finding.Short, finding.Code)
+		}
+		if finding.Severity == LintGreen {
+			lower := strings.ToLower(finding.Detail)
+			assert.NotContains(t, lower, "same-game", "%s Green detail keeps the same-game sentence", finding.Code)
+			assert.NotContains(t, lower, "move together", "%s Green detail keeps the same-game sentence", finding.Code)
+			assert.NotContains(t, lower, "straight math", "%s Green detail keeps the same-game sentence", finding.Code)
+		}
 	}
 	for _, code := range []string{
 		"fav_spread_under", "pass_vs_rush", "dog_spread_fav_ml", "dog_spread_fav_ml_middle",

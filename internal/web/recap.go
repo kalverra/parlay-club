@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/progress"
@@ -74,8 +75,7 @@ type RecapCoOpSlipView struct {
 	ResultClass         string
 	CombinedOdds        string
 	CombinedPriceChance PriceChanceView
-	ParlayGrade         string
-	GradeClass          string
+	CutShort            string
 	ProcessOutcome      ProcessOutcomeView
 	Autopsy             progress.SweatAutopsy
 }
@@ -217,6 +217,10 @@ func buildRecapPage(page Page, group db.Group, recap record.WeeklyRecap) RecapPa
 			combinedPrice.Class = "text-ink-muted"
 			combinedPrice.PriceClass = "ui-odds"
 		}
+		cutShort := ""
+		if s.Checked {
+			cutShort = analyzer.CutShort(s.CutShare)
+		}
 		coopSlips = append(coopSlips, RecapCoOpSlipView{
 			SlipID:              s.Slip.ID,
 			Name:                s.Slip.Name,
@@ -224,8 +228,7 @@ func buildRecapPage(page Page, group db.Group, recap record.WeeklyRecap) RecapPa
 			ResultClass:         recapResultClass(s.Slip.Result),
 			CombinedOdds:        oddsStr,
 			CombinedPriceChance: combinedPrice,
-			ParlayGrade:         s.ParlayGrade,
-			GradeClass:          gradeClass(s.ParlayGrade),
+			CutShort:            cutShort,
 			ProcessOutcome:      newProcessOutcomeView(s.ProcessOutcome),
 			Autopsy:             s.Autopsy,
 		})

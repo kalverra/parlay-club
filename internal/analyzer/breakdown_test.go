@@ -8,6 +8,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
 
@@ -167,6 +168,48 @@ func TestBuildChanceBreakdownBetterThanFairLeavesHasVigDragFalse(t *testing.T) {
 	assert.Contains(t, got.VigNote, "Fair ")
 	assert.Contains(t, got.VigNote, "Book implied ")
 	assertValueCopy(t, "better-than-fair vig note", got.VigNote)
+}
+
+func TestBuildChanceBreakdownUngradedHighCutLeavesVigDragFalse(t *testing.T) {
+	t.Parallel()
+
+	legs := []Leg{
+		{ID: 1, Market: marketAnytimeTD, Team: "KC", PlayerName: "A", Side: sideYes, Odds: -110},
+		{ID: 2, Market: marketAnytimeTD, Team: "BUF", PlayerName: "B", Side: sideYes, Odds: -110},
+		{ID: 3, Market: marketAnytimeTD, Team: "DAL", PlayerName: "C", Side: sideYes, Odds: -110},
+	}
+
+	review := ReviewSlip(legs, nil)
+	require.False(t, review.Build.Scored)
+	require.Greater(t, review.Cut.Share, 0.25)
+
+	got := BuildChanceBreakdown(legs, review)
+	assert.False(t, got.HasVigDrag, "an ungraded slip must not print the vig note based only on its cut")
+	assert.Empty(t, got.VigNote)
+}
+
+func TestBuildChanceBreakdownForViewerHighCutKeepsVigDrag(t *testing.T) {
+	t.Parallel()
+
+	legs := []Leg{
+		{ID: 1, GameID: "kc-buf", Market: marketSpread, Team: "KC", Side: "TEAM", Odds: -110},
+		{ID: 2, Market: marketAnytimeTD, Team: "KC", PlayerName: "A", Side: sideYes, Odds: -110},
+		{ID: 3, Market: marketAnytimeTD, Team: "BUF", PlayerName: "B", Side: sideYes, Odds: -110},
+		{ID: 4, Market: marketAnytimeTD, Team: "DAL", PlayerName: "C", Side: sideYes, Odds: -110},
+	}
+	games := map[string]Game{
+		"kc-buf": {ID: "kc-buf", Home: "KC", Away: "BUF"},
+	}
+
+	review := ReviewSlip(legs, games)
+	require.True(t, review.Build.Scored)
+
+	filtered := (ReviewedSlip{Legs: legs, Review: review}).ForViewer([]db.Leg{{ID: 2}, {ID: 3}, {ID: 4}})
+	require.True(t, filtered.Review.Build.Scored)
+	require.Greater(t, filtered.Review.Cut.Share, 0.25)
+
+	got := filtered.ChanceBreakdown()
+	assert.True(t, got.HasVigDrag)
 }
 
 func TestBuildChanceBreakdownSixLegsWithLintsAndUnpriced(t *testing.T) {

@@ -210,7 +210,7 @@ func TestShareHandlerOpenSlip(t *testing.T) {
 	assert.Contains(t, body, `data-leg-review`)
 	assert.Contains(t, body, `data-slip-review-tags`)
 	assert.Contains(t, body, `open:basis-full`)
-	assert.Contains(t, body, `data-parlay-grade`)
+	assert.Contains(t, body, `data-book-cut=`)
 	assert.Contains(t, body, `ui-ticket-rows`)
 	assert.Contains(t, body, `ui-ticket-row`)
 	assert.Contains(t, body, `data-slip-combined-implied`)

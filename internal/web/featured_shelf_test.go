@@ -105,7 +105,8 @@ func TestBuildFeaturedWeekShelfQuickPicks(t *testing.T) {
 	for _, card := range shelf.QuickPicks {
 		assert.NotEmpty(t, card.Name)
 		assert.NotEmpty(t, card.Tagline)
-		assert.True(t, card.Grade.Has, "Quick Pick card carries a parlay grade")
+		assert.True(t, card.Cut.Has, "Quick Pick card carries the book's cut")
+		assert.NotEmpty(t, card.Cut.Short)
 		assert.NotEmpty(t, card.CombinedPriceChance.Chance, "combined price carries a Hit chance")
 		assert.NotEmpty(t, card.CombinedPriceChance.Price)
 		require.NotEmpty(t, card.Legs)
@@ -192,7 +193,8 @@ func TestBuildFeaturedWeekShelfFinishAndBestFits(t *testing.T) {
 	assert.Equal(t, "Best fits for this slip", shelf.Title)
 	require.NotNil(t, shelf.Finish, "slip with legs and 2+ open slots leads with Finish my slip")
 	assert.NotEmpty(t, shelf.Finish.Legs)
-	assert.True(t, shelf.Finish.Grade.Has)
+	assert.True(t, shelf.Finish.Cut.Has)
+	assert.NotEmpty(t, shelf.Finish.Cut.Short)
 	assert.NotEmpty(t, shelf.Finish.CombinedPriceChance.Chance)
 	assert.True(t, shelf.Finish.CanAdd)
 	assert.True(t, shelf.RiskChips[0].Active, "Safe is the active risk chip")
@@ -204,6 +206,7 @@ func TestBuildFeaturedWeekShelfFinishAndBestFits(t *testing.T) {
 		assert.NotEmpty(t, card.PriceChance.Chance, "every Best fit price shows its Hit chance")
 		assert.Contains(t, card.PreviewHref, "/build/bet/preview")
 		assert.NotEmpty(t, card.FitReason)
+		assert.NotContains(t, card.FitReason, "Grade")
 		assert.True(t, card.CanAdd)
 	}
 }
@@ -289,7 +292,8 @@ func TestBuildFeaturedGameShelfBestFitsAndStack(t *testing.T) {
 	require.NotNil(t, shelf.Stack, "Green-lint pass-catch pair surfaces a same-game stack")
 	assert.Equal(t, featuredShelfSGPTaxNote, shelf.Stack.SGPNote)
 	assert.NotEmpty(t, shelf.Stack.CombinedPriceChance.Chance)
-	assert.True(t, shelf.Stack.Grade.Has)
+	assert.True(t, shelf.Stack.Cut.Has)
+	assert.NotEmpty(t, shelf.Stack.Cut.Short)
 	require.GreaterOrEqual(t, len(shelf.Stack.Legs), 2)
 	for _, leg := range shelf.Stack.Legs {
 		assert.Equal(t, "g1", leg.GameID)
@@ -333,7 +337,7 @@ func TestFeaturedQuickPickViewsUseDisplayedLegsOnly(t *testing.T) {
 		},
 	}
 
-	views := featuredQuickPickViews([]board.StarterBase{base}, games, 4, "/slips/1/pick")
+	views := featuredQuickPickViews([]board.StarterBase{base}, games, 4)
 	require.Len(t, views, 1)
 	card := views[0]
 	assert.Empty(t, card.SGPNote, "legs from different games must not show SGP warning")

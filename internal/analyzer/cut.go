@@ -10,7 +10,7 @@ import (
 
 // LegCut is the share of a fair payout the book keeps on one leg.
 type LegCut struct {
-	Known   bool    // the leg has a price and a hold, measured or typical
+	Known   bool    // the leg has a price and a fair chance, from its hold estimate or a fair reference
 	Guessed bool    // no two-way price, so a typical hold stands in
 	Share   float64 // 1 - fair*decimal; may be below zero
 }
@@ -30,10 +30,14 @@ type BookCut struct {
 	Costly   []LegCost // up to three legs, costliest first
 	Headline string    // "Book keeps about $17 of every $100"
 	Short    string    // "Cut ~$17"
+	Compare  string    // "A single -110 bet: about $5"
 	Notes    []string  // guessed legs, skipped legs, same game
 }
 
-const bookCutSameGameNote = "Books pay less on same-game combos, so the real cut is probably higher."
+const (
+	bookCutSameGameNote = "Books pay less on same-game combos, so the real cut is probably higher."
+	bookCutCompare      = "A single -110 bet: about $5"
+)
 
 // legCut computes one leg's cut from the same hold estimate and fair chance
 // the vig-stack math uses.
@@ -43,7 +47,7 @@ func legCut(leg Leg, report LegReport, games map[string]Game) LegCut {
 		return LegCut{}
 	}
 	hold, measured := legHold(leg, games)
-	if hold <= 0 {
+	if hold <= 0 && !report.Hit.NoVig {
 		return LegCut{}
 	}
 	fair := fairEstimate(leg, report, hold)
@@ -52,7 +56,7 @@ func legCut(leg Leg, report LegReport, games map[string]Game) LegCut {
 	}
 	return LegCut{
 		Known:   true,
-		Guessed: !measured,
+		Guessed: !measured && hold > 0,
 		Share:   1 - fair*decimal,
 	}
 }
@@ -107,23 +111,62 @@ func buildBookCut(legs []Leg, reports []LegReport) BookCut {
 	if share > 1 {
 		share = 1
 	}
-	dollars := int(math.Round(share * 100))
+	dollars := cutDollars(share)
 
 	out := BookCut{
-		Has:     true,
-		Share:   share,
-		Dollars: dollars,
-		Costly:  topLegCosts(costly),
-		Notes:   bookCutNotes(legs, guessed, skipped),
+		Has:      true,
+		Share:    share,
+		Dollars:  dollars,
+		Headline: "Book keeps " + CutDollars(dollars) + " of every $100",
+		Costly:   topLegCosts(costly),
+		Compare:  bookCutCompare,
+		Notes:    bookCutNotes(legs, guessed, skipped),
 	}
-	if dollars < 1 {
-		out.Headline = "Book keeps less than $1 of every $100"
-		out.Short = "Cut <$1"
-	} else {
-		out.Headline = fmt.Sprintf("Book keeps about $%d of every $100", dollars)
-		out.Short = fmt.Sprintf("Cut ~$%d", dollars)
-	}
+	out.Short = CutShort(share)
 	return out
+}
+
+// cutDollars rounds a floored book-cut share to whole dollars per $100. Every
+// cut chip, band, and headline reads its dollars through here so a rounding
+// change cannot split them.
+func cutDollars(share float64) int {
+	return int(math.Round(share * 100))
+}
+
+// CutShort renders a ticket's short cut chip from its floored share.
+func CutShort(share float64) string {
+	dollars := cutDollars(share)
+	if dollars < 1 {
+		return "Cut <$1"
+	}
+	return fmt.Sprintf("Cut ~$%d", dollars)
+}
+
+// CutDollars renders a ticket's cut in whole dollars per $100, keeping the
+// sub-dollar floor in one place.
+func CutDollars(dollars int) string {
+	if dollars < 1 {
+		return "less than $1"
+	}
+	return fmt.Sprintf("about $%d", dollars)
+}
+
+// CutBandLabels names the four book-cut bands per $100, cheapest first.
+var CutBandLabels = []string{"under $10", "$10–19", "$20–29", "$30 and up"}
+
+// CutBandIndex maps a floored book-cut share to its band in CutBandLabels.
+func CutBandIndex(share float64) int {
+	dollars := cutDollars(share)
+	switch {
+	case dollars < 10:
+		return 0
+	case dollars < 20:
+		return 1
+	case dollars < 30:
+		return 2
+	default:
+		return 3
+	}
 }
 
 // topLegCosts sorts the costliest legs first, keeping slip order on ties, and

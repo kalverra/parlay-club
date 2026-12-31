@@ -2,20 +2,20 @@
 id: analyzer
 title: Analyzer
 type: concept
-summary: How the plain-Go analyzer turns legs, markets, and kickoffs into hit chance, price tags, a Parlay grade, sweat pacing, a construction linter, and deterministic Quick Picks across the slip panel, tray, board, research, and highlights.
+summary: How the plain-Go analyzer turns legs and markets into hit chance, price tags, the book's cut, a callout, sweat pacing, construction findings, and deterministic Quick Picks across slips, tray, board, research, and highlights.
 tags: [analyzer, grading, hit-chance, value, parlay, lint, construction, pacing, board, research, highlights, quick-picks, market, hold, odds, tone, slips, tray]
 budget:
-  max_lines: 340
+  max_lines: 380
   max_spans_per_100_lines: 70
-  reason: Covers the five review outputs, the linter table, Quick Picks, and every surface that renders them in one concept doc.
+  reason: Covers the review outputs including the book's cut and callout, the linter table, Quick Picks, and every surface that renders them in one concept doc.
 ---
 
 # Analyzer
 
 ## Overview
 
-The analyzer is the sharp-friend layer on a slip: hit chance, price value vs. the market, ticket read, afternoon pacing,
-and conflicting legs. Every pick stays allowed.
+The analyzer is the sharp-friend layer on a slip: hit chance, price value vs. the market, the book's cut and callout,
+afternoon pacing, and conflicting legs. Every pick stays allowed.
 
 `internal/analyzer`'s `GradeLeg`, `ReviewSlip`, and `Lint` are pure Go (no I/O, clock, network, or LLM). Slip surfaces
 call `ReviewSlip` per request; board, Build, research, and highlights call `GradeLeg` and `Lint`.
@@ -37,9 +37,10 @@ flowchart LR
   Review --> Panel["Slip panel, tray, board, research, highlights"]
 ```
 
-`SlipReview` carries one `LegReport` per leg, `ParlayGrade`, `SweatPacing`, and `LintFinding` items. Web view models in
-`internal/web/review.go` only map fields to template slots and CSS classes. Every number and sentence a pill, receipt,
-or banner shows comes from the analyzer, and a test keeps literal grading copy out of the templates.
+`SlipReview` carries one `LegReport` per leg, `BookCut`, `Callout`, `BuildScore`, `SweatPacing`, and `LintFinding`
+items. Web view models in `internal/web/review.go` only map fields to template slots and CSS classes. Every number and
+sentence a pill, receipt, or banner shows comes from the analyzer, and a test keeps literal grading copy out of the
+templates.
 
 ## Hit chance
 
@@ -92,6 +93,13 @@ Win probability is not in the score: a fair `+250` prop priced better than the m
 favorite gets `Rip Off` on chalk tax alone, and estimated high hold is only a note. No game, price, or `OTHER` market
 means no tag.
 
+Only `Good Price` and `Rip Off` wear a pill badge on a leg surface. `Fair Price` keeps its tag and slug for ranking,
+filters, replay, reports, the grouped board, the Price-tag tables, the guide, and the glossary, but its badge is hidden.
+Its verdict and rows move into the leg's Hit chance receipt under a plain "Price" heading with the guide link, so "no
+market read yet" and the estimated-hold note stay one tap away. Live has no Hit chance receipt, so a fair leg shows
+nothing there. An ungraded leg's receipt has no Price part. The research price label is blank for a fair leg while `+EV`
+and `Low Vig` stay, and the highlights and Quick Picks help text says "no price problem" instead of naming the two tags.
+
 ### Price against the market
 
 `MarketQuote` reads the same grouped odds as the sharp benchmarks and records the median raw implied chance across
@@ -103,24 +111,34 @@ Hold drag uses the measured two-way overround as `hold_drag`; without one, `hold
 "(est.)") without moving the score or tag. See [Hold baselines](../reference/analyzer-rules.md#hold-baselines) for all
 markets (4.5% game lines to 12% anytime TD).
 
-## Parlay grade
+## Book's cut and callout
 
-`ParlayGrade` scores the ticket from the average leg score. The first row carries the mean, so `Score == Σ Rows.Impact`
-holds.
+Every priced leg carries a `LegCut` from the same measured or typical hold the vig stack uses. The ticket's `BookCut` is
+`1 - Π(1 - leg.Share)`, floored at zero, and reports the book's share as dollars per hundred with up to three costliest
+legs, a single `-110` comparison, and notes for guessed holds, unpriceable legs, and same-game legs. A sub-dollar cut
+says the book keeps less than a dollar per hundred; `TicketHoldPct` equals the unfloored share. `Callout` picks at most
+one problem in fixed order: first Red construction finding, then the worst Rip Off leg, then bloat. It carries a stable
+code, short label, title, detail, and named leg IDs; a clean slip has the zero callout. Versus slips rebuild both
+through `ForTicket` (built on `ForViewer`) from the viewer's own legs before and after reveal, dropping findings that
+name another player's leg; Co-Op keeps the whole shared ticket.
 
-| Row | Rule | Impact |
-| --- | ---- | ------ |
-| Leg average | Mean Price tag score of the graded legs | the mean |
+## Build score
+
+`BuildScore` is the hidden score that ranks suggestions. No surface shows it or a letter. It starts from the average
+Value score of the graded legs and charges for bloat, a ticket hold above 25%, and each Red construction finding, then
+floors at zero. `Scored` is false when no leg has a Price tag; `Bloat` records whether the bloat charge fired for
+replay.
+
+| Part | Rule | Impact |
+| ---- | ---- | ------ |
+| Leg average | Mean Price tag score of the graded legs, rounded | the mean |
 | Bloat | 4 or more legs whose per-leg multiplier is under 1.55 | −3 per leg past 3, cap −15 |
 | Vig stack | Ticket hold above 25% | −1 per 2 points over, rounded up, cap −10 |
-| Construction conflicts | Each Red finding | −8 each, cap −20; links to `#construction-review` |
-| No price yet | A leg without a Price tag | 0 |
+| Construction conflicts | Each Red finding | −8 each, cap −20 |
 | Floor | The sum lands below zero | lifts the total to 0 |
 
 Bloat reads the legs' own prices and names the payout in standard legs: "7 legs for 3.8×. That pays like 2 standard
-legs." Vig stack de-vigs each leg with its no-vig chance or baseline hold and counts the legs at 8% hold or more.
-Letters use the slip bands (`A` 85–100, `B` 73–84, `C` 60–72, `D` 48–59, `F` below 48). A slip with no graded legs gets
-no Parlay letter; unpriced legs are counted and left out of the average.
+legs." Vig stack de-vigs each leg with its no-vig chance or baseline hold. Unpriced legs are left out of the average.
 
 ## Sweat pacing
 
@@ -130,13 +148,13 @@ weekday name. `Line` joins the windows in kickoff order, such as "3 Early · 2 L
 
 `Note` picks the first match: one or two legs outside Sunday while three or more sit on Sunday ("1 leg waits for Monday
 night. Long sweat."), or three or more legs all in `Early` when the slip includes a game outside `Early` ("All eggs in
-the 1 PM basket. Done by 4:30."). Otherwise it is empty. Pacing never moves a grade.
+the 1 PM basket. Done by 4:30."). Otherwise it is empty. Pacing never moves a price tag, cut, or build score.
 
 ## Construction linter
 
-`Lint` checks how the legs fit together. Each finding carries a code, severity, title, detail, and the legs it names,
-with owners when two people own them. Findings sort Red, Yellow, then Green, and by first leg in slip order. Duplicates
-by code and leg set drop.
+`Lint` checks how the legs fit together. Each finding carries a code, severity, kind, short label, title, one-sentence
+detail, and the legs it names; the detail never names players or owners. Findings sort Red, Yellow, Green, then Note,
+and by first leg in slip order. Duplicates by code and leg set drop.
 
 | Severity | Code | Fires when |
 | -------- | ---- | ---------- |
@@ -149,8 +167,8 @@ by code and leg set drop.
 | Red | `book_refuses` | A combination DraftKings and FanDuel reject |
 | Yellow | `pass_vs_rush` | Passing yards Over plus a different same-team player's rushing yards or attempts Over |
 | Yellow | `dog_spread_fav_ml_middle` | Underdog spread above +3.5 plus the opponent's moneyline |
-| Yellow | `one_game_pile` | 3+ legs in one game on a multi-game slate ("Everything in one game" when all legs sit there, else "Heavy on one game") |
-| Yellow | `same_game_parlay` | 2 legs in one game on a multi-game slate (hands off to `one_game_pile` at 3+ legs) |
+| Note | `one_game_pile` | 3+ legs in one game on a multi-game slate ("Everything in one game" when all legs sit there, else "Heavy on one game") |
+| Note | `same_game_parlay` | 2 legs in one game on a multi-game slate (hands off to `one_game_pile` at 3+ legs) |
 | Yellow | `td_cluster` | 2+ anytime TD bets on one team |
 | Yellow | `receiver_cluster` | 2+ distinct same-team receivers' Overs with no QB passing Over on the slip |
 | Yellow | `injured_player` | Pre-kickoff player leg whose player is listed Out, IR, or Doubtful (grouped per player) |
@@ -163,10 +181,11 @@ by code and leg set drop.
 | Green | `shootout_stack` | Passing Over, same-team receiving Over, and the game total Over |
 | Green | `clock_drain_stack` | Favorite spread or moneyline, same-team rushing Over, and opponent's team total Under |
 
-Red costs the Parlay grade; Yellow flags crowded, restricted, or pre-kickoff injury and weather heads-ups; Green marks
-legs that move together (the first Green per game notes books trim same-game payouts). The linter skips `OTHER` legs,
-missing games, and started games (`Game.Started`) for injuries and weather. Runners need a rushing prop or `RB`
-position. `CheckComboConflict` stays unchanged for the board.
+Red lowers the hidden build score; Yellow flags crowded, restricted, or pre-kickoff injury and weather heads-ups; Note
+is a plain count of two or more legs in one game on a multi-game slate; Green marks legs that move together, with the
+cut receipt's same-game note carrying the lower payout point. The linter skips `OTHER` legs, missing games, and started
+games (`Game.Started`) for injuries and weather. Runners need a rushing prop or `RB` position. `CheckComboConflict`
+stays unchanged for the board.
 
 ## What the slip panel shows
 
@@ -174,36 +193,45 @@ On open and pre-kickoff locked slips, the panel renders the slip review above th
 unified ticket card's summary strip. On live and settled slips, it renders the same compact strip below the game cards
 or legs:
 
-- **Leg row**: on open and pre-kickoff locked slips, two pills side by side (tinted hit-chance percent and Price tag).
-  Each pill is a `<details>` toggle opening its receipt in place with no JS at 375 px. Live and settled leg rows
-  (including game-card rows) keep only the Price tag pill; [Live progress](slips.md#live-progress) says which chance
+- **Leg row**: on open and pre-kickoff locked slips, a tinted hit-chance pill and, only when the Price tag earns a badge
+  (`Good Price` or `Rip Off`), a Price pill. Each pill is a `<details>` toggle opening its receipt in place with no JS
+  at 375 px; a fair leg's verdict and rows sit in its Hit chance receipt under the "Price" heading. Live and settled leg
+  rows (including game-card rows) keep only the Price badge; [Live progress](slips.md#live-progress) says which chance
   sits beside each price.
 - **Hit-chance staircase**: on open and pre-kickoff locked slips with 1+ priced legs, `BuildChanceBreakdown` powers a
   compact horizontal **Hit chance by legs** staircase (proportional bars, a current-leg marker, vig note or combined
   percent, and takeaway line). Live and settled slips omit it.
-- **Slip summary**: one compact wrapping strip of colored `<details>` tags (`slip-review-tags`) for **Parlay grade**,
-  **Sweat pacing**, and Red/Yellow/Green **Construction review** flags. Each tag expands its full receipt inline below
-  the row with zero JS: Parlay grade shows its verdict, score, signed rows, and `#construction-review` link; pacing
-  shows its note when present; and each construction flag shows severity, title, detail, and leg chips that scroll to
-  the leg row. With no graded leg, pacing, or finding, it hides.
+- **Slip summary**: one compact wrapping strip (`slip-review-tags`) for **Book's cut**, **Sweat pacing**, Note chips,
+  and **Construction review** leg links, plus a callout row when one fires. The neutral cut chip opens a receipt with a
+  100-wide bar labeled for screen readers, the headline, up to three costliest legs, the single -110 comparison, and
+  notes. Note findings (`one_game_pile`, `same_game_parlay`) sit beside the cut as small neutral chips. Other findings
+  and the callout use the `leg-link` disclosure: closed, it shows up to three overlapping compact leg pictures, the kind
+  symbol, and the short label; opened, it shows the one-sentence detail (plus the callout title when it differs), each
+  named leg with its owner, and a guide link. Rows sort Red, Yellow, Green, the callout counts toward the three visible
+  rows, and the rest sit behind `+N more`. The first Red finding shown as the callout leaves the rows so it does not
+  repeat, and each named leg row wears its loudest finding's kind symbol as a plain span. With no cut, callout, pacing,
+  or finding, it hides.
 
-Live slips show the Price tag pill and tag strip beneath game-card rows; they refresh on `slip-updated` and
+Live slips show the Price badge and tag strip beneath game-card rows; they refresh on `slip-updated` and
 `board-updated`.
 
 ## What the pick tray shows
 
-The tray computes the same review over all legs. A **How chance adds up** disclosure wraps the **Hit chance by legs**
-staircase, vig note, and takeaway; each priced leg row shows its pills and receipts. Heads-up lines surface the
-analyzer's copy in place: a slip-wide line carries each yellow construction finding's title and detail plus the
-same-game straight-math note, and a leg row with a finding shows its red or green findings and a **Rip Off** verdict.
-Below the legs sits the same `slip-review-tags` strip as the slip panel, without the card wrapper and without findings
-already shown as notes. Refreshes on `tray-updated` and `slip-updated`.
+The tray computes the same review for the viewer's ticket. A **How chance adds up** disclosure wraps the
+**Hit chance by legs** staircase, vig note, and takeaway; each priced leg row shows its pills and receipts and its
+loudest finding's kind symbol after the name. The old paragraph notes and straight-math line are gone: the cut receipt's
+same-game note carries that point once, Note findings are chips beside the cut, and other findings and the callout are
+the same `leg-link` rows as the slip panel, without the card wrapper. The tray keeps only rows that name one of the
+viewer's legs; the cut and callout stay whole-ticket on Co-Op (a callout's opened leg list names the teammate's leg and
+owner). Versus tickets scope the cut, callout, and findings to the viewer's own legs with `ForTicket`; Co-Op keeps the
+whole shared ticket. Refreshes on `tray-updated` and `slip-updated`.
 
 ## Surfaces
 
 Every picking surface reads the same analyzer structs. Board rows carry a `LegReport`; the pick board, Build screen,
-featured shelf, research bet page, and hub highlights strip render `leg-review-pills` with tinted chance and Price tag
-`<details>` toggles open in place with no JavaScript. No other grading chip sits on a leg.
+featured shelf, research bet page, and hub highlights strip render `leg-review-pills` with tinted chance and, when
+earned, a Price badge `<details>` open in place with no JavaScript. A fair leg's verdict and rows stay inside its chance
+receipt. No other grading chip sits on a leg.
 
 The board sorts, groups, and falls back to the Price tag and Value score. In
 [Build and Research](slips.md#build-and-research), the inline preview (`GET /build/bet/preview`) carries a
@@ -215,8 +243,8 @@ and Injury report when its compact injury pills show. Those are facts, not score
 On the research bet page, the fair edge is `HitChance.Prob` minus the best cached price's implied chance, shown only
 with a real market reference (the same sharp, consensus, or two-way test `ComputeEV` uses).
 
-The Record Book replays settled slips through `replay.Cache` and reads the Parlay letter from `ReviewSlip` for Process
-vs. Outcome.
+The Record Book replays settled slips through `replay.Cache` and reads each slip's checked state, callout code, and book
+cut share from `ReviewSlip` for Process vs. Outcome and history.
 
 ## Quick Picks and highlights
 
@@ -236,11 +264,11 @@ longshot Hit chance band (widening once when scarce).
 
 | Style | Rule |
 | ----- | ---- |
-| **Clean Lines** | 2–3 leg tuple from the game-line pool (cross-game unless locked to one game), highest Parlay grade then lowest hold. |
-| **Price Shopper** | 2–3 leg tuple from the best-value pool (cross-game unless locked), highest grade then +EV count and hold. |
+| **Clean Lines** | 2–3 leg tuple from the game-line pool (cross-game unless locked to one game), highest build score then lowest hold. |
+| **Price Shopper** | 2–3 leg tuple from the best-value pool (cross-game unless locked), highest build score then +EV count and hold. |
 | **Game-Script Stack** | Same-game 2–3 leg combo with one of the five analyzer Green stack findings and zero Red findings; adds the SGP-tax note. |
 | **All-Day Sweat** | One leg per distinct kickoff window (target 3, fallback 2); skipped for single-game locks or fewer than 2 windows. |
-| **Honest Longshot** | 2–3 leg tuple from the longshot band (cross-game unless locked), highest grade then combined decimal odds. |
+| **Honest Longshot** | 2–3 leg tuple from the longshot band (cross-game unless locked), highest build score then combined decimal odds. |
 
 Builders run in deterministic style order with a bounded search; a locked single-game shelf keeps Game-Script Stack
 first so it survives the two-card cap. Co-Op `MaxLegs` caps added legs (a 1-slot view builds no multi-leg bases); Versus
@@ -248,7 +276,7 @@ first so it survives the two-card cap. Co-Op `MaxLegs` caps added legs (a 1-slot
 length, filters minimum leg odds, locks SGP to one game or SGP+ across two, and checks `EvaluateBoostGoal`. A style is
 dropped when it shares more than half its legs with an earlier kept base. `MaxBases` caps Quick Picks at 4 on the
 Build/pick Week shelf and hub; the Game shelf loads up to 2 same-game bases and keeps at most one Game-Script Stack
-card. Each `StarterBase` carries its ticket-wide Parlay grade, combined odds and Hit chance over existing plus new legs,
+card. Each `StarterBase` carries its ticket-wide book's cut, combined odds and Hit chance over existing plus new legs,
 tagline, optional pacing line, and SGP-tax note.
 
 `Loader.LoadStarterBases` (`internal/board/loader.go`) memoizes unconstrained shelves by week, scoped and locked games,
@@ -263,7 +291,8 @@ Card and layout rules live in [Slips](slips.md#the-pick-board) and the [hub](sli
 
 `research.BuildBestFits` ranks cached candidates against the active slip: cross-game first, strict
 **Positive expected value (+EV)** first when EV is at least 0.5% against a sharp, consensus, or two-way fair reference,
-then honest low-vig and stats. It drops `Rip Off` and Red-conflicting picks.
+then honest low-vig and stats. It drops `Rip Off` and Red-conflicting picks. Each card's fit reason compares the book's
+cut before and after the leg when the dollars change.
 
 **Finish my slip** calls `board.OptimizeParlays` with the active **Safe / Balanced / Longshot** mode. The Game shelf's
 same-game stack loads from `board.BuildStarterBases` with `SameGameOnly` and `LockedGameID` set to the open game. The
@@ -283,18 +312,18 @@ keeping only Red-conflict-free combos passing `board.EvaluateBoostGoal`.
 
 ## Post-game Process vs. Outcome
 
-Once a slip settles, its pre-kickoff grade pairs with the result on `/slips/{id}`, `/record`, and `/record/members/{id}`
-to separate build quality from variance: `A`–`B` grades yield **Clean Hit** (Won) or **Tough Beat** (Lost), and `C`–`F`
-grades yield **Total Bailout** (Won) or **Book Donation** (Lost). `ClassifyProcessResult` computes this 2×2 from
-leak-free grades the replay cache rebuilds from the odds archive. Pushed, voided, pending, and ungraded entries stay
-unclassified.
+Once a slip settles, its pre-kickoff check and callout pair with the result on `/slips/{id}`, `/record`, and
+`/record/members/{id}` to separate build quality from variance: a checked slip with nothing flagged yields **Clean Hit**
+(Won) or **Tough Beat** (Lost), and a callout yields **Total Bailout** (Won) or **Book Donation** (Lost).
+`ClassifyProcessResult` computes this 2×2 from leak-free checks and callouts the replay cache rebuilds from the odds
+archive. Pushed, voided, pending, and unchecked entries stay unclassified.
 
 ## Slump heads-up
 
 When a group hits 3+ consecutive settled losses in the current season (`WON`/`PUSH` resets), `BuildSlumpNudge` renders a
-non-blocking banner above `#slip-highlights`. It reads trailing losing slips' Parlay grades, Red conflicts, bloat, and
-high-hold legs from `replay.Cache` alongside stored leg counts to separate `Tough Beat` variance from fixable issues,
-and offers **Try Safe highlights** when Safe mode is suggested.
+non-blocking banner above `#slip-highlights`. It reads trailing losing slips' replay check, callout, Red conflicts,
+bloat, and high-hold legs from `replay.Cache` alongside stored leg counts to separate `Tough Beat` variance from fixable
+issues, and offers **Try Safe highlights** when Safe mode is suggested.
 
 ## Offline calibration eval
 
@@ -317,8 +346,9 @@ opening a database. The report includes:
   10% decile, and market family (`Game Lines`, `Yardage & Receptions`, `Anytime TD`).
 - **Price tag payout efficiency**: decided legs, hit %, average hold %, average odds, flat-stake Units P/L, and ROI %
   for `Good Price`, `Fair Price`, and `Rip Off`.
-- **Parlay grades (A–F)**: PCG-seeded 2–6 leg synthetic parlays (no duplicate or opposite-side legs) graded by
-  `ReviewSlip`, reporting slips, hit %, average payout, ticket hold %, Units P/L, and ROI %.
+- **Cut bands**: PCG-seeded 2–6 leg synthetic parlays (no duplicate or opposite-side legs) grouped by the ticket's book
+  cut into four bands (`under $10`, `$10–19`, `$20–29`, `$30 and up`), reporting slips, hit %, average payout, ticket
+  hold %, Units P/L, and ROI %.
 - **Linter correlation**: empirical joint hit % vs. marginal `HitA * HitB` (fallback `P(A) * P(B)`) and directional lift
   for 2-leg same-game pairs triggering Red, Yellow, or Green `Lint` codes.
 - **Pair correlation discovery**: one shrunk-lift estimate per same-game market-pair archetype meeting `--min-samples`
@@ -347,8 +377,8 @@ plain-language explainers instead of lectures; bankroll and win-probability lect
 
 ## Related
 
-- [Analyzer rules](../reference/analyzer-rules.md): stable codes, points, and triggers for every grade, pacing window,
-  and lint finding.
+- [Analyzer rules](../reference/analyzer-rules.md): stable codes, points, and triggers for every price tag, cut,
+  callout, pacing window, and lint finding.
 - [Odds math](../reference/odds-math.md): de-vigging, combined odds, and implied probability.
 - [Slips](slips.md): the legs, pick board, and research surfaces the review reads.
 - [Docs hub](docs-hub.md): the Docs screens and the `?` bubble targets.

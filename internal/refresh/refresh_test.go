@@ -935,17 +935,24 @@ func TestSingleflightFailureLogsOnce(t *testing.T) {
 		}
 
 		errs := make([]error, callers)
+		ready := make(chan struct{}, callers)
 		var wg sync.WaitGroup
 		wg.Go(func() {
+			ready <- struct{}{}
 			errs[0] = svc.runFlightEnrich(t.Context(), key, now, run)
 		})
 		<-entered
 		for i := 1; i < callers; i++ {
 			wg.Go(func() {
+				ready <- struct{}{}
 				errs[i] = svc.runFlightEnrich(t.Context(), key, now, run)
 			})
 		}
-		time.Sleep(25 * time.Millisecond)
+		for range callers {
+			<-ready
+		}
+		// Let callers 2 and 3 step into flight.Do before failing.
+		time.Sleep(100 * time.Millisecond)
 		close(release)
 		wg.Wait()
 

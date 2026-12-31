@@ -26,7 +26,6 @@ type Explanation struct {
 	Label  string // "Heavy chalk tax"
 	Impact int    // signed points; 0 for an informational row
 	Detail string // "Adds 1.25× and still sinks the ticket about 1 time in 4."
-	Anchor string // optional in-page target, e.g. "construction-review"
 }
 
 // HitChance is the chance a leg lands, with the tint band and payout share the

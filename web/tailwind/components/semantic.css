@@ -142,6 +142,12 @@
     color: var(--grade-clean-ink);
   }
 
+  .lint-note {
+    border-color: var(--line-strong);
+    background-color: var(--surface-2);
+    color: var(--ink-muted);
+  }
+
   /* Semantic analyzer warning severities */
   .sev-danger {
     border-color: var(--danger);

@@ -44,6 +44,7 @@ func TestReviewSlipBookCutCases(t *testing.T) {
 		assert.Equal(t, 16, review.Cut.Dollars)
 		assert.Equal(t, "Book keeps about $16 of every $100", review.Cut.Headline)
 		assert.Equal(t, "Cut ~$16", review.Cut.Short)
+		assert.Equal(t, "A single -110 bet: about $5", review.Cut.Compare)
 		assert.Empty(t, review.Cut.Notes)
 		require.Len(t, review.Cut.Costly, 3)
 		assert.Equal(t, []int64{1, 2, 3}, []int64{
@@ -193,6 +194,33 @@ func TestReviewSlipBookCutCases(t *testing.T) {
 		assert.Equal(t, analyzer.BookCut{}, review.Cut)
 	})
 
+	t.Run("a market with no baseline hold still counts when it has a sharp fair reference", func(t *testing.T) {
+		t.Parallel()
+
+		legs := []analyzer.Leg{
+			{ID: 1, GameID: "g1", Market: "OTHER", Team: "BUF", Side: "OVER", Odds: -110},
+		}
+		games := map[string]analyzer.Game{
+			"g1": {
+				ID: "g1",
+				Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
+					{MarketType: "OTHER", Team: "BUF", Side: "OVER"}: {
+						FairProb: 0.5, Tier: 1, BookCount: 4,
+					},
+				},
+			},
+		}
+		review := analyzer.ReviewSlip(legs, games)
+
+		require.Len(t, review.Legs, 1)
+		assert.True(t, review.Cut.Has)
+		assert.True(t, review.Legs[0].Cut.Known)
+		assert.False(t, review.Legs[0].Cut.Guessed)
+		assert.Empty(t, review.Cut.Notes)
+		assert.InDelta(t, 1-0.5*parlay.AmericanToDecimal(-110), review.Cut.Share, 1e-12)
+		assert.InDelta(t, review.Cut.Share, analyzer.TicketHoldPct(legs, review.Legs, games), 1e-12)
+	})
+
 	t.Run("costliest legs sort by share, keep slip order on ties, and cap at three", func(t *testing.T) {
 		t.Parallel()
 
@@ -262,9 +290,13 @@ func TestReviewSlipCalloutOrder(t *testing.T) {
 
 		require.NotEqual(t, analyzer.Callout{}, review.Callout)
 		assert.Equal(t, analyzer.CalloutConflict, review.Callout.Code)
-		assert.Equal(t, "Dog points and the favorite's moneyline", review.Callout.Short)
+		assert.Equal(t, "Needs a narrow win", review.Callout.Short)
 		assert.Equal(t, "Dog points and the favorite's moneyline", review.Callout.Title)
-		assert.Contains(t, review.Callout.Detail, "The middle has to hold.")
+		assert.Contains(
+			t,
+			review.Callout.Detail,
+			"The underdog needs a close game, but the favorite moneyline needs a win.",
+		)
 		assert.Contains(t, review.Callout.Detail, "Pick one side of the game.")
 		assert.Equal(t, []int64{1, 2}, review.Callout.LegIDs)
 	})
@@ -463,6 +495,52 @@ func TestForViewerRebuildsCutAndCallout(t *testing.T) {
 		require.Len(t, both.Review.Legs, 3)
 		assert.Equal(t, whole.Cut, both.Review.Cut)
 		assert.Equal(t, whole.Callout, both.Review.Callout)
+	})
+
+	t.Run("reports pair by leg ID even when the report slice is reordered", func(t *testing.T) {
+		t.Parallel()
+
+		shuffled := whole
+		shuffled.Legs = []analyzer.LegReport{whole.Legs[2], whole.Legs[0], whole.Legs[1]}
+		reordered := analyzer.ReviewedSlip{Legs: legs, Review: shuffled}
+
+		alice := reordered.ForViewer([]db.Leg{{ID: 1}, {ID: 2}})
+		require.Len(t, alice.Review.Legs, 2)
+		assert.Equal(t, int64(1), alice.Review.Legs[0].LegID)
+		assert.Equal(t, int64(2), alice.Review.Legs[1].LegID)
+		assert.Equal(t, whole.Legs[0].Cut, alice.Review.Legs[0].Cut)
+		assert.Equal(t, whole.Legs[1].Cut, alice.Review.Legs[1].Cut)
+	})
+
+	t.Run("a mismatched report slice yields the zero slip", func(t *testing.T) {
+		t.Parallel()
+
+		short := whole
+		short.Legs = whole.Legs[:2]
+		got := analyzer.ReviewedSlip{Legs: legs, Review: short}.ForViewer([]db.Leg{{ID: 1}})
+		assert.Equal(t, analyzer.ReviewedSlip{}, got)
+	})
+
+	t.Run("a ticket drops findings that name another player's leg", func(t *testing.T) {
+		t.Parallel()
+
+		cross := whole
+		cross.Lints = append(append([]analyzer.LintFinding{}, whole.Lints...), analyzer.LintFinding{
+			Code:     "cross_ticket",
+			Severity: analyzer.LintRed,
+			Title:    "Cross-ticket conflict",
+			Detail:   "Names both players.",
+			LegIDs:   []int64{1, 3},
+		})
+		reviewed := analyzer.ReviewedSlip{Legs: legs, Review: cross}
+
+		alice := reviewed.ForTicket([]db.Leg{{ID: 1}, {ID: 2}})
+		require.Len(t, alice.Review.Lints, 2)
+		for _, lint := range alice.Review.Lints {
+			assert.NotEqual(t, "cross_ticket", lint.Code)
+		}
+		assert.Equal(t, []int64{1, 2}, alice.Review.Callout.LegIDs)
+		assert.NotContains(t, alice.Review.Callout.Detail, "Names both players.")
 	})
 }
 

@@ -377,7 +377,7 @@ Risk: medium (tests cover the math and ranking, but a filtering mistake would sh
       `ForViewer` narrow the leg reports and rebuild both, and check each `ForViewer` caller. Cover every case in the
       cut table, the callout order, equality with `TicketHoldPct`, and viewer filtering with tests. Leave `ParlayGrade`
       in place.
-- [ ] Capture suggestion output in tests first, then add `LintNote`, move `one_game_pile` and `same_game_parlay` to it
+- [x] Capture suggestion output in tests first, then add `LintNote`, move `one_game_pile` and `same_game_parlay` to it
       with neutral copy, count Notes with Yellow in the optimizer, and handle the level in the web labels and styles,
       the tray notes, the catalog, and the eval severity names. Update the linter docs in
       `docs/reference/analyzer-rules.md` and `docs/concepts/analyzer.md`, and the glossary's `Construction linter`
@@ -389,13 +389,13 @@ Complexity: medium (one partial replaces another on several screens, and each ha
 
 Risk: medium (render tests catch leftover letters and leaks, but phone layout needs a person or a screenshot to judge)
 
-- [ ] Build the `ticket-check` partial with the cut receipt and callout line, use it on the slip panel and tray with
+- [x] Build the `ticket-check` partial with the cut receipt and callout line, use it on the slip panel and tray with
       `ForViewer` on every Versus path, drop a Red callout from the tags, and add render tests for clean, flagged, and
       Versus slips. Add `Book's cut` and `Callout` to the glossary and update `docs/concepts/slips.md` and
       `docs/concepts/analyzer.md`.
-- [ ] Use the short chip on Quick Picks, Finish my slip, starter bases, and stacks, replace the grade verdict in their
+- [x] Use the short chip on Quick Picks, Finish my slip, starter bases, and stacks, replace the grade verdict in their
       reason text, and rewrite the research fit text around the cut, with tests for each surface.
-- [ ] Rewrite the grading guide section and its catalog rows as "Book's cut and callouts" at `#ticket-cost`, keep the
+- [x] Rewrite the grading guide section and its catalog rows as "Book's cut and callouts" at `#ticket-cost`, keep the
       old anchor working, point the help bubbles at the new one, and check the changed screens at all three phone
       widths.
 
@@ -406,11 +406,11 @@ one partial)
 
 Risk: medium (tests catch repeats, long copy, and leaks, but whether a row reads clearly on a phone needs a person)
 
-- [ ] Add `Kind` and `Short` to every finding, rewrite each `Detail` as one short sentence with no names, drop the
+- [x] Add `Kind` and `Short` to every finding, rewrite each `Detail` as one short sentence with no names, drop the
       same-game sentence from Green findings, and show the new labels in the catalog and guide. Keep
       `CheckComboConflict` and its pick board message as they are. Test the length and no-name rules over every code,
       and update the linter tables in `docs/reference/analyzer-rules.md`.
-- [ ] Build the `leg-link` partial and the compact `leg-visual`, use them on the tray and slip panel for the callout and
+- [x] Build the `leg-link` partial and the compact `leg-visual`, use them on the tray and slip panel for the callout and
       findings, add the Note chips and the symbol on each named leg row, and remove the paragraph notes, the per-leg
       repeats, and the straight-math line with their styles. Add the screenshot slip as a fixture, cover repeats, the
       three-row limit, and Versus with render tests, check all three phone widths, and update `docs/concepts/slips.md`
@@ -422,7 +422,7 @@ Complexity: low (one flag on the shared view decides it, and the few places that
 
 Risk: medium (render tests cover the badges, but moving the receipt could strand the price reason on a screen they miss)
 
-- [ ] Add `Badge` to the shared price view, hide the fair pill on every leg surface in the design's table, move a fair
+- [x] Add `Badge` to the shared price view, hide the fair pill on every leg surface in the design's table, move a fair
       leg's verdict and rows into its Hit chance receipt, blank the fair research label, and reword the highlights help
       text and the two Record Book rules. Cover each surface and the ungraded case with render tests, and update the
       `Price tag` glossary entry, `docs/concepts/analyzer.md`, `docs/concepts/slips.md`, and
@@ -434,10 +434,10 @@ Complexity: medium (replay, rollups, a chart, the recap, and the losing-streak n
 
 Risk: medium (settled slips read differently at once, and chart placement is only partly covered by tests)
 
-- [ ] Replace the letter and score in the replay summaries with checked, callout, and cut, change
+- [x] Replace the letter and score in the replay summaries with checked, callout, and cut, change
       `ClassifyProcessResult` and its copy, and update the recap, slip and member history, and slump nudge with their
       tests. Rewrite the glossary's `Process vs. Outcome` entry and that section of the analyzer rules.
-- [ ] Turn the grade table into the four cut bands and the matrix into flagged and not-flagged columns, update the units
+- [x] Turn the grade table into the four cut bands and the matrix into flagged and not-flagged columns, update the units
       chart labels, cover empty and unchecked slips with tests, and update `docs/concepts/record-book.md`.
 
 ### Phase 6: Remove the letter and measure
@@ -446,10 +446,19 @@ Complexity: medium (the hidden score has to outlive the type that carried it, ac
 
 Risk: medium (the compiler finds most readers, but a wrong "was it scored?" check would quietly empty a shelf)
 
-- [ ] Replace `ParlayGrade` with `BuildScore`, switch every `Letter == ""` check to `Scored`, and delete the letters,
+- [x] Replace `ParlayGrade` with `BuildScore`, switch every `Letter == ""` check to `Scored`, and delete the letters,
       verdict tables, and old view types and partial. Confirm the captured suggestion output still matches. Remove
       `Parlay grade` from the glossary, and update the analyzer section and odds diagram in `ARCHITECTURE.md` and the
       remaining docs that name the grade.
-- [ ] Change the market report, its JSON, web page, and `cmd/eval` output to the cut bands, bump `eval.SnapshotVersion`,
+- [x] Change the market report, its JSON, web page, and `cmd/eval` output to the cut bands, bump `eval.SnapshotVersion`,
       add the render test that finds no letters on any page, and replay a migrated copy of the clone, writing the
       callout rate and band counts into the handoff.
+
+## Reviews
+
+- [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 3 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 4 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 5 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 6 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

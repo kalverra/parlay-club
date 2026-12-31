@@ -78,7 +78,9 @@ func assertStarterLegsValid(
 	for _, base := range bases {
 		assert.NotEmpty(t, base.Name, "base has a display name")
 		assert.NotEmpty(t, base.Tagline, "base has a tagline")
-		assert.NotEmpty(t, base.Grade.Letter, "base has a parlay grade")
+		assert.True(t, base.Build.Scored, "base has a build score")
+		assert.True(t, base.Cut.Has, "base has the book's cut")
+		assert.NotEmpty(t, base.Cut.Short, "base cut has a short chip label")
 		assert.NotZero(t, base.CombinedOdds, "base has combined odds")
 		assert.Greater(t, base.CombinedChance.Prob, 0.0, "base has a combined chance")
 		assert.Less(t, base.CombinedChance.Prob, 1.0, "base has a combined chance")

@@ -17,9 +17,9 @@ import (
 	assets "github.com/kalverra/parlay-club/web"
 )
 
-// TestSlipPanelBannerNamesBothOwners gives one person the spread and another
-// the passing over so the banner has to name both.
-func TestSlipPanelBannerNamesBothOwners(t *testing.T) {
+// TestSlipPanelCalloutShowsShortLabelAndDetail gives one person the spread and
+// another the passing over so a shared finding becomes the conflict callout.
+func TestSlipPanelCalloutShowsShortLabelAndDetail(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -65,29 +65,27 @@ func TestSlipPanelBannerNamesBothOwners(t *testing.T) {
 	text := html.UnescapeString(body)
 	assert.Contains(t, body, `data-slip-review-tags`)
 	assert.Contains(t, body, `open:basis-full`)
-	assert.Contains(t, body, `data-lint="blowout_passing"`)
-	assert.Contains(t, body, `data-lint-severity="red"`)
-	assert.Contains(t, body, `href="/docs/grading#lint-blowout_passing"`)
+	assert.Contains(t, body, `data-callout="callout_conflict"`)
+	assert.Contains(t, body, `data-callout-detail`)
+	assert.NotContains(t, body, `data-lint="blowout_passing"`,
+		"the first Red finding shown as the callout leaves the tags")
 	assert.NotContains(
 		t,
 		body,
 		`<article`,
 		"construction findings render as expandable details pills, not stacked articles",
 	)
-	assert.Contains(t, text, "Ada's BUF -10.5")
-	assert.Contains(t, text, "Sam's Josh Allen Over 245.5 Pass Yds")
-	assert.Contains(t, text, "Ada · BUF -10.5", "each banner chip lists the legs with their owners")
-	assert.Contains(t, text, "Sam · Josh Allen Over 245.5 Pass Yds")
-	assert.Contains(t, body, `href="#slip-leg-`)
+	assert.Contains(t, text, "Blowout cuts passing")
+	assert.Contains(t, text, "A blowout makes teams run the clock, which cuts passing volume.")
 	assert.Contains(t, body, `ui-ticket-rows`)
 	assert.Contains(t, body, `ui-ticket-row`)
 	assert.NotContains(t, body, "Looks clean")
 }
 
-// TestSlipPanelRendersReviewPillsParlayGradeAndLintBanners covers the cleaned
-// slip panel: two receipts on each leg, a Parlay grade card, pacing, and the
-// construction banners, with none of the old grade chips or warning cards.
-func TestSlipPanelRendersReviewPillsParlayGradeAndLintBanners(t *testing.T) {
+// TestSlipPanelRendersReviewPillsAndLintBanners covers the cleaned slip panel:
+// two receipts on each leg, pacing, and the construction banners, with none of
+// the old grade chips or warning cards.
+func TestSlipPanelRendersReviewPillsAndLintBanners(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 3)
@@ -139,19 +137,16 @@ func TestSlipPanelRendersReviewPillsParlayGradeAndLintBanners(t *testing.T) {
 		"data-leg-review",
 		`data-chance-pill="`,
 		"data-chance-receipt",
-		`data-value-pill="`,
+		"data-price-part",
 		"data-value-receipt",
 		`data-slip-review-tags`,
-		`data-parlay-grade="`,
-		"data-parlay-receipt",
-		`data-parlay-row="`,
+		`data-book-cut="`,
+		"data-book-cut-receipt",
+		"data-book-cut-bar",
+		`data-callout="callout_conflict"`,
 		"data-pacing",
 		"data-pacing-line",
-		"data-construction-review",
-		`data-lint="`,
-		`href="#construction-review"`,
 		`id="slip-leg-`,
-		`href="#slip-leg-`,
 	} {
 		assert.Contains(t, body, marker)
 	}
@@ -291,7 +286,7 @@ func TestSlipPanelAndTrayRenderReviewPacing(t *testing.T) {
 	require.Equal(t, http.StatusOK, panelRec.Code)
 	panelBody := panelRec.Body.String()
 	assert.Contains(t, panelBody, "data-leg-review")
-	assert.Contains(t, panelBody, `data-parlay-grade="`)
+	assert.Contains(t, panelBody, `data-book-cut="`)
 	assert.Contains(t, panelBody, "data-pacing-line")
 	assert.NotContains(t, panelBody, "data-on-pace-chip", "the slip panel no longer projects a pace chip")
 
@@ -307,7 +302,7 @@ func TestSlipPanelAndTrayRenderReviewPacing(t *testing.T) {
 	trayBody := trayRec.Body.String()
 	trayText := html.UnescapeString(trayBody)
 	assert.Contains(t, trayBody, "data-leg-review")
-	assert.Contains(t, trayBody, `data-parlay-grade="`)
+	assert.Contains(t, trayBody, `data-book-cut="`)
 	assert.Contains(t, trayBody, "data-pacing-line")
 	assert.NotContains(t, trayBody, "data-on-pace-chip", "the tray no longer projects a pace chip")
 	assert.NotContains(t, trayBody, "data-on-pace-line")

@@ -229,23 +229,22 @@ type RecordTransparencyView struct {
 	LowSample      bool
 	GradedSlips    int
 	DecidedLegs    int
-	ParlayGrades   []RecordTransparencyGradeView
+	CutBands       []RecordTransparencyCutBandView
 	PriceTags      []RecordTransparencyPriceView
 	HitChanceBands []RecordTransparencyBandView
 	HasLinter      bool
 	LinterBuckets  []RecordTransparencyLinterView
 }
 
-// RecordTransparencyGradeView summarizes one Parlay grade row in the transparency section.
-type RecordTransparencyGradeView struct {
-	Grade         string
-	GradeClass    string
+// RecordTransparencyCutBandView summarizes one book-cut band row in the transparency section.
+type RecordTransparencyCutBandView struct {
+	Label         string
 	Slips         int
 	Record        string
 	UnitsPL       string
 	UnitsPositive bool
 	UnitsNegative bool
-	AvgHold       string
+	AvgCut        string
 	CleanHits     int
 	ToughBeats    int
 	TotalBailouts int
@@ -298,8 +297,7 @@ type RecordSlipView struct {
 	UnitsPL        string
 	Result         string
 	ResultClass    string
-	Grade          string
-	GradeClass     string
+	CutShort       string
 	ProcessOutcome ProcessOutcomeView
 }
 
@@ -577,8 +575,7 @@ type RecordMemberBetView struct {
 	SlipName           string
 	SlipResult         string
 	SlipResultClass    string
-	SlipGrade          string
-	SlipGradeClass     string
+	SlipCutShort       string
 	SlipProcessOutcome ProcessOutcomeView
 	Selection          string
 	MarketLabel        string
@@ -586,6 +583,7 @@ type RecordMemberBetView struct {
 	PriceChance        PriceChanceView
 	Grade              string
 	GradeClass         string
+	GradeBadge         bool
 	Result             string
 	ResultClass        string
 	SoleKiller         bool
@@ -1439,18 +1437,17 @@ func buildRecordTransparencyView(summary record.TransparencySummary) RecordTrans
 		return RecordTransparencyView{}
 	}
 
-	parlayGrades := make([]RecordTransparencyGradeView, 0, len(summary.ParlayGrades))
-	for _, row := range summary.ParlayGrades {
+	cutBands := make([]RecordTransparencyCutBandView, 0, len(summary.CutBands))
+	for _, row := range summary.CutBands {
 		pos, neg := unitsSignFlags(row.UnitsPL)
-		parlayGrades = append(parlayGrades, RecordTransparencyGradeView{
-			Grade:         row.Grade,
-			GradeClass:    gradeClass(row.Grade),
+		cutBands = append(cutBands, RecordTransparencyCutBandView{
+			Label:         row.Band,
 			Slips:         row.Slips,
 			Record:        formatRecordWLP(row.Wins, row.Losses, row.Pushes),
 			UnitsPL:       formatUnits(row.UnitsPL),
 			UnitsPositive: pos,
 			UnitsNegative: neg,
-			AvgHold:       formatPctPtr(row.AvgTicketHoldPct, false),
+			AvgCut:        formatPctPtr(row.AvgCutPct, false),
 			CleanHits:     row.ProcessOutcome.CleanHits,
 			ToughBeats:    row.ProcessOutcome.ToughBeats,
 			TotalBailouts: row.ProcessOutcome.TotalBailouts,
@@ -1530,7 +1527,7 @@ func buildRecordTransparencyView(summary record.TransparencySummary) RecordTrans
 		LowSample:      summary.LowSample,
 		GradedSlips:    summary.GradedSlips,
 		DecidedLegs:    summary.DecidedLegs,
-		ParlayGrades:   parlayGrades,
+		CutBands:       cutBands,
 		PriceTags:      priceTags,
 		HitChanceBands: bands,
 		HasLinter:      hasLinter,
@@ -1545,9 +1542,9 @@ func buildRecordSlips(
 ) []RecordSlipView {
 	views := make([]RecordSlipView, 0, len(entries))
 	for _, entry := range entries {
-		var gClass string
-		if entry.ParlayGrade != "" {
-			gClass = gradeClass(entry.ParlayGrade)
+		cutShort := ""
+		if entry.Checked {
+			cutShort = analyzer.CutShort(entry.CutShare)
 		}
 		mode, ok := slipModes[entry.Slip.ID]
 		if !ok {
@@ -1561,8 +1558,7 @@ func buildRecordSlips(
 			UnitsPL:        formatUnits(entry.UnitsPL),
 			Result:         string(entry.Slip.Result),
 			ResultClass:    resultClass(string(entry.Slip.Result)),
-			Grade:          entry.ParlayGrade,
-			GradeClass:     gClass,
+			CutShort:       cutShort,
 			ProcessOutcome: newProcessOutcomeView(entry.ProcessOutcome),
 		})
 	}
@@ -1950,9 +1946,9 @@ func buildPickEmTeamView(highlights record.PickEmTeamHighlights) RecordPickEmTea
 func buildMemberBets(memberBets []record.MemberBet, period record.Period) []RecordMemberBetView {
 	bets := make([]RecordMemberBetView, 0, len(memberBets))
 	for _, bet := range memberBets {
-		var slipGradeClass string
-		if bet.SlipGrade != "" {
-			slipGradeClass = gradeClass(bet.SlipGrade)
+		slipCutShort := ""
+		if bet.SlipChecked {
+			slipCutShort = analyzer.CutShort(bet.SlipCutShare)
 		}
 		var gClass string
 		if bet.LegGrade != "" {
@@ -1973,8 +1969,7 @@ func buildMemberBets(memberBets []record.MemberBet, period record.Period) []Reco
 			SlipName:           bet.Slip.Name,
 			SlipResult:         string(bet.Slip.Result),
 			SlipResultClass:    resultClass(string(bet.Slip.Result)),
-			SlipGrade:          bet.SlipGrade,
-			SlipGradeClass:     slipGradeClass,
+			SlipCutShort:       slipCutShort,
 			SlipProcessOutcome: newProcessOutcomeView(bet.SlipProcessOutcome),
 			Selection:          bet.Leg.Selection,
 			MarketLabel:        researchMarketLabel(bet.Leg.MarketType),
@@ -1982,6 +1977,7 @@ func buildMemberBets(memberBets []record.MemberBet, period record.Period) []Reco
 			PriceChance:        priceChance,
 			Grade:              bet.LegGrade,
 			GradeClass:         gClass,
+			GradeBadge:         bet.LegGrade != "" && priceTagBadge(analyzer.PriceTag(bet.LegGrade)),
 			Result:             string(bet.Leg.Result),
 			ResultClass:        resultClass(string(bet.Leg.Result)),
 			SoleKiller:         bet.SoleKiller,

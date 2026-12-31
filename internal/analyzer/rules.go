@@ -236,21 +236,6 @@ func selection(leg Leg) string {
 	}
 }
 
-// underdogSubject spells an underdog leg and shows moneyline odds with their
-// implied chance when there are no points to show.
-func underdogSubject(leg Leg, owners bool) string {
-	subject := selection(leg)
-	if leg.Market == marketML {
-		if price := FormatOddsWithImplied(leg.Odds); price != "" {
-			subject += " " + price
-		}
-	}
-	if owners && leg.Owner != "" {
-		return leg.Owner + "'s " + subject
-	}
-	return subject
-}
-
 // describe joins legs for a message, naming owners when owners is set.
 func describe(legs []Leg, owners bool) string {
 	labels := make([]string, len(legs))
@@ -262,20 +247,6 @@ func describe(legs []Leg, owners bool) string {
 		}
 	}
 	return humanJoin(labels)
-}
-
-// describePlayers joins the players on legs for a message, naming owners when
-// owners is set.
-func describePlayers(legs []Leg, owners bool) string {
-	names := make([]string, len(legs))
-	for i, leg := range legs {
-		if owners && leg.Owner != "" {
-			names[i] = leg.Owner + "'s " + playerName(leg)
-		} else {
-			names[i] = playerName(leg)
-		}
-	}
-	return humanJoin(names)
 }
 
 // ownedSelection precedes a selection with its owner when one is known.

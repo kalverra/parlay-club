@@ -21,24 +21,7 @@ func independentGames(legs []analyzer.Leg) map[string]analyzer.Game {
 	return games
 }
 
-func parlaySum(grade analyzer.ParlayGrade) int {
-	sum := 0
-	for _, row := range grade.Rows {
-		sum += row.Impact
-	}
-	return sum
-}
-
-func parlayCode(grade analyzer.ParlayGrade, code string) (analyzer.Explanation, bool) {
-	for _, row := range grade.Rows {
-		if row.Code == code {
-			return row, true
-		}
-	}
-	return analyzer.Explanation{}, false
-}
-
-func TestReviewSlipParlayCases(t *testing.T) {
+func TestReviewSlipBuildScoreCases(t *testing.T) {
 	t.Parallel()
 
 	t.Run("seven legs for a +280 ticket take the bloat charge", func(t *testing.T) {
@@ -57,11 +40,9 @@ func TestReviewSlipParlayCases(t *testing.T) {
 		}
 		review := analyzer.ReviewSlip(legs, independentGames(legs))
 
-		bloat, ok := parlayCode(review.Parlay, "bloat")
-		require.True(t, ok)
-		assert.Equal(t, -12, bloat.Impact)
-		assert.Contains(t, bloat.Detail, "7 legs for 3.8×")
-		assert.Equal(t, review.Parlay.Score, parlaySum(review.Parlay))
+		assert.True(t, review.Build.Scored)
+		assert.True(t, review.Build.Bloat)
+		assert.Equal(t, 52, review.Build.Score)
 	})
 
 	t.Run("four minus 110 legs across games take no bloat", func(t *testing.T) {
@@ -83,16 +64,12 @@ func TestReviewSlipParlayCases(t *testing.T) {
 		}
 		review := analyzer.ReviewSlip(legs, games)
 
-		_, hasBloat := parlayCode(review.Parlay, "bloat")
-		assert.False(t, hasBloat)
-		_, hasVig := parlayCode(review.Parlay, "vig_stack")
-		assert.False(t, hasVig)
-		assert.Equal(t, "A", review.Parlay.Letter)
-		assert.Equal(t, 90, review.Parlay.Score)
-		assert.Equal(t, review.Parlay.Score, parlaySum(review.Parlay))
+		assert.True(t, review.Build.Scored)
+		assert.False(t, review.Build.Bloat)
+		assert.Equal(t, 90, review.Build.Score)
 	})
 
-	t.Run("one unpriced leg leaves the rest graded", func(t *testing.T) {
+	t.Run("one unpriced leg leaves the rest scored", func(t *testing.T) {
 		t.Parallel()
 
 		legs := []analyzer.Leg{
@@ -106,15 +83,12 @@ func TestReviewSlipParlayCases(t *testing.T) {
 
 		review := analyzer.ReviewSlip(legs, games)
 
-		assert.Equal(t, 1, review.Parlay.Ungraded)
-		unpriced, ok := parlayCode(review.Parlay, "no_price")
-		require.True(t, ok)
-		assert.Equal(t, "1 leg has no price yet.", unpriced.Detail)
-		assert.Equal(t, 90, review.Parlay.Score)
+		assert.True(t, review.Build.Scored)
+		assert.Equal(t, 90, review.Build.Score)
 		assert.Empty(t, review.Legs[2].Value.Tag)
 	})
 
-	t.Run("a red finding lands in the parlay grade", func(t *testing.T) {
+	t.Run("a red finding lowers the build score", func(t *testing.T) {
 		t.Parallel()
 
 		line := -7.5
@@ -129,13 +103,11 @@ func TestReviewSlipParlayCases(t *testing.T) {
 		review := analyzer.ReviewSlip(legs, games)
 
 		require.NotEmpty(t, review.Lints)
-		conflicts, ok := parlayCode(review.Parlay, "conflicts")
-		require.True(t, ok)
-		assert.Equal(t, -8, conflicts.Impact)
-		assert.Equal(t, "construction-review", conflicts.Anchor)
+		assert.True(t, review.Build.Scored)
+		assert.Equal(t, 81, review.Build.Score)
 	})
 
-	t.Run("folded under contradiction charges the parlay grade once", func(t *testing.T) {
+	t.Run("folded under contradiction lowers the build score once", func(t *testing.T) {
 		t.Parallel()
 
 		legs := []analyzer.Leg{
@@ -158,10 +130,7 @@ func TestReviewSlipParlayCases(t *testing.T) {
 
 		assert.True(t, hasLint(review.Lints, "total_contradiction"))
 		assert.False(t, hasLint(review.Lints, "fav_spread_under"))
-		conflicts, ok := parlayCode(review.Parlay, "conflicts")
-		require.True(t, ok)
-		assert.Equal(t, -8, conflicts.Impact)
-		assert.Equal(t, review.Parlay.Score, parlaySum(review.Parlay))
+		assert.Equal(t, 81, review.Build.Score)
 	})
 }
 
@@ -281,7 +250,7 @@ func TestPacingNotes(t *testing.T) {
 	})
 }
 
-func TestPacingNeverMovesAGrade(t *testing.T) {
+func TestPacingNeverMovesBuildScore(t *testing.T) {
 	t.Parallel()
 
 	legs := []analyzer.Leg{
@@ -297,8 +266,7 @@ func TestPacingNeverMovesAGrade(t *testing.T) {
 		"g2": {ID: "g2", Kickoff: time.Date(2026, time.November, 9, 20, 15, 0, 0, tz.Eastern)},
 	})
 	assert.NotEqual(t, early.Pacing.Line, late.Pacing.Line)
-	assert.Equal(t, early.Parlay.Score, late.Parlay.Score)
-	assert.Equal(t, early.Parlay.Letter, late.Parlay.Letter)
+	assert.Equal(t, early.Build, late.Build)
 }
 
 func TestCatalogHasGuideAnchors(t *testing.T) {
@@ -310,10 +278,13 @@ func TestCatalogHasGuideAnchors(t *testing.T) {
 		anchors[entry.Anchor] = true
 		codes[entry.Code] = true
 	}
-	for _, anchor := range []string{"hit-chance", "value-grade", "parlay-grade", "sweat-pacing"} {
+	for _, anchor := range []string{"hit-chance", "value-grade", "ticket-cost", "sweat-pacing"} {
 		assert.True(t, anchors[anchor], "missing anchor %s", anchor)
 	}
-	for _, code := range []string{"chalk_tax", "price_thin", "bloat", "vig_stack", "conflicts"} {
+	for _, code := range []string{
+		"chalk_tax", "price_thin", "book_cut", "cut_same_game",
+		"callout_conflict", "callout_rip_off", "callout_bloat",
+	} {
 		assert.True(t, codes[code], "missing code %s", code)
 	}
 	assert.True(t, anchors["lint-fav_spread_under"])

@@ -228,8 +228,10 @@ func TestPickDockAndTrayRenderBoostChecklistAndOOBUpdate(t *testing.T) {
 	assert.Contains(t, trayBody, `data-boost-sgp-note`)
 	assert.Contains(t, trayBody, `SGP odds on the book may be lower than straight math`)
 	assert.Equal(t, 2, strings.Count(trayBody, "data-leg-row"))
-	assert.Contains(t, trayBody, `data-tray-slip-notes`)
-	assert.Contains(t, trayBody, `data-sgp-straight-math-note`)
+	assert.Contains(t, trayBody, `data-note-chip="same_game_parlay"`)
+	assert.Contains(t, trayBody, `data-book-cut-notes`)
+	assert.Contains(t, trayBody, "Books pay less on same-game combos, so the real cut is probably higher.")
+	assert.NotContains(t, trayBody, `data-sgp-straight-math-note`)
 	assert.Contains(t, trayBody, `data-tray-progress`)
 	assert.NotContains(t, trayBody, ">Your picks<")
 }

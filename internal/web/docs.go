@@ -246,7 +246,7 @@ func filterGlossary(entries []GlossaryEntry, query string) []GlossaryEntry {
 func docsHubView() *DocsHubView {
 	return &DocsHubView{
 		QuickJumps: []DocsJumpView{
-			{Label: "Grading", Href: "#sys-grading", Summary: "What price tags and the A–F parlay grade check."},
+			{Label: "Grading", Href: "#sys-grading", Summary: "What price tags, the book's cut, and callouts check."},
 			{Label: "Odds", Href: "#sys-odds", Summary: "Implied chance, vig, and price edge."},
 			{Label: "Live", Href: "#sys-live", Summary: "How progress and hit chance move."},
 			{Label: "Glossary", Href: "/docs/glossary", Summary: "Every term in plain words."},
@@ -255,12 +255,12 @@ func docsHubView() *DocsHubView {
 			{
 				ID:      "grading",
 				Title:   "How grading works",
-				Summary: "Every leg gets a Hit chance and a Price tag. The slip gets an A–F Parlay grade from its legs plus a construction review. Every finding is a heads-up, never a gate.",
+				Summary: "Every leg gets a Hit chance and a Price tag. The slip gets a book's cut, one callout when something stands out, and a construction review. Every finding is a heads-up, never a gate.",
 				Points: []string{
 					"Hit chance is the fair no-vig chance when the books price the leg, or the chance its price implies.",
 					"Price tag compares your price with the median book using measured rows: heavy chalk, measured hold, key numbers, and the gap to the market (Good Price, Fair Price, or Rip Off).",
-					"The Parlay grade starts from the average leg score and charges for bloat, stacked hold, and real conflicts.",
-					"The construction review flags Red, Yellow, and Green combinations, and pacing shows when the legs kick off.",
+					"The book's cut shows what the sportsbook keeps across the ticket; at most one callout names the biggest problem.",
+					"The construction review flags Red, Yellow, Note, and Green combinations, and pacing shows when the legs kick off.",
 				},
 				Links: []DocsLinkView{
 					{Label: "Hit chance and Price tags", Href: "/docs/grading#value-grade"},
@@ -338,17 +338,17 @@ func docsHubView() *DocsHubView {
 		FAQ: []DocsFAQView{
 			{
 				Question: "Why is every pick still allowed?",
-				Answer:   "The analyzer is a sharp friend, not a gatekeeper. Grades and warnings point at risk, and a person makes the call.",
+				Answer:   "The analyzer is a sharp friend, not a gatekeeper. Price tags, the cut, and warnings point at risk, and a person makes the call.",
 			},
 			{
-				Question:  "Why did my grade change?",
-				Answer:    "Grades read the latest lines, injuries, weather, and usage. When those move, the grade moves with them.",
-				LinkLabel: "How grades work",
+				Question:  "Why did my check change?",
+				Answer:    "The cut, price tags, and callout read the latest lines, injuries, weather, and usage. When those move, the check moves with them.",
+				LinkLabel: "How the checks work",
 				LinkHref:  "#sys-grading",
 			},
 			{
-				Question:  "What do the two pills on a leg mean?",
-				Answer:    "The tinted percent is the chance the leg lands. The price tag (Good Price, Fair Price, or Rip Off) compares the price with the market: a positive measured row can earn Good Price, and a material measured problem can earn Rip Off. Both open a receipt in place.",
+				Question:  "What do the pills on a leg mean?",
+				Answer:    "The tinted percent is the chance the leg lands. Good Price and Rip Off badges compare the price with the market and open a receipt in place. A Fair Price leg has no badge; its verdict and rows sit in the Hit chance receipt.",
 				LinkLabel: "Hit chance and Price tags",
 				LinkHref:  "/docs/grading#value-grade",
 			},
@@ -363,7 +363,7 @@ func docsHubView() *DocsHubView {
 				LinkHref:  "#sys-sources",
 			},
 			{
-				Question: "Why does a leg show no grade?",
+				Question: "Why does a leg show no Price tag?",
 				Answer:   "Custom or unmatched legs stay ungraded when the feeds do not carry that market. They still count toward the slip.",
 			},
 			{
@@ -457,6 +457,20 @@ var glossaryEntries = []GlossaryEntry{
 		Summary:  "The sportsbook's built-in fee, seen when both sides' implied chances add up past 100%. Lower vig means a fairer deal.",
 		Example:  "-110 on both sides adds up to 104.8%, so the vig is about 4.8%.",
 		AutoLink: []string{"vig"},
+	},
+	{
+		Slug:     "book-cut",
+		Term:     "Book's cut",
+		Category: "Odds",
+		Summary:  "The share of a fair payout the sportsbook keeps across a whole ticket, shown as dollars per $100. Each leg's cut uses its measured hold or a typical hold when no two-way price exists, and the ticket cut multiplies the legs.",
+		Example:  "A two-leg ticket whose legs each give up about 4.5% reads \"Book keeps about $8 of every $100\".",
+	},
+	{
+		Slug:     "callout",
+		Term:     "Callout",
+		Category: "Odds",
+		Summary:  "The one problem worth raising on a slip: a Red construction finding, then a Rip Off leg, then a long build that pays little. A clean slip has no callout.",
+		Example:  "An underdog spread beside the opponent's moneyline gets a callout naming the conflict.",
 	},
 	{
 		Slug:     "hold-drag",

@@ -168,8 +168,8 @@
                       {{if .CombinedOdds}}
                         {{template "price-chance" (explainChance .CombinedPriceChance "combined" "/recap")}}
                       {{end}}
-                      {{if .ParlayGrade}}
-                        <span class="rounded-full border px-2 py-0.5 font-semibold {{.GradeClass}}">Parlay {{.ParlayGrade}}</span>
+                      {{if .CutShort}}
+                        <span class="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 font-medium text-ink">{{.CutShort}}</span>
                       {{end}}
                       {{if .ProcessOutcome.Has}}
                         <span class="ui-stamp {{.ProcessOutcome.Class}}">{{.ProcessOutcome.Label}}</span>

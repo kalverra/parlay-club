@@ -127,7 +127,7 @@ func TestLintRedRules(t *testing.T) {
 		assert.Equal(t, analyzer.LintRed, finding.Severity)
 		assert.Equal(t, []int64{1, 2, 3, 4}, finding.LegIDs)
 		assert.True(t, finding.SameGame)
-		assert.Contains(t, finding.Detail, "BUF -7.5")
+		assert.Equal(t, "Under fights the overs", finding.Short)
 		assert.False(t, hasLint(findings, "fav_spread_under"))
 	})
 
@@ -197,9 +197,7 @@ func TestLintYellowRules(t *testing.T) {
 		assert.Equal(t, analyzer.LintYellow, finding.Severity)
 		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
 		assert.Contains(t, finding.Detail, "busy offense")
-		for _, row := range review.Parlay.Rows {
-			assert.NotEqual(t, "conflicts", row.Code, "Yellow pass_vs_rush must not charge Parlay grade")
-		}
+		assert.Equal(t, 90, review.Build.Score, "Yellow pass_vs_rush must not lower the build score")
 	})
 
 	t.Run("wide dog spread and the favorite moneyline", func(t *testing.T) {
@@ -215,9 +213,7 @@ func TestLintYellowRules(t *testing.T) {
 			assert.Equal(t, "Threading the middle", finding.Title)
 			assert.Equal(t, []int64{1, 2}, finding.LegIDs)
 			assert.False(t, hasLint(review.Lints, "dog_spread_fav_ml"))
-			for _, row := range review.Parlay.Rows {
-				assert.NotEqual(t, "conflicts", row.Code, "Yellow middle must not charge Parlay grade")
-			}
+			assert.Equal(t, 90, review.Build.Score, "Yellow middle must not lower the build score")
 		}
 	})
 
@@ -232,7 +228,7 @@ func TestLintYellowRules(t *testing.T) {
 			),
 		}
 		finding := findLint(t, analyzer.Lint(legs, games()), "one_game_pile")
-		assert.Equal(t, analyzer.LintYellow, finding.Severity)
+		assert.Equal(t, analyzer.LintNote, finding.Severity)
 		assert.Equal(t, "Everything in one game", finding.Title)
 		assert.Equal(t, []int64{1, 2, 3}, finding.LegIDs)
 	})
@@ -249,10 +245,12 @@ func TestLintYellowRules(t *testing.T) {
 			leg(4, "Adam", "dal-phi", "SPREAD", "DAL", "", "TEAM", new(3.0), -110),
 		}
 		finding := findLint(t, analyzer.Lint(legs, games()), "one_game_pile")
-		assert.Equal(t, analyzer.LintYellow, finding.Severity)
+		assert.Equal(t, analyzer.LintNote, finding.Severity)
 		assert.Equal(t, "Heavy on one game", finding.Title)
+		assert.Equal(t, "3 in one game", finding.Short)
+		assert.Equal(t, analyzer.LintCrowded, finding.Kind)
 		assert.Equal(t, []int64{1, 2, 3}, finding.LegIDs)
-		assert.Contains(t, finding.Detail, "3 legs in one game:")
+		assert.Contains(t, finding.Detail, "3 legs share one game")
 	})
 
 	t.Run("one-game slate skips one_game_pile", func(t *testing.T) {
@@ -280,17 +278,18 @@ func TestLintYellowRules(t *testing.T) {
 		}
 		review := analyzer.ReviewSlip(legs, games())
 		finding := findLint(t, review.Lints, "same_game_parlay")
-		assert.Equal(t, analyzer.LintYellow, finding.Severity)
+		assert.Equal(t, analyzer.LintNote, finding.Severity)
 		assert.Equal(t, "Same-game parlay tax", finding.Title)
+		assert.Equal(t, "2 in one game", finding.Short)
+		assert.Equal(t, analyzer.LintCrowded, finding.Kind)
 		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
 		assert.True(t, finding.SameGame)
-		assert.Contains(t, finding.Detail, "2 legs in one game:")
-		assert.Contains(t, finding.Detail, "Adam's")
-		assert.Contains(t, finding.Detail, "Sam's")
+		assert.Contains(t, finding.Detail, "Two legs share one game")
+		assert.NotContains(t, finding.Detail, "Adam")
+		assert.NotContains(t, finding.Detail, "Sam")
+		assert.NotContains(t, finding.Detail, "split across games", "a note states the fact without advice")
 		assert.False(t, hasLint(review.Lints, "one_game_pile"))
-		for _, row := range review.Parlay.Rows {
-			assert.NotEqual(t, "conflicts", row.Code, "Yellow same_game_parlay must not charge Parlay grade")
-		}
+		assert.Equal(t, 90, review.Build.Score, "Note same_game_parlay must not lower the build score")
 	})
 
 	t.Run("three legs in one game skips same_game_parlay", func(t *testing.T) {
@@ -327,7 +326,7 @@ func TestLintYellowRules(t *testing.T) {
 			if entry.Code == "same_game_parlay" {
 				found = true
 				assert.Equal(t, analyzer.CatalogLint, entry.Kind)
-				assert.Equal(t, "Yellow", entry.Severity)
+				assert.Equal(t, "Note", entry.Severity)
 				assert.Equal(t, "lint-same_game_parlay", entry.Anchor)
 			}
 		}
@@ -371,8 +370,11 @@ func TestLintGreenRules(t *testing.T) {
 		}
 		finding := findLint(t, analyzer.Lint(legs, games()), "pass_catch_stack")
 		assert.Equal(t, analyzer.LintGreen, finding.Severity)
+		assert.Equal(t, analyzer.LintTogether, finding.Kind)
+		assert.Equal(t, "Rise together", finding.Short)
 		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
-		assert.Contains(t, finding.Detail, "Books know these move together")
+		assert.NotContains(t, finding.Detail, "move together")
+		assert.NotContains(t, finding.Detail, "straight math")
 	})
 
 	t.Run("favorite and his back", func(t *testing.T) {
@@ -429,9 +431,8 @@ func TestLintGreenRules(t *testing.T) {
 		assert.False(t, hasLint(analyzer.Lint(legs, games()), "fav_rb_td"))
 	})
 
-	t.Run("same-game note appears once per game on green findings", func(t *testing.T) {
+	t.Run("green findings carry no same-game sentence", func(t *testing.T) {
 		t.Parallel()
-		const note = "Books know these move together"
 		legs := []analyzer.Leg{
 			withPlayerID(leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(275.5), -110), "allen"),
 			withPlayerID(
@@ -446,30 +447,24 @@ func TestLintGreenRules(t *testing.T) {
 			),
 		}
 		findings := analyzer.Lint(legs, games())
-		var bufNotes, dalNotes int
 		var bufGreen, dalGreen int
 		for _, finding := range findings {
-			if finding.Severity != analyzer.LintGreen || !finding.SameGame {
+			if finding.Severity != analyzer.LintGreen {
 				continue
 			}
-			hasNote := strings.Contains(finding.Detail, note)
+			lower := strings.ToLower(finding.Detail)
+			assert.NotContains(t, lower, "same-game")
+			assert.NotContains(t, lower, "move together")
+			assert.NotContains(t, lower, "straight math")
 			if finding.LegIDs[0] <= 3 {
 				bufGreen++
-				if hasNote {
-					bufNotes++
-				}
 			}
 			if finding.LegIDs[0] >= 4 {
 				dalGreen++
-				if hasNote {
-					dalNotes++
-				}
 			}
 		}
 		assert.Equal(t, 2, bufGreen, "buf-mia should emit pass_catch_stack and shootout_stack: %v", lintCodes(findings))
-		assert.Equal(t, 1, bufNotes, "buf-mia should carry the same-game note once: %v", lintCodes(findings))
 		assert.Equal(t, 1, dalGreen, "dal-phi should emit pass_catch_stack: %v", lintCodes(findings))
-		assert.Equal(t, 1, dalNotes, "dal-phi should carry its own same-game note: %v", lintCodes(findings))
 	})
 
 	t.Run("shootout stack", func(t *testing.T) {
@@ -565,7 +560,35 @@ func TestLintSortsAndDedupes(t *testing.T) {
 	}
 }
 
-func TestLintNamesOwnersWhenTheSlipIsShared(t *testing.T) {
+func TestLintNoteSortsAfterGreen(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, analyzer.LintGreen, analyzer.LintSeverity(0))
+	assert.Equal(t, analyzer.LintNote, analyzer.LintSeverity(-1))
+
+	legs := []analyzer.Leg{
+		withPlayerID(leg(1, "Adam", "buf-mia", "PASS_YDS", "BUF", "Josh Allen", "OVER", new(245.5), -110), "allen"),
+		withPlayerID(leg(2, "Adam", "buf-mia", "REC_YDS", "BUF", "Keon Coleman", "OVER", new(41.5), -110), "coleman"),
+	}
+	findings := analyzer.Lint(legs, games())
+	require.True(t, hasLint(findings, "pass_catch_stack"))
+	require.True(t, hasLint(findings, "same_game_parlay"))
+	last := findings[0]
+	assert.Equal(t, analyzer.LintGreen, last.Severity)
+	for _, finding := range findings[1:] {
+		assert.LessOrEqual(
+			t,
+			int(finding.Severity),
+			int(last.Severity),
+			"notes sort after green: %v",
+			lintCodes(findings),
+		)
+		last = finding
+	}
+	assert.Equal(t, analyzer.LintNote, last.Severity)
+}
+
+func TestLintDetailLeavesOwnersToTheLegLinks(t *testing.T) {
 	t.Parallel()
 
 	legs := []analyzer.Leg{
@@ -574,8 +597,9 @@ func TestLintNamesOwnersWhenTheSlipIsShared(t *testing.T) {
 		withPlayerID(leg(3, "Sam", "buf-mia", "REC_YDS", "BUF", "Keon Coleman", "OVER", new(41.5), -110), "coleman"),
 	}
 	finding := findLint(t, analyzer.Lint(legs, games()), "total_contradiction")
-	assert.Contains(t, finding.Detail, "Adam's")
-	assert.Contains(t, finding.Detail, "Sam's")
+	assert.NotContains(t, finding.Detail, "Adam")
+	assert.NotContains(t, finding.Detail, "Sam")
+	assert.Equal(t, []int64{1, 2, 3}, finding.LegIDs)
 }
 
 func TestLintSkipsUnknownGames(t *testing.T) {
@@ -670,7 +694,10 @@ func TestLintReceiverCluster(t *testing.T) {
 		finding := findLint(t, analyzer.Lint(legs, games()), "receiver_cluster")
 		assert.Equal(t, analyzer.LintYellow, finding.Severity)
 		assert.Equal(t, "Same passing game", finding.Title)
-		assert.Contains(t, finding.Detail, "2 receivers on one team")
+		assert.Equal(t, "Share the targets", finding.Short)
+		assert.Equal(t, analyzer.LintCrowded, finding.Kind)
+		assert.Contains(t, finding.Detail, "These receivers share one passing game")
+		assert.NotContains(t, finding.Detail, "Keon")
 	})
 
 	t.Run("stays quiet on two props for the same receiver", func(t *testing.T) {
@@ -724,7 +751,7 @@ func TestLintQuietGameStack(t *testing.T) {
 		assert.Equal(t, analyzer.LintGreen, finding.Severity)
 		assert.Equal(t, "Quiet-game stack", finding.Title)
 		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
-		assert.Contains(t, finding.Detail, "If the passing game stalls, both cash.")
+		assert.Contains(t, finding.Detail, "If the passing game stalls, these unders all cash.")
 	})
 
 	t.Run("folds in total under when present", func(t *testing.T) {
@@ -740,7 +767,7 @@ func TestLintQuietGameStack(t *testing.T) {
 		finding := findLint(t, analyzer.Lint(legs, games()), "quiet_game_stack")
 		assert.Equal(t, analyzer.LintGreen, finding.Severity)
 		assert.Equal(t, []int64{1, 2, 3}, finding.LegIDs)
-		assert.Contains(t, finding.Detail, "all want a quiet passing day")
+		assert.Contains(t, finding.Detail, "these unders all cash")
 	})
 
 	t.Run("stays quiet when passing and receiving under are the same player", func(t *testing.T) {
@@ -820,8 +847,11 @@ func TestLintInjuredPlayer(t *testing.T) {
 		finding := findLint(t, findings, "injured_player")
 		assert.Equal(t, analyzer.LintYellow, finding.Severity)
 		assert.Equal(t, "Injury check", finding.Title)
+		assert.Equal(t, "Out", finding.Short)
+		assert.Equal(t, analyzer.LintReport, finding.Kind)
 		assert.Equal(t, []int64{1, 2}, finding.LegIDs)
 		assert.Contains(t, finding.Detail, "Out")
+		assert.NotContains(t, finding.Detail, "Keon")
 	})
 
 	t.Run("matches by name when athlete ID missing and skips team fallback", func(t *testing.T) {
@@ -882,8 +912,11 @@ func TestLintWeatherOver(t *testing.T) {
 		finding := findLint(t, analyzer.Lint(legs, g), "weather_over")
 		assert.Equal(t, analyzer.LintYellow, finding.Severity)
 		assert.Equal(t, "Weather heads-up", finding.Title)
+		assert.Equal(t, "Weather risk", finding.Short)
+		assert.Equal(t, analyzer.LintReport, finding.Kind)
 		assert.Equal(t, []int64{1, 2, 3}, finding.LegIDs)
 		assert.Contains(t, finding.Detail, "22 mph wind, 31 mph gusts")
+		assert.NotContains(t, finding.Detail, "Josh")
 	})
 
 	t.Run("fires on heavy rain and freezing precip", func(t *testing.T) {
@@ -896,14 +929,14 @@ func TestLintWeatherOver(t *testing.T) {
 			analyzer.Lint(legs, weatherGames(false, false, &analyzer.Weather{PrecipIn: 0.20, TempF: 55})),
 			"weather_over",
 		)
-		assert.Contains(t, rain.Detail, "0.20 in rain")
+		assert.Contains(t, rain.Detail, "heavy rain")
 
 		snow := findLint(
 			t,
 			analyzer.Lint(legs, weatherGames(false, false, &analyzer.Weather{PrecipIn: 0.05, TempF: 28})),
 			"weather_over",
 		)
-		assert.Contains(t, snow.Detail, "Snow and 28°F")
+		assert.Contains(t, snow.Detail, "snow and 28°F")
 	})
 
 	t.Run("stays quiet on mild wind, indoor games, and started games", func(t *testing.T) {

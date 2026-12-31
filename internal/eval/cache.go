@@ -5,7 +5,7 @@ import "time"
 const (
 	// SnapshotVersion bumps whenever analyzer/eval semantics or the Report
 	// JSON schema change, invalidating older persisted objects.
-	SnapshotVersion = "v4"
+	SnapshotVersion = "v5"
 )
 
 // Snapshot holds one cached market-wide evaluation report and its provenance.

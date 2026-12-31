@@ -42,6 +42,8 @@ func TestGlossaryEntriesAreUniqueAndComplete(t *testing.T) {
 		"good-price",
 		"promising-picks",
 		"vig",
+		"book-cut",
+		"callout",
 		"fair-odds",
 		"xyds",
 		"cpoe",

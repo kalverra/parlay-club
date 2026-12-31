@@ -64,7 +64,7 @@ func EvaluateSlateWithContext(ctx context.Context, slate MarketSlate, opts Optio
 	if err != nil {
 		return Report{}, err
 	}
-	parlayGrades, err := buildParlayGradeSummaryCtx(ctx, slate)
+	cutBands, err := buildCutBandSummaryCtx(ctx, slate)
 	if err != nil {
 		return Report{}, err
 	}
@@ -81,7 +81,7 @@ func EvaluateSlateWithContext(ctx context.Context, slate MarketSlate, opts Optio
 		LinterCorrelations: linterRows,
 		PairDiscovery:      pairSummary,
 		PolicyBacktests:    policyRows,
-		ParlayGrades:       parlayGrades,
+		CutBands:           cutBands,
 		TicketCalibration:  ticketCalibration,
 	}, nil
 }
@@ -352,7 +352,7 @@ func buildLinterCorrelationsCtx(ctx context.Context, slate MarketSlate) ([]Linte
 						continue
 					}
 					if f.Severity != analyzer.LintRed && f.Severity != analyzer.LintYellow &&
-						f.Severity != analyzer.LintGreen {
+						f.Severity != analyzer.LintGreen && f.Severity != analyzer.LintNote {
 						continue
 					}
 					k := lintKey{code: f.Code, severity: f.Severity}
@@ -425,6 +425,8 @@ func lintSeverityLabel(s analyzer.LintSeverity) string {
 		return "green"
 	case analyzer.LintYellow:
 		return "yellow"
+	case analyzer.LintNote:
+		return "note"
 	default:
 		return "unknown"
 	}
@@ -436,8 +438,12 @@ func severityRank(sev string) int {
 		return 0
 	case "green":
 		return 1
-	default:
+	case "yellow":
 		return 2
+	case "note":
+		return 3
+	default:
+		return 4
 	}
 }
 

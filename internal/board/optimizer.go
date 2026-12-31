@@ -63,7 +63,7 @@ type optCandidate struct {
 // OptimizeParlays builds up to MaxParlays Red-conflict-free multi-leg parlay
 // suggestions of TargetLegs total size (2-6), completing SlipLegs when present.
 // Returned ParlayHighlight.Legs contain only the newly suggested legs while
-// Grade and CombinedOdds reflect the full combined ticket.
+// Grade, Cut, and CombinedOdds reflect the full combined ticket.
 func OptimizeParlays(
 	rows []Row,
 	games map[string]analyzer.Game,
@@ -797,7 +797,7 @@ func countLintStacksAndYellows(findings []analyzer.LintFinding) (greenStacks, ye
 				"fav_rb_td", "quiet_game_stack", "dog_passing_stack":
 				greenStacks++
 			}
-		case analyzer.LintYellow:
+		case analyzer.LintYellow, analyzer.LintNote:
 			yellowCount++
 		}
 	}
@@ -831,7 +831,7 @@ func scoreOptimizerCombo(
 	}
 
 	review := analyzer.ReviewSlip(ticketLegs, games)
-	if review.Parlay.Letter == "" || hasRedLint(review.Lints) {
+	if !review.Build.Scored || hasRedLint(review.Lints) {
 		return optCandidate{}, false
 	}
 
@@ -864,7 +864,7 @@ func scoreOptimizerCombo(
 	score := optimizerObjectiveScore(
 		mode,
 		opts.TargetLegs,
-		review.Parlay.Score,
+		review.Build.Score,
 		jointHitProb,
 		ticketHold,
 		combinedDecimal,
@@ -878,10 +878,11 @@ func scoreOptimizerCombo(
 		combinedDecimal: combinedDecimal,
 		highlight: ParlayHighlight{
 			Legs:         slices.Clone(added),
-			Grade:        review.Parlay,
+			Build:        review.Build,
+			Cut:          review.Cut,
 			CombinedOdds: combinedOdds,
 			Label:        optimizerComboLabel(opts.TargetLegs, len(opts.SlipLegs), mode),
-			Reason:       review.Parlay.Verdict,
+			Reason:       review.Cut.Headline,
 		},
 	}, true
 }
@@ -924,7 +925,7 @@ func compareOptCandidates(a, b optCandidate) int {
 	if c := cmp.Compare(b.score, a.score); c != 0 {
 		return c
 	}
-	if c := cmp.Compare(b.highlight.Grade.Score, a.highlight.Grade.Score); c != 0 {
+	if c := cmp.Compare(b.highlight.Build.Score, a.highlight.Build.Score); c != 0 {
 		return c
 	}
 	if c := cmp.Compare(a.yellowCount, b.yellowCount); c != 0 {

@@ -42,6 +42,28 @@ func TestHitChanceViewPercentages(t *testing.T) {
 	assert.InDelta(t, 100.0, clamped.PayoutSharePct, 1e-9)
 }
 
+func TestLintSeverityIncludesNote(t *testing.T) {
+	t.Parallel()
+
+	label, key, class := lintSeverity(analyzer.LintNote)
+	assert.Equal(t, "Note", label)
+	assert.Equal(t, "note", key)
+	assert.Equal(t, "lint-note", class)
+	assert.Equal(t, "lint-note", analyzerSeverityClass("Note"))
+
+	for _, tc := range []struct {
+		severity analyzer.LintSeverity
+		label    string
+	}{
+		{analyzer.LintRed, "Red"},
+		{analyzer.LintYellow, "Yellow"},
+		{analyzer.LintGreen, "Green"},
+	} {
+		got, _, _ := lintSeverity(tc.severity)
+		assert.Equal(t, tc.label, got)
+	}
+}
+
 func TestNewSlipCompoundingViewEmptyAndOneLeg(t *testing.T) {
 	t.Parallel()
 
@@ -127,4 +149,58 @@ func TestNewSlipCompoundingViewSixLegsClampsAndPreservesSummary(t *testing.T) {
 		assert.GreaterOrEqual(t, bar.WidthPct, minCompoundingBarWidthPct)
 		assert.LessOrEqual(t, bar.WidthPct, 100.0)
 	}
+}
+
+func TestFinalizeTicketCheckSeparatesNotesAndCapsRows(t *testing.T) {
+	t.Parallel()
+
+	lint := func(code, severityKey string) LintView {
+		return LintView{
+			Code:        code,
+			Kind:        "together",
+			KindLabel:   "Together",
+			Symbol:      "≈",
+			Short:       code,
+			SeverityKey: severityKey,
+			Class:       "lint-" + severityKey,
+			Legs:        []AnalyzerLegView{{LegID: 1, Owner: "Ada", Selection: "Leg"}},
+		}
+	}
+	view := finalizeTicketCheck(SlipReviewView{
+		From: "/slips/1",
+		Lints: []LintView{
+			lint("green_one", "green"),
+			lint("yellow_one", "yellow"),
+			lint("red_one", "red"),
+			lint("note_one", "note"),
+			lint("green_two", "green"),
+			lint("green_one", "green"),
+		},
+	})
+	require.Len(t, view.Notes, 1, "Note findings become chips")
+	assert.Equal(t, "note_one", view.Notes[0].Code)
+	require.Len(t, view.Rows, 3)
+	require.Len(t, view.MoreRows, 1)
+	assert.Equal(t, []string{"red_one", "yellow_one", "green_one"}, []string{
+		view.Rows[0].Code, view.Rows[1].Code, view.Rows[2].Code,
+	})
+	assert.Equal(t, "green_two", view.MoreRows[0].Code, "duplicates collapse and order stays red, yellow, green")
+
+	view.Callout = CalloutView{
+		Has:         true,
+		Code:        "callout_rip_off",
+		Kind:        "book",
+		KindLabel:   "Book",
+		Symbol:      "$",
+		SeverityKey: "yellow",
+		Short:       "Overpriced leg",
+		Legs:        []AnalyzerLegView{{LegID: 2, Owner: "Ada", Selection: "Another leg"}},
+	}
+	view = finalizeTicketCheck(view)
+	require.Len(t, view.Rows, 2, "the callout counts toward the three-row limit")
+	require.Len(t, view.MoreRows, 2)
+
+	symbols := legSymbols(view)
+	assert.Equal(t, "callout_rip_off", symbols[2].Code)
+	assert.Equal(t, "red_one", symbols[1].Code, "each leg wears its loudest finding symbol")
 }

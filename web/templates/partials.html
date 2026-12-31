@@ -170,8 +170,25 @@
   {{end}}
 {{end}}
 
+{{define "value-receipt-body"}}
+  {{if .Value.Verdict}}<p class="mt-0.5 text-ink-muted">{{annotateTermsDrill .Value.Verdict .From}}</p>{{end}}
+  {{if .Value.Rows}}
+    <ul class="mt-1.5 space-y-1">
+      {{range .Value.Rows}}
+        <li class="flex items-start justify-between gap-2" data-explanation="{{.Code}}">
+          <span class="min-w-0">
+            <span class="font-medium text-ink">{{annotateTermsDrill .Label .From}}</span>
+            {{if .Detail}}<span class="text-ink-muted">{{annotateTermsDrill .Detail .From}}</span>{{end}}
+          </span>
+          <span class="shrink-0 font-mono font-semibold tabular-nums {{if .Positive}}text-grade-clean-ink{{else if .Negative}}text-warning-ink{{else}}text-ink-muted{{end}}">{{.ImpactText}}</span>
+        </li>
+      {{end}}
+    </ul>
+  {{end}}
+{{end}}
+
 {{define "leg-value-pill"}}
-  {{if .Value.Has}}
+  {{if .Value.Badge}}
     <details class="relative max-w-full" data-value-pill="{{.Value.Slug}}">
       <summary
         class="inline-flex cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold {{.Value.Class}}"
@@ -184,27 +201,14 @@
           {{.Value.Tag}} · {{.Value.Score}}/100
           {{template "help-bubble" (dict "Href" "/docs/grading#value-grade" "Label" "How price tags work")}}
         </p>
-        {{if .Value.Verdict}}<p class="mt-0.5 text-ink-muted">{{annotateTermsDrill .Value.Verdict .From}}</p>{{end}}
-        {{if .Value.Rows}}
-          <ul class="mt-1.5 space-y-1">
-            {{range .Value.Rows}}
-              <li class="flex items-start justify-between gap-2" data-explanation="{{.Code}}">
-                <span class="min-w-0">
-                  <span class="font-medium text-ink">{{annotateTermsDrill .Label .From}}</span>
-                  {{if .Detail}}<span class="text-ink-muted">{{annotateTermsDrill .Detail .From}}</span>{{end}}
-                </span>
-                <span class="shrink-0 font-mono font-semibold tabular-nums {{if .Positive}}text-grade-clean-ink{{else if .Negative}}text-warning-ink{{else}}text-ink-muted{{end}}">{{.ImpactText}}</span>
-              </li>
-            {{end}}
-          </ul>
-        {{end}}
+        {{template "value-receipt-body" (dict "Value" .Value "From" .From)}}
       </div>
     </details>
   {{end}}
 {{end}}
 
 {{define "leg-live-review-pills"}}
-{{if .Value.Has}}
+{{if .Value.Badge}}
 <div class="flex max-w-full flex-wrap items-start gap-1.5" data-leg-review>
   {{template "leg-value-pill" .}}
 </div>
@@ -313,7 +317,7 @@
 {{end}}
 
 {{define "leg-review-pills"}}
-{{if or .Hit.Has .Value.Has}}
+{{if or .Hit.Has .Value.Badge}}
 <div class="flex max-w-full flex-wrap items-start gap-1.5" data-leg-review>
   {{if .Hit.Has}}
     {{$receipt := explainHitChanceReceipt .Hit .From}}
@@ -344,6 +348,15 @@
         {{if .Hit.Summary}}<p class="mt-1 text-ink-muted">{{annotateTermsDrill .Hit.Summary .From}}</p>{{end}}
         {{if .Hit.PayoutShareText}}<p class="mt-1 text-ink-muted" data-payout-share>{{.Hit.PayoutShareText}}</p>{{end}}
         {{if .Hit.PayoutMultText}}<p class="mt-0.5 text-ink-muted" data-payout-mult>{{.Hit.PayoutMultText}}</p>{{end}}
+        {{if and .Value.Has (not .Value.Badge)}}
+          <section class="mt-1.5 border-t border-line pt-1.5" data-value-receipt data-price-part>
+            <p class="flex items-center gap-1 font-semibold text-ink">
+              Price
+              {{template "help-bubble" (dict "Href" "/docs/grading#value-grade" "Label" "How price tags work")}}
+            </p>
+            {{template "value-receipt-body" (dict "Value" .Value "From" .From)}}
+          </section>
+        {{end}}
         {{if $receipt.Show}}
           <p class="mt-1"><a href="{{$receipt.FurtherHref}}">{{$receipt.LinkLabel}}</a></p>
         {{end}}
@@ -863,50 +876,142 @@
   {{end}}
 {{end}}
 
-{{define "slip-review-row"}}
-<span class="min-w-0">
-  <span class="font-medium text-ink">{{annotateTermsDrill .Label .From}}</span>
-  {{if .Detail}}<span class="text-ink-muted">{{annotateTermsDrill .Detail .From}}</span>{{end}}
-  {{if .AnchorHref}}<a href="{{.AnchorHref}}" class="block font-medium text-ink underline decoration-line-strong underline-offset-2">See construction review</a>{{end}}
-</span>
-<span class="shrink-0 font-mono font-semibold tabular-nums {{if .Positive}}text-grade-clean-ink{{else if .Negative}}text-warning-ink{{else}}text-ink-muted{{end}}">{{.ImpactText}}</span>
+{{define "book-cut-short"}}
+{{if .Has}}
+<span class="inline-flex shrink-0 items-center rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink" title="Book's cut" data-book-cut="{{.Dollars}}" data-book-cut-short>{{.Short}}</span>
+{{end}}
 {{end}}
 
-{{define "parlay-grade"}}
+{{define "leg-lint-symbol"}}
 {{if .Has}}
-<details class="group max-w-full open:basis-full" data-parlay-grade="{{.Letter}}">
-  <summary
-    class="inline-flex cursor-pointer list-none items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-semibold transition-opacity hover:opacity-90 [&::-webkit-details-marker]:hidden {{.Class}}"
-    title="Parlay grade"
-  >
-    <span>Parlay {{.Letter}} &middot; {{.Score}}</span>
-    <span class="ui-disclosure-chevron shrink-0 text-2xs leading-none opacity-75" aria-hidden="true">&#9662;</span>
+<span class="ui-leg-symbol" data-leg-symbol data-lint-kind="{{.Kind}}" data-lint-code="{{.Code}}" data-lint-severity="{{.SeverityKey}}" title="{{.Short}}">
+  <span aria-hidden="true">{{.Symbol}}</span>
+  <span class="sr-only">{{.KindLabel}}: {{.Short}}</span>
+</span>
+{{end}}
+{{end}}
+
+{{define "leg-link"}}
+<details
+  class="ui-leg-link group {{if .Callout}}ui-leg-link--callout {{end}}w-full max-w-full open:basis-full"
+  data-leg-link="{{.Code}}"
+  {{if .Callout}}data-callout="{{.Code}}"{{else}}data-lint="{{.Code}}" data-lint-severity="{{.SeverityKey}}"{{end}}
+>
+  <summary class="ui-leg-link-summary {{.Class}}" title="{{.Short}}">
+    {{if .Pics}}
+      <span class="ui-leg-link-pics" aria-hidden="true">
+        {{range .Pics}}<span class="ui-leg-link-pic">{{template "leg-visual" .}}</span>{{end}}
+        {{if .MorePics}}<span class="ui-leg-link-more" data-leg-link-more-pics>+{{.MorePics}}</span>{{end}}
+      </span>
+    {{end}}
+    <span class="ui-leg-link-symbol" data-lint-kind="{{.Kind}}" aria-hidden="true">{{.Symbol}}</span>
+    <span class="sr-only">{{.SeverityLabel}}: </span>
+    <span class="min-w-0 truncate">{{.Short}}</span>
+    <span class="ui-disclosure-chevron ml-auto shrink-0 text-2xs leading-none opacity-75" aria-hidden="true">&#9662;</span>
   </summary>
-  <div class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-parlay-receipt>
+  <div class="ui-disclosure-body ui-leg-link-body mt-1.5 w-full rounded-lg border px-3 py-2 text-xs {{.Class}}">
     <div class="flex items-start justify-between gap-2">
-      {{if .Verdict}}<p class="font-medium text-ink">{{annotateTermsDrill .Verdict .From}}</p>{{else}}<span></span>{{end}}
-      {{template "help-bubble" (dict "Href" "/docs/grading#parlay-grade" "Label" "How the Parlay grade works")}}
+      <div class="min-w-0">
+        {{if .SeverityLabel}}<p class="text-2xs font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>{{end}}
+        {{if and .Callout .Title (ne .Title .Short)}}
+          <p class="text-sm font-medium" data-callout-title>{{annotateTermsDrill .Title .From}}</p>
+        {{end}}
+        {{if .Detail}}
+          <p class="{{if and .Callout .Title (ne .Title .Short)}}mt-0.5{{end}}" {{if .Callout}}data-callout-detail{{else}}data-leg-link-detail{{end}}>{{annotateTermsDrill .Detail .From}}</p>
+        {{end}}
+      </div>
+      {{template "help-bubble" (dict "Href" .GuideHref "Label" .GuideLabel)}}
     </div>
-    <ul class="mt-2 space-y-1">
-      {{range .Rows}}
-        <li class="flex items-start justify-between gap-2" data-parlay-row="{{.Code}}">
-          {{template "slip-review-row" .}}
-        </li>
-      {{end}}
-    </ul>
+    {{if .Legs}}
+      <ul class="mt-2 flex flex-wrap items-center gap-1.5" data-leg-link-legs>
+        {{range .Legs}}
+          <li>
+            <a
+              href="#slip-leg-{{.LegID}}"
+              class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 text-ink hover:border-accent"
+              data-leg-link-leg="{{.LegID}}"
+            >
+              {{if .Owner}}{{.Owner}} &middot; {{end}}{{.Selection}}
+            </a>
+          </li>
+        {{end}}
+      </ul>
+    {{end}}
   </div>
 </details>
 {{end}}
+
+{{define "ticket-check"}}
+<div class="contents" data-ticket-check>
+  {{if .Cut.Has}}
+    <details class="group max-w-full open:basis-full" data-book-cut="{{.Cut.Dollars}}">
+      <summary
+        class="inline-flex max-w-full cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-xs font-medium text-ink transition-colors hover:border-accent [&::-webkit-details-marker]:hidden"
+        title="Book's cut"
+      >
+        <span class="truncate" data-book-cut-short>{{.Cut.Short}}</span>
+        <span class="ui-disclosure-chevron shrink-0 text-2xs leading-none text-ink-muted" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-book-cut-receipt>
+        <div class="flex items-start justify-between gap-2">
+          <p class="font-medium text-ink" data-book-cut-headline>{{annotateTermsDrill .Cut.Headline .From}}</p>
+          {{template "help-bubble" (dict "Href" "/docs/grading#ticket-cost" "Label" "How book's cut works")}}
+        </div>
+        <div class="mt-2" data-book-cut-bar role="img" aria-label="{{.Cut.Headline}}">
+          <div class="h-2 w-full overflow-hidden rounded-full bg-line-strong/50">
+            <div class="h-full rounded-full bg-ink-muted" style="width: {{printf "%.1f" .Cut.SharePct}}%;"></div>
+          </div>
+        </div>
+        {{if .Cut.Costly}}
+          <ul class="mt-2 space-y-1" data-book-cut-costly>
+            {{range .Cut.Costly}}
+              <li class="flex items-baseline justify-between gap-2" data-book-cut-leg="{{.LegID}}">
+                <span class="min-w-0 truncate text-ink">{{.Label}}</span>
+                <span class="shrink-0 font-mono tabular-nums text-ink-muted">{{printf "%.0f" .SharePct}}%</span>
+              </li>
+            {{end}}
+          </ul>
+        {{end}}
+        {{if .Cut.Compare}}
+          <p class="mt-2 text-ink-muted" data-book-cut-compare>{{annotateTermsDrill .Cut.Compare $.From}}</p>
+        {{end}}
+        {{if .Cut.Notes}}
+          <ul class="mt-1.5 space-y-0.5 text-ink-muted" data-book-cut-notes>
+            {{range .Cut.Notes}}
+              <li>{{annotateTermsDrill . $.From}}</li>
+            {{end}}
+          </ul>
+        {{end}}
+      </div>
+    </details>
+  {{end}}
+  {{range .Notes}}
+    <span
+      class="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium {{.Class}}"
+      data-note-chip="{{.Code}}"
+      data-lint="{{.Code}}"
+      data-lint-severity="{{.SeverityKey}}"
+      title="{{.Title}}"
+    >
+      <span class="ui-leg-link-symbol" data-lint-kind="{{.Kind}}" aria-hidden="true">{{.Symbol}}</span>
+      <span class="sr-only">Note: </span>
+      <span>{{.Short}}</span>
+    </span>
+  {{end}}
+  {{if .Callout.Has}}
+    {{template "leg-link" .Callout.LegLinkView}}
+  {{end}}
+</div>
 {{end}}
 
 {{define "slip-review-tags"}}
-{{if or .Parlay.Has .Pacing.Line .Lints}}
+{{if .HasAnything}}
 <div
-  {{if .Lints}}id="construction-review" data-construction-review{{end}}
+  {{if or .Lints .Notes .Rows .MoreRows}}id="construction-review" data-construction-review{{end}}
   class="flex max-w-full flex-wrap items-start gap-1.5"
   data-slip-review-tags
 >
-  {{template "parlay-grade" .Parlay}}
+  {{template "ticket-check" .}}
 
   {{if .Pacing.Line}}
     {{if .Pacing.Note}}
@@ -936,41 +1041,19 @@
     {{end}}
   {{end}}
 
-  {{range .Lints}}
-    <details
-      class="group max-w-full open:basis-full"
-      data-lint="{{.Code}}"
-      data-lint-severity="{{.SeverityKey}}"
-    >
-      <summary
-        class="inline-flex max-w-full cursor-pointer list-none items-center gap-1.5 rounded-full border px-2 py-0.5 text-xs font-semibold transition-opacity hover:opacity-90 [&::-webkit-details-marker]:hidden {{.Class}}"
-        title="{{.SeverityLabel}}: {{.Title}}"
-      >
-        <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-current" aria-hidden="true"></span>
-        <span class="sr-only">{{.SeverityLabel}}: </span>
-        <span class="truncate">{{.Title}}</span>
-        <span class="ui-disclosure-chevron shrink-0 text-2xs leading-none opacity-75" aria-hidden="true">&#9662;</span>
+  {{range .Rows}}
+    {{template "leg-link" .}}
+  {{end}}
+
+  {{if .MoreRows}}
+    <details class="group w-full max-w-full open:basis-full" data-leg-link-more>
+      <summary class="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-xs font-medium text-ink-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+        <span>+{{len .MoreRows}} more</span>
+        <span class="ui-disclosure-chevron text-2xs leading-none" aria-hidden="true">&#9662;</span>
       </summary>
-      <div class="ui-disclosure-body mt-1.5 w-full rounded-lg border px-3 py-2 text-xs {{.Class}}">
-        <div class="flex items-center justify-between gap-2">
-          <p class="text-2xs font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>
-          {{template "help-bubble" (dict "Href" (printf "/docs/grading#lint-%s" .Code) "Label" "What this construction finding means")}}
-        </div>
-        <p class="mt-1 text-sm font-medium">{{annotateTermsDrill .Title $.From}}</p>
-        <p class="mt-0.5">{{annotateTermsDrill .Detail $.From}}</p>
-        {{if .Legs}}
-          <ul class="mt-2 flex flex-wrap items-center gap-1.5">
-            {{range .Legs}}
-              <li>
-                <a
-                  href="#slip-leg-{{.LegID}}"
-                  class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 text-ink hover:border-accent"
-                >
-                  {{if .Owner}}{{.Owner}} · {{end}}{{.Selection}}
-                </a>
-              </li>
-            {{end}}
-          </ul>
+      <div class="mt-1 space-y-1.5" data-leg-link-more-list>
+        {{range .MoreRows}}
+          {{template "leg-link" .}}
         {{end}}
       </div>
     </details>
@@ -980,7 +1063,7 @@
 {{end}}
 
 {{define "slip-review"}}
-{{if or .Parlay.Has .Pacing.Line .Lints}}
+{{if .HasAnything}}
 <section class="ui-card px-3.5 py-2.5" data-slip-review>
   {{template "slip-review-tags" .}}
 </section>
@@ -1297,6 +1380,7 @@
                     <div class="flex flex-wrap items-center gap-1.5">
                       {{template "side-badge" .}}
                       <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                       {{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $.Slip.ID))}}
@@ -1487,7 +1571,7 @@
         </div>
       </header>
 
-      {{if or .Slip.HasCombinedOdds .Slip.Review.Parlay.Has .Slip.Review.Pacing.Line .Slip.Review.Lints}}
+      {{if or .Slip.HasCombinedOdds .Slip.Review.HasAnything}}
         <div class="space-y-2 border-t border-line px-2.5 py-2 sm:px-4" data-slip-review>
           {{if .Slip.HasCombinedOdds}}
             <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-sm">
@@ -1542,6 +1626,7 @@
                       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
                         {{template "side-badge" .}}
                         <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
                         {{template "price-chance" (withoutChance .PriceChance)}}
                       </div>
                       <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-ink-muted" data-owner-badge>
@@ -1751,6 +1836,7 @@
                   <div class="flex flex-wrap items-center gap-1.5">
                     {{template "side-badge" .}}
                     <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
                   </div>
                   <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                     {{template "price-chance" (explainChance .PriceChance "leg" (printf "/slips/%d" $.Slip.ID))}}
@@ -2009,7 +2095,7 @@
             {{end}}
           </div>
 
-          {{if or .Slip.Review.Parlay.Has .Slip.Review.Pacing.Line .Slip.Review.Lints}}
+          {{if .Slip.Review.HasAnything}}
             <div class="border-t border-line px-2.5 py-2 sm:px-4" data-slip-review>
               {{template "slip-review-tags" .Slip.Review}}
             </div>
@@ -2027,6 +2113,7 @@
                         <div class="flex flex-wrap items-center gap-1.5">
                           {{template "side-badge" .}}
                           <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                           {{template "price-chance" (withoutChance .PriceChance)}}
@@ -2235,7 +2322,7 @@
             </details>
           </div>
         </div>
-        {{if or .Slip.Review.Parlay.Has .Slip.Review.Pacing.Line .Slip.Review.Lints}}
+        {{if .Slip.Review.HasAnything}}
           <div class="mt-2" data-slip-review>
             {{template "slip-review-tags" .Slip.Review}}
           </div>
@@ -2341,6 +2428,7 @@
                     <div class="flex flex-wrap items-center gap-1.5">
                       {{template "side-badge" .}}
                       <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                       {{if .Live}}{{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $.Slip.ID))}}{{else}}{{template "price-chance" (withoutChance .PriceChance)}}{{end}}
@@ -5849,25 +5937,6 @@
     </div>
   {{end}}
 
-  {{if or .SlipNotes .HasSameGameLegs}}
-    <div class="ui-slip-notes" data-tray-slip-notes>
-      {{range .SlipNotes}}
-        <p
-          class="ui-slip-note"
-          data-slip-note="{{.Code}}"
-          data-lint="{{.Code}}"
-          data-lint-severity="{{.SeverityKey}}"
-        >
-          <span class="ui-slip-note-title">{{annotateTermsDrill .Title $.Review.From}}.</span>
-          <span>{{annotateTermsDrill .Detail $.Review.From}}</span>
-        </p>
-      {{end}}
-      {{if .HasSameGameLegs}}
-        <p class="ui-slip-note ui-slip-note--quiet" data-sgp-straight-math-note>Straight math &mdash; books price same-game parlays lower.</p>
-      {{end}}
-    </div>
-  {{end}}
-
   {{if .BoostStatus.Active}}
     <div
       class="space-y-2 border-b border-line bg-accent-soft/30 px-2.5 py-2 sm:px-4 sm:py-2.5"
@@ -5946,6 +6015,7 @@
             <span class="ui-leg-main">
               {{template "side-badge" .}}
               <span class="ui-leg-name">{{if .RowName}}{{.RowName}}{{else}}{{.Selection}}{{end}}</span>
+              {{template "leg-lint-symbol" .LintSymbol}}
               {{if .RowLine}}<span class="ui-leg-line">{{.RowLine}}</span>{{end}}
             </span>
             <span class="ui-leg-meta">
@@ -5953,7 +6023,7 @@
               {{if .Review.Hit.Has}}
                 <span class="ui-badge ui-badge--pill chance-{{.Review.Hit.Band}}">{{.Review.Hit.Percent}}{{if .Review.Hit.Implied}} implied{{end}}</span>
               {{end}}
-              {{if .Review.Value.Has}}
+              {{if .Review.Value.Badge}}
                 <span class="ui-badge ui-badge--pill ui-leg-price {{.Review.Value.Class}}">{{.Review.Value.Tag}}</span>
               {{end}}
             </span>
@@ -6005,24 +6075,6 @@
             {{end}}
           </div>
         </details>
-        {{if or .LintBadges (and .Review.Value.Has (eq .Review.Value.Tag "Rip Off"))}}
-          <div class="ui-leg-notes" data-leg-notes>
-            {{if and .Review.Value.Has (eq .Review.Value.Tag "Rip Off")}}
-              <p class="ui-leg-note" data-leg-note="value">{{annotateTermsDrill .Review.Value.Verdict .Review.From}}</p>
-            {{end}}
-            {{range .LintBadges}}
-              <p
-                class="ui-leg-note"
-                data-leg-note="lint"
-                data-lint="{{.Code}}"
-                data-lint-severity="{{.SeverityKey}}"
-              >
-                <span class="ui-leg-note-title">{{annotateTermsDrill .Label $.Review.From}}.</span>
-                <span>{{annotateTermsDrill .Title $.Review.From}}</span>
-              </p>
-            {{end}}
-          </div>
-        {{end}}
       </li>
     {{else}}
       <li class="ui-ticket-row px-2.5 py-2 text-sm text-ink-subtle sm:px-4">{{if .IsDraft}}Tap any line on the board to start building your parlay.{{else}}No picks yet.{{end}}</li>
@@ -6501,7 +6553,7 @@
           <div class="space-y-1.5 px-3 pt-2.5 pb-1.5">
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex min-w-0 items-center truncate rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-semibold text-ink">{{.Name}}</span>
-              <span class="shrink-0">{{template "parlay-grade" .Grade}}</span>
+              <span class="shrink-0">{{template "book-cut-short" .Cut}}</span>
             </div>
             <p class="line-clamp-2 text-xs leading-snug text-ink-muted">{{.Tagline}}</p>
           </div>
@@ -6563,7 +6615,7 @@
           <div class="space-y-1.5 px-3 pt-2.5 pb-1.5">
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex min-w-0 items-center truncate rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide text-ink">Finish my slip</span>
-              <span class="shrink-0">{{template "parlay-grade" .Grade}}</span>
+              <span class="shrink-0">{{template "book-cut-short" .Cut}}</span>
             </div>
             <div class="flex items-center justify-between gap-2">
               <p class="truncate text-xs text-ink-muted">{{.Label}}</p>
@@ -6638,7 +6690,7 @@
           <div class="space-y-1.5 px-3 pt-2.5 pb-1.5">
             <div class="flex items-center justify-between gap-2">
               <span class="inline-flex min-w-0 items-center rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-2xs font-semibold text-ink" data-stack-tag>{{template "term-tip" (termTipContext "sgp-tax" "same-game-stack" "Same-game stack" $shelf.From)}}</span>
-              <span class="shrink-0">{{template "parlay-grade" .Grade}}</span>
+              <span class="shrink-0">{{template "book-cut-short" .Cut}}</span>
             </div>
             {{if .Name}}<p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{.Name}}</p>{{end}}
             {{if .Tagline}}<p class="line-clamp-2 text-xs leading-snug text-ink-muted">{{.Tagline}}</p>{{end}}
@@ -6790,7 +6842,7 @@
             </div>
           </div>
           <div class="flex flex-wrap items-center gap-1.5 text-xs">
-            {{template "parlay-grade" $base.Grade}}
+            {{template "book-cut-short" $base.Cut}}
             {{if $base.CombinedPriceChance.Price}}{{template "price-chance" (explainChance $base.CombinedPriceChance "combined" $shelf.ReturnURL)}}{{end}}
             {{if $base.ProfitPreview}}<span class="font-medium text-ink tabular-nums" data-quick-pick-profit-preview>{{$base.ProfitPreview}}</span>{{end}}
             {{if $base.BoostedPreview}}<span class="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-2xs font-semibold text-ink tabular-nums" data-quick-pick-boost-preview>{{$base.BoostedPreview}}</span>{{end}}
@@ -6906,12 +6958,12 @@
         <p class="mt-0.5 text-xs text-ink-muted">
           {{if .BestFits}}
             {{if eq $riskMode "safe"}}Higher-chance fits that add no red flags, never heavy chalk
-            {{else if eq $riskMode "longshot"}}Longer-payout Good Price or Fair Price fits that add no red flags
+            {{else if eq $riskMode "longshot"}}Longer-payout picks with no price problem that add no red flags
             {{else}}Picks that add no red flags, with friendly stacks first{{end}}
           {{else}}
             {{if eq $riskMode "safe"}}Higher-chance legs that still avoid heavy chalk
-            {{else if eq $riskMode "longshot"}}Longer payouts with a Good Price or Fair Price tag
-            {{else}}Picks with a Good Price or Fair Price tag and clean numbers{{end}}
+            {{else if eq $riskMode "longshot"}}Longer payouts with no price problem
+            {{else}}Picks with no price problem and clean numbers{{end}}
           {{end}}
         </p>
       </div>
@@ -6960,7 +7012,7 @@
             <div class="ui-ticket-header flex items-start justify-between gap-2 bg-surface-2">
               <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-2 text-xs">
-                  {{template "parlay-grade" .Grade}}
+                  {{template "book-cut-short" .Cut}}
                   <span class="font-semibold text-ink">{{.Label}}</span>
                   {{if .CombinedOdds}}{{template "price-chance" (explainChance .CombinedPriceChance "combined" (printf "/slips/%d" $slipID))}}{{end}}
                   {{if .ProfitPreview}}<span class="font-medium text-ink tabular-nums" data-highlight-profit-preview>{{.ProfitPreview}}</span>{{end}}
@@ -7365,6 +7417,7 @@
                               <div class="flex flex-wrap items-center gap-1.5">
                                 {{template "side-badge" .}}
                                 <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
                               </div>
                               <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                                 {{template "price-chance" (explainChance .PriceChance "live" $from)}}
@@ -7406,6 +7459,7 @@
                           <div class="flex flex-wrap items-center gap-1.5">
                             {{template "side-badge" .}}
                             <span class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</span>
+{{template "leg-lint-symbol" .LintSymbol}}
                           </div>
                           <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                             {{template "price-chance" (explainChance .PriceChance "leg" $from)}}
@@ -7434,6 +7488,7 @@
                         <div class="flex flex-wrap items-center gap-1.5">
                           {{template "side-badge" .}}
                           <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                           {{template "price-chance" (explainChance .PriceChance "leg" $from)}}
@@ -7609,6 +7664,7 @@
                     <div class="flex flex-wrap items-center gap-1.5">
                       {{template "side-badge" .}}
                       <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                       {{template "price-chance" (explainChance .PriceChance "live" $.From)}}
@@ -7784,6 +7840,7 @@
                   <div class="flex flex-wrap items-center gap-1.5">
                     {{template "side-badge" .}}
                     <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
                   </div>
                   <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                     {{- $isLiveOrSettled := or .Live (eq $.Slip.Status "GRADED") -}}
@@ -8054,7 +8111,7 @@
               </span>
               {{template "price-chance" (withoutChance .PriceChance)}}
             </div>
-            {{if or .Review.Hit.Has .Review.Value.Has}}
+            {{if or .Review.Hit.Has .Review.Value.Badge}}
               <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {{template "leg-review-pills" .Review}}
               </div>
@@ -8099,7 +8156,7 @@
             {{if .SplitLine}}
               <div>{{template "split-line-badge" .SplitLine}}</div>
             {{end}}
-            {{if or .Review.Hit.Has .Review.Value.Has}}
+            {{if or .Review.Hit.Has .Review.Value.Badge}}
               <div class="flex flex-wrap items-center gap-1.5 pt-0.5">
                 {{template "leg-review-pills" .Review}}
               </div>
@@ -8143,7 +8200,7 @@
                     <span class="ui-identity-wrap text-xs font-semibold text-ink">{{.Label}}{{if ne .Side "YES"}}{{if and (not $altSharedLine) .Line}} {{.Line}}{{else if $altSharedLine}} {{$altSharedLine}}{{end}}{{end}}</span>
                     {{template "price-chance" (withoutChance .PriceChance)}}
                   </div>
-                  {{if or .Review.Hit.Has .Review.Value.Has}}
+                  {{if or .Review.Hit.Has .Review.Value.Badge}}
                     <div class="flex flex-wrap items-center gap-1 pt-0.5">
                       {{template "leg-review-pills" .Review}}
                     </div>
@@ -8632,6 +8689,7 @@
                             <div class="flex flex-wrap items-center gap-1.5">
                               {{template "side-badge" .}}
                               <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
                             </div>
                             <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                               {{template "price-chance" (explainChance .PriceChance "live" "/live")}}
@@ -8674,6 +8732,7 @@
                             <div class="flex flex-wrap items-center gap-1.5">
                               {{template "side-badge" .}}
                               <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
                             </div>
                             <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                               {{template "price-chance" (explainChance .PriceChance "live" "/live")}}

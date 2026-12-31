@@ -16,7 +16,8 @@ type SlumpSlipInput struct {
 	SlipID       int64
 	Result       parlay.Result // WON, LOST, PUSH
 	LegCount     int
-	ParlayLetter string // empty when replay unavailable
+	Checked      bool // false when replay unavailable
+	Flagged      bool // true when the slip's callout fired
 	RedConflicts int
 	HasBloat     bool
 	HighHoldLegs int // legs with hold >= 8%
@@ -60,7 +61,7 @@ func BuildSlumpNudge(slips []SlumpSlipInput, openSlipLegs int) *SlumpNudge {
 	winless := totalWins == 0
 	stats := summarizeStreak(streakSlips)
 
-	if stats.gradedCount == 0 {
+	if stats.checkedCount == 0 {
 		return buildReplayAbsentNudge(streak, winless, stats, openSlipLegs)
 	}
 
@@ -72,7 +73,7 @@ func BuildSlumpNudge(slips []SlumpSlipInput, openSlipLegs int) *SlumpNudge {
 }
 
 type streakStats struct {
-	gradedCount   int
+	checkedCount  int
 	toughBeats    int
 	bookDonations int
 	avgLegs       float64
@@ -93,13 +94,13 @@ func summarizeStreak(streakSlips []SlumpSlipInput) streakStats {
 		}
 		stats.highHoldCount += s.HighHoldLegs
 
-		switch ClassifyProcessResult(s.ParlayLetter, parlay.Lost).Key {
+		switch ClassifyProcessResult(s.Checked, s.Flagged, parlay.Lost).Key {
 		case "tough_beat":
 			stats.toughBeats++
-			stats.gradedCount++
+			stats.checkedCount++
 		case "book_donation":
 			stats.bookDonations++
-			stats.gradedCount++
+			stats.checkedCount++
 		}
 	}
 
@@ -118,7 +119,7 @@ func buildToughBeatNudge(streak int, winless bool) *SlumpNudge {
 		Streak:   streak,
 		Winless:  winless,
 		Headline: headline,
-		Detail:   "Clean A/B builds with zero Red conflicts — brutal luck, not bad math.",
+		Detail:   "Nothing flagged on these. Every leg has to win, and that's hard.",
 		Levers: []string{
 			"Try Safe highlights on this slip for higher-hit legs.",
 			"Trim 1–2 legs if the group just wants to see one cash.",
@@ -179,7 +180,11 @@ func buildFixableSlumpNudge(streak int, winless bool, stats streakStats, openSli
 	}
 
 	if len(levers) == 0 {
-		detail = fmt.Sprintf("%d of the last %d slips graded C or worse before kickoff.", stats.bookDonations, streak)
+		detail = fmt.Sprintf(
+			"%d of the last %d slips had a flagged problem before kickoff.",
+			stats.bookDonations,
+			streak,
+		)
 		levers = append(levers, "Switch highlights to Safe mode and stick to cleaner prices.")
 		suggestSafe = true
 	} else if stats.bookDonations > 0 {

@@ -164,9 +164,10 @@ func TestRunTextAndJSONReports(t *testing.T) {
 	assert.Contains(t, text, "Red-conflict 2-leg")
 	assert.Contains(t, text, "4-leg Safe (Good Price)")
 	assert.Contains(t, text, "5-leg Green-stack Hybrid")
-	assert.Contains(t, text, "PARLAY GRADES (SYNTHETIC 2-6 LEG SLIPS:")
+	assert.Contains(t, text, "BOOK CUT BANDS (SYNTHETIC 2-6 LEG SLIPS:")
+	assert.Contains(t, text, "under $10")
 	assert.Contains(t, text, "TICKET CALIBRATION (weeks=")
-	assert.Greater(t, strings.Index(text, "TICKET CALIBRATION"), strings.Index(text, "PARLAY GRADES"))
+	assert.Greater(t, strings.Index(text, "TICKET CALIBRATION"), strings.Index(text, "BOOK CUT BANDS"))
 
 	// Core <-> higher-leg boundary: the 4-leg Chalk Bloat policy sits with the
 	// 4-6 leg group, not with the 2-3 leg builds.
@@ -204,8 +205,8 @@ func TestRunTextAndJSONReports(t *testing.T) {
 		gotPolicies = append(gotPolicies, row.Policy)
 	}
 	assert.Equal(t, wantPolicies, gotPolicies)
-	assert.Len(t, report.ParlayGrades.Rows, 5)
-	assert.Equal(t, "A", report.ParlayGrades.Rows[0].Grade)
+	assert.Len(t, report.CutBands.Rows, 4)
+	assert.Equal(t, "under $10", report.CutBands.Rows[0].Band)
 	assert.Equal(t, 1, report.TicketCalibration.WeeksEvaluated)
 	assert.Len(t, report.TicketCalibration.Rows, 6)
 	assert.Len(t, report.TicketCalibration.Buckets, 30)

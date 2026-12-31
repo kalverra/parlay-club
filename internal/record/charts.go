@@ -31,9 +31,8 @@ const (
 	matrixPadRight = 18.0
 	matrixPadTop   = 22.0
 	matrixPadBot   = 22.0
-	matrixScoreMin = 35.0
-	matrixScoreMax = 100.0
-	matrixCutScore = 73.0
+	matrixCutMin   = 0.0
+	matrixCutMax   = 0.5
 
 	scatterViewBox    = "0 0 320 168"
 	scatterWidth      = 320.0
@@ -58,7 +57,7 @@ type ChartPoint struct {
 	Tone     string // semantic class suffix: positive, danger, warning, accent, neutral
 	Label    string // short label or initials
 	Title    string // popover heading, e.g. "Week 7 · Sunday Main"
-	Subtitle string // popover detail, e.g. "+3.4u (cum +6.1u) · Parlay A · Clean Hit"
+	Subtitle string // popover detail, e.g. "+3.4u (cum +6.1u) · Cut ~$17 · Clean Hit"
 	Href     string // optional drill-down link, e.g. "/slips/42"
 	LabelDX  float64
 	LabelDY  float64
@@ -501,13 +500,15 @@ func buildCurveChart(
 	}
 }
 
-// BuildProcessMatrix builds the 2x2 Process vs. Outcome scatter from
-// replay-graded decided (WON or LOST) Co-Op slips. Returns Show: false when
+// BuildProcessMatrix builds the Process vs. Outcome scatter from checked,
+// decided (WON or LOST) Co-Op slips. The columns are flagged and not flagged;
+// position inside a column follows the book's cut. Returns Show: false when
 // fewer than 2 qualifying slips exist.
 func BuildProcessMatrix(entries []SlipEntry, period Period) MatrixChart {
 	type matrixItem struct {
 		entry   SlipEntry
-		score   float64
+		cut     float64
+		flagged bool
 		won     bool
 		outcome analyzer.ProcessOutcome
 	}
@@ -518,25 +519,18 @@ func BuildProcessMatrix(entries []SlipEntry, period Period) MatrixChart {
 		if e.Slip.Result != parlay.Won && e.Slip.Result != parlay.Lost {
 			continue
 		}
-		score, ok := resolveMatrixScore(e)
-		if !ok {
+		if !e.Checked {
 			continue
 		}
+		flagged := e.CalloutCode != ""
 		outcome := e.ProcessOutcome
 		if outcome.Key == "" {
-			grade := e.ParlayGrade
-			if grade == "" {
-				if score >= matrixCutScore {
-					grade = "B"
-				} else {
-					grade = "C"
-				}
-			}
-			outcome = analyzer.ClassifyProcessResult(grade, e.Slip.Result)
+			outcome = analyzer.ClassifyProcessResult(true, flagged, e.Slip.Result)
 		}
 		items = append(items, matrixItem{
 			entry:   e,
-			score:   clampFloat(score, matrixScoreMin, matrixScoreMax),
+			cut:     clampFloat(e.CutShare, matrixCutMin, matrixCutMax),
+			flagged: flagged,
 			won:     e.Slip.Result == parlay.Won,
 			outcome: outcome,
 		})
@@ -551,15 +545,23 @@ func BuildProcessMatrix(entries []SlipEntry, period Period) MatrixChart {
 	topY := matrixPadTop
 	botY := matrixHeight - matrixPadBot
 
-	mapX := func(score float64) float64 {
-		frac := (score - matrixScoreMin) / (matrixScoreMax - matrixScoreMin)
-		return clampFloat(minX+frac*(maxX-minX), minX, maxX)
-	}
-
-	dividerX := mapX(matrixCutScore)
+	dividerX := (minX + maxX) / 2.0
 	dividerY := (topY + botY) / 2.0
 	wonCenterY := (topY + dividerY) / 2.0
 	lostCenterY := (dividerY + botY) / 2.0
+
+	flaggedStart := minX + matrixQuadrantPad
+	flaggedEnd := dividerX - matrixQuadrantPad
+	cleanStart := dividerX + matrixQuadrantPad
+	cleanEnd := maxX - matrixQuadrantPad
+
+	mapCut := func(flagged bool, cut float64) float64 {
+		frac := (cut - matrixCutMin) / (matrixCutMax - matrixCutMin)
+		if flagged {
+			return clampFloat(flaggedStart+frac*(flaggedEnd-flaggedStart), flaggedStart, flaggedEnd)
+		}
+		return clampFloat(cleanStart+frac*(cleanEnd-cleanStart), cleanStart, cleanEnd)
+	}
 
 	chart := MatrixChart{
 		Show:     true,
@@ -582,7 +584,7 @@ func BuildProcessMatrix(entries []SlipEntry, period Period) MatrixChart {
 			chart.BookDonations++
 		}
 
-		baseX := mapX(it.score)
+		baseX := mapCut(it.flagged, it.cut)
 		baseY := lostCenterY
 		minBoundY := dividerY + matrixQuadrantPad
 		maxBoundY := botY - matrixQuadrantPad
@@ -592,11 +594,11 @@ func BuildProcessMatrix(entries []SlipEntry, period Period) MatrixChart {
 			maxBoundY = dividerY - matrixQuadrantPad
 		}
 
-		minBoundX := minX + matrixQuadrantPad
-		maxBoundX := dividerX - matrixQuadrantPad
-		if it.score >= matrixCutScore {
-			minBoundX = dividerX + matrixQuadrantPad
-			maxBoundX = maxX - matrixQuadrantPad
+		minBoundX := flaggedStart
+		maxBoundX := flaggedEnd
+		if !it.flagged {
+			minBoundX = cleanStart
+			maxBoundX = cleanEnd
 		}
 
 		pos := resolveMatrixOffset(
@@ -612,7 +614,7 @@ func BuildProcessMatrix(entries []SlipEntry, period Period) MatrixChart {
 			Y:        roundCoord(pos.y),
 			Tone:     processOutcomeTone(it.outcome.Key),
 			Title:    formatWeekAndName(it.entry.Week, it.entry.Slip.Name, it.entry.Slip.ID, period),
-			Subtitle: matrixSubtitle(it.entry, int(math.Round(it.score)), it.outcome),
+			Subtitle: matrixSubtitle(it.entry, it.outcome),
 			Href:     fmt.Sprintf("/slips/%d", it.entry.Slip.ID),
 		})
 	}
@@ -849,8 +851,8 @@ func memberBetSubtitle(b MemberBet, delta, cum float64) string {
 	parts := []string{
 		fmt.Sprintf("%s (cum %s)", formatChartUnits(delta), formatChartUnits(cum)),
 	}
-	if g := strings.TrimSpace(b.LegGrade); g != "" {
-		parts = append(parts, "Grade "+g)
+	if b.SlipChecked {
+		parts = append(parts, analyzer.CutShort(b.SlipCutShare))
 	}
 	if b.Leg.Result == parlay.Won {
 		parts = append(parts, "Won")
@@ -903,28 +905,6 @@ func filterAndSortSlipEntries(entries []SlipEntry) []SlipEntry {
 		return cmp.Compare(a.Slip.ID, b.Slip.ID)
 	})
 	return out
-}
-
-func resolveMatrixScore(e SlipEntry) (float64, bool) {
-	if e.ParlayScore > 0 {
-		return float64(e.ParlayScore), true
-	}
-	norm := strings.ToUpper(strings.TrimSpace(e.ParlayGrade))
-	norm = strings.TrimRight(norm, "+-")
-	switch norm {
-	case "A":
-		return 92, true
-	case "B":
-		return 79, true
-	case "C":
-		return 66, true
-	case "D":
-		return 54, true
-	case "F":
-		return 40, true
-	default:
-		return 0, false
-	}
 }
 
 func resolveMatrixOffset(
@@ -1052,8 +1032,8 @@ func unitsCurveSubtitle(e SlipEntry, cum float64) string {
 	parts := []string{
 		fmt.Sprintf("%s (cum %s)", formatChartUnits(e.UnitsPL), formatChartUnits(cum)),
 	}
-	if g := strings.TrimSpace(e.ParlayGrade); g != "" {
-		parts = append(parts, "Parlay "+g)
+	if e.Checked {
+		parts = append(parts, analyzer.CutShort(e.CutShare))
 	}
 	if lbl := strings.TrimSpace(e.ProcessOutcome.Label); lbl != "" {
 		parts = append(parts, lbl)
@@ -1063,12 +1043,10 @@ func unitsCurveSubtitle(e SlipEntry, cum float64) string {
 	return strings.Join(parts, " · ")
 }
 
-func matrixSubtitle(e SlipEntry, score int, outcome analyzer.ProcessOutcome) string {
+func matrixSubtitle(e SlipEntry, outcome analyzer.ProcessOutcome) string {
 	var parts []string
-	if g := strings.TrimSpace(e.ParlayGrade); g != "" {
-		parts = append(parts, fmt.Sprintf("Parlay %s (%d)", g, score))
-	} else {
-		parts = append(parts, fmt.Sprintf("Score %d", score))
+	if e.Checked {
+		parts = append(parts, analyzer.CutShort(e.CutShare))
 	}
 	switch e.Slip.Result {
 	case parlay.Won:

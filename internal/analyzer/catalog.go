@@ -21,12 +21,6 @@ const (
 	explanationPriceShort  = "price_short"
 	explanationPricePoor   = "price_poor"
 	explanationPriceThin   = "price_thin"
-	explanationLegAverage  = "leg_average"
-	explanationBloat       = "bloat"
-	explanationVigStack    = "vig_stack"
-	explanationConflicts   = "conflicts"
-	explanationNoPrice     = "no_price"
-	explanationFloor       = "floor"
 )
 
 // Construction lint codes. Lint and Catalog read these, so a new rule cannot
@@ -60,9 +54,11 @@ const (
 // the same codes and points the engine scores with, so copy and math cannot
 // drift apart.
 type CatalogEntry struct {
-	Code     string // stable code the engine emits
-	Kind     string // CatalogSection, CatalogValue, CatalogParlay, or CatalogLint
-	Severity string // "Red", "Yellow", or "Green" for lint rows; "" otherwise
+	Code     string   // stable code the engine emits
+	Kind     string   // CatalogSection, CatalogValue, CatalogParlay, or CatalogLint
+	Severity string   // "Red", "Yellow", "Green", or "Note" for lint rows; "" otherwise
+	LintKind LintKind // finding kind for lint rows; "" otherwise
+	Short    string   // short finding label for lint rows; "" otherwise
 	Label    string
 	Rule     string
 	Points   string // signed points or range; "" when the row does not score
@@ -96,11 +92,11 @@ var sectionCatalog = []CatalogEntry{
 		Anchor: "hit-chance",
 	},
 	{
-		Code:   "parlay_grade",
+		Code:   "ticket_cost",
 		Kind:   CatalogSection,
-		Label:  "Parlay grade",
-		Rule:   "Starts from the average leg score and moves on bloat, ticket hold, and Red construction findings.",
-		Anchor: "parlay-grade",
+		Label:  "Book's cut and callouts",
+		Rule:   "The cut is the share of a fair payout the book keeps across the ticket, shown in dollars per $100. At most one callout names the first Red finding, else the worst Rip Off leg, else a long build that pays little.",
+		Anchor: "ticket-cost",
 	},
 	{
 		Code:   "sweat_pacing",
@@ -196,52 +192,53 @@ var valueCatalog = []CatalogEntry{
 
 var parlayCatalog = []CatalogEntry{
 	{
-		Code:   explanationLegAverage,
+		Code:   "book_cut",
 		Kind:   CatalogParlay,
-		Label:  "Leg average",
-		Rule:   "Mean Value score of the graded legs.",
-		Points: "carries the mean",
-		Anchor: "parlay-grade",
+		Label:  "Book's cut",
+		Rule:   "Each priced leg's cut is 1 minus its fair chance times its decimal price. The ticket cut is 1 minus the product of (1 - leg cut), floored at zero.",
+		Anchor: "ticket-cost",
 	},
 	{
-		Code:   explanationBloat,
+		Code:   "cut_guess",
 		Kind:   CatalogParlay,
-		Label:  "Bloat",
-		Rule:   "4 or more legs whose per-leg multiplier is under 1.55.",
-		Points: "-3 per leg past 3, cap -15",
-		Anchor: "parlay-grade",
+		Label:  "Typical hold",
+		Rule:   "A leg with no two-way price uses a typical hold for its market, and the receipt says how many legs guessed.",
+		Anchor: "ticket-cost",
 	},
 	{
-		Code:   explanationVigStack,
+		Code:   "cut_skip",
 		Kind:   CatalogParlay,
-		Label:  "Vig stack",
-		Rule:   "Ticket hold above 25%.",
-		Points: "-1 per 2 points over, cap -10",
-		Anchor: "parlay-grade",
+		Label:  "Unpriced legs",
+		Rule:   "A priced leg with no hold estimate is left out of the cut and counted in a note.",
+		Anchor: "ticket-cost",
 	},
 	{
-		Code:   explanationConflicts,
+		Code:   "cut_same_game",
 		Kind:   CatalogParlay,
-		Label:  "Construction conflicts",
-		Rule:   "Each Red construction finding.",
-		Points: "-8 each, cap -20",
-		Anchor: "parlay-grade",
+		Label:  "Same-game legs",
+		Rule:   "Two or more legs in one game add a note that books pay less on same-game combos, so the real cut is probably higher.",
+		Anchor: "ticket-cost",
 	},
 	{
-		Code:   explanationNoPrice,
+		Code:   CalloutConflict,
 		Kind:   CatalogParlay,
-		Label:  "No price yet",
-		Rule:   "A leg without a Value grade.",
-		Points: "0",
-		Anchor: "parlay-grade",
+		Label:  "Conflict callout",
+		Rule:   "A Red construction finding comes first; the first one in slip order becomes the callout.",
+		Anchor: "ticket-cost",
 	},
 	{
-		Code:   explanationFloor,
+		Code:   CalloutRipOff,
 		Kind:   CatalogParlay,
-		Label:  "Floor",
-		Rule:   "The total would land below zero.",
-		Points: "lifts the total to 0",
-		Anchor: "parlay-grade",
+		Label:  "Overpriced leg callout",
+		Rule:   "With no Red finding, the lowest-scoring Rip Off leg becomes the callout and says how many others are overpriced.",
+		Anchor: "ticket-cost",
+	},
+	{
+		Code:   CalloutBloat,
+		Kind:   CatalogParlay,
+		Label:  "Long build, thin pay callout",
+		Rule:   "With no Red finding or Rip Off leg, 4 or more legs whose per-leg multiplier is under 1.55 fire the callout.",
+		Anchor: "ticket-cost",
 	},
 }
 
@@ -250,6 +247,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintFavSpreadUnder,
 		Kind:     CatalogLint,
 		Severity: "Red",
+		LintKind: LintApart,
+		Short:    "Blowout vs. quiet game",
 		Label:    "Favorite and the under",
 		Rule:     "Favorite spread at -6.5 or shorter plus the game total Under.",
 		Anchor:   "lint-fav_spread_under",
@@ -258,6 +257,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintPassVsRush,
 		Kind:     CatalogLint,
 		Severity: "Yellow",
+		LintKind: LintApart,
+		Short:    "Share the ball",
 		Label:    "Pass and run on one team",
 		Rule:     "A passing yards Over plus a different same-team player's rushing Over.",
 		Anchor:   "lint-pass_vs_rush",
@@ -266,6 +267,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintDogSpreadFavML,
 		Kind:     CatalogLint,
 		Severity: "Red",
+		LintKind: LintApart,
+		Short:    "Needs a narrow win",
 		Label:    "Dog points and the favorite's moneyline",
 		Rule:     "An underdog spread at +3.5 or shorter plus the opponent's moneyline.",
 		Anchor:   "lint-dog_spread_fav_ml",
@@ -274,6 +277,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintDogSpreadFavMLMiddle,
 		Kind:     CatalogLint,
 		Severity: "Yellow",
+		LintKind: LintApart,
+		Short:    "Room in the middle",
 		Label:    "Threading the middle",
 		Rule:     "An underdog spread above +3.5 plus the opponent's moneyline.",
 		Anchor:   "lint-dog_spread_fav_ml_middle",
@@ -282,6 +287,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintTrailingRB,
 		Kind:     CatalogLint,
 		Severity: "Red",
+		LintKind: LintApart,
+		Short:    "Trailing cuts runs",
 		Label:    "Trailing back",
 		Rule:     "An underdog at +4.5 or longer, or a +175 or longer moneyline, plus a same-team rushing Over.",
 		Anchor:   "lint-trailing_rb",
@@ -290,6 +297,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintTotalContradiction,
 		Kind:     CatalogLint,
 		Severity: "Red",
+		LintKind: LintApart,
+		Short:    "Under fights the overs",
 		Label:    "Under and the overs",
 		Rule:     "A game total Under plus two or more same-game legs that need points.",
 		Anchor:   "lint-total_contradiction",
@@ -298,6 +307,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintTotalOverContradiction,
 		Kind:     CatalogLint,
 		Severity: "Red",
+		LintKind: LintApart,
+		Short:    "Over fights the unders",
 		Label:    "Over and the unders",
 		Rule:     "A game total Over plus two or more same-game passing, receiving, or team-total Unders.",
 		Anchor:   "lint-total_over_contradiction",
@@ -306,6 +317,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintBlowoutPassing,
 		Kind:     CatalogLint,
 		Severity: "Red",
+		LintKind: LintApart,
+		Short:    "Blowout cuts passing",
 		Label:    "Blowout and passing volume",
 		Rule:     "A spread at -9.5 or shorter plus a same-team passing or receiving yards Over.",
 		Anchor:   "lint-blowout_passing",
@@ -314,6 +327,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintBookRefuses,
 		Kind:     CatalogLint,
 		Severity: "Red",
+		LintKind: LintBook,
+		Short:    "Books won't take it",
 		Label:    "Books refuse this combo",
 		Rule:     "Combinations DraftKings and FanDuel reject.",
 		Anchor:   "lint-book_refuses",
@@ -321,7 +336,9 @@ var lintCatalog = []CatalogEntry{
 	{
 		Code:     lintOneGamePile,
 		Kind:     CatalogLint,
-		Severity: "Yellow",
+		Severity: "Note",
+		LintKind: LintCrowded,
+		Short:    "3 in one game",
 		Label:    "Heavy on one game",
 		Rule:     "Three or more legs in one game on a multi-game slate (reads \"Everything in one game\" when every leg is in that game).",
 		Anchor:   "lint-one_game_pile",
@@ -329,7 +346,9 @@ var lintCatalog = []CatalogEntry{
 	{
 		Code:     lintSameGameParlay,
 		Kind:     CatalogLint,
-		Severity: "Yellow",
+		Severity: "Note",
+		LintKind: LintCrowded,
+		Short:    "2 in one game",
 		Label:    "Same-game parlay tax",
 		Rule:     "Two legs in one game on a multi-game slate (hands off to Heavy on one game at three or more legs).",
 		Anchor:   "lint-same_game_parlay",
@@ -338,6 +357,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintTDCluster,
 		Kind:     CatalogLint,
 		Severity: "Yellow",
+		LintKind: LintCrowded,
+		Short:    "Same end zone",
 		Label:    "Touchdown cluster",
 		Rule:     "Two or more anytime touchdown bets on one team.",
 		Anchor:   "lint-td_cluster",
@@ -346,6 +367,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintReceiverCluster,
 		Kind:     CatalogLint,
 		Severity: "Yellow",
+		LintKind: LintCrowded,
+		Short:    "Share the targets",
 		Label:    "Same passing game",
 		Rule:     "Two or more distinct same-team receivers' Overs with no quarterback passing Over on the slip.",
 		Anchor:   "lint-receiver_cluster",
@@ -354,6 +377,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintInjuredPlayer,
 		Kind:     CatalogLint,
 		Severity: "Yellow",
+		LintKind: LintReport,
+		Short:    "Injury status",
 		Label:    "Injury check",
 		Rule:     "A scheduled-game player leg whose player is listed Out, IR, or Doubtful.",
 		Anchor:   "lint-injured_player",
@@ -362,6 +387,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintWeatherOver,
 		Kind:     CatalogLint,
 		Severity: "Yellow",
+		LintKind: LintReport,
+		Short:    "Weather risk",
 		Label:    "Weather heads-up",
 		Rule:     "Severe outdoor wind (18+ mph), gusts (28+ mph), rain (0.15+ in), or freezing precipitation beside passing, receiving, kicking, or total Overs.",
 		Anchor:   "lint-weather_over",
@@ -370,6 +397,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintBookMayRefuse,
 		Kind:     CatalogLint,
 		Severity: "Yellow",
+		LintKind: LintBook,
+		Short:    "Books may block it",
 		Label:    "Books may block this combo",
 		Rule:     "Combinations the books often restrict.",
 		Anchor:   "lint-book_may_refuse",
@@ -378,6 +407,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintPassCatchStack,
 		Kind:     CatalogLint,
 		Severity: "Green",
+		LintKind: LintTogether,
+		Short:    "Rise together",
 		Label:    "Pass-catch stack",
 		Rule:     "A passing Over plus a same-team receiving Over.",
 		Anchor:   "lint-pass_catch_stack",
@@ -386,6 +417,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintQuietGameStack,
 		Kind:     CatalogLint,
 		Severity: "Green",
+		LintKind: LintTogether,
+		Short:    "Both want a quiet day",
 		Label:    "Quiet-game stack",
 		Rule:     "A passing Under plus a same-team receiving Under, folding in the game total Under when present.",
 		Anchor:   "lint-quiet_game_stack",
@@ -394,6 +427,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintFavRBTD,
 		Kind:     CatalogLint,
 		Severity: "Green",
+		LintKind: LintTogether,
+		Short:    "A lead helps the TD",
 		Label:    "Favorite and his back",
 		Rule:     "A favorite spread at -2.5 or shorter, or a -140 or shorter moneyline, plus a same-team runner's anytime touchdown.",
 		Anchor:   "lint-fav_rb_td",
@@ -402,6 +437,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintDogPassingStack,
 		Kind:     CatalogLint,
 		Severity: "Green",
+		LintKind: LintTogether,
+		Short:    "Chasing helps both",
 		Label:    "Underdog air attack",
 		Rule:     "An underdog spread at +6.5 or longer plus a same-team passing or receiving yards Over.",
 		Anchor:   "lint-dog_passing_stack",
@@ -410,6 +447,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintShootoutStack,
 		Kind:     CatalogLint,
 		Severity: "Green",
+		LintKind: LintTogether,
+		Short:    "All need a shootout",
 		Label:    "Shootout stack",
 		Rule:     "A passing Over, a same-team receiving Over, and the game total Over.",
 		Anchor:   "lint-shootout_stack",
@@ -418,6 +457,8 @@ var lintCatalog = []CatalogEntry{
 		Code:     lintClockDrainStack,
 		Kind:     CatalogLint,
 		Severity: "Green",
+		LintKind: LintTogether,
+		Short:    "Same game script",
 		Label:    "Clock-drain stack",
 		Rule:     "A favorite spread or moneyline, a same-team rushing Over, and the opponent's team total Under.",
 		Anchor:   "lint-clock_drain_stack",

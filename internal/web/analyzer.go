@@ -14,6 +14,7 @@ type AnalyzerLegView struct {
 	OwnerID   int64
 	Owner     string
 	Selection string
+	Visual    LegVisual
 }
 
 // AnalyzerGuidePage is the in-app grading guide, built from the same catalog
@@ -38,12 +39,16 @@ type GuideEntryView struct {
 
 // GuideLintView is one construction-lint row grouped under its severity.
 type GuideLintView struct {
-	Code     string
-	Severity string
-	Class    string
-	Label    string
-	Rule     string
-	Anchor   string
+	Code      string
+	Severity  string
+	Class     string
+	Kind      string
+	KindLabel string
+	Symbol    string
+	Short     string
+	Label     string
+	Rule      string
+	Anchor    string
 }
 
 // analyzerGuide serves GET /analyzer/guide and GET /docs/grading from
@@ -66,13 +71,18 @@ func (h *slipHandlers) analyzerGuide(w http.ResponseWriter, r *http.Request) {
 		case analyzer.CatalogParlay:
 			page.Parlay = append(page.Parlay, guideEntryView(entry))
 		case analyzer.CatalogLint:
+			symbol, kindLabel := lintKindSymbol(entry.LintKind)
 			page.Lints = append(page.Lints, GuideLintView{
-				Code:     entry.Code,
-				Severity: entry.Severity,
-				Class:    analyzerSeverityClass(entry.Severity),
-				Label:    entry.Label,
-				Rule:     entry.Rule,
-				Anchor:   entry.Anchor,
+				Code:      entry.Code,
+				Severity:  entry.Severity,
+				Class:     analyzerSeverityClass(entry.Severity),
+				Kind:      string(entry.LintKind),
+				KindLabel: kindLabel,
+				Symbol:    symbol,
+				Short:     entry.Short,
+				Label:     entry.Label,
+				Rule:      entry.Rule,
+				Anchor:    entry.Anchor,
 			})
 		}
 	}
@@ -125,23 +135,6 @@ func processOutcomeClass(tone string) string {
 	}
 }
 
-func gradeClass(letter string) string {
-	switch letter {
-	case "A":
-		return "grade-a"
-	case "B":
-		return "grade-b"
-	case "C":
-		return "grade-c"
-	case "D":
-		return "grade-d"
-	case "F":
-		return "grade-f"
-	default:
-		return "grade-neutral"
-	}
-}
-
 func priceTagClass(tag analyzer.PriceTag) string {
 	switch tag {
 	case analyzer.PriceTagGood:
@@ -162,6 +155,8 @@ func analyzerSeverityClass(severity string) string {
 		return "lint-red"
 	case "yellow":
 		return "lint-yellow"
+	case "note":
+		return "lint-note"
 	default:
 		return "lint-green"
 	}

@@ -74,13 +74,13 @@ type FeaturedLegLineView struct {
 	PriceChance PriceChanceView
 }
 
-// FeaturedQuickPickView is one named Quick Pick card with its combined grade,
+// FeaturedQuickPickView is one named Quick Pick card with its book's cut,
 // price-chance pair, profit preview, compact legs, and one + Add batch form.
 type FeaturedQuickPickView struct {
 	Style               string
 	Name                string
 	Tagline             string
-	Grade               ParlayGradeView
+	Cut                 BookCutView
 	CombinedPriceChance PriceChanceView
 	ProfitPreview       string
 	SGPNote             string
@@ -90,10 +90,10 @@ type FeaturedQuickPickView struct {
 }
 
 // FeaturedFinishView is the inline Finish my slip card: one compact style
-// toggle, suggested missing legs, combined grade and price-chance, and one + Add.
+// toggle, suggested missing legs, book's cut and price-chance, and one + Add.
 type FeaturedFinishView struct {
 	Label               string
-	Grade               ParlayGradeView
+	Cut                 BookCutView
 	CombinedPriceChance PriceChanceView
 	ProfitPreview       string
 	Legs                []FeaturedLegLineView
@@ -134,7 +134,7 @@ type FeaturedFitCardView struct {
 type FeaturedStackCardView struct {
 	Name                string
 	Tagline             string
-	Grade               ParlayGradeView
+	Cut                 BookCutView
 	CombinedPriceChance PriceChanceView
 	ProfitPreview       string
 	SGPNote             string
@@ -273,7 +273,7 @@ func buildFeaturedWeekShelf(input featuredShelfInput, loader featuredStarterLoad
 			Games:    input.BoardGames,
 			Options:  opts,
 		})
-		cards := featuredQuickPickViews(bases, input.Games, input.RemainingSlots, shelf.From)
+		cards := featuredQuickPickViews(bases, input.Games, input.RemainingSlots)
 		if len(cards) == 0 {
 			return nil
 		}
@@ -376,7 +376,6 @@ func featuredQuickPickViews(
 	bases []board.StarterBase,
 	games []db.Game,
 	remainingSlots int,
-	from string,
 ) []FeaturedQuickPickView {
 	matchups := featuredMatchups(games)
 	logos := featuredTeamLogos(games)
@@ -424,7 +423,7 @@ func featuredQuickPickViews(
 			Style:               string(base.Style),
 			Name:                name,
 			Tagline:             base.Tagline,
-			Grade:               parlayGradeView(base.Grade, from),
+			Cut:                 bookCutView(base.Cut),
 			CombinedPriceChance: featuredPriceChanceWithPill(combinedOdds, combinedChance),
 			ProfitPreview:       parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
 			SGPNote:             sgpNote,
@@ -581,7 +580,7 @@ func featuredFinishCard(input featuredShelfInput, risk board.RiskMode) *Featured
 	}
 	return &FeaturedFinishView{
 		Label:               auto.Label,
-		Grade:               parlayGradeView(auto.Grade, pickShelfReturnURL(input, input.GameID)),
+		Cut:                 bookCutView(auto.Cut),
 		CombinedPriceChance: combinedPriceChance,
 		ProfitPreview:       profitPreview,
 		Legs:                legs,
@@ -689,7 +688,6 @@ func featuredGameStackCard(input featuredShelfInput, loader featuredStarterLoade
 	if len(input.Rows) == 0 || len(input.BoardGames) == 0 || input.GameID == "" {
 		return nil
 	}
-	from := pickShelfReturnURL(input, input.GameID)
 	opts := starterOptionsForSlip(input.Slip, input.RemainingSlots, featuredSlipLegs(input.View), input.Boost)
 	opts.MaxBases = 2
 	opts.SameGameOnly = true
@@ -731,7 +729,7 @@ func featuredGameStackCard(input featuredShelfInput, loader featuredStarterLoade
 		return &FeaturedStackCardView{
 			Name:                base.Name,
 			Tagline:             base.Tagline,
-			Grade:               parlayGradeView(base.Grade, from),
+			Cut:                 bookCutView(base.Cut),
 			CombinedPriceChance: featuredPriceChanceWithPill(combinedOdds, combinedChance),
 			ProfitPreview:       parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
 			SGPNote:             featuredShelfSGPTaxNote,

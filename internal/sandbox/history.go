@@ -459,7 +459,7 @@ func historyWeekSpecs() []historyWeekSpec {
 
 	return []historyWeekSpec{
 		{
-			// Week 5: Clean Hit (Parlay A, Won) — 2-win streak start.
+			// Week 5: Clean Hit (checked, nothing flagged, Won) — 2-win streak start.
 			weekNum:  5,
 			slipName: "Week 5 Sandbox",
 			kickoff:  time.Date(2026, time.October, 11, 17, 0, 0, 0, time.UTC),
@@ -482,8 +482,8 @@ func historyWeekSpecs() []historyWeekSpec {
 				},
 				{
 					persona: PersonaBen, gameID: "sandbox-w5-g2",
-					marketType: "ML", selection: "LAR ML", team: new("LAR"), side: new("TEAM"),
-					odds: -110, result: parlay.Won,
+					marketType: "TOTAL", selection: "Over 48.5", side: new("OVER"),
+					line: new(48.5), odds: -110, result: parlay.Won,
 				},
 				{
 					persona: PersonaBen, gameID: "sandbox-w5-g1",
@@ -508,7 +508,7 @@ func historyWeekSpecs() []historyWeekSpec {
 			},
 		},
 		{
-			// Week 6: Total Bailout (Parlay C/D/F, Won) — 2-week win streak.
+			// Week 6: Total Bailout (callout fired, Won) — 2-week win streak.
 			weekNum:  6,
 			slipName: "Week 6 Sandbox",
 			kickoff:  time.Date(2026, time.October, 18, 17, 0, 0, 0, time.UTC),
@@ -553,7 +553,7 @@ func historyWeekSpecs() []historyWeekSpec {
 			},
 		},
 		{
-			// Week 7: Tough Beat (Parlay A, Lost) — Cleo is the sole loser (Parlay Terrorist).
+			// Week 7: Tough Beat (checked, nothing flagged, Lost) — Cleo is the sole loser (Parlay Terrorist).
 			weekNum:  7,
 			slipName: "Week 7 Sandbox",
 			kickoff:  time.Date(2026, time.October, 25, 17, 0, 0, 0, time.UTC),
@@ -606,7 +606,7 @@ func historyWeekSpecs() []historyWeekSpec {
 			},
 		},
 		{
-			// Week 8: Book Donation (Parlay C/D/F, Lost) — 2-week loss streak.
+			// Week 8: Book Donation (callout fired, Lost) — 2-week loss streak.
 			weekNum:  8,
 			slipName: "Week 8 Sandbox",
 			kickoff:  time.Date(2026, time.November, 1, 17, 0, 0, 0, time.UTC),

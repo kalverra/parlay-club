@@ -80,10 +80,10 @@ func TestBuildRecordGradesReadsReviewSlip(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	cleanID := seedSlipForGrades(t, store, group, user, week, "Clean", parlay.Won, []replayLeg{
+	seedSlipForGrades(t, store, group, user, week, "Clean", parlay.Won, []replayLeg{
 		{gameID: "g-record-1", market: "ML", team: "BUF", odds: -110},
 	})
-	chalkID := seedSlipForGrades(t, store, group, user, week, "Chalk", parlay.Lost, []replayLeg{
+	seedSlipForGrades(t, store, group, user, week, "Chalk", parlay.Lost, []replayLeg{
 		{gameID: "g-record-1", market: "ML", team: "BUF", odds: -800},
 	})
 	conflictID := seedSlipForGrades(t, store, group, user, week, "Conflict", parlay.Lost, []replayLeg{
@@ -101,16 +101,16 @@ func TestBuildRecordGradesReadsReviewSlip(t *testing.T) {
 	require.NoError(t, err)
 	grades := replay.BuildRecordGrades(dataset)
 
-	// A fair price grades A (Fair Price leg); heavy chalk loses enough points to fall to D (Rip Off leg).
-	assert.Equal(t, "A", grades.Slips[cleanID])
-	assert.Equal(t, "D", grades.Slips[chalkID])
+	// A fair price and heavy chalk both get replayed checks; the price tags stay separate.
 	require.Len(t, dataset.Weeks, 1)
 	assert.Equal(t, string(analyzer.PriceTagFair), grades.Legs[dataset.Weeks[0].Slips[0].Legs[0].Leg.ID])
 	assert.Equal(t, string(analyzer.PriceTagRipOff), grades.Legs[dataset.Weeks[0].Slips[1].Legs[0].Leg.ID])
 
-	// The conflict slip's legs still get Fair Price, but the Red finding makes
-	// the Parlay letter B, so the Record Book reads the slip build, not a leg.
-	assert.Equal(t, "B", grades.Slips[conflictID])
+	// The conflict slip's legs still get Fair Price, but the Red finding fires a callout.
+	conflictSummary, ok := grades.SlipSummaries[conflictID]
+	require.True(t, ok)
+	assert.True(t, conflictSummary.Checked)
+	assert.Equal(t, analyzer.CalloutConflict, conflictSummary.CalloutCode)
 	conflictLegs := dataset.Weeks[0].Slips[2].Legs
 	require.Len(t, conflictLegs, 2)
 	assert.Equal(t, string(analyzer.PriceTagFair), grades.Legs[conflictLegs[0].Leg.ID])
@@ -120,11 +120,14 @@ func TestBuildRecordGradesReadsReviewSlip(t *testing.T) {
 	estimatedLegID := dataset.Weeks[0].Slips[4].Legs[0].Leg.ID
 	assert.Equal(t, string(analyzer.PriceTagFair), grades.Legs[estimatedLegID])
 	assert.Equal(t, string(analyzer.PriceTagFair), grades.LegSummaries[estimatedLegID].PriceTag)
-	assert.Equal(t, "A", grades.Slips[estimatedHoldID])
+	estimatedSummary, ok := grades.SlipSummaries[estimatedHoldID]
+	require.True(t, ok)
+	assert.True(t, estimatedSummary.Checked)
 
-	// A leg with no replayed game has no Value grade and no Parlay letter.
-	assert.NotContains(t, grades.Slips, noGameID)
-	assert.NotContains(t, grades.SlipSummaries, noGameID)
+	// A leg with no replayed game has no Value grade and an unchecked replay summary.
+	noGameSummary, ok := grades.SlipSummaries[noGameID]
+	require.True(t, ok)
+	assert.False(t, noGameSummary.Checked)
 	assert.NotContains(t, grades.Legs, dataset.Weeks[0].Slips[3].Legs[0].Leg.ID)
 	noGameLegSummary := grades.LegSummaries[dataset.Weeks[0].Slips[3].Legs[0].Leg.ID]
 	assert.Empty(t, noGameLegSummary.PriceTag)
@@ -253,27 +256,27 @@ func TestBuildRecordGradesPopulatesSummaries(t *testing.T) {
 	grades := replay.BuildRecordGrades(dataset)
 
 	greenReview := analyzer.ReviewSlip([]analyzer.Leg{passLeg, recLeg}, games)
-	assert.Equal(t, greenReview.Parlay.Letter, grades.Slips[1])
 	greenSummary, ok := grades.SlipSummaries[1]
 	require.True(t, ok)
-	assert.Equal(t, greenReview.Parlay.Letter, greenSummary.ParlayLetter)
-	assert.Equal(t, greenReview.Parlay.Score, greenSummary.ParlayScore)
+	assert.True(t, greenSummary.Checked)
+	assert.Empty(t, greenSummary.CalloutCode)
+	assert.InDelta(t, greenReview.Cut.Share, greenSummary.CutShare, 1e-9)
 	assert.InDelta(
 		t,
 		analyzer.TicketHoldPct([]analyzer.Leg{passLeg, recLeg}, greenReview.Legs, games),
-		greenSummary.TicketHoldPct,
+		greenSummary.CutShare,
 		1e-9,
 	)
-	assert.Greater(t, greenSummary.TicketHoldPct, 0.0)
+	assert.Greater(t, greenSummary.CutShare, 0.0)
 	assert.Empty(t, greenSummary.RedCodes)
 	assert.Contains(t, greenSummary.GreenCodes, "pass_catch_stack")
 
 	conflictReview := analyzer.ReviewSlip([]analyzer.Leg{conflictA, conflictB}, games)
-	assert.Equal(t, conflictReview.Parlay.Letter, grades.Slips[2])
 	conflictSummary, ok := grades.SlipSummaries[2]
 	require.True(t, ok)
-	assert.Equal(t, conflictReview.Parlay.Letter, conflictSummary.ParlayLetter)
-	assert.Equal(t, conflictReview.Parlay.Score, conflictSummary.ParlayScore)
+	assert.True(t, conflictSummary.Checked)
+	assert.Equal(t, analyzer.CalloutConflict, conflictSummary.CalloutCode)
+	assert.InDelta(t, conflictReview.Cut.Share, conflictSummary.CutShare, 1e-9)
 	assert.NotEmpty(t, conflictSummary.RedCodes)
 	assert.Empty(t, conflictSummary.GreenCodes)
 
@@ -323,7 +326,9 @@ func TestCacheGradesMatchBuildRecordGrades(t *testing.T) {
 	got, err := replay.NewCache().GetOrCompute(ctx, store, group.ID, 2025)
 	require.NoError(t, err)
 	assert.Equal(t, want, got)
-	assert.NotEmpty(t, got.Slips[slipID])
+	summary, ok := got.SlipSummaries[slipID]
+	require.True(t, ok)
+	assert.True(t, summary.Checked)
 }
 
 func TestBuildRecordGradesBloatAndHighHold(t *testing.T) {

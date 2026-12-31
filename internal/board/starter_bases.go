@@ -73,7 +73,8 @@ type StarterBase struct {
 	Name           string
 	Tagline        string
 	Legs           []LegHighlight // newly suggested legs only
-	Grade          analyzer.ParlayGrade
+	Build          analyzer.BuildScore
+	Cut            analyzer.BookCut
 	CombinedOdds   int
 	CombinedChance analyzer.HitChance // ticket-wide Hit chance over SlipLegs + Legs
 	SGPNote        string             // non-empty when legs share a game (SGP tax heads-up)
@@ -1501,7 +1502,7 @@ func starterSharesMoreThanHalf(legs []starterCandidate, kept []*starterCombo) bo
 func buildStarterBase(combo *starterCombo, slip *starterSlipState, games map[string]analyzer.Game) (StarterBase, bool) {
 	ticketLegs := starterTicketLegs(slip, combo.legs)
 	review := analyzer.ReviewSlip(ticketLegs, games)
-	if review.Parlay.Letter == "" || hasRedLint(review.Lints) {
+	if !review.Build.Scored || hasRedLint(review.Lints) {
 		return StarterBase{}, false
 	}
 
@@ -1547,7 +1548,8 @@ func buildStarterBase(combo *starterCombo, slip *starterSlipState, games map[str
 		Name:           StarterBaseName(combo.style),
 		Tagline:        starterStyleTagline(combo.style),
 		Legs:           legs,
-		Grade:          review.Parlay,
+		Build:          review.Build,
+		Cut:            review.Cut,
 		CombinedOdds:   combinedOdds,
 		CombinedChance: combinedChance,
 		SGPNote:        sgpNote,

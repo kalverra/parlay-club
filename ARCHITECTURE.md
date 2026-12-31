@@ -98,13 +98,16 @@ See [Configuration](docs/reference/config.md).
 flowchart LR
   ODDS["odds math<br/>implied, de-vig, hold"] --> HIT["Hit chance"]
   ODDS --> VALUE["Price tag"]
-  ODDS --> PARLAY["Parlay grade"]
+  ODDS --> CUT["Book's cut"]
   KEY["key numbers"] --> VALUE
-  LINT["construction linter"] --> PARLAY
+  VALUE --> CALLOUT["Callout"]
+  LINT["construction linter"] --> CALLOUT
+  ODDS --> CALLOUT
   KICK["kickoffs"] --> PACE["sweat pacing"]
   HIT --> REVIEW["ReviewSlip"]
   VALUE --> REVIEW
-  PARLAY --> REVIEW
+  CUT --> REVIEW
+  CALLOUT --> REVIEW
   PACE --> REVIEW
   LINT --> REVIEW
   REVIEW --> SURFACES["slip, tray, board, research"]
@@ -112,9 +115,9 @@ flowchart LR
 ```
 
 `internal/parlay` supplies odds math. `internal/analyzer` turns cached odds and kickoffs into **Hit chance**,
-**Price tag**, and **Parlay grade**, plus sweat pacing and the construction linter. Nothing blocks a pick. The Record
-Book replays it. Only `internal/analyzer` turns prices into chances; prices show it via `price-chance` or prose, except
-export copy and boost thresholds. Guards list raw formatters. See [Analyzer](docs/concepts/analyzer.md).
+**Price tag**, **Book's cut**, and a **Callout**, plus sweat pacing and the construction linter. Nothing blocks a pick.
+The Record Book replays it. Only `internal/analyzer` turns prices into chances; prices show it via `price-chance` or
+prose, except export copy and boost thresholds. Guards list raw formatters. See [Analyzer](docs/concepts/analyzer.md).
 
 ### Outbound push and timed reminders
 

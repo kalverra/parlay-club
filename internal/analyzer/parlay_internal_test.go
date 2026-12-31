@@ -3,6 +3,7 @@ package analyzer
 import (
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -24,27 +25,7 @@ func flatReports(scores ...int) []LegReport {
 	return reports
 }
 
-func parlayRow(t *testing.T, grade ParlayGrade, code string) Explanation {
-	t.Helper()
-	for _, row := range grade.Rows {
-		if row.Code == code {
-			return row
-		}
-	}
-	require.FailNow(t, "missing parlay row", "code %s in %+v", code, grade.Rows)
-	return Explanation{}
-}
-
-func assertParlaySum(t *testing.T, grade ParlayGrade) {
-	t.Helper()
-	sum := 0
-	for _, row := range grade.Rows {
-		sum += row.Impact
-	}
-	assert.Equal(t, grade.Score, sum, "parlay sum invariant")
-}
-
-func TestParlayRedFindingCostsEight(t *testing.T) {
+func TestBuildScoreRedFindingCostsEight(t *testing.T) {
 	t.Parallel()
 
 	legs := make([]Leg, 4)
@@ -53,21 +34,18 @@ func TestParlayRedFindingCostsEight(t *testing.T) {
 	}
 	reports := flatReports(90, 90, 90, 90)
 
-	base := gradeParlay(legs, reports, nil, nil)
-	require.Equal(t, 90, base.Score)
+	base := buildTicketScore(legs, reports, nil, nil)
+	require.True(t, base.Scored)
+	assert.Equal(t, 90, base.Score)
+	assert.False(t, base.Bloat)
 
-	withRed := gradeParlay(legs, reports, []LintFinding{
+	withRed := buildTicketScore(legs, reports, []LintFinding{
 		{Code: lintFavSpreadUnder, Severity: LintRed, LegIDs: []int64{1, 2}},
 	}, nil)
 	assert.Equal(t, base.Score-8, withRed.Score)
-
-	conflicts := parlayRow(t, withRed, explanationConflicts)
-	assert.Equal(t, -8, conflicts.Impact)
-	assert.Equal(t, "construction-review", conflicts.Anchor)
-	assertParlaySum(t, withRed)
 }
 
-func TestParlayBloatAndFloor(t *testing.T) {
+func TestBuildScoreBloatAndFloor(t *testing.T) {
 	t.Parallel()
 
 	legs := make([]Leg, 7)
@@ -76,67 +54,33 @@ func TestParlayBloatAndFloor(t *testing.T) {
 	}
 	reports := flatReports(90, 90, 90, 90, 90, 90, 90)
 
-	grade := gradeParlay(legs, reports, nil, nil)
-	bloat := parlayRow(t, grade, explanationBloat)
-	assert.Equal(t, -12, bloat.Impact)
-	assert.Contains(t, bloat.Detail, "7 legs")
-	assertParlaySum(t, grade)
+	score := buildTicketScore(legs, reports, nil, nil)
+	require.True(t, score.Scored)
+	assert.True(t, score.Bloat)
+	assert.Equal(t, 77, score.Score)
 
-	taxed := gradeParlay(legs, flatReports(10, 10, 10, 10, 10, 10, 10), []LintFinding{
+	taxed := buildTicketScore(legs, flatReports(10, 10, 10, 10, 10, 10, 10), []LintFinding{
 		{Code: lintFavSpreadUnder, Severity: LintRed},
 		{Code: lintPassVsRush, Severity: LintRed},
 		{Code: lintDogSpreadFavML, Severity: LintRed},
 	}, nil)
+	assert.True(t, taxed.Scored)
+	assert.True(t, taxed.Bloat)
 	assert.Zero(t, taxed.Score)
-	floor := parlayRow(t, taxed, explanationFloor)
-	assert.Positive(t, floor.Impact)
-	assertParlaySum(t, taxed)
 }
 
-func TestParlayWithoutGradedLegsHasNoLetter(t *testing.T) {
+func TestBuildScoreWithoutGradedLegsIsUnscored(t *testing.T) {
 	t.Parallel()
 
-	grade := gradeParlay(
+	score := buildTicketScore(
 		[]Leg{{ID: 1, Market: marketML, Odds: -110}, {ID: 2, Market: marketML, Odds: 120}},
 		[]LegReport{{LegID: 1}, {LegID: 2}},
 		nil,
 		nil,
 	)
-	assert.Empty(t, grade.Letter)
-	assert.Empty(t, grade.Rows)
-	assert.Zero(t, grade.Score)
-	assert.Equal(t, 2, grade.Ungraded)
-}
-
-func TestParlayCopyNeverLectures(t *testing.T) {
-	t.Parallel()
-
-	for key, verdict := range parlayVerdicts {
-		assert.NotEmpty(t, verdict, "%+v", key)
-		assertValueCopy(t, "parlay verdict", verdict)
-	}
-	for letter, verdict := range parlayVerdictFallbacks {
-		assert.NotEmpty(t, verdict, letter)
-		assertValueCopy(t, "parlay fallback", verdict)
-	}
-
-	legs := make([]Leg, 7)
-	for i := range legs {
-		legs[i] = Leg{ID: int64(i + 1), Market: marketAnytimeTD, Odds: -476}
-	}
-	grade := gradeParlay(legs, flatReports(10, 10, 10, 10, 10, 10, 10), []LintFinding{
-		{Code: lintFavSpreadUnder, Severity: LintRed},
-		{Code: lintPassVsRush, Severity: LintRed},
-		{Code: lintDogSpreadFavML, Severity: LintRed},
-	}, nil)
-	require.NotEmpty(t, grade.Rows)
-	assertValueCopy(t, "parlay verdict", grade.Verdict)
-	for _, row := range grade.Rows {
-		assert.NotEmpty(t, row.Label, row.Code)
-		assert.NotEmpty(t, row.Detail, row.Code)
-		assertValueCopy(t, row.Code+" label", row.Label)
-		assertValueCopy(t, row.Code+" detail", row.Detail)
-	}
+	assert.False(t, score.Scored)
+	assert.Zero(t, score.Score)
+	assert.False(t, score.Bloat)
 }
 
 func TestPacingCopyNeverLectures(t *testing.T) {
@@ -171,6 +115,11 @@ func TestCatalogCoversEveryCode(t *testing.T) {
 		byCode[entry.Code] = entry
 		assertValueCopy(t, entry.Code+" label", entry.Label)
 		assertValueCopy(t, entry.Code+" rule", entry.Rule)
+		if entry.Kind == CatalogLint {
+			assert.NotEmpty(t, entry.LintKind, entry.Code)
+			assert.NotEmpty(t, entry.Short, entry.Code)
+			assert.LessOrEqual(t, utf8.RuneCountInString(entry.Short), 24, entry.Code)
+		}
 	}
 
 	for code := range valueVerdicts {
@@ -189,10 +138,11 @@ func TestCatalogCoversEveryCode(t *testing.T) {
 	assert.NotContains(t, byCode["value_grade"].Rule, "85")
 	assert.NotContains(t, byCode["value_grade"].Rule, "84")
 	for _, code := range []string{
-		explanationLegAverage, explanationBloat, explanationVigStack,
-		explanationConflicts, explanationNoPrice, explanationFloor,
+		"book_cut", "cut_guess", "cut_skip", "cut_same_game",
+		CalloutConflict, CalloutRipOff, CalloutBloat,
 	} {
 		assert.Equal(t, CatalogParlay, byCode[code].Kind, code)
+		assert.Equal(t, "ticket-cost", byCode[code].Anchor, code)
 	}
 
 	legs, games := lintCopyFixture()
@@ -200,6 +150,7 @@ func TestCatalogCoversEveryCode(t *testing.T) {
 		entry, ok := byCode[finding.Code]
 		require.True(t, ok, "lint code %s missing from catalog", finding.Code)
 		assert.Equal(t, CatalogLint, entry.Kind, finding.Code)
+		assert.Equal(t, entry.LintKind, finding.Kind, finding.Code)
 		assert.Equal(t, "lint-"+finding.Code, entry.Anchor, finding.Code)
 	}
 }

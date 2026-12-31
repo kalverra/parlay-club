@@ -120,9 +120,9 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | `GET /docs`               | Docs hub: quick jumps, "How systems work" explainers, and common questions                       |
 | `GET /docs/glossary`      | Searchable glossary of betting and app terms (optional `?q=`)                                    |
 | `GET /docs/grading`       | Catalog-driven Grading & Rules inside Docs; same page as `/analyzer/guide`                       |
-| `GET /docs/market-eval`   | Full-slate archived NFL market calibration, Price tag, Parlay grade, ticket calibration, and linter eval charts |
+| `GET /docs/market-eval`   | Full-slate archived NFL market calibration, Price tag, cut bands, ticket calibration, and linter eval charts |
 | `GET /docs/evals`         | 301 to `/docs/grading`; retired Grading Results path                                              |
-| `GET /analyzer/guide`     | Catalog-driven grading guide: Hit chance, Price tag, Parlay grade, pacing, and the linter      |
+| `GET /analyzer/guide`     | Catalog-driven grading guide: Hit chance, Price tag, book's cut and callouts, pacing, and the linter |
 | `GET /analyzer/results`   | 301 to `/docs/grading`; retired Grading Results path                                              |
 
 The bottom bar has three icon-plus-label destinations (capped at five): Week (`/groups/{active}/week`), Live (`/live`),
@@ -683,10 +683,10 @@ answers `400 Bad Request`; requesting a week that is not settled for the active 
 
 `GET /analyzer/guide` renders the Grading & Analyzer Guide behind `RequireUser` and `Scope`, with an optional `?from=`
 back-arrow override; `GET /docs/grading` serves the same page as an alias inside Docs. The page renders
-`web/templates/analyzer_guide.html` from `analyzer.Catalog()`, the same table the engine scores with: the four reads at
-`#hit-chance`, `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay scoring row with its points,
-and every construction-lint code at `#lint-<code>`. A code without a catalog entry stays off the page, so the guide
-cannot drift from the live points.
+`web/templates/analyzer_guide.html` from `analyzer.Catalog()`, the same table the engine scores with: the reads at
+`#hit-chance`, `#value-grade`, `#ticket-cost`, and `#sweat-pacing`, every Value and cut/callout row with its points, and
+every construction-lint code at `#lint-<code>`. `#parlay-grade` remains as an empty alias target beside `#ticket-cost`.
+A code without a catalog entry stays off the page, so the guide cannot drift from the live points.
 
 An optional `?from=` query parameter points the header back arrow at that path when it passes `safeReturnPath`, which
 accepts only a relative path: one leading `/`, no `//`, no backslash or control character, and no `scheme:` before the
@@ -705,7 +705,7 @@ first path slash. Absolute URLs are rejected. See [Analyzer](../concepts/analyze
 | `GET /docs`             | Docs hub: quick jumps, six "How systems work" explainers, and common questions | Full page; optional `?from=` back-arrow override. |
 | `GET /docs/glossary`    | Searchable glossary of betting and app terms                                    | Full page; optional `?q=` search and `?from=` back-arrow override. |
 | `GET /docs/terms.json`  | Pre-annotated static term registry for the drill-in explainer card              | `application/json`; `public, max-age=3600`; zero database reads. |
-| `GET /docs/market-eval` | Full-slate archived NFL market calibration, Price tag, Parlay grade, ticket calibration, and linter charts | Full page from `eval.ReportCache.Get` (zero archive scans); optional `?from=` back-arrow override. |
+| `GET /docs/market-eval` | Full-slate archived NFL market calibration, Price tag, cut bands, ticket calibration, and linter charts | Full page from `eval.ReportCache.Get` (zero archive scans); optional `?from=` back-arrow override. |
 
 The three page routes render behind `RequireUser` and `Scope`, set `page.Tab = TabDocs`, and share the `docs-nav`
 switcher (`Overview`, `Glossary`, `Grading & Rules`), forwarding a safe `?from=`. `GET /docs/market-eval` renders

@@ -23,11 +23,11 @@
 
 {{- define "leg-visual" -}}
 {{- if .Show -}}
-<span class="inline-flex shrink-0 items-center" data-leg-visual>
+<span class="inline-flex shrink-0 items-center" data-leg-visual{{if .Compact}} data-leg-visual-compact{{end}}>
   {{- if or .HeadshotURL .Initials -}}
   <span class="relative inline-flex shrink-0">
     <span
-      class="inline-flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-2 ring-1 ring-line sm:h-8 sm:w-8"
+      class="inline-flex {{if .Compact}}h-5 w-5{{else}}h-7 w-7 sm:h-8 sm:w-8{{end}} shrink-0 items-center justify-center overflow-hidden rounded-full bg-surface-2 ring-1 ring-line"
       {{- if .TeamColor}} style="box-shadow: 0 0 0 2px {{.TeamColor}};"{{- end}}
       data-media
     >
@@ -46,7 +46,7 @@
         class="{{if .HeadshotURL}}hidden{{else}}flex{{end}} h-full w-full items-center justify-center text-2xs font-semibold text-ink"
       >{{.Initials}}</span>
     </span>
-    {{- if .Jersey -}}
+    {{- if and .Jersey (not .Compact) -}}
     <span
       class="absolute -bottom-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-2 px-1 font-mono text-2xs font-semibold leading-none tabular-nums text-ink ring-1 ring-line"
       {{- if .TeamColor}} style="background-color: {{.TeamColor}}; color: {{.TeamInk}}; box-shadow: 0 0 0 1px var(--surface);"{{- end}}
@@ -55,15 +55,23 @@
   </span>
   {{- else if .TeamLogo -}}
   <span class="inline-flex shrink-0 items-center gap-1">
+    {{- if .Compact -}}
+    {{- template "team-logo" (dict "URL" .TeamLogo "Fallback" .Team "Size" "h-5 w-5" "FallbackSize" "h-5 w-auto px-1") -}}
+    {{- else -}}
     {{- template "team-logo" (dict "URL" .TeamLogo "Fallback" .Team "Size" "h-6 w-6" "FallbackSize" "h-6 w-auto px-1") -}}
-    {{- if .Jersey -}}
+    {{- end -}}
+    {{- if and .Jersey (not .Compact) -}}
     <span
       class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted"
       data-player-jersey>{{.Jersey}}</span>
     {{- end -}}
   </span>
   {{- else if or .AwayLogo .HomeLogo -}}
+    {{- if .Compact -}}
+    {{- template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "AwayFallback" .AwayTeam "HomeFallback" .HomeTeam "Size" "h-4 w-4") -}}
+    {{- else -}}
     {{- template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "AwayFallback" .AwayTeam "HomeFallback" .HomeTeam "Size" "h-5 w-5") -}}
+    {{- end -}}
   {{- end -}}
 </span>
 {{- end -}}

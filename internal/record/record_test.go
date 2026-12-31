@@ -734,7 +734,7 @@ func TestBuildTransparencyEmptyAndIgnoresUngraded(t *testing.T) {
 	assert.True(t, empty.LowSample)
 	assert.Zero(t, empty.GradedSlips)
 	assert.Zero(t, empty.DecidedLegs)
-	assert.Empty(t, empty.ParlayGrades)
+	assert.Empty(t, empty.CutBands)
 	require.Len(t, empty.PriceTags, 3)
 	for _, row := range empty.PriceTags {
 		assert.Zero(t, row.DecidedLegs)
@@ -757,7 +757,7 @@ func TestBuildTransparencyEmptyAndIgnoresUngraded(t *testing.T) {
 	}
 	grades := replay.RecordGrades{
 		SlipSummaries: map[int64]replay.SlipReviewSummary{
-			1: {ParlayLetter: "A", ParlayScore: 90, TicketHoldPct: 0.04},
+			1: {Checked: true, CutShare: 0.04},
 		},
 		LegSummaries: map[int64]replay.LegReviewSummary{
 			10: {PriceTag: string(analyzer.PriceTagGood), HitChanceProb: 0.55, HitChanceBand: 2},
@@ -766,22 +766,43 @@ func TestBuildTransparencyEmptyAndIgnoresUngraded(t *testing.T) {
 	ignored := record.BuildTransparency(slips, legs, grades)
 	assert.False(t, ignored.HasData())
 	assert.True(t, ignored.LowSample)
+	assert.Empty(t, ignored.CutBands)
+
+	// A settled slip whose replay summary is unchecked stays out of the cut
+	// bands, Process vs. Outcome, and linter rollups even with a cut share.
+	settled := []record.Slip{
+		{ID: 2, Season: 2026, SeasonType: 2, WeekNum: 2, CreatedAt: t0, Status: "GRADED", Result: parlay.Won},
+	}
+	uncheckedGrades := replay.RecordGrades{
+		SlipSummaries: map[int64]replay.SlipReviewSummary{
+			2: {
+				Checked: false, CalloutCode: analyzer.CalloutConflict,
+				CutShare: 0.25, RedCodes: []string{"red_conflict"},
+			},
+		},
+	}
+	unchecked := record.BuildTransparency(settled, nil, uncheckedGrades)
+	assert.False(t, unchecked.HasData())
+	assert.Zero(t, unchecked.GradedSlips)
+	assert.Empty(t, unchecked.CutBands)
+	assert.Zero(t, unchecked.ProcessOutcome)
+	assert.Zero(t, unchecked.Linter.RedSlips.Slips)
 }
 
-func TestBuildTransparencyParlayGradesPriceTagsBandsAndLinter(t *testing.T) {
+func TestBuildTransparencyCutBandsPriceTagsBandsAndLinter(t *testing.T) {
 	t.Parallel()
 
 	t0 := time.Date(2026, 9, 10, 12, 0, 0, 0, time.UTC)
 	slips := []record.Slip{
-		// Slip 1: Grade A, Won, Green stack, 1 Won (+100) + 1 Void (-110) => +1.0u, Clean Hit
+		// Slip 1: under $10 cut, Won, Green stack, 1 Won (+100) + 1 Void (-110) => +1.0u, Clean Hit
 		{ID: 1, Season: 2026, SeasonType: 2, WeekNum: 1, CreatedAt: t0, Status: "GRADED", Result: parlay.Won},
-		// Slip 2: Grade B, Lost, clean lint, 1 Lost (-110) => -1.0u, Tough Beat
+		// Slip 2: $10–19 cut, Lost, clean lint, 1 Lost (-110) => -1.0u, Tough Beat
 		{ID: 2, Season: 2026, SeasonType: 2, WeekNum: 2, CreatedAt: t0, Status: "GRADED", Result: parlay.Lost},
-		// Slip 3: Grade C, Won, Red lint, 1 Won (+150) => +1.5u, Total Bailout
+		// Slip 3: $20–29 cut, Won, Red lint, 1 Won (+150) => +1.5u, Total Bailout
 		{ID: 3, Season: 2026, SeasonType: 2, WeekNum: 3, CreatedAt: t0, Status: "GRADED", Result: parlay.Won},
-		// Slip 4: Grade F, Lost, Red lint, 1 Lost (-200) => -1.0u, Book Donation
+		// Slip 4: $30 and up cut, Lost, Red lint, 1 Lost (-200) => -1.0u, Book Donation
 		{ID: 4, Season: 2026, SeasonType: 2, WeekNum: 4, CreatedAt: t0, Status: "GRADED", Result: parlay.Lost},
-		// Slip 5: Grade B, Push, clean lint, 1 Push (+100) => 0.0u
+		// Slip 5: under $10 cut, Push, clean lint, 1 Push (+100) => 0.0u
 		{ID: 5, Season: 2026, SeasonType: 2, WeekNum: 5, CreatedAt: t0, Status: "GRADED", Result: parlay.Push},
 	}
 	legs := []record.Leg{
@@ -794,11 +815,17 @@ func TestBuildTransparencyParlayGradesPriceTagsBandsAndLinter(t *testing.T) {
 	}
 	grades := replay.RecordGrades{
 		SlipSummaries: map[int64]replay.SlipReviewSummary{
-			1: {ParlayLetter: "A", ParlayScore: 90, TicketHoldPct: 0.04, GreenCodes: []string{"green_stack"}},
-			2: {ParlayLetter: "B", ParlayScore: 78, TicketHoldPct: 0.05},
-			3: {ParlayLetter: "C", ParlayScore: 65, TicketHoldPct: 0.06, RedCodes: []string{"red_conflict"}},
-			4: {ParlayLetter: "F", ParlayScore: 40, TicketHoldPct: 0.09, RedCodes: []string{"red_chalk"}},
-			5: {ParlayLetter: "B", ParlayScore: 76, TicketHoldPct: 0}, // 0 => unknown hold, excluded from avg
+			1: {Checked: true, CutShare: 0.04, GreenCodes: []string{"green_stack"}},
+			2: {Checked: true, CutShare: 0.15},
+			3: {
+				Checked: true, CalloutCode: analyzer.CalloutConflict, CutShare: 0.25,
+				RedCodes: []string{"red_conflict"},
+			},
+			4: {
+				Checked: true, CalloutCode: analyzer.CalloutConflict, CutShare: 0.40,
+				RedCodes: []string{"red_chalk"},
+			},
+			5: {Checked: true, CutShare: 0}, // 0 => unknown cut, excluded from avg
 		},
 		LegSummaries: map[int64]replay.LegReviewSummary{
 			11: {PriceTag: string(analyzer.PriceTagGood), HitChanceProb: 0.50, HitChanceBand: 2, NoVig: true},
@@ -822,31 +849,38 @@ func TestBuildTransparencyParlayGradesPriceTagsBandsAndLinter(t *testing.T) {
 		BookDonations: 1,
 	}, got.ProcessOutcome)
 
-	// Parlay grades: A, B, C, F (D omitted because 0 slips).
-	require.Len(t, got.ParlayGrades, 4)
-	assert.Equal(t, "A", got.ParlayGrades[0].Grade)
-	assert.Equal(t, 1, got.ParlayGrades[0].Wins)
-	assert.InDelta(t, 1.0, got.ParlayGrades[0].UnitsPL, 1e-9)
-	require.NotNil(t, got.ParlayGrades[0].AvgTicketHoldPct)
-	assert.InDelta(t, 4.0, *got.ParlayGrades[0].AvgTicketHoldPct, 1e-9)
-	assert.Equal(t, 1, got.ParlayGrades[0].ProcessOutcome.CleanHits)
+	// Four cut bands, cheapest first.
+	require.Len(t, got.CutBands, 4)
+	assert.Equal(t, "under $10", got.CutBands[0].Band)
+	assert.Equal(t, 2, got.CutBands[0].Slips)
+	assert.Equal(t, 1, got.CutBands[0].Wins)
+	assert.Equal(t, 1, got.CutBands[0].Pushes)
+	assert.InDelta(t, 1.0, got.CutBands[0].UnitsPL, 1e-9)
+	require.NotNil(t, got.CutBands[0].AvgCutPct)
+	assert.InDelta(t, 4.0, *got.CutBands[0].AvgCutPct, 1e-9)
+	assert.Equal(t, 1, got.CutBands[0].ProcessOutcome.CleanHits)
 
-	assert.Equal(t, "B", got.ParlayGrades[1].Grade)
-	assert.Equal(t, 2, got.ParlayGrades[1].Slips)
-	assert.Equal(t, 1, got.ParlayGrades[1].Losses)
-	assert.Equal(t, 1, got.ParlayGrades[1].Pushes)
-	assert.InDelta(t, -1.0, got.ParlayGrades[1].UnitsPL, 1e-9)
-	require.NotNil(t, got.ParlayGrades[1].AvgTicketHoldPct)
-	assert.InDelta(t, 5.0, *got.ParlayGrades[1].AvgTicketHoldPct, 1e-9)
-	assert.Equal(t, 1, got.ParlayGrades[1].ProcessOutcome.ToughBeats)
+	assert.Equal(t, "$10–19", got.CutBands[1].Band)
+	assert.Equal(t, 1, got.CutBands[1].Slips)
+	assert.Equal(t, 1, got.CutBands[1].Losses)
+	assert.InDelta(t, -1.0, got.CutBands[1].UnitsPL, 1e-9)
+	require.NotNil(t, got.CutBands[1].AvgCutPct)
+	assert.InDelta(t, 15.0, *got.CutBands[1].AvgCutPct, 1e-9)
+	assert.Equal(t, 1, got.CutBands[1].ProcessOutcome.ToughBeats)
 
-	assert.Equal(t, "C", got.ParlayGrades[2].Grade)
-	assert.InDelta(t, 1.5, got.ParlayGrades[2].UnitsPL, 1e-9)
-	assert.Equal(t, 1, got.ParlayGrades[2].ProcessOutcome.TotalBailouts)
+	assert.Equal(t, "$20–29", got.CutBands[2].Band)
+	assert.Equal(t, 1, got.CutBands[2].Slips)
+	assert.InDelta(t, 1.5, got.CutBands[2].UnitsPL, 1e-9)
+	require.NotNil(t, got.CutBands[2].AvgCutPct)
+	assert.InDelta(t, 25.0, *got.CutBands[2].AvgCutPct, 1e-9)
+	assert.Equal(t, 1, got.CutBands[2].ProcessOutcome.TotalBailouts)
 
-	assert.Equal(t, "F", got.ParlayGrades[3].Grade)
-	assert.InDelta(t, -1.0, got.ParlayGrades[3].UnitsPL, 1e-9)
-	assert.Equal(t, 1, got.ParlayGrades[3].ProcessOutcome.BookDonations)
+	assert.Equal(t, "$30 and up", got.CutBands[3].Band)
+	assert.Equal(t, 1, got.CutBands[3].Slips)
+	assert.InDelta(t, -1.0, got.CutBands[3].UnitsPL, 1e-9)
+	require.NotNil(t, got.CutBands[3].AvgCutPct)
+	assert.InDelta(t, 40.0, *got.CutBands[3].AvgCutPct, 1e-9)
+	assert.Equal(t, 1, got.CutBands[3].ProcessOutcome.BookDonations)
 
 	// Price tags: Good Price (2 decided, 2 won: +1.0u + 1.5u = +2.5u, ROI = +125%), Fair (1 lost: -1.0u), Rip Off (1 lost: -1.0u).
 	require.Len(t, got.PriceTags, 3)
@@ -924,7 +958,7 @@ func TestBuildTransparencyLowSampleThreshold(t *testing.T) {
 				ID: id, Season: 2026, SeasonType: 2, WeekNum: i + 1,
 				CreatedAt: t0, Status: "GRADED", Result: parlay.Won,
 			}
-			grades.SlipSummaries[id] = replay.SlipReviewSummary{ParlayLetter: "A", ParlayScore: 88}
+			grades.SlipSummaries[id] = replay.SlipReviewSummary{Checked: true, CutShare: 0.05}
 		}
 		for i := range numLegs {
 			id := int64(i + 1)
@@ -947,4 +981,27 @@ func TestBuildTransparencyLowSampleThreshold(t *testing.T) {
 
 	slips, legs, grades = makeFixture(record.MinTransparencySlips, record.MinTransparencyLegs-1)
 	assert.True(t, record.BuildTransparency(slips, legs, grades).LowSample)
+}
+
+func TestCutBandIndexBoundaries(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		share float64
+		want  int
+	}{
+		{0, 0},
+		{0.094, 0},
+		{0.095, 1},
+		{0.194, 1},
+		{0.195, 2},
+		{0.294, 2},
+		{0.295, 3},
+		{0.60, 3},
+	}
+	for _, tc := range tests {
+		assert.Equal(t, tc.want, analyzer.CutBandIndex(tc.share), "share %.3f", tc.share)
+	}
+	require.Len(t, analyzer.CutBandLabels, 4)
+	assert.Equal(t, []string{"under $10", "$10–19", "$20–29", "$30 and up"}, analyzer.CutBandLabels)
 }

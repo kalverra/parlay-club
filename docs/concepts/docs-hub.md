@@ -18,7 +18,7 @@ flowchart LR
   Switch --> Hub["/docs"]
   Switch --> Glossary["/docs/glossary"]
   Switch --> Grading["/docs/grading"]
-  UI["Grade, lint, odds, and live bubbles"] -->|"?from=#anchor"| Grading
+  UI["Cut, lint, odds, and live bubbles"] -->|"?from=#anchor"| Grading
   UI -->|"?from=#term-slug"| Glossary
   Tip["Inline term-tip pop-ups (Build, pick board, Signals, and research pages)"] -->|"Full glossary →"| Glossary
 ```
@@ -30,22 +30,23 @@ The overview and glossary render from static Go structs and read no database. Th
   (`#sys-grading`, `#sys-odds`, `#sys-live`, `#sys-autograde`, `#sys-sources`, `#sys-export`), and common questions.
 - **Glossary (`GET /docs/glossary`)**: a static term list at `#term-<slug>` covering odds, usage, and betting ideas.
   `?q=` filters the terms in memory by name, category, summary, or example.
-- **Grading & Rules (`GET /docs/grading`)**: the catalog-driven guide. It shows the four reads at `#hit-chance`,
-  `#value-grade`, `#parlay-grade`, and `#sweat-pacing`, every Value and Parlay scoring row with its points, and every
-  construction-lint code at `#lint-<code>`. Adding a scoring or lint code without a catalog entry leaves it off the
-  page, so the guide cannot drift from live points.
+- **Grading & Rules (`GET /docs/grading`)**: the catalog-driven guide. It shows the reads at `#hit-chance`,
+  `#value-grade`, `#ticket-cost`, and `#sweat-pacing`, every Value and cut/callout row with its rule and points, and
+  every construction-lint code at `#lint-<code>`. `#parlay-grade` stays as an empty alias target beside it so old links
+  land on the right section. Adding a scoring or lint code without a catalog entry leaves it off the page, so the guide
+  cannot drift from live points.
 - **Market-Wide Eval (`GET /docs/market-eval`)**: reads `eval.ReportCache.Get` with no archive scans on the request
   path. Production lazily loads versioned immutable JSON objects from
   `gs://$LITESTREAM_BUCKET/eval/market-eval-<SnapshotVersion>/` with an in-memory cache, a 15-minute revalidation TTL,
   and stale-on-error fallback. The nightly backup workflow publishes the objects off the box; the page's freshness line
   says when the report was computed. Sandbox computes the report in memory from its seeded history, and local dev or
   clone runs can point `EVAL_REPORT_FILE` at a snapshot written by `cmd/eval --format snapshot`. Renders inline SVG
-  hit-chance calibration, practice-ticket same-game excess, Price tag ROI, and synthetic `A`–`F` Parlay grade charts
-  plus a ticket calibration table with a predicted-chance bucket disclosure, policy backtest, and linter lift tables, or
-  an unavailable state when no report is published yet. The slip screen's same-game pair readout
-  (`GET /slips/{id}/pairs`) is the other reader: it loads as a lazy fragment after the slip page and answers an empty
-  body when the report is missing, errored, or has no pair estimates. Reached through contextual `?from=` links from
-  Record Book, Profile, and Grading & Rules rather than a fourth switcher entry.
+  hit-chance calibration, practice-ticket same-game excess, Price tag ROI, and synthetic cut-band charts plus a ticket
+  calibration table with a predicted-chance bucket disclosure, policy backtest, and linter lift tables, or an
+  unavailable state when no report is published yet. The slip screen's same-game pair readout (`GET /slips/{id}/pairs`)
+  is the other reader: it loads as a lazy fragment after the slip page and answers an empty body when the report is
+  missing, errored, or has no pair estimates. Reached through contextual `?from=` links from Record Book, Profile, and
+  Grading & Rules rather than a fourth switcher entry.
 
 Every path sets `page.Tab = TabDocs` and renders the switcher, so the Docs tab stays lit and an older `/analyzer/guide`
 bookmark still lands on the grading guide with its section marked.
@@ -69,7 +70,8 @@ open on a phone.
 | --- | --- |
 | Hit chance receipt | `/docs/grading#hit-chance` |
 | Price tag receipt | `/docs/grading#value-grade` |
-| Parlay grade receipt | `/docs/grading#parlay-grade` |
+| Book's cut receipt | `/docs/grading#ticket-cost` |
+| Callout | `/docs/grading#ticket-cost` |
 | Sweat pacing line | `/docs/grading#sweat-pacing` |
 | Construction finding | `/docs/grading#lint-<code>` |
 | Live hit chance | `/docs#sys-live` |
@@ -121,6 +123,6 @@ glossary entries—implied probability, key numbers, WOPR, CPOE, and the rest—
 
 ## Related
 
-- [Analyzer](analyzer.md): the rules, grades, and banner the Docs screens explain.
+- [Analyzer](analyzer.md): the rules, cut, callouts, and banner the Docs screens explain.
 - [Slips](slips.md): the screens that carry the help bubbles.
 - [Routes](../reference/routes.md): the docs and analyzer routes and their query parameters.

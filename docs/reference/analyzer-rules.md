@@ -2,7 +2,7 @@
 id: analyzer-rules
 title: Analyzer rules
 type: reference
-summary: Stable codes, triggers, and points for hit chance, price tags, the Parlay grade, sweat pacing, the construction linter, and fair-reference resolution.
+summary: Stable codes, triggers, and points for hit chance, price tags, the book's cut and callouts, sweat pacing, the construction linter, and fair-reference resolution.
 tags: [analyzer, grading, hit-chance, value, parlay, lint, construction, pacing, fair-reference, process, market, hold, odds, slips, correlation, severity]
 ---
 
@@ -14,15 +14,17 @@ tags: [analyzer, grading, hit-chance, value, parlay, lint, construction, pacing,
 I/O, no clock, no network, and no LLM calls. The same code runs on the slip panel, the pick tray, the board, the Build
 screen and featured shelf, research, highlights, and the Record Book replay.
 
-`ReviewSlip` returns a `SlipReview` with one `LegReport` per leg, the `ParlayGrade`, the `SweatPacing`, and the
-`LintFinding` list. A `LegReport` carries a `HitChance`, a `ValueGrade`, and an `ExpectedValue` (`EV`). Every number and
-sentence a pill, receipt, or banner shows is written in the analyzer; the web layer only maps fields to template slots.
+`ReviewSlip` returns a `SlipReview` with one `LegReport` per leg, the `BookCut`, the `Callout`, the `BuildScore`, the
+`SweatPacing`, and the `LintFinding` list. A `LegReport` carries a `HitChance`, a `ValueGrade`, an `ExpectedValue`
+(`EV`), and its `LegCut`. Every number and sentence a pill, receipt, or banner shows is written in the analyzer; the web
+layer only maps fields to template slots.
 
-`Catalog()` lists every guide section, Value and Parlay explanation code, and lint code with its label, rule, points,
-and anchor. `/docs/grading` renders that slice, so the guide and the engine cannot drift apart. Anchors are
-`#hit-chance`, `#value-grade`, `#parlay-grade`, `#sweat-pacing`, and `#lint-<code>`.
+`Catalog()` lists every guide section, Value and cut/callout row, and lint code with its label, rule, points, and
+anchor. `/docs/grading` renders that slice, so the guide and the engine cannot drift apart. Anchors are `#hit-chance`,
+`#value-grade`, `#ticket-cost`, `#sweat-pacing`, and `#lint-<code>`, with `#parlay-grade` kept as an alias target beside
+`#ticket-cost` for old links.
 
-There is no separate model, grading engine interface, or probability artifact. Every grade comes from the market prices
+There is no separate model, grading engine interface, or probability artifact. Every read comes from the market prices
 in `db.CurrentOdds` and the plain Go rules below.
 
 ## How the review sees a slip
@@ -47,9 +49,10 @@ in `db.CurrentOdds` and the plain Go rules below.
 - **Pre-kickoff gating**: `Game.Started` is true once `db.Game.Status` leaves `SCHEDULED` (`LIVE` or `FINAL`).
   Live-roster injury merges and the `injured_player` and `weather_over` Yellow rules skip started games.
 - **Kickoffs**: `Game.Kickoff` sets the pacing window. A zero kickoff is skipped.
-- Weather, injuries, and nflverse EPA do not move a Price tag or Parlay grade. Severe outdoor weather and Out, IR, or
-  Doubtful injury listings surface as non-blocking Yellow linter heads-ups before kickoff.
-- When a finding's legs belong to more than one person, the copy names each owner.
+- Weather, injuries, and nflverse EPA do not move a Price tag, the book's cut, the build score, or a callout. Severe
+  outdoor weather and Out, IR, or Doubtful injury listings surface as non-blocking Yellow linter heads-ups before
+  kickoff.
+- Finding details never name players, owners, teams, or lines. Surfaces show each named leg and its owner from `LegIDs`.
 
 ## Hit chance
 
@@ -112,7 +115,7 @@ in their original order, so a receipt can show both `hold_drag_est` and `price_t
 
 Win probability is not in the score. A fair `+250` prop priced better than the median earns `Good Price`, a `−500`
 favorite gets `Rip Off` on the chalk tax alone, and an estimated high hold is only a note. The tag is standalone: it
-stays the same when the leg joins a slip, and the ticket's own read lives in the Parlay grade.
+stays the same when the leg joins a slip, and the ticket's own read lives in the book's cut and callout.
 
 ### Price against the market
 
@@ -124,7 +127,7 @@ one or more is `+2`, one or more worse is `−2`, and two or more worse is `−5
 
 Measured hold wins when the market quoted both sides at the leg's line; that `hold_drag` row scores. Otherwise the row
 is `hold_drag_est`, labels the number "(est.)", and never moves the score or tag. `baselineHold` still supplies the
-ticket-hold estimate behind `LegHold` and the Parlay grade's vig stack.
+ticket-hold estimate behind `LegHold`, each leg's `LegCut`, and the hidden build score.
 
 | Markets | Baseline hold |
 | ------- | ------------- |
@@ -141,30 +144,24 @@ ticket-hold estimate behind `LegHold` and the Parlay grade's vig stack.
 >
 > Pays 1.22×. That is a lot of price for a small return. — a `chalk_tax` row.
 
-## Parlay grade
+## Build score
 
-`ParlayGrade` scores the ticket from the average leg score. The first row carries the mean, so `Score == Σ Rows.Impact`
-holds.
+`BuildScore` is the hidden number that ranks suggestions. It starts from the average Value score of the graded legs and
+charges for a long build that pays little, a stacked hold, and every Red construction finding, then floors at zero. No
+surface shows the score or a letter; `Scored` is false when no leg has a Price tag, and `Bloat` records whether the
+bloat charge fired. The numeric result matches `ScoreParlay`.
 
-| Code | Row | Rule | Impact |
-| ---- | --- | ---- | ------ |
-| `leg_average` | Leg average | Mean Value score of the graded legs, rounded | the mean |
-| `bloat` | Bloat | 4+ priced legs whose per-leg multiplier is under 1.55 | −3 per leg past 3, cap −15 |
-| `vig_stack` | Vig stack | Ticket hold above 25% | −1 per 2 points over, rounded up, cap −10 |
-| `conflicts` | Construction conflicts | Each Red finding | −8 each, cap −20; anchors to `construction-review` |
-| `no_price` | No price yet | A leg without a Price tag | 0 |
-| `floor` | Floor | The sum lands below zero | lifts the total to 0 |
+| Part | Rule | Impact |
+| ---- | ---- | ------ |
+| Leg average | Mean Price tag score of the graded legs, rounded | the mean |
+| Bloat | 4+ priced legs whose per-leg multiplier is under 1.55 | −3 per leg past 3, cap −15 |
+| Vig stack | Ticket hold above 25% | −1 per 2 points over, rounded up, cap −10 |
+| Construction conflicts | Each Red finding | −8 each, cap −20 |
+| Floor | The sum lands below zero | lifts the total to 0 |
 
-Bloat reads the legs' own prices, never a same-game discount: `m = ticket_dec^(1/n)`. Its detail names the payout in
-standard legs: "7 legs for 3.8×. That pays like 2 standard legs."
-
-Vig stack is `1 − Π(fair_i × dec_i)`, using each leg's no-vig chance or its baseline-hold estimate, and the detail
-counts the legs at 8% hold or more. Same-game pricing is not modeled; the linter's same-game note tells people books cut
-those payouts.
-
-`Ungraded` counts legs without a Price tag; the receipt says "1 leg has no price yet" and the rest still grade. A slip
-with no graded legs gets no Parlay letter and no rows. Letters use the slip bands (`A` 85–100, `B` 73–84, `C` 60–72, `D`
-48–59, and `F` below 48), and `Verdict` keys off the letter and the largest non-average, non-floor row.
+Bloat reads the legs' own prices, never a same-game discount: `m = ticket_dec^(1/n)`. Vig stack is
+`1 − Π(fair_i × dec_i)`, using each leg's no-vig chance or its baseline-hold estimate. Same-game pricing is not modeled;
+the cut receipt's same-game note tells people books cut those payouts lower. Unpriced legs are left out of the average.
 
 ## Sweat pacing
 
@@ -188,41 +185,43 @@ with no graded legs gets no Parlay letter and no rows. Letters use the slip band
    in the 1 PM basket. Done by 4:30."
 3. Otherwise empty.
 
-Pacing never moves a grade.
+Pacing never moves a price tag, cut, or build score.
 
 ## Construction linter
 
-`Lint` checks how the legs fit together. Each finding carries a code, severity, title, detail, the legs it names, and
-whether every named leg is in one game.
+`Lint` checks how the legs fit together. Each finding carries a code, severity, kind, short label, title, one-sentence
+detail, the legs it names, and whether every named leg is in one game. The short label is at most 24 characters; the
+detail is at most 100 characters, names no player, owner, team, or line, and never carries a same-game sentence. `Kind`
+picks the symbol (`together`, `apart`, `crowded`, `book`, or `report`) while severity picks the color.
 
-| Severity | Code | Fires when |
-| -------- | ---- | ---------- |
-| Red | `fav_spread_under` | A favorite spread at −6.5 or shorter plus the game total `UNDER` (folds into `total_contradiction` when both match the same `UNDER`) |
-| Red | `dog_spread_fav_ml` | An underdog spread at +3.5 or shorter plus the opponent's `ML` |
-| Red | `trailing_rb` | An underdog at +4.5 or longer, or a +175 or longer `ML`, plus a same-team rushing `OVER` |
-| Red | `total_contradiction` | A total `UNDER` plus two or more same-game legs that need points (folds in any same-game favorite spread at −6.5 or shorter) |
-| Red | `total_over_contradiction` | A total `OVER` plus two or more same-game passing, receiving, or team-total `UNDER`s (skipped when every leg is a team total already caught by `book_refuses`) |
-| Red | `blowout_passing` | A spread at −9.5 or shorter plus a same-team passing or receiving yards `OVER` |
-| Red | `book_refuses` | A combination DraftKings and FanDuel reject |
-| Yellow | `pass_vs_rush` | A `PASS_YDS` `OVER` plus a different same-team player's `RUSH_YDS` or `RUSH_ATT` `OVER` |
-| Yellow | `dog_spread_fav_ml_middle` | An underdog spread above +3.5 plus the opponent's `ML` |
-| Yellow | `one_game_pile` | Three or more legs in one game on a multi-game slate (`Everything in one game` when every leg sits there, else `Heavy on one game`) |
-| Yellow | `same_game_parlay` | Exactly two legs in one game on a multi-game slate (hands off to `one_game_pile` at three or more legs) |
-| Yellow | `td_cluster` | Two or more `ANYTIME_TD` `YES` legs on one team |
-| Yellow | `receiver_cluster` | Two or more distinct same-team receivers' `OVER`s with no quarterback passing `OVER` on the slip |
-| Yellow | `injured_player` | Pre-kickoff player leg whose player is listed `Out`, `IR`, or `Doubtful` (grouped per player in each game; `Questionable` stays quiet) |
-| Yellow | `weather_over` | Pre-kickoff outdoor game with `18+` mph wind, `28+` mph gusts, `0.15+` in rain, or freezing precip beside `TOTAL`, `TEAM_TOTAL`, `PASS_YDS`, `PASS_TDS`, `REC_YDS`, `RECEPTIONS`, or `KICKER_PTS` `OVER`s (grouped per game) |
-| Yellow | `book_may_refuse` | A combination the books often restrict |
-| Green | `pass_catch_stack` | A `PASS_YDS` or `PASS_TDS` `OVER` plus a same-team `REC_YDS` or `RECEPTIONS` `OVER` |
-| Green | `quiet_game_stack` | A passing `UNDER` plus a same-team receiving `UNDER`, folding in the game total `UNDER` when present |
-| Green | `fav_rb_td` | A favorite at −2.5 or shorter, or a −140 or shorter `ML`, plus a same-team runner's `ANYTIME_TD` |
-| Green | `dog_passing_stack` | An underdog spread at +6.5 or longer plus a same-team passing or receiving yards `OVER` |
-| Green | `shootout_stack` | A passing `OVER`, a same-team receiving `OVER`, and the game total `OVER` |
-| Green | `clock_drain_stack` | A favorite spread or `ML`, a same-team rushing `OVER`, and the opponent's team total `UNDER` |
+| Severity | Code | Kind | Short | Fires when |
+| -------- | ---- | ---- | ----- | ---------- |
+| Red | `fav_spread_under` | apart | Blowout vs. quiet game | A favorite spread at −6.5 or shorter plus the game total `UNDER` (folds into `total_contradiction` when both match the same `UNDER`) |
+| Red | `dog_spread_fav_ml` | apart | Needs a narrow win | An underdog spread at +3.5 or shorter plus the opponent's `ML` |
+| Red | `trailing_rb` | apart | Trailing cuts runs | An underdog at +4.5 or longer, or a +175 or longer `ML`, plus a same-team rushing `OVER` |
+| Red | `total_contradiction` | apart | Under fights the overs | A total `UNDER` plus two or more same-game legs that need points (folds in any same-game favorite spread at −6.5 or shorter) |
+| Red | `total_over_contradiction` | apart | Over fights the unders | A total `OVER` plus two or more same-game passing, receiving, or team-total `UNDER`s (skipped when every leg is a team total already caught by `book_refuses`) |
+| Red | `blowout_passing` | apart | Blowout cuts passing | A spread at −9.5 or shorter plus a same-team passing or receiving yards `OVER` |
+| Red | `book_refuses` | book | Books won't take it | A combination DraftKings and FanDuel reject |
+| Yellow | `pass_vs_rush` | apart | Share the ball | A `PASS_YDS` `OVER` plus a different same-team player's `RUSH_YDS` or `RUSH_ATT` `OVER` |
+| Yellow | `dog_spread_fav_ml_middle` | apart | Room in the middle | An underdog spread above +3.5 plus the opponent's `ML` |
+| Note | `one_game_pile` | crowded | 3 in one game | Three or more legs in one game on a multi-game slate (`Everything in one game` when every leg sits there, else `Heavy on one game`) |
+| Note | `same_game_parlay` | crowded | 2 in one game | Exactly two legs in one game on a multi-game slate (hands off to `one_game_pile` at three or more legs) |
+| Yellow | `td_cluster` | crowded | Same end zone | Two or more `ANYTIME_TD` `YES` legs on one team |
+| Yellow | `receiver_cluster` | crowded | Share the targets | Two or more distinct same-team receivers' `OVER`s with no quarterback passing `OVER` on the slip |
+| Yellow | `injured_player` | report | Injury status | Pre-kickoff player leg whose player is listed `Out`, `IR`, or `Doubtful` (grouped per player in each game; `Questionable` stays quiet; the live finding's Short is the player's listed status) |
+| Yellow | `weather_over` | report | Weather risk | Pre-kickoff outdoor game with `18+` mph wind, `28+` mph gusts, `0.15+` in rain, or freezing precip beside `TOTAL`, `TEAM_TOTAL`, `PASS_YDS`, `PASS_TDS`, `REC_YDS`, `RECEPTIONS`, or `KICKER_PTS` `OVER`s (grouped per game) |
+| Yellow | `book_may_refuse` | book | Books may block it | A combination the books often restrict |
+| Green | `pass_catch_stack` | together | Rise together | A `PASS_YDS` or `PASS_TDS` `OVER` plus a same-team `REC_YDS` or `RECEPTIONS` `OVER` |
+| Green | `quiet_game_stack` | together | Both want a quiet day | A passing `UNDER` plus a same-team receiving `UNDER`, folding in the game total `UNDER` when present |
+| Green | `fav_rb_td` | together | A lead helps the TD | A favorite at −2.5 or shorter, or a −140 or shorter `ML`, plus a same-team runner's `ANYTIME_TD` |
+| Green | `dog_passing_stack` | together | Chasing helps both | An underdog spread at +6.5 or longer plus a same-team passing or receiving yards `OVER` |
+| Green | `shootout_stack` | together | All need a shootout | A passing `OVER`, a same-team receiving `OVER`, and the game total `OVER` |
+| Green | `clock_drain_stack` | together | Same game script | A favorite spread or `ML`, a same-team rushing `OVER`, and the opponent's team total `UNDER` |
 
-Red findings cost the Parlay grade. Yellow is a heads-up about a crowded, book-restricted, or pre-kickoff injury or
-weather build. Green marks legs that move together, and the first Green finding in each game appends "Books know these
-move together, so same-game payouts come in lower than the straight math."
+Red findings lower the hidden build score. Yellow is a heads-up about a crowded, book-restricted, or pre-kickoff injury
+or weather build. Note is a plain count with no warning, covering two or three legs in one game on a multi-game slate.
+Green marks legs that move together; the book cut receipt's same-game note carries the lower SGP payout point once.
 
 `book_refuses` covers duplicate selections, opposite sides of the same market, same-team `ML` plus `SPREAD`, an `ML`
 beside the opponent's favorite `SPREAD`, and mutually exclusive `TEAM_TOTAL`s against the game `TOTAL`.
@@ -230,14 +229,12 @@ beside the opponent's favorite `SPREAD`, and mutually exclusive `TEAM_TOTAL`s ag
 `KICKER_PTS` beside a game or team total. `CheckComboConflict` keeps the same predicates and signature for the pick
 board's inline note.
 
-> Favorite and the under: BUF −7.5 wants a favorite runaway, but Under 37.5 wants a quiet game. They cannot both be
-> right.
+> Blowout vs. quiet game: A favorite blowout and the under want different games.
 >
-> Everything in one game: 3 legs in one game: BUF −3, Josh Allen Over 245.5 Pass Yds, and De'Von Achane Over 55.5 Rush
-> Yds. One bad quarter takes them all.
+> 3 in one game: 3 legs share one game, so one game script decides them all.
 
-Findings de-duplicate by code and leg set, then sort Red, Yellow, then Green, and by first leg in slip order. The linter
-skips `OTHER` legs, legs without a game, and legs whose game is missing.
+Findings de-duplicate by code and leg set, then sort Red, Yellow, Green, then Note, and by first leg in slip order. The
+linter skips `OTHER` legs, legs without a game, and legs whose game is missing.
 
 ## Fair reference
 
@@ -269,34 +266,40 @@ shows a hit chance.
 - `EVPct` is `(fair.Prob * DecimalOdds - 1) * 100`, and `FairOdds` converts `1 / fair.Prob` to American odds alongside
   `FairLabel` and `Source`.
 - `Positive` is `true` strictly when `Valid` and `EVPct >= 0.5` (with a `1e-9` floating-point slack so exact boundaries
-  do not miss). Expected value never changes `ValueGrade` / `Price tag` or `ParlayGrade` scores.
+  do not miss). Expected value never changes `ValueGrade` / `Price tag`, the book's cut, or the build score.
 
 ## Process vs. Outcome
 
-Post-game, `ClassifyProcessOutcome(letter, won)` pairs a settled slip's pre-kickoff Parlay grade with its result.
-`ClassifyProcessResult(letter, result)` maps a `parlay.Result` the same way.
+Post-game, `ClassifyProcessOutcome(checked, flagged, won)` pairs whether a settled slip was checked before kickoff and
+whether its callout fired with its result. `ClassifyProcessResult(checked, flagged, result)` maps a `parlay.Result` the
+same way.
 
-| Parlay grade | Won | Lost |
-| ------------ | --- | ---- |
-| `A`–`B` | Clean Hit | Tough Beat |
-| `C`–`F` | Total Bailout | Book Donation |
+| Pre-kickoff check | Won | Lost |
+| ----------------- | --- | ---- |
+| Checked, nothing flagged | Clean Hit | Tough Beat |
+| Checked, callout fired | Total Bailout | Book Donation |
 
-Pushed, voided, pending, and ungraded entries return the zero value.
+An unchecked slip stays unclassified. Pushed, voided, and pending entries also return the zero value. Clean Hit reads
+*"Nothing flagged, and it paid."*; Tough Beat *"Nothing flagged, and it missed. Most parlays do."*; Total Bailout
+*"We flagged a problem, and it hit anyway."*; Book Donation *"We flagged a problem, and it missed."*
 
 ## Where the codes show up
 
 Every surface reads the same structs. The slip panel and tray render both leg pills with their receipts. The slip panel
-also shows the compact wrapping strip of clickable tags (`slip-review-tags`) for the Parlay grade (with its signed
-rows), Sweat pacing, and Construction review flags, each expanding its receipt inline; the tray keeps that strip without
-construction findings already shown as heads-up lines, and renders those findings as sentences under the slip and its
-legs. The board, the Build screen and featured shelf, research, and highlights render the same leg pills; highlights
-prefer `Good Price` legs, widen to `Fair Price` to fill, never emit `Rip Off`, and drop candidates that add a Red
-finding. The Record Book replays settled slips through `internal/replay` and reads the Parlay letter for Process vs.
-Outcome.
+also shows the compact wrapping strip (`slip-review-tags`) for the Book's cut chip and receipt, Note chips, Sweat
+pacing, and Construction review leg links, plus the callout when one fires. Each `leg-link` row is a `<details>`: closed
+it shows up to three compact leg pictures, the kind symbol, and the short label; opened it shows the one-sentence
+detail, named legs with owners, and the guide link. Rows sort Red, Yellow, Green, the callout counts toward the three
+visible rows, and the rest sit behind `+N more`; each named leg row wears its loudest finding's kind symbol, and a
+finding appears once per surface. The tray keeps only findings that name one of the viewer's legs. The board, the Build
+screen and featured shelf, research, and highlights render the same leg pills; highlights prefer `Good Price` legs,
+widen to `Fair Price` to fill, never emit `Rip Off`, and drop candidates that add a Red finding. The Record Book replays
+settled slips through `internal/replay` and reads the replay summary's check, callout, and cut for Process vs. Outcome
+and history.
 
 ## Related
 
 - [Analyzer](../concepts/analyzer.md): the surfaces and the review behavior.
 - [Odds math](odds-math.md): implied probability, de-vigging, and payouts.
 - [Docs hub](../concepts/docs-hub.md): the grading guide and help bubbles.
-- [Record book](../concepts/record-book.md): replay, letters, and Process vs. Outcome.
+- [Record book](../concepts/record-book.md): replay, cut, and Process vs. Outcome.

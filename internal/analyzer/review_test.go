@@ -100,7 +100,7 @@ func TestReviewSlipFromStoreMatchesPipelineAndFillsPositions(t *testing.T) {
 func TestReviewedSlipForViewer(t *testing.T) {
 	t.Parallel()
 
-	sharedParlay := analyzer.ParlayGrade{Letter: "B", Score: 78, Verdict: "Solid"}
+	sharedBuild := analyzer.BuildScore{Scored: true, Score: 78, Bloat: true}
 	sharedPacing := analyzer.SweatPacing{Line: "Two windows"}
 	sharedReports := []analyzer.LegReport{{LegID: 1}, {LegID: 2}, {LegID: 3}}
 
@@ -116,7 +116,7 @@ func TestReviewedSlipForViewer(t *testing.T) {
 		},
 		Review: analyzer.SlipReview{
 			Legs:   sharedReports,
-			Parlay: sharedParlay,
+			Build:  sharedBuild,
 			Pacing: sharedPacing,
 			Lints:  []analyzer.LintFinding{lintViewerOnly, lintCrossMember, lintOtherOnly},
 		},
@@ -131,7 +131,7 @@ func TestReviewedSlipForViewer(t *testing.T) {
 		assert.Equal(t, int64(1), filtered.Legs[0].ID)
 		assert.Equal(t, int64(3), filtered.Legs[1].ID)
 
-		assert.Equal(t, sharedParlay, filtered.Review.Parlay)
+		assert.Equal(t, sharedBuild, filtered.Review.Build)
 		assert.Equal(t, sharedPacing, filtered.Review.Pacing)
 		assert.Equal(t, []analyzer.LegReport{sharedReports[0], sharedReports[2]}, filtered.Review.Legs)
 		assert.Equal(t, []analyzer.LintFinding{lintViewerOnly, lintCrossMember}, filtered.Review.Lints)

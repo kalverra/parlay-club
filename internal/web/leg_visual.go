@@ -15,6 +15,9 @@ import (
 // there is nothing to draw.
 type LegVisual struct {
 	Show bool
+	// Compact drops the jersey badge and shrinks the picture for a finding
+	// row's overlapping leg stack.
+	Compact bool
 	// Player picture.
 	HeadshotURL string
 	Initials    string
@@ -59,6 +62,31 @@ func trayLegVisual(leg db.Leg, row *board.Row, game db.Game, hasGame bool) LegVi
 	default:
 		return MatchupLegVisual(gameCard)
 	}
+}
+
+// legVisualsFor resolves the identity picture for every leg a finding or
+// callout can name, using the slip's preloaded media.
+func legVisualsFor(legs []db.Leg, media legMediaIndex) map[int64]LegVisual {
+	out := make(map[int64]LegVisual, len(legs))
+	for _, leg := range legs {
+		out[leg.ID] = lintLegVisual(leg, media)
+	}
+	return out
+}
+
+func lintLegVisual(leg db.Leg, media legMediaIndex) LegVisual {
+	if leg.PlayerID == nil || *leg.PlayerID == "" {
+		if name := db.StringValue(leg.PlayerName); name != "" {
+			game, hasGame := db.Game{}, false
+			if leg.GameID != nil && *leg.GameID != "" {
+				game, hasGame = media.games[*leg.GameID]
+			}
+			return trayLegVisual(leg, nil, game, hasGame)
+		}
+	}
+	var view LegView
+	applyLegMedia(&view, leg, media)
+	return view.Visual
 }
 
 // signalRowVisual resolves the identity picture for one Signals row.

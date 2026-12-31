@@ -20,7 +20,7 @@ flowchart LR
   Svc --> Build["Build, BuildProfile, BuildVersus, pickem.BuildRecord (pure core)"]
   Svc --> Charts["internal/record/charts.go (inline SVGs)"]
   Svc --> Conviction["internal/record/conviction.go (calibration, weekly gap, accuracy, rows, group comparison)"]
-  Svc --> Outcome["analyzer.ClassifyProcessResult (Parlay letter)"]
+  Svc --> Outcome["analyzer.ClassifyProcessResult (checked + callout)"]
   Svc --> Web["internal/web/record.go"]
   Charts --> Web
   Web --> Board["GET /record"]
@@ -54,15 +54,17 @@ Every query (`internal/db/record.go`) is scoped to the active group and a `recor
 - A period with nothing in the chosen mode keeps the picker and shows the existing empty message.
 - Standings include every current member and anyone who authored a leg on a graded slip in that group and period, so
   departed members keep their historical stats.
-- Pre-kickoff grades come from `replay.Cache` (`internal/replay`). `GetOrCompute` rebuilds each settled slip's games and
-  archived odds, fills player positions, and calls `analyzer.ReviewSlip`. `RecordGrades.Slips` holds each slip's
-  **Parlay letter** and `RecordGrades.Legs` each priced leg's **Price tag** (`Good Price`, `Fair Price`, or `Rip Off`),
-  the labels the slip showed before kickoff; Process vs. Outcome reads the Parlay letter because this page grades the
-  ticket as built. Replay also saves each leg's Hit chance (`HitChanceProb`, `NoVig`), so member bets, highlights, and
-  worst beats keep the pre-game chance after odds are pruned; legs without a summary, including Versus history and a
-  cold main-page cache, fall back to the stored price's implied chance labeled `implied` without waiting for replay. The
-  group/season cache invalidates on settlement, `GRADED` slip deletion (`onGradeChange`), or sandbox reset; a failed or
-  missing cache logs a warning and returns empty grades so non-grade stats and tags still render.
+- Pre-kickoff checks come from `replay.Cache` (`internal/replay`). `GetOrCompute` rebuilds each settled slip's games and
+  archived odds, fills player positions, and calls `analyzer.ReviewSlip`. `RecordGrades.SlipSummaries` holds each slip's
+  **checked** state, **callout** code, **book cut** share, and finding codes, while `RecordGrades.Legs` holds each
+  priced leg's **Price tag** (`Good Price`, `Fair Price`, or `Rip Off`), the labels the slip showed before kickoff;
+  Process vs. Outcome reads whether the slip was checked and whether its callout fired, transparency groups checked
+  slips into four cut bands, and the Process vs. outcome matrix splits flagged from not-flagged slips. Replay also saves
+  each leg's Hit chance (`HitChanceProb`, `NoVig`), so member bets, highlights, and worst beats keep the pre-game chance
+  after odds are pruned; legs without a summary, including Versus history and a cold main-page cache, fall back to the
+  stored price's implied chance labeled `implied` without waiting for replay. The group/season cache invalidates on
+  settlement, `GRADED` slip deletion (`onGradeChange`), or sandbox reset; a failed or missing cache logs a warning and
+  returns empty grades so non-grade stats and tags still render.
 
 ## Loading and follow-up parts
 
@@ -151,14 +153,14 @@ deterministically: praise tags in catalog order, followed by insult tags with Pa
 | --- | --- | --- |
 | Natural | Praise | Win >= 60.0% of 3+ decided `Rip Off` legs (min 3 wins) |
 | Ball Knower | Praise | ImpliedLift >= +12.0 pts across 6+ decided legs with valid odds |
-| Film Room God | Praise | Win >= 75.0% of 4+ decided `Good Price` or `Fair Price` legs |
+| Film Room God | Praise | Win >= 75.0% of 4+ decided legs that weren't a `Rip Off` |
 | Sniper | Praise | Win >= 50.0% of 3+ decided +120 or longer legs (min 2 wins) |
 | The Backpack | Praise | Hit >= 65.0% across 8+ decided legs with TerroristCount == 0 |
 | Heater | Praise | Active consecutive decided leg win streak >= 5 (PUSH/VOID skipped) |
 | Told You So | Praise | Win >= 60.0% of 3+ decided net-downvoted legs (min 2 wins) |
 | Parlay Terrorist | Insult | Tied for group max TerroristCount > 0 (sole losing leg on lost slip) |
 | Certified Donkey | Insult | ImpliedLift <= -12.0 pts across 6+ decided legs with valid odds |
-| Glue Eater | Insult | Win <= 35.0% of 4+ decided `Good Price` or `Fair Price` legs |
+| Glue Eater | Insult | Win <= 35.0% of 4+ decided legs that weren't a `Rip Off` |
 | Vegas's Favorite Idiot | Insult | Win <= 20.0% of 4+ decided +120 or longer legs |
 | Scared Money | Insult | Average leg odds <= -220 across 6+ decided legs |
 | Stinker | Insult | Active consecutive decided leg loss streak >= 5 (PUSH/VOID skipped) |
@@ -261,8 +263,9 @@ The closed Co-Op **How the grades held up** section appears when the period has 
 
 - **Low-sample variance note:** Shown whenever the period has fewer than 10 replay-graded slips or fewer than 20 decided
   replay-graded legs, reminding the group that small samples swing.
-- **By Parlay grade (A–F):** Slip count, W-L(-P) record, active-leg Units P/L, average implied ticket hold %, and
-  Process vs. Outcome counts (Clean Hit / Tough Beat for A–B, Total Bailout / Book Donation for C–F).
+- **By book’s cut:** Checked slips grouped into the four cut bands per $100 (under $10, $10–19, $20–29, $30 and up),
+  showing slip count, W-L(-P) record, active-leg Units P/L, average cut %, and Process vs. Outcome counts (Clean Hit,
+  Tough Beat, Total Bailout, Book Donation); unchecked slips stay out.
 - **By Price tag (Good Price, Fair Price, Rip Off):** Decided leg count, W-L record, hit %, flat-unit Units P/L, ROI %,
   and average leg odds.
 - **Hit-chance calibration:** Decided legs grouped into the four analyzer Hit-chance buckets (65%+, 45–65%, 25–45%,
@@ -280,21 +283,21 @@ in pages of 25 with an `?offset=` Show more link. Each row links to `/slips/{id}
 
 - **Mode emblem, week, slip name, Units P/L, outcome stamp:** `1P`/`CO` square, week label, slip name, Units P/L, and
   `WON`/`LOST`/`PUSH`.
-- **Parlay grade pill** (`Parlay A`–`Parlay F`, omitted when the replayed slip has no Parlay letter; the slip's one
-  grade, the same letter its surfaces showed before kickoff).
-- **Process vs. Outcome stamp and summary** (`analyzer.ClassifyProcessResult` from the Parlay letter and result, omitted
-  for pushes or ungraded slips): Clean Hit (A–B, Won) *"Good build, and it paid."*; Tough Beat (A–B, Lost)
-  *"Good build, didn't land. That's variance."*; Total Bailout (C–F, Won) *"Shaky build, but it hit."*; Book Donation
-  (C–F, Lost) *"Shaky build, and it didn't land."*
+- **Book's cut chip** (`Cut ~$17`, omitted when the replayed slip is unchecked).
+- **Process vs. Outcome stamp and summary** (`analyzer.ClassifyProcessResult` from the replay check, callout, and
+  result, omitted for pushes or unchecked slips): Clean Hit *"Nothing flagged, and it paid."*; Tough Beat
+  *"Nothing flagged, and it missed. Most parlays do."*; Total Bailout *"We flagged a problem, and it hit anyway."*; Book
+  Donation *"We flagged a problem, and it missed."*
 
 The member's closed **Every leg** section lazy-loads `GET /record/members/{id}/parts/history` and lists every leg the
 member authored on graded slips in that period, newest week and slip first (Season DESC, SeasonType DESC, WeekNum DESC,
-CreatedAt DESC, SlipID DESC, LegID ASC). Each card links to `/slips/{id}` with week, slip name and result, slip Parlay
-grade, Process vs. Outcome stamp, selection, market, odds with the leg's pre-game Hit chance, leg Price tag (omitted
-when ungraded), net votes (when non-zero), a Sole killer badge when it was the sole loser on a lost slip, and the leg
-result. Every visible price on the Record Book (legs, highlights, worst beats, Versus history, and average odds) shows
-its chance beside it; average odds and the weekly recap use the stored price's chance labeled `implied`. Member
-histories in all modes paginate at 25 rows; users outside `RecordUsersForGroupPeriod` return 404.
+CreatedAt DESC, SlipID DESC, LegID ASC). Each card links to `/slips/{id}` with week, slip name and result, slip book cut
+chip, Process vs. Outcome stamp, selection, market, odds with the leg's pre-game Hit chance, leg Price badge for
+`Good Price` or `Rip Off` only (omitted when ungraded or `Fair Price`), net votes (when non-zero), a Sole killer badge
+when it was the sole loser on a lost slip, and the leg result. Every visible price on the Record Book (legs, highlights,
+worst beats, Versus history, and average odds) shows its chance beside it; average odds and the weekly recap use the
+stored price's chance labeled `implied`. Member histories in all modes paginate at 25 rows; users outside
+`RecordUsersForGroupPeriod` return 404.
 
 ## Versus mode (`?mode=versus`)
 
@@ -337,12 +340,12 @@ high, low, and latest points are marked and can be tapped or focused.
 
 | Chart | Threshold | What it plots |
 | --- | --- | --- |
-| Co-Op Season Units P/L | 2+ settled Co-Op slips | Cumulative active-leg Units P/L vs. dashed 0u line, dots colored by Process vs. Outcome stamp. |
+| Co-Op Season Units P/L | 2+ settled Co-Op slips | Cumulative active-leg Units P/L vs. dashed 0u line, dots colored by Process vs. Outcome stamp and popovers naming the slip’s cut chip (`Cut ~$17` / `Cut <$1`) when checked. |
 | Co-Op Skill vs. Chalk | 2+ qualified members | Actual Hit % vs. mean implied probability with dashed break-even diagonal and initials. |
-| Co-Op Process vs. outcome | 2+ replay-graded decided slips | Parlay score (B/C cutpoint 73, letter midpoint fallback) vs. Won/Lost, with quadrant counts. |
+| Co-Op Process vs. outcome | 2+ checked decided slips | Flagged and not-flagged callout columns (position inside each column is the book’s cut) vs. Won/Lost, with quadrant counts; unchecked slips are hidden. |
 | Versus Club vs. House | 2+ graded Versus matches | Cumulative score (+1 club cash, −1 House win) vs. dashed 0 line. |
 | Pick-Em Weekly accuracy | 2+ graded weeks | Weekly group Win % vs. dashed 50% line. |
-| Member Co-Op Leg Units P/L | 2+ decided legs | Cumulative flat-unit P/L across decided legs (+dec−1 on Won, −1 on Lost). |
+| Member Co-Op Leg Units P/L | 2+ decided legs | Cumulative flat-unit P/L across decided legs (+dec−1 on Won, −1 on Lost), with popovers naming the slip’s cut chip when checked. |
 | Member Versus Units P/L | 2+ entered Versus matches | Cumulative flat-unit P/L (1u per match) vs. dashed 0u line. |
 | Member Pick-Em Weekly accuracy | 2+ graded weeks | Member's weekly Win % vs. dashed 50% line. |
 | Member Pick conviction calibration | 10+ rated decided legs | Player estimate vs. Vegas saved chance by Hit chance band, with faded thin bands (<5 picks) and a Brier comparison line. |

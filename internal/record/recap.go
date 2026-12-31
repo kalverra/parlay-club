@@ -48,8 +48,8 @@ type WeeklyAward struct {
 // Weekly Club Recap.
 type WeeklyCoOpSlip struct {
 	Slip           db.Slip
-	ParlayGrade    string
-	ParlayScore    int
+	Checked        bool
+	CutShare       float64
 	UnitsPL        float64
 	ProcessOutcome analyzer.ProcessOutcome
 	CombinedOdds   int
@@ -244,9 +244,8 @@ func BuildWeeklyRecap(
 
 		combinedDec := parlay.CombinedOdds(parlayLegs)
 		unitsPL := slipUnitsPL(sw.Slip.Result, recLegs)
-		slipGrade := grades.Slips[sw.Slip.ID]
-		parlayScore := grades.SlipSummaries[sw.Slip.ID].ParlayScore
-		outcome := analyzer.ClassifyProcessResult(slipGrade, sw.Slip.Result)
+		slipSummary := grades.SlipSummaries[sw.Slip.ID]
+		outcome := analyzer.ClassifyProcessResult(slipSummary.Checked, slipSummary.CalloutCode != "", sw.Slip.Result)
 		autopsy := progress.BuildSweatAutopsy(sw.Slip, sw.Legs, userNames, snapshotsBySlip[sw.Slip.ID])
 
 		recap.CoOp.TotalSlips++
@@ -261,8 +260,8 @@ func BuildWeeklyRecap(
 		recap.CoOp.UnitsPL += unitsPL
 		recap.CoOp.Slips = append(recap.CoOp.Slips, WeeklyCoOpSlip{
 			Slip:           sw.Slip,
-			ParlayGrade:    slipGrade,
-			ParlayScore:    parlayScore,
+			Checked:        slipSummary.Checked,
+			CutShare:       slipSummary.CutShare,
 			UnitsPL:        unitsPL,
 			ProcessOutcome: outcome,
 			CombinedOdds:   parlay.DecimalToAmerican(combinedDec),

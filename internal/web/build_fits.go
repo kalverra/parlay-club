@@ -17,7 +17,7 @@ const (
 // BuildAutoFinishView is one optimizer-built Finish my slip suggestion for the featured shelf.
 type BuildAutoFinishView struct {
 	Label               string
-	Grade               analyzer.ParlayGrade
+	Cut                 analyzer.BookCut
 	CombinedPriceChance PriceChanceView
 	LegCount            int
 	TotalLegs           int
@@ -157,7 +157,7 @@ func buildAutoFinishView(
 
 	return &BuildAutoFinishView{
 		Label:               label,
-		Grade:               hl.Grade,
+		Cut:                 hl.Cut,
 		CombinedPriceChance: combinedPriceChance,
 		LegCount:            len(legs),
 		TotalLegs:           len(slipLegs) + len(legs),

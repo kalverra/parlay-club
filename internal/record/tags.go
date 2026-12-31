@@ -71,7 +71,7 @@ var tagCatalog = []tagDefinition{
 		key:   "film_room_god",
 		label: "Film Room God",
 		tone:  TagTonePraise,
-		rule:  "Win at least 75% of 4+ decided Good Price or Fair Price picks.",
+		rule:  "Win at least 75% of 4+ decided picks that weren't a Rip Off.",
 		match: func(_ MemberRow, st *memberStats, _ float64) (string, bool) {
 			if st.goodFairDecided < 4 {
 				return "", false
@@ -81,7 +81,7 @@ var tagCatalog = []tagDefinition{
 				return "", false
 			}
 			return fmt.Sprintf(
-				"Won %d of %d Good/Fair Price picks (%.1f%%).",
+				"Won %d of %d picks that weren't a Rip Off (%.1f%%).",
 				st.goodFairWon,
 				st.goodFairDecided,
 				rate,
@@ -188,7 +188,7 @@ var tagCatalog = []tagDefinition{
 		key:   "glue_eater",
 		label: "Glue Eater",
 		tone:  TagToneInsult,
-		rule:  "Win 35% or less of 4+ decided Good Price or Fair Price picks.",
+		rule:  "Win 35% or less of 4+ decided picks that weren't a Rip Off.",
 		match: func(_ MemberRow, st *memberStats, _ float64) (string, bool) {
 			if st.goodFairDecided < 4 {
 				return "", false
@@ -198,7 +198,7 @@ var tagCatalog = []tagDefinition{
 				return "", false
 			}
 			return fmt.Sprintf(
-				"Won %d of %d Good/Fair Price picks (%.1f%%).",
+				"Won %d of %d picks that weren't a Rip Off (%.1f%%).",
 				st.goodFairWon,
 				st.goodFairDecided,
 				rate,

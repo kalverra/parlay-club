@@ -15,6 +15,7 @@ const (
 // Callout is the one problem worth raising. The zero value means none.
 type Callout struct {
 	Code, Short, Title, Detail string
+	Kind                       LintKind
 	LegIDs                     []int64
 }
 
@@ -42,11 +43,16 @@ func conflictCallout(lints []LintFinding) (Callout, bool) {
 		if title == "" {
 			title = "Legs that fight"
 		}
+		short := strings.TrimSpace(finding.Short)
+		if short == "" {
+			short = title
+		}
 		return Callout{
 			Code:   CalloutConflict,
-			Short:  title,
+			Short:  short,
 			Title:  title,
 			Detail: conflictCalloutDetail(finding),
+			Kind:   finding.Kind,
 			LegIDs: append([]int64(nil), finding.LegIDs...),
 		}, true
 	}
@@ -114,6 +120,7 @@ func ripOffCallout(legs []Leg, reports []LegReport) (Callout, bool) {
 		Short:  "Overpriced leg",
 		Title:  title,
 		Detail: detail,
+		Kind:   LintBook,
 		LegIDs: []int64{leg.ID},
 	}, true
 }
@@ -129,11 +136,11 @@ func countRipOff(legs []Leg, reports []LegReport) int {
 }
 
 func bloatCallout(legs []Leg) (Callout, bool) {
-	row, ok := bloatRow(legs)
+	detail, ok := bloatDetail(legs)
 	if !ok {
 		return Callout{}, false
 	}
-	detail := strings.TrimSpace(row.Detail)
+	detail = strings.TrimSpace(detail)
 	if detail == "" {
 		detail = "Long build, thin payout."
 	}
@@ -147,6 +154,7 @@ func bloatCallout(legs []Leg) (Callout, bool) {
 		Short:  "Long build, thin pay",
 		Title:  "Long build, thin payout",
 		Detail: detail,
+		Kind:   LintCrowded,
 		LegIDs: ids,
 	}, true
 }

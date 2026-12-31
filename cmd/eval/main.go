@@ -194,7 +194,7 @@ func writeTextReport(w io.Writer, report eval.Report) error {
 	writeLinterCorrelations(w, report.LinterCorrelations)
 	writePairDiscovery(w, report.PairDiscovery)
 	writePolicyBacktests(w, report.PolicyBacktests)
-	writeParlayGrades(w, report.ParlayGrades)
+	writeCutBands(w, report.CutBands)
 	writeTicketCalibration(w, report.TicketCalibration)
 	return nil
 }
@@ -359,15 +359,15 @@ func writePolicyBacktestGroup(w io.Writer, heading string, rows []eval.PolicyBac
 	_, _ = fmt.Fprintln(w)
 }
 
-func writeParlayGrades(w io.Writer, summary eval.ParlayGradeSummary) {
-	_, _ = fmt.Fprintf(w, "PARLAY GRADES (SYNTHETIC 2-6 LEG SLIPS: weeks=%d, games=%d, slips=%d)\n",
+func writeCutBands(w io.Writer, summary eval.CutBandSummary) {
+	_, _ = fmt.Fprintf(w, "BOOK CUT BANDS (SYNTHETIC 2-6 LEG SLIPS: weeks=%d, games=%d, slips=%d)\n",
 		summary.WeeksEvaluated, summary.UniqueGames, summary.SampledSlips)
 	if len(summary.Rows) == 0 {
 		_, _ = fmt.Fprintln(w, "  (none)")
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "  Grade\tSlips\tWon\tLost\tHit%\tAvgPayout\tAvgHold%\tUnitsP/L\tROI%")
+	_, _ = fmt.Fprintln(tw, "  Cut band\tSlips\tWon\tLost\tHit%\tAvgPayout\tAvgHold%\tUnitsP/L\tROI%")
 	for _, r := range summary.Rows {
 		payoutStr := "-"
 		if r.Slips > 0 {
@@ -375,10 +375,10 @@ func writeParlayGrades(w io.Writer, summary eval.ParlayGradeSummary) {
 		}
 		holdStr := "-"
 		if r.HoldSamples > 0 {
-			holdStr = fmt.Sprintf("%.2f%%", r.AvgTicketHoldPct)
+			holdStr = fmt.Sprintf("%.2f%%", r.AvgCutPct)
 		}
 		_, _ = fmt.Fprintf(tw, "  %s\t%d\t%d\t%d\t%.1f%%\t%s\t%s\t%+.2f\t%+.1f%%\n",
-			r.Grade, r.Slips, r.WonSlips, r.LostSlips, r.HitPct, payoutStr, holdStr, r.UnitsPL, r.ROIPct)
+			r.Band, r.Slips, r.WonSlips, r.LostSlips, r.HitPct, payoutStr, holdStr, r.UnitsPL, r.ROIPct)
 	}
 	_ = tw.Flush()
 	_, _ = fmt.Fprintln(w)

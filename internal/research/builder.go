@@ -174,9 +174,10 @@ type VacatedUsageProof struct {
 // FitImpact summarizes the ReviewSlip delta of adding the candidate to the
 // active slip.
 type FitImpact struct {
-	BaseGrade   string
-	AfterGrade  string
-	ScoreDelta  int
+	BaseCut     int
+	AfterCut    int
+	HasBaseCut  bool
+	HasAfterCut bool
 	CrossGame   bool
 	SameGame    bool
 	AddsWindow  string
@@ -539,7 +540,7 @@ func buildPriceSpectrum(
 		spec.PriceLabel = "Good Price · Low Vig"
 	case spec.LowVig:
 		spec.PriceLabel = "Low Vig"
-	case report.Value.Tag != "":
+	case report.Value.Tag == analyzer.PriceTagGood || report.Value.Tag == analyzer.PriceTagRipOff:
 		spec.PriceLabel = string(report.Value.Tag)
 	}
 
@@ -754,24 +755,23 @@ func buildFitImpact(
 	baseWindows map[string]bool,
 ) FitImpact {
 	impact := FitImpact{
-		BaseGrade:  baseReview.Parlay.Letter,
-		AfterGrade: after.Parlay.Letter,
-		ScoreDelta: after.Parlay.Score - baseReview.Parlay.Score,
-		CrossGame:  crossGame,
-		SameGame:   sameGame,
+		BaseCut:     baseReview.Cut.Dollars,
+		AfterCut:    after.Cut.Dollars,
+		HasBaseCut:  baseReview.Cut.Has,
+		HasAfterCut: after.Cut.Has,
+		CrossGame:   crossGame,
+		SameGame:    sameGame,
 	}
 
 	var parts []string
-	if impact.BaseGrade != "" && impact.AfterGrade != "" && impact.BaseGrade != impact.AfterGrade {
-		parts = append(
-			parts,
-			fmt.Sprintf("Your slip goes from Grade %s to Grade %s", impact.BaseGrade, impact.AfterGrade),
-		)
-		if impact.ScoreDelta > 0 {
-			impact.Tone = "positive"
-		}
-	} else if baseCount == 0 && impact.AfterGrade != "" {
-		parts = append(parts, "Starts your slip at Grade "+impact.AfterGrade)
+	if impact.HasBaseCut && impact.HasAfterCut && impact.BaseCut != impact.AfterCut {
+		parts = append(parts, fmt.Sprintf(
+			"Book's cut goes from %s to %s of every $100",
+			analyzer.CutDollars(impact.BaseCut),
+			analyzer.CutDollars(impact.AfterCut),
+		))
+	} else if baseCount == 0 && impact.HasAfterCut {
+		parts = append(parts, "Book's cut starts at "+analyzer.CutDollars(impact.AfterCut)+" of every $100")
 	}
 
 	switch {

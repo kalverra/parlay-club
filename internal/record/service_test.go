@@ -189,7 +189,7 @@ func TestServiceLoadSeasonSlipsMemberBetsAndSoleKiller(t *testing.T) {
 	noCacheReport, err := nilCacheSvc.LoadSeason(ctx, g.ID, record.Period{Season: 2025})
 	require.NoError(t, err)
 	require.Len(t, noCacheReport.Slips, 3)
-	assert.Empty(t, noCacheReport.Slips[0].ParlayGrade)
+	assert.False(t, noCacheReport.Slips[0].Checked)
 	assert.Zero(t, noCacheReport.Slips[0].ProcessOutcome)
 
 	// A cold cache never replays on LoadSeason; LoadSeasonReplay fills grades.
@@ -198,7 +198,7 @@ func TestServiceLoadSeasonSlipsMemberBetsAndSoleKiller(t *testing.T) {
 	cold, err := svc.LoadSeason(ctx, g.ID, record.Period{Season: 2025})
 	require.NoError(t, err)
 	assert.True(t, cold.GradesCold)
-	assert.Empty(t, cold.Slips[0].ParlayGrade)
+	assert.False(t, cold.Slips[0].Checked)
 	_, cached := cache.GetCached(g.ID, 2025)
 	assert.False(t, cached, "LoadSeason must not compute replay grades")
 
@@ -214,13 +214,16 @@ func TestServiceLoadSeasonSlipsMemberBetsAndSoleKiller(t *testing.T) {
 	assert.Equal(t, slip3.ID, report.Slips[0].Slip.ID)
 	assert.Equal(t, slip2.ID, report.Slips[1].Slip.ID)
 	assert.Equal(t, slip1.ID, report.Slips[2].Slip.ID)
-	assert.NotEmpty(t, report.Slips[0].ParlayGrade)
+	assert.True(t, report.Slips[0].Checked)
+	assert.NotZero(t, report.Slips[0].CutShare)
 	assert.NotEmpty(t, report.Slips[0].ProcessOutcome.Key)
 
 	// Member bets for Ada are newest-first; only Week 1 is a sole killer.
 	adaBets := report.MemberBets(u1.ID)
 	require.Len(t, adaBets, 3)
 	assert.Equal(t, slip3.ID, adaBets[0].Slip.ID)
+	assert.True(t, adaBets[0].SlipChecked)
+	assert.NotZero(t, adaBets[0].SlipCutShare)
 	assert.False(t, adaBets[0].SoleKiller)
 	assert.Equal(t, slip2.ID, adaBets[1].Slip.ID)
 	assert.False(t, adaBets[1].SoleKiller)
@@ -342,6 +345,7 @@ func TestServiceSlumpNudge(t *testing.T) {
 	require.NotNil(t, nudge)
 	assert.Equal(t, analyzer.MinSlumpStreak, nudge.Streak)
 	assert.NotEmpty(t, nudge.Headline)
+	assert.Equal(t, "Nothing flagged on these. Every leg has to win, and that's hard.", nudge.Detail)
 
 	// A win resets the trailing streak.
 	winLeg := leg

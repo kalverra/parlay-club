@@ -177,6 +177,8 @@ func TestBuildBestFitsRanksCrossGameAndStrictEVFirst(t *testing.T) {
 	assert.Equal(t, "+EV", res.Cards[0].Price.PriceLabel)
 	assert.True(t, res.Cards[0].Price.HasSpectrum)
 	assert.Contains(t, res.Cards[0].Impact.Text, "Different game from your other legs")
+	assert.Contains(t, res.Cards[0].Impact.Text, "Book's cut goes from about $")
+	assert.NotContains(t, res.Cards[0].Impact.Text, "Grade")
 
 	// Cross-game non-+EV ranks ahead of same-game +EV.
 	assert.Equal(t, "g3", res.Cards[1].Row.GameID)
@@ -566,4 +568,66 @@ func TestBuildBestFitsUnderPropExcludesVacatedUsageProof(t *testing.T) {
 	require.Len(t, res.Cards, 1)
 	assert.Nil(t, res.Cards[0].Vacated)
 	assert.False(t, res.Cards[0].HasStatsProof)
+}
+
+func TestBuildFitImpactDescribesBookCutWithoutTone(t *testing.T) {
+	t.Parallel()
+
+	base := analyzer.SlipReview{Cut: analyzer.BookCut{Has: true, Dollars: 14}}
+	after := analyzer.SlipReview{Cut: analyzer.BookCut{Has: true, Dollars: 17}}
+	impact := buildFitImpact(base, after, 1, false, false, time.Time{}, nil)
+	assert.Equal(t, "Book's cut goes from about $14 to about $17 of every $100", impact.Text)
+	assert.Empty(t, impact.Tone, "a cut change carries no positive tone")
+
+	same := buildFitImpact(base, base, 1, false, false, time.Time{}, nil)
+	assert.Empty(t, same.Text, "the cut line hides when the dollars do not change")
+	assert.Empty(t, same.Tone)
+
+	start := buildFitImpact(
+		analyzer.SlipReview{},
+		analyzer.SlipReview{Cut: analyzer.BookCut{Has: true, Dollars: 5}},
+		0,
+		false,
+		false,
+		time.Time{},
+		nil,
+	)
+	assert.Equal(t, "Book's cut starts at about $5 of every $100", start.Text)
+	assert.Empty(t, start.Tone)
+
+	subDollar := buildFitImpact(
+		analyzer.SlipReview{Cut: analyzer.BookCut{Has: true}},
+		analyzer.SlipReview{Cut: analyzer.BookCut{Has: true, Dollars: 4}},
+		1,
+		false,
+		false,
+		time.Time{},
+		nil,
+	)
+	assert.Equal(t, "Book's cut goes from less than $1 to about $4 of every $100", subDollar.Text)
+}
+
+func TestBuildPriceSpectrumBlanksFairPriceLabel(t *testing.T) {
+	t.Parallel()
+
+	reportFor := func(tag analyzer.PriceTag) analyzer.LegReport {
+		return analyzer.LegReport{Value: analyzer.ValueGrade{Tag: tag}}
+	}
+	quote := analyzer.MarketQuote{HoldPct: 0.06} // above the low-vig line
+
+	assert.Empty(t, buildPriceSpectrum(-110, reportFor(analyzer.PriceTagFair), quote, true).PriceLabel)
+	assert.Equal(t, "Good Price", buildPriceSpectrum(-110, reportFor(analyzer.PriceTagGood), quote, true).PriceLabel)
+	assert.Equal(t, "Rip Off", buildPriceSpectrum(-110, reportFor(analyzer.PriceTagRipOff), quote, true).PriceLabel)
+
+	lowVigQuote := analyzer.MarketQuote{HoldPct: 0.04}
+	assert.Equal(t, "Low Vig", buildPriceSpectrum(-110, reportFor(analyzer.PriceTagFair), lowVigQuote, true).PriceLabel)
+	assert.Equal(
+		t,
+		"Good Price · Low Vig",
+		buildPriceSpectrum(-110, reportFor(analyzer.PriceTagGood), lowVigQuote, true).PriceLabel,
+	)
+
+	evReport := reportFor(analyzer.PriceTagFair)
+	evReport.EV.Positive = true
+	assert.Equal(t, "+EV", buildPriceSpectrum(-110, evReport, quote, true).PriceLabel)
 }

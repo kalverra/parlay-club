@@ -20,29 +20,24 @@ const (
 	parlayRedCap        = -20
 	// HighHoldThreshold is the minimum two-way hold (8%) counted as a high-hold leg.
 	HighHoldThreshold    = 0.08
-	parlayHighHoldPct    = HighHoldThreshold
 	parlayStandardLegDec = 2.0
 )
 
-// ParlayGrade is the letter for a whole slip. It starts from the average Value
-// score of the graded legs and then charges for a long build that pays little,
-// a stacked hold, and every Red construction finding.
-type ParlayGrade struct {
-	Letter   string // "" when no leg has a Value grade
-	Score    int
-	Verdict  string
-	Rows     []Explanation
-	Ungraded int // legs without a Value grade
+// BuildScore ranks suggestions. No surface shows it.
+type BuildScore struct {
+	Scored bool // at least one leg had a Price tag
+	Score  int
+	Bloat  bool
 }
 
 // SlipReview is everything the slip surfaces render: one report per leg, the
-// book's cut, the callout, the parlay grade, the kickoff pacing, and the
-// construction findings.
+// book's cut, the callout, the kickoff pacing, the construction findings, and
+// the hidden build score that ranks suggestions.
 type SlipReview struct {
 	Legs    []LegReport
 	Cut     BookCut
 	Callout Callout
-	Parlay  ParlayGrade
+	Build   BuildScore
 	Pacing  SweatPacing
 	Lints   []LintFinding
 }
@@ -57,12 +52,22 @@ type ReviewedSlip struct {
 // ForViewer returns a ReviewedSlip scoped to viewerLegs: Legs keeps only the
 // matching leg IDs in slip order, Review.Legs keeps their reports, Review.Lints
 // keeps findings that mention at least one of those legs, and Review.Cut and
-// Review.Callout are rebuilt from what is left. Parlay grade and Sweat pacing
+// Review.Callout are rebuilt from what is left. Build score and Sweat pacing
 // stay attached to the shared slip context. Returns zero ReviewedSlip when no
-// legs match.
+// legs match or when the review's leg reports do not match the leg slice in
+// length.
 func (r ReviewedSlip) ForViewer(viewerLegs []db.Leg) ReviewedSlip {
 	if len(viewerLegs) == 0 || len(r.Legs) == 0 {
 		return ReviewedSlip{}
+	}
+	if len(r.Review.Legs) != len(r.Legs) {
+		return ReviewedSlip{}
+	}
+	reportsByID := make(map[int64]LegReport, len(r.Review.Legs))
+	for _, report := range r.Review.Legs {
+		if report.LegID != 0 {
+			reportsByID[report.LegID] = report
+		}
 	}
 	viewerIDs := make(map[int64]bool, len(viewerLegs))
 	for _, m := range viewerLegs {
@@ -76,10 +81,12 @@ func (r ReviewedSlip) ForViewer(viewerLegs []db.Leg) ReviewedSlip {
 		if !viewerIDs[leg.ID] {
 			continue
 		}
-		outLegs = append(outLegs, leg)
-		if i < len(r.Review.Legs) {
-			outReports = append(outReports, r.Review.Legs[i])
+		report, ok := matchLegReport(leg, i, reportsByID, r.Review.Legs)
+		if !ok {
+			continue
 		}
+		outLegs = append(outLegs, leg)
+		outReports = append(outReports, report)
 	}
 	if len(outLegs) == 0 {
 		return ReviewedSlip{}
@@ -103,10 +110,41 @@ func (r ReviewedSlip) ForViewer(viewerLegs []db.Leg) ReviewedSlip {
 	}
 }
 
+// ForTicket scopes a Versus player's reviewed slip to their own ticket. It
+// starts from ForViewer and also drops findings that name a leg outside the
+// ticket, so a callout can never name another player's leg. The cut and
+// callout rebuild from what remains.
+func (r ReviewedSlip) ForTicket(viewerLegs []db.Leg) ReviewedSlip {
+	scoped := r.ForViewer(viewerLegs)
+	if len(scoped.Legs) == 0 {
+		return scoped
+	}
+	viewerIDs := make(map[int64]bool, len(scoped.Legs))
+	for _, leg := range scoped.Legs {
+		viewerIDs[leg.ID] = true
+	}
+	lints := make([]LintFinding, 0, len(scoped.Review.Lints))
+	for _, lint := range scoped.Review.Lints {
+		within := true
+		for _, id := range lint.LegIDs {
+			if !viewerIDs[id] {
+				within = false
+				break
+			}
+		}
+		if within {
+			lints = append(lints, lint)
+		}
+	}
+	scoped.Review.Lints = lints
+	scoped.Review.Callout = pickCallout(scoped.Legs, scoped.Review.Legs, lints)
+	return scoped
+}
+
 // ReviewSlip grades every leg, builds the book's cut and callout, paces the
-// kickoffs, runs the construction linter, and builds the parlay grade. games
-// may miss a leg; that leg still gets a hit chance from its price and no Value
-// grade.
+// kickoffs, runs the construction linter, and scores the hidden build score.
+// games may miss a leg; that leg still gets a hit chance from its price and no
+// Value grade.
 func ReviewSlip(legs []Leg, games map[string]Game) SlipReview {
 	review := SlipReview{
 		Legs:  make([]LegReport, 0, len(legs)),
@@ -120,7 +158,7 @@ func ReviewSlip(legs []Leg, games map[string]Game) SlipReview {
 	fillPayoutShares(legs, review.Legs)
 	review.Cut = buildBookCut(legs, review.Legs)
 	review.Callout = pickCallout(legs, review.Legs, review.Lints)
-	review.Parlay = gradeParlay(legs, review.Legs, review.Lints, games)
+	review.Build = buildTicketScore(legs, review.Legs, review.Lints, games)
 	review.Pacing = sweatPacing(legs, games)
 	return review
 }
@@ -159,75 +197,46 @@ func ticketDecimal(legs []Leg) float64 {
 	return combined
 }
 
-// gradeParlay builds the slip-level grade. A slip with no graded legs gets no
-// letter and no rows, because the price is the story and there is none yet.
-func gradeParlay(legs []Leg, reports []LegReport, lints []LintFinding, games map[string]Game) ParlayGrade {
-	graded := make([]int, 0, len(reports))
-	ungraded := 0
+// buildTicketScore computes the hidden build score that ranks suggestions. A
+// slip with no graded legs is unscored. The numeric score matches ScoreParlay.
+func buildTicketScore(legs []Leg, reports []LegReport, lints []LintFinding, games map[string]Game) BuildScore {
+	gradedSum, gradedCount := 0, 0
 	for _, report := range reports {
 		if report.Value.Tag == "" {
-			ungraded++
 			continue
 		}
-		graded = append(graded, report.Value.Score)
+		gradedSum += report.Value.Score
+		gradedCount++
 	}
-	if len(graded) == 0 {
-		return ParlayGrade{Ungraded: ungraded}
+	if gradedCount == 0 {
+		return BuildScore{}
 	}
-
-	rows := make([]Explanation, 0, 6)
-	rows = append(rows, legAverageRow(graded))
-	if row, ok := bloatRow(legs); ok {
-		rows = append(rows, row)
+	ticket := ticketDecimal(legs)
+	pricedCount := 0
+	for _, leg := range legs {
+		if parlay.AmericanToDecimal(leg.Odds) > 1 {
+			pricedCount++
+		}
 	}
-	if row, ok := vigStackRow(legs, reports, games); ok {
-		rows = append(rows, row)
+	hold, ok := ticketHoldStats(legs, reports, games)
+	if !ok {
+		hold = 0
 	}
-	if row, ok := conflictsRow(lints); ok {
-		rows = append(rows, row)
+	reds := 0
+	for _, lint := range lints {
+		if lint.Severity == LintRed {
+			reds++
+		}
 	}
-	if ungraded > 0 {
-		rows = append(rows, unpricedRow(ungraded))
-	}
-
-	score := 0
-	for _, row := range rows {
-		score += row.Impact
-	}
-	if score < 0 {
-		rows = append(rows, floorRow(score))
-		score = 0
-	}
-
-	grade := ParlayGrade{
-		Letter:   parlayLetter(score),
-		Score:    score,
-		Rows:     rows,
-		Ungraded: ungraded,
-	}
-	grade.Verdict = parlayVerdict(grade.Letter, rows)
-	return grade
-}
-
-func legAverageRow(scores []int) Explanation {
-	sum := 0
-	for _, score := range scores {
-		sum += score
-	}
-	average := int(math.Round(float64(sum) / float64(len(scores))))
-	noun := "legs"
-	if len(scores) == 1 {
-		noun = "leg"
-	}
-	return Explanation{
-		Code:   explanationLegAverage,
-		Label:  "Leg average",
-		Impact: average,
-		Detail: fmt.Sprintf("The %d graded %s average %d. That is the starting point.", len(scores), noun, average),
+	_, bloat := bloatImpact(pricedCount, ticket)
+	return BuildScore{
+		Scored: true,
+		Score:  ScoreParlay(gradedSum, gradedCount, pricedCount, ticket, hold, reds),
+		Bloat:  bloat,
 	}
 }
 
-// ScoreParlay computes the numeric parlay grade score from precomputed leg
+// ScoreParlay computes the numeric build score from precomputed leg
 // aggregates and ticket hold without allocating explanations or re-grading legs.
 func ScoreParlay(
 	gradedSum, gradedCount, pricedCount int,
@@ -261,9 +270,9 @@ func bloatImpact(count int, ticket float64) (int, bool) {
 	return max(parlayBloatPerLeg*(count-parlayBloatFreeLegs), parlayBloatCap), true
 }
 
-// bloatRow charges a long ticket whose per-leg multiplier is small. It reads the
-// legs' own prices, never a same-game discount.
-func bloatRow(legs []Leg) (Explanation, bool) {
+// bloatDetail describes a long ticket whose per-leg multiplier is small. It
+// reads the legs' own prices, never a same-game discount.
+func bloatDetail(legs []Leg) (string, bool) {
 	ticket := 1.0
 	count := 0
 	for _, leg := range legs {
@@ -274,16 +283,10 @@ func bloatRow(legs []Leg) (Explanation, bool) {
 		ticket *= decimal
 		count++
 	}
-	impact, ok := bloatImpact(count, ticket)
-	if !ok {
-		return Explanation{}, false
+	if _, ok := bloatImpact(count, ticket); !ok {
+		return "", false
 	}
-	return Explanation{
-		Code:   explanationBloat,
-		Label:  "Bloat",
-		Impact: impact,
-		Detail: fmt.Sprintf("%d legs for %.1f×. That pays like %s.", count, ticket, standardLegPhrase(ticket)),
-	}, true
+	return fmt.Sprintf("%d legs for %.1f×. That pays like %s.", count, ticket, standardLegPhrase(ticket)), true
 }
 
 // standardLegPhrase names a payout in even-money legs, so a long ticket reads
@@ -300,7 +303,7 @@ func standardLegPhrase(ticket float64) string {
 // vig-stack math across priced legs, or 0 when no leg has both a price and a
 // fair-chance estimate.
 func TicketHoldPct(legs []Leg, reports []LegReport, games map[string]Game) float64 {
-	hold, _, ok := ticketHoldStats(legs, reports, games)
+	hold, ok := ticketHoldStats(legs, reports, games)
 	if !ok {
 		return 0
 	}
@@ -319,27 +322,7 @@ func vigStackImpact(hold float64) (int, bool) {
 	return impact, true
 }
 
-// vigStackRow charges a ticket whose combined hold passes 25%. The hold is one
-// minus the product of each leg's fair chance times its price, using the fair
-// reference when it exists and a baseline-hold estimate otherwise.
-func vigStackRow(legs []Leg, reports []LegReport, games map[string]Game) (Explanation, bool) {
-	hold, highHold, ok := ticketHoldStats(legs, reports, games)
-	if !ok {
-		return Explanation{}, false
-	}
-	impact, ok := vigStackImpact(hold)
-	if !ok {
-		return Explanation{}, false
-	}
-	return Explanation{
-		Code:   explanationVigStack,
-		Label:  "Vig stack",
-		Impact: impact,
-		Detail: fmt.Sprintf("The book takes %.0f%% across the ticket. %s.", hold*100, highHoldPhrase(highHold)),
-	}, true
-}
-
-func ticketHoldStats(legs []Leg, reports []LegReport, games map[string]Game) (hold float64, highHold int, ok bool) {
+func ticketHoldStats(legs []Leg, reports []LegReport, games map[string]Game) (hold float64, ok bool) {
 	product := 1.0
 	counted := 0
 	for i, leg := range legs {
@@ -354,14 +337,11 @@ func ticketHoldStats(legs []Leg, reports []LegReport, games map[string]Game) (ho
 		}
 		product *= fair * decimal
 		counted++
-		if h >= parlayHighHoldPct {
-			highHold++
-		}
 	}
 	if counted == 0 {
-		return 0, 0, false
+		return 0, false
 	}
-	return 1 - product, highHold, true
+	return 1 - product, true
 }
 
 // LegHold is the measured two-way hold when the game carries a quote, else the
@@ -398,137 +378,9 @@ func fairEstimate(leg Leg, report LegReport, hold float64) float64 {
 	return implied
 }
 
-func highHoldPhrase(legs int) string {
-	switch legs {
-	case 0:
-		return "No leg carries 8% hold or more"
-	case 1:
-		return "1 leg carries 8% hold or more"
-	default:
-		return fmt.Sprintf("%d legs carry 8%% hold or more", legs)
-	}
-}
-
 func conflictsImpact(reds int) (int, bool) {
 	if reds == 0 {
 		return 0, false
 	}
 	return max(parlayRedPenalty*reds, parlayRedCap), true
-}
-
-// conflictsRow charges each Red construction finding, capped.
-func conflictsRow(lints []LintFinding) (Explanation, bool) {
-	reds := 0
-	for _, lint := range lints {
-		if lint.Severity == LintRed {
-			reds++
-		}
-	}
-	impact, ok := conflictsImpact(reds)
-	if !ok {
-		return Explanation{}, false
-	}
-	detail := "1 real conflict in the build."
-	if reds > 1 {
-		detail = fmt.Sprintf("%d real conflicts in the build.", reds)
-	}
-	return Explanation{
-		Code:   explanationConflicts,
-		Label:  "Construction conflicts",
-		Impact: impact,
-		Detail: detail,
-		Anchor: "construction-review",
-	}, true
-}
-
-func unpricedRow(ungraded int) Explanation {
-	detail := "1 leg has no price yet."
-	if ungraded > 1 {
-		detail = fmt.Sprintf("%d legs have no price yet.", ungraded)
-	}
-	return Explanation{
-		Code:   explanationNoPrice,
-		Label:  "No price yet",
-		Impact: 0,
-		Detail: detail,
-	}
-}
-
-func floorRow(score int) Explanation {
-	return Explanation{
-		Code:   explanationFloor,
-		Label:  "Floor",
-		Impact: -score,
-		Detail: "A build this taxed cannot score below zero. It stops here.",
-	}
-}
-
-// ParlayLetter maps a numeric parlay grade score to its A-F letter grade.
-func ParlayLetter(score int) string {
-	return parlayLetter(score)
-}
-
-func parlayLetter(score int) string {
-	switch {
-	case score >= 85:
-		return "A"
-	case score >= 73:
-		return "B"
-	case score >= 60:
-		return "C"
-	case score >= 48:
-		return "D"
-	default:
-		return "F"
-	}
-}
-
-type parlayVerdictKey struct {
-	letter string
-	code   string
-}
-
-var parlayVerdicts = map[parlayVerdictKey]string{
-	{"B", explanationBloat}:     "A leg or two adds little payout. Still a fair build.",
-	{"B", explanationVigStack}:  "The book takes a slice on every leg. Still fair.",
-	{"B", explanationConflicts}: "One conflict is priced in. The rest is fine.",
-	{"C", explanationBloat}:     "Too many legs for the payout. Trim one or own it.",
-	{"C", explanationVigStack}:  "The hold stacks up across the ticket.",
-	{"C", explanationConflicts}: "These legs want different games. That costs you.",
-	{"D", explanationBloat}:     "Long ticket, thin payout. The math is uphill.",
-	{"D", explanationVigStack}:  "The book's cut is the story here.",
-	{"D", explanationConflicts}: "The legs fight each other. Fix the build first.",
-	{"F", explanationBloat}:     "All those legs buy almost nothing.",
-	{"F", explanationVigStack}:  "The hold buries this ticket.",
-	{"F", explanationConflicts}: "This slip contradicts itself. Something has to give.",
-}
-
-var parlayVerdictFallbacks = map[string]string{
-	"A": "Clean ticket. Let it ride.",
-	"B": "Solid build. Nothing loud to fix.",
-	"C": "The build is working against you.",
-	"D": "The math is uphill here.",
-	"F": "The build is fighting itself.",
-}
-
-// parlayVerdict keys off the letter and the row that moved it hardest. The leg
-// average is the starting point, and the floor only rescues, so neither drives
-// the line.
-func parlayVerdict(letter string, rows []Explanation) string {
-	code := ""
-	best := 0
-	for _, row := range rows {
-		if row.Code == explanationLegAverage || row.Code == explanationFloor {
-			continue
-		}
-		magnitude := absValueImpact(row.Impact)
-		if magnitude > best {
-			best = magnitude
-			code = row.Code
-		}
-	}
-	if verdict, ok := parlayVerdicts[parlayVerdictKey{letter: letter, code: code}]; ok {
-		return verdict
-	}
-	return parlayVerdictFallbacks[letter]
 }

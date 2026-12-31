@@ -193,17 +193,31 @@ func TestGradingGuideRendersEveryCatalogRow(t *testing.T) {
 		if entry.Points != "" {
 			assert.Containsf(t, text, entry.Points, "catalog entry %q is missing its points", entry.Code)
 		}
+		if entry.Kind == analyzer.CatalogLint {
+			assert.Containsf(t, text, entry.Short, "catalog entry %q is missing its short label", entry.Code)
+			assert.Containsf(
+				t,
+				body,
+				`data-lint-kind="`+string(entry.LintKind)+`"`,
+				"catalog entry %q is missing its kind",
+				entry.Code,
+			)
+		}
 	}
 
 	for _, anchor := range []string{
 		"#hit-chance",
 		"#value-grade",
-		"#parlay-grade",
+		"#ticket-cost",
 		"#sweat-pacing",
 		"#lint-rules",
 	} {
 		assert.Containsf(t, body, `href="`+anchor+`"`, "the guide nav should link to %s", anchor)
 	}
+	assert.Contains(t, ids, "ticket-cost", "the guide renders the cut and callout section")
+	assert.Contains(t, ids, "parlay-grade", "the old parlay-grade anchor still resolves")
+	assert.Contains(t, text, "Book's cut and callouts")
+	assert.NotContains(t, text, "What moves a Parlay grade")
 
 	assert.NotContains(t, body, `id="suggestions"`, "the guide should drop #suggestions")
 	assert.NotContains(t, text, "Pick-Board Badges")
@@ -247,7 +261,7 @@ func TestAnalyzerGuideRouteStillServesTheCatalog(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	ids := renderedIDs(recorder.Body.String())
-	for _, anchor := range []string{"hit-chance", "value-grade", "parlay-grade", "sweat-pacing"} {
+	for _, anchor := range []string{"hit-chance", "value-grade", "ticket-cost", "parlay-grade", "sweat-pacing"} {
 		assert.Containsf(t, ids, anchor, "/analyzer/guide should keep the #%s anchor", anchor)
 	}
 }
@@ -348,7 +362,7 @@ func TestDocsGlossaryRendersEveryAnchorAndFilters(t *testing.T) {
 	assert.Contains(t, body, "<title>Glossary · Sunday Parlay Club</title>")
 	assert.NotRegexp(t, `<a\s+href="/docs"\s+class="flex flex-col`, body)
 	assert.Contains(t, body, `aria-current="page"`+">"+"Glossary</a")
-	assert.Contains(t, body, "45 terms.")
+	assert.Contains(t, body, "47 terms.")
 
 	for _, slug := range []string{
 		"implied-prob",
@@ -360,6 +374,8 @@ func TestDocsGlossaryRendersEveryAnchorAndFilters(t *testing.T) {
 		"good-price",
 		"promising-picks",
 		"vig",
+		"book-cut",
+		"callout",
 		"fair-odds",
 		"xyds",
 		"cpoe",
@@ -401,7 +417,7 @@ func TestDocsGlossaryRendersEveryAnchorAndFilters(t *testing.T) {
 	require.Equal(t, http.StatusOK, filtered.Code)
 	filteredBody := filtered.Body.String()
 	assert.Contains(t, filteredBody, `id="term-epa"`)
-	assert.Contains(t, filteredBody, "3 of 45 terms match")
+	assert.Contains(t, filteredBody, "3 of 47 terms match")
 	assert.Contains(t, filteredBody, `value="EPA"`)
 	assert.Contains(t, filteredBody, `href="/docs/glossary"`)
 	assertUniqueIDs(t, filteredBody)
@@ -412,7 +428,7 @@ func TestDocsGlossaryRendersEveryAnchorAndFilters(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, empty.Code)
 	emptyBody := empty.Body.String()
-	assert.Contains(t, emptyBody, "0 of 45 terms match")
+	assert.Contains(t, emptyBody, "0 of 47 terms match")
 	assert.Contains(t, emptyBody, `data-glossary-empty`)
 	assert.NotContains(t, emptyBody, `data-glossary-list`)
 }
@@ -441,7 +457,7 @@ func TestDocsTermsJSONServesStaticRegistry(t *testing.T) {
 	}
 	var terms map[string]termPayload
 	require.NoError(t, json.Unmarshal(recorder.Body.Bytes(), &terms))
-	assert.Len(t, terms, 45)
+	assert.Len(t, terms, 47)
 
 	for slug, term := range terms {
 		assert.NotEmptyf(t, term.Term, "%s has no term", slug)
@@ -535,7 +551,7 @@ func TestDocsGlossaryQueryIsEscaped(t *testing.T) {
 	body := recorder.Body.String()
 	assert.NotContains(t, body, "<script>alert(1)</script>")
 	assert.Contains(t, body, "&lt;script&gt;")
-	assert.Contains(t, body, "0 of 45 terms match")
+	assert.Contains(t, body, "0 of 47 terms match")
 }
 
 // TestRetiredEvalResultsRedirectToGrading keeps old bookmarks working. Both

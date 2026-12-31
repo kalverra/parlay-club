@@ -77,6 +77,7 @@ async function discoverRoutes(base) {
     { name: "Pick detail", path: `${pickPath}?game=${encodeURIComponent(gameID)}`, blocks: ["pickBoard"] },
     { name: "Signals", path: `${slipPath}/pick/signals?sig=good_price`, blocks: ["signals"] },
     { name: "Slip", path: slipPath },
+    { name: "Pick tray", path: `${slipPath}/tray` },
     { name: "Live", path: "/live" },
     { name: "Pick-Em", path: "/pickem" },
     { name: "Research", path: "/build" },
@@ -86,6 +87,7 @@ async function discoverRoutes(base) {
     { name: "Groups", path: "/groups" },
     { name: "Profile", path: "/me" },
     { name: "Share", path: sharePath },
+    { name: "Grading guide", path: "/docs/grading" },
   ];
 
   const infoBody = await client.text("/dev/sandbox/info");

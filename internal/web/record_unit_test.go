@@ -17,7 +17,8 @@ func TestNewProcessOutcomeView(t *testing.T) {
 
 	tests := []struct {
 		name      string
-		letter    string
+		checked   bool
+		flagged   bool
 		result    parlay.Result
 		wantHas   bool
 		wantKey   string
@@ -25,8 +26,8 @@ func TestNewProcessOutcomeView(t *testing.T) {
 		wantClass string
 	}{
 		{
-			name:      "grade A won is Clean Hit",
-			letter:    "A",
+			name:      "unflagged win is Clean Hit",
+			checked:   true,
 			result:    parlay.Won,
 			wantHas:   true,
 			wantKey:   "clean_hit",
@@ -34,8 +35,8 @@ func TestNewProcessOutcomeView(t *testing.T) {
 			wantClass: "bg-positive-soft text-positive-ink",
 		},
 		{
-			name:      "grade B lost is Tough Beat",
-			letter:    "B",
+			name:      "unflagged loss is Tough Beat",
+			checked:   true,
 			result:    parlay.Lost,
 			wantHas:   true,
 			wantKey:   "tough_beat",
@@ -43,8 +44,9 @@ func TestNewProcessOutcomeView(t *testing.T) {
 			wantClass: "bg-surface-2 text-ink-muted",
 		},
 		{
-			name:      "grade C won is Total Bailout",
-			letter:    "C",
+			name:      "flagged win is Total Bailout",
+			checked:   true,
+			flagged:   true,
 			result:    parlay.Won,
 			wantHas:   true,
 			wantKey:   "total_bailout",
@@ -52,8 +54,9 @@ func TestNewProcessOutcomeView(t *testing.T) {
 			wantClass: "bg-warning-soft text-warning-ink",
 		},
 		{
-			name:      "grade D lost is Book Donation",
-			letter:    "D",
+			name:      "flagged loss is Book Donation",
+			checked:   true,
+			flagged:   true,
 			result:    parlay.Lost,
 			wantHas:   true,
 			wantKey:   "book_donation",
@@ -62,13 +65,14 @@ func TestNewProcessOutcomeView(t *testing.T) {
 		},
 		{
 			name:    "push returns empty view",
-			letter:  "A",
+			checked: true,
 			result:  parlay.Push,
 			wantHas: false,
 		},
 		{
-			name:    "ungraded returns empty view",
-			letter:  "",
+			name:    "unchecked returns empty view",
+			checked: false,
+			flagged: true,
 			result:  parlay.Won,
 			wantHas: false,
 		},
@@ -78,7 +82,7 @@ func TestNewProcessOutcomeView(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			got := newProcessOutcomeView(analyzer.ClassifyProcessResult(tt.letter, tt.result))
+			got := newProcessOutcomeView(analyzer.ClassifyProcessResult(tt.checked, tt.flagged, tt.result))
 			assert.Equal(t, tt.wantHas, got.Has)
 			assert.Equal(t, tt.wantKey, got.Key)
 			assert.Equal(t, tt.wantLabel, got.Label)
@@ -94,14 +98,17 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 		{
 			Slip:           db.Slip{ID: 20, Name: "Week 2", Status: db.SlipGraded, Result: parlay.Lost},
 			Week:           db.Week{Season: 2025, SeasonType: 2, WeekNum: 2},
-			ParlayGrade:    "D",
-			ProcessOutcome: analyzer.ClassifyProcessResult("D", parlay.Lost),
+			Checked:        true,
+			CalloutCode:    analyzer.CalloutConflict,
+			CutShare:       0.06,
+			ProcessOutcome: analyzer.ClassifyProcessResult(true, true, parlay.Lost),
 		},
 		{
 			Slip:           db.Slip{ID: 10, Name: "Week 1", Status: db.SlipGraded, Result: parlay.Won},
 			Week:           db.Week{Season: 2025, SeasonType: 2, WeekNum: 1},
-			ParlayGrade:    "A",
-			ProcessOutcome: analyzer.ClassifyProcessResult("A", parlay.Won),
+			Checked:        true,
+			CutShare:       0.04,
+			ProcessOutcome: analyzer.ClassifyProcessResult(true, false, parlay.Won),
 		},
 	}
 
@@ -110,21 +117,20 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 
 	// Newest first: Week 2 (ID 20) then Week 1 (ID 10).
 	assert.Equal(t, int64(20), views[0].SlipID)
-	assert.Equal(t, "D", views[0].Grade)
-	assert.Equal(t, "grade-d", views[0].GradeClass)
+	assert.Equal(t, "Cut ~$6", views[0].CutShort)
 	assert.Equal(t, "Book Donation", views[0].ProcessOutcome.Label)
 
 	assert.Equal(t, int64(10), views[1].SlipID)
-	assert.Equal(t, "A", views[1].Grade)
-	assert.Equal(t, "grade-a", views[1].GradeClass)
+	assert.Equal(t, "Cut ~$4", views[1].CutShort)
 	assert.Equal(t, "Clean Hit", views[1].ProcessOutcome.Label)
 
 	memberBets := []record.MemberBet{
 		{
 			Week:               db.Week{Season: 2025, SeasonType: 2, WeekNum: 2},
 			Slip:               db.Slip{ID: 20, Name: "Week 2", Status: db.SlipGraded, Result: parlay.Lost},
-			SlipGrade:          "D",
-			SlipProcessOutcome: analyzer.ClassifyProcessResult("D", parlay.Lost),
+			SlipChecked:        true,
+			SlipCutShare:       0.06,
+			SlipProcessOutcome: analyzer.ClassifyProcessResult(true, true, parlay.Lost),
 			Leg: db.Leg{
 				ID:         102,
 				SlipID:     20,
@@ -139,8 +145,9 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 		{
 			Week:               db.Week{Season: 2025, SeasonType: 2, WeekNum: 1},
 			Slip:               db.Slip{ID: 10, Name: "Week 1", Status: db.SlipGraded, Result: parlay.Won},
-			SlipGrade:          "A",
-			SlipProcessOutcome: analyzer.ClassifyProcessResult("A", parlay.Won),
+			SlipChecked:        true,
+			SlipCutShare:       0.04,
+			SlipProcessOutcome: analyzer.ClassifyProcessResult(true, false, parlay.Won),
 			Leg: db.Leg{
 				ID:         101,
 				SlipID:     10,
@@ -155,13 +162,11 @@ func TestBuildRecordSlipsAndMemberBetsProcessOutcome(t *testing.T) {
 	}
 	bets := buildMemberBets(memberBets, record.Period{Season: 2025})
 	require.Len(t, bets, 2)
-	assert.Equal(t, "D", bets[0].SlipGrade)
-	assert.Equal(t, "grade-d", bets[0].SlipGradeClass)
+	assert.Equal(t, "Cut ~$6", bets[0].SlipCutShort)
 	assert.Equal(t, "Book Donation", bets[0].SlipProcessOutcome.Label)
 	assert.Equal(t, "Rip Off", bets[0].Grade)
 	assert.Equal(t, "price-rip-off", bets[0].GradeClass)
-	assert.Equal(t, "A", bets[1].SlipGrade)
-	assert.Equal(t, "grade-a", bets[1].SlipGradeClass)
+	assert.Equal(t, "Cut ~$4", bets[1].SlipCutShort)
 	assert.Equal(t, "Clean Hit", bets[1].SlipProcessOutcome.Label)
 	assert.Equal(t, "Good Price", bets[1].Grade)
 	assert.Equal(t, "price-good", bets[1].GradeClass)
@@ -247,6 +252,7 @@ func TestBuildRecordTransparencyView(t *testing.T) {
 
 	empty := buildRecordTransparencyView(record.TransparencySummary{})
 	assert.False(t, empty.HasData)
+	assert.Empty(t, empty.CutBands)
 
 	hold := 4.5
 	hit := 60.0
@@ -257,14 +263,14 @@ func TestBuildRecordTransparencyView(t *testing.T) {
 		GradedSlips: 12,
 		DecidedLegs: 24,
 		LowSample:   false,
-		ParlayGrades: []record.ParlayGradeRow{
+		CutBands: []record.CutBandRow{
 			{
-				Grade:            "A",
-				Slips:            4,
-				Wins:             3,
-				Losses:           1,
-				UnitsPL:          1.85,
-				AvgTicketHoldPct: &hold,
+				Band:      "under $10",
+				Slips:     4,
+				Wins:      3,
+				Losses:    1,
+				UnitsPL:   1.85,
+				AvgCutPct: &hold,
 				ProcessOutcome: record.ProcessOutcomeCounts{
 					CleanHits:  3,
 					ToughBeats: 1,
@@ -305,12 +311,14 @@ func TestBuildRecordTransparencyView(t *testing.T) {
 
 	assert.True(t, view.HasData)
 	assert.False(t, view.LowSample)
-	require.Len(t, view.ParlayGrades, 1)
-	assert.Equal(t, "grade-a", view.ParlayGrades[0].GradeClass)
-	assert.Equal(t, "3-1", view.ParlayGrades[0].Record)
-	assert.Equal(t, "+1.85u", view.ParlayGrades[0].UnitsPL)
-	assert.True(t, view.ParlayGrades[0].UnitsPositive)
-	assert.Equal(t, "4.5%", view.ParlayGrades[0].AvgHold)
+	require.Len(t, view.CutBands, 1)
+	assert.Equal(t, "under $10", view.CutBands[0].Label)
+	assert.Equal(t, "3-1", view.CutBands[0].Record)
+	assert.Equal(t, "+1.85u", view.CutBands[0].UnitsPL)
+	assert.True(t, view.CutBands[0].UnitsPositive)
+	assert.Equal(t, "4.5%", view.CutBands[0].AvgCut)
+	assert.Equal(t, 3, view.CutBands[0].CleanHits)
+	assert.Equal(t, 1, view.CutBands[0].ToughBeats)
 
 	require.Len(t, view.PriceTags, 2)
 	assert.Equal(t, "60.0%", view.PriceTags[0].HitPct)

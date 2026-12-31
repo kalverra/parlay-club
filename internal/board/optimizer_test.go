@@ -102,7 +102,9 @@ func TestOptimizeParlaysTargetLengthsAndModes(t *testing.T) {
 
 				for _, p := range parlays {
 					assert.Len(t, p.Legs, target)
-					assert.NotEmpty(t, p.Grade.Letter)
+					assert.True(t, p.Build.Scored)
+					assert.True(t, p.Cut.Has)
+					assert.Equal(t, p.Cut.Headline, p.Reason)
 					assert.NotEmpty(t, p.Label)
 
 					seenPlayers := make(map[string]bool)
@@ -232,7 +234,7 @@ func TestOptimizeParlaysPartiallyFilledSlip(t *testing.T) {
 	for _, p := range parlays {
 		assert.Len(t, p.Legs, 3, "should return only the 3 newly added legs")
 		assert.Contains(t, p.Label, "Complete to 5 legs")
-		assert.NotEmpty(t, p.Grade.Letter)
+		assert.True(t, p.Build.Scored)
 
 		combined := make([]analyzer.Leg, 0, 5)
 		combined = append(combined, slipLegs...)

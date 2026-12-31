@@ -245,7 +245,7 @@ type StarterBaseView struct {
 	Style               string
 	Name                string
 	Tagline             string
-	Grade               ParlayGradeView
+	Cut                 BookCutView
 	CombinedPriceChance PriceChanceView
 	ProfitPreview       string
 	BoostedPreview      string
@@ -283,7 +283,7 @@ type LegHighlightView struct {
 // ParlayHighlightView is one cleanly built 2- or 3-leg combo idea.
 type ParlayHighlightView struct {
 	Legs                []LegHighlightView
-	Grade               ParlayGradeView
+	Cut                 BookCutView
 	CombinedOdds        string
 	CombinedPriceChance PriceChanceView
 	ProfitPreview       string
@@ -589,11 +589,12 @@ type LegView struct {
 	MatchupHomeLogo    string
 	// Visual is the leg's identity picture, drawn the same way on every
 	// surface that lists a leg.
-	Visual    LegVisual
-	Votes     VoteView
-	Live      *LegLiveView
-	Movement  *LineMovementView
-	Reasoning LegReasoningView
+	Visual     LegVisual
+	LintSymbol LintSymbolView
+	Votes      VoteView
+	Live       *LegLiveView
+	Movement   *LineMovementView
+	Reasoning  LegReasoningView
 }
 
 // LegLiveView summarizes live or settled progress for one leg row.
@@ -3383,13 +3384,16 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	sigStart := time.Now()
 	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, games, visibleLegs, names)
 	AddDBTiming(ctx, time.Since(sigStart))
-	review := newSlipReviewView(reviewed.Review, visibleLegs, names, from)
 	mediaStart := time.Now()
 	media, err := h.legMedia(ctx, visibleLegs, allWeekGames)
 	if err != nil {
 		return SlipPage{}, err
 	}
 	AddDBTiming(ctx, time.Since(mediaStart))
+	visuals := legVisualsFor(visibleLegs, media)
+	review := slipReviewViewFor(
+		reviewed, visibleLegs, loaded.Mine, names, visuals, from, slip.Mode.IsVersus(),
+	)
 	homeBook := ""
 	if hasUser && user.HomeBook != nil {
 		homeBook = *user.HomeBook
@@ -3476,6 +3480,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		now,
 		slip.Status,
 	)
+	attachLegSymbols(legsByUser, review)
 
 	placedCount, reopenConfirm, memberViews := buildSlipMemberViews(members, legsByUser, hasUser, viewerID)
 	viewerReady, viewerCanReady, viewerLegCount := applyVersusMemberState(loaded.Members, memberViews)
@@ -4103,7 +4108,7 @@ func starterShelfView(
 			Style:               string(base.Style),
 			Name:                name,
 			Tagline:             base.Tagline,
-			Grade:               parlayGradeView(base.Grade, from),
+			Cut:                 bookCutView(base.Cut),
 			CombinedPriceChance: newPriceChanceView(base.CombinedOdds, combinedChance).withPriceSuffix("combined"),
 			ProfitPreview:       parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
 			BoostedPreview:      boostedPreview,
@@ -4212,7 +4217,7 @@ func highlightsView(
 		}
 		parlays = append(parlays, ParlayHighlightView{
 			Legs:                pLegs,
-			Grade:               parlayGradeView(p.Grade, from),
+			Cut:                 bookCutView(p.Cut),
 			CombinedOdds:        formatOdds(p.CombinedOdds),
 			CombinedPriceChance: newPriceChanceView(p.CombinedOdds, combinedChance).withPriceSuffix("combined"),
 			ProfitPreview:       parlay.FormatProfitPreview(parlay.DefaultPreviewStake, combinedDec),
@@ -4434,6 +4439,17 @@ func (h *slipHandlers) legMedia(ctx context.Context, legs []db.Leg, weekGames []
 		idx.teamColors = globalColors
 	}
 	return idx, nil
+}
+
+// attachLegSymbols stamps each leg row with the symbol of its loudest finding.
+func attachLegSymbols(legsByUser map[int64][]LegView, review SlipReviewView) {
+	symbols := legSymbols(review)
+	for userID, userLegs := range legsByUser {
+		for i := range userLegs {
+			userLegs[i].LintSymbol = symbols[userLegs[i].ID]
+		}
+		legsByUser[userID] = userLegs
+	}
 }
 
 // legViews groups a slip's legs by owner for the panel, with each leg's vote

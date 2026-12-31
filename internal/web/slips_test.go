@@ -2088,7 +2088,10 @@ func TestSlipHubRendersTopAGradeIdeasDuringPickStep(t *testing.T) {
 	assert.Contains(t, body, "data-quick-picks")
 	assert.Contains(t, body, "data-quick-pick")
 	assert.Contains(t, body, "data-quick-pick-leg")
-	assert.Contains(t, body, "data-parlay-grade")
+	assert.Contains(t, body, "data-book-cut-short")
+	assert.Contains(t, body, "Cut ")
+	assert.NotContains(t, body, "data-parlay-grade")
+	assert.NotContains(t, body, "data-book-cut-receipt")
 	assert.Contains(t, body, "data-price-chance")
 	assert.Contains(t, body, "$10 profits $")
 	assert.Contains(t, body, "+ Add")
@@ -2291,11 +2294,14 @@ func TestSlipHubHighlightsRenderChancePills(t *testing.T) {
 
 	body := rec.Body.String()
 	// Empty-slip Quick Picks cards show combined and per-leg chances beside
-	// every price, plus the parlay grade and profit preview.
+	// every price, plus the construction review and profit preview.
 	assert.Contains(t, body, "data-quick-picks")
 	assert.Contains(t, body, "data-quick-pick")
 	assert.Contains(t, body, "data-quick-pick-leg")
-	assert.Contains(t, body, "data-parlay-grade")
+	assert.Contains(t, body, "data-book-cut-short")
+	assert.Contains(t, body, "Cut ")
+	assert.NotContains(t, body, "data-parlay-grade")
+	assert.NotContains(t, body, "data-book-cut-receipt")
 	assert.Contains(t, body, "data-price-chance")
 	assert.Contains(t, body, "data-quick-pick-profit-preview")
 	assert.NotContains(t, body, "51% implied")
@@ -2583,7 +2589,7 @@ func TestSlipPanelSSERefreshesLiveProgress(t *testing.T) {
 	assert.Contains(t, panelBody, "100%")
 }
 
-func TestSlipPanelRendersReviewPillsParlayGradeAndConstructionReview(t *testing.T) {
+func TestSlipPanelRendersReviewPillsAndConstructionReview(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -2630,14 +2636,15 @@ func TestSlipPanelRendersReviewPillsParlayGradeAndConstructionReview(t *testing.
 	assert.Contains(t, body, "data-leg-review")
 	assert.Contains(t, body, `data-chance-pill="`)
 	assert.Contains(t, body, "data-chance-receipt")
-	assert.Contains(t, body, `data-value-pill="`)
+	assert.Contains(t, body, "data-price-part")
 	assert.Contains(t, body, "data-value-receipt")
 	assert.Contains(t, body, "data-slip-review-tags")
 	assert.Equal(t, 1, strings.Count(body, "data-slip-review>"), "open slip should not duplicate bottom review")
 	assert.Less(t, strings.Index(body, "data-slip-review>"), strings.Index(body, `id="slip-leg-`),
 		"open slip should mount review tags above member legs")
-	assert.Contains(t, body, `data-parlay-grade="`)
-	assert.Contains(t, body, "data-parlay-receipt")
+	assert.Contains(t, body, `data-book-cut="`)
+	assert.Contains(t, body, "data-book-cut-receipt")
+	assert.Contains(t, body, "data-book-cut-bar")
 	assert.Contains(t, body, "data-pacing-line")
 	assert.Contains(t, body, "data-construction-review")
 	assert.Contains(t, body, `data-lint="pass_vs_rush"`)
@@ -2662,7 +2669,7 @@ func TestSlipPanelRendersReviewPillsParlayGradeAndConstructionReview(t *testing.
 	lockedBody := html.UnescapeString(lockedRec.Body.String())
 	assert.Contains(t, lockedBody, "data-slip-review-tags")
 	assert.Equal(t, 1, strings.Count(lockedBody, "data-slip-review>"))
-	assert.Contains(t, lockedBody, `data-parlay-grade="`)
+	assert.Contains(t, lockedBody, `data-book-cut="`)
 	assert.Contains(t, lockedBody, "data-pacing-line")
 	assert.Contains(t, lockedBody, "data-construction-review")
 	assert.Contains(t, lockedBody, `data-lint="pass_vs_rush"`)
@@ -3558,14 +3565,14 @@ func TestSlipHighlightsRiskModes(t *testing.T) {
 	longshotBody := getHighlights("?risk=longshot")
 	assert.Contains(t, longshotBody, `data-risk-active="longshot"`)
 	assert.Contains(t, longshotBody, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=longshot"`, fixture.slip.ID))
-	assert.Contains(t, longshotBody, "Longer payouts with a Good Price or Fair Price tag")
+	assert.Contains(t, longshotBody, "Longer payouts with no price problem")
 	assert.Contains(t, longshotBody, "MIA ML")
 	assert.NotContains(t, longshotBody, "BUF ML")
 
 	bogusBody := getHighlights("?risk=bogus")
 	assert.Contains(t, bogusBody, `data-risk-active="balanced"`)
 	assert.Contains(t, bogusBody, fmt.Sprintf(`hx-get="/slips/%d/highlights?risk=balanced"`, fixture.slip.ID))
-	assert.Contains(t, bogusBody, "Picks with a Good Price or Fair Price tag and clean numbers")
+	assert.Contains(t, bogusBody, "Picks with no price problem and clean numbers")
 }
 
 func TestSlipHighlightsEmptyBalancedKeepsWrapper(t *testing.T) {
@@ -3707,6 +3714,10 @@ func TestSlipHighlightsTargetLegsOptimizer(t *testing.T) {
 	assert.Contains(t, emptyBody, "Add all 5")
 	assert.Contains(t, emptyBody, `data-highlight-profit-preview`)
 	assert.Contains(t, emptyBody, "$10 profits $")
+	assert.Contains(t, emptyBody, "data-book-cut-short")
+	assert.Contains(t, emptyBody, "Book keeps about $")
+	assert.NotContains(t, emptyBody, "data-parlay-grade")
+	assert.NotContains(t, emptyBody, "data-book-cut-receipt")
 
 	// Invalid/out-of-range legs falls back to Auto (target-legs 0).
 	invalidBody := getHighlights("?risk=balanced&legs=9")

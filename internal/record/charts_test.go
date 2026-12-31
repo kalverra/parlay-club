@@ -26,9 +26,13 @@ func makeSlipEntry(
 	name string,
 	result parlay.Result,
 	units float64,
-	grade string,
-	score int,
+	checked, flagged bool,
+	cutDollars int,
 ) record.SlipEntry {
+	callout := ""
+	if flagged {
+		callout = analyzer.CalloutConflict
+	}
 	return record.SlipEntry{
 		Slip: db.Slip{
 			ID:        id,
@@ -42,10 +46,11 @@ func makeSlipEntry(
 			SeasonType: nflverse.SeasonTypeRegular,
 			WeekNum:    weekNum,
 		},
-		ParlayGrade:    grade,
-		ParlayScore:    score,
+		Checked:        checked,
+		CalloutCode:    callout,
+		CutShare:       float64(cutDollars) / 100,
 		UnitsPL:        units,
-		ProcessOutcome: analyzer.ClassifyProcessResult(grade, result),
+		ProcessOutcome: analyzer.ClassifyProcessResult(checked, flagged, result),
 	}
 }
 
@@ -54,12 +59,12 @@ func TestBuildUnitsCurveSuppression(t *testing.T) {
 
 	assert.False(t, record.BuildUnitsCurve(nil, record.Period{Season: 2025}).Show)
 	assert.False(t, record.BuildUnitsCurve([]record.SlipEntry{
-		makeSlipEntry(1, 1, "Only One", parlay.Won, 2.5, "A", 90),
+		makeSlipEntry(1, 1, "Only One", parlay.Won, 2.5, true, false, 90),
 	}, record.Period{Season: 2025}).Show)
 	// Pending / void entries do not count toward settled threshold.
 	assert.False(t, record.BuildUnitsCurve([]record.SlipEntry{
-		makeSlipEntry(1, 1, "Settled", parlay.Won, 2.5, "A", 90),
-		makeSlipEntry(2, 2, "Pending", parlay.Pending, 0, "", 0),
+		makeSlipEntry(1, 1, "Settled", parlay.Won, 2.5, true, false, 90),
+		makeSlipEntry(2, 2, "Pending", parlay.Pending, 0, false, false, 0),
 	}, record.Period{Season: 2025}).Show)
 }
 
@@ -70,11 +75,11 @@ func TestBuildUnitsCurveChronologicalAndZeroLine(t *testing.T) {
 		t.Parallel()
 		// Supplied newest-first like SeasonReport.Slips.
 		entries := []record.SlipEntry{
-			makeSlipEntry(5, 5, "Week Five", parlay.Push, 0, "", 0),
-			makeSlipEntry(4, 4, "Week Four", parlay.Lost, -1.0, "D", 50),
-			makeSlipEntry(3, 3, "Week Three", parlay.Won, 2.5, "C", 65),
-			makeSlipEntry(2, 2, "Week Two", parlay.Lost, -1.0, "B", 78),
-			makeSlipEntry(1, 1, "Week One", parlay.Won, 3.0, "A", 90),
+			makeSlipEntry(5, 5, "Week Five", parlay.Push, 0, false, false, 0),
+			makeSlipEntry(4, 4, "Week Four", parlay.Lost, -1.0, true, true, 50),
+			makeSlipEntry(3, 3, "Week Three", parlay.Won, 2.5, true, true, 65),
+			makeSlipEntry(2, 2, "Week Two", parlay.Lost, -1.0, true, false, 78),
+			makeSlipEntry(1, 1, "Week One", parlay.Won, 3.0, true, false, 90),
 		}
 
 		chart := record.BuildUnitsCurve(entries, record.Period{Season: 2025})
@@ -90,23 +95,27 @@ func TestBuildUnitsCurveChronologicalAndZeroLine(t *testing.T) {
 		// Chronological order: 1, 2, 3, 4, 5.
 		assert.Equal(t, "/slips/1", chart.Points[0].Href)
 		assert.Equal(t, "positive", chart.Points[0].Tone)
-		assert.Contains(t, chart.Points[0].Subtitle, "+3.0u (cum +3.0u)")
+		assert.Contains(t, chart.Points[0].Subtitle, "+3.0u (cum +3.0u) · Cut ~$90 · Clean Hit")
 
 		assert.Equal(t, "/slips/2", chart.Points[1].Href)
 		assert.Equal(t, "accent", chart.Points[1].Tone)
-		assert.Contains(t, chart.Points[1].Subtitle, "-1.0u (cum +2.0u)")
+		assert.Contains(t, chart.Points[1].Subtitle, "-1.0u (cum +2.0u) · Cut ~$78 · Tough Beat")
 
 		assert.Equal(t, "/slips/3", chart.Points[2].Href)
 		assert.Equal(t, "warning", chart.Points[2].Tone)
-		assert.Contains(t, chart.Points[2].Subtitle, "+2.5u (cum +4.5u)")
+		assert.Contains(t, chart.Points[2].Subtitle, "+2.5u (cum +4.5u) · Cut ~$65 · Total Bailout")
 
 		assert.Equal(t, "/slips/4", chart.Points[3].Href)
 		assert.Equal(t, "danger", chart.Points[3].Tone)
-		assert.Contains(t, chart.Points[3].Subtitle, "-1.0u (cum +3.5u)")
+		assert.Contains(t, chart.Points[3].Subtitle, "-1.0u (cum +3.5u) · Cut ~$50 · Book Donation")
 
 		assert.Equal(t, "/slips/5", chart.Points[4].Href)
 		assert.Equal(t, "neutral", chart.Points[4].Tone)
-		assert.Contains(t, chart.Points[4].Subtitle, "0.0u (cum +3.5u)")
+		assert.Equal(t, "0.0u (cum +3.5u) · Push", chart.Points[4].Subtitle)
+		for _, pt := range chart.Points {
+			assert.NotContains(t, pt.Subtitle, "Parlay")
+			assert.NotContains(t, pt.Subtitle, "Grade")
+		}
 
 		// All cumulative values > 0, so every point sits above the zero line (smaller Y).
 		for _, pt := range chart.Points {
@@ -120,8 +129,8 @@ func TestBuildUnitsCurveChronologicalAndZeroLine(t *testing.T) {
 	t.Run("all-negative season stays below zero line", func(t *testing.T) {
 		t.Parallel()
 		entries := []record.SlipEntry{
-			makeSlipEntry(1, 1, "Miss 1", parlay.Lost, -1.0, "F", 40),
-			makeSlipEntry(2, 2, "Miss 2", parlay.Lost, -1.0, "C", 62),
+			makeSlipEntry(1, 1, "Miss 1", parlay.Lost, -1.0, true, true, 40),
+			makeSlipEntry(2, 2, "Miss 2", parlay.Lost, -1.0, true, true, 62),
 		}
 
 		chart := record.BuildUnitsCurve(entries, record.Period{Season: 2025})
@@ -137,8 +146,8 @@ func TestBuildUnitsCurveChronologicalAndZeroLine(t *testing.T) {
 	t.Run("all-push season centers on zero line without NaN", func(t *testing.T) {
 		t.Parallel()
 		entries := []record.SlipEntry{
-			makeSlipEntry(1, 1, "Push 1", parlay.Push, 0, "", 0),
-			makeSlipEntry(2, 2, "Push 2", parlay.Push, 0, "", 0),
+			makeSlipEntry(1, 1, "Push 1", parlay.Push, 0, false, false, 0),
+			makeSlipEntry(2, 2, "Push 2", parlay.Push, 0, false, false, 0),
 		}
 
 		chart := record.BuildUnitsCurve(entries, record.Period{Season: 2025})
@@ -153,24 +162,30 @@ func TestBuildUnitsCurveChronologicalAndZeroLine(t *testing.T) {
 func TestBuildProcessMatrix(t *testing.T) {
 	t.Parallel()
 
-	t.Run("suppresses fewer than two replay-graded decided slips", func(t *testing.T) {
+	t.Run("suppresses fewer than two checked decided slips", func(t *testing.T) {
 		t.Parallel()
 		assert.False(t, record.BuildProcessMatrix(nil, record.Period{Season: 2025}).Show)
+		unchecked := makeSlipEntry(2, 2, "Unchecked", parlay.Lost, -1.0, false, true, 80)
+		uncheckedWin := makeSlipEntry(4, 4, "Unchecked Win", parlay.Won, 1.0, false, false, 40)
 		assert.False(t, record.BuildProcessMatrix([]record.SlipEntry{
-			makeSlipEntry(1, 1, "Graded", parlay.Won, 2.0, "A", 90),
-			makeSlipEntry(2, 2, "Ungraded", parlay.Lost, -1.0, "", 0),
-			makeSlipEntry(3, 3, "Push", parlay.Push, 0, "B", 80),
+			makeSlipEntry(1, 1, "Checked", parlay.Won, 2.0, true, false, 90),
+			unchecked,
+			makeSlipEntry(3, 3, "Push", parlay.Push, 0, true, false, 80),
 		}, record.Period{Season: 2025}).Show)
+		assert.False(t, record.BuildProcessMatrix([]record.SlipEntry{
+			unchecked,
+			uncheckedWin,
+		}, record.Period{Season: 2025}).Show, "unchecked slips never enter the matrix")
 	})
 
-	t.Run("places quadrants, letter fallback, and spreads overlaps deterministically", func(t *testing.T) {
+	t.Run("places flagged and not-flagged columns with positions by cut", func(t *testing.T) {
 		t.Parallel()
 		entries := []record.SlipEntry{
-			makeSlipEntry(1, 1, "Clean", parlay.Won, 3.0, "A", 92),
-			makeSlipEntry(2, 2, "Clean Twin", parlay.Won, 2.0, "A", 92),
-			makeSlipEntry(3, 3, "Tough", parlay.Lost, -1.0, "B", 0), // letter fallback 79
-			makeSlipEntry(4, 4, "Bailout", parlay.Won, 4.0, "C", 0), // letter fallback 66
-			makeSlipEntry(5, 5, "Donation", parlay.Lost, -1.0, "F", 40),
+			makeSlipEntry(1, 1, "Clean", parlay.Won, 3.0, true, false, 45),
+			makeSlipEntry(2, 2, "Clean Twin", parlay.Won, 2.0, true, false, 45),
+			makeSlipEntry(3, 3, "Tough", parlay.Lost, -1.0, true, false, 5),
+			makeSlipEntry(4, 4, "Bailout", parlay.Won, 4.0, true, true, 5),
+			makeSlipEntry(5, 5, "Donation", parlay.Lost, -1.0, true, true, 40),
 		}
 
 		chart := record.BuildProcessMatrix(entries, record.Period{Season: 2025})
@@ -180,6 +195,7 @@ func TestBuildProcessMatrix(t *testing.T) {
 		assert.Equal(t, 1, chart.ToughBeats)
 		assert.Equal(t, 1, chart.TotalBailouts)
 		assert.Equal(t, 1, chart.BookDonations)
+		assert.InDelta(t, 160.0, chart.DividerX, 0.1)
 		require.Len(t, chart.Points, 5)
 
 		byHref := make(map[string]record.ChartPoint, len(chart.Points))
@@ -192,12 +208,16 @@ func TestBuildProcessMatrix(t *testing.T) {
 			byHref[pt.Href] = pt
 		}
 
-		// A/B right of DividerX; C/F left of DividerX.
+		// Flagged slips left of DividerX; not flagged right of DividerX.
 		assert.Greater(t, byHref["/slips/1"].X, chart.DividerX)
 		assert.Greater(t, byHref["/slips/2"].X, chart.DividerX)
 		assert.Greater(t, byHref["/slips/3"].X, chart.DividerX)
 		assert.Less(t, byHref["/slips/4"].X, chart.DividerX)
 		assert.Less(t, byHref["/slips/5"].X, chart.DividerX)
+
+		// Inside each column, higher cut sits farther right.
+		assert.Greater(t, byHref["/slips/1"].X, byHref["/slips/3"].X)
+		assert.Greater(t, byHref["/slips/5"].X, byHref["/slips/4"].X)
 
 		// WON above DividerY (smaller Y); LOST below DividerY (larger Y).
 		assert.Less(t, byHref["/slips/1"].Y, chart.DividerY)
@@ -209,6 +229,16 @@ func TestBuildProcessMatrix(t *testing.T) {
 		// Overlapping identical Clean Hits are offset cleanly.
 		dist := math.Hypot(byHref["/slips/1"].X-byHref["/slips/2"].X, byHref["/slips/1"].Y-byHref["/slips/2"].Y)
 		assert.GreaterOrEqual(t, dist, 8.0)
+
+		// Popover labels show the cut chip and outcome, never a letter or score.
+		assert.Contains(t, byHref["/slips/1"].Subtitle, "Cut ~$45")
+		assert.Contains(t, byHref["/slips/1"].Subtitle, "Clean Hit")
+		assert.Contains(t, byHref["/slips/5"].Subtitle, "Cut ~$40")
+		assert.Contains(t, byHref["/slips/5"].Subtitle, "Book Donation")
+		for _, pt := range chart.Points {
+			assert.NotContains(t, pt.Subtitle, "Parlay")
+			assert.NotContains(t, pt.Subtitle, "Score")
+		}
 
 		// Determinism check.
 		again := record.BuildProcessMatrix(entries, record.Period{Season: 2025})
@@ -300,7 +330,7 @@ func TestServiceLoadSeasonExposesUnitsPLOnSlipEntry(t *testing.T) {
 	require.Len(t, report.Slips, 1)
 	assert.InDelta(t, report.Book.UnitsPL, report.Slips[0].UnitsPL, 1e-9)
 	assert.InDelta(t, 2.0, report.Slips[0].UnitsPL, 1e-9)
-	assert.Equal(t, 0, report.Slips[0].ParlayScore)
+	assert.False(t, report.Slips[0].Checked)
 }
 
 func TestBuildVersusTrend(t *testing.T) {
@@ -496,10 +526,12 @@ func TestBuildMemberTrend(t *testing.T) {
 				Leg:  db.Leg{ID: 2, Selection: "SF -3", Odds: -110, Result: parlay.Lost}, // -1.0u -> cum +1.0u
 			},
 			{
-				Week:     db.Week{Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 1},
-				Slip:     db.Slip{ID: 1, CreatedAt: time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC)},
-				Leg:      db.Leg{ID: 1, Selection: "BUF ML", Odds: 200, Result: parlay.Won}, // +2.0u -> cum +2.0u
-				LegGrade: "A",
+				Week:         db.Week{Season: 2025, SeasonType: nflverse.SeasonTypeRegular, WeekNum: 1},
+				Slip:         db.Slip{ID: 1, CreatedAt: time.Date(2025, 9, 7, 17, 0, 0, 0, time.UTC)},
+				SlipChecked:  true,
+				SlipCutShare: 0.10,
+				Leg:          db.Leg{ID: 1, Selection: "BUF ML", Odds: 200, Result: parlay.Won}, // +2.0u -> cum +2.0u
+				LegGrade:     string(analyzer.PriceTagGood),
 			},
 		}
 
@@ -520,7 +552,7 @@ func TestBuildMemberTrend(t *testing.T) {
 		require.Len(t, chart.Points, 2)
 		assert.Equal(t, "/slips/1", chart.Points[0].Href)
 		assert.Equal(t, "positive", chart.Points[0].Tone)
-		assert.Contains(t, chart.Points[0].Subtitle, "+2.0u (cum +2.0u) · Grade A · Won")
+		assert.Contains(t, chart.Points[0].Subtitle, "+2.0u (cum +2.0u) · Cut ~$10 · Won")
 		assert.Equal(t, "/slips/2", chart.Points[1].Href)
 		assert.Equal(t, "danger", chart.Points[1].Tone)
 		assert.Contains(t, chart.Points[1].Subtitle, "-1.0u (cum +1.0u) · Lost")
@@ -654,7 +686,7 @@ func TestBuildUnitsCurveMarksOnlyExtremesAndLatestOnLongCurves(t *testing.T) {
 				result = parlay.Lost
 			}
 		}
-		entries[i] = makeSlipEntry(int64(i+1), i+1, fmt.Sprintf("Slip %d", i+1), result, units, "", 0)
+		entries[i] = makeSlipEntry(int64(i+1), i+1, fmt.Sprintf("Slip %d", i+1), result, units, false, false, 0)
 	}
 
 	chart := record.BuildUnitsCurve(entries, record.Period{Season: 2025})
@@ -683,9 +715,9 @@ func TestBuildUnitsCurveMarksOnlyExtremesAndLatestOnLongCurves(t *testing.T) {
 func TestChartWeekLabelsIncludeYearOnlyForAllTime(t *testing.T) {
 	t.Parallel()
 
-	first := makeSlipEntry(1, 1, "First", parlay.Won, 1, "", 0)
+	first := makeSlipEntry(1, 1, "First", parlay.Won, 1, false, false, 0)
 	first.Week.Season = 2025
-	second := makeSlipEntry(2, 2, "Second", parlay.Won, 1, "", 0)
+	second := makeSlipEntry(2, 2, "Second", parlay.Won, 1, false, false, 0)
 	second.Week.Season = 2026
 
 	allTime := record.BuildUnitsCurve([]record.SlipEntry{first, second}, record.Period{})

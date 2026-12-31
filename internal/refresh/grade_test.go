@@ -531,7 +531,7 @@ func TestGradeSourceInvalidatesReplayCache(t *testing.T) {
 	// Warm the replay cache before auto-grading runs; the pending leg is excluded.
 	reportBefore, err := replayCache.GetOrCompute(t.Context(), store, slip.GroupID, week.Season)
 	require.NoError(t, err)
-	assert.Empty(t, reportBefore.Slips)
+	assert.Empty(t, reportBefore.SlipSummaries)
 
 	svc := New(Deps{
 		Store:  store,
@@ -549,7 +549,7 @@ func TestGradeSourceInvalidatesReplayCache(t *testing.T) {
 	// AutoGradeLegs must have invalidated replayCache so the settled leg appears.
 	reportAfter, err := replayCache.GetOrCompute(t.Context(), store, slip.GroupID, week.Season)
 	require.NoError(t, err)
-	assert.Len(t, reportAfter.Slips, 1)
+	assert.Len(t, reportAfter.SlipSummaries, 1)
 }
 
 func TestGradeSourcePickEmAutoGradeZeroAPI(t *testing.T) {

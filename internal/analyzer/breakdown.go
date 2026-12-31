@@ -143,7 +143,10 @@ func BuildChanceBreakdown(legs []Leg, review SlipReview) ChanceBreakdown {
 		out.ImpliedCombinedProb = impliedCombined
 	}
 
-	vigStackFired := hasExplanationCode(review.Parlay.Rows, explanationVigStack)
+	vigStackFired := false
+	if review.Build.Scored {
+		_, vigStackFired = vigStackImpact(review.Cut.Share)
+	}
 	out.HasVigDrag = (hasImplied && out.ImpliedCombinedProb-out.FairCombinedProb >= vigDragMinDiff) || vigStackFired
 	if hasImplied && (math.Abs(out.ImpliedCombinedProb-out.FairCombinedProb) >= vigDragMinDiff || vigStackFired) {
 		out.VigNote = fmt.Sprintf(
@@ -288,15 +291,6 @@ func matchLegReport(leg Leg, idx int, byID map[int64]LegReport, ordered []LegRep
 
 func isValidUnitProb(p float64) bool {
 	return !math.IsNaN(p) && !math.IsInf(p, 0) && p > 0 && p < 1
-}
-
-func hasExplanationCode(rows []Explanation, code string) bool {
-	for _, r := range rows {
-		if r.Code == code {
-			return true
-		}
-	}
-	return false
 }
 
 // FormatBreakdownPct formats a probability as a whole percent, with a

@@ -23,9 +23,9 @@ type MarketEvalPage struct {
 	PriceTags         []MarketEvalPriceTagView
 	PriceTagChart     MarketEvalBarChartView
 	TicketCalibration MarketEvalTicketCalibrationView
-	ParlayGrades      []MarketEvalParlayGradeView
-	ParlayChart       MarketEvalBarChartView
-	ParlayContext     MarketEvalParlayContextView
+	CutBands          []MarketEvalCutBandView
+	CutChart          MarketEvalBarChartView
+	CutContext        MarketEvalCutContextView
 	PolicyBacktests   []MarketEvalPolicyView
 	// SmallPolicyBacktests holds core 2-3 leg builds; LargePolicyBacktests
 	// holds the 4-6 leg group constructions. PolicyBacktests stays populated
@@ -105,17 +105,16 @@ type MarketEvalPriceTagView struct {
 	ROINegative        bool
 }
 
-// MarketEvalParlayContextView explains the synthetic parlay sampling scope.
-type MarketEvalParlayContextView struct {
+// MarketEvalCutContextView explains the synthetic parlay sampling scope.
+type MarketEvalCutContextView struct {
 	WeeksEvaluated int
 	UniqueGames    int
 	SampledSlips   int
 }
 
-// MarketEvalParlayGradeView summarizes synthetic 2-6 leg parlays for one A-F grade.
-type MarketEvalParlayGradeView struct {
-	Grade         string
-	GradeClass    string
+// MarketEvalCutBandView summarizes synthetic 2-6 leg parlays for one book-cut band.
+type MarketEvalCutBandView struct {
+	Band          string
 	Slips         int
 	Record        string
 	HitPct        string
@@ -248,7 +247,7 @@ func buildMarketEvalPage(base MarketEvalPage, snap *eval.Snapshot) MarketEvalPag
 	base.Coverage = MarketEvalCoverageView{
 		FinalGames:  report.Coverage.FinalGames,
 		SettledLegs: report.Coverage.SettledLegs,
-		Weeks:       report.ParlayGrades.WeeksEvaluated,
+		Weeks:       report.CutBands.WeeksEvaluated,
 	}
 	if report.Coverage.SettledLegs == 0 {
 		return base
@@ -259,12 +258,12 @@ func buildMarketEvalPage(base MarketEvalPage, snap *eval.Snapshot) MarketEvalPag
 	base.Families = buildFamilyViews(report.FamilyCalibrations)
 	base.PriceTags, base.PriceTagChart = buildPriceTagViews(report.PriceTagEfficiency)
 	base.TicketCalibration = buildTicketCalibrationView(report.TicketCalibration)
-	base.ParlayContext = MarketEvalParlayContextView{
-		WeeksEvaluated: report.ParlayGrades.WeeksEvaluated,
-		UniqueGames:    report.ParlayGrades.UniqueGames,
-		SampledSlips:   report.ParlayGrades.SampledSlips,
+	base.CutContext = MarketEvalCutContextView{
+		WeeksEvaluated: report.CutBands.WeeksEvaluated,
+		UniqueGames:    report.CutBands.UniqueGames,
+		SampledSlips:   report.CutBands.SampledSlips,
 	}
-	base.ParlayGrades, base.ParlayChart = buildParlayGradeViews(report.ParlayGrades.Rows)
+	base.CutBands, base.CutChart = buildCutBandViews(report.CutBands.Rows)
 	base.PolicyBacktests = buildPolicyViews(report.PolicyBacktests)
 	base.SmallPolicyBacktests, base.LargePolicyBacktests = partitionPolicyViews(base.PolicyBacktests)
 	base.LinterRows = buildLinterViews(report.LinterCorrelations)
@@ -633,8 +632,8 @@ func buildPriceTagViews(rows []eval.PriceTagEfficiencyRow) ([]MarketEvalPriceTag
 	return views, chart
 }
 
-func buildParlayGradeViews(rows []eval.ParlayGradeRow) ([]MarketEvalParlayGradeView, MarketEvalBarChartView) {
-	views := make([]MarketEvalParlayGradeView, 0, len(rows))
+func buildCutBandViews(rows []eval.CutBandRow) ([]MarketEvalCutBandView, MarketEvalBarChartView) {
+	views := make([]MarketEvalCutBandView, 0, len(rows))
 	bars := make([]divergingBarInput, 0, len(rows))
 
 	for _, r := range rows {
@@ -649,13 +648,12 @@ func buildParlayGradeViews(rows []eval.ParlayGradeRow) ([]MarketEvalParlayGradeV
 			unitsStr = formatUnits(r.UnitsPL)
 			roiStr = fmt.Sprintf("%+.1f%%", r.ROIPct)
 			if r.HoldSamples > 0 {
-				holdStr = fmt.Sprintf("%.2f%%", r.AvgTicketHoldPct)
+				holdStr = fmt.Sprintf("%.2f%%", r.AvgCutPct)
 			}
 		}
 
-		views = append(views, MarketEvalParlayGradeView{
-			Grade:         r.Grade,
-			GradeClass:    gradeClass(r.Grade),
+		views = append(views, MarketEvalCutBandView{
+			Band:          r.Band,
 			Slips:         r.Slips,
 			Record:        formatRecordWLP(r.WonSlips, r.LostSlips, 0),
 			HitPct:        hitStr,
@@ -669,7 +667,7 @@ func buildParlayGradeViews(rows []eval.ParlayGradeRow) ([]MarketEvalParlayGradeV
 			ROINegative:   rNeg,
 		})
 		bars = append(bars, divergingBarInput{
-			Label:   "Grade " + r.Grade,
+			Label:   r.Band,
 			ROIPct:  r.ROIPct,
 			HasData: hasData,
 		})
@@ -677,7 +675,7 @@ func buildParlayGradeViews(rows []eval.ParlayGradeRow) ([]MarketEvalParlayGradeV
 
 	chart := buildDivergingBarChart(
 		bars,
-		"Synthetic 2-6 leg Parlay grade ROI percentage horizontal bar chart from Grade A to Grade F.",
+		"Synthetic 2-6 leg book-cut band ROI percentage horizontal bar chart from under $10 to $30 and up.",
 	)
 	return views, chart
 }

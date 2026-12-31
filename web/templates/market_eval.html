@@ -315,24 +315,24 @@
       </section>
     {{end}}
 
-    {{if .ParlayGrades}}
-      <section class="space-y-3" aria-labelledby="eval-parlay-heading">
+    {{if .CutBands}}
+      <section class="space-y-3" aria-labelledby="eval-cut-heading">
         <div class="space-y-1">
-          <h2 id="eval-parlay-heading" class="text-base font-semibold">Parlay grade (A&ndash;F)</h2>
+          <h2 id="eval-cut-heading" class="text-base font-semibold">Book&rsquo;s cut bands</h2>
           <p class="text-xs text-page-muted">
-            Deterministic seeded 2&ndash;6 leg synthetic parlays across {{.ParlayContext.WeeksEvaluated}} weeks ({{.ParlayContext.UniqueGames}} unique games, {{.ParlayContext.SampledSlips}} sampled slips). Overlapping legs across slips mean outcomes are not independent.
+            Deterministic seeded 2&ndash;6 leg synthetic parlays across {{.CutContext.WeeksEvaluated}} weeks ({{.CutContext.UniqueGames}} unique games, {{.CutContext.SampledSlips}} sampled slips). Overlapping legs across slips mean outcomes are not independent.
           </p>
         </div>
 
         <div class="ui-card p-4 space-y-4">
           <svg
-            viewBox="0 0 320 {{.ParlayChart.Height}}"
+            viewBox="0 0 320 {{.CutChart.Height}}"
             class="w-full h-auto"
             role="img"
-            aria-label="{{.ParlayChart.AriaLabel}}"
+            aria-label="{{.CutChart.AriaLabel}}"
           >
-            <line x1="{{.ParlayChart.ZeroX}}" y1="4" x2="{{.ParlayChart.ZeroX}}" y2="{{.ParlayChart.LineY2}}" class="stroke-line-strong" stroke-width="1" />
-            {{range .ParlayChart.Bars}}
+            <line x1="{{.CutChart.ZeroX}}" y1="4" x2="{{.CutChart.ZeroX}}" y2="{{.CutChart.LineY2}}" class="stroke-line-strong" stroke-width="1" />
+            {{range .CutChart.Bars}}
               <text x="0" y="{{.CenterY}}" dominant-baseline="middle" class="fill-ink text-xs font-medium">{{.Label}}</text>
               {{if ne .Width "0.0"}}
                 <rect x="{{.RectX}}" y="{{.RectY}}" width="{{.Width}}" height="16" rx="3" class="{{.BarClass}}" />
@@ -342,10 +342,10 @@
           </svg>
 
           <div class="space-y-2.5 border-t border-line pt-3 sm:hidden">
-            {{range .ParlayGrades}}
+            {{range .CutBands}}
               <div class="flex items-center justify-between gap-2 text-xs">
                 <div class="space-y-0.5">
-                  <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
+                  <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold grade-neutral">{{.Band}}</span>
                   <p class="text-ink-muted">{{.Slips}} slips ({{.Record}}) &middot; Hit {{.HitPct}} &middot; Hold {{.AvgHoldPct}} &middot; {{.AvgPayout}}</p>
                 </div>
                 <div class="text-right font-mono tabular-nums">
@@ -360,7 +360,7 @@
             <table class="w-full text-left text-xs">
               <thead class="text-ink-muted">
                 <tr>
-                  <th class="py-1.5 pr-2 font-medium">Grade</th>
+                  <th class="py-1.5 pr-2 font-medium">Cut band</th>
                   <th class="px-2 py-1.5 text-right font-medium">Slips</th>
                   <th class="px-2 py-1.5 text-right font-medium">Hit %</th>
                   <th class="px-2 py-1.5 text-right font-medium">Avg payout</th>
@@ -370,10 +370,10 @@
                 </tr>
               </thead>
               <tbody class="divide-y divide-line">
-                {{range .ParlayGrades}}
+                {{range .CutBands}}
                   <tr>
                     <td class="py-2 pr-2">
-                      <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
+                      <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold grade-neutral">{{.Band}}</span>
                     </td>
                     <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Slips}}</td>
                     <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.HitPct}}</td>

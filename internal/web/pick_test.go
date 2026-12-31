@@ -1739,13 +1739,15 @@ func TestPickTrayShowsOnlyConstructionFindingsOnYourLegs(t *testing.T) {
 	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
 	body := html.UnescapeString(tray.Body.String())
 
-	assert.Contains(t, body, `data-lint="blowout_passing"`,
-		"a construction finding that names the viewer's leg belongs in the tray")
-	assert.Contains(t, body, `data-leg-note="lint"`,
-		"a shared finding renders as a heads-up line under its rows")
-	assert.Contains(t, body, "Ada's BUF -10.5")
-	assert.Contains(t, body, "Sam's Josh Allen Over 245.5 Pass Yds",
-		"a shared finding keeps the friend's side visible")
+	assert.Contains(t, body, `data-callout="callout_conflict"`,
+		"a construction finding that names the viewer's leg becomes the callout")
+	assert.Contains(t, body, `data-callout-detail`)
+	assert.Contains(t, body, "Blowout cuts passing")
+	assert.Contains(t, body, "A blowout makes teams run the clock, which cuts passing volume.")
+	assert.NotContains(t, body, `data-lint="blowout_passing"`,
+		"the Red callout is dropped from the construction tags")
+	assert.NotContains(t, body, `data-leg-note="lint"`,
+		"a finding on only a friend's picks stays out of the viewer's leg notes")
 	assert.NotContains(t, body, `data-lint="pass_catch_stack"`,
 		"a finding on only a friend's picks stays out")
 	assert.NotContains(t, body, "data-rule=")
@@ -1878,12 +1880,12 @@ func TestPickTrayRendersReviewAndRefreshesOnTrayUpdates(t *testing.T) {
 	assert.Contains(t, tray, "data-leg-review")
 	assert.Contains(t, tray, `data-chance-pill="`)
 	assert.Contains(t, tray, "data-chance-receipt")
-	assert.Contains(t, tray, `data-value-pill="`)
+	assert.Contains(t, tray, "data-price-part")
 	assert.Contains(t, tray, "data-value-receipt")
 	assert.Contains(t, tray, `data-slip-review-tags`)
 	assert.Contains(t, tray, `open:basis-full`)
-	assert.Contains(t, tray, `data-parlay-grade="`)
-	assert.Contains(t, tray, "data-parlay-receipt")
+	assert.Contains(t, tray, `data-book-cut="`)
+	assert.Contains(t, tray, "data-book-cut-receipt")
 	assert.Contains(t, tray, "data-pacing-line")
 	assert.Contains(t, tray, `data-tray-ladder`)
 	assert.Contains(t, visibleText(tray), "How chance adds up")
@@ -1903,10 +1905,12 @@ func TestPickTrayRendersReviewAndRefreshesOnTrayUpdates(t *testing.T) {
 	assert.Contains(t, tray, "James Cook Over 65.5 Rush Yds")
 	assert.Contains(t, tray, `data-lint="pass_vs_rush"`,
 		"the tray-updated refresh recomputes the review against both legs")
-	assert.Contains(t, tray, `data-slip-note="pass_vs_rush"`)
-	assert.Contains(t, tray, "Pass and run on one team")
-	assert.Contains(t, tray, "wants the ball in the air")
-	assert.NotContains(t, tray, `<article`, "tray findings render as heads-up lines")
+	assert.Contains(t, tray, `data-leg-link="pass_vs_rush"`)
+	assert.Contains(t, tray, "Share the ball")
+	assert.Contains(t, tray, "Both need a busy offense, but they share the same touches.")
+	assert.NotContains(t, tray, `data-slip-note=`)
+	assert.NotContains(t, tray, `data-leg-note=`)
+	assert.NotContains(t, tray, `<article`, "tray findings render as rows")
 	assert.Contains(t, tray, "2 of 3")
 }
 
@@ -1960,9 +1964,10 @@ func TestPickTrayRefreshesOnSlipUpdates(t *testing.T) {
 	assert.Contains(t, body, `data-chance-pill="`)
 	assert.Contains(t, body, `data-lint="pass_vs_rush"`,
 		"the slip-updated refresh recomputes the review")
-	assert.Contains(t, body, `data-slip-note="pass_vs_rush"`,
-		"an updated slip-wide heads-up line lands in the sheet's notes")
-	assert.Contains(t, body, `data-parlay-grade="`)
+	assert.Contains(t, body, `data-leg-link="pass_vs_rush"`,
+		"an updated finding lands in the sheet's rows")
+	assert.NotContains(t, body, `data-slip-note=`)
+	assert.Contains(t, body, `data-book-cut="`)
 }
 
 func TestPickOneGameViewPairsBothSides(t *testing.T) {
@@ -6081,7 +6086,7 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 		ResearchPreviewURL: "/build/bet/preview?game_id=g1",
 		Review: webui.LegReviewView{
 			Hit:   webui.HitChanceView{Has: true, Percent: "62%", Band: 3},
-			Value: webui.ValuePillView{Has: true, Tag: "Good Price", Slug: "good", Score: 88},
+			Value: webui.ValuePillView{Has: true, Badge: true, Tag: "Good Price", Slug: "good", Score: 88},
 		},
 	}
 	leg2 := webui.LegHighlightView{
@@ -6106,6 +6111,8 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 		Parlays: []webui.ParlayHighlightView{
 			{
 				Label:        "2-leg AFC East stack",
+				Cut:          webui.BookCutView{Has: true, Dollars: 14, Short: "Cut ~$14"},
+				Reason:       "Book keeps about $14 of every $100",
 				CombinedOdds: "+260",
 				CombinedPriceChance: webui.PriceChanceView{
 					Price:     "+260",
@@ -6138,6 +6145,11 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 	assert.Contains(t, out, `$10 profits $26`)
 	assert.Contains(t, out, `Split book line`)
 	assert.Contains(t, out, `Add all 2`)
+	assert.Contains(t, out, "data-book-cut-short")
+	assert.Contains(t, out, "Cut ~$14")
+	assert.Contains(t, out, "Book keeps about $14 of every $100")
+	assert.NotContains(t, out, "data-parlay-grade")
+	assert.NotContains(t, out, "data-book-cut-receipt")
 
 	// Per-leg rows inside ul.ui-ticket-rows omit per-leg implied chance.
 	parlayLegsIdx := strings.Index(out, `data-highlight-parlay`)
@@ -6490,17 +6502,19 @@ func TestPickTrayRendersLadderDisclosureAndHeadsUpLegNotes(t *testing.T) {
 	assert.Contains(t, body[reviewStart:reviewStart+ladderEnd], `data-slip-compounding`,
 		"the existing staircase card stays inside the disclosure")
 	assert.NotContains(t, body, `1 in `)
-	assert.Contains(t, body, `data-tray-slip-notes`)
-	assert.Contains(t, body, `data-sgp-straight-math-note`)
-	assert.Contains(t, body, `data-leg-notes`)
-	assert.Contains(t, body, `data-leg-note="lint"`)
-	assert.Contains(t, body, `data-lint="blowout_passing"`)
+	assert.Contains(t, body, `data-callout="callout_conflict"`)
+	assert.Contains(t, body, `data-callout-detail`)
+	assert.NotContains(t, body, `data-lint="blowout_passing"`,
+		"the Red callout is dropped from the finding rows")
+	assert.Contains(t, body, `data-leg-link="pass_catch_stack"`)
 	assert.Contains(t, body, `data-lint="pass_catch_stack"`)
-	assert.Contains(t, body, `data-lint-severity="red"`)
 	assert.Contains(t, body, `data-lint-severity="green"`)
+	assert.Contains(t, body, "Rise together")
 	assert.Contains(t, body, "Blowout and passing volume")
-	assert.Contains(t, body, "Pass-catch stack")
-	assert.NotContains(t, body, `data-tray-lint-badges`)
+	assert.NotContains(t, body, `data-slip-note=`)
+	assert.NotContains(t, body, `data-sgp-straight-math-note`)
+	assert.NotContains(t, body, `data-leg-note=`)
+	assert.Contains(t, body, `data-leg-symbol`)
 }
 
 func TestPickSwapRendersDashedBeforeAfterChancePreview(t *testing.T) {
@@ -7359,7 +7373,7 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 	assert.Contains(t, trayBody, `data-track="preview-stake"`)
 	assert.NotContains(t, trayBody, `data-sgp-straight-math-note`)
 
-	// Same-game legs show the straight-math disclaimer.
+	// Same-game legs carry the point once in the cut receipt's notes.
 	require.NoError(t, fixture.store.DeleteLeg(t.Context(), legB.ID))
 	addStoredLeg(t, fixture, db.Leg{
 		UserID:     fixture.user.ID,
@@ -7376,9 +7390,9 @@ func TestPickDockAndTrayRenderPayoutPreview(t *testing.T) {
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
 	require.Equal(t, http.StatusOK, sgpTray.Code, sgpTray.Body.String())
 	sgpBody := html.UnescapeString(sgpTray.Body.String())
-	assert.Contains(t, sgpBody, `data-sgp-straight-math-note`)
-	assert.Contains(t, sgpBody, `Straight math`)
-	assert.Contains(t, sgpBody, `same-game parlays lower`)
+	assert.NotContains(t, sgpBody, `data-sgp-straight-math-note`)
+	assert.Contains(t, sgpBody, `data-book-cut-notes`)
+	assert.Contains(t, sgpBody, "Books pay less on same-game combos, so the real cut is probably higher.")
 
 	// Prior saved wager stake overrides the default $10 preview stake.
 	priorSlip, err := fixture.store.CreateSlip(

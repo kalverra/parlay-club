@@ -3,7 +3,6 @@ package record
 import (
 	"cmp"
 	"slices"
-	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/parlay"
@@ -20,14 +19,14 @@ const (
 	MinTransparencyLegs = 20
 )
 
-// TransparencySummary rolls up settled slips and legs by pre-kickoff Parlay
-// grade, Price tag, Hit-chance band, and construction linter findings.
+// TransparencySummary rolls up settled slips and legs by pre-kickoff book cut,
+// Price tag, Hit-chance band, and construction linter findings.
 type TransparencySummary struct {
 	GradedSlips    int
 	DecidedLegs    int
 	LowSample      bool
 	ProcessOutcome ProcessOutcomeCounts
-	ParlayGrades   []ParlayGradeRow
+	CutBands       []CutBandRow
 	PriceTags      []PriceTagRow
 	HitChanceBands []HitChanceBandRow
 	Linter         LinterSummary
@@ -48,16 +47,17 @@ type ProcessOutcomeCounts struct {
 	BookDonations int
 }
 
-// ParlayGradeRow summarizes settled slips sharing a pre-kickoff Parlay letter.
-type ParlayGradeRow struct {
-	Grade            string
-	Slips            int
-	Wins             int
-	Losses           int
-	Pushes           int
-	UnitsPL          float64
-	AvgTicketHoldPct *float64
-	ProcessOutcome   ProcessOutcomeCounts
+// CutBandRow summarizes checked settled slips sharing a pre-kickoff book-cut
+// band.
+type CutBandRow struct {
+	Band           string
+	Slips          int
+	Wins           int
+	Losses         int
+	Pushes         int
+	UnitsPL        float64
+	AvgCutPct      *float64
+	ProcessOutcome ProcessOutcomeCounts
 }
 
 // PriceTagRow summarizes decided legs sharing a pre-kickoff Price tag.
@@ -100,8 +100,6 @@ type LinterSummary struct {
 	GreenSlips LinterBucket
 }
 
-var parlayGradeOrder = []string{"A", "B", "C", "D", "F"}
-
 var hitChanceBandLabels = map[int]string{
 	1: "65%+",
 	2: "45–65%",
@@ -125,45 +123,37 @@ func BuildTransparency(slips []Slip, legs []Leg, grades replay.RecordGrades) Tra
 
 	gradedByID, legsBySlip := indexGradedSlipsAndLegs(graded, legs)
 
-	gradeAccs := make(map[string]*parlayGradeAcc, len(parlayGradeOrder))
+	cutBandAccs := make([]cutBandAcc, len(analyzer.CutBandLabels))
 	for _, s := range graded {
 		slipSummary, hasSummary := resolveSlipSummary(s.ID, grades)
 		if !hasSummary {
 			continue
 		}
 
-		letter := normalizeParlayLetter(slipSummary.ParlayLetter)
-		if letter == "" {
-			continue
-		}
-
 		summary.GradedSlips++
 		units := slipUnitsPL(s.Result, legsBySlip[s.ID])
 
-		acc := gradeAccs[letter]
-		if acc == nil {
-			acc = &parlayGradeAcc{grade: letter}
-			gradeAccs[letter] = acc
-		}
-		acc.addSlip(s.Result, units, slipSummary.TicketHoldPct)
+		band := analyzer.CutBandIndex(slipSummary.CutShare)
+		acc := &cutBandAccs[band]
+		acc.addSlip(s.Result, units, slipSummary.CutShare)
 
-		po := analyzer.ClassifyProcessResult(letter, s.Result)
+		po := analyzer.ClassifyProcessResult(slipSummary.Checked, slipSummary.CalloutCode != "", s.Result)
 		addProcessOutcome(&acc.processOutcome, po.Key)
 		addProcessOutcome(&summary.ProcessOutcome, po.Key)
 
-		if _, hasFullSummary := grades.SlipSummaries[s.ID]; hasFullSummary {
-			if len(slipSummary.RedCodes) > 0 {
-				summary.Linter.RedSlips.add(s.Result, units)
-			} else {
-				summary.Linter.CleanSlips.add(s.Result, units)
-			}
-			if len(slipSummary.GreenCodes) > 0 {
-				summary.Linter.GreenSlips.add(s.Result, units)
-			}
+		if len(slipSummary.RedCodes) > 0 {
+			summary.Linter.RedSlips.add(s.Result, units)
+		} else {
+			summary.Linter.CleanSlips.add(s.Result, units)
+		}
+		if len(slipSummary.GreenCodes) > 0 {
+			summary.Linter.GreenSlips.add(s.Result, units)
 		}
 	}
 
-	summary.ParlayGrades = finalizeParlayGrades(gradeAccs)
+	if summary.GradedSlips > 0 {
+		summary.CutBands = finalizeCutBands(cutBandAccs)
+	}
 
 	tagIndex := map[analyzer.PriceTag]int{
 		analyzer.PriceTagGood:   0,
@@ -236,11 +226,8 @@ func indexGradedSlipsAndLegs(graded []Slip, legs []Leg) (map[int64]Slip, map[int
 }
 
 func resolveSlipSummary(slipID int64, grades replay.RecordGrades) (replay.SlipReviewSummary, bool) {
-	if s, ok := grades.SlipSummaries[slipID]; ok && s.ParlayLetter != "" {
+	if s, ok := grades.SlipSummaries[slipID]; ok && s.Checked {
 		return s, true
-	}
-	if letter, ok := grades.Slips[slipID]; ok && letter != "" {
-		return replay.SlipReviewSummary{ParlayLetter: letter}, true
 	}
 	return replay.SlipReviewSummary{}, false
 }
@@ -253,15 +240,6 @@ func resolveLegSummary(legID int64, grades replay.RecordGrades) (replay.LegRevie
 		return replay.LegReviewSummary{PriceTag: tag}, true
 	}
 	return replay.LegReviewSummary{}, false
-}
-
-func normalizeParlayLetter(letter string) string {
-	norm := strings.ToUpper(strings.TrimSpace(letter))
-	norm = strings.TrimRight(norm, "+-")
-	if slices.Contains(parlayGradeOrder, norm) {
-		return norm
-	}
-	return ""
 }
 
 func slipUnitsPL(result parlay.Result, slipLegs []Leg) float64 {
@@ -301,19 +279,18 @@ func (b *LinterBucket) add(result parlay.Result, units float64) {
 	}
 }
 
-type parlayGradeAcc struct {
-	grade          string
+type cutBandAcc struct {
 	slips          int
 	wins           int
 	losses         int
 	pushes         int
 	unitsPL        float64
-	holdSum        float64
-	holdCount      int
+	cutSum         float64
+	cutCount       int
 	processOutcome ProcessOutcomeCounts
 }
 
-func (a *parlayGradeAcc) addSlip(result parlay.Result, units, ticketHoldPct float64) {
+func (a *cutBandAcc) addSlip(result parlay.Result, units, cutShare float64) {
 	a.slips++
 	a.unitsPL += units
 	switch result {
@@ -324,34 +301,31 @@ func (a *parlayGradeAcc) addSlip(result parlay.Result, units, ticketHoldPct floa
 	case parlay.Push:
 		a.pushes++
 	}
-	if ticketHoldPct > 0 {
-		a.holdSum += ticketHoldPct
-		a.holdCount++
+	if cutShare > 0 {
+		a.cutSum += cutShare
+		a.cutCount++
 	}
 }
 
-func finalizeParlayGrades(accs map[string]*parlayGradeAcc) []ParlayGradeRow {
-	rows := make([]ParlayGradeRow, 0, len(accs))
-	for _, grade := range parlayGradeOrder {
-		acc := accs[grade]
-		if acc == nil || acc.slips == 0 {
-			continue
+func finalizeCutBands(accs []cutBandAcc) []CutBandRow {
+	rows := make([]CutBandRow, len(analyzer.CutBandLabels))
+	for i, label := range analyzer.CutBandLabels {
+		acc := accs[i]
+		var avgCut *float64
+		if acc.cutCount > 0 {
+			pct := (acc.cutSum / float64(acc.cutCount)) * 100
+			avgCut = &pct
 		}
-		var avgHold *float64
-		if acc.holdCount > 0 {
-			pct := (acc.holdSum / float64(acc.holdCount)) * 100
-			avgHold = &pct
+		rows[i] = CutBandRow{
+			Band:           label,
+			Slips:          acc.slips,
+			Wins:           acc.wins,
+			Losses:         acc.losses,
+			Pushes:         acc.pushes,
+			UnitsPL:        acc.unitsPL,
+			AvgCutPct:      avgCut,
+			ProcessOutcome: acc.processOutcome,
 		}
-		rows = append(rows, ParlayGradeRow{
-			Grade:            acc.grade,
-			Slips:            acc.slips,
-			Wins:             acc.wins,
-			Losses:           acc.losses,
-			Pushes:           acc.pushes,
-			UnitsPL:          acc.unitsPL,
-			AvgTicketHoldPct: avgHold,
-			ProcessOutcome:   acc.processOutcome,
-		})
 	}
 	return rows
 }

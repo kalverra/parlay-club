@@ -63,7 +63,8 @@ type LegHighlight struct {
 // Red construction finding.
 type ParlayHighlight struct {
 	Legs         []LegHighlight
-	Grade        analyzer.ParlayGrade
+	Build        analyzer.BuildScore
+	Cut          analyzer.BookCut
 	CombinedOdds int
 	Label        string
 	Reason       string
@@ -791,7 +792,7 @@ func scoreCombo(
 	}
 
 	review := analyzer.ReviewSlip(analyzerLegs, games)
-	if review.Parlay.Letter == "" {
+	if !review.Build.Scored {
 		return parlayCandidate{}, false
 	}
 	for _, finding := range review.Lints {
@@ -827,16 +828,17 @@ func scoreCombo(
 		hasStack: stackRule != "",
 		highlight: ParlayHighlight{
 			Legs:         legs,
-			Grade:        review.Parlay,
+			Build:        review.Build,
+			Cut:          review.Cut,
 			CombinedOdds: combinedOdds,
 			Label:        label,
-			Reason:       review.Parlay.Verdict,
+			Reason:       review.Cut.Headline,
 		},
 	}, true
 }
 
 func compareParlayCandidates(a, b parlayCandidate) int {
-	if c := cmp.Compare(b.highlight.Grade.Score, a.highlight.Grade.Score); c != 0 {
+	if c := cmp.Compare(b.highlight.Build.Score, a.highlight.Build.Score); c != 0 {
 		return c
 	}
 	if a.hasStack != b.hasStack {

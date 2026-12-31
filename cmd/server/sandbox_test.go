@@ -1663,7 +1663,7 @@ func TestSandboxRecordBookReflectsGradedStages(t *testing.T) {
 
 	// 2. Stage transitions via POST /dev/sandbox/stage: early-loss (2-3-0),
 	// all-clear (3-2-0), and sunday-complete (3-2-0), each adding Week 9 Sandbox
-	// with its own replayed Parlay grade and Process vs. Outcome stamp.
+	// with its own replayed check, callout, and Process vs. Outcome stamp.
 	stageExpectations := []struct {
 		stage      sandbox.Stage
 		wantRecord string
@@ -1709,8 +1709,8 @@ func assertSandboxRecordBookState(
 	assert.Contains(t, recBody, wantRecord, label)
 	assert.Contains(t, recBody, fmt.Sprintf("%d graded slips", wantSlips), label)
 
-	// Replayed Parlay grade and all four Process vs. Outcome quadrants.
-	assert.Contains(t, recBody, "Parlay ", label)
+	// Replayed book cut and all four Process vs. Outcome quadrants.
+	assert.Contains(t, recBody, "Cut ", label)
 	for _, quadrant := range []string{
 		"Clean Hit",
 		"Total Bailout",
@@ -1784,7 +1784,7 @@ func assertSandboxRecordBookState(
 		assert.Contains(t, memberResp.body, "vs odds", "%s %s should be qualified", label, mc.wantName)
 		assert.NotContains(t, memberResp.body, "6+ decided to qualify", "%s %s", label, mc.wantName)
 		assert.Contains(t, memberResp.body, "logged wager", "%s %s Dollar P/L", label, mc.wantName)
-		assert.Contains(t, memberBody, "Parlay ", "%s %s Parlay grade", label, mc.wantName)
+		assert.Contains(t, memberBody, "Cut ", "%s %s book cut", label, mc.wantName)
 		assert.Contains(t, memberBody, "data-process-outcome=", "%s %s Process vs. Outcome", label, mc.wantName)
 
 		for _, tag := range mc.wantTags {
@@ -2192,7 +2192,7 @@ func TestSandboxRuntimeSharesSlipsInstanceAndInvalidatesReplayCache(t *testing.T
 
 	reportBefore, err := replayCache.GetOrCompute(ctx, store, seed.SharedGroup.ID, seed.Week.Season)
 	require.NoError(t, err)
-	assert.Len(t, reportBefore.Slips, 4)
+	assert.Len(t, reportBefore.SlipSummaries, 4)
 
 	require.NoError(t, runtime.refresher.RunOnce(ctx))
 
@@ -2202,7 +2202,7 @@ func TestSandboxRuntimeSharesSlipsInstanceAndInvalidatesReplayCache(t *testing.T
 
 	reportAfter, err := replayCache.GetOrCompute(ctx, store, seed.SharedGroup.ID, seed.Week.Season)
 	require.NoError(t, err)
-	assert.Len(t, reportAfter.Slips, len(reportBefore.Slips)+1)
+	assert.Len(t, reportAfter.SlipSummaries, len(reportBefore.SlipSummaries)+1)
 }
 
 func TestSandboxDrawerEndpointAndChrome(t *testing.T) {

@@ -100,6 +100,12 @@ The shared `@layer components` primitives are:
   `padding: 0.25rem 0.5rem`. At `640px+` the pick cells widen to `6.5rem` with `gap: 0.5rem`.
 - **`.ui-ticket-cell` / `.ui-market-btn`** keep `min-height: 2.75rem` (`44px`) and tighten to `padding: 0.25rem` for
   two-line pick content.
+- **`.ui-leg-link`** is the construction finding disclosure: its summary is a single `min-height: 2.75rem` line of up to
+  three overlapping `20px` compact `leg-visual` pictures (no jersey number), a kind symbol, and a short label; opening
+  it reveals the sentence, named-leg chips, and guide link. Only three rows show at once, with the rest behind
+  `+N more`.
+- **`.ui-leg-symbol`** is the tiny plain-span kind symbol beside a named leg row; it stays inline so the row keeps its
+  `64px` budget.
 
 ## Touch floor and expanded hit areas
 
@@ -131,9 +137,10 @@ On the pick board:
 - The identity column gets `minmax(0, 1fr)` of the row. Every leg row carries a small identity picture from the
   `leg-visual` partial in `web/templates/media.html`: a prop row shows the player's portrait in a ring of their team
   color with the jersey number on it, a game-line row shows the team's logo (a total shows both), and the picture
-  replaces the text it stands for instead of adding width. The team logo takes the abbreviation's place in the metadata
-  subline and inside a spread or moneyline cell, with the text it replaced kept for assistive tech. A missing or failed
-  image falls back to initials or the team abbreviation.
+  replaces the text it stands for instead of adding width. Its compact size drops the jersey badge and shrinks to `20px`
+  for finding-row stacks. The team logo takes the abbreviation's place in the metadata subline and inside a spread or
+  moneyline cell, with the text it replaced kept for assistive tech. A missing or failed image falls back to initials or
+  the team abbreviation.
 - The metadata subline beside position and team marks only the book the row does not price, from the
   `split-line-other-book` partial in `web/templates/media.html`: on phones the book code reads as text, and from `640px`
   the book's `14px` logo (`book-logo-sm`) sits beside its line in `font-mono text-2xs tabular-nums`, with the book code
@@ -210,6 +217,7 @@ Two gates keep the contract from drifting:
 
 - [Architecture](../../ARCHITECTURE.md#phone-first-layout-and-density): the cross-cutting view and enforcement gates.
 - [Slips](slips.md#the-pick-board): the pick board, split lines, alternate-line drawers, and pick interactions.
-- [Analyzer](analyzer.md): Hit chance, Price tag, and Parlay grade that every pick row displays beside its price.
+- [Analyzer](analyzer.md): Hit chance and Price tag that every pick row displays beside its price, plus the slip's
+  book's cut and callout.
 - [Record Book](record-book.md): compact standings, closed slips, and profile screens using the shared row and chip
   primitives.

@@ -157,7 +157,8 @@ first full build succeeds, so a failed first boot retries instead of restoring a
 Because the replay transport bypasses `archive.Transport`, `internal/sandbox/history.go` (`SeedHistory`) seeds
 pre-kickoff `api_responses` / `api_bodies` rows and completed prior-week data directly into SQLite during
 `rebuildMorning` (right after `SeedScenario` and before `replay.Cache.InvalidateAll`). This lets `internal/replay`
-compute `Parlay grade`, leg `Price tag`, and `Process vs. Outcome` stamps through the normal production replay path.
+compute the replay check, callout, book cut, leg `Price tag`, and `Process vs. Outcome` stamps through the normal
+production replay path.
 
 - **Prior completed weeks (Weeks 5–8):** `SeedHistory` creates four completed weeks (`2026`, regular season) with three
   final games per week (`NYJ @ KC`, `WSH @ LAR`, `NE @ GB`), one `GRADED` slip per week (`Week 5 Sandbox` through
@@ -330,8 +331,8 @@ determinism, and invalid input handling.
   unknown week, an unregistered The Odds API request, an unknown stage, and a missing fixture file all fail closed.
 
 `internal/sandbox/history_test.go` verifies `SeedHistory` across Weeks 5–8 and active Week 9: pre-kickoff `odds:lines`
-and `espn:roster:{id}` archives at `MorningTime()`, replayable `Parlay grade` values, all four `Process vs. Outcome`
-quadrants, Record Book qualification, streaks, earned tags, wagers, and active-week grading.
+and `espn:roster:{id}` archives at `MorningTime()`, replayable review checks, all four `Process vs. Outcome` quadrants,
+Record Book qualification, streaks, earned tags, wagers, and active-week grading.
 
 `internal/sandbox/state_test.go` covers the one-row stage record, rejects a stage the registry does not know, and checks
 the scenario clock and every stage name and time. `cmd/server/sandbox_test.go` boots a fresh sandbox through the real
@@ -342,7 +343,7 @@ and sync state; proves the seeded people and slip are real service rows; checks 
 backoff disappear; shows a sentinel normal dev file is untouched; observes the post-commit week and slip signals; and
 proves the signed-in persona keeps a working session and shared group after reset.
 `TestSandboxRecordBookReflectsGradedStages` verifies `/record` and `/record/members/{id}` render qualified members,
-earned tags, Dollar P/L, `Sole killer`, and replayed `Parlay grade` + `Process vs. Outcome` stamps after boot, stage
+earned tags, Dollar P/L, `Sole killer`, and replayed book cut + `Process vs. Outcome` stamps after boot, stage
 transitions, and reset. One server test opens the featured game the way a browser does: it syncs props, resolves Joe
 Burrow against the replayed roster, reads the injury report, and fetches his game log, so a missing research fixture
 fails the suite instead of only showing up in the logs. Another opens a non-featured game and checks that its props and

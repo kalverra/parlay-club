@@ -23,29 +23,29 @@ func TestBuildSlumpNudgeNoSlump(t *testing.T) {
 		{
 			name: "two losses",
 			slips: []SlumpSlipInput{
-				{SlipID: 1, Result: parlay.Lost, LegCount: 3, ParlayLetter: "B"},
-				{SlipID: 2, Result: parlay.Lost, LegCount: 4, ParlayLetter: "C"},
+				{SlipID: 1, Result: parlay.Lost, LegCount: 3, Checked: true},
+				{SlipID: 2, Result: parlay.Lost, LegCount: 4, Checked: true, Flagged: true},
 			},
 		},
 		{
 			name: "win resets three losses",
 			slips: []SlumpSlipInput{
-				{SlipID: 1, Result: parlay.Lost, LegCount: 3, ParlayLetter: "B"},
-				{SlipID: 2, Result: parlay.Lost, LegCount: 3, ParlayLetter: "B"},
-				{SlipID: 3, Result: parlay.Lost, LegCount: 3, ParlayLetter: "B"},
-				{SlipID: 4, Result: parlay.Won, LegCount: 3, ParlayLetter: "A"},
-				{SlipID: 5, Result: parlay.Lost, LegCount: 3, ParlayLetter: "C"},
-				{SlipID: 6, Result: parlay.Lost, LegCount: 3, ParlayLetter: "C"},
+				{SlipID: 1, Result: parlay.Lost, LegCount: 3, Checked: true},
+				{SlipID: 2, Result: parlay.Lost, LegCount: 3, Checked: true},
+				{SlipID: 3, Result: parlay.Lost, LegCount: 3, Checked: true},
+				{SlipID: 4, Result: parlay.Won, LegCount: 3, Checked: true},
+				{SlipID: 5, Result: parlay.Lost, LegCount: 3, Checked: true, Flagged: true},
+				{SlipID: 6, Result: parlay.Lost, LegCount: 3, Checked: true, Flagged: true},
 			},
 		},
 		{
 			name: "push resets three losses",
 			slips: []SlumpSlipInput{
-				{SlipID: 1, Result: parlay.Lost, LegCount: 4, ParlayLetter: "C"},
-				{SlipID: 2, Result: parlay.Lost, LegCount: 4, ParlayLetter: "C"},
-				{SlipID: 3, Result: parlay.Lost, LegCount: 4, ParlayLetter: "C"},
-				{SlipID: 4, Result: parlay.Push, LegCount: 2, ParlayLetter: "A"},
-				{SlipID: 5, Result: parlay.Lost, LegCount: 4, ParlayLetter: "D"},
+				{SlipID: 1, Result: parlay.Lost, LegCount: 4, Checked: true, Flagged: true},
+				{SlipID: 2, Result: parlay.Lost, LegCount: 4, Checked: true, Flagged: true},
+				{SlipID: 3, Result: parlay.Lost, LegCount: 4, Checked: true, Flagged: true},
+				{SlipID: 4, Result: parlay.Push, LegCount: 2, Checked: true},
+				{SlipID: 5, Result: parlay.Lost, LegCount: 4, Checked: true, Flagged: true},
 			},
 		},
 	}
@@ -62,10 +62,10 @@ func TestBuildSlumpNudgeToughBeatStreak(t *testing.T) {
 	t.Parallel()
 
 	slips := []SlumpSlipInput{
-		{SlipID: 1, Result: parlay.Won, LegCount: 3, ParlayLetter: "A"},
-		{SlipID: 2, Result: parlay.Lost, LegCount: 3, ParlayLetter: "A"},
-		{SlipID: 3, Result: parlay.Lost, LegCount: 4, ParlayLetter: "B+"},
-		{SlipID: 4, Result: parlay.Lost, LegCount: 3, ParlayLetter: "B-"},
+		{SlipID: 1, Result: parlay.Won, LegCount: 3, Checked: true},
+		{SlipID: 2, Result: parlay.Lost, LegCount: 3, Checked: true},
+		{SlipID: 3, Result: parlay.Lost, LegCount: 4, Checked: true},
+		{SlipID: 4, Result: parlay.Lost, LegCount: 3, Checked: true},
 	}
 
 	nudge := BuildSlumpNudge(slips, 3)
@@ -74,7 +74,7 @@ func TestBuildSlumpNudgeToughBeatStreak(t *testing.T) {
 	assert.False(t, nudge.Winless)
 	assert.True(t, nudge.SuggestSafe)
 	assert.Contains(t, nudge.Headline, "3 straight tough beats")
-	assert.Contains(t, nudge.Detail, "A/B")
+	assert.Equal(t, "Nothing flagged on these. Every leg has to win, and that's hard.", nudge.Detail)
 	assert.NotEmpty(t, nudge.Levers)
 	assertSlumpNudgeCopy(t, "tough beat", nudge)
 }
@@ -83,10 +83,10 @@ func TestBuildSlumpNudgeWinlessFraming(t *testing.T) {
 	t.Parallel()
 
 	slips := []SlumpSlipInput{
-		{SlipID: 1, Result: parlay.Lost, LegCount: 3, ParlayLetter: "A"},
-		{SlipID: 2, Result: parlay.Lost, LegCount: 3, ParlayLetter: "B"},
-		{SlipID: 3, Result: parlay.Lost, LegCount: 4, ParlayLetter: "B"},
-		{SlipID: 4, Result: parlay.Lost, LegCount: 3, ParlayLetter: "A"},
+		{SlipID: 1, Result: parlay.Lost, LegCount: 3, Checked: true},
+		{SlipID: 2, Result: parlay.Lost, LegCount: 3, Checked: true},
+		{SlipID: 3, Result: parlay.Lost, LegCount: 4, Checked: true},
+		{SlipID: 4, Result: parlay.Lost, LegCount: 3, Checked: true},
 	}
 
 	nudge := BuildSlumpNudge(slips, 2)
@@ -103,9 +103,9 @@ func TestBuildSlumpNudgeFixableHabits(t *testing.T) {
 	t.Run("single red conflict", func(t *testing.T) {
 		t.Parallel()
 		slips := []SlumpSlipInput{
-			{SlipID: 1, Result: parlay.Lost, LegCount: 4, ParlayLetter: "B", RedConflicts: 1},
-			{SlipID: 2, Result: parlay.Lost, LegCount: 4, ParlayLetter: "C", RedConflicts: 0},
-			{SlipID: 3, Result: parlay.Lost, LegCount: 3, ParlayLetter: "D", RedConflicts: 0},
+			{SlipID: 1, Result: parlay.Lost, LegCount: 4, Checked: true, RedConflicts: 1},
+			{SlipID: 2, Result: parlay.Lost, LegCount: 4, Checked: true, Flagged: true, RedConflicts: 0},
+			{SlipID: 3, Result: parlay.Lost, LegCount: 3, Checked: true, Flagged: true, RedConflicts: 0},
 		}
 		nudge := BuildSlumpNudge(slips, 3)
 		require.NotNil(t, nudge)
@@ -117,9 +117,9 @@ func TestBuildSlumpNudgeFixableHabits(t *testing.T) {
 	t.Run("red conflicts", func(t *testing.T) {
 		t.Parallel()
 		slips := []SlumpSlipInput{
-			{SlipID: 1, Result: parlay.Lost, LegCount: 4, ParlayLetter: "B", RedConflicts: 1},
-			{SlipID: 2, Result: parlay.Lost, LegCount: 4, ParlayLetter: "C", RedConflicts: 1},
-			{SlipID: 3, Result: parlay.Lost, LegCount: 3, ParlayLetter: "D", RedConflicts: 0},
+			{SlipID: 1, Result: parlay.Lost, LegCount: 4, Checked: true, RedConflicts: 1},
+			{SlipID: 2, Result: parlay.Lost, LegCount: 4, Checked: true, Flagged: true, RedConflicts: 1},
+			{SlipID: 3, Result: parlay.Lost, LegCount: 3, Checked: true, Flagged: true, RedConflicts: 0},
 		}
 		nudge := BuildSlumpNudge(slips, 3)
 		require.NotNil(t, nudge)
@@ -134,10 +134,10 @@ func TestBuildSlumpNudgeFixableHabits(t *testing.T) {
 	t.Run("heavy leg counts", func(t *testing.T) {
 		t.Parallel()
 		slips := []SlumpSlipInput{
-			{SlipID: 1, Result: parlay.Won, LegCount: 3, ParlayLetter: "A"},
-			{SlipID: 2, Result: parlay.Lost, LegCount: 6, ParlayLetter: "C"},
-			{SlipID: 3, Result: parlay.Lost, LegCount: 5, ParlayLetter: "C"},
-			{SlipID: 4, Result: parlay.Lost, LegCount: 5, ParlayLetter: "D"},
+			{SlipID: 1, Result: parlay.Won, LegCount: 3, Checked: true},
+			{SlipID: 2, Result: parlay.Lost, LegCount: 6, Checked: true, Flagged: true},
+			{SlipID: 3, Result: parlay.Lost, LegCount: 5, Checked: true, Flagged: true},
+			{SlipID: 4, Result: parlay.Lost, LegCount: 5, Checked: true, Flagged: true},
 		}
 		nudge := BuildSlumpNudge(slips, 4)
 		require.NotNil(t, nudge)
@@ -151,9 +151,12 @@ func TestBuildSlumpNudgeFixableHabits(t *testing.T) {
 	t.Run("bloat and high hold props", func(t *testing.T) {
 		t.Parallel()
 		slips := []SlumpSlipInput{
-			{SlipID: 1, Result: parlay.Lost, LegCount: 3, ParlayLetter: "C", HasBloat: true, HighHoldLegs: 1},
-			{SlipID: 2, Result: parlay.Lost, LegCount: 3, ParlayLetter: "C", HighHoldLegs: 2},
-			{SlipID: 3, Result: parlay.Lost, LegCount: 4, ParlayLetter: "D", HighHoldLegs: 1},
+			{
+				SlipID: 1, Result: parlay.Lost, LegCount: 3,
+				Checked: true, Flagged: true, HasBloat: true, HighHoldLegs: 1,
+			},
+			{SlipID: 2, Result: parlay.Lost, LegCount: 3, Checked: true, Flagged: true, HighHoldLegs: 2},
+			{SlipID: 3, Result: parlay.Lost, LegCount: 4, Checked: true, Flagged: true, HighHoldLegs: 1},
 		}
 		nudge := BuildSlumpNudge(slips, 2)
 		require.NotNil(t, nudge)
@@ -162,17 +165,17 @@ func TestBuildSlumpNudgeFixableHabits(t *testing.T) {
 		assertSlumpNudgeCopy(t, "bloat high hold", nudge)
 	})
 
-	t.Run("grade c-f fallback", func(t *testing.T) {
+	t.Run("flagged fallback", func(t *testing.T) {
 		t.Parallel()
 		slips := []SlumpSlipInput{
-			{SlipID: 1, Result: parlay.Lost, LegCount: 3, ParlayLetter: "C"},
-			{SlipID: 2, Result: parlay.Lost, LegCount: 3, ParlayLetter: "D"},
-			{SlipID: 3, Result: parlay.Lost, LegCount: 4, ParlayLetter: "F"},
+			{SlipID: 1, Result: parlay.Lost, LegCount: 3, Checked: true, Flagged: true},
+			{SlipID: 2, Result: parlay.Lost, LegCount: 3, Checked: true, Flagged: true},
+			{SlipID: 3, Result: parlay.Lost, LegCount: 4, Checked: true, Flagged: true},
 		}
 		nudge := BuildSlumpNudge(slips, 3)
 		require.NotNil(t, nudge)
 		assert.True(t, nudge.SuggestSafe)
-		assert.Contains(t, nudge.Detail, "C or worse")
+		assert.Contains(t, nudge.Detail, "had a flagged problem before kickoff")
 		assertSlumpNudgeCopy(t, "c-f fallback", nudge)
 	})
 }

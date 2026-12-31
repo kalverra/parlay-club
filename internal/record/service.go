@@ -89,13 +89,14 @@ func (r SeasonReport) UserByID(userID int64) (db.User, bool) {
 	return u, ok
 }
 
-// SlipEntry is one graded slip in a season report with its replay grade,
-// score, unit P/L, and Process vs. Outcome classification.
+// SlipEntry is one graded slip in a season report with its replay check,
+// callout, book cut, unit P/L, and Process vs. Outcome classification.
 type SlipEntry struct {
 	Slip           db.Slip
 	Week           db.Week
-	ParlayGrade    string
-	ParlayScore    int
+	Checked        bool
+	CalloutCode    string
+	CutShare       float64
 	UnitsPL        float64
 	ProcessOutcome analyzer.ProcessOutcome
 }
@@ -105,7 +106,8 @@ type SlipEntry struct {
 type MemberBet struct {
 	Week               db.Week
 	Slip               db.Slip
-	SlipGrade          string
+	SlipChecked        bool
+	SlipCutShare       float64
 	SlipProcessOutcome analyzer.ProcessOutcome
 	Leg                db.Leg
 	LegGrade           string
@@ -489,12 +491,11 @@ func (s *Service) SlumpNudge(
 			LegCount: len(legsBySlip[gs.Slip.ID]),
 		}
 		if summary, ok := grades.SlipSummaries[gs.Slip.ID]; ok {
-			input.ParlayLetter = summary.ParlayLetter
+			input.Checked = summary.Checked
+			input.Flagged = summary.CalloutCode != ""
 			input.RedConflicts = len(summary.RedCodes)
 			input.HasBloat = summary.HasBloat
 			input.HighHoldLegs = summary.HighHoldLegs
-		} else if letter := grades.Slips[gs.Slip.ID]; letter != "" {
-			input.ParlayLetter = letter
 		}
 		inputs = append(inputs, input)
 	}
@@ -503,8 +504,8 @@ func (s *Service) SlumpNudge(
 }
 
 // SlipProcessOutcome returns the Process vs. Outcome classification for one
-// graded slip. Non-graded slips, missing replay grades, or a nil cache return
-// a zero ProcessOutcome without error.
+// graded slip. Non-graded slips, unchecked replay summaries, or a nil cache
+// return a zero ProcessOutcome without error.
 func (s *Service) SlipProcessOutcome(ctx context.Context, slip db.Slip) (analyzer.ProcessOutcome, error) {
 	if slip.Status != db.SlipGraded || s.cache == nil {
 		return analyzer.ProcessOutcome{}, nil
@@ -514,11 +515,11 @@ func (s *Service) SlipProcessOutcome(ctx context.Context, slip db.Slip) (analyze
 		return analyzer.ProcessOutcome{}, err
 	}
 	grades := s.loadGrades(ctx, slip.GroupID, week.Season)
-	grade := grades.Slips[slip.ID]
-	if grade == "" {
+	summary, ok := grades.SlipSummaries[slip.ID]
+	if !ok || !summary.Checked {
 		return analyzer.ProcessOutcome{}, nil
 	}
-	return analyzer.ClassifyProcessResult(grade, slip.Result), nil
+	return analyzer.ClassifyProcessResult(summary.Checked, summary.CalloutCode != "", slip.Result), nil
 }
 
 func (s *Service) loadGradesForPeriod(
@@ -543,7 +544,6 @@ func (s *Service) loadGradesForPeriod(
 	slices.Sort(seasons)
 
 	merged := replay.RecordGrades{
-		Slips:         make(map[int64]string),
 		Legs:          make(map[int64]string),
 		SlipSummaries: make(map[int64]replay.SlipReviewSummary),
 		LegSummaries:  make(map[int64]replay.LegReviewSummary),
@@ -563,9 +563,6 @@ func (s *Service) loadGradesForPeriod(
 }
 
 func mergeGrades(dst *replay.RecordGrades, src replay.RecordGrades) {
-	if dst.Slips == nil {
-		dst.Slips = make(map[int64]string)
-	}
 	if dst.Legs == nil {
 		dst.Legs = make(map[int64]string)
 	}
@@ -575,7 +572,6 @@ func mergeGrades(dst *replay.RecordGrades, src replay.RecordGrades) {
 	if dst.LegSummaries == nil {
 		dst.LegSummaries = make(map[int64]replay.LegReviewSummary)
 	}
-	maps.Copy(dst.Slips, src.Slips)
 	maps.Copy(dst.Legs, src.Legs)
 	maps.Copy(dst.SlipSummaries, src.SlipSummaries)
 	maps.Copy(dst.LegSummaries, src.LegSummaries)
@@ -695,14 +691,14 @@ func buildSeasonEntries(
 
 	// GradedSlipsForGroupSeason returns oldest first; iterate in reverse for newest first.
 	for _, gs := range slices.Backward(slips) {
-		slipGrade := grades.Slips[gs.Slip.ID]
-		parlayScore := grades.SlipSummaries[gs.Slip.ID].ParlayScore
-		outcome := analyzer.ClassifyProcessResult(slipGrade, gs.Slip.Result)
+		slipSummary := grades.SlipSummaries[gs.Slip.ID]
+		outcome := analyzer.ClassifyProcessResult(slipSummary.Checked, slipSummary.CalloutCode != "", gs.Slip.Result)
 		entries = append(entries, SlipEntry{
 			Slip:           gs.Slip,
 			Week:           gs.Week,
-			ParlayGrade:    slipGrade,
-			ParlayScore:    parlayScore,
+			Checked:        slipSummary.Checked,
+			CalloutCode:    slipSummary.CalloutCode,
+			CutShare:       slipSummary.CutShare,
 			UnitsPL:        slipUnitsPL(gs.Slip.Result, recLegsBySlip[gs.Slip.ID]),
 			ProcessOutcome: outcome,
 		})
@@ -712,7 +708,8 @@ func buildSeasonEntries(
 			memberBets[leg.UserID] = append(memberBets[leg.UserID], MemberBet{
 				Week:               gs.Week,
 				Slip:               gs.Slip,
-				SlipGrade:          slipGrade,
+				SlipChecked:        slipSummary.Checked,
+				SlipCutShare:       slipSummary.CutShare,
 				SlipProcessOutcome: outcome,
 				Leg:                leg,
 				LegGrade:           grades.Legs[leg.ID],

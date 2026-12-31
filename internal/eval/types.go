@@ -251,28 +251,28 @@ type PolicyBacktestRow struct {
 	ROIPct           float64 `json:"roi_pct"`
 }
 
-// ParlayGradeRow summarizes settled synthetic 2-6 leg parlays for one
-// analyzer Parlay grade letter (A-F).
-type ParlayGradeRow struct {
-	Grade            string  `json:"grade"`
+// CutBandRow summarizes settled synthetic 2-6 leg parlays for one book-cut
+// band for the market report.
+type CutBandRow struct {
+	Band             string  `json:"band"`
 	Slips            int     `json:"slips"`
 	WonSlips         int     `json:"won_slips"`
 	LostSlips        int     `json:"lost_slips"`
 	HitPct           float64 `json:"hit_pct"`
 	AvgPayoutDecimal float64 `json:"avg_payout_decimal"`
-	AvgTicketHoldPct float64 `json:"avg_ticket_hold_pct"`
+	AvgCutPct        float64 `json:"avg_cut_pct"`
 	HoldSamples      int     `json:"hold_samples"`
 	UnitsPL          float64 `json:"units_pl"`
 	ROIPct           float64 `json:"roi_pct"`
 }
 
-// ParlayGradeSummary holds deterministic seeded synthetic 2-6 leg parlay
-// outcomes grouped by analyzer Parlay grade (A-F) along with sampling context.
-type ParlayGradeSummary struct {
-	WeeksEvaluated int              `json:"weeks_evaluated"`
-	UniqueGames    int              `json:"unique_games"`
-	SampledSlips   int              `json:"sampled_slips"`
-	Rows           []ParlayGradeRow `json:"rows"`
+// CutBandSummary holds deterministic seeded synthetic 2-6 leg parlay
+// outcomes grouped by book-cut band along with sampling context.
+type CutBandSummary struct {
+	WeeksEvaluated int          `json:"weeks_evaluated"`
+	UniqueGames    int          `json:"unique_games"`
+	SampledSlips   int          `json:"sampled_slips"`
+	Rows           []CutBandRow `json:"rows"`
 }
 
 // TicketGap summarizes predicted versus actual hit rate for one ticket scope.
@@ -330,6 +330,6 @@ type Report struct {
 	LinterCorrelations []LinterCorrelationRow  `json:"linter_correlations"`
 	PairDiscovery      PairDiscoverySummary    `json:"pair_discovery"`
 	PolicyBacktests    []PolicyBacktestRow     `json:"policy_backtests"`
-	ParlayGrades       ParlayGradeSummary      `json:"parlay_grades"`
+	CutBands           CutBandSummary          `json:"cut_bands"`
 	TicketCalibration  TicketCalibration       `json:"ticket_calibration"`
 }

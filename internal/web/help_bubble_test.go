@@ -116,6 +116,19 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 		Line:       new(47.5),
 		Odds:       -110,
 	})
+	// A teammate rushing over beside the passing over renders a Yellow leg
+	// link row with its own guide bubble.
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "RUSH_YDS",
+		Selection:  "James Cook Over 65.5 Rush Yds",
+		Team:       new("BUF"),
+		PlayerName: new("James Cook"),
+		Side:       new("OVER"),
+		Line:       new(65.5),
+		Odds:       -110,
+	})
 
 	fetch := func(path string, htmx bool) string {
 		t.Helper()
@@ -185,7 +198,7 @@ func TestHelpBubblesTargetExistingDocsAnchors(t *testing.T) {
 	for _, fragment := range []string{
 		"hit-chance",
 		"value-grade",
-		"parlay-grade",
+		"ticket-cost",
 		"sweat-pacing",
 		"sys-live",
 	} {

@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/record"
@@ -130,13 +131,9 @@ func TestBuildWeeklyRecapAllModesAndAwards(t *testing.T) {
 	}
 
 	grades := replay.RecordGrades{
-		Slips: map[int64]string{
-			101: "A",
-			102: "B",
-		},
 		SlipSummaries: map[int64]replay.SlipReviewSummary{
-			101: {ParlayLetter: "A", ParlayScore: 92},
-			102: {ParlayLetter: "B", ParlayScore: 81},
+			101: {Checked: true, CutShare: 0.04},
+			102: {Checked: true, CalloutCode: analyzer.CalloutConflict, CutShare: 0.08},
 		},
 	}
 
@@ -157,10 +154,12 @@ func TestBuildWeeklyRecapAllModesAndAwards(t *testing.T) {
 	assert.Equal(t, 0, recap.CoOp.Pushes)
 	require.Len(t, recap.CoOp.Slips, 2)
 	assert.Equal(t, int64(101), recap.CoOp.Slips[0].Slip.ID)
-	assert.Equal(t, "A", recap.CoOp.Slips[0].ParlayGrade)
-	assert.Equal(t, 92, recap.CoOp.Slips[0].ParlayScore)
+	assert.True(t, recap.CoOp.Slips[0].Checked)
+	assert.InDelta(t, 0.04, recap.CoOp.Slips[0].CutShare, 1e-9)
+	assert.Equal(t, "clean_hit", recap.CoOp.Slips[0].ProcessOutcome.Key)
 	assert.True(t, recap.CoOp.Slips[0].Autopsy.Show)
 	assert.Equal(t, int64(102), recap.CoOp.Slips[1].Slip.ID)
+	assert.Equal(t, "book_donation", recap.CoOp.Slips[1].ProcessOutcome.Key)
 	assert.Equal(t, cam.ID, recap.CoOp.Slips[1].Autopsy.SoleKillerUserID)
 
 	// Versus rollup.

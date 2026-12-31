@@ -102,17 +102,17 @@ func TestCacheGetOrComputeAndInvalidate(t *testing.T) {
 	// First compute for group A and group B (grades every settled slip).
 	gradesA1, err := cache.GetOrCompute(ctx, store, groupA.ID, 2025)
 	require.NoError(t, err)
-	require.Len(t, gradesA1.Slips, 1)
+	require.Len(t, gradesA1.SlipSummaries, 1)
 	require.Len(t, gradesA1.Legs, 1)
-	assert.NotEmpty(t, gradesA1.Slips)
+	assert.NotEmpty(t, gradesA1.SlipSummaries)
 
 	gradesB1, err := cache.GetOrCompute(ctx, store, groupB.ID, 2025)
 	require.NoError(t, err)
-	require.Len(t, gradesB1.Slips, 1)
+	require.Len(t, gradesB1.SlipSummaries, 1)
 
 	global1, err := cache.GetOrCompute(ctx, store, 0, 2025)
 	require.NoError(t, err)
-	require.Len(t, global1.Slips, 2)
+	require.Len(t, global1.SlipSummaries, 2)
 	require.Len(t, global1.Legs, 2)
 
 	// Add another settled slip to both groups in DB without invalidating yet.
@@ -122,15 +122,15 @@ func TestCacheGetOrComputeAndInvalidate(t *testing.T) {
 	// Cache hits should still return 1 slip for both groups and 2 for global.
 	hitA, err := cache.GetOrCompute(ctx, store, groupA.ID, 2025)
 	require.NoError(t, err)
-	assert.Len(t, hitA.Slips, 1)
+	assert.Len(t, hitA.SlipSummaries, 1)
 
 	hitB, err := cache.GetOrCompute(ctx, store, groupB.ID, 2025)
 	require.NoError(t, err)
-	assert.Len(t, hitB.Slips, 1)
+	assert.Len(t, hitB.SlipSummaries, 1)
 
 	hitGlobal, err := cache.GetOrCompute(ctx, store, 0, 2025)
 	require.NoError(t, err)
-	assert.Len(t, hitGlobal.Slips, 2)
+	assert.Len(t, hitGlobal.SlipSummaries, 2)
 
 	// Invalidate only group A: group A recomputes (2 slips), global recomputes
 	// (4 slips), group B stays cached (1 slip).
@@ -145,28 +145,28 @@ func TestCacheGetOrComputeAndInvalidate(t *testing.T) {
 	require.NoError(t, err)
 	got, ok := fresh.GetCached(groupA.ID, 2025)
 	assert.True(t, ok)
-	assert.Len(t, got.Slips, 2)
+	assert.Len(t, got.SlipSummaries, 2)
 	fresh.InvalidateGroup(groupA.ID)
 	_, ok = fresh.GetCached(groupA.ID, 2025)
 	assert.False(t, ok)
 
 	gradesA2, err := cache.GetOrCompute(ctx, store, groupA.ID, 2025)
 	require.NoError(t, err)
-	assert.Len(t, gradesA2.Slips, 2)
+	assert.Len(t, gradesA2.SlipSummaries, 2)
 
 	global2, err := cache.GetOrCompute(ctx, store, 0, 2025)
 	require.NoError(t, err)
-	assert.Len(t, global2.Slips, 4)
+	assert.Len(t, global2.SlipSummaries, 4)
 
 	stillCachedB, err := cache.GetOrCompute(ctx, store, groupB.ID, 2025)
 	require.NoError(t, err)
-	assert.Len(t, stillCachedB.Slips, 1)
+	assert.Len(t, stillCachedB.SlipSummaries, 1)
 
 	// InvalidateAll clears group B as well.
 	cache.InvalidateAll()
 	gradesB2, err := cache.GetOrCompute(ctx, store, groupB.ID, 2025)
 	require.NoError(t, err)
-	assert.Len(t, gradesB2.Slips, 2)
+	assert.Len(t, gradesB2.SlipSummaries, 2)
 }
 
 func TestCacheConcurrency(t *testing.T) {
@@ -199,7 +199,7 @@ func TestCacheConcurrency(t *testing.T) {
 			for j := range 10 {
 				grades, err := cache.GetOrCompute(ctx, store, group.ID, 2025)
 				assert.NoError(t, err)
-				assert.Len(t, grades.Slips, 1)
+				assert.Len(t, grades.SlipSummaries, 1)
 				if (id+j)%5 == 0 {
 					cache.InvalidateGroup(group.ID)
 				}

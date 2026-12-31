@@ -171,7 +171,7 @@ func TestTicketCalibrationTiedLegsRaiseSameGameExcessOnly(t *testing.T) {
 	}
 }
 
-func TestTicketCalibrationLeavesParlayGradesUnchanged(t *testing.T) {
+func TestTicketCalibrationLeavesCutBandsUnchanged(t *testing.T) {
 	t.Parallel()
 
 	makeGame := func(gid string, week int, res parlay.Result) EvaluatedGame {
@@ -238,12 +238,12 @@ func TestTicketCalibrationLeavesParlayGradesUnchanged(t *testing.T) {
 		},
 	}
 
-	want, err := buildParlayGradeSummaryCtx(t.Context(), slate)
+	want, err := buildCutBandSummaryCtx(t.Context(), slate)
 	require.NoError(t, err)
 	require.Positive(t, want.SampledSlips)
 
 	report, err := EvaluateSlateWithContext(t.Context(), slate, Options{})
 	require.NoError(t, err)
-	assert.Equal(t, want, report.ParlayGrades, "ticket sampling must not move the Parlay grade sample")
+	assert.Equal(t, want, report.CutBands, "ticket sampling must not move the cut band sample")
 	assert.Equal(t, 2, report.TicketCalibration.WeeksEvaluated)
 }

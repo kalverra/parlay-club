@@ -1516,17 +1516,17 @@ func TestHighHoldPropsIncludesAnytimeTDWithZeroQuoteHold(t *testing.T) {
 	assert.InDelta(t, 20.28, highHold.AvgTicketHoldPct, 0.1)
 }
 
-func TestParlayGradeSummaryDeterminismAndOpposingExclusion(t *testing.T) {
+func TestCutBandSummaryDeterminismAndOpposingExclusion(t *testing.T) {
 	t.Parallel()
 
 	empty := eval.EvaluateSlate(eval.MarketSlate{})
-	assert.Equal(t, 0, empty.ParlayGrades.WeeksEvaluated)
-	assert.Equal(t, 0, empty.ParlayGrades.UniqueGames)
-	assert.Equal(t, 0, empty.ParlayGrades.SampledSlips)
-	require.Len(t, empty.ParlayGrades.Rows, 5)
-	for i, wantGrade := range []string{"A", "B", "C", "D", "F"} {
-		assert.Equal(t, wantGrade, empty.ParlayGrades.Rows[i].Grade)
-		assert.Equal(t, 0, empty.ParlayGrades.Rows[i].Slips)
+	assert.Equal(t, 0, empty.CutBands.WeeksEvaluated)
+	assert.Equal(t, 0, empty.CutBands.UniqueGames)
+	assert.Equal(t, 0, empty.CutBands.SampledSlips)
+	require.Len(t, empty.CutBands.Rows, 4)
+	for i, wantBand := range analyzer.CutBandLabels {
+		assert.Equal(t, wantBand, empty.CutBands.Rows[i].Band)
+		assert.Equal(t, 0, empty.CutBands.Rows[i].Slips)
 	}
 
 	// Single game with only opposing sides (BUF -3.5 vs MIA +3.5, and Over 45.5 vs Under 45.5)
@@ -1584,9 +1584,9 @@ func TestParlayGradeSummaryDeterminismAndOpposingExclusion(t *testing.T) {
 		},
 	}
 	oppReport := eval.EvaluateSlate(opposingOnly)
-	assert.Equal(t, 0, oppReport.ParlayGrades.SampledSlips, "opposing spread sides must be excluded")
-	assert.Equal(t, 0, oppReport.ParlayGrades.WeeksEvaluated)
-	assert.Equal(t, 0, oppReport.ParlayGrades.UniqueGames)
+	assert.Equal(t, 0, oppReport.CutBands.SampledSlips, "opposing spread sides must be excluded")
+	assert.Equal(t, 0, oppReport.CutBands.WeeksEvaluated)
+	assert.Equal(t, 0, oppReport.CutBands.UniqueGames)
 
 	// Also verify opposing Over/Under on the same player prop cannot be paired.
 	opposingProp := eval.MarketSlate{
@@ -1633,7 +1633,7 @@ func TestParlayGradeSummaryDeterminismAndOpposingExclusion(t *testing.T) {
 		},
 	}
 	oppPropReport := eval.EvaluateSlate(opposingProp)
-	assert.Equal(t, 0, oppPropReport.ParlayGrades.SampledSlips, "opposing player prop sides must be excluded")
+	assert.Equal(t, 0, oppPropReport.CutBands.SampledSlips, "opposing player prop sides must be excluded")
 }
 
 func TestPairDiscoveryMarginalBaselineFiltersSkewAndKeepsTrueCorrelation(t *testing.T) {
@@ -1976,15 +1976,16 @@ func TestEvaluateSlateLinterCorrelationsSkipsSingleLegYellow(t *testing.T) {
 	}
 }
 
-func TestParlayGradeSummaryMathAndDeterminism(t *testing.T) {
+func TestCutBandSummaryMathAndDeterminism(t *testing.T) {
 	t.Parallel()
 
 	// Build 2 weeks x 2 games = 4 games, where:
-	// - Week 1: g1 and g2 each have a Good Price (+100, Won) SPREAD leg with 4% hold.
+	// - Week 1: g1 and g2 each have a +105 SPREAD leg with 52% fair prob and 4% hold.
 	//   Only 2-leg cross-game parlays are possible (1 unique 2-leg slip in Week 1),
-	//   scoring A (both legs Good Price +100, 52% fair prob), winning 4.00x (+3.00 units).
-	// - Week 2: g3 and g4 each have a Rip Off (-250, Lost) SPREAD leg with 10% hold.
-	//   Only 1 unique 2-leg slip in Week 2, scoring F/D, losing (-1.00 units).
+	//   landing in the under $10 cut band and winning 4.2025x (+3.2025 units).
+	// - Week 2: g3 and g4 each have a -450 SPREAD leg with 35% fair prob and 12% hold.
+	//   Only 1 unique 2-leg slip in Week 2, landing in the $20–29 cut band and
+	//   losing (-1.00 units).
 	makeGame := func(gid, home, away string, season, week, odds int, fairProb, hold float64, res parlay.Result) eval.EvaluatedGame {
 		return eval.EvaluatedGame{
 			Game: analyzer.Game{
@@ -2041,42 +2042,42 @@ func TestParlayGradeSummaryMathAndDeterminism(t *testing.T) {
 
 	reportA := eval.EvaluateSlate(slate)
 	reportB := eval.EvaluateSlate(slate)
-	assert.Equal(t, reportA.ParlayGrades, reportB.ParlayGrades, "parlay grade sampling must be deterministic")
+	assert.Equal(t, reportA.CutBands, reportB.CutBands, "cut band sampling must be deterministic")
 
-	summary := reportA.ParlayGrades
+	summary := reportA.CutBands
 	assert.Equal(t, 2, summary.WeeksEvaluated)
 	assert.Equal(t, 4, summary.UniqueGames)
 	assert.Equal(t, 2, summary.SampledSlips)
-	require.Len(t, summary.Rows, 5)
+	require.Len(t, summary.Rows, 4)
 
-	byGrade := make(map[string]eval.ParlayGradeRow, 5)
+	byBand := make(map[string]eval.CutBandRow, 4)
 	for _, r := range summary.Rows {
-		byGrade[r.Grade] = r
+		byBand[r.Band] = r
 	}
 
-	// Week 1 slip: +105 x +105 (2.05 * 2.05 = 4.2025x), Grade A, Won (+3.2025 units).
-	gradeA := byGrade["A"]
-	assert.Equal(t, 1, gradeA.Slips)
-	assert.Equal(t, 1, gradeA.WonSlips)
-	assert.Equal(t, 0, gradeA.LostSlips)
-	assert.InDelta(t, 100.0, gradeA.HitPct, 1e-6)
-	assert.InDelta(t, 4.2025, gradeA.AvgPayoutDecimal, 1e-4)
-	assert.InDelta(t, 3.2025, gradeA.UnitsPL, 1e-4)
-	assert.InDelta(t, 320.25, gradeA.ROIPct, 1e-2)
-	assert.Equal(t, 1, gradeA.HoldSamples)
-	assert.Greater(t, gradeA.AvgTicketHoldPct, 0.0)
+	// Week 1 slip: +105 x +105 (2.05 * 2.05 = 4.2025x), under $10 cut, Won (+3.2025 units).
+	lowBand := byBand["under $10"]
+	assert.Equal(t, 1, lowBand.Slips)
+	assert.Equal(t, 1, lowBand.WonSlips)
+	assert.Equal(t, 0, lowBand.LostSlips)
+	assert.InDelta(t, 100.0, lowBand.HitPct, 1e-6)
+	assert.InDelta(t, 4.2025, lowBand.AvgPayoutDecimal, 1e-4)
+	assert.InDelta(t, 3.2025, lowBand.UnitsPL, 1e-4)
+	assert.InDelta(t, 320.25, lowBand.ROIPct, 1e-2)
+	assert.Equal(t, 1, lowBand.HoldSamples)
+	assert.Greater(t, lowBand.AvgCutPct, 0.0)
 
-	// Week 2 slip: -450 x -450 (1.2222 * 1.2222 = 1.4938x), heavy chalk + high hold => Grade F, Lost (-1.00 units).
-	gradeF := byGrade["F"]
-	assert.Equal(t, 1, gradeF.Slips)
-	assert.Equal(t, 0, gradeF.WonSlips)
-	assert.Equal(t, 1, gradeF.LostSlips)
-	assert.InDelta(t, 0.0, gradeF.HitPct, 1e-6)
-	assert.InDelta(t, 1.4938, gradeF.AvgPayoutDecimal, 1e-3)
-	assert.InDelta(t, -1.0, gradeF.UnitsPL, 1e-6)
-	assert.InDelta(t, -100.0, gradeF.ROIPct, 1e-6)
-	assert.Equal(t, 1, gradeF.HoldSamples)
-	assert.Greater(t, gradeF.AvgTicketHoldPct, gradeA.AvgTicketHoldPct)
+	// Week 2 slip: -450 x -450 (1.2222 * 1.2222 = 1.4938x), high cut, Lost (-1.00 units).
+	highBand := byBand["$20–29"]
+	assert.Equal(t, 1, highBand.Slips)
+	assert.Equal(t, 0, highBand.WonSlips)
+	assert.Equal(t, 1, highBand.LostSlips)
+	assert.InDelta(t, 0.0, highBand.HitPct, 1e-6)
+	assert.InDelta(t, 1.4938, highBand.AvgPayoutDecimal, 1e-3)
+	assert.InDelta(t, -1.0, highBand.UnitsPL, 1e-6)
+	assert.InDelta(t, -100.0, highBand.ROIPct, 1e-6)
+	assert.Equal(t, 1, highBand.HoldSamples)
+	assert.Greater(t, highBand.AvgCutPct, lowBand.AvgCutPct)
 }
 
 func TestLoadMarketSlatePacingAndCancellation(t *testing.T) {

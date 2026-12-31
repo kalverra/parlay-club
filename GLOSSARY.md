@@ -54,8 +54,10 @@ A single-leg tag (`Good Price`, `Fair Price`, or `Rip Off`) for what a leg's pri
 measured rows only: heavy chalk, measured two-way hold above 5%, key-number hooks, and price against the median book.
 Estimated hold is a note and never moves the tag. `Good Price` needs a positive measured row and a score of 88 or
 higher, `Rip Off` needs a material measured negative or two negatives, and everything else is `Fair Price`. Win
-probability is not part of the score. The tag's facts list the rows that moved it, and a leg with no price or an `OTHER`
-market gets no tag.
+probability is not part of the score. Only `Good Price` and `Rip Off` wear a pill badge on a leg; `Fair Price` keeps its
+tag for ranking, filters, replay, reports, the grouped board, and tables, while its verdict and facts sit in the leg's
+Hit chance receipt under a plain "Price" heading. A leg with no price or an `OTHER` market gets no tag and no Price
+heading.
 
 _Avoid:_ edge score, value grade
 
@@ -79,28 +81,34 @@ _Avoid:_ confidence score, pick rating
 
 ## Construction linter
 
-The Red, Yellow, and Green checks that look at how a slip's legs fit together. Red flags a real conflict, such as a
-favorite spread beside a game total Under. Yellow notes a crowded, book-restricted, or pre-kickoff injury or weather
-heads-up, such as three legs in one game on a multi-game slate. Green marks legs that move together, such as a passing
-over beside a same-team receiving over. Findings name their legs and never block a pick, and the first Green finding in
-each game carries a note that books price the same-game payout down.
+The Red, Yellow, Note, and Green checks that look at how a slip's legs fit together. Red flags a real conflict, such as
+a favorite spread beside a game total Under. Yellow notes a crowded, book-restricted, or pre-kickoff injury or weather
+heads-up. Note is a plain count with no warning, such as two or three legs in one game on a multi-game slate. Green
+marks legs that move together, such as a passing over beside a same-team receiving over. Findings name their legs and
+never block a pick; the Book's cut receipt carries the note that books pay less on same-game combos.
 
 _Avoid:_ slip checker, conflict engine
 
-## Parlay grade
+## Book's cut
 
-A letter from `A` to `F`, with no plus or minus, for a whole slip. It starts from the average Price tag score of the
-graded legs, then moves on bloat (a long build that pays little), a ticket hold above 25%, and each Red construction
-finding. Unpriced legs are counted and left out of the average; a slip with no priced legs gets no parlay grade. The
-letter never claims a win chance.
+The share of a fair payout the sportsbook keeps across a whole ticket, shown as dollars per `$100`. Each leg's cut uses
+its measured hold or a typical hold when no two-way price exists, and the ticket cut multiplies the legs. Same-game
+combos and guessed holds can make the real cut higher, so it is always an estimate.
 
-_Avoid:_ ticket edge, slip EV
+_Avoid:_ vig stack, hold penalty
+
+## Callout
+
+The one problem worth raising on a slip, picked in order: a Red construction finding, then a Rip Off leg, then a long
+build that pays little. A clean slip has no callout and no praise.
+
+_Avoid:_ warning banner, verdict
 
 ## Sweat pacing
 
 The shape of a slip's afternoon: its kickoffs grouped into Eastern-time windows from Thursday night through Monday
 night, a line counting the legs in each window, and a note for a long wait or an all-in-1-PM build. Pacing never moves a
-grade.
+Price tag, the book's cut, or the callout.
 
 _Avoid:_ sweat score, kickoff score
 
@@ -114,11 +122,12 @@ _Avoid:_ model fair value, true probability
 
 ## Process vs. Outcome
 
-A post-game 2x2 classification that pairs a settled slip's one pre-kickoff Parlay grade with its `Won` or `Lost` result,
-so a good build that lost reads as variance instead of a bad pick: an `A`–`B` Parlay grade yields `Clean Hit` or
-`Tough Beat`, and a `C`–`F` Parlay grade yields `Total Bailout` or `Book Donation`. The letter comes from replaying the
-slip's pre-kickoff games and odds through the same review the slip showed before kickoff. Pushed, voided, pending, and
-ungraded entries are left unclassified.
+A post-game 2x2 classification that pairs whether a settled slip was checked before kickoff and whether its Callout
+fired with its `Won` or `Lost` result, so a slip that lost without a flagged problem reads as variance instead of a bad
+pick: a checked slip with nothing flagged yields `Clean Hit` or `Tough Beat`, and one that fired a callout yields
+`Total Bailout` or `Book Donation`. The check and callout come from replaying the slip's pre-kickoff games and odds
+through the same review the slip showed before kickoff. Pushed, voided, pending, and unchecked entries are left
+unclassified.
 
 ## Pick-Em
 
@@ -243,7 +252,7 @@ _Avoid:_ combo fee, correlation penalty
 
 One named starting parlay card (`Clean Lines`, `Price Shopper`, `Game-Script Stack`, `All-Day Sweat`, or
 `Honest Longshot`) built deterministically from cached dual-book odds for an empty slip, pick slate, game detail, or
-Build target. Each card shows its grade, combined Hit chance, odds, and legs; **+ Add** adds the legs to the viewer's
-open slots in a single batch.
+Build target. Each card shows its book's cut, combined Hit chance, odds, and legs; **+ Add** adds the legs to the
+viewer's open slots in a single batch.
 
 _Avoid:_ starter base, auto parlay, preset ticket, template slip

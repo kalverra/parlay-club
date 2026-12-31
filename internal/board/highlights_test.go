@@ -304,8 +304,9 @@ func TestSelectHighlightsParlayCombos(t *testing.T) {
 		})
 		require.Len(t, got.Parlays, 1)
 		assert.Equal(t, "Shootout stack", got.Parlays[0].Label)
-		assert.NotEmpty(t, got.Parlays[0].Grade.Letter)
-		assert.NotEmpty(t, got.Parlays[0].Reason)
+		assert.True(t, got.Parlays[0].Build.Scored)
+		assert.True(t, got.Parlays[0].Cut.Has)
+		assert.Equal(t, got.Parlays[0].Cut.Headline, got.Parlays[0].Reason)
 	})
 
 	t.Run("SameGameOnly prevents cross-game parlays", func(t *testing.T) {

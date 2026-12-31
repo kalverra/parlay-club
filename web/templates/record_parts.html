@@ -138,7 +138,7 @@
     {{if .Transparency.HasData}}
       <div class="space-y-2.5 sm:space-y-4" data-transparency-section>
         <p class="text-xs text-page-muted">
-          Pre-kickoff Parlay grades, Price tags, Hit-chance buckets, and construction checks measured against final results.
+          Pre-kickoff book cuts, Price tags, Hit-chance buckets, and construction checks measured against final results.
         </p>
 
         {{if .Transparency.LowSample}}
@@ -151,13 +151,13 @@
           <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="process-matrix">
             <div class="space-y-0.5">
               <h3 class="text-sm font-semibold text-ink">Process vs. outcome</h3>
-              <p class="text-xs text-ink-muted">Pre-kickoff Parlay score (B/C cutpoint at 73) vs. final slip result</p>
+              <p class="text-xs text-ink-muted">Flagged or not flagged before kickoff vs. final slip result; position inside a column is the book&rsquo;s cut</p>
             </div>
             <svg
               viewBox="{{.ProcessMatrixChart.ViewBox}}"
               class="w-full h-auto overflow-visible"
               role="img"
-              aria-label="Process versus outcome 2 by 2 scatter matrix"
+              aria-label="Process versus outcome matrix with flagged and not flagged columns"
             >
               <rect x="18" y="22" width="284" height="116" rx="4" fill="none" class="stroke-line" stroke-width="1" />
               <line x1="{{.ProcessMatrixChart.DividerX}}" y1="22" x2="{{.ProcessMatrixChart.DividerX}}" y2="138" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
@@ -168,9 +168,8 @@
               <text x="296" y="132" text-anchor="end" class="fill-accent text-xs font-medium">Tough Beat ({{.ProcessMatrixChart.ToughBeats}})</text>
               <text x="14" y="54" text-anchor="end" class="fill-ink-subtle text-xs font-medium">W</text>
               <text x="14" y="112" text-anchor="end" class="fill-ink-subtle text-xs font-medium">L</text>
-              <text x="18" y="154" text-anchor="start" class="fill-ink-subtle text-xs">Low</text>
-              <text x="{{.ProcessMatrixChart.DividerX}}" y="154" text-anchor="middle" class="fill-ink-muted text-xs font-mono">B/C 73</text>
-              <text x="302" y="154" text-anchor="end" class="fill-ink-subtle text-xs">High</text>
+              <text x="18" y="154" text-anchor="start" class="fill-ink-subtle text-xs">Flagged</text>
+              <text x="302" y="154" text-anchor="end" class="fill-ink-subtle text-xs">Not flagged</text>
               {{range .ProcessMatrixChart.Points}}
                 <g
                   tabindex="0"
@@ -191,16 +190,16 @@
           </div>
         {{end}}
 
-        {{if .Transparency.ParlayGrades}}
+        {{if .Transparency.CutBands}}
           <div class="space-y-2">
-            <h3 class="text-sm font-semibold">By Parlay grade</h3>
+            <h3 class="text-sm font-semibold">By book&rsquo;s cut</h3>
 
             <div class="space-y-2.5 sm:hidden">
-              {{range .Transparency.ParlayGrades}}
+              {{range .Transparency.CutBands}}
                 <div class="ui-card ui-card-pad space-y-2">
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
-                      <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
+                      <span class="rounded-full border px-2 py-0.5 text-xs font-semibold grade-neutral">{{.Label}}</span>
                       <span class="text-xs text-ink-muted">{{.Slips}} slip{{if ne .Slips 1}}s{{end}} &middot; {{.Record}}</span>
                     </div>
                     <span class="font-mono text-sm font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink{{end}}">
@@ -209,17 +208,14 @@
                   </div>
                   <div class="grid grid-cols-2 gap-2 border-t border-line pt-2 text-xs">
                     <div>
-                      <p class="text-ink-subtle">Avg hold</p>
-                      <p class="mt-0.5 font-mono font-medium tabular-nums text-ink">{{.AvgHold}}</p>
+                      <p class="text-ink-subtle">Avg cut</p>
+                      <p class="mt-0.5 font-mono font-medium tabular-nums text-ink">{{.AvgCut}}</p>
                     </div>
                     <div>
                       <p class="text-ink-subtle">Process vs. outcome</p>
                       <p class="mt-0.5 font-mono tabular-nums text-ink-muted">
-                        {{if or (eq .Grade "A") (eq .Grade "B")}}
-                          Clean {{.CleanHits}} &middot; Beat {{.ToughBeats}}
-                        {{else}}
-                          Bailout {{.TotalBailouts}} &middot; Donation {{.BookDonations}}
-                        {{end}}
+                        Clean {{.CleanHits}} &middot; Beat {{.ToughBeats}}<br>
+                        Bailout {{.TotalBailouts}} &middot; Donation {{.BookDonations}}
                       </p>
                     </div>
                   </div>
@@ -231,32 +227,29 @@
               <table class="w-full text-left text-sm">
                 <thead class="border-b border-line text-xs font-medium text-ink-muted">
                   <tr>
-                    <th class="px-4 py-2.5">Grade</th>
+                    <th class="px-4 py-2.5">Cut band</th>
                     <th class="px-3 py-2.5 text-right">Slips</th>
                     <th class="px-3 py-2.5 text-right">Record</th>
                     <th class="px-3 py-2.5 text-right">Units P/L</th>
-                    <th class="px-3 py-2.5 text-right">Avg hold</th>
+                    <th class="px-3 py-2.5 text-right">Avg cut</th>
                     <th class="px-4 py-2.5 text-right">Process vs. outcome</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-line">
-                  {{range .Transparency.ParlayGrades}}
+                  {{range .Transparency.CutBands}}
                     <tr>
                       <td class="px-4 py-2.5">
-                        <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
+                        <span class="rounded-full border px-2 py-0.5 text-xs font-semibold grade-neutral">{{.Label}}</span>
                       </td>
                       <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.Slips}}</td>
                       <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
                       <td class="px-3 py-2.5 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
                         {{.UnitsPL}}
                       </td>
-                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.AvgHold}}</td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.AvgCut}}</td>
                       <td class="px-4 py-2.5 text-right font-mono text-xs tabular-nums text-ink-muted">
-                        {{if or (eq .Grade "A") (eq .Grade "B")}}
-                          Clean {{.CleanHits}} &middot; Tough Beat {{.ToughBeats}}
-                        {{else}}
-                          Bailout {{.TotalBailouts}} &middot; Donation {{.BookDonations}}
-                        {{end}}
+                        Clean {{.CleanHits}} &middot; Tough Beat {{.ToughBeats}}<br>
+                        Bailout {{.TotalBailouts}} &middot; Donation {{.BookDonations}}
                       </td>
                     </tr>
                   {{end}}
@@ -438,8 +431,8 @@
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                   <span class="ui-identity-wrap text-sm font-semibold text-ink">{{.SlipName}}</span>
-                  {{if .Grade}}
-                    <span class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold {{.GradeClass}}">Parlay {{.Grade}}</span>
+                  {{if .CutShort}}
+                    <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink">{{.CutShort}}</span>
                   {{end}}
                 </div>
                 <p class="text-xs text-ink-muted">
@@ -722,8 +715,8 @@
                   <span aria-hidden="true">&middot;</span>
                   <span class="ui-identity-wrap">{{.SlipName}}</span>
                   <span class="rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.SlipResultClass}}">Slip {{.SlipResult}}</span>
-                  {{if .SlipGrade}}
-                    <span class="rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.SlipGradeClass}}">Parlay {{.SlipGrade}}</span>
+                  {{if .SlipCutShort}}
+                    <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink">{{.SlipCutShort}}</span>
                   {{end}}
                   {{if .SlipProcessOutcome.Has}}
                     <span
@@ -748,7 +741,7 @@
 
               <div class="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
                 <span class="text-sm font-semibold text-ink">{{template "price-chance" .PriceChance}}</span>
-                {{if .Grade}}
+                {{if .GradeBadge}}
                   <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.GradeClass}}">{{.Grade}}</span>
                 {{end}}
                 {{if .SoleKiller}}

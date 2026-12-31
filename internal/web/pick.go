@@ -275,7 +275,6 @@ type PickDockView struct {
 	Limit                 int
 	PreviewStake          float64
 	PreviewStakeLabel     string
-	HasSameGameLegs       bool
 	BoostGoal             board.BoostGoal
 	BoostPctInput         string
 	BoostSummary          string
@@ -287,7 +286,6 @@ type PickDockView struct {
 	Ticket                TicketView
 	Legs                  []TrayLegView
 	Review                SlipReviewView
-	SlipNotes             []LintView
 	HasConstructionReview bool // adds the #construction-review anchor target
 	ActionLabel           string
 	ActionHref            string
@@ -329,7 +327,7 @@ type TrayLegView struct {
 	PriceChance PriceChanceView
 	Review      LegReviewView
 	FairProb    float64
-	LintBadges  []TrayLintBadgeView
+	LintSymbol  LintSymbolView
 	SwapPreview *SwapChancePreviewView
 	Locked      bool
 	SplitLine   *SplitLineParts
@@ -349,15 +347,6 @@ type LegRefreshView struct {
 	Side       string
 	Line       string
 	Odds       int
-}
-
-// TrayLintBadgeView is a construction finding rendered as a heads-up line
-// under a tray leg row.
-type TrayLintBadgeView struct {
-	Code        string
-	SeverityKey string
-	Label       string
-	Title       string
 }
 
 // SwapChancePreviewView is the before/after hit-chance preview when swapping
@@ -1932,11 +1921,10 @@ func (h *slipHandlers) dockFrom(
 		dock.DefaultSlipName = defaultName
 		dock.DraftName = defaultName
 	}
-	trayLegs, combinedLegs, hasSameGame := buildTrayLegs(
+	trayLegs, combinedLegs := buildTrayLegs(
 		slip, view.Mine, lockedGames, rowByLegID, homeBook, isDraft, view.Games, now, viewerID,
 	)
 	dock.Legs = trayLegs
-	dock.HasSameGameLegs = hasSameGame
 	stakeStart := time.Now()
 	previewStake, err := viewerPreviewStake(ctx, h.deps.Store, viewerID)
 	AddDBTiming(ctx, time.Since(stakeStart))
@@ -1954,24 +1942,30 @@ func (h *slipHandlers) dockFrom(
 	sigStart := time.Now()
 	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, view.Games, visibleLegs, names)
 	AddDBTiming(ctx, time.Since(sigStart))
+	media, err := h.legMedia(ctx, visibleLegs, view.WeekGames)
+	if err != nil {
+		return PickDockView{}, err
+	}
+	visuals := legVisualsFor(visibleLegs, media)
+	for _, trayLeg := range dock.Legs {
+		visuals[trayLeg.ID] = trayLeg.Visual
+	}
 	boardStart := time.Now()
 	review := reviewForOwner(
-		newSlipReviewView(reviewed.Review, visibleLegs, names, pickFromURL(slip.ID, "")),
+		slipReviewViewFor(
+			reviewed, visibleLegs, view.Mine, names, visuals, pickFromURL(slip.ID, ""), slip.Mode.IsVersus(),
+		),
 		viewerID,
 	)
 	dock.Review = review
-	dock.HasConstructionReview = len(review.Lints) > 0
-	dock.SlipNotes = traySlipNotes(review.Lints)
-	// Every construction finding renders as a heads-up note: red and green
-	// findings under their leg rows and the rest in the slip-wide line, so the
-	// tag strip keeps only the grade and pacing tags.
-	dock.Review.Lints = nil
+	dock.HasConstructionReview = len(review.Lints) > 0 || review.Callout.Has
+	symbols := legSymbols(review)
 	legHits := reviewLegHits(reviewed.Review.Legs)
 	for i := range dock.Legs {
 		legID := dock.Legs[i].ID
 		dock.Legs[i].Review = review.Legs[legID]
 		dock.Legs[i].PriceChance = dock.Legs[i].PriceChance.withHitChance(legHits[legID])
-		dock.Legs[i].LintBadges = trayLintBadgesForLeg(legID, review.Lints)
+		dock.Legs[i].LintSymbol = symbols[legID]
 	}
 
 	breakdown := reviewed.ForViewer(view.Mine).ChanceBreakdown()
@@ -2166,19 +2160,15 @@ func buildTrayLegs(
 	games []db.Game,
 	now time.Time,
 	viewerID int64,
-) ([]TrayLegView, []parlay.Leg, bool) {
+) ([]TrayLegView, []parlay.Leg) {
 	trayLegs := make([]TrayLegView, 0, len(mine))
 	combinedLegs := make([]parlay.Leg, 0, len(mine))
-	gameLegCounts := make(map[string]int, len(mine))
 	gameByID := make(map[string]db.Game, len(games))
 	for _, game := range games {
 		gameByID[game.ID] = game
 	}
 	for _, leg := range mine {
 		locked := !isDraft && leg.GameID != nil && lockedGames[*leg.GameID]
-		if leg.Result.Counts() && leg.GameID != nil && *leg.GameID != "" {
-			gameLegCounts[*leg.GameID]++
-		}
 		sideBadge, sideClass := legSideBadge(leg.Side)
 		rowName, rowLine := legRowLabels(leg)
 		tileTop, tileLine := tileLabels(leg)
@@ -2238,14 +2228,7 @@ func buildTrayLegs(
 			Result:  leg.Result,
 		})
 	}
-	hasSameGame := false
-	for _, count := range gameLegCounts {
-		if count >= 2 {
-			hasSameGame = true
-			break
-		}
-	}
-	return trayLegs, combinedLegs, hasSameGame
+	return trayLegs, combinedLegs
 }
 
 // viewerPreviewStake returns the viewer's most recently logged positive wager
@@ -2263,48 +2246,6 @@ func viewerPreviewStake(ctx context.Context, store *db.Store, userID int64) (flo
 		return latest.Stake, nil
 	}
 	return parlay.DefaultPreviewStake, nil
-}
-
-// trayLintShownOnLeg reports whether a construction finding renders as a
-// sentence under the legs it names. Red conflicts and green stacks do; yellow
-// heads-ups describe the whole build and stay in the slip-wide line.
-func trayLintShownOnLeg(lint LintView) bool {
-	return lint.SeverityKey == "red" || lint.SeverityKey == "green"
-}
-
-// traySlipNotes returns the construction findings that render in the sheet's
-// slip-wide heads-up line. Red and green findings already render under their
-// leg rows, so the slip-wide line carries the remaining yellow heads-ups.
-func traySlipNotes(lints []LintView) []LintView {
-	var notes []LintView
-	for _, lint := range lints {
-		if trayLintShownOnLeg(lint) {
-			continue
-		}
-		notes = append(notes, lint)
-	}
-	return notes
-}
-
-func trayLintBadgesForLeg(legID int64, lints []LintView) []TrayLintBadgeView {
-	var badges []TrayLintBadgeView
-	for _, lint := range lints {
-		if !trayLintShownOnLeg(lint) {
-			continue
-		}
-		for _, leg := range lint.Legs {
-			if leg.LegID == legID {
-				badges = append(badges, TrayLintBadgeView{
-					Code:        lint.Code,
-					SeverityKey: lint.SeverityKey,
-					Label:       lint.Title,
-					Title:       lint.Detail,
-				})
-				break
-			}
-		}
-	}
-	return badges
 }
 
 func buildSwapChancePreview(

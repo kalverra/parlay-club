@@ -5,16 +5,17 @@ import (
 	"github.com/kalverra/parlay-club/internal/db"
 )
 
-// SlipReviewSummary retains the slip-level replay grade, implied ticket hold,
-// and Red/Green construction finding codes for Record Book transparency.
+// SlipReviewSummary retains the slip-level replay check, callout code, book
+// cut share, and Red/Green construction finding codes for Record Book
+// transparency.
 type SlipReviewSummary struct {
-	ParlayLetter  string
-	ParlayScore   int
-	TicketHoldPct float64 // implied ticket hold from vig-stack math, 0 when unknown
-	HasBloat      bool
-	HighHoldLegs  int
-	RedCodes      []string
-	GreenCodes    []string
+	Checked      bool
+	CalloutCode  string
+	CutShare     float64 // floored book cut share, 0 when no leg has a cut
+	HasBloat     bool
+	HighHoldLegs int
+	RedCodes     []string
+	GreenCodes   []string
 }
 
 // LegReviewSummary retains the leg-level price tag and hit-chance snapshot
@@ -26,13 +27,10 @@ type LegReviewSummary struct {
 	NoVig         bool
 }
 
-// RecordGrades holds the Record Book grades for one group and season. Slips
-// carry the Parlay letter built from the replayed pre-kickoff legs, and Legs
-// carry each leg's price tag. SlipSummaries and LegSummaries carry the fuller
-// review snapshots used by Record Book transparency. A slip or leg with no
-// grade is absent.
+// RecordGrades holds the Record Book grades for one group and season. Legs
+// carries each leg's price tag. SlipSummaries and LegSummaries carry the
+// fuller review snapshots used by Record Book transparency and history.
 type RecordGrades struct {
-	Slips         map[int64]string
 	Legs          map[int64]string
 	SlipSummaries map[int64]SlipReviewSummary
 	LegSummaries  map[int64]LegReviewSummary
@@ -48,11 +46,10 @@ func (g RecordGrades) LegHit(leg db.Leg) analyzer.HitChance {
 }
 
 // BuildRecordGrades grades every settled slip in the dataset with ReviewSlip,
-// so the Record Book reads the same Parlay letters and leg price tags the slip
-// showed before kickoff. Slips whose replay never loaded a settled leg are skipped.
+// so the Record Book reads the same check, callout, book cut, and leg price
+// tags the slip showed before kickoff.
 func BuildRecordGrades(dataset ReplayDataset) RecordGrades {
 	grades := RecordGrades{
-		Slips:         make(map[int64]string, len(dataset.Weeks)),
 		Legs:          make(map[int64]string),
 		SlipSummaries: make(map[int64]SlipReviewSummary, len(dataset.Weeks)),
 		LegSummaries:  make(map[int64]LegReviewSummary),
@@ -65,39 +62,30 @@ func BuildRecordGrades(dataset ReplayDataset) RecordGrades {
 			}
 			analyzer.FillPositions(legs, week.Stats)
 			review := analyzer.ReviewSlip(legs, week.Games)
-			if review.Parlay.Letter != "" {
-				grades.Slips[slip.SlipID] = review.Parlay.Letter
-				var redCodes, greenCodes []string
-				for _, finding := range review.Lints {
-					switch finding.Severity {
-					case analyzer.LintRed:
-						redCodes = append(redCodes, finding.Code)
-					case analyzer.LintGreen:
-						greenCodes = append(greenCodes, finding.Code)
-					}
+			checked := review.Build.Scored
+			var redCodes, greenCodes []string
+			for _, finding := range review.Lints {
+				switch finding.Severity {
+				case analyzer.LintRed:
+					redCodes = append(redCodes, finding.Code)
+				case analyzer.LintGreen:
+					greenCodes = append(greenCodes, finding.Code)
 				}
-				var hasBloat bool
-				for _, row := range review.Parlay.Rows {
-					if row.Code == "bloat" {
-						hasBloat = true
-						break
-					}
+			}
+			highHoldLegs := 0
+			for _, leg := range legs {
+				if analyzer.LegHold(leg, week.Games) >= analyzer.HighHoldThreshold {
+					highHoldLegs++
 				}
-				highHoldLegs := 0
-				for _, leg := range legs {
-					if analyzer.LegHold(leg, week.Games) >= analyzer.HighHoldThreshold {
-						highHoldLegs++
-					}
-				}
-				grades.SlipSummaries[slip.SlipID] = SlipReviewSummary{
-					ParlayLetter:  review.Parlay.Letter,
-					ParlayScore:   review.Parlay.Score,
-					TicketHoldPct: analyzer.TicketHoldPct(legs, review.Legs, week.Games),
-					HasBloat:      hasBloat,
-					HighHoldLegs:  highHoldLegs,
-					RedCodes:      redCodes,
-					GreenCodes:    greenCodes,
-				}
+			}
+			grades.SlipSummaries[slip.SlipID] = SlipReviewSummary{
+				Checked:      checked,
+				CalloutCode:  review.Callout.Code,
+				CutShare:     review.Cut.Share,
+				HasBloat:     review.Build.Bloat,
+				HighHoldLegs: highHoldLegs,
+				RedCodes:     redCodes,
+				GreenCodes:   greenCodes,
 			}
 			for _, report := range review.Legs {
 				if report.Value.Tag != "" {

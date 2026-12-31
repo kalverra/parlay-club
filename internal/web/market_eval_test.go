@@ -154,7 +154,7 @@ func TestMarketEvalPopulatedChartsAndWarmReads(t *testing.T) {
 		assert.Contains(t, body, "refreshed nightly")
 		assert.Contains(t, body, "Hit-chance calibration")
 		assert.Contains(t, body, "Price tag efficiency")
-		assert.Contains(t, body, "Parlay grade (A&ndash;F)")
+		assert.Contains(t, body, "Book&rsquo;s cut bands")
 		assert.Contains(t, body, "Overlapping legs across slips mean outcomes are not independent")
 		assert.Contains(t, body, "Policy backtests")
 		assert.Contains(t, body, "Construction linter lift")
@@ -166,7 +166,7 @@ func TestMarketEvalPopulatedChartsAndWarmReads(t *testing.T) {
 		assert.Contains(t, body, "Game Lines")
 		assert.Contains(t, body, "Yardage &amp; Receptions")
 
-		// Price tag & Parlay grade diverging SVG bars
+		// Price tag & cut band diverging SVG bars
 		assert.Contains(t, body, `class="fill-positive"`)
 		assert.Contains(t, body, `class="fill-danger"`)
 		assert.Contains(t, body, "Good Price")
@@ -177,8 +177,13 @@ func TestMarketEvalPopulatedChartsAndWarmReads(t *testing.T) {
 		assert.Contains(t, body, "-102")
 		assert.Contains(t, body, "52% implied")
 		assert.Contains(t, body, "56% implied")
-		assert.Contains(t, body, "Parlay A")
-		assert.Contains(t, body, "Parlay F")
+		assert.Contains(t, body, "under $10")
+		assert.Contains(t, body, "$10–19")
+		assert.Contains(t, body, "$20–29")
+		assert.Contains(t, body, "$30 and up")
+		assert.NotContains(t, body, "Parlay A")
+		assert.NotContains(t, body, "Parlay F")
+		assert.NotContains(t, body, "Parlay grade")
 
 		// Ticket calibration section
 		assert.Contains(t, body, "Do whole tickets land as often as we say?")
@@ -401,7 +406,7 @@ func TestMarketEvalSVGUsesSemanticThemeTokensAcrossThemes(t *testing.T) {
 			assert.Contains(t, body, `data-theme="`+string(theme)+`"`)
 
 			svgs := svgBlockRe.FindAllString(body, -1)
-			require.Len(t, svgs, 4, "expected 4 inline SVGs (calibration, tickets, price tags, parlay grades)")
+			require.Len(t, svgs, 4, "expected 4 inline SVGs (calibration, tickets, price tags, cut bands)")
 			for _, svg := range svgs {
 				assert.NotRegexp(t, hexColorRe, svg, "SVG must use semantic theme tokens, not hardcoded hex colors")
 			}
@@ -574,70 +579,58 @@ func sampleMarketEvalReport() eval.Report {
 				ROIPct:           -31.3,
 			},
 		},
-		ParlayGrades: eval.ParlayGradeSummary{
+		CutBands: eval.CutBandSummary{
 			WeeksEvaluated: 4,
 			UniqueGames:    32,
 			SampledSlips:   500,
-			Rows: []eval.ParlayGradeRow{
+			Rows: []eval.CutBandRow{
 				{
-					Grade:            "A",
+					Band:             "under $10",
 					Slips:            60,
 					WonSlips:         18,
 					LostSlips:        42,
 					HitPct:           30.0,
 					AvgPayoutDecimal: 3.70,
-					AvgTicketHoldPct: 5.80,
+					AvgCutPct:        5.80,
 					HoldSamples:      60,
 					UnitsPL:          6.60,
 					ROIPct:           11.0,
 				},
 				{
-					Grade:            "B",
+					Band:             "$10–19",
 					Slips:            120,
 					WonSlips:         26,
 					LostSlips:        94,
 					HitPct:           21.7,
 					AvgPayoutDecimal: 4.50,
-					AvgTicketHoldPct: 7.20,
+					AvgCutPct:        13.20,
 					HoldSamples:      120,
 					UnitsPL:          -3.00,
 					ROIPct:           -2.5,
 				},
 				{
-					Grade:            "C",
+					Band:             "$20–29",
 					Slips:            150,
 					WonSlips:         24,
 					LostSlips:        126,
 					HitPct:           16.0,
 					AvgPayoutDecimal: 5.40,
-					AvgTicketHoldPct: 9.10,
+					AvgCutPct:        24.10,
 					HoldSamples:      150,
 					UnitsPL:          -20.40,
 					ROIPct:           -13.6,
 				},
 				{
-					Grade:            "D",
-					Slips:            100,
-					WonSlips:         11,
-					LostSlips:        89,
-					HitPct:           11.0,
-					AvgPayoutDecimal: 6.80,
-					AvgTicketHoldPct: 11.40,
-					HoldSamples:      100,
-					UnitsPL:          -25.20,
-					ROIPct:           -25.2,
-				},
-				{
-					Grade:            "F",
-					Slips:            70,
-					WonSlips:         4,
-					LostSlips:        66,
-					HitPct:           5.7,
-					AvgPayoutDecimal: 9.50,
-					AvgTicketHoldPct: 14.80,
-					HoldSamples:      70,
-					UnitsPL:          -32.00,
-					ROIPct:           -45.7,
+					Band:             "$30 and up",
+					Slips:            170,
+					WonSlips:         15,
+					LostSlips:        155,
+					HitPct:           8.8,
+					AvgPayoutDecimal: 8.40,
+					AvgCutPct:        34.80,
+					HoldSamples:      170,
+					UnitsPL:          -57.20,
+					ROIPct:           -33.6,
 				},
 			},
 		},

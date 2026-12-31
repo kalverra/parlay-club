@@ -1947,7 +1947,7 @@ func TestProdServicesShareSlipsInstanceAndInvalidateReplayCache(t *testing.T) {
 
 	reportBefore, err := replayCache.GetOrCompute(ctx, store, group.ID, week.Season)
 	require.NoError(t, err)
-	assert.Empty(t, reportBefore.Slips)
+	assert.Empty(t, reportBefore.SlipSummaries)
 
 	_ = refresher.RunOnce(ctx)
 
@@ -1957,7 +1957,7 @@ func TestProdServicesShareSlipsInstanceAndInvalidateReplayCache(t *testing.T) {
 
 	reportAfter, err := replayCache.GetOrCompute(ctx, store, group.ID, week.Season)
 	require.NoError(t, err)
-	assert.Len(t, reportAfter.Slips, 1)
+	assert.Len(t, reportAfter.SlipSummaries, 1)
 }
 
 func TestMuxServesShareWithoutAuthOrKick(t *testing.T) {

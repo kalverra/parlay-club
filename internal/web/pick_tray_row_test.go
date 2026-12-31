@@ -88,14 +88,17 @@ func TestPickTrayHeadsUpLinesCarryAnalyzerCopy(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := html.UnescapeString(rec.Body.String())
 
-	assert.Contains(t, body, `data-slip-note="pass_vs_rush"`)
-	assert.Contains(t, body, "Pass and run on one team")
-	assert.Contains(t, body, "wants the ball in the air")
-	assert.Contains(t, body, `data-sgp-straight-math-note`)
+	assert.Contains(t, body, `data-leg-link="pass_vs_rush"`)
+	assert.Contains(t, body, `data-lint="pass_vs_rush"`)
+	assert.Contains(t, body, `data-lint-severity="yellow"`)
+	assert.Contains(t, body, "Share the ball")
+	assert.Contains(t, body, "Both need a busy offense, but they share the same touches.")
+	assert.Contains(t, body, `data-leg-symbol`)
+	assert.NotContains(t, body, `data-slip-note=`)
+	assert.NotContains(t, body, `data-sgp-straight-math-note`)
+	assert.NotContains(t, body, `data-leg-note=`)
 	assert.Contains(t, body, `data-slip-review-tags`)
 	assert.NotContains(t, body, `data-slip-review>`, "the tray renders the tag row without the card wrapper")
-	assert.NotRegexp(t, `<details[^>]*data-lint=`, body,
-		"a construction finding shown as a heads-up line leaves the tag strip")
 
 	ripOffFixture := newSlipFixture(t, 2)
 	ripGame := addGame(t, ripOffFixture, gameKickoff())
@@ -114,11 +117,73 @@ func TestPickTrayHeadsUpLinesCarryAnalyzerCopy(t *testing.T) {
 	require.Equal(t, http.StatusOK, ripRec.Code, ripRec.Body.String())
 	ripBody := html.UnescapeString(ripRec.Body.String())
 
-	assert.Contains(t, ripBody, `data-leg-note="value"`)
+	assert.Contains(t, ripBody, `data-callout="callout_rip_off"`)
+	assert.Contains(t, ripBody, `data-leg-link="callout_rip_off"`)
+	assert.Contains(t, ripBody, "Overpriced leg")
 	assert.Contains(t, ripBody, "Expensive insurance. Pays almost nothing and can still sink you.")
+	assert.NotContains(t, ripBody, `data-leg-note=`)
 	ripSummary, _ := legRowParts(t, ripBody, ripLeg.ID)
 	assert.NotContains(t, ripSummary, "Expensive insurance",
-		"the Rip Off verdict sits under the leg row, not inside its summary")
+		"the Rip Off verdict sits in the callout, not inside the leg row")
+	assert.Contains(t, ripSummary, `data-leg-symbol`)
+}
+
+func TestPickTrayRendersQuietNoteNeutral(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addSecondGame(t, fixture)
+	addGameOdds(t, fixture.store, game.ID)
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "SPREAD",
+		Selection:  "BUF -3.0",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Line:       new(-3.0),
+		Odds:       -110,
+	})
+	addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Selection:  "Josh Allen Over 245.5 Pass Yds",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		Side:       new("OVER"),
+		Line:       new(245.5),
+		Odds:       -110,
+	})
+
+	trayRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(trayRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, trayRec.Code, trayRec.Body.String())
+	tray := html.UnescapeString(trayRec.Body.String())
+
+	assert.Contains(t, tray, `data-note-chip="same_game_parlay"`)
+	assert.Contains(t, tray, `data-lint="same_game_parlay"`)
+	assert.Contains(t, tray, `data-lint-severity="note"`)
+	assert.Contains(t, tray, "lint-note")
+	assert.Contains(t, tray, "2 in one game")
+	assert.NotContains(t, tray, `data-slip-note=`)
+	assert.NotContains(t, tray, `data-leg-link="same_game_parlay"`)
+	assert.NotContains(t, tray, "split across games")
+
+	panelRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(panelRec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), nil))
+	require.Equal(t, http.StatusOK, panelRec.Code, panelRec.Body.String())
+	panel := html.UnescapeString(panelRec.Body.String())
+
+	assert.Contains(t, panel, `data-note-chip="same_game_parlay"`)
+	assert.Contains(t, panel, `data-lint="same_game_parlay"`)
+	assert.Contains(t, panel, `data-lint-severity="note"`)
+	assert.Contains(t, panel, "lint-note")
+	assert.Contains(t, panel, "Note")
+	assert.NotContains(t, panel, `data-leg-link="same_game_parlay"`)
 }
 
 func TestPickTrayLegRowsAreDisclosuresWithReceiptsInTheDetail(t *testing.T) {
@@ -184,11 +249,10 @@ func TestPickTrayLegRowsAreDisclosuresWithReceiptsInTheDetail(t *testing.T) {
 		"Over 245.5 Pass Yds",
 		"-110",
 		"chance-",
-		"ui-leg-price",
-		"price-",
 	} {
 		assert.Contains(t, propSummary, want)
 	}
+	assert.NotContains(t, propSummary, "ui-leg-price", "a Fair Price leg wears no badge on the closed row")
 	for _, want := range []string{
 		`data-chance-receipt`,
 		`data-value-receipt`,
@@ -213,10 +277,10 @@ func TestPickTrayLegRowsAreDisclosuresWithReceiptsInTheDetail(t *testing.T) {
 		"-3",
 		"-110",
 		"chance-",
-		"ui-leg-price",
 	} {
 		assert.Contains(t, spreadSummary, want)
 	}
+	assert.NotContains(t, spreadSummary, "ui-leg-price", "a Fair Price leg wears no badge on the closed row")
 	for _, want := range []string{
 		`data-split-line`,
 		`data-chance-receipt`,

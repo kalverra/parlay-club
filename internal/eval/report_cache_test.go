@@ -864,7 +864,7 @@ func TestDecodeSnapshotPayloadRejectsBadData(t *testing.T) {
 
 	_, ok = decodeSnapshotPayload([]byte(`{"version":"other"}`))
 	assert.False(t, ok)
-	for _, old := range []string{"v2", "v3"} {
+	for _, old := range []string{"v2", "v3", "v4"} {
 		_, ok = decodeSnapshotPayload([]byte(`{"version":"` + old + `"}`))
 		assert.False(t, ok, "old snapshot version %s must be rejected", old)
 	}
@@ -872,5 +872,5 @@ func TestDecodeSnapshotPayloadRejectsBadData(t *testing.T) {
 
 func TestSnapshotVersionPinned(t *testing.T) {
 	t.Parallel()
-	assert.Equal(t, "v4", SnapshotVersion)
+	assert.Equal(t, "v5", SnapshotVersion)
 }
