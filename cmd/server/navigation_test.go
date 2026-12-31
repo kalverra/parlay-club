@@ -122,6 +122,10 @@ func TestFullPageRoutesHaveOneHeaderNavigationControl(t *testing.T) {
 			parent: slipPath, wantStatus: http.StatusOK,
 		},
 		{
+			name: "signals", pattern: "/slips/{id}/pick/signals", path: slipPick + "/signals",
+			parent: slipPick, wantStatus: http.StatusOK,
+		},
+		{
 			name: "slip player", pattern: "/slips/{id}/pick/players/{playerID}",
 			path:       slipPick + "/players/3915511",
 			parent:     slipPick + "?game=" + sandbox.FeaturedGameID,
@@ -274,6 +278,7 @@ var nonPageGETRoutes = map[string]bool{
 	"/slips/{id}/pick/players/{playerID}/body": true,
 	"/slips/{id}/pick/results":                 true,
 	"/slips/{id}/pick/shelf":                   true,
+	"/slips/{id}/pick/signals/list":            true,
 	"/slips/{id}/pick/slate":                   true,
 	"/slips/{id}/pick/swap":                    true,
 	"/slips/{id}/share-card":                   true,

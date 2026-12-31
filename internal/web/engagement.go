@@ -305,6 +305,7 @@ var screenNames = map[string]string{
 	"/slips/{id}":                         "Slip",
 	"/slips/{id}/manage":                  "Manage slip",
 	"/slips/{id}/pick":                    "Pick board",
+	"/slips/{id}/pick/signals":            "Signals",
 	"/dev/sandbox":                        "Sandbox",
 }
 

@@ -1,0 +1,388 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/board"
+	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/signals"
+)
+
+func TestSignalsStateRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 8, 15, 0, 0, 0, time.UTC)
+	slip := db.Slip{Mode: db.SlipModeCoOp}
+	want := signalsState{
+		pick: pickState{
+			Window:   board.WindowSundayEarly,
+			RiskMode: board.RiskLongshot,
+			Build:    true,
+			Now:      now,
+			Boost: board.BoostGoal{
+				Book:           "draftkings",
+				BoostPct:       25,
+				Type:           board.BoostSGPPlus,
+				MinLegs:        3,
+				MinCombinedOdd: 300,
+				MinLegOdd:      -200,
+				RequiredGameID: "2026-wk9-buf-kc",
+			},
+		},
+		Signal: board.SignalGoodPrice,
+		Market: board.CategoryReceiving,
+		GameID: "2026-wk9-buf-kc",
+		Sort:   board.SignalSortChance,
+		Limit:  50,
+	}
+	want = want.normalized()
+
+	pageURL := want.PageURL(42)
+	assert.Contains(t, pageURL, "/slips/42/pick/signals?")
+	for _, wantPart := range []string{
+		"win=sun_early", "risk=longshot", "build=1", "bb=draftkings", "bp=25", "bt=sgp_plus",
+		"bl=3", "bo=300", "blo=-200", "bg=2026-wk9-buf-kc", "sig=good_price", "mk=receiving",
+		"gm=2026-wk9-buf-kc", "by=chance", "n=50",
+	} {
+		assert.Contains(t, pageURL, wantPart)
+	}
+	listURL := want.ListURL(42)
+	assert.Contains(t, listURL, "/slips/42/pick/signals/list?")
+	assert.Contains(t, listURL, "sig=good_price")
+
+	// URL -> state round trip.
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, pageURL, nil)
+	assert.Equal(t, want, parseSignalsState(req, slip, now))
+
+	// Hidden fields -> posted form -> state round trip.
+	form := url.Values{}
+	for _, field := range want.HiddenFields() {
+		form.Set(field.Name, field.Value)
+	}
+	postReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPost,
+		"/slips/42/legs",
+		strings.NewReader(form.Encode()),
+	)
+	postReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	require.NoError(t, postReq.ParseForm())
+	assert.Equal(t, want, parseSignalsState(postReq, slip, now))
+
+	// The board's Back link returns to /build for a Build visit and to the pick
+	// board otherwise, keeping the board's own kept state.
+	back, err := url.Parse(want.BackURL(42))
+	require.NoError(t, err)
+	assert.Equal(t, "/build", back.Path)
+	assert.Equal(t, "42", back.Query().Get("slip_id"))
+	assert.Empty(t, back.Query().Get("build"))
+	nonBuild := want
+	nonBuild.pick.Build = false
+	back, err = url.Parse(nonBuild.BackURL(42))
+	require.NoError(t, err)
+	assert.Equal(t, "/slips/42/pick", back.Path)
+	assert.Equal(t, "sun_early", back.Query().Get("win"))
+	assert.Equal(t, "longshot", back.Query().Get("risk"))
+	assert.Empty(t, back.Query().Get("game"))
+
+	// Changing the tab keeps the window, game, and sort but drops the market
+	// and resets the visible count.
+	tab := want.WithSignal(board.SignalEV)
+	assert.Equal(t, board.SignalEV, tab.Signal)
+	assert.Equal(t, board.WindowSundayEarly, tab.pick.Window)
+	assert.Equal(t, "2026-wk9-buf-kc", tab.GameID)
+	assert.Equal(t, board.SignalSortChance, tab.Sort)
+	assert.Empty(t, tab.Market)
+	assert.Equal(t, signalsDefaultLimit, tab.Limit)
+
+	// Filter and sort changes reset the visible count.
+	assert.Equal(t, signalsDefaultLimit, want.WithMarket(board.CategoryLines).Limit)
+	assert.Equal(t, signalsDefaultLimit, want.WithGame("g2").Limit)
+	assert.Equal(t, signalsDefaultLimit, want.WithWindow(board.WindowMonday).Limit)
+	assert.Equal(t, signalsDefaultLimit, want.WithSort(board.SignalSortKickoff).Limit)
+	assert.Equal(t, 75, want.WithMore().Limit)
+
+	// Clearing filters keeps the board state and signal.
+	cleared := want.WithClearFilters()
+	assert.Empty(t, cleared.Market)
+	assert.Empty(t, cleared.GameID)
+	assert.Empty(t, cleared.pick.Window)
+	assert.Equal(t, board.SignalSortStrength, cleared.Sort)
+	assert.Equal(t, signalsDefaultLimit, cleared.Limit)
+	assert.Equal(t, board.SignalGoodPrice, cleared.Signal)
+	assert.Equal(t, "longshot", cleared.values().Get("risk"))
+}
+
+func TestSignalsStateDefaultsAndBounds(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 8, 15, 0, 0, 0, time.UTC)
+	slip := db.Slip{Mode: db.SlipModeCoOp}
+
+	defaults := parseSignalsState(
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/slips/42/pick/signals", nil),
+		slip,
+		now,
+	)
+	assert.Equal(t, board.SignalEV, defaults.Signal)
+	assert.Empty(t, defaults.Market)
+	assert.Empty(t, defaults.GameID)
+	assert.Equal(t, board.SignalSortStrength, defaults.Sort)
+	assert.Equal(t, signalsDefaultLimit, defaults.Limit)
+	assert.Contains(t, defaults.PageURL(42), "sig=ev")
+	assert.NotContains(t, defaults.PageURL(42), "by=")
+	assert.NotContains(t, defaults.PageURL(42), "n=")
+
+	bad := parseSignalsState(
+		httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet,
+			"/slips/42/pick/signals?sig=bogus&mk=bogus&by=bogus&n=-1", nil,
+		),
+		slip,
+		now,
+	)
+	assert.Equal(t, board.SignalEV, bad.Signal)
+	assert.Empty(t, bad.Market)
+	assert.Equal(t, board.SignalSortStrength, bad.Sort)
+	assert.Equal(t, signalsDefaultLimit, bad.Limit)
+
+	for _, test := range []struct {
+		raw  string
+		want int
+	}{
+		{"1", 25},
+		{"25", 25},
+		{"26", 50},
+		{"999", 1000},
+		{"1000", 1000},
+		{"1001", 1000},
+	} {
+		got := parseSignalsState(
+			httptest.NewRequestWithContext(
+				t.Context(), http.MethodGet, "/slips/42/pick/signals?n="+test.raw, nil,
+			),
+			slip,
+			now,
+		)
+		assert.Equal(t, test.want, got.Limit, "n=%s", test.raw)
+	}
+
+	// Team totals fold into the Lines market bucket.
+	folded := parseSignalsState(
+		httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, "/slips/42/pick/signals?mk=team_totals", nil,
+		),
+		slip,
+		now,
+	)
+	assert.Equal(t, board.CategoryLines, folded.Market)
+}
+
+func TestSignalReasonWording(t *testing.T) {
+	t.Parallel()
+
+	evCases := []struct {
+		name   string
+		reason board.SignalReason
+		want   string
+	}{
+		{
+			name: "ev with fair label",
+			reason: board.SignalReason{EV: analyzer.ExpectedValue{
+				Valid: true, Positive: true, EVPct: 3.2, FairLabel: "Pinnacle",
+			}},
+			want: "Pays 3.2% over fair · Pinnacle",
+		},
+		{
+			name:   "ev without fair label",
+			reason: board.SignalReason{EV: analyzer.ExpectedValue{Valid: true, Positive: true, EVPct: 4.0}},
+			want:   "Pays 4.0% over fair",
+		},
+	}
+	for _, test := range evCases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, test.want, evReason(test.reason))
+		})
+	}
+
+	goodCases := []struct {
+		name   string
+		reason board.SignalReason
+		want   string
+	}{
+		{
+			name: "better",
+			reason: board.SignalReason{
+				Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: 3, HoldPct: 4.5},
+			},
+			want: "3 points better than the median of 5 books · 4.5% hold",
+		},
+		{
+			name: "matches median",
+			reason: board.SignalReason{
+				Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: 0.2, HoldPct: 4.5},
+			},
+			want: "Matches the median of 5 books · 4.5% hold",
+		},
+		{
+			name: "worse with low hold",
+			reason: board.SignalReason{
+				Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: -1.4, HoldPct: 4.5},
+			},
+			want: "1.4 points worse than the median of 5 books, low hold",
+		},
+		{
+			name: "worse with high hold",
+			reason: board.SignalReason{
+				Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: -1.4, HoldPct: 6.2},
+			},
+			want: "1.4 points worse than the median of 5 books · 6.2% hold",
+		},
+		{
+			name:   "worse with unknown hold",
+			reason: board.SignalReason{Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: -1.4}},
+			want:   "1.4 points worse than the median of 5 books",
+		},
+		{
+			name:   "better with unknown hold",
+			reason: board.SignalReason{Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: 3}},
+			want:   "3 points better than the median of 5 books",
+		},
+		{
+			name:   "no market read two books",
+			reason: board.SignalReason{Market: analyzer.MarketRead{Books: 2, HoldPct: 4.5}},
+			want:   "Only 2 books priced it, so no market read",
+		},
+		{
+			name:   "no market read one book",
+			reason: board.SignalReason{Market: analyzer.MarketRead{Books: 1}},
+			want:   "Only 1 book priced it, so no market read",
+		},
+		{
+			name:   "no market read no books",
+			reason: board.SignalReason{Market: analyzer.MarketRead{}},
+			want:   "No book priced it, so no market read",
+		},
+		{
+			name: "key number suffix",
+			reason: board.SignalReason{
+				Market:    analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: 3, HoldPct: 4.5},
+				KeyNumber: true,
+			},
+			want: "3 points better than the median of 5 books · 4.5% hold · good side of a key number",
+		},
+		{
+			name: "half point better threshold",
+			reason: board.SignalReason{
+				Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: 0.5, HoldPct: 4.5},
+			},
+			want: "0.5 points better than the median of 5 books · 4.5% hold",
+		},
+		{
+			name: "half point worse threshold",
+			reason: board.SignalReason{
+				Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: -0.5, HoldPct: 4.5},
+			},
+			want: "0.5 points worse than the median of 5 books, low hold",
+		},
+	}
+	for _, test := range goodCases {
+		t.Run("good price "+test.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, test.want, goodPriceReason(test.reason))
+		})
+	}
+
+	over := board.Row{Side: "OVER"}
+	under := board.Row{Side: "UNDER"}
+	cueCases := []struct {
+		name string
+		row  board.Row
+		cue  board.StatsCue
+		want string
+	}{
+		{
+			name: "last five over majority",
+			row:  over,
+			cue: board.StatsCue{
+				Kind: board.StatsCueLastFive,
+				L5:   signals.L5Signal{Hits: 4, Total: 5},
+			},
+			want: "Over in 4 of last 5",
+		},
+		{
+			name: "last five under majority",
+			row:  under,
+			cue: board.StatsCue{
+				Kind: board.StatsCueLastFive,
+				L5:   signals.L5Signal{Hits: 4, Total: 5},
+			},
+			want: "Under in 4 of last 5",
+		},
+		{
+			name: "last five median when hits not majority",
+			row:  over,
+			cue: board.StatsCue{
+				Kind: board.StatsCueLastFive,
+				L5:   signals.L5Signal{Hits: 2, Total: 4, Median: 62},
+			},
+			want: "Median 62 over last 4",
+		},
+		{
+			name: "usage",
+			row:  over,
+			cue: board.StatsCue{
+				Kind:        board.StatsCueUsage,
+				Opportunity: signals.OpportunitySignal{Actual: 62, Expected: 75},
+			},
+			want: "Averages 62, usage says 75",
+		},
+		{
+			name: "defense",
+			row:  over,
+			cue: board.StatsCue{
+				Kind:    board.StatsCueDefense,
+				Defense: signals.DefenseSignal{Opponent: "MIA", Rank: 28, Split: "pass"},
+			},
+			want: "MIA #28 vs pass",
+		},
+		{
+			name: "teammate out",
+			row:  over,
+			cue: board.StatsCue{
+				Kind: board.StatsCueVacated,
+				Out:  []string{"Other Receiver"},
+			},
+			want: "Other Receiver out",
+		},
+	}
+	for _, test := range cueCases {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, test.want, statsCueLine(test.row, test.cue))
+		})
+	}
+
+	pairs := promisingReason(over, board.SignalReason{Cues: []board.StatsCue{
+		{Kind: board.StatsCueLastFive, L5: signals.L5Signal{Hits: 4, Total: 5}},
+		{Kind: board.StatsCueDefense, Defense: signals.DefenseSignal{Opponent: "MIA", Rank: 28, Split: "pass"}},
+	}})
+	assert.Equal(t, "Over in 4 of last 5 · MIA #28 vs pass", pairs)
+
+	more := promisingReason(over, board.SignalReason{Cues: []board.StatsCue{
+		{Kind: board.StatsCueLastFive, L5: signals.L5Signal{Hits: 4, Total: 5}},
+		{Kind: board.StatsCueDefense, Defense: signals.DefenseSignal{Opponent: "MIA", Rank: 28, Split: "pass"}},
+		{Kind: board.StatsCueUsage, Opportunity: signals.OpportunitySignal{Actual: 62, Expected: 75}},
+	}})
+	assert.Equal(t, "Over in 4 of last 5 · MIA #28 vs pass · +1 more", more)
+}

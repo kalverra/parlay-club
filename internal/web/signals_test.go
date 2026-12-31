@@ -1,0 +1,470 @@
+package web_test
+
+import (
+	"fmt"
+	"html"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/kalverra/parlay-club/internal/db"
+)
+
+func signalsGet(t *testing.T, handler http.Handler, slipID int64, suffix, query string) *httptest.ResponseRecorder {
+	t.Helper()
+	target := fmt.Sprintf("/slips/%d/pick/signals%s", slipID, suffix)
+	if query != "" {
+		target += "?" + query
+	}
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequestWithContext(t.Context(), http.MethodGet, target, nil))
+	return recorder
+}
+
+func TestSignalsScreenTabsCountsFiltersAndReasons(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game, other := seedSignalBoard(t, fixture)
+
+	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+
+	assert.Contains(t, body, fmt.Sprintf(`data-slip-id="%d"`, fixture.slip.ID))
+	assert.Contains(t, body, `id="signals-body"`)
+	assert.Contains(t, body, `id="signals-state"`)
+	assert.Contains(t, body, `id="pick-state"`)
+	assert.Contains(t, body, `id="pick-dock"`)
+	assert.Contains(t, body, `id="pick-tray-sheet"`)
+	assert.NotContains(t, body, "data-live-url", "the Signals screen opens no live stream")
+
+	evTab := anchorContaining(t, body, `data-signal-tab="ev"`)
+	assert.Contains(t, evTab, `aria-current="true"`)
+	assert.Equal(t, "+EV 1", visibleText(evTab))
+	goodTab := anchorContaining(t, body, `data-signal-tab="good_price"`)
+	assert.Equal(t, "Good Price 3", visibleText(goodTab))
+	promisingTab := anchorContaining(t, body, `data-signal-tab="promising"`)
+	assert.Equal(t, "Promising Picks 1", visibleText(promisingTab))
+	assert.Contains(t, body, `data-term-tip="ev"`)
+	assert.Contains(t, body, "Worth a closer look. +EV still loses often.")
+	assert.Equal(t, 1, strings.Count(body, "data-signal-row"))
+	assert.Contains(t, body, `data-signal-reason`)
+	assert.Contains(t, body, "Pays ")
+	assert.Contains(t, body, "over fair · Pinnacle")
+	assert.Contains(t, body, `name="from" value="signals"`, "rows post adds back to the Signals flow")
+	assert.Contains(t, body, `hx-include="#signals-state"`)
+
+	// The Good Price tab says how the price actually compared with the median.
+	goodRec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price")
+	require.Equal(t, http.StatusOK, goodRec.Code, goodRec.Body.String())
+	goodBody := html.UnescapeString(goodRec.Body.String())
+	assert.Equal(t, 3, strings.Count(goodBody, "data-signal-row"))
+	assert.Contains(t, anchorContaining(t, goodBody, `data-signal-tab="good_price"`), `aria-current="true"`)
+	assert.Contains(t, goodBody, `data-term-tip="good-price"`)
+	assert.Contains(t, goodBody, "Worth a closer look. Good prices still lose often.")
+	assert.Contains(t, goodBody, "median of")
+	assert.NotContains(t, goodBody, "Better price than the market median")
+
+	promisingRec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=promising")
+	require.Equal(t, http.StatusOK, promisingRec.Code, promisingRec.Body.String())
+	promisingBody := html.UnescapeString(promisingRec.Body.String())
+	assert.Equal(t, 1, strings.Count(promisingBody, "data-signal-row"))
+	assert.Contains(t, promisingBody, `data-term-tip="promising-picks"`)
+	assert.Contains(t, promisingBody, "Small samples lie. These are hints.")
+	assert.Contains(t, promisingBody, "Over in 4 of last 4")
+	assert.Contains(t, promisingBody, "Other Receiver out")
+
+	// Only markets and games with matches get filter chips.
+	assert.NotContains(t, goodBody, `data-signal-market="kicking"`)
+	assert.Contains(t, goodBody, `data-signal-game="`+game.ID+`"`)
+	assert.NotContains(t, goodBody, `data-signal-game="`+other.ID+`"`)
+
+	// Tabs keep the window and game, drop the market, and reset the count.
+	filteredRec := signalsGet(
+		t,
+		fixture.handler,
+		fixture.slip.ID,
+		"",
+		"sig=good_price&mk=lines&gm="+game.ID+"&by=chance&n=50",
+	)
+	require.Equal(t, http.StatusOK, filteredRec.Code, filteredRec.Body.String())
+	filtered := html.UnescapeString(filteredRec.Body.String())
+	assert.Contains(t, filtered, `data-filters-active`)
+	assert.Contains(t, filtered, `data-filters-dot`)
+	assert.Contains(t, filtered, "Lines · MIA @ BUF · Hit chance")
+	assert.Contains(t, anchorContaining(t, filtered, `data-signal-sort="chance"`), `aria-current="true"`)
+	promisingLink := anchorContaining(t, filtered, `data-signal-tab="promising"`)
+	assert.Contains(t, promisingLink, "sig=promising")
+	assert.Contains(t, promisingLink, "gm="+game.ID)
+	assert.NotContains(t, promisingLink, "mk=", "changing tabs drops the market filter")
+	assert.NotContains(t, promisingLink, "n=", "changing tabs resets the visible count")
+
+	// Empty states: no lines, no legs for the signal, and nothing under filters.
+	noLines := newSlipFixture(t, 2)
+	addGame(t, noLines, gameKickoff())
+	noLinesRec := signalsGet(t, noLines.handler, noLines.slip.ID, "", "")
+	require.Equal(t, http.StatusOK, noLinesRec.Code, noLinesRec.Body.String())
+	assert.Contains(t, noLinesRec.Body.String(), `data-signal-empty="no-lines"`)
+	assert.Contains(t, noLinesRec.Body.String(), "No lines yet.")
+
+	emptySignalSlip, err := fixture.store.CreateSlipWithOptions(
+		t.Context(),
+		fixture.group.ID,
+		fixture.week.ID,
+		nil,
+		"Other Game Only",
+		db.SlateScopeCustom,
+		2,
+		[]int64{fixture.user.ID},
+		db.SlipCreateOptions{GameIDs: []string{other.ID}},
+	)
+	require.NoError(t, err)
+	emptySignals := html.UnescapeString(signalsGet(t, fixture.handler, emptySignalSlip.ID, "", "sig=ev").Body.String())
+	assert.Contains(t, emptySignals, `data-signal-empty="signal"`)
+	assert.Contains(t, emptySignals, "No +EV legs right now. That's normal.")
+
+	filteredEmpty := html.UnescapeString(signalsGet(
+		t, fixture.handler, fixture.slip.ID, "", "sig=ev&mk=receiving",
+	).Body.String())
+	assert.Contains(t, filteredEmpty, `data-signal-empty="filters"`)
+	assert.Contains(t, filteredEmpty, "No legs under these filters.")
+	clearLink := anchorContaining(t, filteredEmpty, "data-signal-clear-filters")
+	assert.Contains(t, clearLink, "sig=ev")
+	assert.NotContains(t, clearLink, "mk=receiving")
+}
+
+func TestSignalsListPartialAndRoundTrip(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game, _ := seedSignalBoard(t, fixture)
+
+	query := "sig=good_price&mk=lines&gm=" + game.ID + "&by=chance&n=50"
+	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "/list", query)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+	assert.NotContains(t, body, "<!doctype html>", "the list route is a partial")
+	assert.Contains(
+		t,
+		rec.Header().Get("Hx-Push-Url"),
+		"/slips/"+strconv.FormatInt(fixture.slip.ID, 10)+"/pick/signals?",
+	)
+	push, err := url.Parse(rec.Header().Get("Hx-Push-Url"))
+	require.NoError(t, err)
+	assert.Equal(t, "good_price", push.Query().Get("sig"))
+	assert.Equal(t, "lines", push.Query().Get("mk"))
+	assert.Equal(t, game.ID, push.Query().Get("gm"))
+	assert.Equal(t, "chance", push.Query().Get("by"))
+	assert.Equal(t, "50", push.Query().Get("n"))
+
+	// Unknown enum values open the default tab, all markets, and strength.
+	defaultRec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=bogus&mk=bogus&by=bogus&n=0")
+	require.Equal(t, http.StatusOK, defaultRec.Code, defaultRec.Body.String())
+	defaultBody := html.UnescapeString(defaultRec.Body.String())
+	assert.Contains(t, anchorContaining(t, defaultBody, `data-signal-tab="ev"`), `aria-current="true"`)
+	assert.Contains(t, anchorContaining(t, defaultBody, `data-signal-market=""`), `aria-current="true"`)
+	assert.Contains(t, anchorContaining(t, defaultBody, `data-signal-sort="strength"`), `aria-current="true"`)
+}
+
+func TestSignalsShowMoreLoadsNextBatch(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	now := gameKickoff()
+	for i := range 26 {
+		game, err := fixture.store.UpsertGame(t.Context(), db.Game{
+			ID:        fmt.Sprintf("signals-many-%02d", i),
+			WeekID:    fixture.week.ID,
+			HomeTeam:  "BUF",
+			AwayTeam:  "MIA",
+			HomeName:  "Buffalo Bills",
+			AwayName:  "Miami Dolphins",
+			Kickoff:   now.Add(time.Duration(i) * time.Minute),
+			Status:    db.GameScheduled,
+			UpdatedAt: time.Now().UTC(),
+		})
+		require.NoError(t, err)
+		addSpreadOdds(t, fixture.store, game.ID, "BUF")
+	}
+
+	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+	assert.Equal(t, 25, strings.Count(body, "data-signal-row"))
+	assert.Equal(t, "Good Price 26", visibleText(anchorContaining(t, body, `data-signal-tab="good_price"`)))
+	more := anchorContaining(t, body, "data-signal-more")
+	assert.Contains(t, more, "Show 25 more")
+	assert.Contains(t, more, "n=50")
+
+	moreURL := regexp.MustCompile(`href="([^"]+)"`).FindStringSubmatch(more)
+	require.Len(t, moreURL, 2)
+	parsed, err := url.Parse(html.UnescapeString(moreURL[1]))
+	require.NoError(t, err)
+	rec = signalsGet(t, fixture.handler, fixture.slip.ID, "/list", parsed.RawQuery)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body = html.UnescapeString(rec.Body.String())
+	assert.Equal(t, 26, strings.Count(body, "data-signal-row"))
+	assert.NotContains(t, body, "data-signal-more")
+}
+
+func TestSignalsResearchLinkRoundTripAndBuildBack(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game, _ := seedSignalBoard(t, fixture)
+	window := signalsTestWindow(game.Kickoff)
+	query := fmt.Sprintf("sig=good_price&mk=lines&gm=%s&win=%s&by=chance&n=50", game.ID, window)
+
+	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "", query)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+	leg := anchorContaining(t, body, "data-signal-leg")
+	hrefMatch := regexp.MustCompile(`href="([^"]+)"`).FindStringSubmatch(leg)
+	require.Len(t, hrefMatch, 2, "the leg link carries a research href")
+	researchURL := html.UnescapeString(hrefMatch[1])
+	parsed, err := url.Parse(researchURL)
+	require.NoError(t, err)
+	assert.Equal(t, "/build/bet", parsed.Path)
+	from := parsed.Query().Get("from")
+	require.NotEmpty(t, from)
+	pageURL, err := url.Parse(from)
+	require.NoError(t, err)
+	assert.Equal(t, fmt.Sprintf("/slips/%d/pick/signals", fixture.slip.ID), pageURL.Path)
+	assert.Equal(t, "good_price", pageURL.Query().Get("sig"))
+	assert.Equal(t, "lines", pageURL.Query().Get("mk"))
+	assert.Equal(t, game.ID, pageURL.Query().Get("gm"))
+	assert.Equal(t, window, pageURL.Query().Get("win"))
+	assert.Equal(t, "chance", pageURL.Query().Get("by"))
+	assert.Equal(t, "50", pageURL.Query().Get("n"))
+
+	researchRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		researchRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, researchURL, nil),
+	)
+	require.Equal(t, http.StatusOK, researchRec.Code, researchRec.Body.String())
+	assert.Contains(t, html.UnescapeString(researchRec.Body.String()), `href="`+from+`"`,
+		"Back on the research page returns to the same Signals URL")
+
+	// A Build visit keeps the Boost goal in #pick-state and marks Build active,
+	// while keeping the Boost bar hidden because its form swaps #pick-body.
+	buildRec := signalsGet(
+		t, fixture.handler, fixture.slip.ID, "",
+		"sig=ev&build=1&bb=draftkings&bp=25&bt=sgp_plus&bl=3&bo=300",
+	)
+	require.Equal(t, http.StatusOK, buildRec.Code, buildRec.Body.String())
+	buildBody := html.UnescapeString(buildRec.Body.String())
+	assert.Contains(t, buildBody, `data-build-mode="1"`)
+	assert.Regexp(t, `(?s)<a\s+href="/build"[^>]*aria-current="page"[^>]*>.*?Build</a`, buildBody)
+	assert.Contains(t, buildBody, `name="bb" value="draftkings"`)
+	assert.Contains(t, buildBody, `name="bp" value="25"`)
+	assert.NotContains(t, buildBody, `id="pick-boost-bar"`, "the Boost bar stays hidden on Signals")
+	back := anchorContaining(t, buildBody, `data-back`)
+	assert.Contains(t, back, `href="/build?`)
+	assert.Contains(t, back, "slip_id=")
+}
+
+func TestSignalsLockedSlipRedirectsToPickBoard(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	seedSignalBoard(t, fixture)
+	require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+
+	want := fmt.Sprintf("/slips/%d/pick", fixture.slip.ID)
+	page := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=ev")
+	assert.Equal(t, http.StatusSeeOther, page.Code)
+	assert.Equal(t, want, page.Header().Get("Location"))
+
+	list := signalsGet(t, fixture.handler, fixture.slip.ID, "/list", "sig=ev")
+	assert.Equal(t, http.StatusSeeOther, list.Code)
+	assert.Equal(t, want, list.Header().Get("Location"))
+
+	htmxRec := httptest.NewRecorder()
+	req := httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet,
+		fmt.Sprintf("/slips/%d/pick/signals/list?sig=ev", fixture.slip.ID), nil,
+	)
+	req.Header.Set("Hx-Request", "true")
+	fixture.handler.ServeHTTP(htmxRec, req)
+	assert.Equal(t, http.StatusOK, htmxRec.Code)
+	assert.Equal(t, want, htmxRec.Header().Get("Hx-Redirect"))
+}
+
+func TestSignalsVersusRowsMarkOutsideRules(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	seedSignalBoard(t, fixture)
+
+	strict, err := fixture.store.CreateSlipWithOptions(
+		t.Context(),
+		fixture.group.ID,
+		fixture.week.ID,
+		nil,
+		"Strict Duel",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{fixture.user.ID},
+		db.SlipCreateOptions{
+			Mode: db.SlipModeVersus,
+			Rules: db.VersusRules{
+				ChanceRule: db.ChanceRulePerLeg,
+				MinPct:     new(99),
+				MaxPct:     new(99),
+			},
+		},
+	)
+	require.NoError(t, err)
+	strictBody := html.UnescapeString(signalsGet(
+		t, fixture.handler, strict.ID, "", "sig=good_price",
+	).Body.String())
+	assert.Contains(t, strictBody, "Outside rules")
+	assert.Contains(t, strictBody, `data-outside-rules`)
+	assert.NotContains(t, strictBody, `name="from" value="signals"`,
+		"an out-of-range row lists with the badge instead of + Add")
+	assert.Equal(t, 3, strings.Count(strictBody, "data-signal-row"),
+		"out-of-range legs still list so counts hold")
+
+	loose, err := fixture.store.CreateSlipWithOptions(
+		t.Context(),
+		fixture.group.ID,
+		fixture.week.ID,
+		nil,
+		"Loose Duel",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{fixture.user.ID},
+		db.SlipCreateOptions{
+			Mode: db.SlipModeVersus,
+			Rules: db.VersusRules{
+				ChanceRule: db.ChanceRulePerLeg,
+				MinPct:     new(1),
+				MaxPct:     new(99),
+			},
+		},
+	)
+	require.NoError(t, err)
+	looseBody := html.UnescapeString(signalsGet(
+		t, fixture.handler, loose.ID, "", "sig=good_price",
+	).Body.String())
+	assert.NotContains(t, looseBody, `data-outside-rules`)
+	assert.Contains(t, looseBody, `name="from" value="signals"`)
+	assert.Contains(t, looseBody, "+ Add")
+}
+
+func TestSignalsPrivacyHoldsForHiddenVersusLeg(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game, _ := seedSignalBoard(t, fixture)
+	opponent, err := fixture.store.CreateUserWithIdentity(
+		t.Context(), "Ben", "ben-signals@example.com", "google-ben-signals", "",
+	)
+	require.NoError(t, err)
+	slip, err := fixture.store.CreateSlipWithOptions(
+		t.Context(),
+		fixture.group.ID,
+		fixture.week.ID,
+		nil,
+		"Hidden Duel",
+		db.SlateScopeFullWeek,
+		2,
+		[]int64{fixture.user.ID},
+		db.SlipCreateOptions{Mode: db.SlipModeVersus},
+	)
+	require.NoError(t, err)
+	require.NoError(t, fixture.store.AddSlipMember(t.Context(), slip.ID, opponent.ID))
+
+	before := html.UnescapeString(signalsGet(t, fixture.handler, slip.ID, "", "sig=good_price").Body.String())
+	beforeTab := visibleText(anchorContaining(t, before, `data-signal-tab="good_price"`))
+	beforeRows := strings.Count(before, "data-signal-row")
+
+	secretSelection := "Secret Opponent Pick"
+	_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     slip.ID,
+		UserID:     opponent.ID,
+		GameID:     new(game.ID),
+		MarketType: "ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		PlayerName: new("Secret Player"),
+		PlayerID:   new("espn-secret-signals"),
+		Selection:  secretSelection,
+		Odds:       120,
+	})
+	require.NoError(t, err)
+
+	after := html.UnescapeString(signalsGet(t, fixture.handler, slip.ID, "", "sig=good_price").Body.String())
+	assert.Equal(t, beforeTab, visibleText(anchorContaining(t, after, `data-signal-tab="good_price"`)),
+		"an opponent's hidden leg changes no count")
+	assert.Equal(t, beforeRows, strings.Count(after, "data-signal-row"),
+		"an opponent's hidden leg marks no row")
+	assert.NotContains(t, after, secretSelection)
+	assert.NotContains(t, after, "Secret Player")
+	assert.NotContains(t, after, "espn-secret-signals")
+	assert.NotContains(t, after, `data-signal-added`)
+
+	listed := html.UnescapeString(signalsGet(t, fixture.handler, slip.ID, "/list", "sig=good_price").Body.String())
+	assert.Equal(t, beforeTab, visibleText(anchorContaining(t, listed, `data-signal-tab="good_price"`)))
+	assert.NotContains(t, listed, secretSelection)
+	assert.NotContains(t, listed, "Secret Player")
+}
+
+func TestSignalsRoutesMakeNoSyncCalls(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	now := gameKickoff().Add(-2 * time.Hour)
+	game, _ := seedSignalBoard(t, fixture)
+	refresher := &pickTestRefresher{}
+	handler := pickHandlerWithRefresher(t, fixture, fixture.user, refresher, func() time.Time { return now })
+
+	get := func(path string) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	}
+
+	get(fmt.Sprintf("/slips/%d/pick/signals?sig=ev", fixture.slip.ID))
+	get(fmt.Sprintf(
+		"/slips/%d/pick/signals?sig=good_price&mk=lines&gm=%s&by=chance&n=50",
+		fixture.slip.ID, game.ID,
+	))
+	get(fmt.Sprintf("/slips/%d/pick/signals/list?sig=promising", fixture.slip.ID))
+	assert.Equal(t, 0, refresher.totalCalls(), "the Signals screen and list never kick a paid sync")
+}
+
+func signalsTestWindow(kickoff time.Time) string {
+	location, err := time.LoadLocation("America/New_York")
+	if err != nil {
+		location = time.UTC
+	}
+	easternTime := kickoff.In(location)
+	switch easternTime.Weekday() {
+	case time.Thursday:
+		return "thursday"
+	case time.Monday:
+		return "monday"
+	}
+	switch hour := easternTime.Hour(); {
+	case hour < 12:
+		return "sun_morning"
+	case hour < 16:
+		return "sun_early"
+	case hour < 19:
+		return "sun_late"
+	default:
+		return "sun_night"
+	}
+}

@@ -4705,6 +4705,40 @@
 </div>
 {{end}}
 
+{{define "pick-tray-sheet"}}
+<dialog id="pick-tray-sheet" class="leg-sheet" aria-label="Your picks">
+  <div
+    class="max-h-[85dvh] overflow-y-auto rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl"
+  >
+    <div class="flex items-center justify-between gap-3">
+      <div class="flex min-w-0 items-center gap-2">
+        <h2 class="min-w-0 truncate font-display text-lg font-semibold" tabindex="-1" data-modal-focus>{{.SlipName}}</h2>
+        {{if .IsDraft}}
+          <span
+            class="ui-badge shrink-0 uppercase tracking-wide"
+            data-draft-badge
+          >Draft</span>
+        {{end}}
+      </div>
+      <button
+        data-track="close-dock"
+        type="button"
+        class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
+        data-close-dock
+      >
+        Close
+      </button>
+    </div>
+    {{if .Boost.Show}}
+      <div class="mt-3">
+        {{template "pick-boost-bar" .Boost}}
+      </div>
+    {{end}}
+    <div id="pick-tray-body" class="mt-3"></div>
+  </div>
+</dialog>
+{{end}}
+
 {{define "pick-drift-strip"}}
   <div class="flex items-center justify-between gap-2 border-t border-line bg-surface-2/60 px-2.5 py-1.5 text-2xs text-ink" data-drift-strip>
     <span class="flex min-w-0 items-center gap-1.5">

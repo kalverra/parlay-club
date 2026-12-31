@@ -6770,6 +6770,8 @@ const clientTimingRoutePatterns = [
   [/^\/slips\/\d+\/pick\/results$/, "/slips/{id}/pick/results"],
   [/^\/slips\/\d+\/pick\/slate$/, "/slips/{id}/pick/slate"],
   [/^\/slips\/\d+\/pick\/detail$/, "/slips/{id}/pick/detail"],
+  [/^\/slips\/\d+\/pick\/signals$/, "/slips/{id}/pick/signals"],
+  [/^\/slips\/\d+\/pick\/signals\/list$/, "/slips/{id}/pick/signals/list"],
   [/^\/slips\/\d+\/pick\/swap$/, "/slips/{id}/pick/swap"],
   [/^\/slips\/\d+\/pick\/dock$/, "/slips/{id}/pick/dock"],
   [/^\/slips\/\d+\/pick\/players\/\d+$/, "/slips/{id}/pick/players/{id}"],

@@ -179,6 +179,7 @@ func writeTemplates(t *testing.T, content string) string {
 		"slip_manage",
 		"share",
 		"pick",
+		"signals",
 		"pickem",
 		"player",
 		"research_bet",

@@ -106,6 +106,7 @@ func TestScreenNameForPath(t *testing.T) {
 		{path: "/slips/42", want: "Slip"},
 		{path: "/slips/42/manage", want: "Manage slip"},
 		{path: "/slips/42/pick", want: "Pick board"},
+		{path: "/slips/42/pick/signals", want: "Signals"},
 		{path: "/dev/sandbox", want: "Sandbox"},
 	}
 
@@ -157,6 +158,7 @@ var nonScreenRoutes = map[string]string{
 	"/slips/{id}/pick/results":                 "HTMX partial",
 	"/slips/{id}/pick/slate":                   "HTMX partial",
 	"/slips/{id}/pick/detail":                  "HTMX partial",
+	"/slips/{id}/pick/signals/list":            "HTMX partial",
 	"/slips/{id}/pick/swap":                    "HTMX partial",
 	"/slips/{id}/pick/dock":                    "HTMX partial",
 	"/slips/{id}/pick/shelf":                   "HTMX partial",

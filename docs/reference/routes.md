@@ -5,8 +5,8 @@ type: reference
 summary: Every HTTP route the server serves, the middleware in front of them, and the status codes, HTMX headers, and SSE frames handlers return.
 tags: [routes, http, handlers, middleware, htmx, sse, props, prefill, research, schedules, wagers, record, analyzer, guide, docs, glossary, themes, manifest, service-worker, pwa, telemetry, engagement, screen-time]
 budget:
-  max_lines: 930
-  reason: Single reference table covering every HTTP route (including the Quick Picks batch-add route rows, featured shelf paragraphs, and chance-badge explainer behavior), bankroll endpoints, Record Book fragment part, HTMX partial, three-tab bottom bar, universal group switcher, per-group Record Book redirect, header navigation parent table and trail contract, theme token, and the client timing and engagement beacon contracts in one place; splitting it would scatter the middleware and status-code rules readers need together.
+  max_lines: 960
+  reason: Single reference table covering every HTTP route (including the Signals screen rows, Quick Picks batch-add route rows, featured shelf paragraphs, and chance-badge explainer behavior), bankroll endpoints, Record Book fragment part, HTMX partial, three-tab bottom bar, universal group switcher, per-group Record Book redirect, header navigation parent table and trail contract, theme token, and the client timing and engagement beacon contracts in one place; splitting it would scatter the middleware and status-code rules readers need together.
 ---
 
 # Routes
@@ -240,6 +240,8 @@ slip outside every group is 404.
 | `GET /slips/{id}/pick`                     | Focused pick board: the featured shelf (Quick Picks or Finish/Best fits), game slate, open game's picks, and the dock | Full page; no bottom bar. |
 | `GET /slips/{id}/pick/results`             | `#pick-body` for a window, filter, or game change                | Optional `?group=`, `?cat=`, `?win=`, `?sort=`, and `?game=` (legacy `?q=` is ignored and dropped); `#pick-body` partial. |
 | `GET /slips/{id}/pick/detail`              | `#pick-detail` for a group, category, or sort change             | Optional `?group=`, `?cat=`, `?sort=`, `?win=`, and `?game=` (legacy `?q=` is ignored); `#pick-detail` partial, or the "Pick a game" placeholder without an open game. |
+| `GET /slips/{id}/pick/signals`             | Dedicated Signals screen for an editable slip: tabs with counts, market/game/window filters, sort, reasons, "Show more", and the shared dock and tray sheet | Full page (screen name `Signals`); optional `?sig=`, `?mk=`, `?gm=`, `?win=`, `?by=`, `?n=`, `risk`, `build=1`, and boost params. Locked or graded slips redirect to `/slips/{id}/pick` (`HX-Redirect` for HTMX). |
+| `GET /slips/{id}/pick/signals/list`        | `#signals-body` for a tab, filter, sort, or "Show more" change   | Same query params; `#signals-body` partial with `HX-Push-Url` set to the page URL. |
 | `GET /slips/{id}/pick/shelf`               | Safe / Balanced / Longshot featured-shelf swap                    | Optional `pickState` query (`?risk=`, `?game=`, `?win=`, `?sig=`, `?build=1`, and the rest); `featured-shelf` partial, plus an out-of-band `#pick-state` block when rendered by the shelf route. |
 | `POST /slips/{id}/pick/refresh`            | Force a pick-time odds refresh on an `OPEN` slip                 | Optional `game`, `group`, `cat`, `win`, `sort`; `#pick-body` partial (2m cooldown). Returns 422 when the slip is not `OPEN`. |
 | `GET /slips/{id}/pick/swap`                | Swap sheet for one unpicked row                                 | Row fields in the query; swap partial. |
@@ -352,6 +354,8 @@ and graded slips, with links to each sibling slip and their status summaries (`(
 | `GET /slips/{id}/pick/results`  | `#pick-body` for a search, window, or game change                         | `#pick-body` partial |
 | `GET /slips/{id}/pick/slate`    | `#pick-slate` for a live board update                                     | Slate partial |
 | `GET /slips/{id}/pick/detail`   | `#pick-detail` for a group, category, or sort change                      | `#pick-detail` partial, or the "Pick a game" placeholder |
+| `GET /slips/{id}/pick/signals`  | Dedicated Signals screen for one editable slip                            | Full page (screen name `Signals`); no live stream |
+| `GET /slips/{id}/pick/signals/list` | `#signals-body` for a tab, filter, sort, or "Show more" change         | `#signals-body` partial with `HX-Push-Url` set to the page URL |
 | `GET /slips/{id}/pick/shelf`    | Safe / Balanced / Longshot featured-shelf swap                            | Optional `pickState` query (`?risk=`, `?game=`, `?win=`, `?sig=`, `?build=1`, and the rest); `featured-shelf` partial, plus an out-of-band `#pick-state` block |
 | `GET /slips/{id}/pick/players/{playerID}` | Slip-scoped player lines page                              | Full page, no bottom bar |
 | `GET /slips/{id}/pick/players/{playerID}/body` | `#player-lines-body` partial for live/swap refreshes          | `#player-lines-body` partial |
@@ -395,6 +399,17 @@ The board's query contract:
 | `bb`, `bp`, `bt`, `bl`, `bo`, `blo`, `bg` | slate, detail, dock, tray, highlights | Active **Boost goal** params: book (`draftkings`/`fanduel`), boost percent, type (`any`/`sgp`/`sgp_plus`), min legs, min combined American odds, min per-leg American odds floor, and required game ID. Empty defaults are omitted from URLs. |
 | `boost_open` | pick          | `boost_open=1` on `GET /slips/{id}/pick` opens the Boost Goal bar expanded on initial load. |
 | `boost_sync` | results       | One-shot `boost_sync=1` on `GET /slips/{id}/pick/results` swaps `#pick-boost-bar` and `#pick-dock` out-of-band and is stripped from `HX-Push-Url`. |
+
+The Signals screen keeps `win`, `risk`, `build=1`, and the boost params from the pick board and reads its own
+parameters; a `build=1` visit back-links to `/build` and marks Build active.
+
+| Parameter | Meaning |
+| --------- | ------- |
+| `sig`     | Signal tab: `ev` (missing or unknown opens it), `good_price`, or `promising`. Changing tabs keeps the window and game, drops the market, and resets `n`. |
+| `mk`      | Market bucket: a `board.Category` (`lines`, `passing`, `rushing`, `receiving`, `tds`, `kicking`, `defense`); `team_totals` folds into `lines`. Empty or unknown means all. |
+| `gm`      | Game ID filter. A game not in the signal and window's scope means all. |
+| `by`      | Sort: `strength` (default, left out of URLs), `chance` (highest Hit chance first), or `kickoff` (soonest first). |
+| `n`       | Legs to show: rounded up to a multiple of 25, from 25 (default, left out of URLs) to 1,000. Tab, filter, and sort changes reset it. |
 
 The slate shows one card per upcoming game, ordered by kickoff, with the matchup, venue, kickoff, spread, total,
 moneyline, Price tag count badges (`Good Price`, `Fair Price`, `Rip Off`) for unpicked gradable legs, and either

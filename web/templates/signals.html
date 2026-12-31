@@ -1,0 +1,209 @@
+{{define "content"}}
+<section
+  class="space-y-2"
+  {{if .SlipID}}data-slip-id="{{.SlipID}}"{{end}}
+  {{if .FromBuild}}data-build-mode="1"{{end}}
+>
+  <h1 class="sr-only">{{.SlipName}} signals</h1>
+  {{template "signals-body" .Body}}
+  {{template "pick-state" (dict "Fields" .StateFields "OOB" false)}}
+  {{template "pick-dock" .Dock}}
+  {{template "pick-tray-sheet" .}}
+  {{template "leg-sheet" .}}
+</section>
+{{end}}
+
+{{define "signals-body"}}
+<div id="signals-body" class="space-y-1.5" data-signal-screen>
+  <div id="signals-state" class="hidden">{{template "pick-state-fields" .StateFields}}</div>
+  <div class="flex min-w-0 items-center gap-1">
+    <div class="ui-strip no-scrollbar min-w-0 flex-1 overflow-x-auto" role="group" aria-label="Signals">
+      <div class="flex w-max shrink-0 items-center gap-1">
+        {{range .Tabs}}
+          <a
+            href="{{.PushURL}}"
+            hx-get="{{.Href}}"
+            hx-target="#signals-body"
+            hx-indicator="#signals-body"
+            hx-swap="outerHTML"
+            hx-push-url="{{.PushURL}}"
+            data-signal-tab="{{.Value}}"
+            {{if .Active}}aria-current="true"{{end}}
+            class="ui-chip ui-chip--compact {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
+            >{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a
+          >
+        {{end}}
+      </div>
+    </div>
+    <details
+      class="relative shrink-0 {{if .FiltersActive}}text-ink{{else}}text-ink-muted{{end}}"
+      data-signal-filters
+      {{if .FiltersActive}}data-filters-active{{end}}
+    >
+      <summary
+        class="ui-chip ui-chip--compact cursor-pointer list-none {{if .FiltersActive}}border-accent bg-accent-soft text-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}} [&::-webkit-details-marker]:hidden"
+      >
+        <span>Filters</span>
+        {{if .FiltersActive}}<span class="inline-block h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" data-filters-dot></span>{{end}}
+        <span class="ui-disclosure-chevron" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="absolute right-0 top-full z-30 mt-1 max-h-[60vh] w-72 max-w-[calc(100vw-2rem)] space-y-2 overflow-y-auto rounded-lg border border-line bg-surface p-2 text-ink shadow-xl">
+        {{if .FiltersSummary}}<p class="px-1 text-2xs font-medium text-ink-muted" data-signal-filters-summary>{{.FiltersSummary}}</p>{{end}}
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1" role="group" aria-label="Market">
+          <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Market</span>
+          {{range .Markets}}
+            <a
+              href="{{.PushURL}}"
+              hx-get="{{.Href}}"
+              hx-target="#signals-body"
+              hx-indicator="#signals-body"
+              hx-swap="outerHTML"
+              hx-push-url="{{.PushURL}}"
+              data-signal-market="{{.Value}}"
+              {{if .Active}}aria-current="true"{{end}}
+              class="ui-chip ui-chip--compact {{if .Active}}border-accent bg-accent-soft text-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
+              >{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
+            >
+          {{end}}
+        </div>
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1" role="group" aria-label="Game">
+          <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Game</span>
+          {{range .Games}}
+            <a
+              href="{{.PushURL}}"
+              hx-get="{{.Href}}"
+              hx-target="#signals-body"
+              hx-indicator="#signals-body"
+              hx-swap="outerHTML"
+              hx-push-url="{{.PushURL}}"
+              data-signal-game="{{.Value}}"
+              {{if .Active}}aria-current="true"{{end}}
+              class="ui-chip ui-chip--compact {{if .Active}}border-accent bg-accent-soft text-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
+              >{{.Label}}</a
+            >
+          {{end}}
+        </div>
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1" role="group" aria-label="Window">
+          <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Window</span>
+          {{range .Windows}}
+            <a
+              href="{{.PushURL}}"
+              hx-get="{{.Href}}"
+              hx-target="#signals-body"
+              hx-indicator="#signals-body"
+              hx-swap="outerHTML"
+              hx-push-url="{{.PushURL}}"
+              data-signal-window="{{.Value}}"
+              {{if .Active}}aria-current="true"{{end}}
+              class="ui-chip ui-chip--compact {{if .Active}}border-accent bg-accent-soft text-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
+              >{{.Label}}</a
+            >
+          {{end}}
+        </div>
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1" role="group" aria-label="Sort">
+          <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Sort</span>
+          {{range .Sorts}}
+            <a
+              href="{{.PushURL}}"
+              hx-get="{{.Href}}"
+              hx-target="#signals-body"
+              hx-indicator="#signals-body"
+              hx-swap="outerHTML"
+              hx-push-url="{{.PushURL}}"
+              data-signal-sort="{{.Value}}"
+              {{if .Active}}aria-current="true"{{end}}
+              class="ui-chip ui-chip--compact {{if .Active}}border-accent bg-accent-soft text-ink{{else}}border-line-strong bg-surface text-ink hover:bg-surface-2{{end}}"
+              >{{.Label}}</a
+            >
+          {{end}}
+        </div>
+      </div>
+    </details>
+  </div>
+  <p class="text-2xs leading-tight text-ink-muted" data-signal-note>{{template "term-tip" .Note.Tip}} {{.Note.Caveat}}</p>
+  {{if .NoLines}}
+    <p class="ui-card border-dashed p-4 text-sm text-ink-muted" data-signal-empty="no-lines">{{.EmptyLine}}</p>
+  {{else if .SignalEmpty}}
+    <p class="ui-card border-dashed p-4 text-sm text-ink-muted" data-signal-empty="signal">{{.EmptyLine}}</p>
+  {{else if .FilteredEmpty}}
+    <div class="ui-card border-dashed p-4 text-sm text-ink-muted" data-signal-empty="filters">
+      <p>{{.EmptyLine}}</p>
+      <a
+        href="{{.ClearPushURL}}"
+        hx-get="{{.ClearHref}}"
+        hx-target="#signals-body"
+        hx-indicator="#signals-body"
+        hx-swap="outerHTML"
+        hx-push-url="{{.ClearPushURL}}"
+        class="mt-1 inline-flex font-medium text-accent underline decoration-line-strong underline-offset-2"
+        data-signal-clear-filters
+      >Clear filters</a>
+    </div>
+  {{else}}
+    <ul class="ui-card ui-row-list overflow-hidden" aria-label="Matching legs">
+      {{range .Rows}}{{template "signal-row" .}}{{end}}
+    </ul>
+    {{if .HasMore}}
+      <a
+        href="{{.ShowMorePushURL}}"
+        hx-get="{{.ShowMoreHref}}"
+        hx-target="#signals-body"
+        hx-indicator="#signals-body"
+        hx-swap="outerHTML"
+        hx-push-url="{{.ShowMorePushURL}}"
+        class="ui-btn ui-btn--secondary ui-btn--sm w-full"
+        data-signal-more
+      >Show 25 more</a>
+    {{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "signal-row"}}
+<li class="ui-row-item" data-signal-row>
+  <div class="flex items-center justify-between gap-2">
+    <div class="min-w-0 flex-1">
+      {{if .ResearchURL}}
+        <a
+          href="{{.ResearchURL}}"
+          class="ui-identity-wrap block text-xs font-semibold leading-tight text-ink hover:underline"
+          data-signal-leg
+        >{{.Text}}</a>
+      {{else}}
+        <span class="ui-identity-wrap block text-xs font-semibold leading-tight text-ink">{{.Text}}</span>
+      {{end}}
+      <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-2xs leading-tight text-ink-muted">
+        {{template "price-chance" (explainChance .PriceChance "leg" .From)}}
+        <span class="ui-identity-wrap">{{.Matchup}}</span>
+      </div>
+      <p class="mt-0.5 text-2xs leading-snug text-ink-muted min-[412px]:truncate" data-signal-reason>{{.Reason}}</p>
+    </div>
+    <div class="flex shrink-0 items-center gap-1">
+      {{if .OutsideRules}}
+        <span class="ui-badge ui-badge--pill shrink-0" data-outside-rules>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
+      {{else if .Added}}
+        <span class="ui-badge ui-badge--pill shrink-0 border-positive bg-positive-soft text-positive-ink" data-signal-added>Added</span>
+      {{else if .CanAdd}}
+        <form
+          hx-post="/slips/{{.SlipID}}/legs"
+          hx-include="#signals-state"
+          hx-target="#signals-body"
+          hx-swap="outerHTML"
+        >
+          <input type="hidden" name="from" value="signals">
+          <input type="hidden" name="game_id" value="{{.GameID}}">
+          <input type="hidden" name="market_type" value="{{.Market}}">
+          <input type="hidden" name="team" value="{{.Team}}">
+          <input type="hidden" name="player_name" value="{{.PlayerName}}">
+          {{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}
+          <input type="hidden" name="side" value="{{.Side}}">
+          {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
+          {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
+          <input type="hidden" name="odds" value="{{.Odds}}">
+          <button type="submit" data-track="add-leg" class="ui-btn ui-btn--primary ui-btn--sm">+ Add</button>
+        </form>
+      {{end}}
+    </div>
+  </div>
+</li>
+{{end}}

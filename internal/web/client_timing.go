@@ -40,6 +40,8 @@ var clientTimingRoutes = map[string]bool{
 	"/slips/{id}/pick/results":          true,
 	"/slips/{id}/pick/slate":            true,
 	"/slips/{id}/pick/detail":           true,
+	"/slips/{id}/pick/signals":          true,
+	"/slips/{id}/pick/signals/list":     true,
 	"/slips/{id}/pick/swap":             true,
 	"/slips/{id}/pick/dock":             true,
 	"/slips/{id}/pick/players/{id}":     true,

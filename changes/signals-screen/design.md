@@ -341,7 +341,7 @@ Complexity: medium (new page state has to carry board state, and one add flow ha
 Risk: medium (route tests cover rules and privacy, but layout and tap behavior rest on the phone audit and a manual
 pass)
 
-- [ ] Add `signalsState`, both routes, the reason wording, and `signals.html` with tabs, filters, sorts, rows, "Show
+- [x] Add `signalsState`, both routes, the reason wording, and `signals.html` with tabs, filters, sorts, rows, "Show
       more", and empty states, in a new `internal/web/signals.go`. Move the tray sheet into a shared partial. Register
       the page in `screenNames`, the list in `nonScreenRoutes`, and both in the timing route lists in
       `client_timing.go`, `app.js`, and `scripts/weekly-stats.py`. Test wording, state round trips, locked-slip
