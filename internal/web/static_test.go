@@ -71,41 +71,6 @@ func TestStaticHandlerMissingFile(t *testing.T) {
 	assert.Equal(t, http.StatusNotFound, recorder.Code)
 }
 
-func TestAppJSLoadsShareCaptureFromBodyAndDropsBugModal(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`document.body?.getAttribute("data-html2canvas-src")`,
-		"html2canvas",
-		`"image/png"`,
-		"loadHtml2Canvas()",
-		"hideClosedDetailsInClone",
-		"htmx:beforeSwap",
-	} {
-		assert.Contains(t, script, want)
-	}
-
-	for _, gone := range []string{
-		`"bug-report-trigger"`,
-		`"bug-report-dialog"`,
-		`"bug-report-form"`,
-		`"bug-report-error"`,
-		`"bug-preview-slot"`,
-		`"bug-preview"`,
-		`"bug-input-screenshot"`,
-		`"bug-input-page-url"`,
-		`"bug-input-screen-size"`,
-		`"bug-input-user-agent"`,
-		"data-bug-dialog-close",
-		"showBugReportError",
-		"handleBugReportFailure",
-	} {
-		assert.NotContains(t, script, gone)
-	}
-}
-
 func TestAppJSRegistersTheServiceWorker(t *testing.T) {
 	t.Parallel()
 
@@ -115,37 +80,8 @@ func TestAppJSRegistersTheServiceWorker(t *testing.T) {
 	assert.Contains(t, script, `"serviceWorker" in navigator`, "browsers without a worker skip registration")
 }
 
-func TestAppJSSharesSlipCardAndLink(t *testing.T) {
+func TestStaticCSSHidesClosedDetails(t *testing.T) {
 	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`"slip-share-dialog"`,
-		`"slip-share-card"`,
-		`"slip-share-feedback"`,
-		`"[data-share-open]"`,
-		`"[data-close-share-sheet]"`,
-		`"[data-share-copy-link]"`,
-		`"[data-share-card-image]"`,
-		`"[data-share-feedback]"`,
-		`"data-share-target"`,
-		`"data-share-filename"`,
-		`"data-share-title"`,
-		`"data-share-feedback"`,
-		`resolveShareFeedback(button)`,
-		`loadHtml2Canvas()`,
-		`"image/png"`,
-		`navigator.share`,
-		`navigator.canShare`,
-		`copyText(url)`,
-		`downloadBlob(blob, filename)`,
-		`link.download = filename`,
-		`hideClosedDetailsInClone`,
-		`onclone: hideClosedDetailsInClone`,
-	} {
-		assert.Contains(t, script, want)
-	}
 
 	cssSource, err := fs.ReadFile(assets.Static, "static/app.css")
 	require.NoError(t, err)

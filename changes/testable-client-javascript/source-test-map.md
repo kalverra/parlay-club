@@ -4,12 +4,9 @@ Every Go test that once read `web/static/app.js` now reads the sorted non-test T
 `clientSource(t)`. This map records the phase that retires each source-reading assertion and the test that replaces it.
 A phase must land the replacement in the same phase that removes the assertion.
 
-The helper exists twice because the test files split across two Go packages:
-
-- `internal/web/client_source_test.go` (package `web_test`)
-- `internal/web/client_source_internal_test.go` (package `web`)
-
-Both copies stay until Phase 10, which removes them once the last caller is gone.
+The helper lives in `internal/web/client_source_test.go` (package `web_test`). Its internal
+`client_source_internal_test.go` copy was retired in Phase 9 with `TestThemeCatalogMatchesTheBrowser`, the last caller
+in package `web`; the external copy stays until Phase 10 removes it once the last caller is gone.
 
 There are 51 source-reading test functions. Four also carry template or CSS assertions that stay as ordinary Go tests;
 those are split or renamed in place rather than deleted outright.
@@ -75,9 +72,9 @@ those are split or renamed in place rather than deleted outright.
 
 | Test | File | Replacement before deleting the source assertions |
 | --- | --- | --- |
-| `TestAppJSLoadsShareCaptureFromBodyAndDropsBugModal` | `internal/web/static_test.go` | Unit tests for the html2canvas loader (body source attribute, guarded script load, beforeSwap cleanup) and share capture; behavior test for share copy feedback. Keep the template assertion for `data-html2canvas-src` and the absence of the bug-report modal in a renamed template test. |
+| `TestAppJSLoadsShareCaptureFromBodyAndDropsBugModal` | `internal/web/static_test.go` | **Retired in Phase 9 (split).** Replaced by unit tests in `web/client/features/html2canvas.test.ts` and `web/client/features/share.test.ts`, the behavior test `"share sheet copies the link and reports feedback"` in `scripts/client-behavior.test.mjs`, and the renamed template test `TestLayoutShipsBodyHTML2CanvasSource`; bug-modal absence stays pinned in `TestTemplatesPinErrorHandlingHooks`. |
 | `TestAppJSRegistersTheServiceWorker` | `internal/web/static_test.go` | Unit test for service-worker registration: skipped without `navigator.serviceWorker`, registers `/sw.js` when present. |
-| `TestAppJSSharesSlipCardAndLink` | `internal/web/static_test.go` | Unit tests for share feedback resolution, filename/target lookup, clipboard/download helpers, native share guard, and closed-detail cloning; behavior test for share copy feedback. Share template hooks and CSS details rule are already pinned in `share_test.go`, `recap_test.go`, and `contrast_test.go`. |
+| `TestAppJSSharesSlipCardAndLink` | `internal/web/static_test.go` | **Retired in Phase 9.** Replaced by unit tests in `web/client/features/share.test.ts` for feedback resolution, URL/target/filename/title lookup, clipboard/download helpers, native share guard, and closed-detail cloning, plus the behavior test `"share sheet copies the link and reports feedback"` in `scripts/client-behavior.test.mjs`. The details CSS rule stays pinned in `TestStaticCSSHidesClosedDetails`. |
 | `TestAppJSFormatsTimesOnSwappedRoot` | `internal/web/static_test.go` | Unit tests in `web/client/features/time.test.ts` and the existing behavior test `time formatting on load and after a shell swap` in `scripts/client-behavior.test.mjs` (landed in Task 5). `swappedRoot` unit tests already live in `web/client/core/dom.test.ts`. |
 | `TestAppJSToastsSupportSuccessAndErrorTones` | `internal/web/static_test.go` | Unit tests in `web/client/core/toast.test.ts` for tone, role, and classes, plus unit tests for the success call sites; the behavior tests for failed-tap and success toasts assert the rendered toast. |
 | `TestAppJSPairsHTMXTapsWithTheirSwap` | `internal/web/static_test.go` | **Retired in Phase 9.** Replaced by unit tests in `web/client/features/telemetry/client-timing.test.ts` for tap pairing, settled-element liveness, and the two-frame paint wait, plus the behavior tests `"engagement and client timing beacons carry only allowlisted fields and canonical routes"` and `"captureNetwork records the bundle's client-timing beacon for a real navigation tap"` in `scripts/client-behavior.test.mjs`. |
@@ -93,10 +90,10 @@ those are split or renamed in place rather than deleted outright.
 | `TestAppJSCountsSelectsOnChangeOnly` | `internal/web/engagement_static_test.go` | **Retired in Phase 9.** Replaced by the unit test `"engagement counts selects on change only and other controls on click only"` in `web/client/features/telemetry/engagement.test.ts`. |
 | `TestAppJSFlushesEngagementBeforeSignOut` | `internal/web/engagement_static_test.go` | **Retired in Phase 9.** Replaced by the behavior test `"signing out flushes the engagement beacon before the plain form posts"` in `scripts/client-behavior.test.mjs`. |
 | `TestClientTimingRouteAllowlistMatchesTheBrowser` | `internal/web/client_timing_unit_test.go` | **Retired in Phase 9.** Replaced by `TestClientTimingRouteAllowlistMatchesTheCanonicalLabels` in the same file plus the behavior test `"every browser client timing route label is accepted by the beacon handler"` in `scripts/client-behavior.test.mjs`. |
-| `TestThemeCatalogMatchesTheBrowser` | `internal/web/theme_unit_test.go` | Unit tests for the TypeScript permanent and holiday catalogs, Go server tests over `allowedThemes`, and the behavior theme test that cycles every catalog theme and asserts the cookie, `data-theme`, and theme color. |
+| `TestThemeCatalogMatchesTheBrowser` | `internal/web/theme_unit_test.go` | **Retired in Phase 9.** Replaced by unit tests in `web/client/features/theme.test.ts` for the TypeScript catalogs, `TestAllowedThemesHoldThePermanentAndHolidayCatalogs` over the Go allowlist, and the behavior test `"theme picker updates data-theme, theme color, and the cookie"` in `scripts/client-behavior.test.mjs`. |
 | `TestSlipPlayModeJSDrivesTilesWithAriaPressed` | `internal/web/slip_modes_test.go` | Behavior test that clicking a play-mode tile updates the hidden input, `aria-pressed`, and Versus panel without toggling Tailwind classes. |
 | `TestBoostWagerPrefillWiredInAppJS` | `internal/web/pick_boost_test.go` | Unit tests for the boost prefill storage key, data attributes, non-GET guard, and wager URL rewrite; existing template tests already pin `data-boost-book` and `data-draft-commit-form`. |
-| `TestLayoutMatchesAppJSBodyHTML2CanvasSource` | `internal/web/layout_test.go` | **Split.** Keep the rendered layout check for `data-html2canvas-src` in a renamed template test such as `TestLayoutShipsBodyHTML2CanvasSource`; the html2canvas loader unit test replaces the script assertions. |
+| `TestLayoutMatchesAppJSBodyHTML2CanvasSource` | `internal/web/layout_test.go` | **Split; retired in Phase 9.** The rendered layout check for `data-html2canvas-src` stayed in the renamed Go test `TestLayoutShipsBodyHTML2CanvasSource`; the html2canvas loader unit tests replace the script assertions. |
 | `TestLayoutMatchesAppJSSandboxDrawerIDs` | `internal/web/layout_test.go` | Existing `TestLayoutSandboxDrawerTriggerAndDialog` already pins the rendered sandbox drawer IDs; add a behavior test opening and closing the sandbox drawer sheet and unit tests for the sandbox phone toggles when `features/sandbox-phone.ts` lands. |
 
 ## Phase 10: Finish the swap

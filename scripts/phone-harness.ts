@@ -291,6 +291,7 @@ export interface CDPMethodMap {
     };
     result: Record<string, never>;
   };
+  "Page.bringToFront": { params: Record<string, never>; result: Record<string, never> };
   "Page.navigate": {
     params: { url: string };
     result: { frameId?: string; loaderId?: string; errorText?: string };
@@ -2976,6 +2977,7 @@ export function captureNetwork(cdp: CDP): NetworkCapture {
 }
 
 export async function grantClipboard(cdp: CDP, origin: string): Promise<void> {
+  await cdp.send("Page.bringToFront", {});
   await cdp.send("Browser.grantPermissions", {
     origin,
     permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],

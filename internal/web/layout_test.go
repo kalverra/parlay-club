@@ -693,14 +693,8 @@ func TestLayoutPushPromptBanner(t *testing.T) {
 	assert.Less(t, promptIdx, mainIdx, "push prompt should render above <main>")
 }
 
-func TestLayoutMatchesAppJSBodyHTML2CanvasSource(t *testing.T) {
+func TestLayoutShipsBodyHTML2CanvasSource(t *testing.T) {
 	t.Parallel()
-
-	script := clientSource(t)
-
-	assert.Contains(t, script, `document.body?.getAttribute("data-html2canvas-src")`)
-	assert.NotContains(t, script, `getElementById("bug-report-trigger")`)
-	assert.NotContains(t, script, `getElementById("bug-report-dialog")`)
 
 	authed := renderPage(t, "slip", webui.Page{
 		Title: "Slip",

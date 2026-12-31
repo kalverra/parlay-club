@@ -1,60 +1,65 @@
 package web
 
 import (
-	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
-var jsThemeEntry = regexp.MustCompile(
-	`\{\s*id:\s*"([^"]+)",\s*label:\s*"([^"]+)",\s*shortLabel:\s*"([^"]+)",\s*` +
-		`colorScheme:\s*"([^"]+)",\s*themeColor:\s*"([^"]+)",?\s*\}`,
-)
-
-func jsThemeEntries(t *testing.T, script, constName string) map[ThemeID]Theme {
-	t.Helper()
-
-	arrayPattern := regexp.MustCompile(`(?s)const ` + regexp.QuoteMeta(constName) + ` = \[(.*?)\];`)
-	arrayMatch := arrayPattern.FindStringSubmatch(script)
-	require.Len(t, arrayMatch, 2, "missing %s in app.js", constName)
-
-	themes := make(map[ThemeID]Theme)
-	for _, match := range jsThemeEntry.FindAllStringSubmatch(arrayMatch[1], -1) {
-		id := ThemeID(match[1])
-		themes[id] = Theme{
-			ID:          id,
-			Label:       match[2],
-			ShortLabel:  match[3],
-			ColorScheme: match[4],
-			ThemeColor:  match[5],
-		}
-	}
-	require.NotEmpty(t, themes, "no theme entries found in %s", constName)
-	return themes
-}
-
-// TestThemeCatalogMatchesTheBrowser keeps the Go theme allowlist and the
-// browser's cycling catalog from drifting on IDs, labels, or colors.
-func TestThemeCatalogMatchesTheBrowser(t *testing.T) {
+// TestAllowedThemesHoldThePermanentAndHolidayCatalogs pins the server theme
+// allowlist so drift against the browser's catalogs shows up as a plain diff.
+func TestAllowedThemesHoldThePermanentAndHolidayCatalogs(t *testing.T) {
 	t.Parallel()
 
-	script := clientSource(t)
-
-	browserPermanent := jsThemeEntries(t, script, "themeCatalog")
-	browserHolidays := jsThemeEntries(t, script, "holidayThemeCatalog")
-
-	wantPermanent := make(map[ThemeID]Theme, len(permanentThemes))
-	wantHolidays := make(map[ThemeID]Theme)
-	for id := range allowedThemes {
-		if permanentThemes[id] {
-			wantPermanent[id] = allowedThemes[id]
-		} else {
-			wantHolidays[id] = allowedThemes[id]
-		}
+	wantPermanent := map[ThemeID]Theme{
+		ThemePaperTurf: {
+			ID:          ThemePaperTurf,
+			Label:       "Paper & Turf",
+			ShortLabel:  "Paper",
+			ColorScheme: "dark",
+			ThemeColor:  "#0f1e16",
+		},
+		ThemeRedZone: {
+			ID:          ThemeRedZone,
+			Label:       "RedZone",
+			ShortLabel:  "RedZone",
+			ColorScheme: "dark",
+			ThemeColor:  "#090a0c",
+		},
+		ThemeAlmanac: {
+			ID:          ThemeAlmanac,
+			Label:       "90s Almanac",
+			ShortLabel:  "Almanac",
+			ColorScheme: "light",
+			ThemeColor:  "#fff8e7",
+		},
+	}
+	wantHolidays := map[ThemeID]Theme{
+		ThemeThanksgiving: {
+			ID:          ThemeThanksgiving,
+			Label:       "Thanksgiving",
+			ShortLabel:  "Thanksgiving",
+			ColorScheme: "dark",
+			ThemeColor:  "#2a150c",
+		},
+		ThemeChristmas: {
+			ID:          ThemeChristmas,
+			Label:       "Christmas",
+			ShortLabel:  "Christmas",
+			ColorScheme: "dark",
+			ThemeColor:  "#7f1d1d",
+		},
 	}
 
-	assert.Equal(t, wantPermanent, browserPermanent, "app.js permanent theme catalog must match the server")
-	assert.Equal(t, wantHolidays, browserHolidays, "app.js holiday theme catalog must match the server")
+	gotPermanent := make(map[ThemeID]Theme)
+	gotHolidays := make(map[ThemeID]Theme)
+	for id, theme := range allowedThemes {
+		if permanentThemes[id] {
+			gotPermanent[id] = theme
+		} else {
+			gotHolidays[id] = theme
+		}
+	}
+	assert.Equal(t, wantPermanent, gotPermanent)
+	assert.Equal(t, wantHolidays, gotHolidays)
 }

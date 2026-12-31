@@ -6,11 +6,13 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 
 import { clientTimingRouteLabels } from "../web/client/features/telemetry/client-timing.ts";
+import { themeCatalog } from "../web/client/features/theme.ts";
 import {
   captureNetwork,
   evaluate,
   fill,
   findChrome,
+  grantClipboard,
   launchChrome,
   navigate,
   openPage,
@@ -72,11 +74,13 @@ async function openScenario(cdp, id = "slip-open", viewport = REFERENCE_VIEWPORT
     cookies: selected.cookies,
   });
   await navigate(cdp, `${sandbox.base}${scenario.path}`);
+  return { selected, scenario };
 }
 
 before(async () => {
   sandbox = await startSandbox();
   chrome = await launchChrome(await findChrome());
+  await grantClipboard(chrome.cdp, sandbox.base);
   client = await signIn(sandbox.base);
 });
 
@@ -2576,4 +2580,335 @@ test("research player chart initializes scroll, overlay state, and toggles on lo
   );
   assert.ok(swapped && swapped.key, "the swapped player chart exposes an overlay toggle");
   await waitFor(cdp, overlayActive(swapped.key), { label: "overlay toggle to work on the swapped chart" });
+});
+
+test("theme picker updates data-theme, theme color, and the cookie", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  const { scenario } = await openScenario(cdp, "profile");
+  await waitFor(cdp, 'document.querySelectorAll("[data-theme-option]").length > 0', {
+    label: "profile theme picker",
+  });
+  const options = await evaluate(
+    cdp,
+    `[...document.querySelectorAll("[data-theme-option]")].map((el) => el.getAttribute("data-theme-option"))`,
+  );
+  assert.deepEqual(options, themeCatalog.map((theme) => theme.id));
+
+  const cycle = themeCatalog.length > 1 ? [themeCatalog[1], themeCatalog[0], ...themeCatalog.slice(2)] : themeCatalog;
+  for (const theme of cycle) {
+    const selected = await evaluate(
+      cdp,
+      `(() => {
+        const input = document.querySelector('input[data-theme-option="${theme.id}"]');
+        if (!(input instanceof HTMLInputElement)) {
+          return false;
+        }
+        input.click();
+        return true;
+      })()`,
+    );
+    assert.equal(selected, true, `profile theme picker exposes ${theme.id}`);
+    await waitFor(
+      cdp,
+      `(() => {
+        const color = document.querySelector('meta[name="theme-color"]');
+        const input = document.querySelector('input[data-theme-option="${theme.id}"]');
+        return document.documentElement.dataset.theme === ${JSON.stringify(theme.id)}
+          && color?.getAttribute("content") === ${JSON.stringify(theme.themeColor)}
+          && input instanceof HTMLInputElement
+          && input.checked;
+      })()`,
+      { label: `theme ${theme.id} to apply` },
+    );
+    const applied = await evaluate(
+      cdp,
+      `(() => {
+        const scheme = document.querySelector('meta[name="color-scheme"]');
+        const color = document.querySelector('meta[name="theme-color"]');
+        return {
+          cookie: document.cookie,
+          theme: document.documentElement.dataset.theme,
+          scheme: scheme?.getAttribute("content") ?? "",
+          color: color?.getAttribute("content") ?? "",
+        };
+      })()`,
+    );
+    assert.equal(applied.theme, theme.id);
+    assert.equal(applied.scheme, theme.colorScheme);
+    assert.equal(applied.color, theme.themeColor);
+    assert.match(applied.cookie, new RegExp(`(?:^|; )pc_theme=${theme.id}(?:;|$)`));
+  }
+
+  const last = cycle[cycle.length - 1];
+  await navigate(cdp, `${sandbox.base}${scenario.path}`);
+  const persisted = await evaluate(
+    cdp,
+    `(() => {
+      const scheme = document.querySelector('meta[name="color-scheme"]');
+      const color = document.querySelector('meta[name="theme-color"]');
+      return {
+        cookie: document.cookie,
+        theme: document.documentElement.dataset.theme,
+        scheme: scheme?.getAttribute("content") ?? "",
+        color: color?.getAttribute("content") ?? "",
+      };
+    })()`,
+  );
+  assert.equal(persisted.theme, last.id);
+  assert.equal(persisted.scheme, last.colorScheme);
+  assert.equal(persisted.color, last.themeColor);
+  assert.match(persisted.cookie, new RegExp(`(?:^|; )pc_theme=${last.id}(?:;|$)`));
+});
+
+test("share sheet copies the link and reports feedback", { timeout: 30000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "slip-open");
+  await waitFor(cdp, 'document.querySelector("[data-share-open]") !== null', {
+    label: "slip share trigger",
+  });
+  const opened = await evaluate(
+    cdp,
+    `(() => {
+      const trigger = document.querySelector("[data-share-open]");
+      if (!(trigger instanceof HTMLElement)) {
+        return false;
+      }
+      trigger.click();
+      return true;
+    })()`,
+  );
+  assert.equal(opened, true);
+  await waitFor(cdp, 'document.querySelector("#slip-share-dialog")?.open === true', {
+    label: "share sheet to open",
+  });
+  const expected = await evaluate(
+    cdp,
+    `(() => {
+      Object.defineProperty(navigator, "share", { value: undefined, configurable: true });
+      const button = document.querySelector("#slip-share-dialog [data-share-copy-link]");
+      const raw = button?.getAttribute("data-share-url") || "";
+      return raw ? new URL(raw, location.origin).href : "";
+    })()`,
+  );
+  assert.ok(expected, "share sheet copy button carries the slip URL");
+  await grantClipboard(cdp, sandbox.base);
+  const copied = await evaluate(
+    cdp,
+    `(() => {
+      const button = document.querySelector("#slip-share-dialog [data-share-copy-link]");
+      if (!(button instanceof HTMLElement)) {
+        return false;
+      }
+      button.focus();
+      button.click();
+      return true;
+    })()`,
+  );
+  assert.equal(copied, true);
+  await waitFor(
+    cdp,
+    `(() => {
+      const feedback = document.querySelector("#slip-share-dialog [data-share-feedback]");
+      return feedback instanceof HTMLElement
+        && !feedback.classList.contains("hidden")
+        && feedback.textContent === "Link copied to clipboard.";
+    })()`,
+    { label: "share copy feedback" },
+  );
+  const clipboard = await evaluate(cdp, "navigator.clipboard.readText()", true);
+  assert.equal(clipboard, expected);
+  const label = await evaluate(
+    cdp,
+    'document.querySelector("#slip-share-dialog [data-share-copy-link]")?.textContent?.trim()',
+  );
+  assert.equal(label, "Link copied");
+});
+
+test("bankroll settings previews sync as the form changes", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "bankroll");
+  await waitFor(cdp, 'document.querySelector("[data-bankroll-settings-form]") !== null', {
+    label: "bankroll settings form",
+  });
+  await fill(cdp, 'form[hx-post="/bankroll/entries"] input[name="amount"]', "100");
+  await waitForSwap(
+    cdp,
+    async () => {
+      const submitted = await evaluate(
+        cdp,
+        `(() => {
+          const button = document.querySelector('form[hx-post="/bankroll/entries"] button[type="submit"]');
+          if (!(button instanceof HTMLElement)) {
+            return false;
+          }
+          button.click();
+          return true;
+        })()`,
+      );
+      assert.equal(submitted, true, "bankroll entry form exposes a submit button");
+    },
+    `document.querySelector("[data-bankroll-settings-form]")?.dataset.available === "100.00"`,
+    { label: "bankroll deposit swap" },
+  );
+
+  const initial = await evaluate(
+    cdp,
+    `(() => {
+      const form = document.querySelector("[data-bankroll-settings-form]");
+      const preview = form?.querySelector("[data-horizon-preview]");
+      return {
+        available: form?.dataset.available ?? "",
+        horizon: preview?.textContent?.trim() ?? "",
+        baseUnit: form?.querySelector('input[name="base_unit_pct"]')?.value ?? "",
+      };
+    })()`,
+  );
+  assert.deepEqual(initial, {
+    available: "100.00",
+    horizon: "$50/bet · $100/wk to last 1 wk",
+    baseUnit: "5",
+  });
+
+  const sizing = await evaluate(
+    cdp,
+    `(() => {
+      const form = document.querySelector("[data-bankroll-settings-form]");
+      const preset = form?.querySelector('[data-base-unit-preset="10"]');
+      if (!(preset instanceof HTMLElement)) {
+        return false;
+      }
+      preset.click();
+      const horizon = form?.querySelector('input[name="sizing_mode"][value="horizon"]');
+      if (!(horizon instanceof HTMLInputElement)) {
+        return false;
+      }
+      horizon.click();
+      return true;
+    })()`,
+  );
+  assert.equal(sizing, true);
+  await waitFor(
+    cdp,
+    `(() => {
+      const form = document.querySelector("[data-bankroll-settings-form]");
+      const kelly = form?.querySelector('[data-sizing-panel="kelly"]');
+      const horizon = form?.querySelector('[data-sizing-panel="horizon"]');
+      const input = form?.querySelector('input[name="base_unit_pct"]');
+      const chosen = form?.querySelector('[data-base-unit-preset="10"]');
+      const other = form?.querySelector('[data-base-unit-preset="5"]');
+      return input instanceof HTMLInputElement
+        && input.value === "10"
+        && chosen instanceof HTMLElement
+        && chosen.getAttribute("aria-pressed") === "true"
+        && other instanceof HTMLElement
+        && other.getAttribute("aria-pressed") === "false"
+        && kelly instanceof HTMLElement
+        && kelly.hidden === true
+        && horizon instanceof HTMLElement
+        && horizon.hidden === false;
+    })()`,
+    { label: "sizing preset and mode panels to sync" },
+  );
+  const samples = await evaluate(
+    cdp,
+    `[...document.querySelectorAll("[data-bankroll-settings-form] [data-kelly-sample]")].map((row) => ({
+      odds: row.getAttribute("data-odds"),
+      amount: row.querySelector("[data-kelly-sample-amount]")?.textContent?.trim() ?? "",
+    }))`,
+  );
+  assert.deepEqual(samples, [
+    { odds: "200", amount: "$7 · 0.7u" },
+    { odds: "500", amount: "$4.50 · 0.45u" },
+    { odds: "1200", amount: "$3 · 0.3u" },
+  ]);
+
+  const weeksLeft = await evaluate(
+    cdp,
+    `(() => {
+      const form = document.querySelector("[data-bankroll-settings-form]");
+      const month = form?.querySelector('input[name="horizon_period"][value="month"]');
+      if (!(month instanceof HTMLInputElement)) {
+        return 0;
+      }
+      month.click();
+      return Number.parseInt(form?.dataset.weeksLeftMonth || "1", 10) || 1;
+    })()`,
+  );
+  await waitFor(
+    cdp,
+    `document.querySelector("[data-bankroll-settings-form] [data-horizon-preview]")?.textContent?.includes("to last ${weeksLeft} ${weeksLeft === 1 ? "wk" : "wks"}") === true`,
+    { label: "horizon period preview to sync" },
+  );
+  const monthPreview = await evaluate(
+    cdp,
+    'document.querySelector("[data-bankroll-settings-form] [data-horizon-preview]")?.textContent?.trim() ?? ""',
+  );
+  assert.notEqual(monthPreview, initial.horizon);
+  await fill(cdp, '[data-bankroll-settings-form] input[name="bets_per_week"]', "4");
+  const betsPreview = await evaluate(
+    cdp,
+    'document.querySelector("[data-bankroll-settings-form] [data-horizon-preview]")?.textContent?.trim() ?? ""',
+  );
+  assert.notEqual(betsPreview, monthPreview);
+  assert.match(betsPreview, new RegExp(`to last ${weeksLeft} ${weeksLeft === 1 ? "wk" : "wks"}$`));
+
+  const limitPrepared = await evaluate(
+    cdp,
+    `(() => {
+      const form = document.querySelector("[data-bankroll-settings-form]");
+      if (!(form instanceof HTMLElement)) {
+        return false;
+      }
+      form.dataset.limitUsedWeekSpend = "8";
+      const period = form.querySelector('input[name="limit_period"][value="week"]');
+      const kind = form.querySelector('input[name="limit_kind"][value="spend"]');
+      if (!(period instanceof HTMLInputElement) || !(kind instanceof HTMLInputElement)) {
+        return false;
+      }
+      period.click();
+      kind.click();
+      return true;
+    })()`,
+  );
+  assert.equal(limitPrepared, true);
+  await fill(cdp, '[data-bankroll-settings-form] input[name="limit_amount"]', "10");
+  await waitFor(
+    cdp,
+    `(() => {
+      const form = document.querySelector("[data-bankroll-settings-form]");
+      const summary = form?.querySelector("[data-limit-summary]");
+      const headline = form?.querySelector("[data-limit-headline]");
+      const bar = form?.querySelector("[data-limit-bar]");
+      const track = form?.querySelector("[data-limit-bar-track]");
+      return summary?.textContent?.trim() === "$8 of $10 weekly spend limit"
+        && headline instanceof HTMLElement
+        && !headline.classList.contains("hidden")
+        && headline.textContent?.trim() === "Heads up: that's 80% of your weekly spend limit ($8 of $10)."
+        && bar instanceof HTMLElement
+        && Math.abs(Number.parseFloat(bar.style.width) - 80) < 0.05
+        && bar.className.includes("bg-warning")
+        && track?.getAttribute("aria-valuenow") === "80";
+    })()`,
+    { label: "near-limit preview to sync" },
+  );
+  await fill(cdp, '[data-bankroll-settings-form] input[name="limit_amount"]', "5");
+  await waitFor(
+    cdp,
+    `(() => {
+      const form = document.querySelector("[data-bankroll-settings-form]");
+      const summary = form?.querySelector("[data-limit-summary]");
+      const headline = form?.querySelector("[data-limit-headline]");
+      const bar = form?.querySelector("[data-limit-bar]");
+      const track = form?.querySelector("[data-limit-bar-track]");
+      return summary?.textContent?.trim() === "$8 of $5 weekly spend limit"
+        && headline instanceof HTMLElement
+        && !headline.classList.contains("hidden")
+        && headline.textContent?.trim() === "Heads up: that's $3 past your weekly spend limit ($8 of $5)."
+        && bar instanceof HTMLElement
+        && Math.abs(Number.parseFloat(bar.style.width) - 100) < 0.05
+        && bar.className.includes("bg-danger")
+        && track?.getAttribute("aria-valuenow") === "100";
+    })()`,
+    { label: "over-limit preview to sync" },
+  );
 });

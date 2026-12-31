@@ -479,7 +479,7 @@ headless Chrome restricts)
 - [x] Move engagement and client timing into `features/telemetry/*.ts`, replace their privacy tests with scoped ESLint
       rules, and add a behavior test that captures both beacons and asserts the allowlisted fields and canonical route
       labels.
-- [ ] Add behavior tests for theme cookie and `data-theme`, share copy feedback, and bankroll preview sync, then delete
+- [x] Add behavior tests for theme cookie and `data-theme`, share copy feedback, and bankroll preview sync, then delete
       the Go tests those replace.
 
 ### Phase 10: Finish the swap
