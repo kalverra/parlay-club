@@ -33,9 +33,9 @@ func TestPageCanvasViewsUsePageInkTokens(t *testing.T) {
 		})
 		require.NoError(t, err)
 		body := string(raw)
-		assert.Contains(t, body, `class="mt-0.5 text-sm text-page-muted"`)
+		assert.Contains(t, body, `class="text-xs text-page-muted sm:text-sm"`)
 		assert.Contains(t, body, `class="text-xs font-medium text-page-muted">Sunday Club</span>`)
-		assert.Contains(t, body, `class="ui-card flex items-center justify-between gap-3 px-3 py-2.5"`)
+		assert.Contains(t, body, `class="ui-card ui-card-pad flex items-center justify-between gap-2 sm:gap-3"`)
 	})
 
 	t.Run("recap share card", func(t *testing.T) {
@@ -86,13 +86,12 @@ func TestPageCanvasViewsUsePageInkTokens(t *testing.T) {
 		})
 		require.NoError(t, err)
 		body := string(raw)
-		assert.Contains(t, body, `class="font-display text-xl font-bold text-page-ink sm:text-2xl">Live</h1>`)
-		assert.Contains(t, body, `class="text-xs font-medium text-page-muted">1 live slip</span>`)
 		assert.Contains(
 			t,
 			body,
-			`class="mt-0.5 text-xs text-page-muted">Every active slip across your groups in one place.</p>`,
+			`class="font-display text-lg font-bold leading-none text-page-ink sm:text-2xl">Live</h1>`,
 		)
+		assert.Contains(t, body, `class="text-xs font-medium text-page-muted">1 live slip</span>`)
 		assert.Contains(t, body, `class="text-xs font-semibold uppercase tracking-wide text-page-muted">Upcoming</h2>`)
 	})
 

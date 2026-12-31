@@ -715,7 +715,7 @@
         {{template "matchup-logos" (dict "AwayURL" .Game.AwayLogo "HomeURL" .Game.HomeLogo "AwayFallback" .Game.AwayTeam "HomeFallback" .Game.HomeTeam "Size" "h-6 w-6")}}
       {{end}}
       <div class="min-w-0">
-        <h2 class="truncate font-display text-sm font-semibold text-ink sm:text-base">{{.Game.Matchup}}</h2>
+        <h2 class="ui-identity-wrap font-display text-sm font-semibold text-ink sm:text-base">{{.Game.Matchup}}</h2>
         {{if and .Game.KickoffISO (ne .Game.Status "SCHEDULED")}}
           <p class="text-2xs text-ink-muted">
             <time datetime="{{.Game.KickoffISO}}">{{.Game.KickoffLabel}}</time>
@@ -747,7 +747,7 @@
   {{if and (eq .Game.Status "LIVE") .Game.Situation}}
     <p class="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-ink-muted" {{if not .IsShare}}data-live-key="situation:{{if .SlipID}}{{.SlipID}}:{{end}}{{.Game.GameID}}"{{end}}>
       <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-positive" aria-hidden="true"></span>
-      <span class="truncate">{{.Game.Situation}}</span>
+      <span class="ui-identity-wrap">{{.Game.Situation}}</span>
     </p>
   {{end}}
 {{end}}
@@ -785,7 +785,7 @@
                 <button
                   data-track="play-marker"
                   type="button"
-                  class="group relative flex h-6 w-6 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  class="group relative flex h-6 w-6 items-center justify-center rounded-full after:absolute after:-inset-2.5 after:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   aria-expanded="false"
                   aria-label="{{if .ClockLabel}}{{.ClockLabel}} · {{end}}{{if .TeamAbbrev}}{{.TeamAbbrev}} · {{end}}{{.SentimentLabel}}: {{.Text}}"
                   data-play-marker="{{.ID}}"
@@ -847,7 +847,7 @@
       </ul>
       {{if gt (len .NotablePlays) 3}}
         <details class="text-2xs text-ink-muted">
-          <summary class="cursor-pointer font-medium text-ink hover:underline">
+          <summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-ink hover:underline">
             All {{len .NotablePlays}} plays
           </summary>
           <ul class="mt-1 space-y-1">
@@ -8619,7 +8619,7 @@
       hx-swap="innerHTML"
     >
       <summary
-        class="inline-flex min-h-6 cursor-pointer list-none items-center gap-1 text-2xs font-medium text-ink-muted underline decoration-line-strong underline-offset-2 hover:text-ink [&::-webkit-details-marker]:hidden"
+        class="ui-chip ui-chip--compact cursor-pointer list-none text-ink-muted [&::-webkit-details-marker]:hidden"
         data-track="live-leg-research"
       >
         <span>Research</span>
@@ -8635,7 +8635,7 @@
 {{define "live-panel"}}
 <div
   id="live-panel"
-  class="space-y-4"
+  class="space-y-2.5 sm:space-y-4"
   data-live-mode="{{.AnyLive}}"
   hx-get="/live/panel"
   hx-trigger="slip-updated from:body, board-updated from:body"
@@ -8643,51 +8643,50 @@
   hx-disinherit="hx-sync"
   hx-swap="outerHTML"
 >
-  <header class="flex flex-wrap items-center justify-between gap-2"{{if .HasStream}} data-live-header{{end}}>
-    <div class="min-w-0">
-      <div class="flex flex-wrap items-center gap-2">
-        <h1 class="font-display text-xl font-bold text-page-ink sm:text-2xl">Live</h1>
-        {{if .AnyLive}}
-          <span class="text-xs font-medium text-page-muted">{{.LiveCountLabel}}</span>
-        {{end}}
-      </div>
-      <p class="mt-0.5 text-xs text-page-muted">Every active slip across your groups in one place.</p>
+  <header class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"{{if .HasStream}} data-live-header{{end}}>
+    <div class="flex min-w-0 items-center gap-2">
+      <h1 class="font-display text-lg font-bold leading-none text-page-ink sm:text-2xl">Live</h1>
+      {{if .AnyLive}}
+        <span class="text-xs font-medium text-page-muted">{{.LiveCountLabel}}</span>
+      {{end}}
+      {{if .HasStream}}
+        <span
+          class="inline-flex shrink-0 items-center gap-1 rounded-full border {{if .AnyLive}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}} px-2 py-0.5 text-2xs font-semibold tracking-wide"
+          data-live-status
+          data-live-label="{{if .AnyLive}}LIVE{{else}}STANDBY{{end}}"
+          aria-live="polite"
+        >{{if .AnyLive}}LIVE{{else}}STANDBY{{end}}</span>
+        <button
+          data-track="live-resume"
+          type="button"
+          class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-ink"
+          data-live-resume
+          hidden
+        >Paused &middot; Resume</button>
+      {{end}}
     </div>
-    {{if .HasStream}}
-      <span
-        class="inline-flex shrink-0 items-center gap-1 rounded-full border {{if .AnyLive}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-ink-muted{{end}} px-2.5 py-0.5 text-2xs font-semibold tracking-wide"
-        data-live-status
-        data-live-label="{{if .AnyLive}}LIVE{{else}}STANDBY{{end}}"
-        aria-live="polite"
-      >{{if .AnyLive}}LIVE{{else}}STANDBY{{end}}</span>
-      <button
-        data-track="live-resume"
-        type="button"
-        class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2.5 py-0.5 text-2xs font-semibold tracking-wide text-ink"
-        data-live-resume
-        hidden
-      >Paused &middot; Resume</button>
-    {{end}}
-  </header>
-
-  {{if .LiveSlips}}
-    <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-2/60 px-3 py-2" data-live-summary-strip>
-      <p class="text-xs font-medium text-ink-muted" data-live-summary-counts>{{.LiveSummaryStrip}}</p>
+    {{if .LiveSlips}}
       <button
         type="button"
-        class="rounded-full border border-line-strong bg-surface px-2.5 py-0.5 text-2xs font-semibold text-ink hover:border-accent"
+        class="ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface text-ink hover:border-accent"
         data-live-filter-alive
         data-track="live-filter-alive"
         aria-pressed="false"
       >Alive only</button>
+    {{end}}
+  </header>
+
+  {{if .LiveSlips}}
+    <div class="flex flex-wrap items-center gap-x-2" data-live-summary-strip>
+      <p class="text-xs font-medium text-ink-muted" data-live-summary-counts>{{.LiveSummaryStrip}}</p>
     </div>
-    <div class="space-y-4" data-live-slips>
+    <div class="space-y-2.5 sm:space-y-4" data-live-slips>
       {{range .LiveSlips}}
         {{$slip := .}}
         {{$slipID := .ID}}
         {{$isActiveSlip := or (eq .State "alive") (eq .State "upcoming")}}
         <details
-          class="group/live-slip space-y-2.5"
+          class="group/live-slip space-y-2"
           data-live-slip="{{.ID}}"
           data-live-slip-card="{{.ID}}"
           data-live-slip-state="{{.State}}"
@@ -8711,7 +8710,7 @@
                   {{end}}
                 </div>
                 <div class="mt-0.5 flex flex-wrap items-baseline gap-2">
-                  <h2 class="truncate font-display text-lg font-semibold text-ink">{{.Name}}</h2>
+                  <h2 class="ui-identity-wrap font-display text-base font-semibold leading-tight text-ink sm:text-lg">{{.Name}}</h2>
                   {{if .SummaryLine}}
                     <span class="text-2xs font-medium text-ink-muted" data-live-slip-summary>{{.SummaryLine}}</span>
                   {{end}}
@@ -8723,7 +8722,7 @@
               <div class="flex shrink-0 items-center gap-1.5">
                 <a
                   href="/slips/{{.ID}}"
-                  class="shrink-0 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink hover:border-accent"
+                  class="ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface text-ink hover:border-accent"
                 >
                   Open slip
                 </a>
@@ -8731,8 +8730,8 @@
               </div>
             </div>
           </summary>
-          <div class="space-y-2.5" data-live-slip-body>
-            <div class="ui-slip-card overflow-hidden p-3.5 sm:p-4" data-mode="{{.Mode.Key}}">
+          <div class="space-y-2" data-live-slip-body>
+            <div class="ui-slip-card ui-card-pad overflow-hidden" data-mode="{{.Mode.Key}}">
               {{if .LiveUpdatedISO}}
                 <p class="text-2xs text-ink-muted">
                   Updated <time datetime="{{.LiveUpdatedISO}}">{{.LiveUpdatedLabel}}</time>
@@ -8740,26 +8739,26 @@
               {{end}}
 
               {{if and (not .IsVersus) .Live.Show}}
-                <div class="mt-3 border-t border-line pt-3" data-slip-live-progress data-live-state="{{.Live.State}}" data-live-hero>
+                <div class="mt-2.5 border-t border-line pt-2.5" data-slip-live-progress data-live-state="{{.Live.State}}" data-live-hero>
                   {{template "slip-live-hero-body" (dict "Live" .Live "SlipID" .ID "IsShare" false)}}
                 </div>
               {{end}}
 
               {{if and .IsVersus .Versus}}
-                <div class="mt-3 space-y-2 border-t border-line pt-3" data-live-versus-board>
+                <div class="mt-2.5 space-y-2 border-t border-line pt-2.5" data-live-versus-board>
                   <div class="flex items-center justify-between gap-2">
                     <p class="text-xs font-semibold text-ink">{{.Versus.Headline}}</p>
                     <span class="text-2xs text-ink-muted">Standings</span>
                   </div>
-                  <ol class="space-y-1.5">
+                  <ol class="ui-card ui-row-list overflow-hidden">
                     {{range .Versus.Rows}}
                       <li
-                        class="flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-xs {{.RowClass}}"
+                        class="ui-row-item flex items-center justify-between gap-2 text-xs {{.RowClass}}"
                         {{if .IsHouse}}data-versus-house{{else}}data-versus-member="{{.UserID}}"{{end}}
                       >
                         <div class="flex min-w-0 items-center gap-2">
                           <span class="w-8 shrink-0 font-mono text-2xs font-semibold tabular-nums text-ink-muted">{{.RankLabel}}</span>
-                          <span class="min-w-0 truncate font-medium text-ink">{{.Name}}{{if .IsCurrent}} <span class="text-ink-muted">(you)</span>{{end}}</span>
+                          <span class="ui-identity-wrap min-w-0 font-medium text-ink">{{.Name}}{{if .IsCurrent}} <span class="text-ink-muted">(you)</span>{{end}}</span>
                         </div>
                         <div class="flex shrink-0 items-center gap-2">
                           {{if .CombinedOdds}}
@@ -8780,14 +8779,14 @@
           {{if .IsVersus}}
             {{range .ViewerLiveGames}}
               <section class="ui-slip-card p-0" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}" data-versus-viewer-game>
-                <div class="px-3.5 pt-3.5 pb-3 sm:px-4 sm:pt-4">
+                <div class="px-2.5 pt-2.5 pb-2 sm:px-4 sm:pt-4 sm:pb-3">
                   {{template "live-game-header" (dict "Game" . "SlipID" $slipID "IsShare" false)}}
                   {{template "live-game-progress-bar" (dict "Game" . "IsShare" false)}}
                 </div>
                 <ul class="ui-ticket-rows">
                   {{range .Legs}}
                     {{$leg := .}}
-                    <li class="ui-ticket-row px-3.5 py-2.5 sm:px-4{{if and $isActiveSlip (eq .Result "WON")}} opacity-70{{end}}" data-live-leg="{{.ID}}">
+                    <li class="ui-ticket-row ui-row-item sm:px-4{{if and $isActiveSlip (eq .Result "WON")}} opacity-70{{end}}" data-live-leg="{{.ID}}">
                       <div class="flex items-start justify-between gap-2">
                         <div class="flex min-w-0 flex-1 items-start gap-2">
                           {{- if .PlayerHeadshot -}}
@@ -8809,7 +8808,7 @@
                           <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-1.5">
                               {{template "side-badge" .}}
-                              <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
+                              <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
                             </div>
                             <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                               {{template "price-chance" (explainChance .PriceChance "live" "/live")}}
@@ -8828,7 +8827,7 @@
                   {{end}}
                 </ul>
                 {{if .NotablePlays}}
-                  <div class="px-3.5 pb-3.5 sm:px-4 sm:pb-4">
+                  <div class="px-2.5 pb-2.5 sm:px-4 sm:pb-4">
                     {{template "live-game-plays" .}}
                   </div>
                 {{end}}
@@ -8837,14 +8836,14 @@
           {{else}}
             {{range .LiveGames}}
               <section class="ui-slip-card p-0" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
-                <div class="px-3.5 pt-3.5 pb-3 sm:px-4 sm:pt-4">
+                <div class="px-2.5 pt-2.5 pb-2 sm:px-4 sm:pt-4 sm:pb-3">
                   {{template "live-game-header" (dict "Game" . "SlipID" $slipID "IsShare" false)}}
                   {{template "live-game-progress-bar" (dict "Game" . "IsShare" false)}}
                 </div>
                 <ul class="ui-ticket-rows">
                   {{range .Legs}}
                     {{$leg := .}}
-                    <li class="ui-ticket-row px-3.5 py-2.5 sm:px-4{{if and $isActiveSlip (eq .Result "WON")}} opacity-70{{end}}" data-live-leg="{{.ID}}">
+                    <li class="ui-ticket-row ui-row-item sm:px-4{{if and $isActiveSlip (eq .Result "WON")}} opacity-70{{end}}" data-live-leg="{{.ID}}">
                       <div class="flex items-start justify-between gap-2">
                         <div class="flex min-w-0 flex-1 items-start gap-2">
                           {{- if .PlayerHeadshot -}}
@@ -8866,7 +8865,7 @@
                           <div class="min-w-0 flex-1">
                             <div class="flex flex-wrap items-center gap-1.5">
                               {{template "side-badge" .}}
-                              <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
+                              <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
                             </div>
                             <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
                               {{template "price-chance" (explainChance .PriceChance "live" "/live")}}
@@ -8893,7 +8892,7 @@
                   {{end}}
                 </ul>
                 {{if .NotablePlays}}
-                  <div class="px-3.5 pb-3.5 sm:px-4 sm:pb-4">
+                  <div class="px-2.5 pb-2.5 sm:px-4 sm:pb-4">
                     {{template "live-game-plays" .}}
                   </div>
                 {{end}}
@@ -8907,14 +8906,14 @@
   {{end}}
 
   {{if .Upcoming}}
-    <section class="space-y-2.5" data-live-upcoming>
+    <section class="space-y-2 sm:space-y-2.5" data-live-upcoming>
       <h2 class="text-xs font-semibold uppercase tracking-wide text-page-muted">Upcoming</h2>
-      <ul class="space-y-2">
+      <ul class="ui-card ui-row-list overflow-hidden">
         {{range .Upcoming}}
-          <li>
+          <li class="ui-row-item p-0">
             <a
               href="/slips/{{.ID}}"
-              class="ui-slip-card ui-mode-rail block overflow-hidden p-0 transition hover:bg-surface-2"
+              class="ui-mode-rail block transition hover:bg-surface-2"
               data-upcoming-slip="{{.ID}}"
               data-mode="{{.Mode.Key}}"
               {{if .PreReveal}}data-versus-prereveal{{end}}
@@ -8928,9 +8927,9 @@
                   <span class="shrink-0 text-2xs text-ink-muted">{{.WeekLabel}}</span>
                 {{end}}
               </div>
-              <div class="flex items-center justify-between gap-3 p-3.5">
+              <div class="flex items-center justify-between gap-2 px-2.5 py-2 sm:gap-3 sm:px-3.5 sm:py-3">
                 <div class="min-w-0 space-y-1">
-                  <p class="truncate font-display text-base font-semibold text-ink">{{.Name}}</p>
+                  <p class="ui-identity-wrap font-display text-base font-semibold leading-tight text-ink">{{.Name}}</p>
                   <p class="text-xs text-ink-muted">
                     {{if .PreReveal}}
                       {{.ReadyCount}} of {{.MemberCount}} ready{{if .RulesSummary}} · {{.RulesSummary}}{{end}} · Picks revealed at kickoff
@@ -8951,13 +8950,13 @@
   {{end}}
 
   {{if and (not .LiveSlips) (not .Upcoming)}}
-    <section class="ui-card border-dashed p-6 text-center space-y-3" data-live-empty>
+    <section class="ui-card ui-card-pad space-y-2.5 border-dashed text-center sm:space-y-3 sm:p-6" data-live-empty>
       <p class="font-display text-base font-semibold text-ink">Nothing live right now</p>
       <p class="text-sm text-ink-muted">When games kick off for any of your groups, every live slip shows up here.</p>
       <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
         <a
           href="/"
-          class="rounded-lg border border-line-strong bg-surface px-3 py-1.5 text-xs font-medium text-ink hover:bg-surface-2"
+          class="ui-btn ui-btn--secondary ui-btn--sm"
         >
           Your groups
         </a>
@@ -8966,7 +8965,7 @@
             {{if eq .Tab "week"}}
               <a
                 href="{{.Href}}"
-                class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+                class="ui-btn ui-btn--primary ui-btn--sm"
               >
                 Week
               </a>

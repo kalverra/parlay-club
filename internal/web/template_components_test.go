@@ -233,7 +233,7 @@ func TestTemplatesUseSharedStatusBadgesAndButtons(t *testing.T) {
 		{
 			file: "pickem.html",
 			wants: []string{
-				`class="ui-chip shrink-0{{if .Current}} is-active{{end}}"`,
+				`class="ui-chip ui-chip--compact shrink-0{{if .Current}} is-active{{end}}"`,
 				`class="ui-badge uppercase tracking-wide"`,
 				`class="ui-badge uppercase tracking-wide {{.ResultClass}}"`,
 				`class="ui-btn ui-btn--primary ui-btn--sm"`,

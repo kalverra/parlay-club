@@ -1078,9 +1078,9 @@ func TestGroupWeekSpotlightLiveProgress(t *testing.T) {
 		assert.Contains(t, body, "0/2 hit · 1 live")
 		assert.Contains(t, body, "Live ")
 		assert.Contains(t, body, "min-w-0")
-		assert.Contains(t, body, "truncate text-ink-muted")
+		assert.Contains(t, body, "ui-identity-wrap text-ink-muted")
 		assert.Contains(t, body, "shrink-0 font-semibold tabular-nums")
-		assert.Contains(t, body, "h-1.5 w-full overflow-hidden rounded-full")
+		assert.Contains(t, body, "h-1 w-full overflow-hidden rounded-full")
 	})
 
 	t.Run("busted slip renders danger bar and 0% live chance", func(t *testing.T) {

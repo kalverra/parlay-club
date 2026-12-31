@@ -334,7 +334,7 @@ primitives without breaking live SSE updates, dock/tab stacking, or Versus priva
 Risk: medium (touches high-traffic Sunday screens across five themes; Go template and route tests catch hook regressions
 while visual density needs viewport checks)
 
-- [ ] Conform `web/templates/week.html`, `web/templates/pickem.html`, and `web/templates/live.html` + `live-panel` in
+- [x] Conform `web/templates/week.html`, `web/templates/pickem.html`, and `web/templates/live.html` + `live-panel` in
   `web/templates/partials.html` to `.ui-card-pad`, compact single-row headers, `.ui-chip--compact` strips, hairline
   list rows, and `.ui-identity-wrap` for primary names and matchups, updating affected tests in `internal/web/`.
 - [ ] Conform `web/templates/slip.html`, `web/templates/slip_manage.html`, `web/templates/share.html`, and `slip-panel`,
