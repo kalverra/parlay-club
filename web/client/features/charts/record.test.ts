@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { ClientContext } from "../../core/context.ts";
 import { withGlobals } from "../../core/test-globals.ts";
 import {
   closeRecordChartPopover,
   createRecordChartState,
+  initRecordCharts,
   openRecordChartPoint,
   positionRecordChartPopover,
   recordChartFinePointer,
@@ -104,6 +106,21 @@ class FakeElement {
     return selectorMatches(this.attrs, this.tagName, selector);
   }
 
+  closest(selector: string): FakeElement | null {
+    if (this.matches(selector)) {
+      return this;
+    }
+    const parent: FakeElement | null = this.parent;
+    return parent ? parent.closest(selector) : null;
+  }
+
+  contains(node: unknown): boolean {
+    if (node === this) {
+      return true;
+    }
+    return this.children.some((child) => child.contains(node));
+  }
+
   appendChild(child: FakeElement): FakeElement {
     child.parent = this;
     this.children.push(child);
@@ -116,6 +133,13 @@ class FakeElement {
 
   querySelector(selector: string): FakeElement | null {
     return this.querySelectorAll(selector)[0] ?? null;
+  }
+
+  focus(): void {
+    const doc = (globalThis as unknown as { document?: { activeElement?: unknown } }).document;
+    if (doc) {
+      doc.activeElement = this;
+    }
   }
 
   querySelectorAll(selector: string): FakeElement[] {
@@ -141,7 +165,24 @@ class FakeElement {
   }
 }
 
+type Listener = (event: Event) => void;
+
 class FakeDocument {
+  activeElement: unknown = null;
+  listeners = new Map<string, Listener[]>();
+
+  addEventListener(type: string, listener: Listener): void {
+    const list = this.listeners.get(type) ?? [];
+    list.push(listener);
+    this.listeners.set(type, list);
+  }
+
+  dispatch(type: string, event: Event): void {
+    for (const listener of [...(this.listeners.get(type) ?? [])]) {
+      listener(event);
+    }
+  }
+
   createElement(tag: string): FakeElement {
     return new FakeElement(tag.toUpperCase());
   }
@@ -302,6 +343,57 @@ void test("open and close record chart popovers keep one point active at a time"
     assert.equal(state.activeChart, null);
     assert.equal(state.activePoint, null);
     assert.equal(state.activePinned, false);
+  });
+});
+
+void test("initRecordCharts opens on focus, closes on focus change, and restores focus on Escape", () => {
+  const doc = new FakeDocument();
+  const win = { addEventListener() {} };
+  const ctx: ClientContext = {
+    bus: {
+      on() {
+        return () => {};
+      },
+    },
+  };
+  const { chart, popover } = makeChart();
+  chart.rect = { left: 0, top: 0, width: 300, height: 200, bottom: 200 };
+  const point = makePoint({
+    "data-chart-point": "",
+    "data-title": "Week 4",
+    "data-subtitle": "2-1",
+    "data-href": "/slips/4",
+  });
+  chart.appendChild(point);
+  chart.setAttribute("data-record-chart", "test-chart");
+  const outside = new FakeElement("BUTTON");
+
+  withGlobals({ document: doc, window: win, Element: FakeElement, Node: FakeElement }, () => {
+    initRecordCharts(ctx);
+
+    doc.dispatch("focusin", { target: point } as unknown as Event);
+    assert.equal(point.classList.contains("is-active"), true);
+    assert.equal(point.getAttribute("aria-expanded"), "true");
+    assert.equal(popover.hidden, false);
+
+    doc.activeElement = outside;
+    doc.dispatch("focusout", { target: point, relatedTarget: outside } as unknown as Event);
+    assert.equal(point.classList.contains("is-active"), false);
+    assert.equal(point.getAttribute("aria-expanded"), "false");
+    assert.equal(popover.hidden, true);
+
+    doc.dispatch("click", { target: point } as unknown as Event);
+    assert.equal(point.classList.contains("is-active"), true);
+    assert.equal(popover.hidden, false);
+    doc.dispatch("focusout", { target: point, relatedTarget: outside } as unknown as Event);
+    assert.equal(popover.hidden, false, "a pinned inspector ignores focus leaving the chart");
+
+    doc.activeElement = point;
+    doc.dispatch("keydown", { key: "Escape", target: point } as unknown as Event);
+    assert.equal(point.classList.contains("is-active"), false);
+    assert.equal(point.getAttribute("aria-expanded"), "false");
+    assert.equal(popover.hidden, true);
+    assert.equal(doc.activeElement, point, "Escape returns focus to the active point");
   });
 });
 

@@ -196,53 +196,8 @@ func TestStaticCSSPulsesLiveChartDot(t *testing.T) {
 	assert.Contains(t, style, "prefers-reduced-motion")
 }
 
-func TestAppJSControlsSlipChartScrubbing(t *testing.T) {
+func TestStaticCSSSupportsRecordChartInspection(t *testing.T) {
 	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`[data-slip-chart] svg`,
-		`[data-chart-readout]`,
-		`[data-chart-legend]`,
-		`data-chart-points`,
-		`data-leg-points`,
-		`findNearestScrubPoint`,
-		`formatScrubReadout`,
-		`showChartScrub`,
-		`hideChartScrub`,
-		`"pointerdown"`,
-		`"pointermove"`,
-		`"pointerup"`,
-		`"pointercancel"`,
-		`"pointerout"`,
-	} {
-		assert.Contains(t, script, want)
-	}
-}
-
-func TestAppJSAndCSSSupportRecordChartInspection(t *testing.T) {
-	t.Parallel()
-
-	script := clientSource(t)
-
-	for _, want := range []string{
-		`[data-record-chart]`,
-		`[data-chart-point]`,
-		`[data-chart-popover]`,
-		`is-active`,
-		`pointerenter`,
-		`pointerleave`,
-		`focusin`,
-		`focusout`,
-		`Escape`,
-		`View \u2192`,
-		`positionRecordChartPopover`,
-		`closeRecordChartPopover`,
-		`htmx:beforeSwap`,
-	} {
-		assert.Contains(t, script, want)
-	}
 
 	cssRaw, err := fs.ReadFile(assets.Static, "static/app.css")
 	require.NoError(t, err)

@@ -68,8 +68,8 @@ those are split or renamed in place rather than deleted outright.
 
 | Test | File | Replacement before deleting the source assertions |
 | --- | --- | --- |
-| `TestAppJSControlsSlipChartScrubbing` | `internal/web/static_test.go` | Unit tests for chart overlay state, nearest scrub point, and scrub readout formatting; behavior tests for overlay restore after a swap and the scrub readout. The slip-chart CSS pulse check stays in `TestStaticCSSPulsesLiveChartDot` and the chart markup checks in `live_test.go`. |
-| `TestAppJSAndCSSSupportRecordChartInspection` | `internal/web/static_test.go` | **Split.** Replace the client assertions with unit tests for Record Book point popover state, positioning, and close-on-Escape/focus change, plus a behavior test for the Record Book point inspector. Keep the CSS assertions in a static CSS test. |
+| `TestAppJSControlsSlipChartScrubbing` | `internal/web/static_test.go` | **Retired in Phase 8.** Replaced by unit tests in `web/client/features/charts/slip.test.ts` for chart overlay state, nearest scrub point, and scrub readout formatting, plus the behavior tests `"slip chart scrub readout tracks the pointer and clears on release"` and `"slip chart leg overlay survives a slip panel swap"` in `scripts/client-behavior.test.mjs`. The slip-chart CSS pulse check stays in `TestStaticCSSPulsesLiveChartDot` and the chart markup checks in `live_test.go`. |
+| `TestAppJSAndCSSSupportRecordChartInspection` | `internal/web/static_test.go` | **Retired in Phase 8 (split).** Replaced by unit tests in `web/client/features/charts/record.test.ts` for Record Book point popover state, positioning, safe links, and close-on-Escape/focus change, plus the behavior test `"Record Book chart points inspect and close on focus change and Escape"` in `scripts/client-behavior.test.mjs`. The CSS assertions stayed in the renamed Go test `TestStaticCSSSupportsRecordChartInspection`. |
 
 ## Phase 9: Remaining features and telemetry
 

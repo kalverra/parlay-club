@@ -236,8 +236,11 @@ test("adding a leg from search closes the dialog and refreshes the dock", { time
     cdp,
     `(() => {
       const results = document.querySelector("#universal-search-results [data-universal-search-results]");
+      const container = document.querySelector("#universal-search-results");
       return results?.getAttribute("data-search-query") === "Chiefs"
-        && document.querySelector("#universal-search-results form[hx-post] button[data-search-option]") !== null;
+        && container instanceof HTMLElement
+        && !container.classList.contains("htmx-settling")
+        && container.querySelector("form[hx-post] button[data-search-option]") !== null;
     })()`,
     { label: "a search line with a direct add action" },
   );
@@ -1975,4 +1978,429 @@ test("stake chips sync the dock and tray payout", { timeout: 45000 }, async () =
     })()`,
     { label: "saved stake to restore after the dock swap" },
   );
+});
+
+test("slip chart scrub readout tracks the pointer and clears on release", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "slip-midgame");
+  await waitFor(
+    cdp,
+    `(() => {
+      const chart = document.querySelector("[data-slip-chart]");
+      const svg = chart?.querySelector("svg");
+      return chart instanceof HTMLElement
+        && chart.getAttribute("data-chart-points") !== null
+        && svg instanceof SVGSVGElement
+        && svg.getBoundingClientRect().width > 0;
+    })()`,
+    { label: "slip hit-chance chart with scrub points" },
+  );
+
+  const scrub = await evaluate(
+    cdp,
+    `(() => {
+      const chart = document.querySelector("[data-slip-chart]");
+      const svg = chart?.querySelector("svg");
+      if (!(chart instanceof HTMLElement) || !(svg instanceof SVGSVGElement)) {
+        return null;
+      }
+      const points = JSON.parse(chart.getAttribute("data-chart-points") || "[]");
+      if (points.length < 2) {
+        return null;
+      }
+      const rect = svg.getBoundingClientRect();
+      const pointerX = (point) => rect.left + (point.x / 320) * rect.width;
+      const expected = (point) => {
+        const timeOrClock = point.clockLabel || point.timeLabel || "";
+        const chance = point.deltaPct
+          ? String(point.probPct) + "% (" + point.deltaPct + ")"
+          : String(point.probPct) + "%";
+        return [timeOrClock, chance, point.eventNote]
+          .filter(Boolean)
+          .join(" " + String.fromCharCode(183) + " ");
+      };
+      const readout = () => chart.querySelector("[data-chart-readout]")?.textContent || "";
+      const first = points[0];
+      const last = points[points.length - 1];
+      const fire = (type, point, pointerId) => {
+        svg.dispatchEvent(new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          pointerId,
+          pointerType: "mouse",
+          clientX: pointerX(point),
+          clientY: rect.top + rect.height / 2,
+        }));
+      };
+      fire("pointerdown", first, 7);
+      const down = {
+        readout: readout(),
+        hidden: chart.querySelector("[data-chart-scrub]")?.hasAttribute("hidden") ?? true,
+        x1: chart.querySelector("[data-chart-scrub-line]")?.getAttribute("x1") || "",
+        cx: chart.querySelector("[data-chart-scrub-dot]")?.getAttribute("cx") || "",
+        expected: expected(first),
+      };
+      fire("pointermove", last, 7);
+      const moved = {
+        readout: readout(),
+        expected: expected(last),
+      };
+      fire("pointerup", last, 7);
+      const up = {
+        readout: readout(),
+        hidden: chart.querySelector("[data-chart-scrub]")?.hasAttribute("hidden") ?? false,
+      };
+      return { down, moved, up };
+    })()`,
+  );
+  assert.ok(scrub, "the slip chart exposes at least two scrub points");
+  assert.equal(scrub.down.hidden, false, "pointerdown reveals the scrub overlay");
+  assert.equal(scrub.down.readout, scrub.down.expected, "pointerdown renders the nearest point readout");
+  assert.equal(scrub.down.x1, scrub.down.cx, "the scrub line and dot share the point x");
+  assert.equal(scrub.moved.readout, scrub.moved.expected, "pointermove updates the readout to the last point");
+  assert.notEqual(scrub.moved.readout, scrub.down.readout, "pointermove changes the readout");
+  assert.equal(scrub.up.hidden, true, "pointerup hides the scrub overlay");
+  assert.equal(scrub.up.readout, "", "pointerup clears the readout");
+});
+
+test("slip chart leg overlay survives a slip panel swap", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "slip-midgame");
+  await waitFor(
+    cdp,
+    `(() => {
+      const chart = document.querySelector("[data-slip-chart]");
+      const toggle = chart?.querySelector('[data-chart-toggle-leg]:not([data-chart-toggle-leg=""])');
+      const legID = toggle?.getAttribute("data-chart-toggle-leg") || "";
+      return chart instanceof HTMLElement
+        && toggle instanceof HTMLElement
+        && legID !== ""
+        && chart.querySelector('[data-overlay-leg="' + CSS.escape(legID) + '"]') !== null;
+    })()`,
+    { label: "slip chart leg overlay toggle" },
+  );
+  const chosen = await evaluate(
+    cdp,
+    `(() => {
+      const chart = document.querySelector("[data-slip-chart]");
+      const toggle = chart?.querySelector('[data-chart-toggle-leg]:not([data-chart-toggle-leg=""])');
+      if (!(toggle instanceof HTMLElement)) {
+        return null;
+      }
+      const legID = toggle.getAttribute("data-chart-toggle-leg") || "";
+      toggle.click();
+      return { legID };
+    })()`,
+  );
+  assert.ok(chosen && chosen.legID, "the slip chart exposes a selectable leg");
+
+  const overlayActive = `(() => {
+    const chart = document.querySelector("[data-slip-chart]");
+    if (!(chart instanceof HTMLElement)) {
+      return false;
+    }
+    const legID = ${JSON.stringify(chosen.legID)};
+    const auto = chart.querySelector('[data-chart-mode="auto"]');
+    const overlay = chart.querySelector('[data-chart-mode="overlay"]');
+    const leg = chart.querySelector('[data-overlay-leg="' + CSS.escape(legID) + '"]');
+    const legend = chart.querySelector("[data-chart-legend]");
+    const label = chart.querySelector("[data-chart-legend-label]");
+    const yMax = chart.querySelector("[data-chart-ymax]");
+    const pressed = chart.querySelector('[data-chart-toggle-leg="' + CSS.escape(legID) + '"]');
+    return auto?.hasAttribute("hidden") === true
+      && overlay?.hasAttribute("hidden") === false
+      && leg?.hasAttribute("hidden") === false
+      && legend instanceof HTMLElement
+      && !legend.classList.contains("hidden")
+      && (label?.textContent || "").trim() !== ""
+      && yMax?.textContent === "0" + String.fromCharCode(8211) + "100%"
+      && pressed?.getAttribute("aria-pressed") === "true";
+  })()`;
+  await waitFor(cdp, overlayActive, { label: "selected leg overlay to show" });
+
+  await evaluate(cdp, 'document.querySelector("#slip-panel").setAttribute("data-swap-probe", "old"); true');
+  await waitForSwap(
+    cdp,
+    async () => {
+      await evaluate(
+        cdp,
+        `htmx.ajax("GET", window.location.pathname + "/panel", {
+          target: "#slip-panel",
+          swap: "outerHTML",
+        }); true`,
+      );
+    },
+    `(() => {
+      const panel = document.querySelector("#slip-panel");
+      return panel instanceof HTMLElement
+        && !panel.hasAttribute("data-swap-probe")
+        && panel.querySelector("[data-slip-chart]") !== null;
+    })()`,
+    { label: "slip panel to swap with a fresh chart" },
+  );
+  await waitFor(cdp, overlayActive, { label: "selected leg overlay to restore after the swap" });
+});
+
+test("Record Book chart points inspect and close on focus change and Escape", { timeout: 60000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "record");
+  await waitFor(
+    cdp,
+    `(() => {
+      const point = document.querySelector('[data-record-chart] [data-chart-point][data-href^="/"]');
+      const chart = point?.closest("[data-record-chart]");
+      return point instanceof Element
+        && chart instanceof HTMLElement
+        && chart.querySelector("[data-chart-popover]") instanceof HTMLElement;
+    })()`,
+    { label: "Record Book chart point with a popover" },
+  );
+
+  const pointInfo = await evaluate(
+    cdp,
+    `(() => {
+      const point = document.querySelector('[data-record-chart] [data-chart-point][data-href^="/"]');
+      const chart = point?.closest("[data-record-chart]");
+      if (!(point instanceof Element) || !(chart instanceof HTMLElement)) {
+        return null;
+      }
+      window.__recordPoint = point;
+      window.__recordChart = chart;
+      point.scrollIntoView({ block: "center" });
+      return {
+        title: (point.getAttribute("data-title") || "").trim(),
+        subtitle: (point.getAttribute("data-subtitle") || "").trim(),
+        href: (point.getAttribute("data-href") || "").trim(),
+        chartWidth: chart.getBoundingClientRect().width,
+      };
+    })()`,
+  );
+  assert.ok(pointInfo && pointInfo.title && pointInfo.href, "the Record Book point exposes title and link metadata");
+
+  const clicked = await evaluate(
+    cdp,
+    `(() => {
+      const point = window.__recordPoint;
+      if (!(point instanceof Element)) {
+        return false;
+      }
+      point.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, view: window }));
+      return true;
+    })()`,
+  );
+  assert.equal(clicked, true, "the chart point accepts a tap");
+  await waitFor(
+    cdp,
+    `(() => {
+      const chart = window.__recordChart;
+      const point = window.__recordPoint;
+      const popover = chart?.querySelector("[data-chart-popover]");
+      return chart instanceof HTMLElement
+        && point instanceof Element
+        && popover instanceof HTMLElement
+        && !popover.hidden
+        && point.classList.contains("is-active")
+        && point.getAttribute("aria-expanded") === "true";
+    })()`,
+    { label: "tap to pin the Record Book point inspector" },
+  );
+  const opened = await evaluate(
+    cdp,
+    `(() => {
+      const chart = window.__recordChart;
+      const point = window.__recordPoint;
+      const popover = chart?.querySelector("[data-chart-popover]");
+      if (!(chart instanceof HTMLElement) || !(point instanceof Element) || !(popover instanceof HTMLElement)) {
+        return null;
+      }
+      const link = popover.querySelector("a");
+      return {
+        paragraphs: [...popover.querySelectorAll("p")].map((el) => (el.textContent || "").trim()),
+        linkText: (link?.textContent || "").trim(),
+        linkHref: link?.getAttribute("href") || "",
+        left: popover.style.left,
+        top: popover.style.top,
+      };
+    })()`,
+  );
+  assert.ok(opened, "the pinned point renders its inspector");
+  assert.equal(opened.paragraphs[0], pointInfo.title, "the inspector shows the point title");
+  if (pointInfo.subtitle) {
+    assert.ok(opened.paragraphs.includes(pointInfo.subtitle), "the inspector shows the point subtitle");
+  }
+  assert.equal(opened.linkHref, pointInfo.href, "the inspector links to the point's slip");
+  assert.equal(opened.linkText, `View \u2192`, "the inspector link labels the drill-down");
+  const left = Number.parseFloat(opened.left);
+  const top = Number.parseFloat(opened.top);
+  assert.ok(left >= 8 && left <= pointInfo.chartWidth - 8, `inspector left ${opened.left} stays across the chart`);
+  assert.ok(top >= 8, `inspector top ${opened.top} stays below the chart edge`);
+
+  await evaluate(
+    cdp,
+    `(() => {
+      const outside = document.createElement("button");
+      outside.id = "record-chart-pinned-outside";
+      outside.textContent = "outside";
+      document.body.append(outside);
+      window.__recordPinnedOutside = outside;
+      outside.focus();
+      return true;
+    })()`,
+  );
+  const stayedPinned = await evaluate(
+    cdp,
+    `(() => {
+      const popover = window.__recordChart?.querySelector("[data-chart-popover]");
+      const visible = popover instanceof HTMLElement && !popover.hidden;
+      window.__recordPinnedOutside?.remove();
+      window.__recordPoint?.focus();
+      return visible;
+    })()`,
+  );
+  assert.equal(stayedPinned, true, "a pinned inspector survives leaving the chart");
+
+  await press(cdp, "Escape");
+  await waitFor(
+    cdp,
+    `(() => {
+      const chart = window.__recordChart;
+      const point = window.__recordPoint;
+      const popover = chart?.querySelector("[data-chart-popover]");
+      return popover instanceof HTMLElement
+        && popover.hidden
+        && !point?.classList.contains("is-active")
+        && point?.getAttribute("aria-expanded") === "false"
+        && document.activeElement === point;
+    })()`,
+    { label: "Escape to close the inspector and restore focus to the point" },
+  );
+
+  const focusChange = await evaluate(
+    cdp,
+    `(() => {
+      const point = window.__recordPoint;
+      const chart = window.__recordChart;
+      if (!(point instanceof Element) || !(chart instanceof HTMLElement)) {
+        return null;
+      }
+      const outside = document.createElement("button");
+      document.body.append(outside);
+      point.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+      const popover = chart.querySelector("[data-chart-popover]");
+      const opened = popover instanceof HTMLElement && !popover.hidden;
+      point.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: outside }));
+      const closed = popover instanceof HTMLElement
+        && popover.hidden
+        && !point.classList.contains("is-active")
+        && point.getAttribute("aria-expanded") === "false";
+      outside.remove();
+      return { opened, closed };
+    })()`,
+  );
+  assert.ok(focusChange && focusChange.opened, "focus opens an unpinned Record Book inspector");
+  assert.equal(focusChange.closed, true, "focus leaving the chart closes an unpinned inspector");
+});
+
+test("research player chart initializes scroll, overlay state, and toggles on load and after a swap", { timeout: 45000 }, async () => {
+  const { cdp } = chrome;
+  await openScenario(cdp, "research-crowded");
+  await waitFor(
+    cdp,
+    `(() => {
+      const card = document.querySelector("#research-player [data-player-chart-card]");
+      const scroll = card?.querySelector("[data-player-chart-scroll]");
+      const toggle = [...(card?.querySelectorAll("[data-overlay-toggle]") || [])].find(
+        (el) => el instanceof HTMLButtonElement && !el.disabled && el.getAttribute("aria-pressed") === "false"
+      );
+      const key = toggle?.getAttribute("data-overlay-toggle") || "";
+      return card instanceof HTMLElement
+        && scroll instanceof HTMLElement
+        && scroll.getAttribute("data-scroll-ready") === "true"
+        && toggle instanceof HTMLElement
+        && key !== ""
+        && card.querySelector('[data-overlay-series="' + CSS.escape(key) + '"]') !== null;
+    })()`,
+    { label: "initialized research player chart with an overlay toggle" },
+  );
+
+  const overlayActive = (key) => `(() => {
+    const card = document.querySelector("#research-player [data-player-chart-card]");
+    if (!(card instanceof HTMLElement)) {
+      return false;
+    }
+    const toggleKey = ${JSON.stringify(key)};
+    const toggle = card.querySelector('[data-overlay-toggle="' + CSS.escape(toggleKey) + '"]');
+    const series = [...card.querySelectorAll("[data-overlay-series]")];
+    const active = series.filter((el) => el.getAttribute("data-overlay-series") === toggleKey);
+    const inactive = series.filter((el) => el.getAttribute("data-overlay-series") !== toggleKey);
+    return card.getAttribute("data-active-overlay") === toggleKey
+      && active.length > 0
+      && active.every((el) => !el.hasAttribute("hidden"))
+      && inactive.every((el) => el.hasAttribute("hidden"))
+      && toggle?.getAttribute("aria-pressed") === "true";
+  })()`;
+
+  const chosen = await evaluate(
+    cdp,
+    `(() => {
+      const card = document.querySelector("#research-player [data-player-chart-card]");
+      const toggle = [...(card?.querySelectorAll("[data-overlay-toggle]") || [])].find(
+        (el) => el instanceof HTMLButtonElement && !el.disabled && el.getAttribute("aria-pressed") === "false"
+      );
+      if (!(card instanceof HTMLElement) || !(toggle instanceof HTMLElement)) {
+        return null;
+      }
+      const key = toggle.getAttribute("data-overlay-toggle") || "";
+      toggle.click();
+      return { key };
+    })()`,
+  );
+  assert.ok(chosen && chosen.key, "the player chart exposes an overlay toggle");
+  await waitFor(cdp, overlayActive(chosen.key), { label: "overlay toggle to reveal the correlated series" });
+
+  await waitForSwap(
+    cdp,
+    async () => {
+      const tapped = await evaluate(
+        cdp,
+        `(() => {
+          const link = document.querySelector('#research-player a[hx-target="#research-player"][hx-get*="window=l10"]');
+          if (!(link instanceof HTMLElement)) {
+            return false;
+          }
+          link.click();
+          return true;
+        })()`,
+      );
+      assert.equal(tapped, true, "the research sheet exposes a window toggle to swap");
+    },
+    `(() => {
+      const card = document.querySelector("#research-player [data-player-chart-card]");
+      const scroll = card?.querySelector("[data-player-chart-scroll]");
+      return card instanceof HTMLElement
+        && scroll instanceof HTMLElement
+        && scroll.getAttribute("data-scroll-ready") === "true"
+        && card.getAttribute("data-active-overlay") === ""
+        && card.querySelectorAll("[data-overlay-series]").length > 0;
+    })()`,
+    { label: "swapped research chart to initialize" },
+  );
+
+  const swapped = await evaluate(
+    cdp,
+    `(() => {
+      const card = document.querySelector("#research-player [data-player-chart-card]");
+      const toggle = [...(card?.querySelectorAll("[data-overlay-toggle]") || [])].find(
+        (el) => el instanceof HTMLButtonElement && !el.disabled && el.getAttribute("aria-pressed") === "false"
+      );
+      if (!(card instanceof HTMLElement) || !(toggle instanceof HTMLElement)) {
+        return null;
+      }
+      const key = toggle.getAttribute("data-overlay-toggle") || "";
+      toggle.click();
+      return { key };
+    })()`,
+  );
+  assert.ok(swapped && swapped.key, "the swapped player chart exposes an overlay toggle");
+  await waitFor(cdp, overlayActive(swapped.key), { label: "overlay toggle to work on the swapped chart" });
 });
