@@ -34,10 +34,10 @@ const (
 	showcaseFeaturedWeek     = 9
 )
 
-// showcaseFeaturedKickoff is Cincinnati at Atlanta's week 9 kickoff. The
-// showcase anchors the featured game's pregame line capture to it rather than
-// to a position in the past-game list.
-var showcaseFeaturedKickoff = time.Date(2026, time.November, 8, 18, 0, 0, 0, time.UTC)
+// showcaseFeaturedKickoff is Cincinnati at Atlanta's week 9 kickoff, matching
+// the replayed scoreboard fixture. The showcase anchors the featured game's
+// pregame line capture to it rather than to a position in the past-game list.
+var showcaseFeaturedKickoff = time.Date(2026, time.November, 8, 14, 30, 0, 0, time.UTC)
 
 // ShowcaseFixtures returns the named phone-review fixtures keyed by name. The
 // paths, athlete IDs, and derived notes live here so the review command and the
@@ -195,11 +195,11 @@ func showcaseGameLogEntries(games []showcaseGameSpec) []espn.GameLogEntry {
 		AtVs: "@", Result: "W", Score: "34-17",
 	})
 	for _, g := range slices.Backward(games) {
-		opponent, atVs := g.awayTeam, "@"
-		cinScore, opponentScore := g.awayScore, g.homeScore
-		if g.homeTeam == "CIN" {
-			opponent, atVs = g.awayTeam, "vs"
-			cinScore, opponentScore = g.homeScore, g.awayScore
+		opponent, atVs := g.awayTeam, "vs"
+		cinScore, opponentScore := g.homeScore, g.awayScore
+		if g.awayTeam == "CIN" {
+			opponent, atVs = g.homeTeam, "@"
+			cinScore, opponentScore = g.awayScore, g.homeScore
 		}
 		entries = append(entries, espn.GameLogEntry{
 			EventID: g.id, Week: g.weekNum, Opponent: opponent,

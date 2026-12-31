@@ -1000,6 +1000,14 @@ func assertResearchShowcase(t *testing.T, app *sandboxApp, client *http.Client, 
 		context := label + " " + name
 
 		assert.Equal(t, 5, strings.Count(body, `data-bar-inspect="`), "%s bars", context)
+		for _, title := range []string{
+			`data-bar-title="@ATL`, `data-bar-title="vs CHI`, `data-bar-title="@LV`,
+			`data-bar-title="vs BAL`, `data-bar-title="@CLE`,
+		} {
+			assert.Contains(t, body, title, "%s bar opponent %s", context, title)
+		}
+		assert.NotContains(t, body, `data-bar-title="@CIN`, "%s @CIN bar opponent", context)
+		assert.NotContains(t, body, `data-bar-title="vs CIN`, "%s vs CIN bar opponent", context)
 		assert.Equal(t, 5, strings.Count(body, "data-own-line-tick"), "%s own line ticks", context)
 		assert.Equal(t, 5, strings.Count(body, `data-bar-weather="`), "%s bar weather", context)
 		assert.Contains(t, body, `data-bar-weather="Indoor"`, "%s indoor bar weather", context)
