@@ -655,7 +655,7 @@ func TestAppJSWiresUniversalSearchDialog(t *testing.T) {
 	assert.NotContains(t, script, "universalSearchDialog.showModal",
 		"header search opens through the shared modal sheet guard")
 	searchStart := strings.Index(script, "// Header search.")
-	searchEnd := strings.Index(script, "const wagerDialog = document.getElementById")
+	searchEnd := strings.Index(script, "function resolveShareFeedback")
 	require.NotEqual(t, -1, searchStart)
 	require.NotEqual(t, -1, searchEnd)
 	require.Greater(t, searchEnd, searchStart)

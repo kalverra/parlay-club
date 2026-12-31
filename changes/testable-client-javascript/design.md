@@ -397,7 +397,7 @@ Complexity: high (eleven sheet owners share one focus and cleanup lifecycle with
 Risk: high (a lost focus restore or a sheet that stops clearing is a visible bug on every screen, and only the behavior
 tests catch it)
 
-- [ ] Move the modal lifecycle into `core/modal.ts` and every sheet owner into `features/sheets.ts`, with the load-time
+- [x] Move the modal lifecycle into `core/modal.ts` and every sheet owner into `features/sheets.ts`, with the load-time
       dialog captures moved into `init`, plus unit tests for the fallback-selector escaper and focus restore.
 - [ ] Add behavior tests for open, close, focus restore, request-trigger capture, and failed-tap toast on a sheet, then
       delete the Go tests those replace.

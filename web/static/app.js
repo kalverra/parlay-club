@@ -1,35 +1,4 @@
 (() => {
-  // web/client/core/dom.ts
-  function isConnectedElement(value) {
-    return typeof value === "object" && value !== null && "nodeType" in value && value.nodeType === 1 && "isConnected" in value && value.isConnected === true;
-  }
-  function elementID(value) {
-    if (typeof value !== "object" || value === null || !("id" in value)) {
-      return "";
-    }
-    return typeof value.id === "string" ? value.id : "";
-  }
-  function swappedRoot(event, doc = document) {
-    if (event && isConnectedElement(event.target)) {
-      return event.target;
-    }
-    const target = event && event.detail ? event.detail.target : null;
-    if (isConnectedElement(target)) {
-      return target;
-    }
-    const id = elementID(target);
-    if (id) {
-      return doc.getElementById(id) || doc;
-    }
-    return doc;
-  }
-  function escapeAttrValue(value) {
-    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
-      return CSS.escape(value);
-    }
-    return String(value).replace(/["\\]/g, "\\$&");
-  }
-
   // web/client/core/storage.ts
   function isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -90,6 +59,551 @@
     }
     const closest = source.closest;
     return closest.call(source, "form");
+  }
+  function resolveRoots(roots) {
+    if (roots) {
+      return { document: roots.document, body: roots.body ?? null };
+    }
+    if (typeof document === "undefined") {
+      return { document: new EventTarget(), body: null };
+    }
+    return { document, body: document.body };
+  }
+  function createLifecycleBus(roots) {
+    const resolved = resolveRoots(roots);
+    return {
+      on(name, handler, options = {}) {
+        const root = options.target === "body" ? resolved.body : resolved.document;
+        if (!root) {
+          return () => {
+          };
+        }
+        const listener = (event) => {
+          handler(event, htmxEventDetail(event));
+        };
+        root.addEventListener(name, listener);
+        return () => root.removeEventListener(name, listener);
+      }
+    };
+  }
+
+  // web/client/core/dom.ts
+  function isConnectedElement(value) {
+    return typeof value === "object" && value !== null && "nodeType" in value && value.nodeType === 1 && "isConnected" in value && value.isConnected === true;
+  }
+  function elementID(value) {
+    if (typeof value !== "object" || value === null || !("id" in value)) {
+      return "";
+    }
+    return typeof value.id === "string" ? value.id : "";
+  }
+  function swappedRoot(event, doc = document) {
+    if (event && isConnectedElement(event.target)) {
+      return event.target;
+    }
+    const target = event && event.detail ? event.detail.target : null;
+    if (isConnectedElement(target)) {
+      return target;
+    }
+    const id = elementID(target);
+    if (id) {
+      return doc.getElementById(id) || doc;
+    }
+    return doc;
+  }
+  function escapeAttrValue(value) {
+    if (typeof CSS !== "undefined" && typeof CSS.escape === "function") {
+      return CSS.escape(value);
+    }
+    return String(value).replace(/["\\]/g, "\\$&");
+  }
+
+  // web/client/core/modal.ts
+  var modalReturnFocus = /* @__PURE__ */ new WeakMap();
+  var modalFallbackSelectors = /* @__PURE__ */ new WeakMap();
+  var modalRequestTriggers = /* @__PURE__ */ new WeakMap();
+  function modalTriggerFallbackSelector(trigger) {
+    if (!(trigger instanceof Element)) {
+      return "";
+    }
+    const explicit = trigger.getAttribute("data-modal-return") || "";
+    if (explicit) {
+      return explicit;
+    }
+    if (trigger.id) {
+      return `#${escapeAttrValue(trigger.id)}`;
+    }
+    for (const attr of ["hx-get", "hx-post", "hx-put", "hx-delete"]) {
+      const value = trigger.getAttribute(attr);
+      if (value) {
+        return `${trigger.tagName.toLowerCase()}[${attr}="${escapeAttrValue(value)}"]`;
+      }
+    }
+    const track = trigger.getAttribute("data-track") || "";
+    if (track) {
+      return `[data-track="${escapeAttrValue(track)}"]`;
+    }
+    return "";
+  }
+  function modalFocusTarget(dialog) {
+    if (!dialog) {
+      return null;
+    }
+    const preferred = dialog.querySelector("[data-modal-focus]");
+    if (preferred && !preferred.disabled) {
+      return preferred;
+    }
+    const autofocus = dialog.querySelector("[autofocus]");
+    if (autofocus && !autofocus.disabled) {
+      return autofocus;
+    }
+    const fields = dialog.querySelectorAll(
+      'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])'
+    );
+    for (const field of fields) {
+      if (field.classList.contains("sr-only") || field.closest(".hidden, [hidden]")) {
+        continue;
+      }
+      return field;
+    }
+    const heading = dialog.querySelector('h1, h2, [role="heading"]');
+    if (heading) {
+      if (!heading.hasAttribute("tabindex")) {
+        heading.setAttribute("tabindex", "-1");
+      }
+      return heading;
+    }
+    return null;
+  }
+  function restoreModalFocus(dialog) {
+    if (!dialog) {
+      return;
+    }
+    const direct = modalReturnFocus.get(dialog);
+    const fallbackSelector = modalFallbackSelectors.get(dialog) || dialog.dataset.modalFallbackSelector || "";
+    modalReturnFocus.delete(dialog);
+    modalFallbackSelectors.delete(dialog);
+    delete dialog.dataset.modalFallbackSelector;
+    const candidates = [];
+    if (direct && direct.isConnected && !direct.disabled) {
+      candidates.push(direct);
+    }
+    if (fallbackSelector) {
+      try {
+        const fallback = document.querySelector(fallbackSelector);
+        if (fallback && fallback !== direct && fallback.isConnected && !fallback.disabled) {
+          candidates.push(fallback);
+        }
+      } catch {
+      }
+    }
+    for (const target of candidates) {
+      if (typeof target.focus !== "function") {
+        continue;
+      }
+      target.focus({ preventScroll: true });
+      if (document.activeElement === target) {
+        return;
+      }
+    }
+  }
+  function wireModalSheetClose(dialog) {
+    if (dialog.dataset.modalSheetWired === "true") {
+      return;
+    }
+    dialog.dataset.modalSheetWired = "true";
+    dialog.addEventListener("close", () => restoreModalFocus(dialog));
+  }
+  function openModalSheet(dialog, trigger) {
+    if (!dialog) {
+      return;
+    }
+    const dialogEl = dialog;
+    if (typeof dialogEl.showModal !== "function") {
+      return;
+    }
+    wireModalSheetClose(dialog);
+    if (!dialogEl.open) {
+      let opener = trigger instanceof Element ? trigger : null;
+      if (!opener && document.activeElement instanceof Element) {
+        const active = document.activeElement;
+        if (active !== document.body && !dialog.contains(active)) {
+          opener = active;
+        }
+      }
+      if (opener) {
+        modalReturnFocus.set(dialog, opener);
+        const selector = modalTriggerFallbackSelector(opener);
+        if (selector) {
+          modalFallbackSelectors.set(dialog, selector);
+          dialog.dataset.modalFallbackSelector = selector;
+        }
+      }
+      dialogEl.showModal();
+    }
+    const focusTarget = modalFocusTarget(dialog);
+    if (focusTarget && typeof focusTarget.focus === "function") {
+      focusTarget.focus({ preventScroll: true });
+      if (document.activeElement !== focusTarget) {
+        const heading = dialog.querySelector('h1, h2, [role="heading"]');
+        if (heading && heading !== focusTarget && typeof heading.focus === "function") {
+          if (!heading.hasAttribute("tabindex")) {
+            heading.setAttribute("tabindex", "-1");
+          }
+          heading.focus({ preventScroll: true });
+        }
+      }
+    }
+  }
+  function closeModalSheet(dialog) {
+    if (dialog && dialog.open) {
+      dialog.close();
+    }
+  }
+  var sheetCloseCleanups = /* @__PURE__ */ new WeakMap();
+  var sheetCloseFallbackMs = 220;
+  function clearSheetBodyAfterClose(dialog, clearBody) {
+    if (!dialog || typeof clearBody !== "function") {
+      return;
+    }
+    const sheet = dialog;
+    const clear = clearBody;
+    sheet.addEventListener("close", () => {
+      const cancelPrior = sheetCloseCleanups.get(sheet);
+      if (cancelPrior) {
+        cancelPrior();
+      }
+      let settled = false;
+      let timer = null;
+      function stopWaiting() {
+        if (settled) {
+          return;
+        }
+        settled = true;
+        sheet.removeEventListener("transitionend", onTransitionEnd);
+        if (timer !== null) {
+          clearTimeout(timer);
+        }
+      }
+      function finish() {
+        if (settled) {
+          return;
+        }
+        stopWaiting();
+        if (sheetCloseCleanups.get(sheet) === stopWaiting) {
+          sheetCloseCleanups.delete(sheet);
+        }
+        if (!sheet.open) {
+          clear();
+        }
+      }
+      function onTransitionEnd(event) {
+        if (event.target === sheet) {
+          finish();
+        }
+      }
+      sheet.addEventListener("transitionend", onTransitionEnd);
+      timer = setTimeout(finish, sheetCloseFallbackMs);
+      sheetCloseCleanups.set(sheet, stopWaiting);
+    });
+  }
+  function rememberModalRequestTrigger(event, detail = htmxEventDetail(event)) {
+    const xhr = detail.xhr;
+    const elt = detail.elt instanceof Element ? detail.elt : null;
+    if (xhr && typeof xhr === "object" && elt) {
+      modalRequestTriggers.set(xhr, elt);
+    }
+  }
+  function modalRequestTrigger(event) {
+    const detail = htmxEventDetail(event);
+    const xhr = detail.xhr;
+    if (xhr && typeof xhr === "object" && modalRequestTriggers.has(xhr)) {
+      return modalRequestTriggers.get(xhr) ?? null;
+    }
+    return detail.elt instanceof Element ? detail.elt : null;
+  }
+
+  // web/client/features/sheets.ts
+  var legSheet = null;
+  var legSheetBody = null;
+  var swapSheet = null;
+  var swapSheetBody = null;
+  var dockSheet = null;
+  var dockSheetBody = null;
+  var betAddDialog = null;
+  var betAddDialogBody = null;
+  var wagerDialog = null;
+  var wagerDialogBody = null;
+  var sandboxDrawerTrigger = null;
+  var sandboxDrawerDialog = null;
+  var sandboxDrawerBody = null;
+  function openLegSheet(trigger) {
+    openModalSheet(legSheet, trigger);
+  }
+  function closeLegSheet() {
+    closeModalSheet(legSheet);
+  }
+  function clearLegSheet() {
+    if (legSheetBody) {
+      legSheetBody.replaceChildren();
+    }
+  }
+  function openSwapSheet(trigger) {
+    openModalSheet(swapSheet, trigger);
+  }
+  function closeSwapSheet() {
+    closeModalSheet(swapSheet);
+  }
+  function openDockSheet(trigger) {
+    openModalSheet(dockSheet, trigger);
+  }
+  function closeDockSheet() {
+    closeModalSheet(dockSheet);
+  }
+  function openBetAddDialog(trigger) {
+    openModalSheet(betAddDialog, trigger);
+  }
+  function closeBetAddDialog() {
+    closeModalSheet(betAddDialog);
+  }
+  function openWagerDialog(trigger) {
+    openModalSheet(wagerDialog, trigger);
+  }
+  function closeWagerDialog() {
+    closeModalSheet(wagerDialog);
+  }
+  function openTagExplainDialog(button) {
+    const dialog = document.getElementById("tag-explain-dialog");
+    if (!dialog) {
+      return;
+    }
+    const label = button.getAttribute("data-tag-label") || "";
+    const tone = button.getAttribute("data-tag-tone") || "praise";
+    const explanation = button.getAttribute("data-tag-explanation") || "";
+    const rule = button.getAttribute("data-tag-rule") || "";
+    const toneSlot = document.getElementById("tag-explain-tone");
+    const titleSlot = document.getElementById("tag-explain-title");
+    const bodySlot = document.getElementById("tag-explain-body");
+    const ruleSlot = document.getElementById("tag-explain-rule");
+    if (toneSlot) {
+      toneSlot.textContent = tone === "insult" ? "Insult" : "Praise";
+      toneSlot.className = "ui-stamp inline-block text-2xs " + (tone === "insult" ? "bg-danger-soft text-danger-ink" : "bg-positive-soft text-positive-ink");
+    }
+    if (titleSlot) {
+      titleSlot.textContent = label;
+    }
+    if (bodySlot) {
+      bodySlot.textContent = explanation;
+    }
+    if (ruleSlot) {
+      ruleSlot.textContent = rule;
+    }
+    openModalSheet(dialog, button);
+  }
+  function closeTagExplainDialog() {
+    closeModalSheet(document.getElementById("tag-explain-dialog"));
+  }
+  function openGradeDrawer(trigger) {
+    const scope = trigger.closest("[data-grade-scope]");
+    const drawer = scope ? scope.querySelector("dialog[data-grade-drawer]") : null;
+    if (!drawer) {
+      return;
+    }
+    openModalSheet(drawer, trigger);
+    const target = trigger.getAttribute("data-focus-diag");
+    for (const row of drawer.querySelectorAll("[data-diag-row]")) {
+      row.classList.remove("ring-2", "ring-accent");
+    }
+    if (target) {
+      const focusRow = drawer.querySelector(`[data-diag-row="${target}"]`);
+      if (focusRow) {
+        focusRow.classList.add("ring-2", "ring-accent");
+        focusRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
+      }
+    }
+  }
+  function closeGradeDrawer(drawer) {
+    closeModalSheet(drawer);
+  }
+  function openSandboxDrawer(trigger) {
+    openModalSheet(sandboxDrawerDialog, trigger || sandboxDrawerTrigger);
+  }
+  function closeSandboxDrawer() {
+    closeModalSheet(sandboxDrawerDialog);
+  }
+  function wireSheetClickHandlers() {
+    document.addEventListener("click", (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target) {
+        return;
+      }
+      if (target.closest("[data-close-leg-sheet]")) {
+        closeLegSheet();
+        return;
+      }
+      if (target.closest("[data-close-swap-sheet]")) {
+        closeSwapSheet();
+        return;
+      }
+      if (target.closest("[data-close-dock]")) {
+        closeDockSheet();
+        return;
+      }
+      if (target.closest("[data-close-bet-add-dialog]")) {
+        closeBetAddDialog();
+        return;
+      }
+      if (target.closest("[data-close-wager-dialog]")) {
+        closeWagerDialog();
+        return;
+      }
+      if (target.closest("[data-close-sandbox-drawer]")) {
+        closeSandboxDrawer();
+        return;
+      }
+      const tagExplainButton = target.closest("[data-tag-explain]");
+      if (tagExplainButton) {
+        openTagExplainDialog(tagExplainButton);
+        return;
+      }
+      if (target.closest("[data-close-tag-explain]")) {
+        closeTagExplainDialog();
+        return;
+      }
+      if (target.closest("[data-open-pickem-slip]")) {
+        openModalSheet(document.getElementById("pickem-to-slip-dialog"), target.closest("[data-open-pickem-slip]"));
+        return;
+      }
+      if (target.closest("[data-close-pickem-slip]")) {
+        closeModalSheet(document.getElementById("pickem-to-slip-dialog"));
+        return;
+      }
+      const gradeDrawerTrigger = target.closest("[data-grade-drawer-trigger]");
+      if (gradeDrawerTrigger) {
+        openGradeDrawer(gradeDrawerTrigger);
+        return;
+      }
+      if (target.closest("[data-close-grade-drawer]")) {
+        closeGradeDrawer(target.closest("dialog[data-grade-drawer]"));
+        return;
+      }
+      const openDrawerBackdrop = target instanceof HTMLDialogElement && target.matches("dialog[data-grade-drawer]");
+      if (openDrawerBackdrop) {
+        closeGradeDrawer(target);
+        return;
+      }
+      if (target instanceof HTMLDialogElement && target.id === "wager-dialog") {
+        closeWagerDialog();
+        return;
+      }
+      if (target instanceof HTMLDialogElement && target.id === "tag-explain-dialog") {
+        closeTagExplainDialog();
+        return;
+      }
+      if (target instanceof HTMLDialogElement && target.id === "pickem-to-slip-dialog") {
+        closeModalSheet(target);
+        return;
+      }
+    });
+  }
+  function initSheets(ctx2) {
+    legSheet = document.getElementById("leg-sheet");
+    legSheetBody = document.getElementById("leg-sheet-body");
+    swapSheet = document.getElementById("pick-swap");
+    swapSheetBody = document.getElementById("pick-swap-body");
+    dockSheet = document.getElementById("pick-tray-sheet");
+    dockSheetBody = document.getElementById("pick-tray-body");
+    betAddDialog = document.getElementById("bet-add-dialog");
+    betAddDialogBody = document.getElementById("bet-add-dialog-body");
+    wagerDialog = document.getElementById("wager-dialog");
+    wagerDialogBody = document.getElementById("wager-dialog-body");
+    sandboxDrawerTrigger = document.getElementById("sandbox-drawer-trigger");
+    sandboxDrawerDialog = document.getElementById("sandbox-drawer-dialog");
+    sandboxDrawerBody = document.getElementById("sandbox-drawer-body");
+    if (legSheet) {
+      clearSheetBodyAfterClose(legSheet, clearLegSheet);
+      document.body.addEventListener("leg-saved", closeLegSheet);
+    }
+    if (swapSheet) {
+      clearSheetBodyAfterClose(swapSheet, () => {
+        if (swapSheetBody) {
+          swapSheetBody.replaceChildren();
+        }
+      });
+      document.body.addEventListener("tray-updated", closeSwapSheet);
+    }
+    if (dockSheet) {
+      clearSheetBodyAfterClose(dockSheet, () => {
+        if (dockSheetBody) {
+          dockSheetBody.replaceChildren();
+        }
+      });
+    }
+    if (betAddDialog) {
+      clearSheetBodyAfterClose(betAddDialog, () => {
+        if (betAddDialogBody) {
+          betAddDialogBody.replaceChildren();
+        }
+      });
+      document.body.addEventListener("slip-updated", closeBetAddDialog);
+    }
+    if (wagerDialog) {
+      clearSheetBodyAfterClose(wagerDialog, () => {
+        if (wagerDialogBody) {
+          wagerDialogBody.replaceChildren();
+        }
+      });
+      document.body.addEventListener("wager-saved", closeWagerDialog);
+      document.body.addEventListener("wager-prompt", (event) => {
+        const detail = htmxEventDetail(event);
+        const rawSlipId = detail.slipId;
+        const slipId = typeof rawSlipId === "number" || typeof rawSlipId === "string" ? rawSlipId : "";
+        if (!slipId || !wagerDialogBody || !window.htmx) {
+          return;
+        }
+        window.htmx.ajax("GET", `/slips/${slipId}/wagers/me?prompt=1`, {
+          target: wagerDialogBody,
+          swap: "innerHTML"
+        });
+      });
+    }
+    if (sandboxDrawerTrigger && sandboxDrawerDialog) {
+      sandboxDrawerTrigger.addEventListener("click", () => openSandboxDrawer(sandboxDrawerTrigger));
+      sandboxDrawerDialog.addEventListener("click", (event) => {
+        if (event.target === sandboxDrawerDialog) {
+          closeSandboxDrawer();
+        }
+      });
+      clearSheetBodyAfterClose(sandboxDrawerDialog, () => {
+        if (sandboxDrawerBody) {
+          sandboxDrawerBody.replaceChildren();
+        }
+      });
+    }
+    ctx2.bus.on(
+      "htmx:beforeRequest",
+      (event, detail) => {
+        rememberModalRequestTrigger(event, detail);
+      },
+      { target: "body" }
+    );
+    ctx2.bus.on(
+      "htmx:afterRequest",
+      (event, detail) => {
+        if (!detail.successful) {
+          return;
+        }
+        const source = detail.elt instanceof Element ? detail.elt : event.target instanceof Element ? event.target : null;
+        if (!source) {
+          return;
+        }
+        if (source.matches("[data-leg-reasoning-form]") || source.closest("[data-leg-reasoning-form]")) {
+          closeLegSheet();
+        }
+      },
+      { target: "body" }
+    );
+    wireSheetClickHandlers();
   }
 
   // web/client/core/request-kind.ts
@@ -384,210 +898,6 @@
         setTimeout(clear, 1e3);
       }
     }
-    const modalReturnFocus = /* @__PURE__ */ new WeakMap();
-    const modalFallbackSelectors = /* @__PURE__ */ new WeakMap();
-    const modalRequestTriggers = /* @__PURE__ */ new WeakMap();
-    function modalTriggerFallbackSelector(trigger) {
-      if (!(trigger instanceof Element)) {
-        return "";
-      }
-      const explicit = trigger.getAttribute("data-modal-return") || "";
-      if (explicit) {
-        return explicit;
-      }
-      if (trigger.id) {
-        return `#${escapeAttrValue(trigger.id)}`;
-      }
-      for (const attr of ["hx-get", "hx-post", "hx-put", "hx-delete"]) {
-        const value = trigger.getAttribute(attr);
-        if (value) {
-          return `${trigger.tagName.toLowerCase()}[${attr}="${escapeAttrValue(value)}"]`;
-        }
-      }
-      const track = trigger.getAttribute("data-track") || "";
-      if (track) {
-        return `[data-track="${escapeAttrValue(track)}"]`;
-      }
-      return "";
-    }
-    function modalFocusTarget(dialog) {
-      if (!dialog) {
-        return null;
-      }
-      const preferred = dialog.querySelector("[data-modal-focus]");
-      if (preferred && !preferred.disabled) {
-        return preferred;
-      }
-      const autofocus = dialog.querySelector("[autofocus]");
-      if (autofocus && !autofocus.disabled) {
-        return autofocus;
-      }
-      const fields = dialog.querySelectorAll(
-        'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])'
-      );
-      for (const field of fields) {
-        if (field.classList.contains("sr-only") || field.closest(".hidden, [hidden]")) {
-          continue;
-        }
-        return field;
-      }
-      const heading = dialog.querySelector('h1, h2, [role="heading"]');
-      if (heading) {
-        if (!heading.hasAttribute("tabindex")) {
-          heading.setAttribute("tabindex", "-1");
-        }
-        return heading;
-      }
-      return null;
-    }
-    function restoreModalFocus(dialog) {
-      if (!dialog) {
-        return;
-      }
-      const direct = modalReturnFocus.get(dialog);
-      const fallbackSelector = modalFallbackSelectors.get(dialog) || dialog.dataset.modalFallbackSelector || "";
-      modalReturnFocus.delete(dialog);
-      modalFallbackSelectors.delete(dialog);
-      delete dialog.dataset.modalFallbackSelector;
-      const candidates = [];
-      if (direct && direct.isConnected && !direct.disabled) {
-        candidates.push(direct);
-      }
-      if (fallbackSelector) {
-        try {
-          const fallback = document.querySelector(fallbackSelector);
-          if (fallback && fallback !== direct && fallback.isConnected && !fallback.disabled) {
-            candidates.push(fallback);
-          }
-        } catch {
-        }
-      }
-      for (const target of candidates) {
-        if (typeof target.focus !== "function") {
-          continue;
-        }
-        target.focus({ preventScroll: true });
-        if (document.activeElement === target) {
-          return;
-        }
-      }
-    }
-    function wireModalSheetClose(dialog) {
-      if (dialog.dataset.modalSheetWired === "true") {
-        return;
-      }
-      dialog.dataset.modalSheetWired = "true";
-      dialog.addEventListener("close", () => restoreModalFocus(dialog));
-    }
-    function openModalSheet(dialog, trigger) {
-      if (!dialog) {
-        return;
-      }
-      const dialogEl = dialog;
-      if (typeof dialogEl.showModal !== "function") {
-        return;
-      }
-      wireModalSheetClose(dialog);
-      if (!dialogEl.open) {
-        let opener = trigger instanceof Element ? trigger : null;
-        if (!opener && document.activeElement instanceof Element) {
-          const active = document.activeElement;
-          if (active !== document.body && !dialog.contains(active)) {
-            opener = active;
-          }
-        }
-        if (opener) {
-          modalReturnFocus.set(dialog, opener);
-          const selector = modalTriggerFallbackSelector(opener);
-          if (selector) {
-            modalFallbackSelectors.set(dialog, selector);
-            dialog.dataset.modalFallbackSelector = selector;
-          }
-        }
-        dialogEl.showModal();
-      }
-      const focusTarget = modalFocusTarget(dialog);
-      if (focusTarget && typeof focusTarget.focus === "function") {
-        focusTarget.focus({ preventScroll: true });
-        if (document.activeElement !== focusTarget) {
-          const heading = dialog.querySelector('h1, h2, [role="heading"]');
-          if (heading && heading !== focusTarget && typeof heading.focus === "function") {
-            if (!heading.hasAttribute("tabindex")) {
-              heading.setAttribute("tabindex", "-1");
-            }
-            heading.focus({ preventScroll: true });
-          }
-        }
-      }
-    }
-    function closeModalSheet(dialog) {
-      if (dialog && dialog.open) {
-        dialog.close();
-      }
-    }
-    const sheetCloseCleanups = /* @__PURE__ */ new WeakMap();
-    const sheetCloseFallbackMs = 220;
-    function clearSheetBodyAfterClose(dialog, clearBody) {
-      if (!dialog || typeof clearBody !== "function") {
-        return;
-      }
-      const sheet = dialog;
-      const clear = clearBody;
-      sheet.addEventListener("close", () => {
-        const cancelPrior = sheetCloseCleanups.get(sheet);
-        if (cancelPrior) {
-          cancelPrior();
-        }
-        let settled = false;
-        let timer = null;
-        function stopWaiting() {
-          if (settled) {
-            return;
-          }
-          settled = true;
-          sheet.removeEventListener("transitionend", onTransitionEnd);
-          if (timer !== null) {
-            if (timer !== null) clearTimeout(timer);
-          }
-        }
-        function finish() {
-          if (settled) {
-            return;
-          }
-          stopWaiting();
-          if (sheetCloseCleanups.get(sheet) === stopWaiting) {
-            sheetCloseCleanups.delete(sheet);
-          }
-          if (!sheet.open) {
-            clear();
-          }
-        }
-        function onTransitionEnd(event) {
-          if (event.target === sheet) {
-            finish();
-          }
-        }
-        sheet.addEventListener("transitionend", onTransitionEnd);
-        timer = setTimeout(finish, sheetCloseFallbackMs);
-        sheetCloseCleanups.set(sheet, stopWaiting);
-      });
-    }
-    function modalRequestTrigger(event) {
-      const detail = event && event.detail || {};
-      const xhr = detail.xhr;
-      if (xhr && typeof xhr === "object" && modalRequestTriggers.has(xhr)) {
-        return modalRequestTriggers.get(xhr) ?? null;
-      }
-      return detail.elt instanceof Element ? detail.elt : null;
-    }
-    document.body.addEventListener("htmx:beforeRequest", (event) => {
-      const detail = event && event.detail || {};
-      const xhr = detail.xhr;
-      const elt = detail.elt instanceof Element ? detail.elt : null;
-      if (xhr && typeof xhr === "object" && elt) {
-        modalRequestTriggers.set(xhr, elt);
-      }
-    });
     document.addEventListener("htmx:beforeSwap", (event) => {
       const target = event.detail && event.detail.target || null;
       snapshotScrollState(target);
@@ -1958,67 +2268,12 @@
         void shareNudge(nudgeButton);
         return;
       }
-      if (target.closest("[data-close-leg-sheet]")) {
-        closeLegSheet();
-        return;
-      }
-      if (target.closest("[data-close-swap-sheet]")) {
-        closeSwapSheet();
-        return;
-      }
-      if (target.closest("[data-close-dock]")) {
-        closeDockSheet();
-        return;
-      }
       if (target.closest("[data-close-search-dialog]")) {
         closeUniversalSearch();
         return;
       }
       if (target.closest("[data-close-search-on-add]")) {
         closeUniversalSearch();
-        return;
-      }
-      if (target.closest("[data-close-bet-add-dialog]")) {
-        closeBetAddDialog();
-        return;
-      }
-      if (target.closest("[data-close-wager-dialog]")) {
-        closeWagerDialog();
-        return;
-      }
-      if (target.closest("[data-close-sandbox-drawer]")) {
-        closeSandboxDrawer();
-        return;
-      }
-      const tagExplainButton = target.closest("[data-tag-explain]");
-      if (tagExplainButton) {
-        openTagExplainDialog(tagExplainButton);
-        return;
-      }
-      if (target.closest("[data-close-tag-explain]")) {
-        closeTagExplainDialog();
-        return;
-      }
-      if (target.closest("[data-open-pickem-slip]")) {
-        openModalSheet(document.getElementById("pickem-to-slip-dialog"), target.closest("[data-open-pickem-slip]"));
-        return;
-      }
-      if (target.closest("[data-close-pickem-slip]")) {
-        closeModalSheet(document.getElementById("pickem-to-slip-dialog"));
-        return;
-      }
-      const gradeDrawerTrigger = target.closest("[data-grade-drawer-trigger]");
-      if (gradeDrawerTrigger) {
-        openGradeDrawer(gradeDrawerTrigger);
-        return;
-      }
-      if (target.closest("[data-close-grade-drawer]")) {
-        closeGradeDrawer(target.closest("dialog[data-grade-drawer]"));
-        return;
-      }
-      const openDrawerBackdrop = target instanceof HTMLDialogElement && target.matches("dialog[data-grade-drawer]");
-      if (openDrawerBackdrop) {
-        closeGradeDrawer(target);
         return;
       }
       const shareOpenButton = target.closest("[data-share-open]");
@@ -2044,30 +2299,9 @@
         closeShareSheet();
         return;
       }
-      if (target instanceof HTMLDialogElement && target.id === "wager-dialog") {
-        closeWagerDialog();
-        return;
-      }
       closeGroupSwitcher(event);
       closeHelpPopovers(event);
     });
-    const legSheet = document.getElementById("leg-sheet");
-    const legSheetBody = document.getElementById("leg-sheet-body");
-    function openLegSheet(trigger) {
-      openModalSheet(legSheet, trigger);
-    }
-    function closeLegSheet() {
-      closeModalSheet(legSheet);
-    }
-    function clearLegSheet() {
-      if (legSheetBody) {
-        legSheetBody.replaceChildren();
-      }
-    }
-    if (legSheet) {
-      clearSheetBodyAfterClose(legSheet, clearLegSheet);
-      document.body.addEventListener("leg-saved", closeLegSheet);
-    }
     function reasoningFormFor(element) {
       return element && element.closest ? element.closest("[data-leg-reasoning-form]") : null;
     }
@@ -2226,66 +2460,6 @@
       }
       updateReasoningWarning(form);
     });
-    document.body.addEventListener("htmx:afterRequest", (event) => {
-      const detail = event.detail || {};
-      if (!detail.successful) {
-        return;
-      }
-      const source = detail.elt instanceof Element ? detail.elt : event.target instanceof Element ? event.target : null;
-      if (!source) {
-        return;
-      }
-      if (source.matches("[data-leg-reasoning-form]") || source.closest("[data-leg-reasoning-form]")) {
-        closeLegSheet();
-      }
-    });
-    const swapSheet = document.getElementById("pick-swap");
-    const swapSheetBody = document.getElementById("pick-swap-body");
-    function openSwapSheet(trigger) {
-      openModalSheet(swapSheet, trigger);
-    }
-    function closeSwapSheet() {
-      closeModalSheet(swapSheet);
-    }
-    if (swapSheet) {
-      clearSheetBodyAfterClose(swapSheet, () => {
-        if (swapSheetBody) {
-          swapSheetBody.replaceChildren();
-        }
-      });
-      document.body.addEventListener("tray-updated", closeSwapSheet);
-    }
-    const dockSheet = document.getElementById("pick-tray-sheet");
-    const dockSheetBody = document.getElementById("pick-tray-body");
-    function openDockSheet(trigger) {
-      openModalSheet(dockSheet, trigger);
-    }
-    function closeDockSheet() {
-      closeModalSheet(dockSheet);
-    }
-    if (dockSheet) {
-      clearSheetBodyAfterClose(dockSheet, () => {
-        if (dockSheetBody) {
-          dockSheetBody.replaceChildren();
-        }
-      });
-    }
-    const betAddDialog = document.getElementById("bet-add-dialog");
-    const betAddDialogBody = document.getElementById("bet-add-dialog-body");
-    function openBetAddDialog(trigger) {
-      openModalSheet(betAddDialog, trigger);
-    }
-    function closeBetAddDialog() {
-      closeModalSheet(betAddDialog);
-    }
-    if (betAddDialog) {
-      clearSheetBodyAfterClose(betAddDialog, () => {
-        if (betAddDialogBody) {
-          betAddDialogBody.replaceChildren();
-        }
-      });
-      document.body.addEventListener("slip-updated", closeBetAddDialog);
-    }
     const universalSearchDialog = document.getElementById("universal-search-dialog");
     const universalSearchTrigger = document.getElementById("universal-search-trigger");
     const universalSearchInput = document.getElementById("universal-search-q");
@@ -2517,86 +2691,6 @@
         activeSearchOption.click();
       }
     });
-    const wagerDialog = document.getElementById("wager-dialog");
-    const wagerDialogBody = document.getElementById("wager-dialog-body");
-    function openWagerDialog(trigger) {
-      openModalSheet(wagerDialog, trigger);
-    }
-    function closeWagerDialog() {
-      closeModalSheet(wagerDialog);
-    }
-    if (wagerDialog) {
-      clearSheetBodyAfterClose(wagerDialog, () => {
-        if (wagerDialogBody) {
-          wagerDialogBody.replaceChildren();
-        }
-      });
-      document.body.addEventListener("wager-saved", closeWagerDialog);
-      document.body.addEventListener("wager-prompt", (event) => {
-        const rawSlipId = event.detail && event.detail.slipId;
-        const slipId = typeof rawSlipId === "number" || typeof rawSlipId === "string" ? rawSlipId : "";
-        if (!slipId || !wagerDialogBody || typeof htmx === "undefined") {
-          return;
-        }
-        htmx.ajax("GET", `/slips/${slipId}/wagers/me?prompt=1`, {
-          target: wagerDialogBody,
-          swap: "innerHTML"
-        });
-      });
-    }
-    function openTagExplainDialog(button) {
-      const dialog = document.getElementById("tag-explain-dialog");
-      if (!dialog) {
-        return;
-      }
-      const label = button.getAttribute("data-tag-label") || "";
-      const tone = button.getAttribute("data-tag-tone") || "praise";
-      const explanation = button.getAttribute("data-tag-explanation") || "";
-      const rule = button.getAttribute("data-tag-rule") || "";
-      const toneSlot = document.getElementById("tag-explain-tone");
-      const titleSlot = document.getElementById("tag-explain-title");
-      const bodySlot = document.getElementById("tag-explain-body");
-      const ruleSlot = document.getElementById("tag-explain-rule");
-      if (toneSlot) {
-        toneSlot.textContent = tone === "insult" ? "Insult" : "Praise";
-        toneSlot.className = "ui-stamp inline-block text-2xs " + (tone === "insult" ? "bg-danger-soft text-danger-ink" : "bg-positive-soft text-positive-ink");
-      }
-      if (titleSlot) {
-        titleSlot.textContent = label;
-      }
-      if (bodySlot) {
-        bodySlot.textContent = explanation;
-      }
-      if (ruleSlot) {
-        ruleSlot.textContent = rule;
-      }
-      openModalSheet(dialog, button);
-    }
-    function closeTagExplainDialog() {
-      closeModalSheet(document.getElementById("tag-explain-dialog"));
-    }
-    function openGradeDrawer(trigger) {
-      const scope = trigger.closest("[data-grade-scope]");
-      const drawer = scope ? scope.querySelector("dialog[data-grade-drawer]") : null;
-      if (!drawer) {
-        return;
-      }
-      openModalSheet(drawer, trigger);
-      const target = trigger.getAttribute("data-focus-diag");
-      for (const row of drawer.querySelectorAll("[data-diag-row]")) {
-        row.classList.remove("ring-2", "ring-accent");
-      }
-      if (target) {
-        const focusRow = drawer.querySelector(`[data-diag-row="${target}"]`);
-        if (focusRow) {
-          focusRow.classList.add("ring-2", "ring-accent");
-          focusRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
-        }
-      }
-    }
-    function closeGradeDrawer(drawer) {
-      closeModalSheet(drawer);
-    }
     function resolveShareFeedback(button) {
       const selector = button?.getAttribute("data-share-feedback");
       if (selector) {
@@ -2729,14 +2823,6 @@
         button.disabled = false;
       }
     }
-    document.addEventListener("click", (event) => {
-      if (event.target instanceof HTMLDialogElement && event.target.id === "tag-explain-dialog") {
-        closeTagExplainDialog();
-      }
-      if (event.target instanceof HTMLDialogElement && event.target.id === "pickem-to-slip-dialog") {
-        closeModalSheet(event.target);
-      }
-    });
     function showFormError(form, message) {
       const error = form && form.querySelector("[data-form-error]");
       if (!error) {
@@ -3179,28 +3265,6 @@
       for (const child of clonedDoc.querySelectorAll("details:not([open]) > :not(summary)")) {
         child.style.display = "none";
       }
-    }
-    const sandboxDrawerTrigger = document.getElementById("sandbox-drawer-trigger");
-    const sandboxDrawerDialog = document.getElementById("sandbox-drawer-dialog");
-    const sandboxDrawerBody = document.getElementById("sandbox-drawer-body");
-    function openSandboxDrawer(trigger) {
-      openModalSheet(sandboxDrawerDialog, trigger || sandboxDrawerTrigger);
-    }
-    function closeSandboxDrawer() {
-      closeModalSheet(sandboxDrawerDialog);
-    }
-    if (sandboxDrawerTrigger && sandboxDrawerDialog) {
-      sandboxDrawerTrigger.addEventListener("click", () => openSandboxDrawer(sandboxDrawerTrigger));
-      sandboxDrawerDialog.addEventListener("click", (event) => {
-        if (event.target === sandboxDrawerDialog) {
-          closeSandboxDrawer();
-        }
-      });
-      clearSheetBodyAfterClose(sandboxDrawerDialog, () => {
-        if (sandboxDrawerBody) {
-          sandboxDrawerBody.replaceChildren();
-        }
-      });
     }
     function sandboxInPhoneFrame() {
       try {
@@ -6362,5 +6426,7 @@
   }
 
   // web/client/main.ts
+  var ctx = { bus: createLifecycleBus() };
+  initSheets(ctx);
   initLegacy();
 })();

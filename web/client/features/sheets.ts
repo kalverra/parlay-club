@@ -1,0 +1,334 @@
+// Sheet owners: capture each dialog shell, wire its close buttons and
+// closed-body cleanup, and open it through the shared modal lifecycle once
+// HTMX lands the fetched body.
+
+import type { ClientContext } from "../core/context.ts";
+import { htmxEventDetail } from "../core/htmx.ts";
+import {
+  clearSheetBodyAfterClose,
+  closeModalSheet,
+  openModalSheet,
+  rememberModalRequestTrigger,
+} from "../core/modal.ts";
+
+let legSheet: HTMLElement | null = null;
+let legSheetBody: HTMLElement | null = null;
+let swapSheet: HTMLElement | null = null;
+let swapSheetBody: HTMLElement | null = null;
+let dockSheet: HTMLElement | null = null;
+let dockSheetBody: HTMLElement | null = null;
+let betAddDialog: HTMLElement | null = null;
+let betAddDialogBody: HTMLElement | null = null;
+let wagerDialog: HTMLElement | null = null;
+let wagerDialogBody: HTMLElement | null = null;
+let sandboxDrawerTrigger: HTMLElement | null = null;
+let sandboxDrawerDialog: HTMLElement | null = null;
+let sandboxDrawerBody: HTMLElement | null = null;
+
+// The leg form opens in a bottom sheet. The sheet shell lives on the slip page
+// and HTMX fills its body, so open it only after the fetched form lands.
+export function openLegSheet(trigger: Element | null): void {
+  openModalSheet(legSheet, trigger);
+}
+
+export function closeLegSheet(): void {
+  closeModalSheet(legSheet);
+}
+
+function clearLegSheet(): void {
+  if (legSheetBody) {
+    legSheetBody.replaceChildren();
+  }
+}
+
+export function openSwapSheet(trigger: Element | null): void {
+  openModalSheet(swapSheet, trigger);
+}
+
+function closeSwapSheet(): void {
+  closeModalSheet(swapSheet);
+}
+
+// The pick dock opens the viewer's picks in a sheet. Its body is fetched from
+// /slips/{id}/tray, and the tray inside keeps itself fresh on the same signals
+// as the dock, so a leg can be removed right there.
+export function openDockSheet(trigger: Element | null): void {
+  openModalSheet(dockSheet, trigger);
+}
+
+function closeDockSheet(): void {
+  closeModalSheet(dockSheet);
+}
+
+export function openBetAddDialog(trigger: Element | null): void {
+  openModalSheet(betAddDialog, trigger);
+}
+
+function closeBetAddDialog(): void {
+  closeModalSheet(betAddDialog);
+}
+
+export function openWagerDialog(trigger: Element | null): void {
+  openModalSheet(wagerDialog, trigger);
+}
+
+function closeWagerDialog(): void {
+  closeModalSheet(wagerDialog);
+}
+
+// The tag dialog lives inside the slip body, which the in-place shell swap
+// replaces. Look it up on each call instead of holding a stale element.
+function openTagExplainDialog(button: Element): void {
+  const dialog = document.getElementById("tag-explain-dialog");
+  if (!dialog) {
+    return;
+  }
+  const label = button.getAttribute("data-tag-label") || "";
+  const tone = button.getAttribute("data-tag-tone") || "praise";
+  const explanation = button.getAttribute("data-tag-explanation") || "";
+  const rule = button.getAttribute("data-tag-rule") || "";
+  const toneSlot = document.getElementById("tag-explain-tone");
+  const titleSlot = document.getElementById("tag-explain-title");
+  const bodySlot = document.getElementById("tag-explain-body");
+  const ruleSlot = document.getElementById("tag-explain-rule");
+
+  if (toneSlot) {
+    toneSlot.textContent = tone === "insult" ? "Insult" : "Praise";
+    toneSlot.className =
+      "ui-stamp inline-block text-2xs " +
+      (tone === "insult" ? "bg-danger-soft text-danger-ink" : "bg-positive-soft text-positive-ink");
+  }
+  if (titleSlot) {
+    titleSlot.textContent = label;
+  }
+  if (bodySlot) {
+    bodySlot.textContent = explanation;
+  }
+  if (ruleSlot) {
+    ruleSlot.textContent = rule;
+  }
+  openModalSheet(dialog, button);
+}
+
+function closeTagExplainDialog(): void {
+  closeModalSheet(document.getElementById("tag-explain-dialog"));
+}
+
+function openGradeDrawer(trigger: Element): void {
+  const scope = trigger.closest("[data-grade-scope]");
+  const drawer = scope ? scope.querySelector<HTMLElement>("dialog[data-grade-drawer]") : null;
+  if (!drawer) {
+    return;
+  }
+  openModalSheet(drawer, trigger);
+  const target = trigger.getAttribute("data-focus-diag");
+  for (const row of drawer.querySelectorAll<HTMLElement>("[data-diag-row]")) {
+    row.classList.remove("ring-2", "ring-accent");
+  }
+  if (target) {
+    const focusRow = drawer.querySelector(`[data-diag-row="${target}"]`);
+    if (focusRow) {
+      focusRow.classList.add("ring-2", "ring-accent");
+      focusRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+  }
+}
+
+function closeGradeDrawer(drawer: Element | null): void {
+  closeModalSheet(drawer as HTMLElement | null);
+}
+
+// Sandbox control drawer: opens the bottom-sheet dialog when the header pill
+// is tapped and clears its body on close so the next open fetches fresh state.
+function openSandboxDrawer(trigger?: Element | null): void {
+  openModalSheet(sandboxDrawerDialog, trigger || sandboxDrawerTrigger);
+}
+
+function closeSandboxDrawer(): void {
+  closeModalSheet(sandboxDrawerDialog);
+}
+
+function wireSheetClickHandlers(): void {
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) {
+      return;
+    }
+    if (target.closest("[data-close-leg-sheet]")) {
+      closeLegSheet();
+      return;
+    }
+    if (target.closest("[data-close-swap-sheet]")) {
+      closeSwapSheet();
+      return;
+    }
+    if (target.closest("[data-close-dock]")) {
+      closeDockSheet();
+      return;
+    }
+    if (target.closest("[data-close-bet-add-dialog]")) {
+      closeBetAddDialog();
+      return;
+    }
+    if (target.closest("[data-close-wager-dialog]")) {
+      closeWagerDialog();
+      return;
+    }
+    if (target.closest("[data-close-sandbox-drawer]")) {
+      closeSandboxDrawer();
+      return;
+    }
+    const tagExplainButton = target.closest("[data-tag-explain]");
+    if (tagExplainButton) {
+      openTagExplainDialog(tagExplainButton);
+      return;
+    }
+    if (target.closest("[data-close-tag-explain]")) {
+      closeTagExplainDialog();
+      return;
+    }
+    if (target.closest("[data-open-pickem-slip]")) {
+      openModalSheet(document.getElementById("pickem-to-slip-dialog"), target.closest("[data-open-pickem-slip]"));
+      return;
+    }
+    if (target.closest("[data-close-pickem-slip]")) {
+      closeModalSheet(document.getElementById("pickem-to-slip-dialog"));
+      return;
+    }
+    const gradeDrawerTrigger = target.closest("[data-grade-drawer-trigger]");
+    if (gradeDrawerTrigger) {
+      openGradeDrawer(gradeDrawerTrigger);
+      return;
+    }
+    if (target.closest("[data-close-grade-drawer]")) {
+      closeGradeDrawer(target.closest<HTMLElement>("dialog[data-grade-drawer]"));
+      return;
+    }
+    const openDrawerBackdrop = target instanceof HTMLDialogElement && target.matches("dialog[data-grade-drawer]");
+    if (openDrawerBackdrop) {
+      closeGradeDrawer(target);
+      return;
+    }
+    if (target instanceof HTMLDialogElement && target.id === "wager-dialog") {
+      closeWagerDialog();
+      return;
+    }
+    if (target instanceof HTMLDialogElement && target.id === "tag-explain-dialog") {
+      closeTagExplainDialog();
+      return;
+    }
+    if (target instanceof HTMLDialogElement && target.id === "pickem-to-slip-dialog") {
+      closeModalSheet(target);
+      return;
+    }
+  });
+}
+
+export function initSheets(ctx: ClientContext): void {
+  legSheet = document.getElementById("leg-sheet");
+  legSheetBody = document.getElementById("leg-sheet-body");
+  swapSheet = document.getElementById("pick-swap");
+  swapSheetBody = document.getElementById("pick-swap-body");
+  dockSheet = document.getElementById("pick-tray-sheet");
+  dockSheetBody = document.getElementById("pick-tray-body");
+  betAddDialog = document.getElementById("bet-add-dialog");
+  betAddDialogBody = document.getElementById("bet-add-dialog-body");
+  wagerDialog = document.getElementById("wager-dialog");
+  wagerDialogBody = document.getElementById("wager-dialog-body");
+  sandboxDrawerTrigger = document.getElementById("sandbox-drawer-trigger");
+  sandboxDrawerDialog = document.getElementById("sandbox-drawer-dialog");
+  sandboxDrawerBody = document.getElementById("sandbox-drawer-body");
+
+  if (legSheet) {
+    clearSheetBodyAfterClose(legSheet, clearLegSheet);
+    document.body.addEventListener("leg-saved", closeLegSheet);
+  }
+
+  if (swapSheet) {
+    clearSheetBodyAfterClose(swapSheet, () => {
+      if (swapSheetBody) {
+        swapSheetBody.replaceChildren();
+      }
+    });
+    document.body.addEventListener("tray-updated", closeSwapSheet);
+  }
+
+  if (dockSheet) {
+    clearSheetBodyAfterClose(dockSheet, () => {
+      if (dockSheetBody) {
+        dockSheetBody.replaceChildren();
+      }
+    });
+  }
+
+  if (betAddDialog) {
+    clearSheetBodyAfterClose(betAddDialog, () => {
+      if (betAddDialogBody) {
+        betAddDialogBody.replaceChildren();
+      }
+    });
+    document.body.addEventListener("slip-updated", closeBetAddDialog);
+  }
+
+  if (wagerDialog) {
+    clearSheetBodyAfterClose(wagerDialog, () => {
+      if (wagerDialogBody) {
+        wagerDialogBody.replaceChildren();
+      }
+    });
+    document.body.addEventListener("wager-saved", closeWagerDialog);
+    document.body.addEventListener("wager-prompt", (event: Event) => {
+      const detail = htmxEventDetail(event);
+      const rawSlipId = detail.slipId;
+      const slipId = typeof rawSlipId === "number" || typeof rawSlipId === "string" ? rawSlipId : "";
+      if (!slipId || !wagerDialogBody || !window.htmx) {
+        return;
+      }
+      window.htmx.ajax("GET", `/slips/${slipId}/wagers/me?prompt=1`, {
+        target: wagerDialogBody,
+        swap: "innerHTML",
+      });
+    });
+  }
+
+  if (sandboxDrawerTrigger && sandboxDrawerDialog) {
+    sandboxDrawerTrigger.addEventListener("click", () => openSandboxDrawer(sandboxDrawerTrigger));
+    sandboxDrawerDialog.addEventListener("click", (event) => {
+      if (event.target === sandboxDrawerDialog) {
+        closeSandboxDrawer();
+      }
+    });
+    clearSheetBodyAfterClose(sandboxDrawerDialog, () => {
+      if (sandboxDrawerBody) {
+        sandboxDrawerBody.replaceChildren();
+      }
+    });
+  }
+
+  ctx.bus.on(
+    "htmx:beforeRequest",
+    (event, detail) => {
+      rememberModalRequestTrigger(event, detail);
+    },
+    { target: "body" },
+  );
+
+  ctx.bus.on(
+    "htmx:afterRequest",
+    (event, detail) => {
+      if (!detail.successful) {
+        return;
+      }
+      const source = detail.elt instanceof Element ? detail.elt : event.target instanceof Element ? event.target : null;
+      if (!source) {
+        return;
+      }
+      if (source.matches("[data-leg-reasoning-form]") || source.closest("[data-leg-reasoning-form]")) {
+        closeLegSheet();
+      }
+    },
+    { target: "body" },
+  );
+
+  wireSheetClickHandlers();
+}

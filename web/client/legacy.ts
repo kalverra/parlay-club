@@ -5,8 +5,10 @@
 import { escapeAttrValue, swappedRoot } from "./core/dom.ts";
 import { formForEvent } from "./core/htmx.ts";
 import type { HtmxEventDetail as CoreHtmxEventDetail } from "./core/htmx.ts";
+import { closeModalSheet, modalRequestTrigger, openModalSheet } from "./core/modal.ts";
 import { isUserGetRequest, isUserTapOrWrite } from "./core/request-kind.ts";
 import { clearCookie, isRecord, parseJSON, setCookie } from "./core/storage.ts";
+import { openBetAddDialog, openDockSheet, openLegSheet, openSwapSheet, openWagerDialog } from "./features/sheets.ts";
 
 type HtmxEvent = Event & { detail?: HtmxEventDetail };
 
@@ -16,10 +18,6 @@ interface HtmxEventDetail extends CoreHtmxEventDetail {
 }
 
 type HtmlEl = HTMLElement;
-
-interface HtmlFocusable extends HTMLElement {
-  disabled?: boolean;
-}
 
 interface TermTipLink {
   label: string;
@@ -526,234 +524,6 @@ export function initLegacy(): void {
       setTimeout(clear, 1000);
     }
   }
-
-  // Shared modal sheet lifecycle: remember what opened a sheet, move focus inside
-  // when it lands, and hand focus back to the opener (or a stable fallback
-  // selector when an HTMX swap replaced it) on close.
-  const modalReturnFocus = new WeakMap<HTMLElement, Element>();
-  const modalFallbackSelectors = new WeakMap<HTMLElement, string>();
-  const modalRequestTriggers = new WeakMap<object, Element>();
-
-  function modalTriggerFallbackSelector(trigger: Element | null): string {
-    if (!(trigger instanceof Element)) {
-      return "";
-    }
-    const explicit = trigger.getAttribute("data-modal-return") || "";
-    if (explicit) {
-      return explicit;
-    }
-    if (trigger.id) {
-      return `#${escapeAttrValue(trigger.id)}`;
-    }
-    for (const attr of ["hx-get", "hx-post", "hx-put", "hx-delete"]) {
-      const value = trigger.getAttribute(attr);
-      if (value) {
-        return `${trigger.tagName.toLowerCase()}[${attr}="${escapeAttrValue(value)}"]`;
-      }
-    }
-    const track = trigger.getAttribute("data-track") || "";
-    if (track) {
-      return `[data-track="${escapeAttrValue(track)}"]`;
-    }
-    return "";
-  }
-
-  function modalFocusTarget(dialog: HTMLElement | null): HtmlFocusable | null {
-    if (!dialog) {
-      return null;
-    }
-    const preferred = dialog.querySelector<HtmlFocusable>("[data-modal-focus]");
-    if (preferred && !preferred.disabled) {
-      return preferred;
-    }
-    const autofocus = dialog.querySelector<HtmlFocusable>("[autofocus]");
-    if (autofocus && !autofocus.disabled) {
-      return autofocus;
-    }
-    const fields = dialog.querySelectorAll(
-      'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])',
-    );
-    for (const field of fields as NodeListOf<HtmlFocusable>) {
-      if (field.classList.contains("sr-only") || field.closest(".hidden, [hidden]")) {
-        continue;
-      }
-      return field;
-    }
-    const heading = dialog.querySelector<HtmlFocusable>('h1, h2, [role="heading"]');
-    if (heading) {
-      if (!heading.hasAttribute("tabindex")) {
-        heading.setAttribute("tabindex", "-1");
-      }
-      return heading;
-    }
-    return null;
-  }
-
-  function restoreModalFocus(dialog: HTMLElement | null): void {
-    if (!dialog) {
-      return;
-    }
-    const direct = modalReturnFocus.get(dialog);
-    const fallbackSelector = modalFallbackSelectors.get(dialog) || dialog.dataset.modalFallbackSelector || "";
-    modalReturnFocus.delete(dialog);
-    modalFallbackSelectors.delete(dialog);
-    delete dialog.dataset.modalFallbackSelector;
-
-    const candidates: HtmlFocusable[] = [];
-    if (direct && direct.isConnected && !(direct as HtmlFocusable).disabled) {
-      candidates.push(direct as HtmlFocusable);
-    }
-    if (fallbackSelector) {
-      try {
-        const fallback = document.querySelector<HtmlFocusable>(fallbackSelector);
-        if (fallback && fallback !== direct && fallback.isConnected && !fallback.disabled) {
-          candidates.push(fallback);
-        }
-      } catch {
-        // Ignore selectors that no longer parse after a template change.
-      }
-    }
-    for (const target of candidates) {
-      if (typeof target.focus !== "function") {
-        continue;
-      }
-      target.focus({ preventScroll: true });
-      if (document.activeElement === target) {
-        return;
-      }
-    }
-  }
-
-  function wireModalSheetClose(dialog: HTMLElement): void {
-    if (dialog.dataset.modalSheetWired === "true") {
-      return;
-    }
-    dialog.dataset.modalSheetWired = "true";
-    dialog.addEventListener("close", () => restoreModalFocus(dialog));
-  }
-
-  function openModalSheet(dialog: HTMLElement | null, trigger: Element | null | undefined): void {
-    if (!dialog) {
-      return;
-    }
-    const dialogEl = dialog as HTMLDialogElement;
-    if (typeof dialogEl.showModal !== "function") {
-      return;
-    }
-    wireModalSheetClose(dialog);
-    if (!dialogEl.open) {
-      let opener = trigger instanceof Element ? trigger : null;
-      if (!opener && document.activeElement instanceof Element) {
-        const active = document.activeElement;
-        if (active !== document.body && !dialog.contains(active)) {
-          opener = active;
-        }
-      }
-      if (opener) {
-        modalReturnFocus.set(dialog, opener);
-        const selector = modalTriggerFallbackSelector(opener);
-        if (selector) {
-          modalFallbackSelectors.set(dialog, selector);
-          dialog.dataset.modalFallbackSelector = selector;
-        }
-      }
-      dialogEl.showModal();
-    }
-    const focusTarget = modalFocusTarget(dialog);
-    if (focusTarget && typeof focusTarget.focus === "function") {
-      focusTarget.focus({ preventScroll: true });
-      if (document.activeElement !== focusTarget) {
-        const heading = dialog.querySelector<HTMLElement>('h1, h2, [role="heading"]');
-        if (heading && heading !== focusTarget && typeof heading.focus === "function") {
-          if (!heading.hasAttribute("tabindex")) {
-            heading.setAttribute("tabindex", "-1");
-          }
-          heading.focus({ preventScroll: true });
-        }
-      }
-    }
-  }
-
-  function closeModalSheet(dialog: HTMLElement | null | undefined): void {
-    if (dialog && (dialog as HTMLDialogElement).open) {
-      (dialog as HTMLDialogElement).close();
-    }
-  }
-
-  const sheetCloseCleanups = new WeakMap<HTMLElement, () => void>();
-  const sheetCloseFallbackMs = 220;
-
-  // Sheets animate out while the dialog is still displayed, so keep the body
-  // content until the close transition ends and clear it afterward. Reduced
-  // motion and browsers that skip transitionend for discrete display changes
-  // fall back to a timer just past the exit animation.
-  function clearSheetBodyAfterClose(dialog: HTMLElement | null, clearBody: (() => void) | null): void {
-    if (!dialog || typeof clearBody !== "function") {
-      return;
-    }
-    const sheet = dialog;
-    const clear = clearBody;
-    sheet.addEventListener("close", () => {
-      const cancelPrior = sheetCloseCleanups.get(sheet);
-      if (cancelPrior) {
-        cancelPrior();
-      }
-      let settled = false;
-      let timer: ReturnType<typeof setTimeout> | null = null;
-
-      function stopWaiting() {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        sheet.removeEventListener("transitionend", onTransitionEnd);
-        if (timer !== null) {
-          if (timer !== null) clearTimeout(timer);
-        }
-      }
-
-      function finish() {
-        if (settled) {
-          return;
-        }
-        stopWaiting();
-        if (sheetCloseCleanups.get(sheet) === stopWaiting) {
-          sheetCloseCleanups.delete(sheet);
-        }
-        if (!(sheet as HTMLDialogElement).open) {
-          clear();
-        }
-      }
-
-      function onTransitionEnd(event: TransitionEvent) {
-        if (event.target === sheet) {
-          finish();
-        }
-      }
-
-      sheet.addEventListener("transitionend", onTransitionEnd);
-      timer = setTimeout(finish, sheetCloseFallbackMs);
-      sheetCloseCleanups.set(sheet, stopWaiting);
-    });
-  }
-
-  function modalRequestTrigger(event: HtmxEvent): Element | null {
-    const detail = (event && event.detail) || {};
-    const xhr = detail.xhr;
-    if (xhr && typeof xhr === "object" && modalRequestTriggers.has(xhr)) {
-      return modalRequestTriggers.get(xhr) ?? null;
-    }
-    return detail.elt instanceof Element ? detail.elt : null;
-  }
-
-  document.body.addEventListener("htmx:beforeRequest", (event: HtmxEvent) => {
-    const detail = (event && event.detail) || {};
-    const xhr = detail.xhr;
-    const elt = detail.elt instanceof Element ? detail.elt : null;
-    if (xhr && typeof xhr === "object" && elt) {
-      modalRequestTriggers.set(xhr, elt);
-    }
-  });
 
   document.addEventListener("htmx:beforeSwap", (event: HtmxEvent) => {
     const target = (event.detail && event.detail.target) || null;
@@ -2345,67 +2115,12 @@ export function initLegacy(): void {
       void shareNudge(nudgeButton);
       return;
     }
-    if (target.closest("[data-close-leg-sheet]")) {
-      closeLegSheet();
-      return;
-    }
-    if (target.closest("[data-close-swap-sheet]")) {
-      closeSwapSheet();
-      return;
-    }
-    if (target.closest("[data-close-dock]")) {
-      closeDockSheet();
-      return;
-    }
     if (target.closest("[data-close-search-dialog]")) {
       closeUniversalSearch();
       return;
     }
     if (target.closest("[data-close-search-on-add]")) {
       closeUniversalSearch();
-      return;
-    }
-    if (target.closest("[data-close-bet-add-dialog]")) {
-      closeBetAddDialog();
-      return;
-    }
-    if (target.closest("[data-close-wager-dialog]")) {
-      closeWagerDialog();
-      return;
-    }
-    if (target.closest("[data-close-sandbox-drawer]")) {
-      closeSandboxDrawer();
-      return;
-    }
-    const tagExplainButton = target.closest("[data-tag-explain]");
-    if (tagExplainButton) {
-      openTagExplainDialog(tagExplainButton);
-      return;
-    }
-    if (target.closest("[data-close-tag-explain]")) {
-      closeTagExplainDialog();
-      return;
-    }
-    if (target.closest("[data-open-pickem-slip]")) {
-      openModalSheet(document.getElementById("pickem-to-slip-dialog"), target.closest("[data-open-pickem-slip]"));
-      return;
-    }
-    if (target.closest("[data-close-pickem-slip]")) {
-      closeModalSheet(document.getElementById("pickem-to-slip-dialog"));
-      return;
-    }
-    const gradeDrawerTrigger = target.closest("[data-grade-drawer-trigger]");
-    if (gradeDrawerTrigger) {
-      openGradeDrawer(gradeDrawerTrigger);
-      return;
-    }
-    if (target.closest("[data-close-grade-drawer]")) {
-      closeGradeDrawer(target.closest<HTMLElement>("dialog[data-grade-drawer]"));
-      return;
-    }
-    const openDrawerBackdrop = target instanceof HTMLDialogElement && target.matches("dialog[data-grade-drawer]");
-    if (openDrawerBackdrop) {
-      closeGradeDrawer(target);
       return;
     }
     const shareOpenButton = target.closest("[data-share-open]");
@@ -2431,37 +2146,9 @@ export function initLegacy(): void {
       closeShareSheet();
       return;
     }
-    if (target instanceof HTMLDialogElement && target.id === "wager-dialog") {
-      closeWagerDialog();
-      return;
-    }
     closeGroupSwitcher(event);
     closeHelpPopovers(event);
   });
-
-  // The leg form opens in a bottom sheet. The sheet shell lives on the slip page
-  // and HTMX fills its body, so open it only after the fetched form lands.
-  const legSheet = document.getElementById("leg-sheet");
-  const legSheetBody = document.getElementById("leg-sheet-body");
-
-  function openLegSheet(trigger: Element | null): void {
-    openModalSheet(legSheet, trigger);
-  }
-
-  function closeLegSheet() {
-    closeModalSheet(legSheet);
-  }
-
-  function clearLegSheet() {
-    if (legSheetBody) {
-      legSheetBody.replaceChildren();
-    }
-  }
-
-  if (legSheet) {
-    clearSheetBodyAfterClose(legSheet, clearLegSheet);
-    document.body.addEventListener("leg-saved", closeLegSheet);
-  }
 
   function reasoningFormFor(element: Element | null): HTMLFormElement | null {
     return element && element.closest ? element.closest("[data-leg-reasoning-form]") : null;
@@ -2631,82 +2318,6 @@ export function initLegacy(): void {
     }
     updateReasoningWarning(form);
   });
-
-  document.body.addEventListener("htmx:afterRequest", (event: HtmxEvent) => {
-    const detail = event.detail || {};
-    if (!detail.successful) {
-      return;
-    }
-    const source = detail.elt instanceof Element ? detail.elt : event.target instanceof Element ? event.target : null;
-    if (!source) {
-      return;
-    }
-    if (source.matches("[data-leg-reasoning-form]") || source.closest("[data-leg-reasoning-form]")) {
-      closeLegSheet();
-    }
-  });
-
-  const swapSheet = document.getElementById("pick-swap");
-  const swapSheetBody = document.getElementById("pick-swap-body");
-
-  function openSwapSheet(trigger: Element | null): void {
-    openModalSheet(swapSheet, trigger);
-  }
-
-  function closeSwapSheet() {
-    closeModalSheet(swapSheet);
-  }
-
-  if (swapSheet) {
-    clearSheetBodyAfterClose(swapSheet, () => {
-      if (swapSheetBody) {
-        swapSheetBody.replaceChildren();
-      }
-    });
-    document.body.addEventListener("tray-updated", closeSwapSheet);
-  }
-
-  // The pick dock opens the viewer's picks in a sheet. Its body is fetched from
-  // /slips/{id}/tray, and the tray inside keeps itself fresh on the same signals
-  // as the dock, so a leg can be removed right there.
-  const dockSheet = document.getElementById("pick-tray-sheet");
-  const dockSheetBody = document.getElementById("pick-tray-body");
-
-  function openDockSheet(trigger: Element | null): void {
-    openModalSheet(dockSheet, trigger);
-  }
-
-  function closeDockSheet() {
-    closeModalSheet(dockSheet);
-  }
-
-  if (dockSheet) {
-    clearSheetBodyAfterClose(dockSheet, () => {
-      if (dockSheetBody) {
-        dockSheetBody.replaceChildren();
-      }
-    });
-  }
-
-  const betAddDialog = document.getElementById("bet-add-dialog");
-  const betAddDialogBody = document.getElementById("bet-add-dialog-body");
-
-  function openBetAddDialog(trigger: Element | null): void {
-    openModalSheet(betAddDialog, trigger);
-  }
-
-  function closeBetAddDialog() {
-    closeModalSheet(betAddDialog);
-  }
-
-  if (betAddDialog) {
-    clearSheetBodyAfterClose(betAddDialog, () => {
-      if (betAddDialogBody) {
-        betAddDialogBody.replaceChildren();
-      }
-    });
-    document.body.addEventListener("slip-updated", closeBetAddDialog);
-  }
 
   // Header search. The trigger and dialog only render for signed-in people, so
   // every helper is a no-op on public pages. Opening stays behind the shared
@@ -2980,99 +2591,6 @@ export function initLegacy(): void {
     }
   });
 
-  const wagerDialog = document.getElementById("wager-dialog");
-  const wagerDialogBody = document.getElementById("wager-dialog-body");
-
-  function openWagerDialog(trigger: Element | null): void {
-    openModalSheet(wagerDialog, trigger);
-  }
-
-  function closeWagerDialog() {
-    closeModalSheet(wagerDialog);
-  }
-
-  if (wagerDialog) {
-    clearSheetBodyAfterClose(wagerDialog, () => {
-      if (wagerDialogBody) {
-        wagerDialogBody.replaceChildren();
-      }
-    });
-    document.body.addEventListener("wager-saved", closeWagerDialog);
-    document.body.addEventListener("wager-prompt", (event: HtmxEvent) => {
-      const rawSlipId = event.detail && event.detail.slipId;
-      const slipId = typeof rawSlipId === "number" || typeof rawSlipId === "string" ? rawSlipId : "";
-      if (!slipId || !wagerDialogBody || typeof htmx === "undefined") {
-        return;
-      }
-      htmx.ajax("GET", `/slips/${slipId}/wagers/me?prompt=1`, {
-        target: wagerDialogBody,
-        swap: "innerHTML",
-      });
-    });
-  }
-
-  // The tag dialog lives inside the slip body, which the in-place shell swap
-  // replaces. Look it up on each call instead of holding a stale element.
-  function openTagExplainDialog(button: Element): void {
-    const dialog = document.getElementById("tag-explain-dialog");
-    if (!dialog) {
-      return;
-    }
-    const label = button.getAttribute("data-tag-label") || "";
-    const tone = button.getAttribute("data-tag-tone") || "praise";
-    const explanation = button.getAttribute("data-tag-explanation") || "";
-    const rule = button.getAttribute("data-tag-rule") || "";
-    const toneSlot = document.getElementById("tag-explain-tone");
-    const titleSlot = document.getElementById("tag-explain-title");
-    const bodySlot = document.getElementById("tag-explain-body");
-    const ruleSlot = document.getElementById("tag-explain-rule");
-
-    if (toneSlot) {
-      toneSlot.textContent = tone === "insult" ? "Insult" : "Praise";
-      toneSlot.className =
-        "ui-stamp inline-block text-2xs " +
-        (tone === "insult" ? "bg-danger-soft text-danger-ink" : "bg-positive-soft text-positive-ink");
-    }
-    if (titleSlot) {
-      titleSlot.textContent = label;
-    }
-    if (bodySlot) {
-      bodySlot.textContent = explanation;
-    }
-    if (ruleSlot) {
-      ruleSlot.textContent = rule;
-    }
-    openModalSheet(dialog, button);
-  }
-
-  function closeTagExplainDialog() {
-    closeModalSheet(document.getElementById("tag-explain-dialog"));
-  }
-
-  function openGradeDrawer(trigger: Element): void {
-    const scope = trigger.closest("[data-grade-scope]");
-    const drawer = scope ? scope.querySelector<HTMLElement>("dialog[data-grade-drawer]") : null;
-    if (!drawer) {
-      return;
-    }
-    openModalSheet(drawer, trigger);
-    const target = trigger.getAttribute("data-focus-diag");
-    for (const row of drawer.querySelectorAll<HTMLElement>("[data-diag-row]")) {
-      row.classList.remove("ring-2", "ring-accent");
-    }
-    if (target) {
-      const focusRow = drawer.querySelector(`[data-diag-row="${target}"]`);
-      if (focusRow) {
-        focusRow.classList.add("ring-2", "ring-accent");
-        focusRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
-      }
-    }
-  }
-
-  function closeGradeDrawer(drawer: Element | null): void {
-    closeModalSheet(drawer as HTMLElement | null);
-  }
-
   function resolveShareFeedback(button: Element | null | undefined): Element | null {
     const selector = button?.getAttribute("data-share-feedback");
     if (selector) {
@@ -3237,15 +2755,6 @@ export function initLegacy(): void {
       button.disabled = false;
     }
   }
-
-  document.addEventListener("click", (event) => {
-    if (event.target instanceof HTMLDialogElement && event.target.id === "tag-explain-dialog") {
-      closeTagExplainDialog();
-    }
-    if (event.target instanceof HTMLDialogElement && event.target.id === "pickem-to-slip-dialog") {
-      closeModalSheet(event.target);
-    }
-  });
 
   // HTMX leaves a 4xx response in place by default. Rule refusals answer 422
   // with a short message, so put that message in the form that sent the request.
@@ -3821,34 +3330,6 @@ export function initLegacy(): void {
     for (const child of clonedDoc.querySelectorAll<HTMLElement>("details:not([open]) > :not(summary)")) {
       child.style.display = "none";
     }
-  }
-
-  // Sandbox control drawer: opens the bottom-sheet dialog when the header pill
-  // is tapped and clears its body on close so the next open fetches fresh state.
-  const sandboxDrawerTrigger = document.getElementById("sandbox-drawer-trigger");
-  const sandboxDrawerDialog = document.getElementById("sandbox-drawer-dialog");
-  const sandboxDrawerBody = document.getElementById("sandbox-drawer-body");
-
-  function openSandboxDrawer(trigger?: Element | null): void {
-    openModalSheet(sandboxDrawerDialog, trigger || sandboxDrawerTrigger);
-  }
-
-  function closeSandboxDrawer() {
-    closeModalSheet(sandboxDrawerDialog);
-  }
-
-  if (sandboxDrawerTrigger && sandboxDrawerDialog) {
-    sandboxDrawerTrigger.addEventListener("click", () => openSandboxDrawer(sandboxDrawerTrigger));
-    sandboxDrawerDialog.addEventListener("click", (event) => {
-      if (event.target === sandboxDrawerDialog) {
-        closeSandboxDrawer();
-      }
-    });
-    clearSheetBodyAfterClose(sandboxDrawerDialog, () => {
-      if (sandboxDrawerBody) {
-        sandboxDrawerBody.replaceChildren();
-      }
-    });
   }
 
   // The sandbox phone view toggle lives in the drawer partial, which HTMX swaps
