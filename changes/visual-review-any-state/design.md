@@ -493,7 +493,7 @@ fixed)
       in `.gitignore` and `.dockerignore`.
 - [x] Convert `phone-harness`, `phone-audit`, and `phone-review` to `.ts` with explicit `.ts` imports, a typed DevTools
       method map, and guards for the info route and the page measurements, keeping zero runtime dependencies.
-- [ ] Add `scripts/phone-harness.test.ts` and `scripts/phone-review.test.ts` for option parsing, freshness, the cookie
+- [x] Add `scripts/phone-harness.test.ts` and `scripts/phone-review.test.ts` for option parsing, freshness, the cookie
       jar, clip math, the guards, and DevTools dispatch, prove the converted audit prints the same report as before on
       the same commit, and update `docs/guides/local-dev.md` and `CONTRIBUTING.md` for the Node pin and the new
       commands.

@@ -5,11 +5,11 @@ Read [PHILOSOPHY.md](PHILOSOPHY.md) first. It says who the app is for and what e
 ## Set up
 
 Install [mise](https://mise.jdx.dev) and [lefthook](https://lefthook.dev), then run everything from the repo root. mise
-installs the pinned Go, linters, and CSS tools for you.
+installs the pinned Go, Node 24, linters, and CSS tools for you.
 
 ```sh
 mise trust
-mise run setup    # install the git hooks
+mise run setup    # install the git hooks and Node dev dependencies
 mise run sandbox  # start the app on a saved NFL Sunday
 ```
 
@@ -26,10 +26,16 @@ switch between people.
 | `go generate ./...` | Rebuild the CSS after changing templates |
 | `go test -short ./...` | Run the fast tests |
 | `golangci-lint run ./...` | Lint the Go code |
+| `mise run phone-audit` | Audit the phone screens across viewports and themes |
+| `mise run phone-review -- ...` | Capture one phone screen's PNG and measurements |
+| `mise run tooling-typecheck` | Type-check the TypeScript scripts |
+| `mise run tooling-lint` | Lint the TypeScript scripts |
+| `mise run tooling-test` | Run the TypeScript unit tests with Node |
 | `mise run bench` | Run the benchmarks |
 
-The [local development guide](docs/guides/local-dev.md) covers the rest: sandbox controls, Google sign-in, the database,
-and profiling.
+`mise run tooling-format` checks the TypeScript formatting, and `mise run tooling-install` refreshes the exact dev
+dependencies from `package-lock.json`. The [local development guide](docs/guides/local-dev.md) covers the rest: sandbox
+controls, Google sign-in, the database, and profiling.
 
 ## Before you change something
 

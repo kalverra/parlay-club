@@ -14,7 +14,7 @@ budget:
 ## Before you start
 
 Install [mise](https://mise.jdx.dev) and run every command from the repo root. mise reads `mise.toml` and pins the Go
-toolchain, `golangci-lint`, the Tailwind CLI, and the air dev runner, so there is nothing to install by hand.
+toolchain, Node 24, `golangci-lint`, the Tailwind CLI, and the air dev runner, so there is nothing to install by hand.
 
 ## Start the app
 
@@ -137,8 +137,9 @@ The normal dev database is separate, so that command never touches your own slip
 ## Review one phone screen
 
 `mise run phone-review -- <flags>` captures one screen at one phone viewport and theme and returns a PNG plus JSON
-measurements. It needs Node 22 or newer with global `WebSocket`, `Headers.getSetCookie`, and `AbortSignal.timeout`, and
-the same Chrome binary as the audit (`CHROME_BIN` overrides discovery).
+measurements. It needs Node 24 (pinned in `mise.toml`) with global `WebSocket`, `Headers.getSetCookie`, and
+`AbortSignal.timeout`, and the same Chrome binary as the audit (`CHROME_BIN` overrides discovery). The phone scripts are
+TypeScript and run directly through Node's type stripping, with no install or build step.
 
 ```sh
 mise run phone-review -- --fixture research-crowded --viewport reference
@@ -218,8 +219,13 @@ Ctrl-C stops air and the server together, and removes `tmp/`. The server's norma
 mise run setup
 ```
 
-That runs `lefthook install`. The hooks lint and regenerate on commit and run the short tests on push. Hooks are a
-per-clone choice, so `setup` is separate from `dev`.
+That runs `lefthook install` and `npm ci`. The hooks format and lint the TypeScript scripts on commit, then run the
+short tests and tooling typecheck and unit tests on push. Hooks are a per-clone choice, so `setup` is separate from
+`dev`.
+
+Run `mise run tooling-typecheck`, `mise run tooling-lint`, `mise run tooling-format`, and `mise run tooling-test` to
+check the scripts under `scripts/` by hand. `mise run tooling-test` runs `node --test scripts/*.test.ts` directly, and
+`mise run tooling-install` refreshes the exact dev dependencies from `package-lock.json`.
 
 ## Run without hot reload
 
@@ -364,6 +370,10 @@ curl -s localhost:8080/healthz   # prints ok
 go generate ./...                # leaves no diff
 golangci-lint run ./...
 go test -race ./...
+mise run tooling-typecheck
+mise run tooling-lint
+mise run tooling-format
+mise run tooling-test
 ```
 
 Every screen loads: after signing in, a person in one group lands on that group's week, which shows the create-slip form

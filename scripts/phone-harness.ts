@@ -3,7 +3,7 @@
 // It owns the offline sandbox lifecycle, the dev sign-in cookie client, raw
 // Chrome DevTools Protocol over Node's global WebSocket, page navigation and
 // theme selection, layout measurements, actions, and screenshots. It adds no
-// dependency beyond Node 22's built-ins.
+// dependency beyond Node's built-ins.
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
@@ -612,8 +612,8 @@ export class CDP {
   closed: boolean;
   ready: Promise<void>;
 
-  constructor(url: string) {
-    this.ws = new WebSocket(url);
+  constructor(url: string, socket: WebSocket = new WebSocket(url)) {
+    this.ws = socket;
     this.nextID = 0;
     this.pending = new Map();
     this.handlers = new Map();
