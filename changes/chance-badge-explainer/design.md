@@ -242,4 +242,4 @@ wrong placement)
 
 ## Reviews
 
-- [ ] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 2 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

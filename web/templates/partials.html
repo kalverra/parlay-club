@@ -1102,7 +1102,7 @@
         </div>
       </header>
 
-      {{template "versus-board" (dict "Versus" .Slip.Versus "SlipID" .Slip.ID "IsShare" false "LegsPerMember" .Slip.LegsPerMember)}}
+      {{template "versus-board" (dict "Versus" .Slip.Versus "SlipID" .Slip.ID "IsShare" false "LegsPerMember" .Slip.LegsPerMember "From" .From)}}
 
       {{if and (not .Slip.LiveMode) .Export.Locked .Slip.ViewerCanReady}}
         <details class="ui-slip-card overflow-hidden p-0">
@@ -7228,6 +7228,7 @@
 {{$slipID := .SlipID}}
 {{$isShare := .IsShare}}
 {{$legsPerMember := .LegsPerMember}}
+{{$from := .From}}
 <div class="space-y-3">
   <section class="ui-slip-card overflow-hidden p-0" data-versus-leaderboard>
     <div class="ui-ticket-header flex items-center justify-between gap-2 px-3.5 py-2.5 sm:px-4">
@@ -7256,10 +7257,10 @@
                   {{.Name}}{{if .IsCurrent}} <span class="text-xs font-normal text-ink-muted">(you)</span>{{end}}
                 </a>
                 <p class="flex flex-wrap items-center gap-x-1.5 text-2xs text-ink-muted tabular-nums">
-                  {{if .CombinedOdds}}<span>{{template "price-chance" (explainChance .CombinedPriceChance "combined" (printf "/slips/%d" $slipID))}}</span>{{end}}
+                  {{if .CombinedOdds}}<span>{{template "price-chance" (explainChance .CombinedPriceChance "combined" $from)}}</span>{{end}}
                   {{if .HitOdds}}
                     <span aria-hidden="true">&middot;</span>
-                    <span>{{template "price-chance" (explainChance .HitPriceChance "combined" (printf "/slips/%d" $slipID))}}</span>
+                    <span>{{template "price-chance" (explainChance .HitPriceChance "combined" $from)}}</span>
                   {{end}}
                 </p>
               </div>
@@ -7332,7 +7333,7 @@
                                 <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                               </div>
                               <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                                {{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $slipID))}}
+                                {{template "price-chance" (explainChance .PriceChance "live" $from)}}
                                 <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                                   {{resultLabel .Result .GradedBy}}
                                 </span>
@@ -7373,7 +7374,7 @@
                             <span class="min-w-0 truncate text-sm font-medium">{{.Selection}}</span>
                           </div>
                           <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                            {{template "price-chance" (explainChance .PriceChance "leg" (printf "/slips/%d" $slipID))}}
+                            {{template "price-chance" (explainChance .PriceChance "leg" $from)}}
                             <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                               {{resultLabel .Result .GradedBy}}
                             </span>
@@ -7416,7 +7417,7 @@
                           <p class="min-w-0 truncate text-sm font-medium">{{.Selection}}</p>
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                          {{template "price-chance" (explainChance .PriceChance "leg" (printf "/slips/%d" $slipID))}}
+                          {{template "price-chance" (explainChance .PriceChance "leg" $from)}}
                           <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                             {{resultLabel .Result .GradedBy}}
                           </span>
@@ -7528,7 +7529,7 @@
         </p>
       {{end}}
     </header>
-    {{template "versus-board" (dict "Versus" .Slip.Versus "SlipID" .Slip.ID "IsShare" true "LegsPerMember" .Slip.LegsPerMember)}}
+    {{template "versus-board" (dict "Versus" .Slip.Versus "SlipID" .Slip.ID "IsShare" true "LegsPerMember" .Slip.LegsPerMember "From" .From)}}
   {{else if .Slip.LiveMode}}
     <header class="ui-slip-card ui-mode-rail p-3.5 sm:p-4" data-live-header data-mode="{{.Slip.Mode.Key}}">
       <div class="min-w-0">

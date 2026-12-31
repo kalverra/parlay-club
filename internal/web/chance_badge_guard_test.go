@@ -466,6 +466,47 @@ func TestChanceExplainBadgesNeverNestInsideActingControls(t *testing.T) {
 			wantPayoutShare: true,
 		},
 		{
+			name: "versus share",
+			render: func(t *testing.T) string {
+				t.Helper()
+				fixture := newVersusLobbyFixture(t)
+				ctx := t.Context()
+				slip, _, adaLeg1, _, benLeg1, _ := fixture.createThreePlayerVersusSlip(t)
+				token, err := fixture.store.EnsureSlipShareToken(ctx, slip.ID)
+				require.NoError(t, err)
+				fixture.now = fixture.game1.Kickoff.Add(30 * time.Minute)
+				fixture.game1.Status = db.GameLive
+				_, err = fixture.store.UpsertGame(ctx, fixture.game1)
+				require.NoError(t, err)
+				_, err = fixture.svc.SetLegResult(ctx, fixture.ada.ID, adaLeg1.ID, parlay.Pending)
+				require.NoError(t, err)
+				_, err = fixture.svc.SetLegResult(ctx, fixture.ben.ID, benLeg1.ID, parlay.Lost)
+				require.NoError(t, err)
+				rec := httptest.NewRecorder()
+				fixture.shareHandler().ServeHTTP(
+					rec,
+					httptest.NewRequestWithContext(ctx, http.MethodGet, "/s/"+token, nil),
+				)
+				require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+				body := rec.Body.String()
+				shareFrom := url.QueryEscape("/s/" + token)
+				require.Contains(
+					t,
+					body,
+					"?from="+shareFrom,
+					"versus share badges must return to the public share page",
+				)
+				require.NotContains(
+					t,
+					body,
+					"?from=%2Fslips%2F",
+					"versus share badges must not return to the private slip",
+				)
+				return body
+			},
+			wantTriggers: true,
+		},
+		{
 			name: "live",
 			render: func(t *testing.T) string {
 				t.Helper()

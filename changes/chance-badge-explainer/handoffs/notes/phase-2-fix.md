@@ -2,6 +2,7 @@
 
 - `[data-chance-explain]` now inherits color and font weight, so free pill triggers keep their chance-band ink instead of taking the unlayered drill-link accent color.
 - `SlipPage.From` carries the return path for a slip render: `/slips/{id}` on the authenticated page and `/s/{token}` on the public share page, used by share-view chance triggers, autopsy links, leg review links, split-line links, and line-movement links.
+- `versus-board` now receives `From` in its dict and uses it for all five free chance triggers, so revealed versus shares return public viewers to `/s/{token}` instead of the private slip.
 - `live-panel` chance triggers return to `/live`, and `GamePropsView.From` uses `pickFromURL` when the props view carries a slip and `/build/games/{id}` otherwise.
 - `docs/concepts/analyzer.md` now says "Every free chance badge explains itself."
 
@@ -15,8 +16,8 @@ None.
 
 ## Next-phase notes
 
-- Shared slip renders read `.From` on `SlipPage` for return paths; share-only surfaces should pass the public `/s/{token}` path through `slipPageOptions.from` rather than building `/slips/{id}`.
-- The share and live guard fixtures assert their return paths, and the locked game-props test asserts the pick-board path.
+- Shared slip renders read `.From` on `SlipPage` for return paths; share-only surfaces, including `versus-board`, should pass the public `/s/{token}` path through their dict or `slipPageOptions.from` rather than building `/slips/{id}`.
+- The share, versus-share, live, and locked game-props fixtures assert their return paths.
 
 ## Commit
 
