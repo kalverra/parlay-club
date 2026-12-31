@@ -177,6 +177,7 @@ export interface LayoutText {
   fontWeight: number;
   lineCount: number;
   maxLineWidth: number;
+  wordCount: number;
   clientWidth: number;
   scrollWidth: number;
   overflowX: string;
@@ -1650,10 +1651,12 @@ const LAYOUT_BLOCK = `
             rawText += child.textContent || "";
           }
         }
-        const text = rawText.trim().replace(/\\s+/g, " ").slice(0, 120);
+        const normalizedText = rawText.trim().replace(/\\s+/g, " ");
+        const text = normalizedText.slice(0, 120);
         if (!text) {
           continue;
         }
+        const wordCount = normalizedText.length === 0 ? 0 : normalizedText.split(" ").length;
         const fontSizeValue = Number.parseFloat(style.fontSize);
         const fontSize = Number.isFinite(fontSizeValue) ? fontSizeValue : 0;
         const weightText = style.fontWeight;
@@ -1687,6 +1690,7 @@ const LAYOUT_BLOCK = `
           fontWeight,
           lineCount: geometry.lineCount,
           maxLineWidth: geometry.maxLineWidth,
+          wordCount,
           clientWidth,
           scrollWidth,
           overflowX: style.overflowX,
@@ -2161,6 +2165,7 @@ function parseLayout(value: unknown, label: string): LayoutMeasurement {
       fontWeight: readNumber(item, "fontWeight", itemLabel),
       lineCount: readNumber(item, "lineCount", itemLabel),
       maxLineWidth: readNumber(item, "maxLineWidth", itemLabel),
+      wordCount: readNumber(item, "wordCount", itemLabel),
       clientWidth: readNumber(item, "clientWidth", itemLabel),
       scrollWidth: readNumber(item, "scrollWidth", itemLabel),
       overflowX: readString(item, "overflowX", itemLabel),

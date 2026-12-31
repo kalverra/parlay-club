@@ -121,8 +121,7 @@ export function isSqueezed(text: LayoutText): boolean {
   if (text.maxLineWidth <= SQUEEZE_LINE_WIDTH_RATIO * text.fontSize) {
     return true;
   }
-  const words = trimmed.split(/\s+/).filter((word) => word.length > 0).length;
-  return words >= text.lineCount && words < SQUEEZE_MIN_WORDS_PER_LINE * text.lineCount;
+  return text.wordCount >= text.lineCount && text.wordCount < SQUEEZE_MIN_WORDS_PER_LINE * text.lineCount;
 }
 
 export function judgeSqueezed(layout: LayoutMeasurement, context: FindingContext): Finding[] {

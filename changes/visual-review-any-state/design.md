@@ -570,4 +570,4 @@ report a pass)
 
 - [x] Phase 1 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
 - [x] Phase 3 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
-- [ ] Phase 5 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4
+- [x] Phase 5 review: opencode@fireworks-ai/accounts/fireworks/models/minimax-m4

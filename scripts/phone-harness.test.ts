@@ -154,6 +154,7 @@ function validMeasurement(): Record<string, unknown> {
           fontWeight: 700,
           lineCount: 3,
           maxLineWidth: 24,
+          wordCount: 3,
           clientWidth: 40,
           scrollWidth: 40,
           overflowX: "visible",
@@ -177,6 +178,7 @@ function validMeasurement(): Record<string, unknown> {
           fontWeight: 400,
           lineCount: 1,
           maxLineWidth: 80,
+          wordCount: 3,
           clientWidth: 80,
           scrollWidth: 80,
           overflowX: "visible",
@@ -621,6 +623,16 @@ void test("parsePageMeasurement accepts all blocks and names missing fields", ()
         layout: { ...(validMeasurement().layout as Record<string, unknown>), texts: [missingScroll] },
       }),
     /page measurement\.layout\.texts\[0\] is missing inScrollContainer/,
+  );
+  const missingWordCount = { ...layout.texts[0] };
+  delete missingWordCount.wordCount;
+  assert.throws(
+    () =>
+      parsePageMeasurement({
+        ...validMeasurement(),
+        layout: { ...(validMeasurement().layout as Record<string, unknown>), texts: [missingWordCount] },
+      }),
+    /page measurement\.layout\.texts\[0\] is missing wordCount/,
   );
   assert.throws(
     () =>

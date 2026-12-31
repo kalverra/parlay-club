@@ -45,13 +45,16 @@ function makeContext(overrides: Partial<FindingContext> = {}): FindingContext {
 }
 
 function makeText(overrides: Partial<LayoutText> = {}): LayoutText {
+  const text = overrides.text ?? "Readable label";
+  const wordCount = text.trim().length === 0 ? 0 : text.trim().split(/\s+/).length;
   return {
     selector: "#text",
-    text: "Readable label",
+    text,
     fontSize: 14,
     fontWeight: 400,
     lineCount: 1,
     maxLineWidth: 100,
+    wordCount,
     clientWidth: 100,
     scrollWidth: 100,
     overflowX: "visible",
@@ -213,6 +216,27 @@ void test("isSqueezed fires on narrow client widths and thin three-line wraps", 
         lineCount: 2,
         maxLineWidth: 76.46875,
         clientWidth: 77,
+      }),
+    ),
+    false,
+  );
+
+  // A paragraph longer than the 120-character sample cap must use the full
+  // word count, not the truncated sample's count. About five words per line
+  // over nine lines is ordinary body copy.
+  const longParagraph =
+    "The quick brown fox jumps over the lazy dog while " +
+    "friends compare picks and build a Sunday parlay together " +
+    "with plenty of room for every leg to breathe across the card. " +
+    "This paragraph keeps going past the sample cap so the real word count matters.";
+  assert.equal(
+    isSqueezed(
+      makeText({
+        text: longParagraph,
+        fontSize: 14,
+        lineCount: 9,
+        maxLineWidth: 300,
+        clientWidth: 320,
       }),
     ),
     false,
