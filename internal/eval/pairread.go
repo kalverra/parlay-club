@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/market"
 )
 
@@ -35,21 +36,29 @@ type PairRead struct {
 }
 
 // ReadPairs reads every same-game pair on a slip against the published pair
-// estimates. Pairs the linter says books refuse are omitted.
-func ReadPairs(legs []PairLeg, estimates []PairEstimate) []PairRead {
+// estimates, using the games' home and away teams to name the side a slip's
+// own legs do not. Pairs the linter says books refuse are omitted.
+func ReadPairs(legs []PairLeg, games []db.Game, estimates []PairEstimate) []PairRead {
 	byArchetype := make(map[string]PairEstimate, len(estimates))
 	for _, estimate := range estimates {
 		byArchetype[estimate.Archetype] = estimate
 	}
 
-	games := make(map[string]analyzer.Game)
+	gameByID := make(map[string]analyzer.Game, len(games))
+	for _, game := range games {
+		gameByID[game.ID] = analyzer.Game{
+			ID:   game.ID,
+			Home: game.HomeTeam,
+			Away: game.AwayTeam,
+		}
+	}
 	byGame := make(map[string][]PairLeg)
 	for _, leg := range legs {
 		if leg.Leg.GameID == "" {
 			continue
 		}
-		if _, ok := games[leg.Leg.GameID]; !ok {
-			games[leg.Leg.GameID] = analyzer.Game{ID: leg.Leg.GameID}
+		if _, ok := gameByID[leg.Leg.GameID]; !ok {
+			gameByID[leg.Leg.GameID] = analyzer.Game{ID: leg.Leg.GameID}
 		}
 		byGame[leg.Leg.GameID] = append(byGame[leg.Leg.GameID], leg)
 	}
@@ -71,7 +80,7 @@ func ReadPairs(legs []PairLeg, estimates []PairEstimate) []PairRead {
 			if a.Leg.GameID == "" || a.Leg.GameID != b.Leg.GameID {
 				continue
 			}
-			if hasBookRefuses(analyzer.Lint([]analyzer.Leg{a.Leg, b.Leg}, games)) {
+			if hasBookRefuses(analyzer.Lint([]analyzer.Leg{a.Leg, b.Leg}, gameByID)) {
 				continue
 			}
 
@@ -83,7 +92,8 @@ func ReadPairs(legs []PairLeg, estimates []PairEstimate) []PairRead {
 
 			teams, ok := teamsByGame[a.Leg.GameID]
 			if !ok {
-				teams.fav, teams.dog = slipFavDogTeams(byGame[a.Leg.GameID])
+				game := gameByID[a.Leg.GameID]
+				teams.fav, teams.dog = slipFavDogTeams(byGame[a.Leg.GameID], game.Home, game.Away)
 				teamsByGame[a.Leg.GameID] = teams
 			}
 			archetype, _, swapped := pairArchetype(a.Leg, b.Leg, teams.fav, teams.dog)
@@ -127,7 +137,7 @@ func ReadPairs(legs []PairLeg, estimates []PairEstimate) []PairRead {
 	return out
 }
 
-func slipFavDogTeams(legs []PairLeg) (favTeam, dogTeam string) {
+func slipFavDogTeams(legs []PairLeg, home, away string) (favTeam, dogTeam string) {
 	main := make([]PairLeg, 0, len(legs))
 	for _, leg := range legs {
 		if strings.EqualFold(strings.TrimSpace(leg.Leg.Market), market.Spread) && leg.Alt {
@@ -135,7 +145,7 @@ func slipFavDogTeams(legs []PairLeg) (favTeam, dogTeam string) {
 		}
 		main = append(main, leg)
 	}
-	return gameFavDogTeams(main, "", "")
+	return gameFavDogTeams(main, home, away)
 }
 
 func pairLegsMeasurable(a, b PairLeg) bool {

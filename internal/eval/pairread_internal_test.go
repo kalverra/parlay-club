@@ -9,8 +9,13 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
+	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
 )
+
+func pairReadGames() []db.Game {
+	return []db.Game{{ID: "g1", HomeTeam: "BUF", AwayTeam: "MIA"}}
+}
 
 func pairReadLeg(
 	id int64, marketType, team, side, playerID, playerName string,
@@ -223,7 +228,7 @@ func TestReadPairsStates(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			legs := tt.legs()
-			fav, dog := slipFavDogTeams(legs)
+			fav, dog := slipFavDogTeams(legs, "BUF", "MIA")
 			archetype, _, _ := pairArchetype(legs[0].Leg, legs[1].Leg, fav, dog)
 			estimate, ok := tt.estimate(archetype)
 			var estimates []PairEstimate
@@ -231,7 +236,7 @@ func TestReadPairsStates(t *testing.T) {
 				estimates = []PairEstimate{estimate}
 			}
 
-			reads := ReadPairs(legs, estimates)
+			reads := ReadPairs(legs, pairReadGames(), estimates)
 			if tt.wantNone {
 				assert.Empty(t, reads)
 				return
@@ -289,12 +294,12 @@ func TestReadPairsChanceRangeFollowsArchetypeSides(t *testing.T) {
 		Games:            30,
 	}}
 
-	reads := ReadPairs(legs, estimates)
+	reads := ReadPairs(legs, pairReadGames(), estimates)
 	require.Len(t, reads, 1)
 	assert.Equal(t, PairLinked, reads[0].State)
 
 	legs[1].Chance = 0.25
-	reads = ReadPairs(legs, estimates)
+	reads = ReadPairs(legs, pairReadGames(), estimates)
 	require.Len(t, reads, 1)
 	assert.Equal(t, PairNotMeasured, reads[0].State)
 }
@@ -334,7 +339,7 @@ func TestReadPairsOrdering(t *testing.T) {
 		estimateFor(archOf(1, 3), 20, 0, -2, 2),
 	}
 
-	reads := ReadPairs(legs, estimates)
+	reads := ReadPairs(legs, pairReadGames(), estimates)
 	require.Len(t, reads, 6)
 
 	type pairKey struct{ a, b int64 }
@@ -460,6 +465,18 @@ func TestReadPairsAgreesWithEstimatorNames(t *testing.T) {
 					Result: dogResult,
 					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
 				},
+				// Cross-team spread plus moneyline: the spread names the
+				// favorite and only the game's teams can name the dog side of
+				// the moneyline.
+				EvaluatedLeg{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 8), GameID: gid, Market: "ML",
+						Team: "MIA", Odds: 130,
+					},
+					Result: dogResult,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.40}},
+				},
 			)
 		} else {
 			legs = append(legs,
@@ -480,6 +497,18 @@ func TestReadPairsAgreesWithEstimatorNames(t *testing.T) {
 					},
 					Result: awayResult,
 					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.40}},
+				},
+				// Cross-team spread plus moneyline: the spread names the dog
+				// and only the game's teams can name the favorite side of the
+				// moneyline.
+				EvaluatedLeg{
+					GameID: gid,
+					Leg: analyzer.Leg{
+						ID: int64(i*10 + 8), GameID: gid, Market: "SPREAD",
+						Team: "MIA", Side: "TEAM", Line: new(3.5), Odds: -110,
+					},
+					Result: awayResult,
+					Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
 				},
 			)
 		}
@@ -502,12 +531,21 @@ func TestReadPairsAgreesWithEstimatorNames(t *testing.T) {
 		estimatesByArch[estimate.Archetype] = estimate
 	}
 
+	fixtureGames := make([]db.Game, 0, len(games))
+	for _, g := range games {
+		fixtureGames = append(fixtureGames, db.Game{
+			ID:       g.Game.ID,
+			HomeTeam: g.Game.Home,
+			AwayTeam: g.Game.Away,
+		})
+	}
+
 	seen := map[string]bool{}
 	for _, g := range games {
 		primary := filterPairLegs(primaryMarketLegs(g.Legs, nil))
 		boardLegs := pairLegsFrom(g.Legs)
 		estFav, estDog := gameFavDogTeams(boardLegs, g.Game.Home, g.Game.Away)
-		readerFav, readerDog := slipFavDogTeams(boardLegs)
+		readerFav, readerDog := slipFavDogTeams(boardLegs, g.Game.Home, g.Game.Away)
 		gameMap := map[string]analyzer.Game{g.Game.ID: g.Game}
 
 		for i := range primary {
@@ -527,7 +565,7 @@ func TestReadPairsAgreesWithEstimatorNames(t *testing.T) {
 					{Leg: a.Leg, Chance: a.Report.Hit.Prob},
 					{Leg: b.Leg, Chance: b.Report.Hit.Prob},
 				}
-				singleFav, singleDog := slipFavDogTeams(single)
+				singleFav, singleDog := slipFavDogTeams(single, g.Game.Home, g.Game.Away)
 				singleArch, _, _ := pairArchetype(a.Leg, b.Leg, singleFav, singleDog)
 				assert.Equal(t, estArch, singleArch, "pair %d/%d", a.Leg.ID, b.Leg.ID)
 				reverseSingleArch, _, _ := pairArchetype(b.Leg, a.Leg, singleFav, singleDog)
@@ -541,7 +579,7 @@ func TestReadPairsAgreesWithEstimatorNames(t *testing.T) {
 				require.True(t, ok, "estimator missing archetype %s", estArch)
 
 				for _, pairLegs := range [][]PairLeg{single, {single[1], single[0]}} {
-					reads := ReadPairs(pairLegs, summary.Estimates)
+					reads := ReadPairs(pairLegs, fixtureGames, summary.Estimates)
 					require.Len(t, reads, 1, "pair %d/%d", a.Leg.ID, b.Leg.ID)
 					assert.NotEqual(t, PairNotMeasured, reads[0].State, "pair %d/%d", a.Leg.ID, b.Leg.ID)
 				}

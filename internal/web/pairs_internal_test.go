@@ -184,7 +184,7 @@ func TestBuildSlipPairsViewSelectionAndNotes(t *testing.T) {
 		)
 		assert.False(t, view.HasLinked)
 		assert.Equal(t, "We haven't seen enough pairs like these to say.", view.EmptyLine)
-		assert.Equal(t, "All 1 pairs", view.RestLabel)
+		assert.Equal(t, "All 1 pair", view.RestLabel)
 		assert.Len(t, view.Rest, 1)
 	})
 

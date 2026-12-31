@@ -192,7 +192,7 @@ func TestSlipPairsRouteCopyStates(t *testing.T) {
 		text := html.UnescapeString(body)
 		assert.Contains(t, body, `data-pair-all`)
 		assert.Contains(t, text, "No strong links between these legs in past games.")
-		assert.Contains(t, text, "All 1 pairs")
+		assert.Contains(t, text, "All 1 pair")
 		assert.Contains(
 			t,
 			text,
@@ -216,7 +216,7 @@ func TestSlipPairsRouteCopyStates(t *testing.T) {
 		require.Equal(t, http.StatusOK, rec.Code)
 		text := html.UnescapeString(rec.Body.String())
 		assert.Contains(t, text, "We haven't seen enough pairs like these to say.")
-		assert.Contains(t, text, "All 1 pairs")
+		assert.Contains(t, text, "All 1 pair")
 		assert.Contains(
 			t,
 			text,

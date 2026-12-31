@@ -116,7 +116,7 @@ func (h *slipHandlers) pairs(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	reads := eval.ReadPairs(pairLegs, snap.Report.PairDiscovery.Estimates)
+	reads := eval.ReadPairs(pairLegs, loaded.Games, snap.Report.PairDiscovery.Estimates)
 	if len(reads) == 0 {
 		h.emptyPairs(w)
 		return
@@ -193,7 +193,11 @@ func buildSlipPairsView(
 		view.Rest = append(view.Rest, pairReadoutRow(read, labels))
 	}
 	if len(view.Rest) > 0 {
-		view.RestLabel = fmt.Sprintf("All %d pairs", len(reads))
+		if len(reads) == 1 {
+			view.RestLabel = fmt.Sprintf("All %d pair", len(reads))
+		} else {
+			view.RestLabel = fmt.Sprintf("All %d pairs", len(reads))
+		}
 	}
 	view.HasLinked = len(linked) > 0
 	if !view.HasLinked {
