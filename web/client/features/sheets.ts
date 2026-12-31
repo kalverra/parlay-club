@@ -3,6 +3,7 @@
 // HTMX lands the fetched body.
 
 import type { ClientContext } from "../core/context.ts";
+import { escapeAttrValue } from "../core/dom.ts";
 import { htmxEventDetail } from "../core/htmx.ts";
 import {
   clearSheetBodyAfterClose,
@@ -126,7 +127,7 @@ function openGradeDrawer(trigger: Element): void {
     row.classList.remove("ring-2", "ring-accent");
   }
   if (target) {
-    const focusRow = drawer.querySelector(`[data-diag-row="${target}"]`);
+    const focusRow = drawer.querySelector(`[data-diag-row="${escapeAttrValue(target)}"]`);
     if (focusRow) {
       focusRow.classList.add("ring-2", "ring-accent");
       focusRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
@@ -148,80 +149,75 @@ function closeSandboxDrawer(): void {
   closeModalSheet(sandboxDrawerDialog);
 }
 
-function wireSheetClickHandlers(): void {
-  document.addEventListener("click", (event) => {
-    const target = event.target instanceof Element ? event.target : null;
-    if (!target) {
-      return;
-    }
-    if (target.closest("[data-close-leg-sheet]")) {
-      closeLegSheet();
-      return;
-    }
-    if (target.closest("[data-close-swap-sheet]")) {
-      closeSwapSheet();
-      return;
-    }
-    if (target.closest("[data-close-dock]")) {
-      closeDockSheet();
-      return;
-    }
-    if (target.closest("[data-close-bet-add-dialog]")) {
-      closeBetAddDialog();
-      return;
-    }
-    if (target.closest("[data-close-wager-dialog]")) {
-      closeWagerDialog();
-      return;
-    }
-    if (target.closest("[data-close-sandbox-drawer]")) {
-      closeSandboxDrawer();
-      return;
-    }
-    const tagExplainButton = target.closest("[data-tag-explain]");
-    if (tagExplainButton) {
-      openTagExplainDialog(tagExplainButton);
-      return;
-    }
-    if (target.closest("[data-close-tag-explain]")) {
-      closeTagExplainDialog();
-      return;
-    }
-    if (target.closest("[data-open-pickem-slip]")) {
-      openModalSheet(document.getElementById("pickem-to-slip-dialog"), target.closest("[data-open-pickem-slip]"));
-      return;
-    }
-    if (target.closest("[data-close-pickem-slip]")) {
-      closeModalSheet(document.getElementById("pickem-to-slip-dialog"));
-      return;
-    }
-    const gradeDrawerTrigger = target.closest("[data-grade-drawer-trigger]");
-    if (gradeDrawerTrigger) {
-      openGradeDrawer(gradeDrawerTrigger);
-      return;
-    }
-    if (target.closest("[data-close-grade-drawer]")) {
-      closeGradeDrawer(target.closest<HTMLElement>("dialog[data-grade-drawer]"));
-      return;
-    }
-    const openDrawerBackdrop = target instanceof HTMLDialogElement && target.matches("dialog[data-grade-drawer]");
-    if (openDrawerBackdrop) {
-      closeGradeDrawer(target);
-      return;
-    }
-    if (target instanceof HTMLDialogElement && target.id === "wager-dialog") {
-      closeWagerDialog();
-      return;
-    }
-    if (target instanceof HTMLDialogElement && target.id === "tag-explain-dialog") {
-      closeTagExplainDialog();
-      return;
-    }
-    if (target instanceof HTMLDialogElement && target.id === "pickem-to-slip-dialog") {
-      closeModalSheet(target);
-      return;
-    }
-  });
+export function handleSheetClick(target: Element): boolean {
+  if (target.closest("[data-close-leg-sheet]")) {
+    closeLegSheet();
+    return true;
+  }
+  if (target.closest("[data-close-swap-sheet]")) {
+    closeSwapSheet();
+    return true;
+  }
+  if (target.closest("[data-close-dock]")) {
+    closeDockSheet();
+    return true;
+  }
+  if (target.closest("[data-close-bet-add-dialog]")) {
+    closeBetAddDialog();
+    return true;
+  }
+  if (target.closest("[data-close-wager-dialog]")) {
+    closeWagerDialog();
+    return true;
+  }
+  if (target.closest("[data-close-sandbox-drawer]")) {
+    closeSandboxDrawer();
+    return true;
+  }
+  const tagExplainButton = target.closest("[data-tag-explain]");
+  if (tagExplainButton) {
+    openTagExplainDialog(tagExplainButton);
+    return true;
+  }
+  if (target.closest("[data-close-tag-explain]")) {
+    closeTagExplainDialog();
+    return true;
+  }
+  if (target.closest("[data-open-pickem-slip]")) {
+    openModalSheet(document.getElementById("pickem-to-slip-dialog"), target.closest("[data-open-pickem-slip]"));
+    return true;
+  }
+  if (target.closest("[data-close-pickem-slip]")) {
+    closeModalSheet(document.getElementById("pickem-to-slip-dialog"));
+    return true;
+  }
+  const gradeDrawerTrigger = target.closest("[data-grade-drawer-trigger]");
+  if (gradeDrawerTrigger) {
+    openGradeDrawer(gradeDrawerTrigger);
+    return true;
+  }
+  if (target.closest("[data-close-grade-drawer]")) {
+    closeGradeDrawer(target.closest<HTMLElement>("dialog[data-grade-drawer]"));
+    return true;
+  }
+  const openDrawerBackdrop = target instanceof HTMLDialogElement && target.matches("dialog[data-grade-drawer]");
+  if (openDrawerBackdrop) {
+    closeGradeDrawer(target);
+    return true;
+  }
+  if (target instanceof HTMLDialogElement && target.id === "wager-dialog") {
+    closeWagerDialog();
+    return true;
+  }
+  if (target instanceof HTMLDialogElement && target.id === "tag-explain-dialog") {
+    closeTagExplainDialog();
+    return true;
+  }
+  if (target instanceof HTMLDialogElement && target.id === "pickem-to-slip-dialog") {
+    closeModalSheet(target);
+    return true;
+  }
+  return false;
 }
 
 export function initSheets(ctx: ClientContext): void {
@@ -329,6 +325,4 @@ export function initSheets(ctx: ClientContext): void {
     },
     { target: "body" },
   );
-
-  wireSheetClickHandlers();
 }

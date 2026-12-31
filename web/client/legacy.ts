@@ -8,7 +8,14 @@ import type { HtmxEventDetail as CoreHtmxEventDetail } from "./core/htmx.ts";
 import { closeModalSheet, modalRequestTrigger, openModalSheet } from "./core/modal.ts";
 import { isUserGetRequest, isUserTapOrWrite } from "./core/request-kind.ts";
 import { clearCookie, isRecord, parseJSON, setCookie } from "./core/storage.ts";
-import { openBetAddDialog, openDockSheet, openLegSheet, openSwapSheet, openWagerDialog } from "./features/sheets.ts";
+import {
+  handleSheetClick,
+  openBetAddDialog,
+  openDockSheet,
+  openLegSheet,
+  openSwapSheet,
+  openWagerDialog,
+} from "./features/sheets.ts";
 
 type HtmxEvent = Event & { detail?: HtmxEventDetail };
 
@@ -2113,6 +2120,9 @@ export function initLegacy(): void {
     const nudgeButton = target.closest("[data-nudge]");
     if (nudgeButton) {
       void shareNudge(nudgeButton);
+      return;
+    }
+    if (handleSheetClick(target)) {
       return;
     }
     if (target.closest("[data-close-search-dialog]")) {

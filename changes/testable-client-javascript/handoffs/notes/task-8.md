@@ -5,6 +5,7 @@
 - Added a behavior test that a Record Book tag chip opens the tag explain sheet with its label, tone, body, and rule, then restores focus to the chip on close.
 - Made `openScenario(cdp, id)` select the scenario's stage, persona, and group and push fresh cookies before navigating, so tests stay independent across stages.
 - Deleted `TestAppJSOpensAndClosesThePickDock` and `TestAppJSSharesModalSheetFocusLifecycle`; split the failed-tap test into the template-only `TestTemplatesPinErrorHandlingHooks` and the tag-explain test into `TestRecordBookRendersTagExplainDialogIDs`.
+- Verified `mise run client-behavior` passes all 7 tests, including the tray sheet, failed-tap toast, and tag-explain behavior tests, against the rebuilt bundle.
 
 ## Deviations
 
@@ -13,8 +14,7 @@
 
 ## Open issues
 
-- `changes/testable-client-javascript/source-test-map.md` still lists the Phase 3 rows as upcoming even though those assertions are now retired; later phases start from their own sections.
-- Phase 9 still owns the toast unit tests that complete the failed-tap replacement.
+- Phase 9 still owns the toast unit tests that complete the failed-tap replacement; `changes/testable-client-javascript/source-test-map.md` now marks the four Phase 3 rows retired with their replacement tests named.
 
 ## Next-phase notes
 
