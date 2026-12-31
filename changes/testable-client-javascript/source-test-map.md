@@ -1,0 +1,118 @@
+# Go source-string test retirement map
+
+Every Go test that once read `web/static/app.js` now reads the sorted non-test TypeScript sources through
+`clientSource(t)`. This map records the phase that retires each source-reading assertion and the test that replaces it.
+A phase must land the replacement in the same phase that removes the assertion.
+
+The helper exists twice because the test files split across two Go packages:
+
+- `internal/web/client_source_test.go` (package `web_test`)
+- `internal/web/client_source_internal_test.go` (package `web`)
+
+Both copies stay until Phase 10, which removes them once the last caller is gone.
+
+There are 51 source-reading test functions. Four also carry template or CSS assertions that stay as ordinary Go tests;
+those are split or renamed in place rather than deleted outright.
+
+## Phase 3: Sheets and modals
+
+| Test | File | Replacement before deleting the source assertions |
+| --- | --- | --- |
+| `TestAppJSOpensAndClosesThePickDock` | `internal/web/static_test.go` | Behavior test that opens and closes the tray sheet. Template hooks `pick-tray-sheet`, `pick-tray-body`, and `data-close-dock` are already pinned by `build_unified_test.go`, `pick_test.go`, and the pick templates. |
+| `TestAppJSSharesModalSheetFocusLifecycle` | `internal/web/static_test.go` | Unit tests in `web/client/core/modal.test.ts` for the fallback-selector escaper, focus target selection, focus restore, and sheet cleanup; behavior test for sheet open, close, and focus restore, including request-trigger capture. Drop the source count of `.showModal()`; the behavior test proves the sheet opens in the dialog. |
+| `TestAppJSHandlesFailedTapsAndToastsInSheets` | `internal/web/static_test.go` | **Split.** Replace the client assertions with a behavior test for a failed-tap toast on a sheet and with the Phase 9 toast unit tests; `isUserTapOrWrite` is already covered by `web/client/core/request-kind.test.ts`. Keep the template assertions (HTMX timeout config, no bug-report modal, `header-bankroll-link`, `record-lazy` error hooks) in a renamed Go template test such as `TestTemplatesPinErrorHandlingHooks`. |
+| `TestRecordBookMatchesAppJSTagExplainIDs` | `internal/web/record_test.go` | **Split.** Keep the rendered `/record` checks for `tag-explain-dialog` and its child IDs as a Go template test (for example `TestRecordBookRendersTagExplainDialogIDs`). Add a behavior test that opens and closes the tag-explain sheet; the sheet owner moves in this phase. |
+
+## Phase 4: Term explainers, strips, and play popovers
+
+| Test | File | Replacement before deleting the source assertions |
+| --- | --- | --- |
+| `TestAppJSControlsTimelinePlayPopovers` | `internal/web/static_test.go` | Unit tests in `web/client/features/play-popovers.test.ts` for popover state, pointer/focus triggers, Escape, and viewport clamp math; behavior test for opening and closing a play-marker popover inside the viewport. Template `data-play-marker` rendering is already pinned in `slips_test.go`; the z-index CSS check stays in `TestStaticCSSStacksOpenPlayPopovers`. |
+| `TestAppJSSyncsOverflowingStrips` | `internal/web/static_test.go` | Unit tests for strip measurement setting and removing `data-strip-scrollable` and for the load/swap/out-of-band/toggle registrations; behavior test for strip fade after a swap. Shared strip and disclosure CSS/template checks already live in `TestTemplatesUseSharedStripsAndDisclosureChevrons` and `TestStaticCSSStagesSheetMotionAndStrips`. |
+| `TestAppJSClampsTermTipsInsideTheViewport` | `internal/web/static_test.go` | Unit tests for term-tip clamp math, popover show/hide, and reset; behavior test for term-tip drill and viewport clamping. The strip-before-clamp order is covered by the behavior test and by the registration order in `main.ts`. |
+| `TestAppJSDrillsInAndDismissesTermTips` | `internal/web/static_test.go` | Unit tests for the registry guard, lazy registry load, drill stack, visited-cycle guard, focus restore on Back, and floating-card cleanup; behavior test for drill in, back, and dismiss. |
+| `TestAppJSStandaloneTermTipUsesContextAndExtraLink` | `internal/web/static_test.go` | Unit tests for the registry guard, context lookup fallback, extra-link state, and href rewrite; behavior test that a standalone term tip uses its context and extra link. |
+| `TestAppJSGuardsStandaloneTermTipsInsideActingControls` | `internal/web/static_test.go` | Behavior test that a term drill link inside a button, link, summary, label, or form control leaves the tap to that control. Keep the `[data-chance-explain]` CSS check in a CSS test. |
+
+## Phase 5: Live updates
+
+| Test | File | Replacement before deleting the source assertions |
+| --- | --- | --- |
+| `TestAppJSPausesAndResumesLiveEventSource` | `internal/web/static_test.go` | Unit tests for the live idle timer, pause/resume triggers, passive listeners, and refresh triggers; behavior test for live status render and reconnect/resume state. |
+| `TestAppJSHonorsTheLiveStateFrame` | `internal/web/static_test.go` | Unit tests for the SSE frame guard, server-live fallback, and status labels; behavior test for live status render and alive filter behavior. |
+| `TestAppJSReappliesLiveStatusAfterSwaps` | `internal/web/static_test.go` | Behavior test that live status renders again after a real swap (part of live status render). |
+| `TestAppJSSwapsSlipShellWhenLiveModeFlips` | `internal/web/static_test.go` | Behavior test that a live-mode flip swaps the slip shell in place without reloading. `data-live-mode` rendering is already pinned in `share_test.go` and `slips_test.go`; `data-next-kickoff` is pinned with the live state markup. |
+| `TestAppJSWakesTheStreamAtKickoff` | `internal/web/static_test.go` | Unit tests for the kickoff wake window, delay calculation, close/reset, and load-time scheduling. |
+| `TestAppJSFlashesChangedLiveValues` | `internal/web/static_test.go` | Unit tests for live-value snapshot, remember, and take; behavior test that changed live values flash after a swap. CSS keyframes stay pinned in `TestStaticCSSFlashesChangedLiveValues`. |
+| `TestAppJSPreservesLivePanelStateAcrossSwaps` | `internal/web/static_test.go` | Unit tests for live filter state and open-detail overrides; behavior test for alive filter apply, remove, and persistence across a swap. |
+
+## Phase 6: Pick state, dock, and stake preview
+
+| Test | File | Replacement before deleting the source assertions |
+| --- | --- | --- |
+| `TestAppJSKeepsThePickSlateScroll` | `internal/web/static_test.go` | Unit tests for scroll snapshot and restore across swapped roots; behavior test for scroll and open-state preservation across a pick swap. `data-keep-scroll` is already pinned in `pick_test.go`. |
+| `TestAppJSPreviewStakeSyncsTheDockAndSheet` | `internal/web/static_test.go` | Unit tests for the shared dollar formatter, stake apply, and tray restore; behavior test for stake preview sync between the dock and the sheet. Template payout hooks are already pinned in `pick_test.go`. |
+| `TestAppJSReservesThePickDockHeight` | `internal/web/static_test.go` | Unit tests for dock reserve measurement and `ResizeObserver` wiring (or a behavior test that the reserve matches the dock height). Dock/tab-bar CSS is already pinned in `layout_test.go`. |
+| `TestAppJSOptimisticLegSelection` | `internal/web/static_test.go` | Unit tests for optimistic pick state, sibling-cell lookup, and revert; behavior test for an optimistic pick and revert. |
+| `TestAppJSPulsesConfirmationsAndMarksPendingTaps` | `internal/web/static_test.go` | Unit tests for confirmation pulses, dock pulse sync, pending-tap targeting, and the user-tap/write gate; behavior test for the dock pulse on add and pending-tap feedback. Template pulse targets stay pinned in `TestTemplatesMarkConfirmPulseTargets`; CSS stays in `TestStaticCSSPulsesMutationConfirmations`. |
+
+## Phase 7: Search, Record Book, and the trail
+
+| Test | File | Replacement before deleting the source assertions |
+| --- | --- | --- |
+| `TestAppJSWiresUniversalSearchDialog` | `internal/web/static_test.go` | Unit tests for the boost URL rewrite, editable-shortcut guard, and open-dialog guard; behavior tests for search keyboard selection, the active option, and adding a leg from search. Search dialog IDs are already pinned in `layout_test.go`. |
+| `TestAppJSRetriesFailedLoadOnceDisclosures` | `internal/web/static_test.go` | **Split.** Replace the client assertions with a behavior test that a failed `data-load-once` disclosure retries. Keep the template assertions (six `data-load-once` hooks, no `click once` in partials, Record Book keeping its own retry) in a renamed Go template test such as `TestTemplatesPinLazyDisclosures`. |
+| `TestAppJSReadsNavigationTrailMarkup` | `internal/web/navigation_test.go` | Unit tests for the trail guard reading `data-app-header`, `data-back`, and `data-trail-skip` and for handling `htmx:pushedIntoHistory` and `pagehide`; keep `TestLayoutMarksTheAppHeaderForTheTrail` as the template test and add any missing template assertions for the skip/history hooks. |
+
+## Phase 8: Charts
+
+| Test | File | Replacement before deleting the source assertions |
+| --- | --- | --- |
+| `TestAppJSControlsSlipChartScrubbing` | `internal/web/static_test.go` | Unit tests for chart overlay state, nearest scrub point, and scrub readout formatting; behavior tests for overlay restore after a swap and the scrub readout. The slip-chart CSS pulse check stays in `TestStaticCSSPulsesLiveChartDot` and the chart markup checks in `live_test.go`. |
+| `TestAppJSAndCSSSupportRecordChartInspection` | `internal/web/static_test.go` | **Split.** Replace the client assertions with unit tests for Record Book point popover state, positioning, and close-on-Escape/focus change, plus a behavior test for the Record Book point inspector. Keep the CSS assertions in a static CSS test. |
+
+## Phase 9: Remaining features and telemetry
+
+| Test | File | Replacement before deleting the source assertions |
+| --- | --- | --- |
+| `TestAppJSLoadsShareCaptureFromBodyAndDropsBugModal` | `internal/web/static_test.go` | Unit tests for the html2canvas loader (body source attribute, guarded script load, beforeSwap cleanup) and share capture; behavior test for share copy feedback. Keep the template assertion for `data-html2canvas-src` and the absence of the bug-report modal in a renamed template test. |
+| `TestAppJSRegistersTheServiceWorker` | `internal/web/static_test.go` | Unit test for service-worker registration: skipped without `navigator.serviceWorker`, registers `/sw.js` when present. |
+| `TestAppJSSharesSlipCardAndLink` | `internal/web/static_test.go` | Unit tests for share feedback resolution, filename/target lookup, clipboard/download helpers, native share guard, and closed-detail cloning; behavior test for share copy feedback. Share template hooks and CSS details rule are already pinned in `share_test.go`, `recap_test.go`, and `contrast_test.go`. |
+| `TestAppJSFormatsTimesOnSwappedRoot` | `internal/web/static_test.go` | Unit tests in `web/client/features/time.test.ts` and the existing behavior test `time formatting on load and after a shell swap` in `scripts/client-behavior.test.mjs` (landed in Task 5). `swappedRoot` unit tests already live in `web/client/core/dom.test.ts`. |
+| `TestAppJSToastsSupportSuccessAndErrorTones` | `internal/web/static_test.go` | Unit tests in `web/client/core/toast.test.ts` for tone, role, and classes, plus unit tests for the success call sites; the behavior tests for failed-tap and success toasts assert the rendered toast. |
+| `TestAppJSPairsHTMXTapsWithTheirSwap` | `internal/web/static_test.go` | Unit tests for client-timing tap pairing, settled-element liveness, and the two-frame paint wait; behavior test capturing the client-timing beacon and asserting its allowlisted fields and basis values. |
+| `TestAppJSReportsFullPageNavigationPhases` | `internal/web/static_test.go` | Unit tests for navigation phase timing (FCP/DCL/load fallback, tap age, same-path ignore); behavior test capturing the navigation beacon fields. |
+| `TestAppJSOnlySamplesUserInitiatedRequests` | `internal/web/static_test.go` | Already replaced by `web/client/core/request-kind.test.ts` (landed in Task 4) plus client-timing unit tests that consume `isUserGetRequest`/`isUserTapOrWrite`. Delete the source regexes here when client timing moves. |
+| `TestAppJSKeepsClientTimingLabelsCanonical` | `internal/web/static_test.go` | Unit tests asserting the route patterns and canonical labels; behavior beacon test asserting canonical route labels only. |
+| `TestAppJSSendsOneBoundedClientTimingBeacon` | `internal/web/static_test.go` | Scoped ESLint rule forbidding `fetch` and `setInterval` in the client-timing telemetry module, plus unit tests for the endpoint and payload cap and the behavior beacon payload assertion. |
+| `TestAppJSDropsStaleClientTimings` | `internal/web/static_test.go` | Unit tests for stale tap and navigation timing guards. |
+| `TestAppJSKeepsClientTimingsFreeOfUserData` | `internal/web/static_test.go` | Scoped ESLint rules on the telemetry modules forbidding `navigator.userAgent`, `document.cookie`, `localStorage`, `location.search`, `textContent`, `email`, `player_name`, and `user_id`; behavior beacon test asserting only allowlisted fields. |
+| `TestAppJSTracksActiveEngagementTime` | `internal/web/engagement_static_test.go` | Unit tests for active-time tracking, idle timeout, visibility/pagehide flush, activity listeners, and payload fields; behavior test capturing the engagement beacon. |
+| `TestAppJSCapsEngagementPayloadAndTaps` | `internal/web/engagement_static_test.go` | Unit tests for payload cap, distinct-tap cap, tap-count cap, and `data-track` collection; behavior test asserting the beacon stays within the caps. |
+| `TestAppJSKeepsEngagementFreeOfUserData` | `internal/web/engagement_static_test.go` | Scoped ESLint rule on the engagement telemetry module; behavior beacon test asserting only allowlisted fields and no user data. |
+| `TestAppJSCountsSelectsOnChangeOnly` | `internal/web/engagement_static_test.go` | Unit test that select controls count on `change` only and other controls on `click` only. |
+| `TestAppJSFlushesEngagementBeforeSignOut` | `internal/web/engagement_static_test.go` | Behavior test that submitting the sign-out form flushes the engagement beacon before navigation (network capture). |
+| `TestClientTimingRouteAllowlistMatchesTheBrowser` | `internal/web/client_timing_unit_test.go` | Go handler test pinning the canonical accepted route list (beside `TestClientTimingRejectsMalformedBeacons`) plus the behavior beacon test that drives every browser route label and proves the handler accepts it. |
+| `TestThemeCatalogMatchesTheBrowser` | `internal/web/theme_unit_test.go` | Unit tests for the TypeScript permanent and holiday catalogs, Go server tests over `allowedThemes`, and the behavior theme test that cycles every catalog theme and asserts the cookie, `data-theme`, and theme color. |
+| `TestSlipPlayModeJSDrivesTilesWithAriaPressed` | `internal/web/slip_modes_test.go` | Behavior test that clicking a play-mode tile updates the hidden input, `aria-pressed`, and Versus panel without toggling Tailwind classes. |
+| `TestBoostWagerPrefillWiredInAppJS` | `internal/web/pick_boost_test.go` | Unit tests for the boost prefill storage key, data attributes, non-GET guard, and wager URL rewrite; existing template tests already pin `data-boost-book` and `data-draft-commit-form`. |
+| `TestLayoutMatchesAppJSBodyHTML2CanvasSource` | `internal/web/layout_test.go` | **Split.** Keep the rendered layout check for `data-html2canvas-src` in a renamed template test such as `TestLayoutShipsBodyHTML2CanvasSource`; the html2canvas loader unit test replaces the script assertions. |
+| `TestLayoutMatchesAppJSSandboxDrawerIDs` | `internal/web/layout_test.go` | Existing `TestLayoutSandboxDrawerTriggerAndDialog` already pins the rendered sandbox drawer IDs; add a behavior test opening and closing the sandbox drawer sheet and unit tests for the sandbox phone toggles when `features/sandbox-phone.ts` lands. |
+
+## Phase 10: Finish the swap
+
+- `TestMinimumTextSizeFloor` in `internal/web/static_test.go` stays, but its `clientSource(t)` call is replaced by a
+  direct scan of `web/client/**/*.ts` (plus templates and Go source as today).
+- Remove both copies of `clientSource` after the last caller above is gone, and fail the phase if any Go test still
+  reads `web/client` or `web/static/app.js` for script text.
+- `web/embed_test.go` only checks that the embedded `static/app.js` is non-empty; it stays as a static asset test.
+
+## Tests that stay untouched
+
+These tests read templates, CSS, static assets, or the rendered HTML rather than client script source:
+
+- `internal/web/static_test.go`: asset URL, static handler/cache/path checks, CSS-only tests, install icons, shared
+  strip/disclosure template checks, font size/hosting checks, template Google Fonts check, CSS pulse/flash checks.
+- `internal/web/layout_test.go`: layout, tabs, header search, push banner, sandbox drawer rendering, theme SSR.
+- `internal/web/static_test.go` helpers `clientTimingSection` and `engagement_static_test.go` helper `engagementSection`
+  are deleted with their last caller in Phases 3 to 9.
