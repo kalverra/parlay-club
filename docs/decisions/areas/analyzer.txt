@@ -4,6 +4,7 @@
 
 ## Live
 
+- [Earn the Good Price tag](../analyzer/earned-price-tags.md) (2026-12-31): A Price tag becomes a claim about evidence, so Good Price and Rip Off each need a measured reason and a guess can produce neither.
 - [Show which legs move together, and by how much](../analyzer/show-leg-correlation.md) (2026-12-31): Name the same-game leg pairs on a slip that past games say move together or pull apart, and show how often pairs like them landed beside what multiplying says, without changing any chance or price.
 - [Starter parlay bases by style](../analyzer/starter-parlay-bases.md) (2026-12-29): Replace generic Cleanest builds combos with a compact shelf of priced-first starter parlay styles across empty slips and the Slip Builder.
 - [Compact clickable tags for Parlay grade and construction flags](../analyzer/compact-review-tags.md) (2026-12-21): Replace the full-width Parlay grade, pacing, and construction-banner block with one wrapping row of clickable colored tags that expand details inline, placed in the slip summary on open slips and shared across every review surface.

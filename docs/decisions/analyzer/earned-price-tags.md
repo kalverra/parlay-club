@@ -1,16 +1,25 @@
 ---
-slug: earned-price-tags
-status: implementing
-created: "2026-12-31"
+id: adr-earned-price-tags
+title: Earn the Good Price tag
+type: decision
 summary: A Price tag becomes a claim about evidence, so Good Price and Rip Off each need a measured reason and a guess can produce neither.
-accepted_by:
-    - adam
-accepted_at: "2026-12-31T16:02:10Z"
 area: analyzer
-amends:
+touched:
+    - GLOSSARY.md
+    - cmd/eval
+    - internal/analyzer
+    - internal/board
+    - internal/eval
+    - internal/replay
+    - internal/research
+    - internal/web
+    - web/templates
+related:
+    - analyzer
+    - analyzer-rules
     - glossary
-complexity: medium
-risk: medium
+    - slips
+closed: "2026-12-31"
 ---
 
 # Earn the Good Price tag
@@ -135,3 +144,67 @@ visible in the offline archive run, so the design has to measure before and afte
 
 The glossary's `Price tag` entry defines the tag by its score and cutpoints, so this change rewrites that entry. The
 `Signal` entry defines the `Good Price` tab by the same score and moves with it.
+
+## Overview
+
+A Price tag is now a claim about evidence. `Good Price` needs a positive measured row and a measured-only score of 88 or higher. `Rip Off` needs a material measured negative or two measured negatives. An estimated baseline hold no longer scores; it lives on the receipt as `hold_drag_est` with impact 0. Everything else is `Fair Price`, which says plainly when nothing was measured against the price.
+
+```mermaid
+flowchart LR
+  subgraph Before["Before"]
+    B1["Leg with a price"] --> B2["Rows: chalk, hold drag,<br/>key number, price vs. median"]
+    B2 --> B3["Score = 90 + sum of rows,<br/>measured or guessed"]
+    B3 -->|"88 or higher"| B4["Good Price<br/>(reached with no evidence at all)"]
+    B3 -->|"85 to 87"| B5["Fair Price"]
+    B3 -->|"84 or lower"| B6["Rip Off<br/>(a guessed hold is enough)"]
+  end
+```
+
+```mermaid
+flowchart LR
+  subgraph After["After"]
+    A1["Leg with a price"] --> A2["Measured rows"]
+    A1 --> A3["hold_drag_est<br/>(guess, impact 0)"]
+    A3 -. "receipt note only" .-> A7["Never moves score or tag"]
+    A2 --> A4["Positive row"]
+    A2 --> A5["Material negative,<br/>or two negatives"]
+    A2 --> A6["Nothing measured<br/>either way"]
+    A5 -->|"yes"| A8["Rip Off (earned)"]
+    A4 -->|"yes and score 88+"| A9["Good Price (earned)"]
+    A4 -->|"no"| A10["Fair Price"]
+    A6 --> A10
+  end
+```
+
+## Consequences
+
+- **Easier:** the receipt, verdict, catalog, guide, and glossary all state one checkable rule, so copy and math no longer drift into "we guessed your hold, so it is a Rip Off" or "nothing measured, so it is a Good Price". `Catalog()` holds the `hold_drag_est` row and the evidence rule, and every surface reads the tag rather than a score.
+- **Easier:** a leg with no market read is `Fair Price` with a plain note that no book had a two-way price, and an estimated hold is a note that says it is a guess. The app stops crying wolf on unpublished holds.
+- **Harder:** `Good Price` is rare: 395 of 59,316 archived decided legs (0.67%). Highlights, Quick Picks, and the optimizer mostly fill from `Fair Price`, and the Signals `Good Price` tab shrinks with the tag. `Good Price` policy backtests still print, but some samples are in single digits (5-leg Longshot and 6-leg Safe both at 1).
+- **Harder:** tags are not stored, so the Record Book replays settled slips and their tags move on the next read. Per-tag charts and member tag counts change for history without a migration.
+- **Revisit:** Parlay letter bands collapse upward because the leg average rises without guessed-hold deductions: A rose from 32.2% to 65.2% of 8,750 synthetic slips (5,701 A, 3,015 B, 34 C, 0 D, 0 F). The bands now need their own change.
+- **Revisit:** `Fair Price` ROI (−10.6%) is now worse than `Rip Off` (−6.7%) on the archive, because `Rip Off` skews to high-hit chalk favorites while estimated-hold high-vig legs sit in `Fair Price`. The tags are honest about evidence, not yet ordered by payout; worth a future look without tuning constants.
+- **Revisit:** `eval.SnapshotVersion` is now `v4`, so any deploy or report check reading `eval/market-eval-v3/` must follow the new key.
+
+## Alternatives considered
+
+- **Move the cutpoints only** (for example `Good Price` at 90 or higher). Rejected: `Good Price` gets rarer (about 1.3% of archived legs) but still rests on no evidence, and its payout does not improve.
+- **Drop the estimated hold only.** Rejected: it deflates `Rip Off`, but an unpriced leg with no rows still scores 90 and reads `Good Price`.
+- **Add a fourth "no market read" tag.** Rejected: one more word to learn, and the receipt already carries the "no book has a two-way price on this one yet" row. `Fair Price` plus that note says the same thing with less to read.
+- **Keep the score and tag, fix only the copy.** Rejected: copy cannot be honest about a tag that calls an unpriced leg good or a guessed hold a rip-off.
+- **Require zero negative rows for `Good Price`.** Rejected: measured over the archive it leaves 55 legs, too empty to be a tag people see.
+- **Set the material hold threshold at 7% rather than about 8%.** Rejected: on archived main lines with a market read, 7% makes 84% of them `Rip Off`, because measured holds cluster between 6.5% and 7.5%. Three hold points over the 5% line (roughly 8%) lands the archive mix near the design's expectation without tuning.
+- **Loosen the tag when shelves thin.** Rejected: a shelf that stops filling is a shelf follow-up, not a reason to keep a tag that rests on a guess. In practice no shelf stopped filling and no policy row dropped to zero.
+
+## Implementation notes
+
+- The tag decision took the design's first branch, `Rip Off` before `Good Price`, with `holdPoints` reading materiality from the measured `hold_drag` row's own impact so the threshold and the row points cannot disagree. A zero-impact `hold_drag_est` keeps `Score == 90 + Σ Rows.Impact` true, and `Facts()` returns moving rows first, then informational rows, capped at three so a leg can show both `hold_drag_est` and `price_thin`.
+- The one place the plan was wrong was the widened highlight pools. Balanced and longshot pools sorted by score alone, so an unmeasured `Fair Price` leg at 90 outranked an earned `Good Price` leg at 88 and took the first slot. `compareTaggedLegHighlights` now ranks by `priceTagRank` before score across the balanced, longshot, and fit paths; a test builds a real 88 `Good Price` leg beside score-90 `Fair Price` legs and pins the first slot in all three modes.
+- The archive re-run matched the design baseline before the change and landed near the simulated expectation after: `Good Price` 395 legs (0.67%) at 50.4% hit and −4.0% ROI; `Fair Price` 48,845 (82.4%) at 42.5% hit and −10.6% ROI; `Rip Off` 10,076 (17.0%) at 70.8% hit and −6.7% ROI. No constants were tuned.
+- Limits a maintainer will hit: `Good Price` depends on multiple books at the exact line, which archive coverage rarely provides, so the tag stays rare until market coverage improves (explicitly out of scope here). The catalog-driven `/docs/grading` section states the measured 88 score bar while the static guide and web handbook copy avoid scores and cutpoints; keep that split in mind when editing either. The concept doc `docs/concepts/analyzer.md` sits at its 340-line budget, so new analyzer prose needs room made elsewhere.
+
+## Follow-ups
+
+- **Retune the Parlay grade letter bands.** A 65.2% share of 8,750 synthetic slips (5,701 A, 3,015 B, 34 C, 0 D, 0 F) is too compressed at the top; propose a change that re-measures the leg-score distribution under the measured-only scoring and picks new band cutoffs while leaving leg rows untouched.
+- **Examine why `Fair Price` ROI trails `Rip Off`.** Estimated-hold high-vig legs land in `Fair Price` while `Rip Off` is dominated by high-hit chalk; propose an investigation into whether the hold estimate or the evidence rule should say more about high-vig legs without reintroducing guess-driven tags.
+- **Improve multi-book coverage per line.** `Good Price` needs three or more books at the exact line and beats the median by a point, which is 0.67% of archived legs; a change that widens book coverage would make the earned tag common enough for the Signals tab and board pools to rely on it.
