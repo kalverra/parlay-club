@@ -1,9 +1,8 @@
 ## Done
 
-- Made a failed `LoadAddTargets` read on bet research answer 500 through `BetResearchView.AddTargetsError`, matching the chooser, instead of rendering a false "no open slips" reason.
-- Removed the unused `Kind` field from `BetAddTargetView`; templates and code now use `IsDraft` alone.
-- Added a reader test proving a missing requested slip ID is skipped while the open slips and draft target still return with no error.
-- Reworded the `betAddTargetViews` and `betAddReasonText` comments to cover both the chooser and the research page.
+- Removed the write-only `BetResearchView.AddReason` field and its assignment, leaving `AddReasonText` as the research page's single reason representation.
+- Kept the research add-target error path answering 500 through `AddTargetsError`, `BetAddTargetView` branching on `IsDraft` alone, and the missing-requested-slip reader test.
+- Reworded the shared chooser/research helper comments to name both surfaces.
 
 ## Deviations
 
@@ -15,11 +14,11 @@ None.
 
 ## Next-phase notes
 
-- `renderBet` refuses the page with 500 when `BetResearchView.AddTargetsError` is set, so the add block never renders from a failed read.
-- `BetAddTargetView` uses `IsDraft` alone; `Kind` is gone.
+- `BetResearchView` carries `AddReasonText` only; the chooser's `BetAddSheetView` still carries `Reason` and `ReasonText`.
+- A failed `LoadAddTargets` read on bet research makes `renderBet` answer 500 with no add block, matching the chooser.
 
 ## Commit
 
-fix(web): align add-target read errors
+fix(web): drop unused research add reason
 
-A failed add-target read on bet research used to render a false reason sentence while the chooser returned 500. Both surfaces now fail the same way, the view keeps one draft marker, and a stale or deleted requested slip is proven harmless.
+The research view kept a reason-code field that no template or code read after the error-path fix. Removing it leaves one reason representation on the research page while preserving the 500 behavior and shared helper names.

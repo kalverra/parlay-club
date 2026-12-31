@@ -86,7 +86,6 @@ type BetResearchView struct {
 	Player          *PlayerResearchView
 	TeamContext     *TeamBetContextView
 	AddTargets      []BetAddTargetView
-	AddReason       slips.AddTargetsReason
 	AddReasonText   string
 	AddTargetsError bool
 	BackHref        string
@@ -967,7 +966,6 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 					view.AddTargetsError = true
 				} else {
 					view.AddTargets = betAddTargetViews(targets.Targets)
-					view.AddReason = targets.Reason
 					view.AddReasonText = betAddReasonText(targets.Reason)
 				}
 			}
