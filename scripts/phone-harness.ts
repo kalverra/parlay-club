@@ -51,7 +51,7 @@ export const VIEWPORTS: Viewport[] = [
   { id: "large", label: "large phone", width: 448, height: 997 },
 ];
 
-export type MeasurementBlock = "pickBoard" | "signals" | "research";
+export type MeasurementBlock = "pickBoard" | "signals" | "research" | "layout";
 
 export interface Route {
   name: string;
@@ -170,6 +170,51 @@ export interface ResearchMeasurement {
   minFontText: string;
 }
 
+export interface LayoutText {
+  selector: string;
+  text: string;
+  fontSize: number;
+  fontWeight: number;
+  lineCount: number;
+  maxLineWidth: number;
+  clientWidth: number;
+  scrollWidth: number;
+  overflowX: string;
+  textOverflow: string;
+  whiteSpace: string;
+  lineClamp: number | null;
+  hasTitle: boolean;
+  hasAriaLabel: boolean;
+  srOnly: boolean;
+  color: string;
+  background: string | null;
+  backgroundUnmeasured: boolean;
+}
+
+export interface LayoutBox {
+  selector: string;
+  clientWidth: number;
+  scrollWidth: number;
+  overflowX: string;
+  childCount: number;
+}
+
+export interface LayoutContrast {
+  color: string;
+  background: string | null;
+  fontSize: number;
+  fontWeight: number;
+  sample: string;
+  count: number;
+}
+
+export interface LayoutMeasurement {
+  pageHeight: number;
+  texts: LayoutText[];
+  boxes: LayoutBox[];
+  contrast: LayoutContrast[];
+}
+
 export interface PageMeasurement {
   innerWidth: number;
   scrollWidth: number;
@@ -179,6 +224,7 @@ export interface PageMeasurement {
   pickBoard: PickBoardMeasurement | null;
   signals: SignalsMeasurement | null;
   research?: ResearchMeasurement | null;
+  layout?: LayoutMeasurement | null;
 }
 
 export interface ClipRect {
@@ -1296,6 +1342,396 @@ const RESEARCH_BLOCK = `
         };
       }`;
 
+const LAYOUT_BLOCK = `
+      const layoutSelector = (el) => {
+        const escapeIdent = (value) =>
+          typeof CSS !== "undefined" && CSS.escape ? CSS.escape(value) : value;
+        if (el.id) {
+          return "#" + escapeIdent(el.id);
+        }
+        const parts = [];
+        let node = el;
+        while (node && node.nodeType === 1 && node !== document.documentElement) {
+          if (node !== el && node.id) {
+            parts.unshift("#" + escapeIdent(node.id));
+            break;
+          }
+          let part = (node.tagName || "node").toLowerCase();
+          const parent = node.parentElement;
+          if (parent) {
+            let index = 1;
+            for (let sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+              if (sibling.tagName === node.tagName) {
+                index += 1;
+              }
+            }
+            let sameTag = 0;
+            for (const child of parent.children) {
+              if (child.tagName === node.tagName) {
+                sameTag += 1;
+              }
+            }
+            if (sameTag > 1) {
+              part += ":nth-of-type(" + index + ")";
+            }
+          }
+          parts.unshift(part);
+          node = parent;
+        }
+        return parts.length > 0 ? parts.join(" > ") : (el.tagName || "node").toLowerCase();
+      };
+      const layoutParseColor = (value) => {
+        const text = String(value || "").trim().toLowerCase();
+        if (!text || text === "transparent") {
+          return { r: 0, g: 0, b: 0, a: 0 };
+        }
+        const open = text.indexOf("(");
+        const close = text.lastIndexOf(")");
+        if (open <= 0 || close <= open) {
+          return null;
+        }
+        const name = text.slice(0, open).trim();
+        const body = text.slice(open + 1, close).split("/").join(" ");
+        const parts = body.replace(/,/g, " ").split(" ").filter((part) => part.length > 0);
+        const channel = (part, scale) => {
+          const parsed = Number.parseFloat(part);
+          if (!Number.isFinite(parsed)) {
+            return Number.NaN;
+          }
+          return part.endsWith("%") ? (parsed / 100) * scale : parsed;
+        };
+        const alpha = (part) => {
+          if (!part) {
+            return 1;
+          }
+          const parsed = Number.parseFloat(part);
+          if (!Number.isFinite(parsed)) {
+            return Number.NaN;
+          }
+          return part.endsWith("%") ? parsed / 100 : parsed;
+        };
+        let r;
+        let g;
+        let b;
+        let a;
+        if (name === "rgb" || name === "rgba") {
+          if (parts.length < 3) {
+            return null;
+          }
+          r = channel(parts[0], 255);
+          g = channel(parts[1], 255);
+          b = channel(parts[2], 255);
+          a = alpha(parts[3]);
+        } else if (name === "color" && parts[0] === "srgb") {
+          if (parts.length < 4) {
+            return null;
+          }
+          r = channel(parts[1], 255);
+          g = channel(parts[2], 255);
+          b = channel(parts[3], 255);
+          a = alpha(parts[4]);
+        } else {
+          return null;
+        }
+        if (!Number.isFinite(r) || !Number.isFinite(g) || !Number.isFinite(b) || !Number.isFinite(a)) {
+          return null;
+        }
+        return { r, g, b, a: Math.max(0, Math.min(1, a)) };
+      };
+      const layoutColorCache = new Map();
+      let layoutColorContext = null;
+      const layoutResolveColor = (value) => {
+        const raw = String(value || "").trim();
+        if (layoutColorCache.has(raw)) {
+          return layoutColorCache.get(raw);
+        }
+        let parsed = layoutParseColor(raw);
+        if (!parsed && raw) {
+          if (!layoutColorContext) {
+            const canvas = document.createElement("canvas");
+            canvas.width = 1;
+            canvas.height = 1;
+            layoutColorContext = canvas.getContext("2d", { willReadFrequently: true });
+          }
+          if (layoutColorContext) {
+            layoutColorContext.clearRect(0, 0, 1, 1);
+            layoutColorContext.fillStyle = "rgba(0, 0, 0, 0)";
+            layoutColorContext.fillStyle = raw;
+            layoutColorContext.fillRect(0, 0, 1, 1);
+            const data = layoutColorContext.getImageData(0, 0, 1, 1).data;
+            parsed = { r: data[0], g: data[1], b: data[2], a: data[3] / 255 };
+            if (parsed.a === 0 && raw !== "transparent") {
+              parsed = null;
+            }
+          }
+        }
+        layoutColorCache.set(raw, parsed);
+        return parsed;
+      };
+      const layoutFormatColor = (color) => {
+        const r = Math.round(color.r);
+        const g = Math.round(color.g);
+        const b = Math.round(color.b);
+        if (color.a >= 0.999) {
+          return "rgb(" + r + ", " + g + ", " + b + ")";
+        }
+        return "rgba(" + r + ", " + g + ", " + b + ", " + Number(color.a.toFixed(3)) + ")";
+      };
+      const layoutComposite = (top, bottom) => {
+        const a = top.a + bottom.a * (1 - top.a);
+        if (a <= 0) {
+          return { r: 0, g: 0, b: 0, a: 0 };
+        }
+        return {
+          r: (top.r * top.a + bottom.r * bottom.a * (1 - top.a)) / a,
+          g: (top.g * top.a + bottom.g * bottom.a * (1 - top.a)) / a,
+          b: (top.b * top.a + bottom.b * bottom.a * (1 - top.a)) / a,
+          a,
+        };
+      };
+      const layoutResolveBackground = (el) => {
+        let acc = { r: 0, g: 0, b: 0, a: 0 };
+        let node = el;
+        let unmeasured = false;
+        while (node && node.nodeType === 1) {
+          const style = getComputedStyle(node);
+          const image = style.backgroundImage || "none";
+          if (image !== "none" && acc.a < 0.999) {
+            unmeasured = true;
+            break;
+          }
+          const backgroundColor = String(style.backgroundColor || "").trim();
+          const layer = layoutResolveColor(backgroundColor);
+          if (!layer && backgroundColor && backgroundColor !== "transparent" && backgroundColor !== "rgba(0, 0, 0, 0)") {
+            unmeasured = true;
+            break;
+          }
+          if (layer && layer.a > 0) {
+            acc = layoutComposite(acc, layer);
+            if (acc.a >= 0.999) {
+              acc.a = 1;
+              break;
+            }
+          }
+          if (node === document.documentElement) {
+            break;
+          }
+          node = node.parentElement;
+        }
+        if (unmeasured) {
+          return { background: null, backgroundUnmeasured: true };
+        }
+        if (acc.a < 0.999) {
+          acc = layoutComposite(acc, { r: 255, g: 255, b: 255, a: 1 });
+        }
+        return { background: layoutFormatColor(acc), backgroundUnmeasured: false };
+      };
+      const layoutHasAttribute = (el, name) => {
+        let node = el;
+        while (node && node.nodeType === 1) {
+          const value = node.getAttribute(name);
+          if (value && value.trim().length > 0) {
+            return true;
+          }
+          if (node === document.documentElement) {
+            break;
+          }
+          node = node.parentElement;
+        }
+        return false;
+      };
+      const layoutLineGeometry = (el) => {
+        const rects = [];
+        for (const child of el.childNodes) {
+          if (child.nodeType !== Node.TEXT_NODE) {
+            continue;
+          }
+          if (!(child.textContent || "").trim()) {
+            continue;
+          }
+          const range = document.createRange();
+          range.selectNodeContents(child);
+          for (const rect of range.getClientRects()) {
+            if (rect.width > 0 && rect.height > 0) {
+              rects.push(rect);
+            }
+          }
+        }
+        if (rects.length === 0) {
+          const rect = el.getBoundingClientRect();
+          return { lineCount: 1, maxLineWidth: rect.width };
+        }
+        rects.sort((a, b) => a.top - b.top || a.left - b.left);
+        const lines = [];
+        for (const rect of rects) {
+          let line = null;
+          for (const candidate of lines) {
+            const overlap = Math.min(candidate.bottom, rect.bottom) - Math.max(candidate.top, rect.top);
+            const minHeight = Math.min(candidate.bottom - candidate.top, rect.height);
+            if (overlap > minHeight * 0.5) {
+              line = candidate;
+              break;
+            }
+          }
+          if (!line) {
+            line = { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right };
+            lines.push(line);
+          } else {
+            line.top = Math.min(line.top, rect.top);
+            line.bottom = Math.max(line.bottom, rect.bottom);
+            line.left = Math.min(line.left, rect.left);
+            line.right = Math.max(line.right, rect.right);
+          }
+        }
+        let maxLineWidth = 0;
+        for (const line of lines) {
+          maxLineWidth = Math.max(maxLineWidth, line.right - line.left);
+        }
+        return { lineCount: lines.length, maxLineWidth };
+      };
+      const layoutTextNodes = [];
+      const layoutSeen = new Set();
+      const layoutWalker = document.createTreeWalker(
+        document.body || document.documentElement,
+        NodeFilter.SHOW_TEXT
+      );
+      let layoutNode;
+      while ((layoutNode = layoutWalker.nextNode())) {
+        const parent = layoutNode.parentElement;
+        if (!parent) {
+          continue;
+        }
+        const tag = (parent.tagName || "").toLowerCase();
+        if (tag === "script" || tag === "style" || tag === "noscript" || tag === "template" || tag === "title" || tag === "option") {
+          continue;
+        }
+        if (!(layoutNode.textContent || "").trim()) {
+          continue;
+        }
+        if (layoutSeen.has(parent)) {
+          continue;
+        }
+        layoutSeen.add(parent);
+        layoutTextNodes.push(parent);
+      }
+      const layoutTexts = [];
+      const layoutContrast = new Map();
+      for (const el of layoutTextNodes) {
+        if (!visible(el)) {
+          continue;
+        }
+        const style = getComputedStyle(el);
+        const rect = el.getBoundingClientRect();
+        let rawText = "";
+        for (const child of el.childNodes) {
+          if (child.nodeType === Node.TEXT_NODE) {
+            rawText += child.textContent || "";
+          }
+        }
+        const text = rawText.trim().replace(/\\s+/g, " ").slice(0, 120);
+        if (!text) {
+          continue;
+        }
+        const fontSizeValue = Number.parseFloat(style.fontSize);
+        const fontSize = Number.isFinite(fontSizeValue) ? fontSizeValue : 0;
+        const weightText = style.fontWeight;
+        const fontWeight =
+          weightText === "bold"
+            ? 700
+            : weightText === "normal"
+              ? 400
+              : Number.parseInt(weightText, 10) || 400;
+        const clampRaw = (
+          style.getPropertyValue("-webkit-line-clamp") || style.getPropertyValue("line-clamp") || ""
+        ).trim();
+        const parsedClamp = Number.parseInt(clampRaw, 10);
+        const lineClamp = Number.isFinite(parsedClamp) && parsedClamp > 0 ? parsedClamp : null;
+        const clip = (style.clip || "").split(" ").join("");
+        const srOnly =
+          (rect.width <= 1 && rect.height <= 1) ||
+          (style.overflow === "hidden" && clip === "rect(0px,0px,0px,0px)") ||
+          style.clipPath === "inset(50%)" ||
+          el.closest(".sr-only") !== null;
+        const geometry = layoutLineGeometry(el);
+        const clientWidth = typeof el.clientWidth === "number" ? el.clientWidth : rect.width;
+        const scrollWidth = typeof el.scrollWidth === "number" ? el.scrollWidth : rect.width;
+        const resolved = layoutResolveBackground(el);
+        const resolvedColor = layoutResolveColor(style.color);
+        const color = resolvedColor ? layoutFormatColor(resolvedColor) : style.color;
+        const entry = {
+          selector: layoutSelector(el),
+          text,
+          fontSize,
+          fontWeight,
+          lineCount: geometry.lineCount,
+          maxLineWidth: geometry.maxLineWidth,
+          clientWidth,
+          scrollWidth,
+          overflowX: style.overflowX,
+          textOverflow: style.textOverflow,
+          whiteSpace: style.whiteSpace,
+          lineClamp,
+          hasTitle: layoutHasAttribute(el, "title"),
+          hasAriaLabel: layoutHasAttribute(el, "aria-label"),
+          srOnly,
+          color,
+          background: resolved.background,
+          backgroundUnmeasured: resolved.backgroundUnmeasured,
+        };
+        layoutTexts.push(entry);
+        if (!srOnly) {
+          const key =
+            entry.color +
+            "|" +
+            (entry.background === null ? "unmeasured" : entry.background) +
+            "|" +
+            entry.fontSize +
+            "|" +
+            entry.fontWeight;
+          const existing = layoutContrast.get(key);
+          if (existing) {
+            existing.count += 1;
+          } else {
+            layoutContrast.set(key, {
+              color: entry.color,
+              background: entry.background,
+              fontSize: entry.fontSize,
+              fontWeight: entry.fontWeight,
+              sample: entry.selector,
+              count: 1,
+            });
+          }
+        }
+      }
+      const layoutBoxes = [];
+      const layoutAll = document.body
+        ? [document.body, ...document.body.querySelectorAll("*")]
+        : [...document.documentElement.querySelectorAll("*")];
+      for (const el of layoutAll) {
+        if (typeof el.clientWidth !== "number") {
+          continue;
+        }
+        if (el.scrollWidth <= el.clientWidth + 1) {
+          continue;
+        }
+        if (!visible(el)) {
+          continue;
+        }
+        layoutBoxes.push({
+          selector: layoutSelector(el),
+          clientWidth: el.clientWidth,
+          scrollWidth: el.scrollWidth,
+          overflowX: getComputedStyle(el).overflowX,
+          childCount: el.children.length,
+        });
+      }
+      result.layout = {
+        pageHeight: document.documentElement.scrollHeight,
+        texts: layoutTexts,
+        boxes: layoutBoxes,
+        contrast: [...layoutContrast.values()],
+      };`;
+
 // Keep this as a template string, not a serialized function: the inner
 // regexes above rely on this file's double escaping.
 const PAGE_EXPRESSION = `(async () => {
@@ -1318,7 +1754,7 @@ const PAGE_EXPRESSION = `(async () => {
     return result;
   })()`;
 
-const MEASUREMENT_BLOCKS = new Set(["pickBoard", "signals", "research"]);
+const MEASUREMENT_BLOCKS = new Set(["pickBoard", "signals", "research", "layout"]);
 
 function measureExpression(blocks: MeasurementBlock[] = []): string {
   const wanted = new Set(blocks);
@@ -1336,6 +1772,9 @@ function measureExpression(blocks: MeasurementBlock[] = []): string {
   }
   if (wanted.has("research")) {
     code.push(RESEARCH_BLOCK);
+  }
+  if (wanted.has("layout")) {
+    code.push(LAYOUT_BLOCK);
   }
   return PAGE_EXPRESSION.replace("__BLOCKS__", () => code.join("\n"));
 }
@@ -1401,10 +1840,10 @@ function readStringArray(record: Record<string, unknown>, key: string, label: st
 
 function readMeasurementBlocks(record: Record<string, unknown>, key: string, label: string): MeasurementBlock[] {
   return readStringArray(record, key, label).map((value, index) => {
-    if (value === "pickBoard" || value === "signals" || value === "research") {
+    if (value === "pickBoard" || value === "signals" || value === "research" || value === "layout") {
       return value;
     }
-    throw new Error(`${label}.${key}[${index}] must be one of pickBoard, signals, research`);
+    throw new Error(`${label}.${key}[${index}] must be one of pickBoard, signals, research, layout`);
   });
 }
 
@@ -1653,6 +2092,87 @@ function parseResearch(value: unknown, label: string): ResearchMeasurement {
   };
 }
 
+function parseNullableString(record: Record<string, unknown>, key: string, label: string): string | null {
+  const value = readField(record, key, label);
+  if (value === null) {
+    return null;
+  }
+  if (typeof value !== "string") {
+    throw new Error(`${label}.${key} must be a string or null`);
+  }
+  return value;
+}
+
+function parseNullableNumber(record: Record<string, unknown>, key: string, label: string): number | null {
+  const value = readField(record, key, label);
+  if (value === null) {
+    return null;
+  }
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`${label}.${key} must be a finite number or null`);
+  }
+  return value;
+}
+
+function parseLayout(value: unknown, label: string): LayoutMeasurement {
+  const record = requireRecord(value, label);
+  const texts = readArray(record, "texts", label).map((entry, index) => {
+    const itemLabel = `${label}.texts[${index}]`;
+    const item = requireRecord(entry, itemLabel);
+    const entryText = readString(item, "text", itemLabel);
+    const itemLayout = {
+      selector: readString(item, "selector", itemLabel),
+      text: entryText,
+      fontSize: readNumber(item, "fontSize", itemLabel),
+      fontWeight: readNumber(item, "fontWeight", itemLabel),
+      lineCount: readNumber(item, "lineCount", itemLabel),
+      maxLineWidth: readNumber(item, "maxLineWidth", itemLabel),
+      clientWidth: readNumber(item, "clientWidth", itemLabel),
+      scrollWidth: readNumber(item, "scrollWidth", itemLabel),
+      overflowX: readString(item, "overflowX", itemLabel),
+      textOverflow: readString(item, "textOverflow", itemLabel),
+      whiteSpace: readString(item, "whiteSpace", itemLabel),
+      lineClamp: parseNullableNumber(item, "lineClamp", itemLabel),
+      hasTitle: readBoolean(item, "hasTitle", itemLabel),
+      hasAriaLabel: readBoolean(item, "hasAriaLabel", itemLabel),
+      srOnly: readBoolean(item, "srOnly", itemLabel),
+      color: readString(item, "color", itemLabel),
+      background: parseNullableString(item, "background", itemLabel),
+      backgroundUnmeasured: readBoolean(item, "backgroundUnmeasured", itemLabel),
+    };
+    return itemLayout;
+  });
+  const boxes = readArray(record, "boxes", label).map((entry, index) => {
+    const itemLabel = `${label}.boxes[${index}]`;
+    const item = requireRecord(entry, itemLabel);
+    return {
+      selector: readString(item, "selector", itemLabel),
+      clientWidth: readNumber(item, "clientWidth", itemLabel),
+      scrollWidth: readNumber(item, "scrollWidth", itemLabel),
+      overflowX: readString(item, "overflowX", itemLabel),
+      childCount: readNumber(item, "childCount", itemLabel),
+    };
+  });
+  const contrast = readArray(record, "contrast", label).map((entry, index) => {
+    const itemLabel = `${label}.contrast[${index}]`;
+    const item = requireRecord(entry, itemLabel);
+    return {
+      color: readString(item, "color", itemLabel),
+      background: parseNullableString(item, "background", itemLabel),
+      fontSize: readNumber(item, "fontSize", itemLabel),
+      fontWeight: readNumber(item, "fontWeight", itemLabel),
+      sample: readString(item, "sample", itemLabel),
+      count: readNumber(item, "count", itemLabel),
+    };
+  });
+  return {
+    pageHeight: readNumber(record, "pageHeight", label),
+    texts,
+    boxes,
+    contrast,
+  };
+}
+
 export function parsePageMeasurement(value: unknown): PageMeasurement {
   const record = requireRecord(value, "page measurement");
   const label = "page measurement";
@@ -1661,6 +2181,10 @@ export function parsePageMeasurement(value: unknown): PageMeasurement {
   let research: ResearchMeasurement | null | undefined;
   if ("research" in record) {
     research = record.research === null ? null : parseResearch(record.research, `${label}.research`);
+  }
+  let layout: LayoutMeasurement | null | undefined;
+  if ("layout" in record) {
+    layout = record.layout === null ? null : parseLayout(record.layout, `${label}.layout`);
   }
   const measurement: PageMeasurement = {
     innerWidth: readNumber(record, "innerWidth", label),
@@ -1673,6 +2197,9 @@ export function parsePageMeasurement(value: unknown): PageMeasurement {
   };
   if (research !== undefined) {
     measurement.research = research;
+  }
+  if (layout !== undefined) {
+    measurement.layout = layout;
   }
   return measurement;
 }

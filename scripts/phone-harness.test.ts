@@ -143,6 +143,70 @@ function validMeasurement(): Record<string, unknown> {
       minFontSize: 11,
       minFontText: "YDS",
     },
+    layout: {
+      pageHeight: 1800,
+      texts: [
+        {
+          selector: "#slip-title",
+          text: "Sunday six-leg parlay",
+          fontSize: 20,
+          fontWeight: 700,
+          lineCount: 3,
+          maxLineWidth: 24,
+          clientWidth: 40,
+          scrollWidth: 40,
+          overflowX: "visible",
+          textOverflow: "clip",
+          whiteSpace: "normal",
+          lineClamp: null,
+          hasTitle: false,
+          hasAriaLabel: false,
+          srOnly: false,
+          color: "rgb(28, 25, 23)",
+          background: "rgb(250, 246, 238)",
+          backgroundUnmeasured: false,
+        },
+        {
+          selector: "#hero-link",
+          text: "Read the recap",
+          fontSize: 14,
+          fontWeight: 400,
+          lineCount: 1,
+          maxLineWidth: 80,
+          clientWidth: 80,
+          scrollWidth: 80,
+          overflowX: "visible",
+          textOverflow: "clip",
+          whiteSpace: "normal",
+          lineClamp: null,
+          hasTitle: false,
+          hasAriaLabel: false,
+          srOnly: false,
+          color: "rgb(244, 244, 245)",
+          background: null,
+          backgroundUnmeasured: true,
+        },
+      ],
+      boxes: [{ selector: "#action-group", clientWidth: 160, scrollWidth: 240, overflowX: "hidden", childCount: 3 }],
+      contrast: [
+        {
+          color: "rgb(28, 25, 23)",
+          background: "rgb(250, 246, 238)",
+          fontSize: 20,
+          fontWeight: 700,
+          sample: "#slip-title",
+          count: 2,
+        },
+        {
+          color: "rgb(244, 244, 245)",
+          background: null,
+          fontSize: 14,
+          fontWeight: 400,
+          sample: "#hero-link",
+          count: 1,
+        },
+      ],
+    },
   };
 }
 
@@ -389,14 +453,14 @@ void test("parseSandboxInfo accepts the info route shape and names missing field
             groupName: "Sunday Sandbox",
             target: "week",
             path: "/groups/7/week",
-            blocks: ["layout"],
+            blocks: ["bogus"],
             actions: [],
             provenance: "derived",
             note: "",
           },
         ],
       }),
-    /sandbox info\.scenarios\[0\]\.blocks\[0\] must be one of pickBoard, signals, research/,
+    /sandbox info\.scenarios\[0\]\.blocks\[0\] must be one of pickBoard, signals, research, layout/,
   );
   assert.throws(
     () => parseSandboxInfo({ ...validSandboxInfo(), active: { persona: "ada", groupName: "Sunday Sandbox" } }),
@@ -418,6 +482,16 @@ void test("parsePageMeasurement accepts all blocks and names missing fields", ()
   assert.equal(measurement.research?.marketStrip?.chipCount, 23);
   assert.equal(measurement.research?.chart?.scroll?.overflowX, "auto");
   assert.equal(measurement.research?.oppDefense?.bars, 5);
+  assert.equal(measurement.layout?.pageHeight, 1800);
+  assert.equal(measurement.layout?.texts.length, 2);
+  assert.equal(measurement.layout?.texts[0].lineClamp, null);
+  assert.equal(measurement.layout?.texts[1].background, null);
+  assert.equal(measurement.layout?.texts[1].backgroundUnmeasured, true);
+  assert.deepEqual(measurement.layout?.boxes, [
+    { selector: "#action-group", clientWidth: 160, scrollWidth: 240, overflowX: "hidden", childCount: 3 },
+  ]);
+  assert.equal(measurement.layout?.contrast[0].count, 2);
+  assert.equal(measurement.layout?.contrast[1].background, null);
 
   const missingDetail = parsePageMeasurement({
     innerWidth: 412,
@@ -430,6 +504,7 @@ void test("parsePageMeasurement accepts all blocks and names missing fields", ()
   });
   assert.deepEqual(missingDetail.pickBoard, { missingDetail: true });
   assert.equal(missingDetail.research, undefined);
+  assert.equal(missingDetail.layout, undefined);
 
   assert.throws(() => parsePageMeasurement({}), /page measurement is missing pickBoard/);
   const missingInnerWidth = {
@@ -490,6 +565,39 @@ void test("parsePageMeasurement accepts all blocks and names missing fields", ()
         },
       }),
     /page measurement\.research\.chart\.dense must be a boolean/,
+  );
+  assert.throws(
+    () =>
+      parsePageMeasurement({
+        ...validMeasurement(),
+        layout: { ...(validMeasurement().layout as Record<string, unknown>), pageHeight: "tall" },
+      }),
+    /page measurement\.layout\.pageHeight must be a finite number/,
+  );
+  const layout = validMeasurement().layout as {
+    texts: Array<Record<string, unknown>>;
+    contrast: Array<Record<string, unknown>>;
+  };
+  const text = { ...layout.texts[0] };
+  delete text.selector;
+  assert.throws(
+    () =>
+      parsePageMeasurement({
+        ...validMeasurement(),
+        layout: { ...(validMeasurement().layout as Record<string, unknown>), texts: [text] },
+      }),
+    /page measurement\.layout\.texts\[0\] is missing selector/,
+  );
+  assert.throws(
+    () =>
+      parsePageMeasurement({
+        ...validMeasurement(),
+        layout: {
+          ...(validMeasurement().layout as Record<string, unknown>),
+          contrast: [{ ...layout.contrast[0], background: false }],
+        },
+      }),
+    /page measurement\.layout\.contrast\[0\]\.background must be a string or null/,
   );
 });
 
