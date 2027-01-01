@@ -22,7 +22,7 @@ func TestLiveChanceParityAcrossPagesAndSnapshots(t *testing.T) {
 
 	slipChanceRe := regexp.MustCompile(`data-live-key="parlay-prob:\d+">\s*(\d+%)`)
 	weekChanceRe := regexp.MustCompile(`Live (\d+%)`)
-	liveChanceRe := regexp.MustCompile(`data-live-key="parlay-prob:\d+">\s*(\d+%)`)
+	liveChanceRe := regexp.MustCompile(`Live (\d+%)`)
 
 	readPageChance := func(t *testing.T, env *liveTestEnv, path string, re *regexp.Regexp) string {
 		t.Helper()

@@ -289,22 +289,16 @@ func TestLivePageMultiGroupModesChartsAndPrivacy(t *testing.T) {
 	assert.Contains(t, body, "Versus Arena")
 	assert.Contains(t, body, "Sunday Duel")
 
-	// Live cards wear full-width mode banners and arcade emblems.
-	assert.Contains(t, body, `<div class="ui-mode-banner" data-mode="coop">`)
-	assert.Contains(t, body, `<div class="ui-mode-banner" data-mode="single_player">`)
-	assert.Contains(t, body, `<div class="ui-mode-banner" data-mode="versus">`)
+	// Live strip items carry mode emblems and data-mode attributes.
+	assert.Contains(t, body, `data-mode="coop"`)
+	assert.Contains(t, body, `data-mode="single_player"`)
+	assert.Contains(t, body, `data-mode="versus"`)
 	assert.Contains(t, body, `<span aria-hidden="true">CO-OP</span>`)
 	assert.Contains(t, body, `<span aria-hidden="true">1P</span>`)
 	assert.Contains(t, body, `<span aria-hidden="true">VS</span>`)
 
-	// Hit chance chart and sparkline rendered for Co-Op slip.
-	assert.Contains(t, body, fmt.Sprintf(`data-slip-chart="%d"`, coopSlip.ID))
-	assert.Contains(t, body, "Compare leg hit chance on slip chart")
-
-	// Revealed Versus shows House-anchored board + viewer's own game card only.
-	assert.Contains(t, body, "data-live-versus-board")
-	assert.Contains(t, body, "data-versus-house")
-	assert.Contains(t, body, "The House")
+	// Board renders viewer's own Versus leg and never leaks Bob's pick.
+	assert.Contains(t, body, "data-live-board")
 	assert.Contains(t, body, "Viewer Versus Pick")
 	assert.NotContains(t, body, "Bob Hidden Card Pick")
 
@@ -324,11 +318,13 @@ func TestLivePageMultiGroupModesChartsAndPrivacy(t *testing.T) {
 	assert.NotContains(t, body, "Unjoined Club Parlay")
 	assert.NotContains(t, body, "Outsider Pick")
 
-	// Shared game across three live slips emits distinct slip-scoped data-live-key values.
+	// Shared game across three live slips merges into exactly one board card with per-game keys.
+	assert.Equal(t, 1, strings.Count(body, fmt.Sprintf(`data-live-game="%s"`, liveGame.ID)))
 	for _, prefix := range []string{"score", "clock", "situation"} {
-		assert.Contains(t, body, fmt.Sprintf(`data-live-key="%s:%d:%s"`, prefix, coopSlip.ID, liveGame.ID))
-		assert.Contains(t, body, fmt.Sprintf(`data-live-key="%s:%d:%s"`, prefix, soloSlip.ID, liveGame.ID))
-		assert.Contains(t, body, fmt.Sprintf(`data-live-key="%s:%d:%s"`, prefix, versusSlip.ID, liveGame.ID))
+		assert.Contains(t, body, fmt.Sprintf(`data-live-key="%s:%s"`, prefix, liveGame.ID))
+		assert.NotContains(t, body, fmt.Sprintf(`data-live-key="%s:%d:%s"`, prefix, coopSlip.ID, liveGame.ID))
+		assert.NotContains(t, body, fmt.Sprintf(`data-live-key="%s:%d:%s"`, prefix, soloSlip.ID, liveGame.ID))
+		assert.NotContains(t, body, fmt.Sprintf(`data-live-key="%s:%d:%s"`, prefix, versusSlip.ID, liveGame.ID))
 	}
 
 	// HTMX panel partial also renders cleanly.
@@ -389,8 +385,10 @@ func TestLivePageVersusDNSFallback(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 
-	assert.Contains(t, body, "data-live-versus-board")
-	assert.Contains(t, body, "data-versus-dns-note")
+	assert.Contains(t, body, "DNS Duel")
+	assert.Contains(t, body, fmt.Sprintf(`href="/slips/%d"`, versusSlip.ID))
+	assert.NotContains(t, body, "data-live-board-card")
+	assert.NotContains(t, body, "Bob Only Pick")
 	assert.NotContains(t, body, "data-versus-viewer-game")
 }
 
@@ -436,6 +434,9 @@ func TestLivePageEmptyAndUpcomingStates(t *testing.T) {
 	env.handler.ServeHTTP(upRec, upReq)
 	require.Equal(t, http.StatusOK, upRec.Code)
 	upBody := upRec.Body.String()
+	assert.Contains(t, upBody, "data-live-board-quiet")
+	assert.Contains(t, upBody, "1 pending leg")
+	assert.Contains(t, upBody, "across 1 slip")
 	assert.Contains(t, upBody, "data-live-upcoming")
 	assert.Contains(t, upBody, "Locked Early")
 	assert.Contains(t, upBody, "1 leg locked")
@@ -903,34 +904,22 @@ func TestLivePageCollapsibleSlipsSortFilterAndDimWonLegs(t *testing.T) {
 	assert.Less(t, cashedIdx, bustedIdx)
 	assert.Less(t, cashedIdx, vsBustedIdx)
 
-	// Helper to slice one <details> opening tag.
-	detailsTag := func(slipID int64) string {
+	// Helper to slice one slip strip <a> opening tag.
+	slipTag := func(slipID int64) string {
 		marker := fmt.Sprintf(`data-live-slip-card="%d"`, slipID)
 		idx := strings.Index(body, marker)
 		require.NotEqual(t, -1, idx)
-		start := strings.LastIndex(body[:idx], "<details")
+		start := strings.LastIndex(body[:idx], "<a")
 		end := strings.Index(body[idx:], ">")
 		return body[start : idx+end+1]
 	}
 
-	assert.Contains(t, detailsTag(highAlive.ID), `data-live-slip-state="alive"`)
-	assert.Contains(t, detailsTag(highAlive.ID), `data-default-open="1"`)
-	assert.Regexp(t, `\sopen[\s>]`, detailsTag(highAlive.ID))
-
-	assert.Contains(t, detailsTag(lowAlive.ID), `data-live-slip-state="alive"`)
-	assert.Regexp(t, `\sopen[\s>]`, detailsTag(lowAlive.ID))
-
-	assert.Contains(t, detailsTag(cashedSlip.ID), `data-live-slip-state="cashed"`)
-	assert.Contains(t, detailsTag(cashedSlip.ID), `data-default-open="0"`)
-	assert.NotRegexp(t, `\sopen[\s>]`, detailsTag(cashedSlip.ID))
-
-	assert.Contains(t, detailsTag(bustedSlip.ID), `data-live-slip-state="busted"`)
-	assert.Contains(t, detailsTag(bustedSlip.ID), `data-default-open="0"`)
-	assert.NotRegexp(t, `\sopen[\s>]`, detailsTag(bustedSlip.ID))
-
-	assert.Contains(t, detailsTag(versusBusted.ID), `data-live-slip-state="busted"`)
-	assert.Contains(t, detailsTag(versusBusted.ID), `data-default-open="0"`)
-	assert.NotRegexp(t, `\sopen[\s>]`, detailsTag(versusBusted.ID))
+	assert.Contains(t, slipTag(highAlive.ID), `data-live-slip-state="alive"`)
+	assert.Contains(t, slipTag(highAlive.ID), fmt.Sprintf(`href="/slips/%d"`, highAlive.ID))
+	assert.Contains(t, slipTag(lowAlive.ID), `data-live-slip-state="alive"`)
+	assert.Contains(t, slipTag(cashedSlip.ID), `data-live-slip-state="cashed"`)
+	assert.Contains(t, slipTag(bustedSlip.ID), `data-live-slip-state="busted"`)
+	assert.Contains(t, slipTag(versusBusted.ID), `data-live-slip-state="busted"`)
 
 	// Summary lines and status pills.
 	assert.Contains(t, body, `data-live-slip-summary>1/2 hit · 1 leg lost</span>`)
@@ -1193,4 +1182,96 @@ func TestLiveVersusSortUsesViewerHitProb(t *testing.T) {
 	require.NotEqual(t, -1, vsIdx)
 	require.NotEqual(t, -1, longIdx)
 	assert.Less(t, vsIdx, longIdx, "alive Versus slip should sort by viewer LiveHitProb even when rival busted")
+}
+
+func TestLiveBoardMergesGamesSortsFinalAndShowsPushedLeg(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 9, 13, 19, 0, 0, 0, time.UTC)
+	env := newLiveTestEnv(t, now)
+
+	groupA, err := env.store.Create(ctx, env.user.ID, "Alpha Club")
+	require.NoError(t, err)
+	groupB, err := env.store.Create(ctx, env.user.ID, "Beta Club")
+	require.NoError(t, err)
+	week, err := env.store.UpsertWeek(ctx, 2026, 2, 1)
+	require.NoError(t, err)
+
+	liveGame := seedLiveGame(
+		t, env.store, week.ID, "g-board-live", "KC", "BUF",
+		db.GameLive, now.Add(-time.Hour), 14, 17, "Q3 08:00", "BUF 1st & 10",
+	)
+	schedGame := seedLiveGame(
+		t, env.store, week.ID, "g-board-sched", "DAL", "PHI",
+		db.GameScheduled, now.Add(2*time.Hour), 0, 0, "", "",
+	)
+	finalGame := seedLiveGame(
+		t, env.store, week.ID, "g-board-final", "NE", "MIA",
+		db.GameFinal, now.Add(-4*time.Hour), 21, 21, "Final", "",
+	)
+
+	slipA, err := env.store.CreateSlipWithOptions(
+		ctx, groupA.ID, week.ID, nil, "Alpha Sunday", db.SlateScopeSundayMain, 1,
+		[]int64{env.user.ID}, db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	liveLegA, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: slipA.ID, UserID: env.user.ID, GameID: new(liveGame.ID),
+		Selection: "BUF -3.5", Odds: -110, MarketType: "SPREAD", Team: new("BUF"), Line: new(-3.5),
+	})
+	require.NoError(t, err)
+	_, err = env.store.CreateLeg(ctx, db.Leg{
+		SlipID: slipA.ID, UserID: env.user.ID, GameID: new(schedGame.ID),
+		Selection: "DAL ML", Odds: 110, MarketType: "ML", Team: new("DAL"),
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, slipA.ID, db.SlipLocked))
+
+	slipB, err := env.store.CreateSlipWithOptions(
+		ctx, groupB.ID, week.ID, nil, "Beta Sunday", db.SlateScopeSundayMain, 1,
+		[]int64{env.user.ID}, db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	liveLegB, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: slipB.ID, UserID: env.user.ID, GameID: new(liveGame.ID),
+		Selection: "KC +3.5", Odds: -110, MarketType: "SPREAD", Team: new("KC"), Line: new(3.5),
+	})
+	require.NoError(t, err)
+	pushedLeg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: slipB.ID, UserID: env.user.ID, GameID: new(finalGame.ID),
+		Selection: "MIA PK", Odds: -110, MarketType: "SPREAD", Team: new("MIA"), Line: new(0.0),
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetLegResult(ctx, pushedLeg.ID, parlay.Push, "test"))
+	require.NoError(t, env.store.SetSlipStatus(ctx, slipB.ID, db.SlipLocked))
+
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	// Shared live game merges into one board card carrying both slips' legs and slip chips.
+	assert.Equal(t, 1, strings.Count(body, `data-live-game="g-board-live"`))
+	assert.Contains(t, body, "BUF -3.5")
+	assert.Contains(t, body, "KC &#43;3.5")
+	assert.Contains(t, body, "Alpha Sunday")
+	assert.Contains(t, body, "Beta Sunday")
+	assert.Contains(t, body, fmt.Sprintf(`data-live-key="leg-prob:%d"`, liveLegA.ID))
+	assert.Contains(t, body, fmt.Sprintf(`data-live-key="leg-prob:%d"`, liveLegB.ID))
+
+	// Board order: LIVE -> SCHEDULED -> FINAL.
+	liveIdx := strings.Index(body, `data-live-game="g-board-live"`)
+	schedIdx := strings.Index(body, `data-live-game="g-board-sched"`)
+	finalIdx := strings.Index(body, `data-live-game="g-board-final"`)
+	require.NotEqual(t, -1, liveIdx)
+	require.NotEqual(t, -1, schedIdx)
+	require.NotEqual(t, -1, finalIdx)
+	assert.Less(t, liveIdx, schedIdx)
+	assert.Less(t, schedIdx, finalIdx)
+
+	// Final game with only a pushed leg still renders and shows PUSH.
+	assert.Contains(t, body, "MIA PK")
+	assert.Contains(t, body, "21 - 21")
+	assert.Contains(t, body, "PUSH · test")
 }

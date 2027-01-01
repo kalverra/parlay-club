@@ -27,7 +27,36 @@ type LivePage struct {
 	BustedCount    int
 	CashedCount    int
 	LiveSlips      []LiveSlipCard
+	Board          []LiveBoardCard
+	BoardQuiet     LiveBoardQuiet
 	Upcoming       []UpcomingSlipCard
+}
+
+// LiveBoardCard is one game on the board: the game state any slip's group
+// carries, the viewer's legs on it across slips, and the last play that moved one.
+type LiveBoardCard struct {
+	Game     LiveGameGroup // header, quarters, and merged notable plays
+	Legs     []LiveBoardLeg
+	LastPlay NotablePlayView
+	HasPlay  bool
+}
+
+// LiveBoardLeg is one leg on a board card, tagged with the slip it belongs to.
+type LiveBoardLeg struct {
+	Leg       LegView
+	SlipID    int64
+	SlipName  string
+	GroupName string
+	IsVersus  bool
+	IsActive  bool // the slip is still alive or upcoming
+}
+
+// LiveBoardQuiet is what the board shows when no game is live.
+type LiveBoardQuiet struct {
+	NextKickoffISO   string
+	NextKickoffLabel string
+	PendingLegs      int
+	SlipCount        int
 }
 
 // LiveSlipCard is one active live slip card on /live across any joined group.
@@ -304,6 +333,8 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 	}
 
 	sortLiveSlips(out.LiveSlips, hasLiveBySlip, liveProbBySlip)
+	out.Board = buildLiveBoard(out.LiveSlips)
+	out.BoardQuiet = buildLiveBoardQuiet(out.Board, out.Upcoming, preps, earliestKickoff, now)
 
 	out.AnyLive = len(out.LiveSlips) > 0
 	out.HasStream = out.AnyLive || len(out.Upcoming) > 0
@@ -800,6 +831,196 @@ func liveStatusLabelWithChance(chance string) string {
 		return "Live " + chance
 	}
 	return "Live"
+}
+
+func liveBoardStatusRank(status string) int {
+	switch status {
+	case string(db.GameLive):
+		return 0
+	case string(db.GameScheduled):
+		return 1
+	case string(db.GameFinal):
+		return 2
+	default:
+		return 3
+	}
+}
+
+func buildLiveBoard(cards []LiveSlipCard) []LiveBoardCard {
+	if len(cards) == 0 {
+		return nil
+	}
+	type mergedEntry struct {
+		card       LiveBoardCard
+		playsByID  map[string]int
+		impactSeen map[string]map[string]bool
+	}
+	byGame := make(map[string]*mergedEntry)
+	order := make([]string, 0)
+
+	for _, slipCard := range cards {
+		groups := slipCard.LiveGames
+		if slipCard.IsVersus {
+			groups = slipCard.ViewerLiveGames
+		}
+		isActive := slipCard.State == "alive" || slipCard.State == "upcoming"
+		for _, g := range groups {
+			if g.Status == "UNLINKED" || g.GameID == "" {
+				continue
+			}
+			entry, ok := byGame[g.GameID]
+			if !ok {
+				header := g
+				header.Legs = nil
+				header.NotablePlays = nil
+				entry = &mergedEntry{
+					card:       LiveBoardCard{Game: header},
+					playsByID:  make(map[string]int),
+					impactSeen: make(map[string]map[string]bool),
+				}
+				byGame[g.GameID] = entry
+				order = append(order, g.GameID)
+			}
+			for _, leg := range g.Legs {
+				entry.card.Legs = append(entry.card.Legs, LiveBoardLeg{
+					Leg:       leg,
+					SlipID:    slipCard.ID,
+					SlipName:  slipCard.Name,
+					GroupName: slipCard.GroupName,
+					IsVersus:  slipCard.IsVersus,
+					IsActive:  isActive,
+				})
+			}
+			for _, p := range g.NotablePlays {
+				if p.ID == "" {
+					continue
+				}
+				idx, exists := entry.playsByID[p.ID]
+				if !exists {
+					cp := p
+					cp.Impacts = make([]NotablePlayImpactView, 0, len(p.Impacts))
+					seen := make(map[string]bool, len(p.Impacts))
+					for _, imp := range p.Impacts {
+						key := imp.Selection + "|" + imp.Summary
+						if seen[key] {
+							continue
+						}
+						seen[key] = true
+						cp.Impacts = append(cp.Impacts, imp)
+					}
+					entry.playsByID[p.ID] = len(entry.card.Game.NotablePlays)
+					entry.impactSeen[p.ID] = seen
+					entry.card.Game.NotablePlays = append(entry.card.Game.NotablePlays, cp)
+					continue
+				}
+				seen := entry.impactSeen[p.ID]
+				existing := &entry.card.Game.NotablePlays[idx]
+				for _, imp := range p.Impacts {
+					key := imp.Selection + "|" + imp.Summary
+					if seen[key] {
+						continue
+					}
+					seen[key] = true
+					existing.Impacts = append(existing.Impacts, imp)
+				}
+			}
+		}
+	}
+
+	if len(order) == 0 {
+		return nil
+	}
+	board := make([]LiveBoardCard, 0, len(order))
+	for _, gid := range order {
+		entry := byGame[gid]
+		slices.SortStableFunc(entry.card.Game.NotablePlays, func(a, b NotablePlayView) int {
+			if a.GamePct != b.GamePct {
+				if a.GamePct > b.GamePct {
+					return -1
+				}
+				return 1
+			}
+			return strings.Compare(a.ID, b.ID)
+		})
+		for _, p := range entry.card.Game.NotablePlays {
+			if len(p.Impacts) > 0 {
+				entry.card.LastPlay = p
+				entry.card.HasPlay = true
+				break
+			}
+		}
+		board = append(board, entry.card)
+	}
+
+	slices.SortStableFunc(board, func(a, b LiveBoardCard) int {
+		ra, rb := liveBoardStatusRank(a.Game.Status), liveBoardStatusRank(b.Game.Status)
+		if ra != rb {
+			if ra < rb {
+				return -1
+			}
+			return 1
+		}
+		if a.Game.Status == string(db.GameScheduled) && a.Game.KickoffISO != b.Game.KickoffISO {
+			return strings.Compare(a.Game.KickoffISO, b.Game.KickoffISO)
+		}
+		return strings.Compare(a.Game.GameID, b.Game.GameID)
+	})
+	return board
+}
+
+func buildLiveBoardQuiet(
+	board []LiveBoardCard,
+	upcoming []UpcomingSlipCard,
+	preps []liveSlipPrep,
+	upcomingKickoff time.Time,
+	now time.Time,
+) LiveBoardQuiet {
+	if len(board) == 0 && len(upcoming) == 0 {
+		return LiveBoardQuiet{}
+	}
+	for _, card := range board {
+		if card.Game.Status == string(db.GameLive) {
+			return LiveBoardQuiet{}
+		}
+	}
+
+	pendingLegs := 0
+	slipsWithPending := make(map[int64]bool)
+	for _, card := range board {
+		for _, leg := range card.Legs {
+			if leg.Leg.Result == string(parlay.Pending) {
+				pendingLegs++
+				slipsWithPending[leg.SlipID] = true
+			}
+		}
+	}
+	for _, u := range upcoming {
+		if !u.PreReveal {
+			pendingLegs += u.LegCount
+		}
+		slipsWithPending[u.ID] = true
+	}
+
+	best := upcomingKickoff
+	for _, prep := range preps {
+		if !prep.view.LiveMode || !prep.view.Revealed {
+			continue
+		}
+		kickoff := earliestLegKickoff(prep.view.Visible, prep.view.WeekGames, now)
+		best = earlierFutureKickoff(best, kickoff, now)
+	}
+
+	var kickoffISO, kickoffLabel string
+	if !best.IsZero() {
+		kickoffISO = best.UTC().Format(time.RFC3339)
+		kickoffLabel = best.UTC().Format("Mon 3:04 PM") + " UTC"
+	}
+	return LiveBoardQuiet{
+		NextKickoffISO:   kickoffISO,
+		NextKickoffLabel: kickoffLabel,
+		PendingLegs:      pendingLegs,
+		SlipCount:        len(slipsWithPending),
+	}
 }
 
 func classifyParlayLiveSlipCard(card *LiveSlipCard, hasLiveGame bool) {

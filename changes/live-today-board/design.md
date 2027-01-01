@@ -269,7 +269,7 @@ partials while keeping live keys unique per game)
 Risk: medium (a mistake drops or duplicates a leg on a screen whose content comes from live state that tests only partly
 exercise; the shared-game, final-game, pushed-leg, and Versus tests cover the merge)
 
-- [ ] Add `LiveBoardCard`, `LiveBoardLeg`, and `LiveBoardQuiet` to `internal/web/live.go`, merge each live slip card's
+- [x] Add `LiveBoardCard`, `LiveBoardLeg`, and `LiveBoardQuiet` to `internal/web/live.go`, merge each live slip card's
       `LiveGames` (or `ViewerLiveGames` for Versus) by game id into `LivePage.Board`, skip `UNLINKED` groups, union and
       re-sort the notable plays for `LastPlay`, and sort cards live, scheduled, final; render a new `live-board` partial
       in `web/templates/partials.html` that reuses `live-game-header` (no slip id, so keys are per game),
@@ -287,7 +287,7 @@ Risk: medium (the strip is the only way into a slip's live view and the filter's
 mistake breaks navigation or the `Alive only` filter; the panel-state test in `static_test.go` and the sort/filter test
 in `live_test.go` cover both)
 
-- [ ] Replace the per-slip `<details>` cards in `live-panel` with a compact list of `<a href="/slips/{id}">` items
+- [x] Replace the per-slip `<details>` cards in `live-panel` with a compact list of `<a href="/slips/{id}">` items
   carrying the mode emblem, group chip, week label, name, status pill, and summary line, keeping `data-live-slips`,
   `data-live-slip-card`, and `data-live-slip-state` on each item; update `applyLiveFilterAlive` in
   `web/static/app.js` to match `[data-live-slip-card]`, drop the expand/collapse override map and its click handler,
@@ -302,7 +302,7 @@ Complexity: low (reuses the existing kickoff helpers for one quiet line, then do
 Risk: medium (the quiet line and the doc updates touch the routes reference and the live-updates concept doc, and the
 phone audit judges page geometry that unit tests do not; a stale allowance fails the audit)
 
-- [ ] Fill `LiveBoardQuiet` from the viewer's upcoming games and pending legs when no board card is live, render it
+- [x] Fill `LiveBoardQuiet` from the viewer's upcoming games and pending legs when no board card is live, render it
       above the scheduled cards, keep the existing `[data-live-empty]` card for a viewer with no live and no upcoming
       slip, and cover both with tests in `TestLivePageEmptyAndUpcomingStates`.
 - [ ] Update the docs this behavior changes: `ARCHITECTURE.md` under **Cross-cutting concerns** (add that `/live`

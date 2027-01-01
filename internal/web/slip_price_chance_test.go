@@ -343,19 +343,9 @@ func TestVersusLiveStandingsAndTicketsShowLiveOrPreGameChances(t *testing.T) {
 	handler.ServeHTTP(liveRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil))
 	require.Equal(t, http.StatusOK, liveRec.Code, liveRec.Body.String())
 	liveBody := html.UnescapeString(liveRec.Body.String())
-	liveStart := strings.Index(liveBody, `data-live-versus-board`)
-	require.Greater(t, liveStart, -1)
-	liveRest := liveBody[liveStart:]
-	liveEnd := strings.Index(liveRest, `</ol>`)
-	require.Greater(t, liveEnd, -1)
-	liveBoard := liveRest[:liveEnd]
-	assert.Contains(t, liveBoard, `data-price-chance`)
-	adaLiveRow := versusMemberRow(t, liveBoard, f.ada.ID)
-	benLiveRow := versusMemberRow(t, liveBoard, f.ben.ID)
-	assert.Contains(t, adaLiveRow, `data-price-chance`, "an alive row pairs its price with its live chance")
-	assert.NotContains(t, adaLiveRow, "pre-game", "an alive row keeps only its live chance")
-	assert.Contains(t, benLiveRow, `data-price-chance`, "a busted row pairs its price with its chance")
-	assert.Contains(t, benLiveRow, "pre-game", "a busted row falls back to its pre-game chance")
+	assert.Contains(t, liveBody, `data-live-board`, "/live renders the game board for the viewer's Versus ticket")
+	assert.Contains(t, liveBody, `data-price-chance`, "/live pairs the viewer's legs with their chance")
+	assert.NotContains(t, liveBody, `data-live-versus-board`, "Versus standings stay on the slip page")
 }
 
 func TestPickMarketButtonLabelsRawPriceImplied(t *testing.T) {
@@ -484,18 +474,6 @@ func versusLeaderboardRow(t *testing.T, leaderboard string, userID int64) string
 	end := strings.Index(leaderboard[idx:], "</li>")
 	require.Greater(t, end, -1, "missing row end for user %d", userID)
 	return leaderboard[start : idx+end]
-}
-
-func versusMemberRow(t *testing.T, board string, userID int64) string {
-	t.Helper()
-	marker := fmt.Sprintf(`data-versus-member="%d"`, userID)
-	idx := strings.Index(board, marker)
-	require.Greater(t, idx, -1, "missing versus member row for user %d", userID)
-	start := strings.LastIndex(board[:idx], "<li")
-	require.Greater(t, start, -1, "missing row start for user %d", userID)
-	end := strings.Index(board[idx:], "</li>")
-	require.Greater(t, end, -1, "missing row end for user %d", userID)
-	return board[start : idx+end]
 }
 
 func versusTicketHeader(t *testing.T, body string, userID int64) string {

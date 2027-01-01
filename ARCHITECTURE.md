@@ -119,6 +119,9 @@ flowchart LR
 The Record Book replays it. Only `internal/analyzer` turns prices into chances; prices show it via `price-chance` or
 prose, except export copy and boost thresholds. Guards list raw formatters. See [Analyzer](docs/concepts/analyzer.md).
 
+`/live` answers "how are my games going" across the viewer's active slips: `internal/web` merges the already-built
+per-slip game groups by game ID into one board card per game above a compact slip strip.
+
 ### Outbound push and timed reminders
 
 ```mermaid

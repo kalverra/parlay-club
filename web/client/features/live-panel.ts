@@ -1,7 +1,4 @@
 // Keep /live UI state across #live-panel HTMX/SSE swaps:
-// - Manual slip expand/collapse overrides (only recorded when the user clicks a
-//   slip's <summary>), so newly busted slips the user never opened still
-//   auto-collapse on their own.
 // - "Alive only" filter toggle persisted in sessionStorage.
 // - Open per-leg research <details> panels that are still rendered after swap.
 
@@ -12,7 +9,6 @@ import type { StorageLike } from "../core/storage.ts";
 
 export interface LivePanelState {
   filterAlive: boolean;
-  liveSlipOpenOverrides: Map<string, boolean>;
   keptLiveLegResearchIDs: Set<string>;
 }
 
@@ -27,10 +23,8 @@ export function writeLiveFilterAlive(value: boolean, storage?: StorageLike | nul
 }
 
 export function createLivePanelState(filterAlive: boolean): LivePanelState {
-  const liveSlipOpenOverrides = new Map<string, boolean>();
   return {
     filterAlive,
-    liveSlipOpenOverrides,
     keptLiveLegResearchIDs: new Set(),
   };
 }
@@ -75,7 +69,7 @@ export function applyLiveFilterAlive(panelState: LivePanelState, panel: HTMLElem
     button.classList.toggle("text-ink-muted", !liveFilterAlive);
   }
 
-  for (const card of panel.querySelectorAll<HTMLElement>("details[data-live-slip-card]")) {
+  for (const card of panel.querySelectorAll<HTMLElement>("[data-live-slip-card]")) {
     const state = card.getAttribute("data-live-slip-state") || "";
     const isAlive = state === "alive" || state === "upcoming";
     card.hidden = liveFilterAlive && !isAlive;
@@ -100,19 +94,6 @@ export function restoreLivePanelState(
     return;
   }
 
-  const liveSlipOpenOverrides = panelState.liveSlipOpenOverrides;
-  for (const card of panel.querySelectorAll<HTMLElement>("details[data-live-slip-card]")) {
-    const slipID = card.getAttribute("data-live-slip-card");
-    if (!slipID || !liveSlipOpenOverrides.has(slipID)) {
-      continue;
-    }
-    if (liveSlipOpenOverrides.get(slipID)) {
-      card.setAttribute("open", "");
-    } else {
-      card.removeAttribute("open");
-    }
-  }
-
   applyLiveFilterAlive(panelState, panel);
 
   const keptLiveLegResearchIDs = panelState.keptLiveLegResearchIDs;
@@ -129,7 +110,6 @@ export function restoreLivePanelState(
 
 export function initLivePanel(ctx: ClientContext): void {
   const state = createLivePanelState(readLiveFilterAlive());
-  const liveSlipOpenOverrides = state.liveSlipOpenOverrides;
 
   document.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
@@ -141,17 +121,6 @@ export function initLivePanel(ctx: ClientContext): void {
     if (filterButton) {
       toggleLiveFilterAlive(state);
       applyLiveFilterAlive(state, filterButton.closest("#live-panel") || document.getElementById("live-panel"));
-      return;
-    }
-
-    const summary = target.closest("details[data-live-slip-card] > summary");
-    if (!summary || target.closest("a")) {
-      return;
-    }
-    const card = summary.parentElement;
-    const slipID = card ? card.getAttribute("data-live-slip-card") : "";
-    if (slipID && card) {
-      liveSlipOpenOverrides.set(slipID, !card.hasAttribute("open"));
     }
   });
 

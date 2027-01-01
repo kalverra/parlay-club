@@ -716,17 +716,18 @@ credits:
   `implied pre-game`; the header's combined price prints alone while Before/Now is its chance.
 - **Group overview:** Spotlight cards rank `live` slips first ("Watch live"), showing a single-row progress bar, status
   badge, summary, and `Live X%`.
-- **Cross-group Live page (`GET /live`):** Lists every live Co-Op, Single-Player, and revealed Versus slip across joined
-  groups over one SSE stream (`/live/events`; see [Live updates](live-updates.md)). Collapsible `<details>` cards sort
-  alive (live games, highest hit chance first) → upcoming → cashed → busted → settled: alive and upcoming default open,
-  while cashed, busted, and settled auto-collapse behind a summary header (status pill, leg tally, Open slip). A summary
-  strip (N alive · M busted · K cashed) and Alive only toggle filter non-alive cards, WON legs dim (opacity-70) inside
-  active slips, and `app.js` keeps manual toggle overrides, Alive only (sessionStorage), and open research disclosures
-  across `#live-panel` swaps. On `/live` and single-slip live views, linked non-`OTHER` legs carry a lazy "Research ▾"
-  disclosure (`GET /build/legs/{id}/preview`, cached SQLite stats post-kickoff, `slips.LegVisible` returning 404 on
-  hidden Versus legs). Co-Op and Single-Player cards reuse the hero chart, sparklines, and live game cards; revealed
-  Versus cards show the House-anchored leaderboard plus the viewer's own live games (leaderboard-only when DNS).
-  Pre-reveal Versus and pre-kickoff locked slips sit in Upcoming without exposing opponent picks.
+- **Cross-group Live page (`GET /live`):** Today board across joined groups over one SSE stream (`/live/events`; see
+  [Live updates](live-updates.md)). A compact strip of links sorts active slips alive (live games, highest hit chance
+  first) → upcoming → cashed → busted → settled, with a summary strip (`N alive · M busted · K cashed`) and `Alive only`
+  toggle. Below the strip, one card per game those slips touch merges Co-Op, Single-Player, and the viewer's own
+  revealed Versus legs by game ID (skipping unlinked legs), showing score, clock, quarter bar, each leg with its slip
+  chip, owner badge, price chance, result pill, and live `Before → Now` chance, plus the most recent play that moved a
+  leg. `WON` legs dim (`opacity-70`) inside active slips, and when no game is live a quiet line names the next kickoff
+  and pending leg count above scheduled cards. `app.js` keeps `Alive only` (`sessionStorage`) and open research
+  disclosures (`GET /build/legs/{id}/preview`, cached SQLite stats post-kickoff, `slips.LegVisible` returning 404 on
+  hidden Versus legs) across `#live-panel` swaps. Pre-reveal Versus and pre-kickoff locked slips sit in Upcoming without
+  exposing opponent picks; tapping any strip item or board leg opens `/slips/{id}` for the hero chart, Versus standings,
+  and Sweat Autopsy.
 - **Probability and early settlement (`internal/progress`):** `EvaluateLeg` and `EvaluateSlip` anchor each leg to
   `parlay.ImpliedProb` and update deterministically from ESPN scores/clock and `games.boxscore_json` (with delta and
   0.5% deadband trend). `PUSH`/`VOID` legs drop out, any lost leg sets parlay live chance to 0%, monotonic markets
@@ -916,22 +917,22 @@ Each group member can log their placed bet via the **My wager** modal (`<dialog 
 - **Who can log:** Any member of the slip's group can save, update (upsert), or clear their own wager at any time via
   `PUT` or `DELETE` `/slips/{id}/wagers/me`, whether or not they have legs on the slip and regardless of whether the
   slip is `OPEN`, `LOCKED`, or `GRADED`. Non-group members get a 404.
-- **Validation and defaults:** `stake` must be finite and > 0, `price_unknown` stores `odds = 0` with `price_source = 'unknown'`,
-  otherwise `odds` is required (`ErrWagerPriceMissing` when blank) and must be <= -100 or >= 100, `boost` must be finite
-  and >= 0 (default 0, with 1-tap 0%, 25%, 30%, 50% preset chips), `protection_fee` must be finite and in 0–100 (default
-  0; non-refundable in `parlay.WagerPL`), and `book` is optional (max 40 chars, with 1-tap FanDuel and DraftKings preset
-  chips). With no saved wager on the slip, `slip-wager` prefills book from `?book=` when passed from an active
-  **Boost goal** (otherwise the user's home book, falling back to their latest wager), stake from their latest wager,
-  and boost from `?boost=` (otherwise 0), while leaving the odds input empty (labeled **Price before boost**) with a
-  reference line showing straight combined math and its implied percent. Saved wagers are never overwritten by query
-  prefill. Legacy rows saved before migration 0055 show a note and stay `legacy` until a different price is entered or
-  **I don't know the price** is ticked.
+- **Validation and defaults:** `stake` must be finite and > 0, `price_unknown` stores `odds = 0` with
+  `price_source = 'unknown'`, otherwise `odds` is required (`ErrWagerPriceMissing` when blank) and must be <= -100 or >=
+  100, `boost` must be finite and >= 0 (default 0, with 1-tap 0%, 25%, 30%, 50% preset chips), `protection_fee` must be
+  finite and in 0–100 (default 0; non-refundable in `parlay.WagerPL`), and `book` is optional (max 40 chars, with 1-tap
+  FanDuel and DraftKings preset chips). With no saved wager on the slip, `slip-wager` prefills book from `?book=` when
+  passed from an active **Boost goal** (otherwise the user's home book, falling back to their latest wager), stake from
+  their latest wager, and boost from `?boost=` (otherwise 0), while leaving the odds input empty (labeled
+  **Price before boost**) with a reference line showing straight combined math and its implied percent. Saved wagers are
+  never overwritten by query prefill. Legacy rows saved before migration 0055 show a note and stay `legacy` until a
+  different price is entered or **I don't know the price** is ticked.
 - **Display and live updates:** Once saved, the form shows return (`parlay.Payout`) and net profit (`parlay.NetProfit`)
   (or `–` when `price_source = 'unknown'`, with trigger summary `"$10, price unknown"`), a Protected (+3%) pill and
-  **Total cost** (`parlay.TotalOutlay`) when `protection_fee_pct > 0`, an SGP payout haircut receipt (`data-sgp-haircut`)
-  with a profit-boost offset note when `price_source = 'book'`, a matching frozen baseline was captured at save time,
-  the slip has 2+ counting legs in one game, and the entered odds trail straight math by at least 2% (see
-  [SGP haircut](../reference/odds-math.md#sgp-haircut)), and a Clear button (`DELETE /slips/{id}/wagers/me`). A
+  **Total cost** (`parlay.TotalOutlay`) when `protection_fee_pct > 0`, an SGP payout haircut receipt
+  (`data-sgp-haircut`) with a profit-boost offset note when `price_source = 'book'`, a matching frozen baseline was
+  captured at save time, the slip has 2+ counting legs in one game, and the entered odds trail straight math by at least
+  2% (see [SGP haircut](../reference/odds-math.md#sgp-haircut)), and a Clear button (`DELETE /slips/{id}/wagers/me`). A
   configured bankroll also shows a `Suggested:` banner (falling back to the reference price when odds are blank or
   unknown) and soft heads-ups ([Bankroll](bankroll.md)); an unconfigured viewer sees a `/bankroll` setup link. Saving a
   wager on a `LOCKED` or `GRADED` slip via `SetWager` also marks the member placed if unset (`DeleteWager` leaves placed

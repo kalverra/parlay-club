@@ -164,10 +164,11 @@ keeping its status line. Club is one compact card below Now with the 3-metric gr
 `/groups` showing the member count (`invite & schedules`). Recent graded slips live in the Record Book (`Every slip`),
 ungraded open or locked slips stay on `/live`, and recurring schedules live on `/groups`.
 
-`/live` is the cross-group Live view accessible from the bottom bar. It shows active live slips and upcoming locked or
-pre-reveal Versus slips across every group the user belongs to, tagged with each slip's group badge, over one SSE stream
-(`/live/events`). Unjoined groups never appear; tapping a slip opens `/slips/{id}` and switches `pc_group` to that
-slip's group. See [Live updates](live-updates.md).
+`/live` is the cross-group Live today board accessible from the bottom bar. It shows active live slips and upcoming
+locked or pre-reveal Versus slips as a compact strip above one merged card per game those slips touch (score, clock,
+viewer's legs with live chances, and the last play that moved one) over one SSE stream (`/live/events`). Unjoined groups
+never appear; tapping a slip or leg opens `/slips/{id}` and switches `pc_group` to that slip's group. See
+[Live updates](live-updates.md).
 
 `/groups` manages the caller's groups. Each card shows the invite link with copy and reset, direct **Week**
 (`/groups/{id}/week`) and **Record Book** (`/groups/{id}/record`) links, a leave button when the person has more than

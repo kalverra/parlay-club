@@ -1,6 +1,6 @@
 ---
 slug: live-today-board
-status: designed
+status: implemented
 created: "2026-12-31"
 summary: Live shows a board of the games the viewer's active slips touch, with score, clock, the viewer's legs, and the last play that moved one, instead of an index of live slips.
 accepted_by:

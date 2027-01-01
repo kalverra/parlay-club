@@ -108,8 +108,8 @@ accept the shared invite. A forged group cookie still falls back to a real membe
 | ------------------------- | ------------------------------------------------------------------------------------------------ |
 | `GET /{$}`                | Landing page: one card per group; a person with one group is sent to that group's week            |
 | `GET /groups/{id}/week`   | Make the group active, ensure scheduled slips exist, and render the per-group overview landing page |
-| `GET /live`               | Cross-group Live page for active live and upcoming locked/pre-reveal slips across joined groups    |
-| `GET /live/panel`         | `#live-panel` partial refreshed on `slip-updated` and `board-updated`                              |
+| `GET /live`               | Cross-group Live today board: compact active-slip strip plus one merged card per game across joined groups |
+| `GET /live/panel`         | `#live-panel` partial (strip, quiet state, and `live-board`) refreshed on `slip-updated` and `board-updated` |
 | `GET /live/events`        | Single continuous SSE stream (`ServeMany`) across all active/upcoming slips and weeks for the user |
 | `GET /pickem`             | Pick-Em under Week: weekly straight-up winner picks from cached game lines and weather            |
 | `GET /games`              | 303 to the active group's week; the pick board owns the week                                     |
@@ -310,13 +310,13 @@ signed-in member's personal wager (`stake`, `odds`, optional `price_unknown`, `b
 renders `slip-wager` (with a `Protected (+3%)` pill, **Total cost**, **To return**, and **Profit** when
 `protection_fee > 0`, or `–` for return/profit when `price_unknown` is set), and emits
 `Hx-Trigger: {"slip-updated": true, "wager-saved": true}` so `#wager-dialog` closes and the placed/wager summary
-refreshes live. When no wager is saved, `wagerView` prefills `book` from `User.HomeBook` (or
-`LatestWagerForUser.Book`), `stake` from `LatestWagerForUser.Stake`, and `boost` to `0` (with `0%`, `25%`, `30%`, `50%`
-boost chips and `FanDuel`, `DraftKings` book chips), while leaving `odds` empty (labeled **Price before boost**) with a
-reference line showing straight combined odds and implied percent. Saving on a non-`OPEN` slip marks `placed_at` if
-unset; `DELETE /slips/{id}/wagers/me` clears the wager (leaving `placed_at` untouched), emits `slip-updated` +
-`wager-saved`, and resets the form. Invalid numbers, non-positive stakes, blank odds without `price_unknown`, odds in
-`-99..99`, negative boosts, fees outside `0..100`, or books over 40 chars answer 422. See
+refreshes live. When no wager is saved, `wagerView` prefills `book` from `User.HomeBook` (or `LatestWagerForUser.Book`),
+`stake` from `LatestWagerForUser.Stake`, and `boost` to `0` (with `0%`, `25%`, `30%`, `50%` boost chips and `FanDuel`,
+`DraftKings` book chips), while leaving `odds` empty (labeled **Price before boost**) with a reference line showing
+straight combined odds and implied percent. Saving on a non-`OPEN` slip marks `placed_at` if unset;
+`DELETE /slips/{id}/wagers/me` clears the wager (leaving `placed_at` untouched), emits `slip-updated` + `wager-saved`,
+and resets the form. Invalid numbers, non-positive stakes, blank odds without `price_unknown`, odds in `-99..99`,
+negative boosts, fees outside `0..100`, or books over 40 chars answer 422. See
 [Slips](../concepts/slips.md#wagers).
 
 `GET /slips/{id}/events` serves one connection for one slip. If the slip is already `GRADED`, it answers immediately
@@ -861,10 +861,10 @@ font tokens backed by `[data-theme="..."]` CSS custom properties, compiled into 
 - **Page and chrome (`bg-page`, `text-page-ink`, `text-page-muted`, `bg-chrome`, `text-chrome-ink`, `text-chrome-muted`,
   `border-chrome-border`):** used on `<body>`, the sticky header, bottom nav, and text directly on the page background.
 - **Card and surface (`bg-surface`, `bg-surface-2`, `text-surface-ink*`, `text-surface-2-ink*`, `border-line`,
-  `border-line-strong`):** used in cards, dialogs, tables, and inputs; each ink names its background so dark chrome pairs
-  safely with light cards.
-- **Accent and status (`accent`, `accent-text`, `positive`, `warning`, `danger`, each with `-soft` and `-ink` variants):** used for
-  actions, focus rings, callouts, and status pills.
+  `border-line-strong`):** used in cards, dialogs, tables, and inputs; each ink names its background so dark chrome
+  pairs safely with light cards.
+- **Accent and status (`accent`, `accent-text`, `positive`, `warning`, `danger`, each with `-soft` and `-ink`
+  variants):** used for actions, focus rings, callouts, and status pills.
 - **Mode (`--mode-solo*`, `--mode-coop*`, `--mode-versus*`):** arcade accents, soft fills, and inks for Single-Player,
   Co-Op, and Versus emblems, rails, banners, and mode tiles across every theme.
 - **Component and Go-emitted classes:** `.ui-card`, `.ui-slip-card`, `.ui-next-card`, `.ui-odds`, `.ui-stamp`,

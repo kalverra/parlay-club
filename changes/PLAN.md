@@ -28,7 +28,7 @@ Can run `record-real-wager-odds` and `share-page-front-door` in parallel or ahea
 - [x] **5. `week-now-and-club`** (`status: implemented`, accepted) — [proposal](week-now-and-club/proposal.md) |
       [design](week-now-and-club/design.md)
   - Restructure `/week` into `Now` (active slip, live strip, Pick-Em) + compact `Club` strip.
-- [ ] **6. `live-today-board`** (`status: designed`, accepted) — [proposal](live-today-board/proposal.md) |
+- [x] **6. `live-today-board`** (`status: implemented`, accepted) — [proposal](live-today-board/proposal.md) |
       [design](live-today-board/design.md)
   - Turn `/live` from slip index into per-game today board using existing streamed scores, plays, and chances.
 - [ ] **7. `pick-dock-slim`** (`status: designed`, accepted) — [proposal](pick-dock-slim/proposal.md) |

@@ -124,6 +124,7 @@ var partialFiles = map[string]string{
 	"bug-report-error":              partialsFile,
 	"sandbox-drawer":                partialsFile,
 	"sandbox-phone":                 "templates/sandbox_phone.html",
+	"live-board":                    partialsFile,
 	"live-panel":                    partialsFile,
 	"notification-switch":           partialsFile,
 	"pickem-card-swap":              "templates/pickem.html",

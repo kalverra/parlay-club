@@ -71,7 +71,7 @@ class FakePanel extends FakeControl {
     return selector === "[data-live-filter-alive]" ? this.button : null;
   }
   querySelectorAll(selector: string): FakeControl[] {
-    if (selector === "details[data-live-slip-card]") {
+    if (selector === "[data-live-slip-card]") {
       return this.cards;
     }
     if (selector === "details[data-live-leg-research][open]") {
@@ -156,25 +156,22 @@ void test("applyLiveFilterAlive reflects the filter on the button and slip cards
   );
 });
 
-void test("snapshot and restore live panel state keep overrides and open research", () => {
+void test("snapshot and restore live panel state keep filter and open research", () => {
   const oldPanel = new FakePanel();
   const openResearch = research("10", true);
   const closedResearch = research("20", false);
   oldPanel.research = [openResearch, closedResearch];
-  const state = createLivePanelState(false);
+  const state = createLivePanelState(true);
   const target = { id: "live-panel", contains: () => true } as unknown as Element;
 
   snapshotLivePanelState(state, target, oldPanel as unknown as HTMLElement);
   assert.deepEqual([...state.keptLiveLegResearchIDs], ["10"]);
 
-  state.liveSlipOpenOverrides.set("1", true);
-  state.liveSlipOpenOverrides.set("2", false);
   const newPanel = new FakePanel();
   newPanel.id = "live-panel";
-  const openCard = card("1", "alive", false);
-  const closedCard = card("2", "alive", true);
-  const untouchedCard = card("3", "alive", false);
-  newPanel.cards = [openCard, closedCard, untouchedCard];
+  const aliveCard = card("1", "alive");
+  const bustedCard = card("2", "busted");
+  newPanel.cards = [aliveCard, bustedCard];
   const restoredResearch = research("10", false);
   const otherResearch = research("11", false);
   newPanel.research = [restoredResearch, otherResearch];
@@ -183,9 +180,8 @@ void test("snapshot and restore live panel state keep overrides and open researc
     restoreLivePanelState(state, target, newPanel as unknown as Element, newPanel as unknown as HTMLElement);
   });
 
-  assert.equal(openCard.hasAttribute("open"), true);
-  assert.equal(closedCard.hasAttribute("open"), false);
-  assert.equal(untouchedCard.hasAttribute("open"), false);
+  assert.equal(aliveCard.hidden, false);
+  assert.equal(bustedCard.hidden, true);
   assert.equal(restoredResearch.hasAttribute("open"), true);
   assert.equal(otherResearch.hasAttribute("open"), false);
   assert.equal(state.keptLiveLegResearchIDs.size, 0);
