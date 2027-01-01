@@ -179,11 +179,23 @@ jobs:
         run: golangci-lint run ./...
 
   test:
-    name: Test (race)
+    name: Test (race) — ${{ matrix.shard }}
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: server-sandbox
+            cmd: go test -race -run '^TestSandbox' ./cmd/server
+          - shard: server-other
+            cmd: go test -race -skip '^TestSandbox' ./cmd/server
+          - shard: web
+            cmd: go test -race ./internal/web ./web
+          - shard: other
+            cmd: go test -race $(go list ./... | grep -vE '/(cmd/server|internal/web|web)$')
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -192,7 +204,7 @@ jobs:
           go-version-file: go.mod
 
       - name: Run tests with race detector
-        run: go test -race ./...
+        run: ${{ matrix.cmd }}
 
   tooling:
     name: TypeScript tooling

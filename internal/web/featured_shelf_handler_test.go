@@ -204,7 +204,7 @@ func TestPickShelfHandlerRendersFinishAndBestFitsWithRiskSwap(t *testing.T) {
 	)
 	assert.Contains(t, fitCard, `data-ticket-research-toggle`)
 	assert.Contains(t, fitCard, `data-bet-preview-drawer`)
-	assert.Contains(t, fitCard, `ui-btn ui-btn--primary ui-btn--sm`)
+	assert.Contains(t, fitCard, `ui-btn ui-btn--secondary ui-btn--sm`)
 	assert.Contains(t, fitCard, `data-chance-pill="`)
 	assert.Contains(t, fitCard, "ui-badge ui-badge--pill chance-")
 	assert.Contains(t, fitCard, "ui-odds")
