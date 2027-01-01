@@ -448,6 +448,69 @@
         </div>
       </section>
     {{end}}
+
+    {{if .Promising.Show}}
+      <section id="promising" class="space-y-3" aria-labelledby="eval-promising-heading">
+        <div class="space-y-1">
+          <h2 id="eval-promising-heading" class="ui-section-label text-page-muted">Promising Picks &amp; signal cues</h2>
+          <p class="text-xs text-page-muted">
+            Compares actual hit rate against the de-vigged odds expectation using only prior-week stats and pre-kickoff injuries. Small samples lie &mdash; these are hints, not locks.
+          </p>
+        </div>
+
+        <div class="ui-card space-y-4 p-4">
+          <div class="space-y-2">
+            <h3 class="ui-card-title text-surface-ink">By cue agreement</h3>
+            <div class="space-y-2">
+              {{range .Promising.Tiers}}
+                <div class="space-y-1" data-promising-eval-tier="{{.Key}}">
+                  <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="font-medium text-surface-ink">{{.Label}}</span>
+                    {{if .Enough}}
+                      <span class="font-mono tabular-nums {{if .EdgePositive}}text-positive-ink{{else if .EdgeNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">
+                        {{.ActualHitPct}} vs {{.ExpectedHitPct}} ({{.HitEdgePct}})
+                        <span class="text-surface-ink-subtle">n={{.N}}</span>
+                      </span>
+                    {{else}}
+                      <span class="font-mono tabular-nums text-surface-ink-subtle">{{.SparseLabel}}</span>
+                    {{end}}
+                  </div>
+                  <div class="relative h-2 w-full overflow-hidden rounded-full bg-surface-2">
+                    <div class="h-full rounded-full bg-accent" style="width: {{.ActualBarPct}}%"></div>
+                    <div class="absolute inset-y-0 w-0.5 bg-surface-ink" style="left: {{.ExpectedBarPct}}%" title="Expected {{.ExpectedHitPct}}"></div>
+                  </div>
+                </div>
+              {{end}}
+            </div>
+          </div>
+
+          <div class="space-y-2 border-t border-line pt-3">
+            <h3 class="ui-card-title text-surface-ink">By individual cue</h3>
+            <div class="space-y-2">
+              {{range .Promising.Cues}}
+                <div class="space-y-1" data-promising-eval-cue="{{.Key}}">
+                  <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="font-medium text-surface-ink">{{.Label}}</span>
+                    {{if .Enough}}
+                      <span class="font-mono tabular-nums {{if .EdgePositive}}text-positive-ink{{else if .EdgeNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">
+                        {{.ActualHitPct}} vs {{.ExpectedHitPct}} ({{.HitEdgePct}})
+                        <span class="text-surface-ink-subtle">n={{.N}}</span>
+                      </span>
+                    {{else}}
+                      <span class="font-mono tabular-nums text-surface-ink-subtle">{{.SparseLabel}}</span>
+                    {{end}}
+                  </div>
+                  <div class="relative h-2 w-full overflow-hidden rounded-full bg-surface-2">
+                    <div class="h-full rounded-full bg-accent" style="width: {{.ActualBarPct}}%"></div>
+                    <div class="absolute inset-y-0 w-0.5 bg-surface-ink" style="left: {{.ExpectedBarPct}}%" title="Expected {{.ExpectedHitPct}}"></div>
+                  </div>
+                </div>
+              {{end}}
+            </div>
+          </div>
+        </div>
+      </section>
+    {{end}}
   {{end}}
 </section>
 {{end}}

@@ -72,6 +72,9 @@ type EvaluatedLeg struct {
 	DecimalOdds float64
 	HoldPct     float64 // decimal fraction (e.g. 0.045), 0 when unavailable
 	Family      MarketFamily
+	StatsCues   []string
+	CueCount    int
+	IsPromising bool
 }
 
 // EvaluatedGame holds one final game's pre-kickoff analyzer snapshot and its
@@ -321,12 +324,40 @@ type TicketCalibration struct {
 	Buckets        []TicketChanceBucket   `json:"buckets"`
 }
 
+// PromisingBucketRow summarizes calibration and payout metrics for one
+// Promising Picks tier (by cue count) or individual cue.
+type PromisingBucketRow struct {
+	Key            string  `json:"key"`
+	Label          string  `json:"label"`
+	N              int     `json:"n"`
+	Games          int     `json:"games"`
+	Won            int     `json:"won"`
+	Lost           int     `json:"lost"`
+	ExpectedHitPct float64 `json:"expected_hit_pct"`
+	ActualHitPct   float64 `json:"actual_hit_pct"`
+	HitEdgePct     float64 `json:"hit_edge_pct"`
+	UnitsPL        float64 `json:"units_pl"`
+	ROIPct         float64 `json:"roi_pct"`
+	BrierScore     float64 `json:"brier_score"`
+	Enough         bool    `json:"enough"`
+}
+
+// PromisingSummary summarizes Promising Picks performance by cue-count tier
+// and by individual deterministic cue.
+type PromisingSummary struct {
+	MinSamples int                  `json:"min_samples"`
+	MinGames   int                  `json:"min_games"`
+	Tiers      []PromisingBucketRow `json:"tiers"`
+	Cues       []PromisingBucketRow `json:"cues"`
+}
+
 // Report is the complete offline evaluation output for a MarketSlate.
 type Report struct {
 	Coverage           DataCoverage            `json:"coverage"`
 	OverallCalibration CalibrationSummary      `json:"overall_calibration"`
 	FamilyCalibrations []FamilyCalibration     `json:"family_calibrations"`
 	PriceTagEfficiency []PriceTagEfficiencyRow `json:"price_tag_efficiency"`
+	Promising          PromisingSummary        `json:"promising"`
 	LinterCorrelations []LinterCorrelationRow  `json:"linter_correlations"`
 	PairDiscovery      PairDiscoverySummary    `json:"pair_discovery"`
 	PolicyBacktests    []PolicyBacktestRow     `json:"policy_backtests"`

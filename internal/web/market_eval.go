@@ -22,6 +22,7 @@ type MarketEvalPage struct {
 	Families          []MarketEvalFamilyView
 	PriceTags         []MarketEvalPriceTagView
 	PriceTagChart     MarketEvalBarChartView
+	Promising         MarketEvalPromisingView
 	TicketCalibration MarketEvalTicketCalibrationView
 	CutBands          []MarketEvalCutBandView
 	CutChart          MarketEvalBarChartView
@@ -85,6 +86,34 @@ type MarketEvalFamilyView struct {
 	ActualHitPct   string
 	ErrorPct       string
 	BrierScore     string
+}
+
+// MarketEvalPromisingRowView is one row in the Promising Picks eval section.
+type MarketEvalPromisingRowView struct {
+	Key            string
+	Label          string
+	N              int
+	Games          int
+	ExpectedHitPct string
+	ActualHitPct   string
+	ActualBarPct   string
+	ExpectedBarPct string
+	HitEdgePct     string
+	EdgePositive   bool
+	EdgeNegative   bool
+	ROIPct         string
+	BrierScore     string
+	Enough         bool
+	SparseLabel    string
+}
+
+// MarketEvalPromisingView holds the Promising Picks tier and cue breakdowns.
+type MarketEvalPromisingView struct {
+	Show       bool
+	MinSamples int
+	MinGames   int
+	Tiers      []MarketEvalPromisingRowView
+	Cues       []MarketEvalPromisingRowView
 }
 
 // MarketEvalPriceTagView summarizes payout efficiency for one PriceTag.
@@ -257,6 +286,7 @@ func buildMarketEvalPage(base MarketEvalPage, snap *eval.Snapshot) MarketEvalPag
 	base.Calibration = buildCalibrationView(report.OverallCalibration)
 	base.Families = buildFamilyViews(report.FamilyCalibrations)
 	base.PriceTags, base.PriceTagChart = buildPriceTagViews(report.PriceTagEfficiency)
+	base.Promising = buildPromisingEvalView(report.Promising)
 	base.TicketCalibration = buildTicketCalibrationView(report.TicketCalibration)
 	base.CutContext = MarketEvalCutContextView{
 		WeeksEvaluated: report.CutBands.WeeksEvaluated,
@@ -268,6 +298,48 @@ func buildMarketEvalPage(base MarketEvalPage, snap *eval.Snapshot) MarketEvalPag
 	base.SmallPolicyBacktests, base.LargePolicyBacktests = partitionPolicyViews(base.PolicyBacktests)
 	base.LinterRows = buildLinterViews(report.LinterCorrelations)
 	return base
+}
+
+func buildPromisingEvalView(summary eval.PromisingSummary) MarketEvalPromisingView {
+	if len(summary.Tiers) == 0 && len(summary.Cues) == 0 {
+		return MarketEvalPromisingView{}
+	}
+	mapRow := func(r eval.PromisingBucketRow) MarketEvalPromisingRowView {
+		view := MarketEvalPromisingRowView{
+			Key:            r.Key,
+			Label:          r.Label,
+			N:              r.N,
+			Games:          r.Games,
+			ExpectedHitPct: fmt.Sprintf("%.1f%%", r.ExpectedHitPct),
+			ActualHitPct:   fmt.Sprintf("%.1f%%", r.ActualHitPct),
+			ActualBarPct:   fmt.Sprintf("%.1f", math.Max(0, math.Min(100, r.ActualHitPct))),
+			ExpectedBarPct: fmt.Sprintf("%.1f", math.Max(0, math.Min(100, r.ExpectedHitPct))),
+			HitEdgePct:     fmt.Sprintf("%+.1f%%", r.HitEdgePct),
+			EdgePositive:   r.Enough && r.HitEdgePct > 0.05,
+			EdgeNegative:   r.Enough && r.HitEdgePct < -0.05,
+			ROIPct:         fmt.Sprintf("%+.1f%%", r.ROIPct),
+			BrierScore:     fmt.Sprintf("%.4f", r.BrierScore),
+			Enough:         r.Enough,
+		}
+		if !r.Enough {
+			view.SparseLabel = fmt.Sprintf("Too few legs yet (n=%d)", r.N)
+		}
+		return view
+	}
+	view := MarketEvalPromisingView{
+		Show:       true,
+		MinSamples: summary.MinSamples,
+		MinGames:   summary.MinGames,
+		Tiers:      make([]MarketEvalPromisingRowView, 0, len(summary.Tiers)),
+		Cues:       make([]MarketEvalPromisingRowView, 0, len(summary.Cues)),
+	}
+	for _, r := range summary.Tiers {
+		view.Tiers = append(view.Tiers, mapRow(r))
+	}
+	for _, r := range summary.Cues {
+		view.Cues = append(view.Cues, mapRow(r))
+	}
+	return view
 }
 
 func buildCalibrationView(cal eval.CalibrationSummary) MarketEvalCalibrationView {

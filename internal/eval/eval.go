@@ -51,6 +51,7 @@ func EvaluateSlateWithContext(ctx context.Context, slate MarketSlate, opts Optio
 	overall := buildCalibrationSummary(allLegs)
 	families := buildFamilyCalibrations(allLegs)
 	priceTags := buildPriceTagEfficiency(allLegs)
+	promising := buildPromisingSummary(allLegs)
 
 	linterRows, err := buildLinterCorrelationsCtx(ctx, slate)
 	if err != nil {
@@ -78,6 +79,7 @@ func EvaluateSlateWithContext(ctx context.Context, slate MarketSlate, opts Optio
 		OverallCalibration: overall,
 		FamilyCalibrations: families,
 		PriceTagEfficiency: priceTags,
+		Promising:          promising,
 		LinterCorrelations: linterRows,
 		PairDiscovery:      pairSummary,
 		PolicyBacktests:    policyRows,

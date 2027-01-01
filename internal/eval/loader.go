@@ -38,10 +38,32 @@ func LoadMarketSlate(ctx context.Context, store *db.Store, filter Filter) (Marke
 		},
 	}
 
+	seasonTeamWeeks := make(map[int][]db.NFLverseTeamWeek)
+	seasonPlayerWeeks := make(map[int][]db.NFLversePlayerWeek)
+
 	for _, week := range weeks {
 		if err := ctx.Err(); err != nil {
 			return MarketSlate{}, err
 		}
+		if _, ok := seasonTeamWeeks[week.Season]; !ok {
+			tw, err := store.NFLverseTeamWeeksForSeason(ctx, week.Season, 2)
+			if err == nil {
+				seasonTeamWeeks[week.Season] = tw
+			} else {
+				seasonTeamWeeks[week.Season] = nil
+			}
+		}
+		if _, ok := seasonPlayerWeeks[week.Season]; !ok {
+			pw, err := store.NFLversePlayerWeeksForSeason(ctx, week.Season, 2)
+			if err == nil {
+				seasonPlayerWeeks[week.Season] = pw
+			} else {
+				seasonPlayerWeeks[week.Season] = nil
+			}
+		}
+		weekTeamEPA := buildPriorTeamEPA(seasonTeamWeeks[week.Season], week.WeekNum)
+		weekPlayerStats := buildPriorPlayerStats(seasonPlayerWeeks[week.Season], week.WeekNum)
+
 		weekGames, gamesErr := store.GamesForWeek(ctx, week.ID)
 		if gamesErr != nil {
 			return MarketSlate{}, fmt.Errorf("load week %d games: %w", week.ID, gamesErr)
@@ -60,7 +82,9 @@ func LoadMarketSlate(ctx context.Context, store *db.Store, filter Filter) (Marke
 			}
 			slate.Coverage.FinalGames++
 
-			cov, evalGame := evaluateFinalGame(ctx, store, week, g, matchGames, archiveCache)
+			cov, evalGame := evaluateFinalGame(
+				ctx, store, week, g, matchGames, archiveCache, weekTeamEPA, weekPlayerStats,
+			)
 			slate.Coverage.addGame(cov)
 			if evalGame != nil {
 				slate.Games = append(slate.Games, *evalGame)
@@ -85,6 +109,8 @@ func evaluateFinalGame(
 	g db.Game,
 	matchGames []odds.MatchGame,
 	archiveCache *replay.ArchiveCache,
+	teamEPA map[string]*analyzer.TeamDefenseProfile,
+	playerStats map[string]analyzer.PlayerStats,
 ) (gameCoverage, *EvaluatedGame) {
 	cov := gameCoverage{
 		SettledByMarket: make(map[string]int),
@@ -115,6 +141,10 @@ func evaluateFinalGame(
 
 	converted := replay.BuildBasePreKickoffGame(g)
 	replay.AttachPreKickoffOddsSignals(&converted, g, preKickoffOdds)
+	if len(teamEPA) > 0 {
+		converted.HomeEPA = teamEPA[g.HomeTeam]
+		converted.AwayEPA = teamEPA[g.AwayTeam]
+	}
 
 	score := grader.GameScore{
 		HomeTeam:  g.HomeTeam,
@@ -169,6 +199,11 @@ func evaluateFinalGame(
 		cov.SettledByMarket[leg.Market]++
 
 		report := analyzer.GradeLeg(leg, converted, true)
+		var stats analyzer.PlayerStats
+		if leg.PlayerID != "" {
+			stats = playerStats[leg.PlayerID]
+		}
+		cues := ScoreLegStatsCues(leg, converted, stats)
 		evalGame.Legs = append(evalGame.Legs, EvaluatedLeg{
 			GameID:      g.ID,
 			Season:      week.Season,
@@ -179,6 +214,9 @@ func evaluateFinalGame(
 			DecimalOdds: parlay.AmericanToDecimal(leg.Odds),
 			HoldPct:     lookupQuoteHold(converted, leg),
 			Family:      MarketFamilyFor(leg.Market),
+			StatsCues:   cues,
+			CueCount:    len(cues),
+			IsPromising: len(cues) >= 2 && report.Value.Tag != analyzer.PriceTagRipOff,
 		})
 	}
 
