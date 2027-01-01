@@ -1097,7 +1097,7 @@ func statsCueChip(row board.Row, cue board.StatsCue) (SignalCueChip, bool) {
 	case board.StatsCueGameEnv:
 		return SignalCueChip{
 			Kind:  string(cue.Kind),
-			Short: "Env",
+			Short: "",
 			Label: cue.Env.Label,
 			Title: title,
 		}, true
