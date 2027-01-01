@@ -937,7 +937,14 @@ func signalNoteView(signal board.SignalFilter, from string, slipFull bool) Signa
 	if slipFull {
 		caveat += " Your slip is full."
 	}
-	return SignalsNoteView{Tip: termTip(slug, label, from), Caveat: caveat}
+	tip := termTip(slug, label, from)
+	if signal == board.SignalStats {
+		tip.Links = append(tip.Links, TermTipLink{
+			Label: "See eval results →",
+			Href:  "/docs/market-eval#promising",
+		})
+	}
+	return SignalsNoteView{Tip: tip, Caveat: caveat}
 }
 
 func signalNoteCopy(signal board.SignalFilter) (slug, label, caveat string) {

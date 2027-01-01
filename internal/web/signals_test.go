@@ -88,6 +88,8 @@ func TestSignalsScreenTabsCountsFiltersAndReasons(t *testing.T) {
 	assert.Contains(t, promisingBody, `data-promising-tier`)
 	assert.Contains(t, promisingBody, `data-signal-cue="last_five"`)
 	assert.Contains(t, promisingBody, `data-signal-cue="vacated"`)
+	assert.Contains(t, promisingBody, `href="/docs/market-eval#promising"`)
+	assert.Contains(t, promisingBody, "See eval results")
 
 	// Only markets and games with matches get filter chips.
 	assert.NotContains(t, goodBody, `data-signal-market="kicking"`)
