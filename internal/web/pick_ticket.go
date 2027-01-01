@@ -66,8 +66,8 @@ func (t TicketView) PriceChance() PriceChanceView {
 // the chance stays prominent while the price sits small beside it.
 func (t TicketView) HeroPriceChance() PriceChanceView {
 	view := t.PriceChance()
-	view.ChanceClass = "text-2xl font-bold text-ink"
-	view.PriceClass = "text-xs font-normal text-ink-muted"
+	view.ChanceClass = "text-2xl font-bold text-surface-ink"
+	view.PriceClass = "text-xs font-normal text-surface-ink-muted"
 	return view
 }
 

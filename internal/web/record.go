@@ -1428,7 +1428,7 @@ func chartDotClass(tone string) string {
 	case "accent":
 		return "fill-accent stroke-surface"
 	default:
-		return "fill-ink-muted stroke-surface"
+		return "fill-surface-ink-muted stroke-surface"
 	}
 }
 
@@ -1587,7 +1587,7 @@ func buildRecordMemberPage(
 	for _, row := range leaderboard {
 		if row.UserID == targetUser.ID {
 			member = row
-			member.AvgLegOddsPriceChance.Class = "font-mono text-sm sm:text-base font-semibold tabular-nums text-ink"
+			member.AvgLegOddsPriceChance.Class = "font-mono text-sm sm:text-base font-semibold tabular-nums text-surface-ink"
 			break
 		}
 	}
@@ -2432,12 +2432,12 @@ func buildVersusRecordView(book record.VersusBook, users []db.User, period recor
 	for _, entry := range book.Slips {
 		podium := make([]VersusRecordPodiumPillView, 0, len(entry.Podium))
 		for _, p := range entry.Podium {
-			class := "border-line bg-surface-2 text-ink-muted"
+			class := "border-line bg-surface-2 text-surface-2-ink-muted"
 			switch {
 			case p.IsHouse && entry.HouseWon:
 				class = "border-danger bg-danger-soft text-danger-ink font-semibold"
 			case p.IsHouse:
-				class = "border-line-strong bg-surface-2 text-ink font-semibold"
+				class = "border-line-strong bg-surface-2 text-surface-2-ink font-semibold"
 			case p.Status == slips.VersusStatusWon:
 				class = "border-positive bg-positive-soft text-positive-ink font-medium"
 			}

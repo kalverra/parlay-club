@@ -694,7 +694,7 @@ func formatLiveSummaryLine(won, lost, pushVoid, total int) string {
 const (
 	livePillBustedClass  = "border-danger bg-danger-soft text-danger-ink"
 	livePillCashedClass  = "border-positive bg-positive-soft text-positive-ink"
-	livePillSettledClass = "border-line-strong bg-surface-2 text-ink-muted"
+	livePillSettledClass = "border-line-strong bg-surface-2 text-surface-2-ink-muted"
 	livePillAliveClass   = "border-positive bg-positive-soft text-positive-ink"
 )
 

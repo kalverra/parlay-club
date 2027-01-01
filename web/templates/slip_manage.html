@@ -4,14 +4,14 @@
     <div class="ui-mode-banner rounded-lg" data-mode="{{.Slip.Mode.Key}}">
       {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-        <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight text-ink sm:text-xl">Manage {{.Slip.Name}}</h1>
+        <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight text-surface-ink sm:text-xl">Manage {{.Slip.Name}}</h1>
         {{if and .Slip.IsVersus .Slip.RulesSummary}}
-          <span class="shrink-0 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-ink-muted">
+          <span class="shrink-0 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-surface-ink-muted">
             {{.Slip.RulesSummary}}
           </span>
         {{end}}
       </div>
-      <span class="shrink-0 rounded-full border border-line-strong bg-surface px-2.5 py-0.5 text-xs font-medium text-ink-muted">
+      <span class="shrink-0 rounded-full border border-line-strong bg-surface px-2.5 py-0.5 text-xs font-medium text-surface-ink-muted">
         {{.Slip.Status}}
       </span>
     </div>
@@ -27,9 +27,9 @@
     class="ui-card ui-card-pad space-y-2.5 sm:space-y-3"
   >
     <div class="space-y-0.5">
-      <h2 class="text-sm font-semibold text-ink">Rename slip</h2>
+      <h2 class="text-sm font-semibold text-surface-ink">Rename slip</h2>
       {{if .Slip.IsRecurring}}
-        <p class="text-xs text-ink-muted">
+        <p class="text-xs text-surface-ink-muted">
           Renames only this week&rsquo;s slip; the recurring schedule stays unchanged.
         </p>
       {{end}}
@@ -42,13 +42,13 @@
     <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink{{if not .RenameError}} hidden{{end}}" data-form-error role="alert">
       {{.RenameError}}
     </p>
-    <label class="block text-sm text-ink">
+    <label class="block text-sm text-surface-ink">
       Name
       <input
         type="text"
         name="name"
         value="{{.Name}}"
-        class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+        class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-surface-2-ink"
       >
     </label>
     <button
@@ -72,8 +72,8 @@
       data-slip-manage-form
     >
       <div class="space-y-0.5">
-        <h2 class="text-sm font-semibold text-ink">Slip settings</h2>
-        <p class="text-xs text-ink-muted">
+        <h2 class="text-sm font-semibold text-surface-ink">Slip settings</h2>
+        <p class="text-xs text-surface-ink-muted">
           Adjust legs per member, who&rsquo;s picking, or eligible games. Existing legs stay in place.
         </p>
       </div>
@@ -86,12 +86,12 @@
         {{.SettingsError}}
       </p>
       {{if .ShowOtherLegsNote}}
-        <p class="rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs text-ink-muted">
+        <p class="rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs text-surface-2-ink-muted">
           Other members already have legs on this slip. Changes here affect everyone and log an activity entry.
         </p>
       {{end}}
 
-      <label class="block text-sm text-ink">
+      <label class="block text-sm text-surface-ink">
         Legs per member
         <input
           type="number"
@@ -99,14 +99,14 @@
           min="1"
           max="5"
           value="{{.LegsPerMember}}"
-          class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+          class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-surface-2-ink"
         >
       </label>
 
       <fieldset class="space-y-2">
-        <legend class="text-sm text-ink">Members</legend>
+        <legend class="text-sm text-surface-ink">Members</legend>
         {{range .Members}}
-          <label class="flex min-h-11 items-center justify-between gap-2 rounded-md border border-line bg-surface-2 px-2.5 py-1.5 text-sm text-ink">
+          <label class="flex min-h-11 items-center justify-between gap-2 rounded-md border border-line bg-surface-2 px-2.5 py-1.5 text-sm text-surface-2-ink">
             <span class="flex min-w-0 items-center gap-2">
               {{if .Locked}}
                 <input type="hidden" name="member_id" value="{{.ID}}">
@@ -117,7 +117,7 @@
               <span class="ui-identity-wrap">{{.Name}}</span>
             </span>
             {{if .Locked}}
-              <span class="rounded-full border border-line-strong bg-surface px-2 py-0.5 text-2xs font-medium text-ink-muted">
+              <span class="rounded-full border border-line-strong bg-surface px-2 py-0.5 text-2xs font-medium text-surface-ink-muted">
                 {{.LegCount}} {{if eq .LegCount 1}}leg{{else}}legs{{end}}
               </span>
             {{end}}
@@ -125,11 +125,11 @@
         {{end}}
       </fieldset>
 
-      <label class="block text-sm text-ink">
+      <label class="block text-sm text-surface-ink">
         Slate scope
         <select
           name="slate_scope"
-          class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+          class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-surface-2-ink"
           data-manage-scope-select
         >
           {{range .SlateScopes}}
@@ -153,14 +153,14 @@
             {{end}}
           </div>
         {{end}}
-        <p class="text-xs text-ink-muted" data-selected-games-count>
+        <p class="text-xs text-surface-ink-muted" data-selected-games-count>
           {{.SelectedGames}} {{if eq .SelectedGames 1}}game{{else}}games{{end}} selected
         </p>
         {{if .Games}}
           <fieldset class="space-y-1.5">
             <legend class="sr-only">Eligible games</legend>
             {{range .Games}}
-              <label class="flex min-h-11 items-center justify-between gap-2 rounded-md border border-line bg-surface-2 px-2.5 py-1.5 text-sm text-ink">
+              <label class="flex min-h-11 items-center justify-between gap-2 rounded-md border border-line bg-surface-2 px-2.5 py-1.5 text-sm text-surface-2-ink">
                 <span class="flex min-w-0 items-center gap-2">
                   {{if .HasLegs}}
                     <input type="hidden" name="game_id" value="{{.ID}}">
@@ -178,17 +178,17 @@
                 </span>
                 <span class="flex items-center gap-2">
                   {{if .HasLegs}}
-                    <span class="rounded-full border border-line-strong bg-surface px-2 py-0.5 text-2xs font-medium text-ink-muted">
+                    <span class="rounded-full border border-line-strong bg-surface px-2 py-0.5 text-2xs font-medium text-surface-ink-muted">
                       Has legs
                     </span>
                   {{end}}
-                  <time datetime="{{.KickoffISO}}" class="text-xs text-ink-muted">{{.KickoffISO}}</time>
+                  <time datetime="{{.KickoffISO}}" class="text-xs text-surface-ink-muted">{{.KickoffISO}}</time>
                 </span>
               </label>
             {{end}}
           </fieldset>
         {{else}}
-          <p class="text-sm text-ink-muted">No upcoming games left in this week.</p>
+          <p class="text-sm text-surface-ink-muted">No upcoming games left in this week.</p>
         {{end}}
       </div>
 
@@ -225,27 +225,27 @@
   {{else if .IsLocked}}
     <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3">
       <div class="space-y-0.5">
-        <h2 class="text-sm font-semibold text-ink">Slip settings</h2>
-        <p class="text-xs text-ink-muted">
+        <h2 class="text-sm font-semibold text-surface-ink">Slip settings</h2>
+        <p class="text-xs text-surface-ink-muted">
           Locked slips cannot change legs per member, members, or slate scope. Reopen the slip to edit settings.
         </p>
       </div>
       <dl class="grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface-2 p-2.5 text-xs sm:p-3">
         <div>
-          <dt class="text-ink-muted">Scope</dt>
-          <dd class="font-medium text-ink">{{.Slip.ScopeLabel}}</dd>
+          <dt class="text-surface-ink-muted">Scope</dt>
+          <dd class="font-medium text-surface-ink">{{.Slip.ScopeLabel}}</dd>
         </div>
         <div>
-          <dt class="text-ink-muted">Legs per member</dt>
-          <dd class="font-medium text-ink">{{.Slip.LegsPerMember}}</dd>
+          <dt class="text-surface-ink-muted">Legs per member</dt>
+          <dd class="font-medium text-surface-ink">{{.Slip.LegsPerMember}}</dd>
         </div>
         <div>
-          <dt class="text-ink-muted">Members</dt>
-          <dd class="font-medium text-ink">{{.Slip.MemberCount}}</dd>
+          <dt class="text-surface-ink-muted">Members</dt>
+          <dd class="font-medium text-surface-ink">{{.Slip.MemberCount}}</dd>
         </div>
         <div>
-          <dt class="text-ink-muted">Total legs</dt>
-          <dd class="font-medium text-ink">{{.Slip.TotalLegCount}}</dd>
+          <dt class="text-surface-ink-muted">Total legs</dt>
+          <dd class="font-medium text-surface-ink">{{.Slip.TotalLegCount}}</dd>
         </div>
       </dl>
       <form
@@ -268,27 +268,27 @@
   {{else}}
     <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3">
       <div class="space-y-0.5">
-        <h2 class="text-sm font-semibold text-ink">Slip settings</h2>
-        <p class="text-xs text-ink-muted">
+        <h2 class="text-sm font-semibold text-surface-ink">Slip settings</h2>
+        <p class="text-xs text-surface-ink-muted">
           Settings are locked for Record Book history.
         </p>
       </div>
       <dl class="grid grid-cols-2 gap-2 rounded-lg border border-line bg-surface-2 p-2.5 text-xs sm:p-3">
         <div>
-          <dt class="text-ink-muted">Scope</dt>
-          <dd class="font-medium text-ink">{{.Slip.ScopeLabel}}</dd>
+          <dt class="text-surface-ink-muted">Scope</dt>
+          <dd class="font-medium text-surface-ink">{{.Slip.ScopeLabel}}</dd>
         </div>
         <div>
-          <dt class="text-ink-muted">Legs per member</dt>
-          <dd class="font-medium text-ink">{{.Slip.LegsPerMember}}</dd>
+          <dt class="text-surface-ink-muted">Legs per member</dt>
+          <dd class="font-medium text-surface-ink">{{.Slip.LegsPerMember}}</dd>
         </div>
         <div>
-          <dt class="text-ink-muted">Members</dt>
-          <dd class="font-medium text-ink">{{.Slip.MemberCount}}</dd>
+          <dt class="text-surface-ink-muted">Members</dt>
+          <dd class="font-medium text-surface-ink">{{.Slip.MemberCount}}</dd>
         </div>
         <div>
-          <dt class="text-ink-muted">Total legs</dt>
-          <dd class="font-medium text-ink">{{.Slip.TotalLegCount}}</dd>
+          <dt class="text-surface-ink-muted">Total legs</dt>
+          <dd class="font-medium text-surface-ink">{{.Slip.TotalLegCount}}</dd>
         </div>
       </dl>
     </section>
@@ -298,11 +298,11 @@
     <section class="ui-card border-danger bg-danger-soft/30 ui-card-pad space-y-2.5 sm:space-y-3" data-danger-zone>
       <div class="space-y-0.5">
         <h2 class="text-sm font-semibold text-danger-ink">Danger zone</h2>
-        <p class="text-xs text-ink-muted">
+        <p class="text-xs text-surface-ink-muted">
           Deleting this slip cannot be undone.
         </p>
       </div>
-      <ul class="list-disc space-y-1 pl-4 text-xs text-ink">
+      <ul class="list-disc space-y-1 pl-4 text-xs text-surface-ink">
         {{range .DeleteBlastRadius}}
           <li>{{.}}</li>
         {{end}}
@@ -319,7 +319,7 @@
         <p class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm text-danger-ink{{if not .DeleteError}} hidden{{end}}" data-form-error role="alert">
           {{.DeleteError}}
         </p>
-        <label class="block text-sm text-ink">
+        <label class="block text-sm text-surface-ink">
           Type <span class="font-semibold">{{.Slip.Name}}</span> to confirm
           <input
             type="text"
@@ -327,7 +327,7 @@
             value="{{.ConfirmName}}"
             autocomplete="off"
             data-delete-confirm-input
-            class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+            class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-surface-2-ink"
           >
         </label>
         <button
@@ -343,8 +343,8 @@
   {{else}}
     <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3" data-delete-low>
       <div class="space-y-0.5">
-        <h2 class="text-sm font-semibold text-ink">Delete slip</h2>
-        <p class="text-xs text-ink-muted">
+        <h2 class="text-sm font-semibold text-surface-ink">Delete slip</h2>
+        <p class="text-xs text-surface-ink-muted">
           {{.DeleteSummary}}.{{if .Slip.IsRecurring}} Skips this week&rsquo;s recurring slip; future weeks stay scheduled.{{else}} Permanently removes this slip.{{end}}
         </p>
       </div>

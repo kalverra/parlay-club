@@ -279,7 +279,7 @@ func exportLinkViews(
 		priceChance := newPriceChanceView(link.Price, resolver.HitChance(leg))
 		priceChance.Class = "shrink-0"
 		priceChance.PriceClass = "ui-odds"
-		priceChance.ChanceClass = "text-xs text-ink-muted"
+		priceChance.ChanceClass = "text-xs text-surface-ink-muted"
 		out = append(out, ExportLinkView{
 			Selection:   link.Leg.Selection,
 			URL:         link.URL,

@@ -115,7 +115,7 @@
   .ui-leg-symbol[data-lint-severity="note"] {
     border-color: var(--line-strong);
     background-color: var(--surface-2);
-    color: var(--ink-muted);
+    color: var(--surface-2-ink-muted);
   }
 
   .ui-leg-link-body {

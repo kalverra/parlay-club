@@ -323,15 +323,15 @@ exemption, all decided pair by pair)
 Risk: medium (every screen's colors shift at once; the Go check and the audit catch a contrast miss, but a theme that
 lost its character is only caught by the screenshot review)
 
-- [ ] Inventory every text and background pair the app renders (canvas, chrome, both card surfaces, accent and status
+- [x] Inventory every text and background pair the app renders (canvas, chrome, both card surfaces, accent and status
       fills, every `-soft` fill, mode, grade, and chance inks, and any color used as text), add `web/tailwind/pairs.css`
       with one `--pair-*` declaration per pair plus an optional base, and import it from `input.css` right after
       `themes.css`.
-- [ ] Add `web/theme_pairs_test.go` with a color parser that accepts `#rgb`, `#rrggbb`, and `rgb(r g b / a)`, composite
+- [x] Add `web/theme_pairs_test.go` with a color parser that accepts `#rgb`, `#rrggbb`, and `rgb(r g b / a)`, composite
       a translucent background over its base, require 4.5:1 for every pair in all five themes, fail on a pair naming a
       token a theme lacks or a translucent background with no base, assert every pair token appears in at least one
       pair, assert the compiled `app.css` still carries each theme's tokens, and delete `TestHolidayThemeContrast`.
-- [ ] Retune only the failing values in `web/tailwind/themes.css` until the check passes in all five themes, moving the
+- [x] Retune only the failing values in `web/tailwind/themes.css` until the check passes in all five themes, moving the
       ink before the fill and taking the smallest step that clears the bar with margin, and record the before and after
       ratios and the screenshot review at `412 × 915` in the handoff.
 
@@ -343,12 +343,12 @@ tests that pin exact class strings)
 Risk: medium (a wrong rename is a visible text change on a live screen; the audit catches contrast and size, and the
 contract tests catch a renamed pinned string, but only a careful diff catches a label that changed meaning)
 
-- [ ] Add the six surface ink tokens to every theme and map them in `web/tailwind/tokens.css`, then convert the
+- [x] Add the six surface ink tokens to every theme and map them in `web/tailwind/tokens.css`, then convert the
       templates that sit on a card surface to `text-surface-ink`, `text-surface-ink-muted`, `text-surface-ink-subtle`,
       `fill-surface-*`, and the `surface-2` names.
-- [ ] Convert the class strings in `internal/web/*.go` and update the contract tests that pin them
+- [x] Convert the class strings in `internal/web/*.go` and update the contract tests that pin them
       (`template_components_test.go`, `static_test.go`, `contrast_test.go`, `layout_test.go`) in the same task.
-- [ ] Move every remaining card ink on the page canvas to `text-page-ink` or `text-page-muted`, and run the five-theme
+- [x] Move every remaining card ink on the page canvas to `text-page-ink` or `text-page-muted`, and run the five-theme
       audit to settle each ambiguous one, fixing the pair or the template rather than recording a finding.
 
 ### Phase 3: Retire the background-less inks and fix chart labels
@@ -359,11 +359,11 @@ color, and the harness gains a `fill` sample)
 Risk: medium (removing the retired utilities changes every screen at once, and the harness change can surface findings
 the allowances still mask)
 
-- [ ] Update every component and override rule that binds `--ink`, `--ink-muted`, or `--ink-subtle` to the surface token
+- [x] Update every component and override rule that binds `--ink`, `--ink-muted`, or `--ink-subtle` to the surface token
       for the background that rule paints, then remove the retired tokens from all five themes and from `tokens.css`.
-- [ ] Add the Go guard that fails when a template or an `internal/web` Go source names `text-ink`, `text-ink-muted`,
+- [x] Add the Go guard that fails when a template or an `internal/web` Go source names `text-ink`, `text-ink-muted`,
       `text-ink-subtle`, or `fill-ink*`, and fix whatever it finds.
-- [ ] Convert every SVG chart label to `fill="currentColor"` with a pair-named text color, drop `opacity-*` from chart
+- [x] Convert every SVG chart label to `fill="currentColor"` with a pair-named text color, drop `opacity-*` from chart
       labels, teach `scripts/phone-harness.ts` to sample `fill` for SVG text, and fix any contrast finding the new
       samples surface.
 
@@ -375,12 +375,12 @@ stay inside their budgets)
 Risk: medium (removing 90 allowances turns any residual contrast miss into a red run, and the audit now walks five
 themes)
 
-- [ ] Delete every `low-contrast` entry from `scripts/phone-allow.json`, keeping the two invite-input `clipped`
+- [x] Delete every `low-contrast` entry from `scripts/phone-allow.json`, keeping the two invite-input `clipped`
       allowances, and make `DEFAULT_THEMES` in `scripts/phone-harness.ts` the five themes while `--all-themes` keeps
       working as an alias.
-- [ ] Add `scripts/phone-allow.test.ts` that fails on any `low-contrast` allowance and on an audit theme list that does
+- [x] Add `scripts/phone-allow.test.ts` that fails on any `low-contrast` allowance and on an audit theme list that does
       not match the `[data-theme]` blocks in `web/tailwind/themes.css`, then run the five-theme audit to
       `low-contrast=0` and fix any residual miss with a pair.
-- [ ] Record the palette-pair contract and the five-theme audit gate in `ARCHITECTURE.md` under "Phone-first layout and
+- [x] Record the palette-pair contract and the five-theme audit gate in `ARCHITECTURE.md` under "Phone-first layout and
       density", update the allowance and baseline paragraphs in `docs/concepts/phone-ui.md` net-neutral or shorter, and
       name the card ink utilities by their background in `docs/reference/routes.md` under "Semantic theme tokens".

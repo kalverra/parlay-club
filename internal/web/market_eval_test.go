@@ -212,8 +212,8 @@ func TestMarketEvalPopulatedChartsAndWarmReads(t *testing.T) {
 		assert.NotContains(t, ticketChart, "fill-danger")
 
 		// Phone-width negative Units P/L must use danger-ink without muted-ink overriding it.
-		assert.NotContains(t, body, "text-ink-muted text-danger-ink")
-		assert.NotContains(t, body, "text-ink-muted text-positive-ink")
+		assert.NotContains(t, body, "text-surface-ink-muted text-danger-ink")
+		assert.NotContains(t, body, "text-surface-ink-muted text-positive-ink")
 		assert.Contains(t, body, `<p class="text-danger-ink">-4.50u</p>`)
 		assert.Contains(t, body, `<p class="text-danger-ink">-3.00u</p>`)
 

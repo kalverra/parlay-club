@@ -2,7 +2,7 @@
 {{if .StandoutLines}}
 <div class="space-y-1" data-record-standouts>
   {{range .StandoutLines}}
-    <p class="text-sm font-medium text-ink">{{.}}</p>
+    <p class="text-sm font-medium text-surface-ink">{{.}}</p>
   {{end}}
 </div>
 {{end}}
@@ -18,15 +18,15 @@
   <div class="grid gap-2.5 sm:gap-3 sm:grid-cols-2">
     {{range .PatternGroups}}
       <section class="ui-card ui-card-pad space-y-1.5" data-record-pattern-group="{{.Key}}">
-        <h3 class="text-sm font-semibold text-ink">{{.Title}}</h3>
+        <h3 class="text-sm font-semibold text-surface-ink">{{.Title}}</h3>
         <div class="divide-y divide-line">
           {{range .Rows}}
             <div class="flex items-center justify-between gap-2 py-1.5" data-record-pattern-row="{{.Key}}">
-              <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium text-ink">{{.Label}}</p>
+              <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium text-surface-ink">{{.Label}}</p>
               <div class="flex shrink-0 items-center gap-2 font-mono text-xs tabular-nums">
-                <span class="text-ink-muted">{{.Record}}</span>
-                <span class="text-ink-muted">{{.HitPct}}</span>
-                <span class="{{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.UnitsPL}}</span>
+                <span class="text-surface-ink-muted">{{.Record}}</span>
+                <span class="text-surface-ink-muted">{{.HitPct}}</span>
+                <span class="{{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">{{.UnitsPL}}</span>
               </div>
             </div>
           {{end}}
@@ -48,16 +48,16 @@
   <span class="flex items-start justify-between gap-2">
     <span class="flex min-w-0 items-start gap-2">
       {{template "leg-visual" .Leg.Visual}}
-      <span class="min-w-0 text-sm font-semibold leading-snug text-ink">{{.Leg.Selection}}</span>
+      <span class="min-w-0 text-sm font-semibold leading-snug text-surface-ink">{{.Leg.Selection}}</span>
     </span>
     <span class="ui-stamp shrink-0 text-2xs {{.Leg.ResultClass}}">{{.Leg.Result}}</span>
   </span>
-  <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+  <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-surface-ink-muted">
     {{template "price-chance" .Leg.PriceChance}}
     {{if .Leg.MarketLabel}}<span>{{.Leg.MarketLabel}}</span>{{end}}
   </span>
   {{template "record-final-line" .Leg.Final}}
-  <span class="block text-2xs text-ink-subtle">
+  <span class="block text-2xs text-surface-ink-subtle">
     {{if .Leg.MemberName}}{{.Leg.MemberName}} &middot; {{end}}{{if .Leg.WeekLabel}}{{.Leg.WeekLabel}} &middot; {{end}}{{.Leg.SlipName}}
   </span>
 </a>
@@ -65,11 +65,11 @@
 
 {{define "record-final-line"}}
 {{if .Has}}
-  <span class="block text-xs font-medium tabular-nums text-ink" data-record-final>
+  <span class="block text-xs font-medium tabular-nums text-surface-ink" data-record-final>
     {{.Stat}}{{if .Gap}} &middot; {{.Gap}}{{end}}
   </span>
   {{if .Detail}}
-    <span class="block text-2xs leading-snug tabular-nums text-ink-subtle">{{.Detail}}</span>
+    <span class="block text-2xs leading-snug tabular-nums text-surface-ink-subtle">{{.Detail}}</span>
   {{end}}
 {{end}}
 {{end}}
@@ -82,11 +82,11 @@
   data-record-worst-beat
 >
   <span class="flex items-start justify-between gap-2">
-    <span class="min-w-0 text-sm font-semibold leading-snug text-ink">{{if .Beat.DecidingLeg}}{{.Beat.DecidingLeg}}{{else}}{{.Beat.SlipName}}{{end}}</span>
+    <span class="min-w-0 text-sm font-semibold leading-snug text-surface-ink">{{if .Beat.DecidingLeg}}{{.Beat.DecidingLeg}}{{else}}{{.Beat.SlipName}}{{end}}</span>
     <span class="ui-stamp badge-lost shrink-0 text-2xs">LOST</span>
   </span>
   {{if .Beat.DecidingLeg}}
-    <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-muted">
+    <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-surface-ink-muted">
       {{if .Beat.Odds}}{{template "price-chance" .Beat.PriceChance}}{{end}}
       {{if .Beat.MarketLabel}}<span>{{.Beat.MarketLabel}}</span>{{end}}
     </span>
@@ -95,7 +95,7 @@
   <span class="block text-xs font-medium {{if .Beat.HasPeak}}text-warning-ink{{else}}text-danger-ink{{end}}">
     {{.Beat.PeakText}}
   </span>
-  <span class="block text-2xs text-ink-subtle">
+  <span class="block text-2xs text-surface-ink-subtle">
     {{if .Beat.MemberName}}{{.Beat.MemberName}} &middot; {{end}}{{.Beat.WeekLabel}} &middot; {{.Beat.SlipName}}
   </span>
 </a>
@@ -104,20 +104,20 @@
 {{define "record-tally-row"}}
 <div class="flex items-center justify-between gap-2 py-1.5" data-record-tally-row>
   <div class="min-w-0 flex-1">
-    <p class="ui-identity-wrap text-sm font-medium text-ink">{{.Label}}</p>
-    <p class="text-xs text-ink-muted">
+    <p class="ui-identity-wrap text-sm font-medium text-surface-ink">{{.Label}}</p>
+    <p class="text-xs text-surface-ink-muted">
       {{.CountText}} &middot; {{.Record}}{{if ne .HitPct "–"}} &middot; {{.HitPct}}{{end}}
     </p>
   </div>
   {{if .ShowUnits}}
-    <span class="shrink-0 font-mono text-xs font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">{{.UnitsPL}}</span>
+    <span class="shrink-0 font-mono text-xs font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">{{.UnitsPL}}</span>
   {{end}}
 </div>
 {{end}}
 
 {{define "record-tally-block"}}
 <div class="space-y-1">
-  <h4 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-subtle">{{.Title}}</h4>
+  <h4 class="font-mono text-2xs font-bold uppercase tracking-wide text-surface-ink-subtle">{{.Title}}</h4>
   <div class="divide-y divide-line">
     {{range .Rows}}{{template "record-tally-row" .}}{{end}}
   </div>
@@ -136,7 +136,7 @@
       <div class="grid gap-2.5 sm:gap-3 lg:grid-cols-3">
         {{if .BestBets}}
           <section class="space-y-2" data-record-highlight="best-bets">
-            <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Best bets</h3>
+            <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-surface-ink-muted">Best bets</h3>
             <div class="space-y-2">
               {{range .BestBets}}{{template "record-highlight-leg-card" (dict "Leg" . "Mode" $.Mode)}}{{end}}
             </div>
@@ -144,7 +144,7 @@
         {{end}}
         {{if .WorstBets}}
           <section class="space-y-2" data-record-highlight="worst-bets">
-            <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Worst bets</h3>
+            <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-surface-ink-muted">Worst bets</h3>
             <div class="space-y-2">
               {{range .WorstBets}}{{template "record-highlight-leg-card" (dict "Leg" . "Mode" $.Mode)}}{{end}}
             </div>
@@ -152,7 +152,7 @@
         {{end}}
         {{if .WorstBeats}}
           <section class="space-y-2" data-record-highlight="worst-beats">
-            <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Worst beats</h3>
+            <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-surface-ink-muted">Worst beats</h3>
             <div class="space-y-2">
               {{range .WorstBeats}}{{template "record-worst-beat-card" (dict "Beat" . "Mode" $.Mode)}}{{end}}
             </div>
@@ -173,8 +173,8 @@
         {{if or .RideOrDieTeams .RideOrDiePlayers}}
           <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3" data-record-tally-section="ride-or-die">
             <div class="space-y-0.5">
-              <h3 class="text-sm font-semibold text-ink">Ride or die</h3>
-              <p class="text-xs text-ink-muted">Most legs backing a team or player</p>
+              <h3 class="text-sm font-semibold text-surface-ink">Ride or die</h3>
+              <p class="text-xs text-surface-ink-muted">Most legs backing a team or player</p>
             </div>
             {{if .RideOrDieTeams}}{{template "record-tally-block" (dict "Title" "Teams" "Rows" .RideOrDieTeams)}}{{end}}
             {{if .RideOrDiePlayers}}{{template "record-tally-block" (dict "Title" "Players" "Rows" .RideOrDiePlayers)}}{{end}}
@@ -183,8 +183,8 @@
         {{if or .CantStandTeams .CantStandPlayers}}
           <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3" data-record-tally-section="cant-stand">
             <div class="space-y-0.5">
-              <h3 class="text-sm font-semibold text-ink">Can&rsquo;t stand</h3>
-              <p class="text-xs text-ink-muted">Most legs against a team or player</p>
+              <h3 class="text-sm font-semibold text-surface-ink">Can&rsquo;t stand</h3>
+              <p class="text-xs text-surface-ink-muted">Most legs against a team or player</p>
             </div>
             {{if .CantStandTeams}}{{template "record-tally-block" (dict "Title" "Teams" "Rows" .CantStandTeams)}}{{end}}
             {{if .CantStandPlayers}}{{template "record-tally-block" (dict "Title" "Players" "Rows" .CantStandPlayers)}}{{end}}
@@ -193,8 +193,8 @@
         {{if or .GoodLuckTeams .GoodLuckPlayers}}
           <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3" data-record-tally-section="good-luck">
             <div class="space-y-0.5">
-              <h3 class="text-sm font-semibold text-ink">Good luck</h3>
-              <p class="text-xs text-ink-muted">Best flat-unit P/L by team or player, any side</p>
+              <h3 class="text-sm font-semibold text-surface-ink">Good luck</h3>
+              <p class="text-xs text-surface-ink-muted">Best flat-unit P/L by team or player, any side</p>
             </div>
             {{if .GoodLuckTeams}}{{template "record-tally-block" (dict "Title" "Teams" "Rows" .GoodLuckTeams)}}{{end}}
             {{if .GoodLuckPlayers}}{{template "record-tally-block" (dict "Title" "Players" "Rows" .GoodLuckPlayers)}}{{end}}
@@ -203,8 +203,8 @@
         {{if or .BadLuckTeams .BadLuckPlayers}}
           <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3" data-record-tally-section="bad-luck">
             <div class="space-y-0.5">
-              <h3 class="text-sm font-semibold text-ink">Bad luck</h3>
-              <p class="text-xs text-ink-muted">Worst flat-unit P/L by team or player, any side</p>
+              <h3 class="text-sm font-semibold text-surface-ink">Bad luck</h3>
+              <p class="text-xs text-surface-ink-muted">Worst flat-unit P/L by team or player, any side</p>
             </div>
             {{if .BadLuckTeams}}{{template "record-tally-block" (dict "Title" "Teams" "Rows" .BadLuckTeams)}}{{end}}
             {{if .BadLuckPlayers}}{{template "record-tally-block" (dict "Title" "Players" "Rows" .BadLuckPlayers)}}{{end}}
@@ -229,7 +229,7 @@
   <div class="grid gap-2.5 sm:grid-cols-2">
     {{if .PickedMost}}
       <section class="ui-card ui-card-pad space-y-1.5" data-pickem-team-section="picked-most">
-        <h3 class="text-sm font-semibold text-ink">Teams picked most</h3>
+        <h3 class="text-sm font-semibold text-surface-ink">Teams picked most</h3>
         <div class="divide-y divide-line">
           {{range .PickedMost}}{{template "record-tally-row" .}}{{end}}
         </div>
@@ -237,7 +237,7 @@
     {{end}}
     {{if .PickedAgainstMost}}
       <section class="ui-card ui-card-pad space-y-1.5" data-pickem-team-section="picked-against-most">
-        <h3 class="text-sm font-semibold text-ink">Teams picked against most</h3>
+        <h3 class="text-sm font-semibold text-surface-ink">Teams picked against most</h3>
         <div class="divide-y divide-line">
           {{range .PickedAgainstMost}}{{template "record-tally-row" .}}{{end}}
         </div>
@@ -245,7 +245,7 @@
     {{end}}
     {{if .BestTeams}}
       <section class="ui-card ui-card-pad space-y-1.5" data-pickem-team-section="best-teams">
-        <h3 class="text-sm font-semibold text-ink">Best teams</h3>
+        <h3 class="text-sm font-semibold text-surface-ink">Best teams</h3>
         <div class="divide-y divide-line">
           {{range .BestTeams}}{{template "record-tally-row" .}}{{end}}
         </div>
@@ -253,7 +253,7 @@
     {{end}}
     {{if .WorstTeams}}
       <section class="ui-card ui-card-pad space-y-1.5" data-pickem-team-section="worst-teams">
-        <h3 class="text-sm font-semibold text-ink">Worst teams</h3>
+        <h3 class="text-sm font-semibold text-surface-ink">Worst teams</h3>
         <div class="divide-y divide-line">
           {{range .WorstTeams}}{{template "record-tally-row" .}}{{end}}
         </div>

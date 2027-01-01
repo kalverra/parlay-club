@@ -7,11 +7,11 @@
     </p>
     {{template "docs-nav" .}}
     <nav class="flex flex-wrap gap-2 pt-1 text-xs">
-      <a href="#hit-chance" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Hit chance</a>
-      <a href="#value-grade" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Price tags</a>
-      <a href="#ticket-cost" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Book's cut and callouts</a>
-      <a href="#sweat-pacing" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Sweat pacing</a>
-      <a href="#lint-rules" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-ink hover:bg-surface-2">Construction review</a>
+      <a href="#hit-chance" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-surface-2-ink hover:bg-surface-2">Hit chance</a>
+      <a href="#value-grade" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-surface-2-ink hover:bg-surface-2">Price tags</a>
+      <a href="#ticket-cost" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-surface-2-ink hover:bg-surface-2">Book's cut and callouts</a>
+      <a href="#sweat-pacing" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-surface-2-ink hover:bg-surface-2">Sweat pacing</a>
+      <a href="#lint-rules" class="rounded-full border border-line-strong bg-surface px-2.5 py-1 text-surface-2-ink hover:bg-surface-2">Construction review</a>
     </nav>
   </div>
 
@@ -21,8 +21,8 @@
       {{range .Sections}}
         <article id="{{.Anchor}}" class="ui-card scroll-mt-16 space-y-2 p-4">
           {{if eq .Anchor "ticket-cost"}}<span id="parlay-grade" class="scroll-mt-16" aria-hidden="true"></span>{{end}}
-          <h3 class="text-sm font-semibold text-ink">{{.Label}}</h3>
-          <p class="text-xs text-ink-muted">{{.Rule}}</p>
+          <h3 class="text-sm font-semibold text-surface-ink">{{.Label}}</h3>
+          <p class="text-xs text-surface-ink-muted">{{.Rule}}</p>
         </article>
       {{end}}
     </div>
@@ -31,14 +31,14 @@
   <section id="value-grade-rows" class="space-y-2.5">
     <h2 class="text-base font-semibold text-page-ink">What moves a Price tag</h2>
     <p class="text-xs text-page-muted">Good Price needs a measured edge such as a good key number or a price better than the median book. Rip Off needs a material measured problem such as heavy chalk or a poor price. Estimated hold is a note and never moves the tag.</p>
-    <ul class="space-y-2 text-xs text-ink-muted">
+    <ul class="space-y-2 text-xs text-surface-ink-muted">
       {{range .Value}}
         <li class="ui-card flex items-start justify-between gap-3 p-3">
           <div class="min-w-0">
-            <p class="font-medium text-ink">{{.Label}}</p>
+            <p class="font-medium text-surface-ink">{{.Label}}</p>
             <p class="mt-0.5">{{.Rule}}</p>
           </div>
-          {{if .Points}}<span class="shrink-0 font-mono font-semibold tabular-nums text-ink">{{.Points}}</span>{{end}}
+          {{if .Points}}<span class="shrink-0 font-mono font-semibold tabular-nums text-surface-ink">{{.Points}}</span>{{end}}
         </li>
       {{end}}
     </ul>
@@ -47,14 +47,14 @@
   <section class="space-y-2.5">
     <h2 class="text-base font-semibold text-page-ink">What makes the cut and callout</h2>
     <p class="text-xs text-page-muted">Every priced leg has a share of its fair payout the book keeps. The ticket cut multiplies those shares and shows as dollars per $100. One callout fires in a fixed order: the first Red finding, then the worst Rip Off leg, then bloat.</p>
-    <ul class="space-y-2 text-xs text-ink-muted">
+    <ul class="space-y-2 text-xs text-surface-ink-muted">
       {{range .Parlay}}
         <li class="ui-card flex items-start justify-between gap-3 p-3">
           <div class="min-w-0">
-            <p class="font-medium text-ink">{{.Label}}</p>
+            <p class="font-medium text-surface-ink">{{.Label}}</p>
             <p class="mt-0.5">{{.Rule}}</p>
           </div>
-          {{if .Points}}<span class="shrink-0 font-mono font-semibold tabular-nums text-ink">{{.Points}}</span>{{end}}
+          {{if .Points}}<span class="shrink-0 font-mono font-semibold tabular-nums text-surface-ink">{{.Points}}</span>{{end}}
         </li>
       {{end}}
     </ul>
@@ -67,25 +67,25 @@
       {{range .Lints}}
         <li id="{{.Anchor}}" class="ui-card scroll-mt-16 space-y-2 p-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-sm font-semibold text-ink">{{.Label}}</h3>
+            <h3 class="text-sm font-semibold text-surface-ink">{{.Label}}</h3>
             <div class="flex flex-wrap items-center gap-1.5">
-              {{if .Short}}<span class="inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink" data-lint-short data-lint-kind="{{.Kind}}">{{if .Symbol}}<span class="ui-leg-link-symbol" aria-hidden="true">{{.Symbol}}</span>{{end}}<span>{{.Short}}</span></span>{{end}}
+              {{if .Short}}<span class="inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink" data-lint-short data-lint-kind="{{.Kind}}">{{if .Symbol}}<span class="ui-leg-link-symbol" aria-hidden="true">{{.Symbol}}</span>{{end}}<span>{{.Short}}</span></span>{{end}}
               <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide {{.Class}}">{{.Severity}}</span>
             </div>
           </div>
-          <p class="text-xs text-ink-muted">{{.Rule}}</p>
+          <p class="text-xs text-surface-ink-muted">{{.Rule}}</p>
         </li>
       {{end}}
     </ul>
   </section>
 
   <section class="ui-card space-y-1.5 p-4">
-    <h2 class="text-sm font-semibold text-ink">Empirical results</h2>
-    <p class="text-xs text-ink-muted">
+    <h2 class="text-sm font-semibold text-surface-ink">Empirical results</h2>
+    <p class="text-xs text-surface-ink-muted">
       These rules stay fixed while games settle.
       <a
         href="/docs/market-eval?from=/docs/grading"
-        class="font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-accent"
+        class="font-medium text-surface-ink underline decoration-line-strong underline-offset-2 hover:text-accent-text"
       >
         See how the math held up across the NFL &rarr;
       </a>

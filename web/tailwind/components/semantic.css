@@ -22,7 +22,7 @@
   .badge-pending {
     border-color: var(--line-strong);
     background-color: var(--surface-2);
-    color: var(--ink-muted);
+    color: var(--surface-2-ink-muted);
   }
 
   /* Semantic O/U side badges */
@@ -67,7 +67,7 @@
   .grade-neutral {
     border-color: var(--line-strong);
     background-color: var(--surface-2);
-    color: var(--ink-muted);
+    color: var(--surface-2-ink-muted);
   }
 
   /* Single-leg price tags */
@@ -145,7 +145,7 @@
   .lint-note {
     border-color: var(--line-strong);
     background-color: var(--surface-2);
-    color: var(--ink-muted);
+    color: var(--surface-2-ink-muted);
   }
 
   /* Semantic analyzer warning severities */
@@ -164,7 +164,7 @@
   .sev-info {
     border-color: var(--line-strong);
     background-color: var(--surface-2);
-    color: var(--ink-muted);
+    color: var(--surface-2-ink-muted);
   }
 
   /* Semantic research bar & trend classes */
@@ -201,6 +201,6 @@
   }
 
   .trend-flat {
-    color: var(--ink-muted);
+    color: var(--surface-ink-muted);
   }
 }

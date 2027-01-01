@@ -129,7 +129,7 @@ func TestPickSurfacesAdHocCardsUseUICard(t *testing.T) {
 
 	empty, err := renderer.RenderPartial("pick-detail-empty", nil)
 	require.NoError(t, err)
-	assert.Contains(t, string(empty), `class="ui-card min-w-0 border-dashed p-4 text-sm text-ink-muted"`)
+	assert.Contains(t, string(empty), `class="ui-card min-w-0 border-dashed p-4 text-sm text-surface-ink-muted"`)
 
 	boost, err := renderer.RenderPartial("pick-boost-bar", webui.PickBoostBarView{
 		Show:    true,

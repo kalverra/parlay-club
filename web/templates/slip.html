@@ -38,7 +38,7 @@
         </p>
         <input type="hidden" name="mode" value="{{if eq .Create.Mode "recurring"}}recurring{{else}}one_off{{end}}" data-slip-mode-input>
         <fieldset class="space-y-2.5 sm:space-y-3" data-slip-section="basics">
-          <legend class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Basics</legend>
+          <legend class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Basics</legend>
           <div class="ui-segmented grid w-full grid-cols-2" role="group" aria-label="Slip type">
             <button
               data-track="slip-mode-once"
@@ -57,21 +57,21 @@
               Recurring
             </button>
           </div>
-          <label class="block text-sm text-ink">
+          <label class="block text-sm text-surface-ink">
             Name
             <input
               type="text"
               name="name"
               value="{{.Create.Name}}"
-              class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+              class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-surface-2-ink"
             >
           </label>
         </fieldset>
         <fieldset class="space-y-2.5 border-t border-line pt-3 sm:space-y-3 sm:pt-4" data-slip-section="mode">
-          <legend class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Mode &amp; rules</legend>
+          <legend class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Mode &amp; rules</legend>
         {{if not .Create.Solo}}
           <div class="space-y-2">
-            <span class="block text-sm text-ink">Slip mode</span>
+            <span class="block text-sm text-surface-ink">Slip mode</span>
             <input type="hidden" name="slip_mode" value="{{if eq .Create.SlipMode "versus"}}versus{{else}}coop{{end}}" data-slip-play-mode-input>
             <div class="grid grid-cols-2 gap-2" role="group" aria-label="Slip mode">
               <button
@@ -89,7 +89,7 @@
                   </svg>
                   <span class="font-mono text-sm font-bold uppercase tracking-wide">CO-OP</span>
                 </span>
-                <span class="text-xs leading-snug text-ink-muted">Shared parlay. Win or bust together.</span>
+                <span class="text-xs leading-snug text-surface-ink-muted">Shared parlay. Win or bust together.</span>
                 <span class="font-mono text-xs font-bold leading-none" style="color: var(--tile-ink);" aria-hidden="true">&#9679;+&#9679;+&#9679; &#8594; 1</span>
                 <span class="sr-only">Co-Op mode</span>
               </button>
@@ -113,12 +113,12 @@
                   </svg>
                   <span class="font-mono text-sm font-bold uppercase tracking-wide">VERSUS</span>
                 </span>
-                <span class="text-xs leading-snug text-ink-muted">Every player vs each other &amp; The House.</span>
+                <span class="text-xs leading-snug text-surface-ink-muted">Every player vs each other &amp; The House.</span>
                 <span class="font-mono text-xs font-bold leading-none" style="color: var(--tile-ink);" aria-hidden="true">&#9679; vs &#9679;</span>
                 <span class="sr-only">Versus mode</span>
               </button>
             </div>
-            <p class="text-xs text-ink-muted">
+            <p class="text-xs text-surface-ink-muted">
               Co-Op builds one shared parlay. Versus pits every member&rsquo;s ticket against each other and The House.
             </p>
           </div>
@@ -127,7 +127,7 @@
             class="space-y-2.5 rounded-lg border border-line bg-surface-2/60 p-2.5 sm:space-y-3 sm:p-3"{{if ne .Create.SlipMode "versus"}} hidden{{end}}
             data-slip-versus-panel
           >
-            <legend class="px-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">Versus rules</legend>
+            <legend class="px-1 text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Versus rules</legend>
             <div class="flex flex-wrap gap-1.5" role="group" aria-label="Versus rule presets">
               {{range .Create.VersusPresets}}
                 <button
@@ -138,18 +138,18 @@
                   data-chance-min="{{.MinPct}}"
                   data-chance-max="{{.MaxPct}}"
                   aria-pressed="{{if .Active}}true{{else}}false{{end}}"
-                  class="inline-flex min-h-11 items-center rounded-full border px-2.5 py-1 text-xs font-medium {{if .Active}}border-accent bg-accent-soft text-ink{{else}}border-line-strong bg-surface text-ink-muted hover:border-accent hover:text-ink{{end}}"
+                  class="inline-flex min-h-11 items-center rounded-full border px-2.5 py-1 text-xs font-medium {{if .Active}}border-accent bg-accent-soft text-surface-ink{{else}}border-line-strong bg-surface text-surface-ink-muted hover:border-accent hover:text-surface-ink{{end}}"
                 >
                   {{.Name}} &middot; {{.Description}}
                 </button>
               {{end}}
             </div>
-            <label class="block text-sm text-ink">
+            <label class="block text-sm text-surface-ink">
               Hit chance rule
               <select
                 name="chance_rule"
                 data-versus-rule-select
-                class="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-ink"
+                class="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-surface-ink"
               >
                 <option value="none"{{if or (eq .Create.ChanceRule "") (eq .Create.ChanceRule "none")}} selected{{end}}>Open (no limit)</option>
                 <option value="per_leg"{{if eq .Create.ChanceRule "per_leg"}} selected{{end}}>Per leg %</option>
@@ -157,7 +157,7 @@
               </select>
             </label>
             <div class="grid grid-cols-2 gap-3"{{if or (eq .Create.ChanceRule "") (eq .Create.ChanceRule "none")}} hidden{{end}} data-versus-bounds>
-              <label class="block text-xs font-medium text-ink">
+              <label class="block text-xs font-medium text-surface-ink">
                 Min Hit chance %
                 <input
                   type="number"
@@ -167,10 +167,10 @@
                   placeholder="Any"
                   value="{{.Create.ChanceMinPct}}"
                   data-versus-min-input
-                  class="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink"
+                  class="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-surface-ink"
                 >
               </label>
-              <label class="block text-xs font-medium text-ink">
+              <label class="block text-xs font-medium text-surface-ink">
                 Max Hit chance %
                 <input
                   type="number"
@@ -180,13 +180,13 @@
                   placeholder="Any"
                   value="{{.Create.ChanceMaxPct}}"
                   data-versus-max-input
-                  class="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-ink"
+                  class="mt-1 w-full rounded-md border border-line-strong bg-surface px-3 py-2 text-sm text-surface-ink"
                 >
               </label>
             </div>
           </fieldset>
         {{end}}
-        <label class="block text-sm text-ink">
+        <label class="block text-sm text-surface-ink">
           Legs per member
           <input
             type="number"
@@ -194,15 +194,15 @@
             min="1"
             max="5"
             value="{{.Create.LegsPerMember}}"
-            class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+            class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-surface-2-ink"
           >
         </label>
         </fieldset>
         <fieldset class="space-y-2.5 border-t border-line pt-3 sm:space-y-3 sm:pt-4" data-slip-section="slate">
-          <legend class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Slate &amp; members</legend>
+          <legend class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Slate &amp; members</legend>
           <fieldset class="space-y-2.5 sm:space-y-4"{{if eq .Create.Mode "recurring"}} hidden{{end}} data-slip-mode-panel="one_off">
             <legend class="sr-only">One-off slip games and members</legend>
-            <label class="block text-sm text-ink">
+            <label class="block text-sm text-surface-ink">
               Week
               <select
                 name="week_id"
@@ -210,7 +210,7 @@
                 hx-target="#slip-create-games"
                 hx-swap="innerHTML"
                 hx-include="this"
-                class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink"
+                class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-surface-2-ink"
               >
                 {{range .Create.Weeks}}
                   <option value="{{.ID}}"{{if eq .ID $.Create.WeekID}} selected{{end}}>{{.Label}}</option>
@@ -221,9 +221,9 @@
               {{template "slip-create-games" .Create}}
             </div>
             <fieldset class="space-y-2">
-              <legend class="text-sm text-ink">Members</legend>
+              <legend class="text-sm text-surface-ink">Members</legend>
               {{range .Create.Members}}
-                <label class="flex min-h-11 items-center gap-2 text-sm text-ink">
+                <label class="flex min-h-11 items-center gap-2 text-sm text-surface-ink">
                   <input type="checkbox" name="member_id" value="{{.ID}}"{{if .Selected}} checked{{end}}>
                   {{.Name}}
                 </label>
@@ -232,15 +232,15 @@
           </fieldset>
           <fieldset class="space-y-2.5 sm:space-y-3"{{if ne .Create.Mode "recurring"}} hidden{{end}} data-slip-mode-panel="recurring">
             <legend class="sr-only">Recurring schedule</legend>
-            <label class="block text-sm text-ink">
+            <label class="block text-sm text-surface-ink">
               Repeating slate rule
-              <select name="slate_scope" class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-ink">
+              <select name="slate_scope" class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-surface-2-ink">
                 {{range .Create.SlateScopes}}
                   <option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>
                 {{end}}
               </select>
             </label>
-            <p class="text-xs text-ink-muted">
+            <p class="text-xs text-surface-ink-muted">
               Automatically creates a slip each week for active group members.
             </p>
           </fieldset>
@@ -260,14 +260,14 @@
         {{template "slip-panel" .}}
         <details class="ui-card" data-live-secondary>
           <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3">
-            <span class="text-sm font-semibold text-ink">Bet details, export &amp; wager</span>
-            <span class="text-xs text-ink-subtle">Show &#9662;</span>
+            <span class="text-sm font-semibold text-surface-ink">Bet details, export &amp; wager</span>
+            <span class="text-xs text-surface-ink-subtle">Show &#9662;</span>
           </summary>
           <div class="ui-card-pad space-y-2.5 border-t border-line sm:space-y-3">
             {{template "slip-export" .Export}}
             {{template "slip-activity" .}}
             <div class="pt-1 text-center">
-              <a href="/slips/{{.Slip.ID}}/manage" class="text-xs text-ink-subtle underline-offset-2 hover:text-ink hover:underline">Manage slip</a>
+              <a href="/slips/{{.Slip.ID}}/manage" class="text-xs text-surface-ink-subtle underline-offset-2 hover:text-surface-ink hover:underline">Manage slip</a>
             </div>
           </div>
         </details>
@@ -281,7 +281,7 @@
     {{template "wager-dialog" .}}
   {{else}}
     <h1 class="font-display text-lg font-semibold leading-tight sm:text-xl">Slip</h1>
-    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
+    <p class="ui-card ui-card-pad border-dashed text-sm text-surface-ink-muted">
       Slip contents show up here once the season starts.
     </p>
   {{end}}

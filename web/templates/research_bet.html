@@ -8,8 +8,8 @@
 
   {{if .View.Missing}}
     <div class="ui-card ui-card-pad space-y-2.5 border-dashed sm:space-y-3">
-      <h1 class="text-lg font-semibold text-ink">Bet not found</h1>
-      <p class="text-sm text-ink-muted">{{.View.MissingMessage}}</p>
+      <h1 class="text-lg font-semibold text-surface-ink">Bet not found</h1>
+      <p class="text-sm text-surface-ink-muted">{{.View.MissingMessage}}</p>
     </div>
   {{else}}
     <!-- Unified bet summary, pricing, and add-to-slip card -->
@@ -25,26 +25,26 @@
         <div class="min-w-0 flex-1">
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <h1 class="ui-identity-wrap text-lg font-semibold leading-tight text-ink">{{.View.Selection}}</h1>
-              <p class="ui-identity-wrap mt-0.5 text-xs text-ink-muted">
+              <h1 class="ui-identity-wrap text-lg font-semibold leading-tight text-surface-ink">{{.View.Selection}}</h1>
+              <p class="ui-identity-wrap mt-0.5 text-xs text-surface-ink-muted">
                 {{.View.Matchup}}{{if .View.Position}} &middot; {{.View.Position}}{{end}}{{if .View.KickoffISO}} &middot; <time datetime="{{.View.KickoffISO}}">{{.View.KickoffFallback}}</time>{{end}}
               </p>
             </div>
             <div class="shrink-0 text-right">
               <div class="flex justify-end">{{template "leg-review-pills" .View.Review}}</div>
-              <p class="mt-1 text-sm font-semibold text-ink">
+              <p class="mt-1 text-sm font-semibold text-surface-ink">
                 {{template "price-chance" (withoutChance .View.PriceChance)}}
               </p>
             </div>
           </div>
           <div class="mt-2 flex flex-wrap items-center gap-1.5 text-2xs">
             {{template "side-badge" .View}}
-            <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-ink-muted">{{.View.MarketLabel}}</span>
+            <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-surface-2-ink-muted">{{.View.MarketLabel}}</span>
             {{if .View.SplitLine}}
               {{template "split-line-badge" .View.SplitLine}}
             {{end}}
             {{if .View.Reason}}
-              <span class="ui-identity-wrap min-w-0 text-ink-muted">{{if .View.ReasonTermSlug}}{{template "term-tip" (termTip .View.ReasonTermSlug .View.Reason "/build")}}{{else}}{{.View.Reason}}{{end}}</span>
+              <span class="ui-identity-wrap min-w-0 text-surface-ink-muted">{{if .View.ReasonTermSlug}}{{template "term-tip" (termTip .View.ReasonTermSlug .View.Reason "/build")}}{{else}}{{.View.Reason}}{{end}}</span>
             {{end}}
           </div>
         </div>
@@ -52,7 +52,7 @@
 
       {{if .View.AddTargets}}
         <div class="border-t border-line pt-2.5 sm:pt-3">
-          <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Add to slip</p>
+          <p class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Add to slip</p>
           <div class="mt-1.5 flex flex-wrap items-center gap-2">
             {{range .View.AddTargets}}
               <form action="{{.PostURL}}" method="post">
@@ -75,7 +75,7 @@
                     formaction="{{.PostURL}}"
                     hx-post="{{.PostURL}}"
                     hx-include="closest form"
-                    class="inline-flex min-h-11 items-center rounded-lg border border-accent bg-accent/10 px-3 py-1.5 text-xs font-semibold text-ink hover:opacity-90"
+                    class="inline-flex min-h-11 items-center rounded-lg border border-accent bg-accent/10 px-3 py-1.5 text-xs font-semibold text-surface-ink hover:opacity-90"
                   >
                     + {{.Action}}
                   </button>
@@ -97,7 +97,7 @@
           </div>
         </div>
       {{else}}
-        <p class="border-t border-line pt-2.5 text-xs text-ink-muted sm:pt-3" data-bet-add-reason>{{.View.AddReasonText}}</p>
+        <p class="border-t border-line pt-2.5 text-xs text-surface-ink-muted sm:pt-3" data-bet-add-reason>{{.View.AddReasonText}}</p>
       {{end}}
     </div>
 
@@ -116,7 +116,7 @@
         <div class="ui-card ui-card-pad space-y-3 sm:space-y-4" data-team-hero>
           <div data-epa-card>
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+              <h2 class="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">
                 Head-to-head EPA matchup
                 {{template "term-tip" (termTip "epa" "?" "/build")}}
               </h2>
@@ -140,20 +140,20 @@
 
             <div class="mt-2" data-epa-view-panel="matchup">
               <div class="flex justify-end">
-                <span class="text-2xs text-ink-subtle">Soft #32 &rarr; #1 Tough</span>
+                <span class="text-2xs text-surface-ink-subtle">Soft #32 &rarr; #1 Tough</span>
               </div>
               {{if .EPAMatchups}}
                 <div class="mt-1 space-y-2.5" data-epa-matchup-chart>
                   {{range .EPAMatchups}}
                     <div class="space-y-1" data-epa-matchup-row="{{.Key}}">
                       <div class="flex items-center justify-between gap-2 text-2xs">
-                        <span class="ui-identity-wrap min-w-0 font-semibold text-ink">{{.Offense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}}</span>
-                        <span class="shrink-0 text-ink-subtle">vs</span>
-                        <span class="ui-identity-wrap min-w-0 text-right text-ink">{{.Defense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}} def</span>
+                        <span class="ui-identity-wrap min-w-0 font-semibold text-surface-ink">{{.Offense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}}</span>
+                        <span class="shrink-0 text-surface-ink-subtle">vs</span>
+                        <span class="ui-identity-wrap min-w-0 text-right text-surface-ink">{{.Defense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}} def</span>
                       </div>
                       <div class="flex items-center gap-1.5">
                         <div class="flex min-w-0 flex-1 items-center gap-1.5">
-                          <span class="w-8 shrink-0 text-right font-mono text-2xs font-semibold tabular-nums {{if .Offense.HasEPA}}text-ink{{else}}text-ink-subtle{{end}}">{{.Offense.RankText}}</span>
+                          <span class="w-8 shrink-0 text-right font-mono text-2xs font-semibold tabular-nums {{if .Offense.HasEPA}}text-surface-ink{{else}}text-surface-ink-subtle{{end}}">{{.Offense.RankText}}</span>
                           <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" title="{{.Offense.Team}} offense {{.Offense.RankText}}{{if .Offense.Tier}} · {{.Offense.Tier}}{{end}}">
                             <div class="ml-auto h-full rounded-full border {{if .Offense.HasEPA}}{{.Offense.BadgeClass}}{{else}}badge-void{{end}}" style="width: {{.Offense.BarPct}}%;" data-epa-tier="{{.Offense.Tier}}"></div>
                           </div>
@@ -163,48 +163,48 @@
                           <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" title="{{.Defense.Team}} defense {{.Defense.RankText}}{{if .Defense.Tier}} · {{.Defense.Tier}}{{end}}">
                             <div class="h-full rounded-full border {{if .Defense.HasEPA}}{{.Defense.BadgeClass}}{{else}}badge-void{{end}}" style="width: {{.Defense.BarPct}}%;" data-epa-tier="{{.Defense.Tier}}"></div>
                           </div>
-                          <span class="w-8 shrink-0 font-mono text-2xs font-semibold tabular-nums {{if .Defense.HasEPA}}text-ink{{else}}text-ink-subtle{{end}}">{{.Defense.RankText}}</span>
+                          <span class="w-8 shrink-0 font-mono text-2xs font-semibold tabular-nums {{if .Defense.HasEPA}}text-surface-ink{{else}}text-surface-ink-subtle{{end}}">{{.Defense.RankText}}</span>
                         </div>
                       </div>
                     </div>
                   {{end}}
                 </div>
               {{else}}
-                <p class="mt-2 text-xs text-ink-subtle">No fresh EPA data.</p>
+                <p class="mt-2 text-xs text-surface-ink-subtle">No fresh EPA data.</p>
               {{end}}
             </div>
 
             {{if .Teams}}
               <div class="hidden border-t border-line pt-3" data-epa-view-panel="overall" data-epa-overall hidden>
-                <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Overall EPA ranks</h3>
+                <h3 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Overall EPA ranks</h3>
                 <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {{range .Teams}}
                     <div class="ui-card-pad rounded-lg border border-line bg-surface-2">
                       <div class="flex items-center gap-2">
                         {{template "team-logo" (dict "URL" .Logo "Size" "h-4 w-4")}}
-                        <p class="text-xs font-semibold text-ink">{{.Team}}</p>
+                        <p class="text-xs font-semibold text-surface-ink">{{.Team}}</p>
                       </div>
                       {{if .HasEPA}}
                         <div class="mt-2 space-y-1.5" data-epa-spectrum>
                           {{range .Spectrum}}
                             <div class="flex items-center gap-2 text-2xs" data-epa-rank="{{.Key}}">
-                              <span class="w-16 shrink-0 text-ink-muted">{{.Label}}</span>
+                              <span class="w-16 shrink-0 text-surface-ink-muted">{{.Label}}</span>
                               <div class="relative h-2 min-w-0 flex-1 rounded-full">
                                 <div class="absolute inset-0 rounded-full" style="background: linear-gradient(90deg, var(--positive) 0%, var(--line-strong) 50%, var(--danger) 100%); opacity: 0.35;"></div>
                                 {{if .HasRank}}
                                   <div
-                                    class="absolute top-1/2 h-3 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-surface bg-ink"
+                                    class="absolute top-1/2 h-3 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-surface bg-surface-ink"
                                     style="left: {{.Pct}}%;"
                                     title="{{.Label}} rank {{.Rank}}"
                                   ></div>
                                 {{end}}
                               </div>
-                              <span class="w-8 shrink-0 text-right font-mono font-semibold tabular-nums text-ink">{{.RankText}}</span>
+                              <span class="w-8 shrink-0 text-right font-mono font-semibold tabular-nums text-surface-ink">{{.RankText}}</span>
                             </div>
                           {{end}}
                         </div>
                       {{else}}
-                        <p class="mt-1 text-2xs text-ink-subtle">No fresh EPA data.</p>
+                        <p class="mt-1 text-2xs text-surface-ink-subtle">No fresh EPA data.</p>
                       {{end}}
                     </div>
                   {{end}}
@@ -217,8 +217,8 @@
             {{if or .PaceRows .PassRushRows}}
               <div class="border-t border-line pt-2.5 sm:pt-3" data-team-style-matchup>
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Pace &amp; pass rush</h3>
-                  <span class="text-2xs text-ink-subtle">League rank</span>
+                  <h3 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Pace &amp; pass rush</h3>
+                  <span class="text-2xs text-surface-ink-subtle">League rank</span>
                 </div>
                 {{if .PaceRows}}
                   <div class="mt-2 space-y-2" data-team-style-group="pace">
@@ -241,9 +241,9 @@
           {{with .FormChart}}
             <div class="border-t border-line pt-2.5 sm:pt-3" data-team-form-chart data-default-mode="{{.DefaultMode}}" data-bar-detail-scope>
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Recent form &middot; L5</h3>
+                <h3 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Recent form &middot; L5</h3>
                 {{if .HasTargetLine}}
-                  <span class="text-2xs text-ink-muted">Line <span class="font-mono font-semibold tabular-nums text-ink">{{.TargetLine}}</span></span>
+                  <span class="text-2xs text-surface-ink-muted">Line <span class="font-mono font-semibold tabular-nums text-surface-ink">{{.TargetLine}}</span></span>
                 {{end}}
               </div>
 
@@ -262,20 +262,20 @@
                     aria-pressed="{{if eq .DefaultMode "total"}}true{{else}}false{{end}}"
                   >Total</button>
                 </div>
-                <span class="text-2xs text-ink-subtle">Tap a bar to highlight its line</span>
+                <span class="text-2xs text-surface-ink-subtle">Tap a bar to highlight its line</span>
               </div>
 
               {{if .MarginBars}}
                 <div class="mt-2{{if ne .DefaultMode "margin"}} hidden{{end}}" data-team-form-panel="margin" data-bar-group{{if ne .DefaultMode "margin"}} hidden{{end}}>
                   <div class="flex flex-wrap items-center justify-between gap-2 text-2xs">
-                    <span class="font-semibold uppercase tracking-wide text-ink-muted">Scoring margin</span>
-                    <span class="font-mono tabular-nums text-ink-muted">{{.MarginSummary}}</span>
+                    <span class="font-semibold uppercase tracking-wide text-surface-ink-muted">Scoring margin</span>
+                    <span class="font-mono tabular-nums text-surface-ink-muted">{{.MarginSummary}}</span>
                   </div>
                   <div class="mt-1.5 rounded-lg border border-line bg-surface-2 px-2 pt-2 pb-1.5">
                     <div class="flex h-16 items-end gap-1.5">
                       {{range .MarginBars}}
                         <div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-0.5">
-                          <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink">{{.MarginStr}}</span>
+                          <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-surface-ink">{{.MarginStr}}</span>
                           <div class="flex w-full max-w-8 flex-1 items-end">
                             <button
                               type="button"
@@ -297,11 +297,11 @@
                     <div class="mt-1 flex items-start gap-1.5" data-chart-cols>
                       {{range .MarginBars}}
                         <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
-                          <span class="max-w-full truncate text-2xs font-medium leading-tight text-ink">{{.Label}}</span>
+                          <span class="max-w-full truncate text-2xs font-medium leading-tight text-surface-ink">{{.Label}}</span>
                           {{if .HasATS}}
                             <span class="max-w-full truncate rounded px-1 py-0.5 text-2xs font-semibold leading-tight {{if eq .ATSOutcome "over"}}bg-positive-soft text-positive-ink{{else if eq .ATSOutcome "under"}}bg-danger-soft text-danger-ink{{else}}bg-warning-soft text-warning-ink{{end}}">{{.ATSLabel}} {{.ClosingSpread}}</span>
                           {{else}}
-                            <span class="text-2xs leading-tight text-ink-subtle">&mdash;</span>
+                            <span class="text-2xs leading-tight text-surface-ink-subtle">&mdash;</span>
                           {{end}}
                         </div>
                       {{end}}
@@ -313,14 +313,14 @@
               {{if .TotalBars}}
                 <div class="mt-3{{if ne .DefaultMode "total"}} hidden{{end}}" data-team-form-panel="total" data-bar-group{{if ne .DefaultMode "total"}} hidden{{end}}>
                   <div class="flex flex-wrap items-center justify-between gap-2 text-2xs">
-                    <span class="font-semibold uppercase tracking-wide text-ink-muted">{{if .TotalHeading}}{{.TotalHeading}}{{else}}Game totals{{end}}</span>
-                    <span class="font-mono tabular-nums text-ink-muted">{{.TotalSummary}}</span>
+                    <span class="font-semibold uppercase tracking-wide text-surface-ink-muted">{{if .TotalHeading}}{{.TotalHeading}}{{else}}Game totals{{end}}</span>
+                    <span class="font-mono tabular-nums text-surface-ink-muted">{{.TotalSummary}}</span>
                   </div>
                   <div class="mt-1.5 rounded-lg border border-line bg-surface-2 px-2 pt-2 pb-1.5">
                     <div class="flex h-16 items-end gap-1.5">
                       {{range .TotalBars}}
                         <div class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-0.5">
-                          <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink">{{.TotalStr}}</span>
+                          <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-surface-ink">{{.TotalStr}}</span>
                           <div class="flex w-full max-w-8 flex-1 items-end">
                             <button
                               type="button"
@@ -342,11 +342,11 @@
                     <div class="mt-1 flex items-start gap-1.5" data-chart-cols>
                       {{range .TotalBars}}
                         <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
-                          <span class="max-w-full truncate text-2xs font-medium leading-tight text-ink">{{.Label}}</span>
+                          <span class="max-w-full truncate text-2xs font-medium leading-tight text-surface-ink">{{.Label}}</span>
                           {{if .HasOU}}
                             <span class="max-w-full truncate rounded px-1 py-0.5 text-2xs font-semibold leading-tight {{if eq .OUOutcome "over"}}bg-positive-soft text-positive-ink{{else if eq .OUOutcome "under"}}bg-danger-soft text-danger-ink{{else}}bg-warning-soft text-warning-ink{{end}}">{{.OULabel}} {{.ClosingTotal}}</span>
                           {{else}}
-                            <span class="text-2xs leading-tight text-ink-subtle">&mdash;</span>
+                            <span class="text-2xs leading-tight text-surface-ink-subtle">&mdash;</span>
                           {{end}}
                         </div>
                       {{end}}
@@ -356,7 +356,7 @@
               {{end}}
 
               {{if .OpponentATSSummary}}
-                <p class="mt-2 text-2xs text-ink-subtle" data-team-form-opp-ats>{{.OpponentATSSummary}}</p>
+                <p class="mt-2 text-2xs text-surface-ink-subtle" data-team-form-opp-ats>{{.OpponentATSSummary}}</p>
               {{end}}
             </div>
           {{end}}
@@ -364,8 +364,8 @@
 
         <!-- Compact conditions and key injuries below the hero charts -->
         <div class="ui-card ui-card-pad space-y-2.5 sm:space-y-3" data-team-conditions>
-          <h2 class="text-xs font-semibold uppercase tracking-wide text-ink-muted">Conditions &amp; key injuries</h2>
-          <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-ink-muted" data-team-conditions-strip>
+          <h2 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Conditions &amp; key injuries</h2>
+          <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-surface-ink-muted" data-team-conditions-strip>
             {{if .Venue}}<span>{{.Venue}}</span>{{end}}
             {{if .Weather}}<span>{{.Weather}}</span>{{end}}
             {{if .KickoffISO}}<time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}
@@ -375,7 +375,7 @@
               <div class="ui-card-pad rounded-lg border border-line bg-surface-2">
                 <div class="flex items-center gap-2">
                   {{template "team-logo" (dict "URL" .LogoURL "Size" "h-4 w-4")}}
-                  <h4 class="text-xs font-medium text-ink">{{.Team}}</h4>
+                  <h4 class="text-xs font-medium text-surface-ink">{{.Team}}</h4>
                 </div>
                 {{if .Injuries}}
                   <ul class="mt-1.5 space-y-1">
@@ -383,19 +383,19 @@
                       <li class="flex items-center justify-between gap-2 text-xs">
                         <div class="flex min-w-0 items-center gap-2">
                           {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
-                          <span class="shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-2xs font-semibold text-ink-muted">{{.Position}}</span>
-                          <span class="ui-identity-wrap min-w-0 font-medium text-ink">{{.FullName}}</span>
+                          <span class="shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-2xs font-semibold text-surface-ink-muted">{{.Position}}</span>
+                          <span class="ui-identity-wrap min-w-0 font-medium text-surface-ink">{{.FullName}}</span>
                         </div>
                         <span class="shrink-0 rounded border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-medium text-warning-ink">{{.Status}}</span>
                       </li>
                     {{end}}
                   </ul>
                 {{else}}
-                  <p class="mt-1 text-2xs text-ink-subtle">No key injuries reported.</p>
+                  <p class="mt-1 text-2xs text-surface-ink-subtle">No key injuries reported.</p>
                 {{end}}
               </div>
             {{else}}
-              <p class="text-2xs text-ink-subtle">No injury reports available.</p>
+              <p class="text-2xs text-surface-ink-subtle">No injury reports available.</p>
             {{end}}
           </div>
         </div>
@@ -409,14 +409,14 @@
           <details class="group" data-all-books>
             <summary
               data-track="research-books-toggle"
-              class="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-2 text-xs font-semibold text-ink [&::-webkit-details-marker]:hidden"
+              class="flex min-h-11 cursor-pointer list-none flex-wrap items-center justify-between gap-2 text-xs font-semibold text-surface-ink [&::-webkit-details-marker]:hidden"
             >
               <span class="flex flex-wrap items-center gap-2">
                 <span>Book prices ({{.View.Pricing.BookCount}})</span>
                 {{if .View.Pricing.SnapshotBooks}}
-                  <span class="flex flex-wrap items-center gap-1.5 font-normal text-2xs text-ink-muted" data-fdk-snapshot>
+                  <span class="flex flex-wrap items-center gap-1.5 font-normal text-2xs text-surface-ink-muted" data-fdk-snapshot>
                     {{range .View.Pricing.SnapshotBooks}}
-                      <span class="inline-flex items-center gap-1 rounded border {{if .Home}}border-accent bg-accent-soft text-ink{{else}}border-line bg-surface-2 text-ink-muted{{end}} px-1.5 py-0.5" data-snapshot-book="{{.BookKey}}">
+                      <span class="inline-flex items-center gap-1 rounded border {{if .Home}}border-accent bg-accent-soft text-surface-2-ink{{else}}border-line bg-surface-2 text-surface-2-ink-muted{{end}} px-1.5 py-0.5" data-snapshot-book="{{.BookKey}}">
                         {{template "book-logo" .BookKey}}
                         <span class="font-semibold capitalize">{{.Book}}</span>
                         {{if .Line}}<span class="font-mono tabular-nums">{{.Line}}</span>{{end}}
@@ -426,20 +426,20 @@
                   </span>
                 {{end}}
               </span>
-              <span class="text-2xs font-medium text-ink-subtle group-open:hidden">Compare all {{.View.Pricing.BookCount}} books &darr;</span>
-              <span class="hidden text-2xs font-medium text-ink-subtle group-open:inline">Hide &uarr;</span>
+              <span class="text-2xs font-medium text-surface-ink-subtle group-open:hidden">Compare all {{.View.Pricing.BookCount}} books &darr;</span>
+              <span class="hidden text-2xs font-medium text-surface-ink-subtle group-open:inline">Hide &uarr;</span>
             </summary>
             {{if .View.Pricing.DevigEdge}}
-              <p class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 border-t border-line pt-2 text-2xs text-ink-muted" data-fair-reference>
+              <p class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 border-t border-line pt-2 text-2xs text-surface-ink-muted" data-fair-reference>
                 <span class="font-medium" data-provenance="Fair No-Vig Est.">{{template "term-tip" (termTip "fair-odds" "Fair reference" "/build")}}</span>
-                <span class="font-mono font-semibold tabular-nums text-ink">{{.View.Pricing.DevigEdge}}</span>
+                <span class="font-mono font-semibold tabular-nums text-surface-ink">{{.View.Pricing.DevigEdge}}</span>
                 {{if .View.Pricing.DevigNote}}<span aria-hidden="true">&middot;</span><span>{{.View.Pricing.DevigNote}}</span>{{end}}
               </p>
             {{end}}
             <div class="mt-2 overflow-x-auto border-t border-line">
               <table class="w-full border-collapse text-left text-xs" data-book-prices-table>
                 <thead>
-                  <tr class="text-2xs uppercase tracking-wide text-ink-subtle">
+                  <tr class="text-2xs uppercase tracking-wide text-surface-ink-subtle">
                     <th scope="col" class="py-1.5 pr-2 font-semibold">Book</th>
                     <th scope="col" class="px-2 py-1.5 text-right font-semibold">Line</th>
                     <th scope="col" class="py-1.5 pl-2 text-right font-semibold">Price / chance</th>
@@ -451,13 +451,13 @@
                       <td class="py-2 pr-2">
                         <div class="flex flex-wrap items-center gap-1.5">
                           {{template "book-logo" .BookKey}}
-                          <span class="ui-identity-wrap min-w-0 font-medium capitalize text-ink">{{.Book}}</span>
-                          {{if .Home}}<span class="rounded border border-accent bg-surface px-1 py-0.5 text-2xs font-semibold text-ink">Your book</span>{{end}}
+                          <span class="ui-identity-wrap min-w-0 font-medium capitalize text-surface-ink">{{.Book}}</span>
+                          {{if .Home}}<span class="rounded border border-accent bg-surface px-1 py-0.5 text-2xs font-semibold text-surface-ink">Your book</span>{{end}}
                           {{if .Best}}<span class="rounded border border-positive bg-positive-soft px-1 py-0.5 text-2xs font-semibold text-positive-ink">Best</span>{{end}}
                         </div>
                       </td>
-                      <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{if .Line}}{{.Line}}{{else}}&mdash;{{end}}</td>
-                      <td class="py-2 pl-2 text-right font-semibold text-ink">{{template "price-chance" (explainChance .PriceChance "leg" $.View.ReturnURL)}}</td>
+                      <td class="px-2 py-2 text-right font-mono tabular-nums text-surface-ink-muted">{{if .Line}}{{.Line}}{{else}}&mdash;{{end}}</td>
+                      <td class="py-2 pl-2 text-right font-semibold text-surface-ink">{{template "price-chance" (explainChance .PriceChance "leg" $.View.ReturnURL)}}</td>
                     </tr>
                   {{end}}
                 </tbody>
@@ -465,7 +465,7 @@
             </div>
           </details>
         {{else}}
-          <p class="text-xs text-ink-muted">No book has a price for this bet yet.</p>
+          <p class="text-xs text-surface-ink-muted">No book has a price for this bet yet.</p>
         {{end}}
       </div>
     {{end}}

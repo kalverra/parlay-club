@@ -2359,12 +2359,12 @@ func TestPickControlsMeetTheTouchTarget(t *testing.T) {
 
 	body := html.UnescapeString(pickBoard(t, fixture, "game="+game.ID+"&cat=passing").Body.String())
 
-	assert.Contains(t, body, "ui-chip ui-chip--compact border-line-strong bg-surface text-ink hover:bg-surface-2",
+	assert.Contains(t, body, "ui-chip ui-chip--compact border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2",
 		"the signal and window chips use the compact hit-area primitive")
 	assert.Contains(
 		t,
 		body,
-		"ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface text-ink hover:bg-surface-2",
+		"ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2",
 		"the market tabs use the compact hit-area primitive",
 	)
 	assert.Contains(t, body, "ui-chip ui-chip--compact cursor-pointer list-none px-1.5 border-chrome-border bg-chrome",
@@ -6225,7 +6225,7 @@ func TestPickRowPhoneLayoutWrapsIdentityLabelsSplitLinesAndKeepsChanceBesidePric
 	assert.Contains(
 		t,
 		out,
-		`class="ui-identity-wrap max-w-full text-xs font-semibold leading-tight text-ink sm:text-sm">Marquise`,
+		`class="ui-identity-wrap max-w-full text-xs font-semibold leading-tight text-surface-ink sm:text-sm">Marquise`,
 		"long player names wrap instead of clipping with an ellipsis",
 	)
 	assert.Contains(t, out, `<span>WR</span>`)
@@ -6245,7 +6245,7 @@ func TestPickRowPhoneLayoutWrapsIdentityLabelsSplitLinesAndKeepsChanceBesidePric
 	assert.Contains(
 		t,
 		out,
-		`class="flex w-full items-center justify-center gap-1 text-xs font-medium leading-tight text-ink"`,
+		`class="flex w-full items-center justify-center gap-1 text-xs font-medium leading-tight text-surface-ink"`,
 	)
 	assert.Contains(t, out, `data-chance-pill="2"`)
 	assert.Contains(t, out, `data-price-chance`)

@@ -59,9 +59,9 @@
               <span aria-hidden="true" class="ui-disclosure-chevron shrink-0 text-chrome-muted">▾</span>
             </summary>
             <div
-              class="absolute left-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-4rem)] rounded-xl border border-line bg-surface p-3 text-ink shadow-2xl sm:w-72"
+              class="absolute left-0 top-full z-40 mt-2 w-64 max-w-[calc(100vw-4rem)] rounded-xl border border-line bg-surface p-3 text-surface-ink shadow-2xl sm:w-72"
             >
-              <p class="pb-2 text-2xs font-semibold uppercase tracking-wide text-ink-muted">
+              <p class="pb-2 text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">
                 Your groups
               </p>
               <ul class="space-y-2">
@@ -166,11 +166,11 @@
     >
       <div class="ui-card flex flex-col gap-2.5 p-3 sm:flex-row sm:items-center sm:justify-between">
         <div class="min-w-0 space-y-0.5">
-          <p class="text-sm font-semibold text-ink">Get kickoff &amp; grade alerts</p>
-          <p data-push-prompt-copy class="text-xs text-ink-muted">
+          <p class="text-sm font-semibold text-surface-ink">Get kickoff &amp; grade alerts</p>
+          <p data-push-prompt-copy class="text-xs text-surface-ink-muted">
             Reminders before kickoff and live leg results on this device.
           </p>
-          <p data-push-prompt-ios hidden class="text-xs text-ink-muted">
+          <p data-push-prompt-ios hidden class="text-xs text-surface-ink-muted">
             Add Parlay Club to your Home Screen via Share -&gt; Add to Home Screen to turn on notifications.
           </p>
         </div>
@@ -226,9 +226,9 @@
         class="leg-sheet leg-sheet--top"
         aria-label="Search games, players, and lines"
       >
-        <div class="flex max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface text-ink shadow-2xl sm:max-h-[calc(100dvh-5rem)]">
+        <div class="flex max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden rounded-2xl border border-line bg-surface text-surface-ink shadow-2xl sm:max-h-[calc(100dvh-5rem)]">
           <div class="flex shrink-0 items-center gap-2 border-b border-line/70 bg-surface px-3 py-2">
-            <svg class="h-4 w-4 shrink-0 text-ink-muted" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
+            <svg class="h-4 w-4 shrink-0 text-surface-ink-muted" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" />
             </svg>
             <label for="universal-search-q" class="sr-only">Search games, players, and lines</label>
@@ -240,7 +240,7 @@
               spellcheck="false"
               autofocus
               placeholder="Search games, players, lines…"
-              class="min-h-11 min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-ink-muted"
+              class="min-h-11 min-w-0 flex-1 bg-transparent text-sm text-surface-ink outline-none placeholder:text-surface-ink-muted"
               hx-get="{{.SearchResultsURL}}"
               hx-trigger="input changed delay:150ms, search, search-open from:body"
               hx-target="#universal-search-results"
@@ -263,21 +263,21 @@
             data-search-results-url="{{.SearchResultsURL}}"
             aria-live="polite"
           >
-            <p class="px-3 py-4 text-xs text-ink-muted">Loading…</p>
+            <p class="px-3 py-4 text-xs text-surface-ink-muted">Loading…</p>
           </div>
         </div>
       </dialog>
       <dialog id="bet-add-dialog" class="leg-sheet" aria-label="Add bet to slip">
         <div
           id="bet-add-dialog-body"
-          class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl sm:rounded-2xl"
+          class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-surface-ink shadow-2xl sm:rounded-2xl"
         ></div>
       </dialog>
     {{end}}
     {{if .Sandbox}}
       <dialog id="sandbox-drawer-dialog" class="leg-sheet" aria-label="Sandbox controls">
         <div
-          class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl sm:rounded-2xl"
+          class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-surface-ink shadow-2xl sm:rounded-2xl"
         >
           <div class="flex items-center justify-between gap-3">
             <h2 class="font-display text-lg font-semibold">Sandbox controls</h2>
@@ -291,7 +291,7 @@
             </button>
           </div>
           <div id="sandbox-drawer-body" class="mt-3">
-            <p class="text-xs text-ink-muted">Loading sandbox controls…</p>
+            <p class="text-xs text-surface-ink-muted">Loading sandbox controls…</p>
           </div>
         </div>
       </dialog>

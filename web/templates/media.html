@@ -14,7 +14,7 @@
   {{- if .Fallback -}}
   <span
     data-fallback-badge
-    class="{{if .URL}}hidden{{else}}flex{{end}} {{if .FallbackSize}}{{.FallbackSize}}{{else if .Size}}{{.Size}}{{else}}h-5 w-5{{end}} shrink-0 items-center justify-center rounded bg-surface-2 text-2xs font-semibold uppercase tracking-tight text-ink-muted ring-1 ring-line"
+    class="{{if .URL}}hidden{{else}}flex{{end}} {{if .FallbackSize}}{{.FallbackSize}}{{else if .Size}}{{.Size}}{{else}}h-5 w-5{{end}} shrink-0 items-center justify-center rounded bg-surface-2 text-2xs font-semibold uppercase tracking-tight text-surface-2-ink-muted ring-1 ring-line"
   >{{.Fallback}}</span>
   {{- end -}}
 </span>
@@ -43,12 +43,12 @@
       {{- end -}}
       <span
         data-fallback-badge
-        class="{{if .HeadshotURL}}hidden{{else}}flex{{end}} h-full w-full items-center justify-center text-2xs font-semibold text-ink"
+        class="{{if .HeadshotURL}}hidden{{else}}flex{{end}} h-full w-full items-center justify-center text-2xs font-semibold text-surface-ink"
       >{{.Initials}}</span>
     </span>
     {{- if and .Jersey (not .Compact) -}}
     <span
-      class="absolute -bottom-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-2 px-1 font-mono text-2xs font-semibold leading-none tabular-nums text-ink ring-1 ring-line"
+      class="absolute -bottom-1 -right-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-surface-2 px-1 font-mono text-2xs font-semibold leading-none tabular-nums text-surface-2-ink ring-1 ring-line"
       {{- if .TeamColor}} style="background-color: {{.TeamColor}}; color: {{.TeamInk}}; box-shadow: 0 0 0 1px var(--surface);"{{- end}}
       data-player-jersey>{{.Jersey}}</span>
     {{- end -}}
@@ -62,7 +62,7 @@
     {{- end -}}
     {{- if and .Jersey (not .Compact) -}}
     <span
-      class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted"
+      class="font-mono text-2xs font-semibold leading-none tabular-nums text-surface-ink-muted"
       data-player-jersey>{{.Jersey}}</span>
     {{- end -}}
   </span>
@@ -95,11 +95,11 @@
   {{- end -}}
   <span
     data-fallback-badge
-    class="{{if .URL}}hidden{{else}}flex{{end}} {{if .Size}}{{.Size}}{{else}}h-9 w-9{{end}} shrink-0 items-center justify-center rounded-full bg-surface-2 {{if .TextSize}}{{.TextSize}}{{else}}text-xs{{end}} font-semibold text-ink ring-1 ring-line"
+    class="{{if .URL}}hidden{{else}}flex{{end}} {{if .Size}}{{.Size}}{{else}}h-9 w-9{{end}} shrink-0 items-center justify-center rounded-full bg-surface-2 {{if .TextSize}}{{.TextSize}}{{else}}text-xs{{end}} font-semibold text-surface-2-ink ring-1 ring-line"
   >{{.Initials}}</span>
   {{- if .Jersey -}}
   </span>
-  <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-ink-muted" data-player-jersey>#{{.Jersey}}</span>
+  <span class="font-mono text-2xs font-semibold leading-none tabular-nums text-surface-ink-muted" data-player-jersey>#{{.Jersey}}</span>
   {{- end -}}
 </span>
 {{- end -}}
@@ -138,7 +138,7 @@
 {{- if . -}}
 {{- $parts := . -}}
 <span
-  class="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded border border-line-strong bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium tabular-nums text-ink"
+  class="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded border border-line-strong bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium tabular-nums text-surface-ink"
   title="{{.Raw}}"
   data-split-line
 >
@@ -156,7 +156,7 @@
 {{- define "card-split-line-badge" -}}
 {{- if . -}}
 <span
-  class="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded border border-line-strong bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium tabular-nums text-ink"
+  class="inline-flex flex-wrap items-center gap-x-2 gap-y-0.5 rounded border border-line-strong bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium tabular-nums text-surface-ink"
   title="{{.Raw}}"
   data-split-line
 >
@@ -173,7 +173,7 @@
 {{- define "split-line-other-book" -}}
 {{- with .Alternate -}}
 <span
-  class="inline-flex min-w-0 items-center gap-1 whitespace-nowrap font-mono text-2xs font-medium leading-tight tabular-nums text-ink-muted"
+  class="inline-flex min-w-0 items-center gap-1 whitespace-nowrap font-mono text-2xs font-medium leading-tight tabular-nums text-surface-ink-muted"
   title="{{$.Raw}}"
   data-split-line
   data-split-line-book="{{.Book}}"
@@ -183,7 +183,7 @@
     {{- template "book-logo-sm" .Book -}}
     <span class="sr-only">{{.Code}} </span>
   </span>
-  {{- if .Line -}}<span class="text-ink">{{.Line}}</span>{{- end -}}
+  {{- if .Line -}}<span class="text-surface-ink">{{.Line}}</span>{{- end -}}
 </span>
 {{- end -}}
 {{- end -}}

@@ -41,7 +41,7 @@ func TestNewProcessOutcomeView(t *testing.T) {
 			wantHas:   true,
 			wantKey:   "tough_beat",
 			wantLabel: "Tough Beat",
-			wantClass: "bg-surface-2 text-ink-muted",
+			wantClass: "bg-surface-2 text-surface-2-ink-muted",
 		},
 		{
 			name:      "flagged win is Total Bailout",

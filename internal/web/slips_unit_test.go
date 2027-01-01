@@ -706,9 +706,9 @@ func TestGameNotablePlaysSentimentAndImpacts(t *testing.T) {
 	require.Len(t, neutralGot, 1)
 	assert.Equal(t, "neutral", neutralGot[0].Sentiment)
 	assert.Equal(t, "Notable play", neutralGot[0].SentimentLabel)
-	assert.Equal(t, "bg-ink-muted", neutralGot[0].DotClass)
-	assert.Equal(t, "text-ink-muted", neutralGot[0].TextClass)
-	assert.Equal(t, "bg-surface-2 text-ink-muted", neutralGot[0].SentimentBadgeClass)
+	assert.Equal(t, "bg-surface-ink-muted", neutralGot[0].DotClass)
+	assert.Equal(t, "text-surface-2-ink-muted", neutralGot[0].TextClass)
+	assert.Equal(t, "bg-surface-2 text-surface-2-ink-muted", neutralGot[0].SentimentBadgeClass)
 }
 
 var unitTestRenderer = sync.OnceValues(func() (*Renderer, error) {

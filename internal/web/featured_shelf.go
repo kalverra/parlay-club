@@ -674,11 +674,11 @@ func featuredFitTag(card research.BestFitCard) (string, string, string) {
 	case card.Price.PositiveEV:
 		return "+EV", "ev", "border-grade-clean bg-grade-clean-soft text-grade-clean-ink"
 	case card.Price.LowVig:
-		return "Low vig", "vig", "border-line-strong bg-surface-2 text-ink-muted"
+		return "Low vig", "vig", "border-line-strong bg-surface-2 text-surface-2-ink-muted"
 	case card.Report.Value.Tag == analyzer.PriceTagGood:
 		return "Good Price", "good-price", "border-grade-clean bg-grade-clean-soft text-grade-clean-ink"
 	case card.HasStatsProof:
-		return "Promising Pick", "promising-picks", "border-accent bg-accent-soft text-ink"
+		return "Promising Pick", "promising-picks", "border-accent bg-accent-soft text-surface-ink"
 	default:
 		return "", "", ""
 	}

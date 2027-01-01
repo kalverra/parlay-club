@@ -1073,7 +1073,7 @@ func TestExportCardProtectionAdvice(t *testing.T) {
 		assert.Contains(t, body, `data-protection-advice="skip"`)
 		assert.Contains(t, body, "Skip 3% protection")
 		assert.Contains(t, body, "border-line bg-surface")
-		assert.Contains(t, body, "bg-ink-muted")
+		assert.Contains(t, body, "bg-surface-ink-muted")
 	})
 
 	t.Run("close call for borderline eligible props", func(t *testing.T) {

@@ -207,7 +207,7 @@ Two gates keep the contract from drifting:
 
 - **Headless-Chrome phone audit** (`scripts/phone-audit.ts`, run as `mise run phone-audit`) walks the 27 named review
   scenarios published by `GET /dev/sandbox/info` (`internal/sandbox/review.go`) at `360 × 800`, `412 × 915`, and
-  `448 × 997` in the default `paper-turf` and `almanac` themes (`--all-themes` adds the rest). The catalog covers the
+  `448 × 997` across all five themes (`--all-themes` is an accepted alias). The catalog covers the
   eighteen core screens plus the solo week, history and settled slips, the live game, and the signed-out share and login
   pages, with each state's stage, persona, group, path, measurement blocks, and actions resolved by the sandbox. The
   audit groups scenarios by stage, persona, and group so each stage rebuilds once, switches state through
@@ -238,12 +238,9 @@ Two gates keep the contract from drifting:
   `scripts/phone-allow.json` as `{scenario, rule, selector, reason}` entries; an allowance matches every viewport and
   theme for that selector, every entry must carry a reason, the audit prints every allowance it uses, and a stale
   allowance whose scenario ran fails; `--stage` and `--scenarios` report out-of-selection allowances as not checked
-  instead. The current baseline holds 92 entries, mostly existing theme contrast debt and two readonly invite-input
-  scroll allowances, so a finding on an allowed scenario, rule, and selector stays masked in every viewport and theme
-  until the allowance is removed, and any other new finding fails until it is fixed or consciously recorded.
+  instead. The baseline holds only the two readonly invite-input scroll allowances and zero `low-contrast` entries.
 
-  The default `paper-turf` and `almanac` baseline is green. `--all-themes` is not part of that baseline: the other three
-  themes still surface unrecorded contrast debt and stay red until the palette pass records or fixes it.
+  The five-theme baseline is green with `low-contrast=0`, backed by `web/tailwind/pairs.css` and `web/theme_pairs_test.go`.
 
   Its sibling review command (`scripts/phone-review.ts`, run as `mise run phone-review`) uses the same harness for one
   screen or a named scenario, viewport, theme, optional actions, optional clip, and `--full-page` capture, returning a

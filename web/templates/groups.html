@@ -18,14 +18,14 @@
       </div>
 
       <div class="space-y-1">
-        <label for="invite-{{.ID}}" class="text-xs font-medium text-ink-muted">Invite link</label>
+        <label for="invite-{{.ID}}" class="text-xs font-medium text-surface-ink-muted">Invite link</label>
         <div class="flex gap-2">
           <input
             id="invite-{{.ID}}"
             type="text"
             value="{{.InviteURL}}"
             readonly
-            class="min-h-11 min-w-0 flex-1 rounded-md border border-line-strong bg-surface-2 px-2.5 py-1.5 text-sm text-ink"
+            class="min-h-11 min-w-0 flex-1 rounded-md border border-line-strong bg-surface-2 px-2.5 py-1.5 text-sm text-surface-2-ink"
           >
           <button
             data-track="copy-invite"
@@ -76,7 +76,7 @@
             </button>
           </form>
         {{else}}
-          <p class="text-xs text-ink-subtle">You can't leave your only group.</p>
+          <p class="text-xs text-surface-ink-subtle">You can't leave your only group.</p>
         {{end}}
       </div>
     </li>{{end}}
@@ -88,7 +88,7 @@
     data-confirm-pulse
     class="ui-card ui-card-pad space-y-2 border-dashed"
   >
-    <label for="group-name" class="block text-sm font-medium text-ink-muted">Start a group</label>
+    <label for="group-name" class="block text-sm font-medium text-surface-ink-muted">Start a group</label>
     <div class="flex gap-2">
       <input
         id="group-name"
@@ -98,7 +98,7 @@
         maxlength="60"
         autocomplete="off"
         placeholder="Sunday Parlay Club"
-        class="min-h-11 min-w-0 flex-1 rounded-md border border-line-strong bg-surface-2 px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+        class="min-h-11 min-w-0 flex-1 rounded-md border border-line-strong bg-surface-2 px-2.5 py-1.5 text-sm text-surface-2-ink placeholder:text-surface-2-ink-subtle focus:border-accent focus:outline-none"
       >
       <button
         data-track="create-group"

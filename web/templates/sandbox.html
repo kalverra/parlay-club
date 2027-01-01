@@ -14,30 +14,30 @@
 
   <dl class="grid grid-cols-1 gap-2 sm:grid-cols-2">
     <div class="ui-card p-4">
-      <dt class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Stage</dt>
-      <dd class="mt-1 font-medium text-ink">{{.Stage}}</dd>
+      <dt class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Stage</dt>
+      <dd class="mt-1 font-medium text-surface-ink">{{.Stage}}</dd>
     </div>
     <div class="ui-card p-4">
-      <dt class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Scenario time</dt>
-      <dd class="mt-1 font-medium text-ink">
+      <dt class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Scenario time</dt>
+      <dd class="mt-1 font-medium text-surface-ink">
         <time datetime="{{.WhenISO}}">{{.WhenLabel}}</time>
       </dd>
     </div>
     <div class="ui-card p-4">
-      <dt class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Signed in as</dt>
-      <dd class="mt-1 font-medium text-ink">{{.CurrentName}}</dd>
-      <dd class="text-xs break-all text-ink-subtle">{{.CurrentEmail}}</dd>
+      <dt class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Signed in as</dt>
+      <dd class="mt-1 font-medium text-surface-ink">{{.CurrentName}}</dd>
+      <dd class="text-xs break-all text-surface-ink-subtle">{{.CurrentEmail}}</dd>
     </div>
     <div class="ui-card p-4">
-      <dt class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Active group</dt>
-      <dd class="mt-1 font-medium text-ink">{{if .GroupName}}{{.GroupName}}{{else}}None{{end}}</dd>
+      <dt class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Active group</dt>
+      <dd class="mt-1 font-medium text-surface-ink">{{if .GroupName}}{{.GroupName}}{{else}}None{{end}}</dd>
     </div>
   </dl>
 
   <section class="ui-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
     <div class="min-w-0">
-      <h2 class="text-sm font-semibold text-ink">Phone view</h2>
-      <p class="mt-1 text-xs text-ink-subtle">
+      <h2 class="text-sm font-semibold text-surface-ink">Phone view</h2>
+      <p class="mt-1 text-xs text-surface-ink-subtle">
         Open the app in a phone frame to compare the phone layout with the browser view. Choose the device size and
         Fit/1:1 scale in the toolbar, and leave the frame with Web view to return to the same screen at desktop width.
       </p>
@@ -45,7 +45,7 @@
     <a
       href="/dev/sandbox/phone"
       target="_top"
-      class="shrink-0 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-center text-sm font-medium text-ink hover:opacity-90"
+      class="shrink-0 rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-center text-sm font-medium text-surface-2-ink hover:opacity-90"
     >
       Open phone view
     </a>
@@ -53,8 +53,8 @@
 
   <section class="ui-card p-4">
     <div>
-      <h2 class="text-sm font-semibold text-ink">Stages</h2>
-      <p class="mt-1 text-xs text-ink-subtle">
+      <h2 class="text-sm font-semibold text-surface-ink">Stages</h2>
+      <p class="mt-1 text-xs text-surface-ink-subtle">
         Every stage rebuilds Sunday morning, runs the real refresh, locks the shared slip, and records scripted manual
         grades. The analyzer never infers a result from a score.
       </p>
@@ -64,8 +64,8 @@
       {{range .Stages}}
         <li class="flex flex-col gap-2 rounded-lg border border-line px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
           <div class="min-w-0">
-            <p class="truncate text-sm font-medium text-ink">{{.Name}}</p>
-            <p class="text-xs text-ink-subtle">{{.Description}}</p>
+            <p class="truncate text-sm font-medium text-surface-ink">{{.Name}}</p>
+            <p class="text-xs text-surface-ink-subtle">{{.Description}}</p>
           </div>
           {{if .Current}}
             <span class="shrink-0 self-start rounded-full border border-positive bg-positive-soft px-2 py-1 text-xs font-medium text-positive-ink sm:self-auto">
@@ -77,7 +77,7 @@
               <button
                 data-track="sandbox-stage"
                 type="submit"
-                class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-medium text-ink hover:opacity-90 sm:w-auto"
+                class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-medium text-surface-2-ink hover:opacity-90 sm:w-auto"
               >
                 Select {{.Name}}
               </button>
@@ -90,8 +90,8 @@
 
   <section class="ui-card p-4">
     <div>
-      <h2 class="text-sm font-semibold text-ink">Personas</h2>
-      <p class="mt-1 text-xs text-ink-subtle">
+      <h2 class="text-sm font-semibold text-surface-ink">Personas</h2>
+      <p class="mt-1 text-xs text-surface-ink-subtle">
         Ada, Ben, and Cleo share the sandbox slip. Dex stays outside it until they accept the invite.
       </p>
     </div>
@@ -100,19 +100,19 @@
       {{range .Personas}}
         <li class="flex flex-col gap-2 rounded-lg border border-line px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
           <div class="min-w-0">
-            <p class="truncate text-sm font-medium text-ink">
+            <p class="truncate text-sm font-medium text-surface-ink">
               {{.Name}}
-              <span class="text-xs font-normal text-ink-subtle">
+              <span class="text-xs font-normal text-surface-ink-subtle">
                 {{if .Shared}}shared group{{else}}outsider{{end}}
               </span>
             </p>
-            <p class="text-xs break-all text-ink-subtle">{{.Email}}</p>
-            <p class="text-xs text-ink-subtle">
+            <p class="text-xs break-all text-surface-ink-subtle">{{.Email}}</p>
+            <p class="text-xs text-surface-ink-subtle">
               {{if .GroupName}}{{.GroupName}}{{else}}Not seeded yet{{end}}
             </p>
           </div>
           {{if .Current}}
-            <span class="shrink-0 self-start rounded-full border border-accent bg-accent-soft px-2 py-1 text-xs font-medium text-ink sm:self-auto">
+            <span class="shrink-0 self-start rounded-full border border-accent bg-accent-soft px-2 py-1 text-xs font-medium text-surface-ink sm:self-auto">
               Current
             </span>
           {{else}}
@@ -121,7 +121,7 @@
               <button
                 data-track="sandbox-persona"
                 type="submit"
-                class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-medium text-ink hover:opacity-90 sm:w-auto"
+                class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-medium text-surface-2-ink hover:opacity-90 sm:w-auto"
               >
                 Sign in as {{.Name}}
               </button>
@@ -134,14 +134,14 @@
 
   {{if .InviteToken}}
     <section class="ui-card p-4">
-      <h2 class="text-sm font-semibold text-ink">Shared invite</h2>
-      <p class="mt-1 text-xs text-ink-subtle">
+      <h2 class="text-sm font-semibold text-surface-ink">Shared invite</h2>
+      <p class="mt-1 text-xs text-surface-ink-subtle">
         Switch to Dex, then open this link to exercise the normal join flow. Joining makes them a shared member, so
         reset when you want the outsider view again.
       </p>
       <a
         href="/join/{{.InviteToken}}"
-        class="mt-3 block w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-center text-sm font-medium text-ink hover:opacity-90"
+        class="mt-3 block w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-center text-sm font-medium text-surface-2-ink hover:opacity-90"
       >
         Open shared invite
       </a>
@@ -150,8 +150,8 @@
 
   <section class="ui-card p-4">
     <div>
-      <h2 class="text-sm font-semibold text-ink">Reminders</h2>
-      <p class="mt-1 text-xs text-ink-subtle">
+      <h2 class="text-sm font-semibold text-surface-ink">Reminders</h2>
+      <p class="mt-1 text-xs text-surface-ink-subtle">
         Sends the kickoff reminder now for this group's open slip, using the scenario clock. Switch personas to check
         who gets it.
       </p>
@@ -160,7 +160,7 @@
       <button
         data-track="sandbox-reminders"
         type="submit"
-        class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-medium text-ink hover:opacity-90"
+        class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-medium text-surface-2-ink hover:opacity-90"
       >
         Send reminders now
       </button>
@@ -168,8 +168,8 @@
   </section>
 
   <section class="ui-card border-danger p-4">
-    <h2 class="text-sm font-semibold text-ink">Reset</h2>
-    <p class="mt-1 text-xs text-ink-subtle">
+    <h2 class="text-sm font-semibold text-surface-ink">Reset</h2>
+    <p class="mt-1 text-xs text-surface-ink-subtle">
       Deletes every sandbox person, group, slip, pick, activity line, stored sync state, and manual edit, then rebuilds Sunday
       morning and signs this browser back in as the same persona. The normal dev database is never touched.
     </p>

@@ -28,7 +28,7 @@ func protectionAdviceView(advice parlay.ProtectionAdvice) ProtectionAdviceView {
 	case parlay.ProtectionBorderline:
 		dotClass = "bg-warning"
 	default:
-		dotClass = "bg-ink-muted"
+		dotClass = "bg-surface-ink-muted"
 	}
 
 	return ProtectionAdviceView{

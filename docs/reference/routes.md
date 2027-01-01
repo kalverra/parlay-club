@@ -858,10 +858,10 @@ font tokens backed by `[data-theme="..."]` CSS custom properties, compiled into 
 
 - **Page and chrome (`bg-page`, `text-page-ink`, `text-page-muted`, `bg-chrome`, `text-chrome-ink`, `text-chrome-muted`,
   `border-chrome-border`):** used on `<body>`, the sticky header, bottom nav, and text directly on the page background.
-- **Card and surface (`bg-surface`, `bg-surface-2`, `text-ink`, `text-ink-muted`, `text-ink-subtle`, `border-line`,
-  `border-line-strong`):** used in cards, dialogs, tables, and inputs; keeping them separate pairs dark chrome with
-  light cards.
-- **Accent and status (`accent`, `positive`, `warning`, `danger`, each with `-soft` and `-ink` variants):** used for
+- **Card and surface (`bg-surface`, `bg-surface-2`, `text-surface-ink*`, `text-surface-2-ink*`, `border-line`,
+  `border-line-strong`):** used in cards, dialogs, tables, and inputs; each ink names its background so dark chrome pairs
+  safely with light cards.
+- **Accent and status (`accent`, `accent-text`, `positive`, `warning`, `danger`, each with `-soft` and `-ink` variants):** used for
   actions, focus rings, callouts, and status pills.
 - **Mode (`--mode-solo*`, `--mode-coop*`, `--mode-versus*`):** arcade accents, soft fills, and inks for Single-Player,
   Co-Op, and Versus emblems, rails, banners, and mode tiles across every theme.

@@ -474,7 +474,7 @@ func versusPlayerPresentation(
 		} else {
 			statusLabel = "Alive"
 		}
-		statusClass = "border-accent bg-accent-soft text-ink"
+		statusClass = "border-accent bg-accent-soft text-surface-ink"
 		rowClass = "border-line bg-surface"
 	case slips.VersusStatusPush:
 		rankLabel = formatVersusRank(row.Rank, tied)

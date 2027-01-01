@@ -260,7 +260,7 @@ func inkOnColor(color string) string {
 		return ""
 	}
 	luminance := 0.2126*linearChannel(r) + 0.7152*linearChannel(g) + 0.0722*linearChannel(b)
-	if luminance > 0.4 {
+	if luminance > 0.179 {
 		return "#111827"
 	}
 	return "#ffffff"

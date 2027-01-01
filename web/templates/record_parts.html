@@ -7,7 +7,7 @@
   data-record-highlight="closest-call"
   data-record-group-closest-result
 >
-  <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Closest call</h3>
+  <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-page-muted">Closest call</h3>
   {{template "record-highlight-leg-card" (dict "Leg" .GroupClosestCall.Leg "Mode" .GroupClosestCall.Mode)}}
 </div>
 {{else if .ClosestURL}}
@@ -20,8 +20,8 @@
   hx-trigger="load"
   hx-swap="outerHTML"
 >
-  <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Closest call</h3>
-  <p class="ui-card border-dashed px-3 py-2.5 text-xs text-ink-muted">Loading closest call&hellip;</p>
+  <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-page-muted">Closest call</h3>
+  <p class="ui-card border-dashed px-3 py-2.5 text-xs text-surface-ink-muted">Loading closest call&hellip;</p>
 </div>
 {{else}}
 <div id="record-group-closest" hidden></div>
@@ -37,17 +37,17 @@
     hx-target="next [data-record-section-body]"
     hx-swap="innerHTML"
   >
-    <span class="text-sm font-semibold text-ink">{{.Title}}</span>
-    <span class="text-xs text-ink-subtle">{{.Subtitle}}</span>
+    <span class="text-sm font-semibold text-surface-ink">{{.Title}}</span>
+    <span class="text-xs text-surface-ink-subtle">{{.Subtitle}}</span>
   </summary>
   <div class="ui-card-pad border-t border-line" data-record-section-body>
-    <p class="text-xs text-ink-muted" data-record-loading>Opening&hellip;</p>
-    <p class="hidden text-xs text-ink-muted" data-record-retry>
+    <p class="text-xs text-surface-ink-muted" data-record-loading>Opening&hellip;</p>
+    <p class="hidden text-xs text-surface-ink-muted" data-record-retry>
       Couldn&rsquo;t load this yet.
       <button
         data-track="record-retry"
         type="button"
-        class="font-medium text-ink underline decoration-line-strong underline-offset-2"
+        class="font-medium text-surface-ink underline decoration-line-strong underline-offset-2"
         hx-get="{{.URL}}"
         hx-trigger="click"
         hx-target="closest [data-record-section-body]"
@@ -77,7 +77,7 @@
 {{if .IsVersus}}{{$title = "Every match"}}{{$subtitle = "Graded Versus slips"}}{{else if .IsPickEm}}{{$title = "Every week"}}{{$subtitle = "Graded weeks"}}{{end}}
 {{template "record-lazy-section" (dict "Section" "history" "URL" .HistoryURL "Title" $title "Subtitle" $subtitle)}}
 {{else}}
-<p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
+<p class="ui-card ui-card-pad border-dashed text-sm text-surface-ink-muted">
   {{if .IsVersus}}
     No graded Versus matches for {{.VersusMember.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
   {{else if .IsPickEm}}
@@ -92,7 +92,7 @@
 {{define "record-member-closest"}}
 {{if .ClosestCalls}}
 <section id="record-member-closest" class="space-y-2" data-record-highlight="closest-calls">
-  <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Closest calls</h3>
+  <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-surface-ink-muted">Closest calls</h3>
   <div class="space-y-2">
     {{range .ClosestCalls}}{{template "record-highlight-leg-card" (dict "Leg" . "Mode" $.Mode)}}{{end}}
   </div>
@@ -106,7 +106,7 @@
   hx-trigger="load"
   hx-swap="outerHTML"
 >
-  <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-ink-muted">Closest calls</h3>
+  <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-surface-ink-muted">Closest calls</h3>
 </section>
 {{else}}
 <div id="record-member-closest" hidden></div>
@@ -150,8 +150,8 @@
         {{if .ProcessMatrixChart.Show}}
           <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="process-matrix">
             <div class="space-y-0.5">
-              <h3 class="text-sm font-semibold text-ink">Process vs. outcome</h3>
-              <p class="text-xs text-ink-muted">Flagged or not flagged before kickoff vs. final slip result; position inside a column is the book&rsquo;s cut</p>
+              <h3 class="text-sm font-semibold text-surface-ink">Process vs. outcome</h3>
+              <p class="text-xs text-surface-ink-muted">Flagged or not flagged before kickoff vs. final slip result; position inside a column is the book&rsquo;s cut</p>
             </div>
             <svg
               viewBox="{{.ProcessMatrixChart.ViewBox}}"
@@ -162,14 +162,14 @@
               <rect x="18" y="22" width="284" height="116" rx="4" fill="none" class="stroke-line" stroke-width="1" />
               <line x1="{{.ProcessMatrixChart.DividerX}}" y1="22" x2="{{.ProcessMatrixChart.DividerX}}" y2="138" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
               <line x1="18" y1="{{.ProcessMatrixChart.DividerY}}" x2="302" y2="{{.ProcessMatrixChart.DividerY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
-              <text x="24" y="36" text-anchor="start" class="fill-warning text-xs font-medium">Bailout ({{.ProcessMatrixChart.TotalBailouts}})</text>
-              <text x="296" y="36" text-anchor="end" class="fill-positive text-xs font-medium">Clean Hit ({{.ProcessMatrixChart.CleanHits}})</text>
-              <text x="24" y="132" text-anchor="start" class="fill-danger text-xs font-medium">Donation ({{.ProcessMatrixChart.BookDonations}})</text>
-              <text x="296" y="132" text-anchor="end" class="fill-accent text-xs font-medium">Tough Beat ({{.ProcessMatrixChart.ToughBeats}})</text>
-              <text x="14" y="54" text-anchor="end" class="fill-ink-subtle text-xs font-medium">W</text>
-              <text x="14" y="112" text-anchor="end" class="fill-ink-subtle text-xs font-medium">L</text>
-              <text x="18" y="154" text-anchor="start" class="fill-ink-subtle text-xs">Flagged</text>
-              <text x="302" y="154" text-anchor="end" class="fill-ink-subtle text-xs">Not flagged</text>
+              <text x="24" y="36" text-anchor="start" fill="currentColor" class="text-warning text-xs font-medium">Bailout ({{.ProcessMatrixChart.TotalBailouts}})</text>
+              <text x="296" y="36" text-anchor="end" fill="currentColor" class="text-positive text-xs font-medium">Clean Hit ({{.ProcessMatrixChart.CleanHits}})</text>
+              <text x="24" y="132" text-anchor="start" fill="currentColor" class="text-danger text-xs font-medium">Donation ({{.ProcessMatrixChart.BookDonations}})</text>
+              <text x="296" y="132" text-anchor="end" fill="currentColor" class="text-accent-text text-xs font-medium">Tough Beat ({{.ProcessMatrixChart.ToughBeats}})</text>
+              <text x="14" y="54" text-anchor="end" fill="currentColor" class="text-surface-ink-subtle text-xs font-medium">W</text>
+              <text x="14" y="112" text-anchor="end" fill="currentColor" class="text-surface-ink-subtle text-xs font-medium">L</text>
+              <text x="18" y="154" text-anchor="start" fill="currentColor" class="text-surface-ink-subtle text-xs">Flagged</text>
+              <text x="302" y="154" text-anchor="end" fill="currentColor" class="text-surface-ink-subtle text-xs">Not flagged</text>
               {{range .ProcessMatrixChart.Points}}
                 <g
                   tabindex="0"
@@ -200,20 +200,20 @@
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                       <span class="rounded-full border px-2 py-0.5 text-xs font-semibold grade-neutral">{{.Label}}</span>
-                      <span class="text-xs text-ink-muted">{{.Slips}} slip{{if ne .Slips 1}}s{{end}} &middot; {{.Record}}</span>
+                      <span class="text-xs text-surface-ink-muted">{{.Slips}} slip{{if ne .Slips 1}}s{{end}} &middot; {{.Record}}</span>
                     </div>
-                    <span class="font-mono text-sm font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink{{end}}">
+                    <span class="font-mono text-sm font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-surface-ink{{end}}">
                       {{.UnitsPL}}
                     </span>
                   </div>
                   <div class="grid grid-cols-2 gap-2 border-t border-line pt-2 text-xs">
                     <div>
-                      <p class="text-ink-subtle">Avg cut</p>
-                      <p class="mt-0.5 font-mono font-medium tabular-nums text-ink">{{.AvgCut}}</p>
+                      <p class="text-surface-ink-subtle">Avg cut</p>
+                      <p class="mt-0.5 font-mono font-medium tabular-nums text-surface-ink">{{.AvgCut}}</p>
                     </div>
                     <div>
-                      <p class="text-ink-subtle">Process vs. outcome</p>
-                      <p class="mt-0.5 font-mono tabular-nums text-ink-muted">
+                      <p class="text-surface-ink-subtle">Process vs. outcome</p>
+                      <p class="mt-0.5 font-mono tabular-nums text-surface-ink-muted">
                         Clean {{.CleanHits}} &middot; Beat {{.ToughBeats}}<br>
                         Bailout {{.TotalBailouts}} &middot; Donation {{.BookDonations}}
                       </p>
@@ -225,7 +225,7 @@
 
             <div class="hidden sm:block overflow-x-auto ui-card">
               <table class="w-full text-left text-sm">
-                <thead class="border-b border-line text-xs font-medium text-ink-muted">
+                <thead class="border-b border-line text-xs font-medium text-surface-ink-muted">
                   <tr>
                     <th class="px-4 py-2.5">Cut band</th>
                     <th class="px-3 py-2.5 text-right">Slips</th>
@@ -241,13 +241,13 @@
                       <td class="px-4 py-2.5">
                         <span class="rounded-full border px-2 py-0.5 text-xs font-semibold grade-neutral">{{.Label}}</span>
                       </td>
-                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.Slips}}</td>
-                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
-                      <td class="px-3 py-2.5 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-surface-ink-muted">{{.Slips}}</td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-surface-ink-muted">{{.Record}}</td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">
                         {{.UnitsPL}}
                       </td>
-                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.AvgCut}}</td>
-                      <td class="px-4 py-2.5 text-right font-mono text-xs tabular-nums text-ink-muted">
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-surface-ink-muted">{{.AvgCut}}</td>
+                      <td class="px-4 py-2.5 text-right font-mono text-xs tabular-nums text-surface-ink-muted">
                         Clean {{.CleanHits}} &middot; Tough Beat {{.ToughBeats}}<br>
                         Bailout {{.TotalBailouts}} &middot; Donation {{.BookDonations}}
                       </td>
@@ -269,24 +269,24 @@
                   <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2">
                       <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.TagClass}}">{{.Tag}}</span>
-                      <span class="text-xs text-ink-muted">{{.DecidedLegs}} leg{{if ne .DecidedLegs 1}}s{{end}} ({{.Record}})</span>
+                      <span class="text-xs text-surface-ink-muted">{{.DecidedLegs}} leg{{if ne .DecidedLegs 1}}s{{end}} ({{.Record}})</span>
                     </div>
-                    <span class="font-mono text-sm font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink{{end}}">
+                    <span class="font-mono text-sm font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-surface-ink{{end}}">
                       {{.UnitsPL}}
                     </span>
                   </div>
                   <div class="grid grid-cols-3 gap-2 border-t border-line pt-2 text-xs">
                     <div>
-                      <p class="text-ink-subtle">Hit %</p>
-                      <p class="mt-0.5 font-mono font-medium tabular-nums text-ink">{{.HitPct}}</p>
+                      <p class="text-surface-ink-subtle">Hit %</p>
+                      <p class="mt-0.5 font-mono font-medium tabular-nums text-surface-ink">{{.HitPct}}</p>
                     </div>
                     <div>
-                      <p class="text-ink-subtle">ROI</p>
-                      <p class="mt-0.5 font-mono font-medium tabular-nums {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink{{end}}">{{.ROIPct}}</p>
+                      <p class="text-surface-ink-subtle">ROI</p>
+                      <p class="mt-0.5 font-mono font-medium tabular-nums {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-surface-ink{{end}}">{{.ROIPct}}</p>
                     </div>
                     <div>
-                      <p class="text-ink-subtle">Avg odds</p>
-                      <p class="mt-0.5 font-mono font-medium tabular-nums text-ink">{{template "price-chance" (explainChance .AvgOddsPriceChance "historical" "/record")}}</p>
+                      <p class="text-surface-ink-subtle">Avg odds</p>
+                      <p class="mt-0.5 font-mono font-medium tabular-nums text-surface-ink">{{template "price-chance" (explainChance .AvgOddsPriceChance "historical" "/record")}}</p>
                     </div>
                   </div>
                 </div>
@@ -295,7 +295,7 @@
 
             <div class="hidden sm:block overflow-x-auto ui-card">
               <table class="w-full text-left text-sm">
-                <thead class="border-b border-line text-xs font-medium text-ink-muted">
+                <thead class="border-b border-line text-xs font-medium text-surface-ink-muted">
                   <tr>
                     <th class="px-4 py-2.5">Price tag</th>
                     <th class="px-3 py-2.5 text-right">Legs</th>
@@ -312,16 +312,16 @@
                       <td class="px-4 py-2.5">
                         <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.TagClass}}">{{.Tag}}</span>
                       </td>
-                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.DecidedLegs}}</td>
-                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
-                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-ink">{{.HitPct}}</td>
-                      <td class="px-3 py-2.5 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-surface-ink-muted">{{.DecidedLegs}}</td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-surface-ink-muted">{{.Record}}</td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums text-surface-ink">{{.HitPct}}</td>
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">
                         {{.UnitsPL}}
                       </td>
-                      <td class="px-3 py-2.5 text-right font-mono tabular-nums font-medium {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
+                      <td class="px-3 py-2.5 text-right font-mono tabular-nums font-medium {{if .ROIPositive}}text-positive-ink{{else if .ROINegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">
                         {{.ROIPct}}
                       </td>
-                      <td class="px-4 py-2.5 text-right font-mono tabular-nums text-ink-muted">{{template "price-chance" (explainChance .AvgOddsPriceChance "historical" "/record")}}</td>
+                      <td class="px-4 py-2.5 text-right font-mono tabular-nums text-surface-ink-muted">{{template "price-chance" (explainChance .AvgOddsPriceChance "historical" "/record")}}</td>
                     </tr>
                   {{end}}
                 </tbody>
@@ -336,7 +336,7 @@
               <h3 class="text-sm font-semibold">Hit-chance calibration</h3>
               <div class="overflow-x-auto ui-card">
                 <table class="w-full text-left text-xs sm:text-sm">
-                  <thead class="border-b border-line text-xs font-medium text-ink-muted">
+                  <thead class="border-b border-line text-xs font-medium text-surface-ink-muted">
                     <tr>
                       <th class="px-3 py-2.5">Bucket</th>
                       <th class="px-2 py-2.5 text-right">Legs</th>
@@ -347,10 +347,10 @@
                   <tbody class="divide-y divide-line">
                     {{range .Transparency.HitChanceBands}}
                       <tr>
-                        <td class="px-3 py-2 font-medium text-ink">{{.Label}}</td>
-                        <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.DecidedLegs}}</td>
-                        <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.ExpectedHitPct}}</td>
-                        <td class="px-3 py-2 text-right font-mono tabular-nums font-medium text-ink">{{.ActualHitPct}}</td>
+                        <td class="px-3 py-2 font-medium text-surface-ink">{{.Label}}</td>
+                        <td class="px-2 py-2 text-right font-mono tabular-nums text-surface-ink-muted">{{.DecidedLegs}}</td>
+                        <td class="px-2 py-2 text-right font-mono tabular-nums text-surface-ink-muted">{{.ExpectedHitPct}}</td>
+                        <td class="px-3 py-2 text-right font-mono tabular-nums font-medium text-surface-ink">{{.ActualHitPct}}</td>
                       </tr>
                     {{end}}
                   </tbody>
@@ -364,7 +364,7 @@
               <h3 class="text-sm font-semibold">Construction checks</h3>
               <div class="overflow-x-auto ui-card">
                 <table class="w-full text-left text-xs sm:text-sm">
-                  <thead class="border-b border-line text-xs font-medium text-ink-muted">
+                  <thead class="border-b border-line text-xs font-medium text-surface-ink-muted">
                     <tr>
                       <th class="px-3 py-2.5">Build type</th>
                       <th class="px-2 py-2.5 text-right">Slips</th>
@@ -375,10 +375,10 @@
                   <tbody class="divide-y divide-line">
                     {{range .Transparency.LinterBuckets}}
                       <tr>
-                        <td class="px-3 py-2 font-medium text-ink">{{.Label}}</td>
-                        <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Slips}}</td>
-                        <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
-                        <td class="px-3 py-2 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-ink-muted{{end}}">
+                        <td class="px-3 py-2 font-medium text-surface-ink">{{.Label}}</td>
+                        <td class="px-2 py-2 text-right font-mono tabular-nums text-surface-ink-muted">{{.Slips}}</td>
+                        <td class="px-2 py-2 text-right font-mono tabular-nums text-surface-ink-muted">{{.Record}}</td>
+                        <td class="px-3 py-2 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">
                           {{.UnitsPL}}
                         </td>
                       </tr>
@@ -394,14 +394,14 @@
           Scoped to <span class="font-medium text-page-ink">This group</span>.
           <a
             href="/docs/market-eval?from=/record"
-            class="font-medium text-page-ink underline decoration-line-strong underline-offset-2 hover:text-accent"
+            class="font-medium text-page-ink underline decoration-line-strong underline-offset-2 hover:text-accent-text"
           >
             See how the math held up across the NFL &rarr;
           </a>
         </p>
       </div>
     {{else}}
-      <p class="text-xs text-ink-muted" data-transparency-empty>No grades for this period yet.</p>
+      <p class="text-xs text-surface-ink-muted" data-transparency-empty>No grades for this period yet.</p>
     {{end}}
 {{end}}
 
@@ -430,12 +430,12 @@
               {{template "mode-log-emblem" .Mode}}
               <div class="min-w-0 flex-1 space-y-1">
                 <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                  <span class="ui-identity-wrap text-sm font-semibold text-ink">{{.SlipName}}</span>
+                  <span class="ui-identity-wrap text-sm font-semibold text-surface-ink">{{.SlipName}}</span>
                   {{if .CutShort}}
-                    <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink">{{.CutShort}}</span>
+                    <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink">{{.CutShort}}</span>
                   {{end}}
                 </div>
-                <p class="text-xs text-ink-muted">
+                <p class="text-xs text-surface-ink-muted">
                   {{.WeekLabel}} &middot; <span class="font-mono tabular-nums">{{.UnitsPL}}</span>
                 </p>
                 {{if .ProcessOutcome.Has}}
@@ -445,7 +445,7 @@
                       data-process-outcome="{{.ProcessOutcome.Key}}"
                       title="{{.ProcessOutcome.Summary}}"
                     >{{.ProcessOutcome.Label}}</span>
-                    <span class="text-2xs text-ink-muted">{{.ProcessOutcome.Summary}}</span>
+                    <span class="text-2xs text-surface-ink-muted">{{.ProcessOutcome.Summary}}</span>
                   </div>
                 {{end}}
               </div>
@@ -486,11 +486,11 @@
                 {{template "mode-log-emblem" .Mode}}
                 <div class="min-w-0 flex-1 space-y-1">
                   <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                    <span class="ui-identity-wrap text-sm font-semibold text-ink">{{.SlipName}}</span>
-                    <span class="shrink-0 text-xs font-medium text-ink-muted">{{.WeekLabel}}</span>
+                    <span class="ui-identity-wrap text-sm font-semibold text-surface-ink">{{.SlipName}}</span>
+                    <span class="shrink-0 text-xs font-medium text-surface-ink-muted">{{.WeekLabel}}</span>
                   </div>
-                  <p class="text-xs text-ink-muted">{{.RulesSummary}} &middot; {{.EnteredCount}} entered</p>
-                  <p class="text-xs text-ink-muted">Winner: {{.WinnerName}}</p>
+                  <p class="text-xs text-surface-ink-muted">{{.RulesSummary}} &middot; {{.EnteredCount}} entered</p>
+                  <p class="text-xs text-surface-ink-muted">Winner: {{.WinnerName}}</p>
                   {{if .Podium}}
                     <div class="flex flex-wrap gap-1.5 pt-1">
                       {{range .Podium}}
@@ -531,8 +531,8 @@
               <div class="ui-row-item space-y-1.5">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex items-center gap-2">
-                    <span class="text-sm font-semibold text-ink">{{.Label}}</span>
-                    <span class="font-mono text-xs tabular-nums text-ink-muted">{{.Record}} ({{.WinPct}})</span>
+                    <span class="text-sm font-semibold text-surface-ink">{{.Label}}</span>
+                    <span class="font-mono text-xs tabular-nums text-surface-ink-muted">{{.Record}} ({{.WinPct}})</span>
                   </div>
                   {{if .TopPickers}}
                     <span class="ui-stamp bg-positive-soft text-positive-ink text-2xs">Top: {{.TopPickers}}</span>
@@ -577,15 +577,15 @@
             >
               <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                 <div class="min-w-0 space-y-1">
-                  <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                    <span class="font-medium text-ink">{{.WeekLabel}}</span>
+                  <div class="flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
+                    <span class="font-medium text-surface-ink">{{.WeekLabel}}</span>
                     <span aria-hidden="true">&middot;</span>
-                    <span class="ui-identity-wrap font-semibold text-ink">{{.SlipName}}</span>
+                    <span class="ui-identity-wrap font-semibold text-surface-ink">{{.SlipName}}</span>
                     {{if gt .Rank 0}}
-                      <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 font-mono text-2xs font-semibold tabular-nums text-ink-muted">#{{.Rank}}</span>
+                      <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 font-mono text-2xs font-semibold tabular-nums text-surface-2-ink-muted">#{{.Rank}}</span>
                     {{end}}
                   </div>
-                  <p class="text-xs text-ink-muted">
+                  <p class="text-xs text-surface-ink-muted">
                     {{.RulesSummary}} &middot; {{.LegsHit}}/{{.LegsTotal}} legs hit{{if .CombinedOdds}} &middot; <span class="font-mono tabular-nums">{{template "price-chance" .CombinedPriceChance}}</span>{{end}}{{if .HitOdds}} ({{template "price-chance" .HitPriceChance}}){{end}}
                   </p>
                 </div>
@@ -598,8 +598,8 @@
                   {{range .Legs}}
                     <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div class="min-w-0 flex flex-wrap items-center gap-1.5">
-                        <span class="font-medium text-ink">{{.Selection}}</span>
-                        {{if .MarketLabel}}<span class="text-ink-subtle">{{.MarketLabel}}</span>{{end}}
+                        <span class="font-medium text-surface-ink">{{.Selection}}</span>
+                        {{if .MarketLabel}}<span class="text-surface-ink-subtle">{{.MarketLabel}}</span>{{end}}
                       </div>
                       <div class="flex items-center gap-1.5 shrink-0">
                         <span>{{template "price-chance" .PriceChance}}</span>
@@ -621,7 +621,7 @@
 <div class="space-y-3" data-versus-history>
   <p class="text-xs text-page-muted">Newest graded matches first</p>
   {{if not .VersusMatches}}
-    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
+    <p class="ui-card ui-card-pad border-dashed text-sm text-surface-ink-muted">
       No graded Versus matches for {{.VersusMember.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
     </p>
   {{else}}
@@ -640,35 +640,35 @@
           {{range .PickEmWeeks}}
             <div class="space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <h3 class="text-sm font-semibold text-ink">{{.Label}}</h3>
-                <span class="font-mono text-xs tabular-nums text-ink-muted">{{.Record}} ({{.WinPct}})</span>
+                <h3 class="text-sm font-semibold text-surface-ink">{{.Label}}</h3>
+                <span class="font-mono text-xs tabular-nums text-surface-ink-muted">{{.Record}} ({{.WinPct}})</span>
               </div>
               <div class="ui-card ui-row-list overflow-hidden">
                 {{range .Picks}}
                   <div class="ui-row-item flex flex-wrap items-center justify-between gap-2">
                     <div class="min-w-0 space-y-1">
                       {{if .HasGame}}
-                        <div class="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink">
-                          <span class="inline-flex items-center gap-1.5 {{if .PickedAway}}text-accent{{end}}">
+                        <div class="flex flex-wrap items-center gap-2 text-sm font-semibold text-surface-ink">
+                          <span class="inline-flex items-center gap-1.5 {{if .PickedAway}}text-accent-text{{end}}">
                             {{template "team-logo" (dict "URL" .AwayLogo "Fallback" .AwayTeam "Size" "h-5 w-5")}}
                             <span>{{.AwayTeam}}</span>
                             {{if .HasScore}}<span class="font-mono tabular-nums">{{.AwayScore}}</span>{{end}}
                           </span>
-                          <span class="text-xs font-normal text-ink-subtle">@</span>
-                          <span class="inline-flex items-center gap-1.5 {{if .PickedHome}}text-accent{{end}}">
+                          <span class="text-xs font-normal text-surface-ink-subtle">@</span>
+                          <span class="inline-flex items-center gap-1.5 {{if .PickedHome}}text-accent-text{{end}}">
                             {{template "team-logo" (dict "URL" .HomeLogo "Fallback" .HomeTeam "Size" "h-5 w-5")}}
                             <span>{{.HomeTeam}}</span>
                             {{if .HasScore}}<span class="font-mono tabular-nums">{{.HomeScore}}</span>{{end}}
                           </span>
                         </div>
-                        <p class="text-xs text-ink-muted">
-                          Picked <span class="font-semibold text-ink">{{.PickedTeam}}</span>
+                        <p class="text-xs text-surface-ink-muted">
+                          Picked <span class="font-semibold text-surface-ink">{{.PickedTeam}}</span>
                           {{if .KickoffLabel}}
                             &middot; <time datetime="{{.KickoffISO}}" data-local-time>{{.KickoffLabel}}</time>
                           {{end}}
                         </p>
                       {{else}}
-                        <p class="text-sm font-semibold text-ink">Picked {{.PickedTeam}}</p>
+                        <p class="text-sm font-semibold text-surface-ink">Picked {{.PickedTeam}}</p>
                       {{end}}
                     </div>
                     <span class="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold {{.ResultClass}}">{{.Result}}</span>
@@ -687,7 +687,7 @@
 <div class="space-y-3" data-pickem-history>
   <p class="text-xs text-page-muted">Newest graded weeks first</p>
   {{if not .PickEmWeeks}}
-    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
+    <p class="ui-card ui-card-pad border-dashed text-sm text-surface-ink-muted">
       No graded Pick-Em picks for {{.PickEmMember.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
     </p>
   {{else}}
@@ -710,13 +710,13 @@
           >
             <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <div class="min-w-0 space-y-1">
-                <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
-                  <span class="font-medium text-ink">{{.WeekLabel}}</span>
+                <div class="flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
+                  <span class="font-medium text-surface-ink">{{.WeekLabel}}</span>
                   <span aria-hidden="true">&middot;</span>
                   <span class="ui-identity-wrap">{{.SlipName}}</span>
                   <span class="rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.SlipResultClass}}">Slip {{.SlipResult}}</span>
                   {{if .SlipCutShort}}
-                    <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-ink">{{.SlipCutShort}}</span>
+                    <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink">{{.SlipCutShort}}</span>
                   {{end}}
                   {{if .SlipProcessOutcome.Has}}
                     <span
@@ -726,8 +726,8 @@
                     >{{.SlipProcessOutcome.Label}}</span>
                   {{end}}
                 </div>
-                <p class="text-sm font-semibold text-ink">{{.Selection}}</p>
-                <div class="flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
+                <p class="text-sm font-semibold text-surface-ink">{{.Selection}}</p>
+                <div class="flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
                   {{if .MarketLabel}}
                     <span>{{.MarketLabel}}</span>
                   {{end}}
@@ -740,7 +740,7 @@
               </div>
 
               <div class="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
-                <span class="text-sm font-semibold text-ink">{{template "price-chance" .PriceChance}}</span>
+                <span class="text-sm font-semibold text-surface-ink">{{template "price-chance" .PriceChance}}</span>
                 {{if .GradeBadge}}
                   <span class="rounded-full border px-2 py-0.5 text-xs font-semibold {{.GradeClass}}">{{.Grade}}</span>
                 {{end}}
@@ -762,7 +762,7 @@
 <div class="space-y-3" data-record-history="coop">
   <p class="text-xs text-page-muted">Newest graded slips first</p>
   {{if not .Bets}}
-    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
+    <p class="ui-card ui-card-pad border-dashed text-sm text-surface-ink-muted">
       No graded legs for {{.Member.Name}}{{if not .Period.IsAllTime}} in the {{.Period.Season}} season{{end}}.
     </p>
   {{else}}
@@ -789,12 +789,12 @@
     <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="conviction-calibration">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="space-y-0.5">
-          <h3 class="text-sm font-semibold text-ink">Calibration vs. Vegas</h3>
-          <p class="text-xs text-ink-muted">{{.Calibration.SummaryLine}} {{.Calibration.Comparison}}</p>
+          <h3 class="text-sm font-semibold text-surface-ink">Calibration vs. Vegas</h3>
+          <p class="text-xs text-surface-ink-muted">{{.Calibration.SummaryLine}} {{.Calibration.Comparison}}</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2 text-2xs text-ink-muted">
+        <div class="flex flex-wrap items-center gap-2 text-2xs text-surface-ink-muted">
           <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-accent"></span>You</span>
-          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full border border-ink-muted bg-surface"></span>Vegas</span>
+          <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full border border-surface-ink-muted bg-surface"></span>Vegas</span>
         </div>
       </div>
       <svg
@@ -808,7 +808,7 @@
           <polyline
             points="{{.Calibration.VegasLine}}"
             fill="none"
-            class="stroke-ink-muted"
+            class="stroke-surface-ink-muted"
             stroke-width="2"
             stroke-linecap="round"
             stroke-linejoin="round"
@@ -836,7 +836,7 @@
             class="cursor-pointer focus:outline-none {{if .Faded}}opacity-40{{end}}"
           >
             <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
-            <circle cx="{{.X}}" cy="{{.Y}}" r="4" class="fill-surface stroke-ink-muted" stroke-width="1.5" />
+            <circle cx="{{.X}}" cy="{{.Y}}" r="4" class="fill-surface stroke-surface-ink-muted" stroke-width="1.5" />
           </g>
         {{end}}
         {{range .Calibration.PlayerPoints}}
@@ -857,7 +857,7 @@
       <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
     </div>
   {{else}}
-    <div class="ui-card ui-card-pad border-dashed text-sm text-ink-muted" data-conviction-threshold>
+    <div class="ui-card ui-card-pad border-dashed text-sm text-surface-ink-muted" data-conviction-threshold>
       {{.Threshold}}
     </div>
   {{end}}
@@ -866,12 +866,12 @@
     <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="conviction-confidence-week">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="space-y-0.5">
-          <h3 class="text-sm font-semibold text-ink">Confidence by week</h3>
-          <p class="text-xs text-ink-muted">You minus actual hit %, in points. Above spot on is too confident; below is not confident enough.</p>
+          <h3 class="text-sm font-semibold text-surface-ink">Confidence by week</h3>
+          <p class="text-xs text-surface-ink-muted">You minus actual hit %, in points. Above spot on is too confident; below is not confident enough.</p>
         </div>
-        <div class="flex flex-wrap items-center gap-2 text-2xs text-ink-muted">
+        <div class="flex flex-wrap items-center gap-2 text-2xs text-surface-ink-muted">
           <span class="inline-flex items-center gap-1"><span class="h-2 w-2 rounded-full bg-accent"></span>You</span>
-          <span class="inline-flex items-center gap-1"><span class="h-0.5 w-2.5 bg-ink-muted"></span>Vegas</span>
+          <span class="inline-flex items-center gap-1"><span class="h-0.5 w-2.5 bg-surface-ink-muted"></span>Vegas</span>
         </div>
       </div>
       <div class="overflow-x-auto" data-conviction-weekly-scroll>
@@ -891,9 +891,9 @@
             stroke-width="1"
             stroke-dasharray="3 3"
           />
-          <text x="2" y="{{.Confidence.ZeroY}}" dy="3" font-size="9" class="fill-ink-subtle">spot on</text>
-          <text x="{{.Confidence.PlotLeft}}" y="148" text-anchor="start" class="fill-ink-subtle text-2xs">{{.Confidence.StartLabel}}</text>
-          <text x="{{.Confidence.PlotRight}}" y="148" text-anchor="end" class="fill-ink-subtle text-2xs">{{.Confidence.EndLabel}}</text>
+          <text x="2" y="{{.Confidence.ZeroY}}" dy="3" font-size="9" fill="currentColor" class="text-surface-ink-subtle">spot on</text>
+          <text x="{{.Confidence.PlotLeft}}" y="148" text-anchor="start" fill="currentColor" class="text-surface-ink-subtle text-2xs">{{.Confidence.StartLabel}}</text>
+          <text x="{{.Confidence.PlotRight}}" y="148" text-anchor="end" fill="currentColor" class="text-surface-ink-subtle text-2xs">{{.Confidence.EndLabel}}</text>
           {{range .Confidence.Bars}}
             <g
               tabindex="0"
@@ -908,7 +908,7 @@
               {{if .Height}}
                 <rect x="{{.X}}" y="{{.Y}}" width="{{.Width}}" height="{{.Height}}" rx="2" class="fill-accent" />
               {{end}}
-              <line x1="{{.TickX1}}" y1="{{.TickY}}" x2="{{.TickX2}}" y2="{{.TickY}}" class="stroke-ink-muted" stroke-width="1.5" />
+              <line x1="{{.TickX1}}" y1="{{.TickY}}" x2="{{.TickX2}}" y2="{{.TickY}}" class="stroke-surface-ink-muted" stroke-width="1.5" />
             </g>
           {{end}}
         </svg>
@@ -920,8 +920,8 @@
   {{if .Accuracy.Show}}
     <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="conviction-accuracy">
       <div class="space-y-0.5">
-        <h3 class="text-sm font-semibold text-ink">Accuracy vs. Vegas</h3>
-        <p class="text-xs text-ink-muted">{{.Accuracy.Caption}}</p>
+        <h3 class="text-sm font-semibold text-surface-ink">Accuracy vs. Vegas</h3>
+        <p class="text-xs text-surface-ink-muted">{{.Accuracy.Caption}}</p>
       </div>
       <svg
         viewBox="{{.Accuracy.ViewBox}}"
@@ -938,8 +938,8 @@
           stroke-width="1"
           stroke-dasharray="3 3"
         />
-        <text x="{{.Accuracy.PlotLeft}}" y="14" class="fill-ink-muted text-2xs">{{.Accuracy.TopLabel}}</text>
-        <text x="{{.Accuracy.PlotLeft}}" y="150" class="fill-ink-muted text-2xs">{{.Accuracy.BottomLabel}}</text>
+        <text x="{{.Accuracy.PlotLeft}}" y="14" fill="currentColor" class="text-surface-ink-muted text-2xs">{{.Accuracy.TopLabel}}</text>
+        <text x="{{.Accuracy.PlotLeft}}" y="150" fill="currentColor" class="text-surface-ink-muted text-2xs">{{.Accuracy.BottomLabel}}</text>
         {{if .Accuracy.ShowLine}}
           <path
             d="{{.Accuracy.PathD}}"
@@ -970,7 +970,7 @@
       <div data-chart-popover hidden class="ui-card absolute z-20 max-w-[14rem] border-line-strong p-2.5 text-xs shadow-lg"></div>
     </div>
   {{else if .Accuracy.Threshold}}
-    <div class="ui-card ui-card-pad border-dashed text-sm text-ink-muted" data-conviction-accuracy-threshold>
+    <div class="ui-card ui-card-pad border-dashed text-sm text-surface-ink-muted" data-conviction-accuracy-threshold>
       {{.Accuracy.Threshold}}
     </div>
   {{end}}
@@ -980,7 +980,7 @@
       <h3 class="text-sm font-semibold">By confidence</h3>
       <div class="ui-card overflow-x-auto">
         <table class="w-full text-left text-xs sm:text-sm">
-          <thead class="border-b border-line text-xs font-medium text-ink-muted">
+          <thead class="border-b border-line text-xs font-medium text-surface-ink-muted">
             <tr>
               <th class="px-3 py-2.5">Confidence</th>
               <th class="px-2 py-2.5 text-right">W-L</th>
@@ -992,11 +992,11 @@
           <tbody class="divide-y divide-line">
             {{range .TierRows}}
               <tr>
-                <td class="px-3 py-2 font-medium text-ink">{{.Label}}</td>
-                <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
-                <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.YourAvg}}</td>
-                <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.VegasAvg}}</td>
-                <td class="px-3 py-2 text-right font-mono tabular-nums font-medium text-ink">{{.Actual}}</td>
+                <td class="px-3 py-2 font-medium text-surface-ink">{{.Label}}</td>
+                <td class="px-2 py-2 text-right font-mono tabular-nums text-surface-ink-muted">{{.Record}}</td>
+                <td class="px-2 py-2 text-right font-mono tabular-nums text-surface-ink">{{.YourAvg}}</td>
+                <td class="px-2 py-2 text-right font-mono tabular-nums text-surface-ink-muted">{{.VegasAvg}}</td>
+                <td class="px-3 py-2 text-right font-mono tabular-nums font-medium text-surface-ink">{{.Actual}}</td>
               </tr>
             {{end}}
           </tbody>
@@ -1010,7 +1010,7 @@
       <h3 class="text-sm font-semibold">By reason</h3>
       <div class="ui-card overflow-x-auto">
         <table class="w-full text-left text-xs sm:text-sm">
-          <thead class="border-b border-line text-xs font-medium text-ink-muted">
+          <thead class="border-b border-line text-xs font-medium text-surface-ink-muted">
             <tr>
               <th class="px-3 py-2.5">Reason</th>
               <th class="px-2 py-2.5 text-right">W-L</th>
@@ -1022,11 +1022,11 @@
           <tbody class="divide-y divide-line">
             {{range .ReasonRows}}
               <tr>
-                <td class="px-3 py-2 font-medium text-ink">{{.Label}}</td>
-                <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.Record}}</td>
-                <td class="px-2 py-2 text-right font-mono tabular-nums text-ink">{{.YourAvg}}</td>
-                <td class="px-2 py-2 text-right font-mono tabular-nums text-ink-muted">{{.VegasAvg}}</td>
-                <td class="px-3 py-2 text-right font-mono tabular-nums font-medium text-ink">{{.Actual}}</td>
+                <td class="px-3 py-2 font-medium text-surface-ink">{{.Label}}</td>
+                <td class="px-2 py-2 text-right font-mono tabular-nums text-surface-ink-muted">{{.Record}}</td>
+                <td class="px-2 py-2 text-right font-mono tabular-nums text-surface-ink">{{.YourAvg}}</td>
+                <td class="px-2 py-2 text-right font-mono tabular-nums text-surface-ink-muted">{{.VegasAvg}}</td>
+                <td class="px-3 py-2 text-right font-mono tabular-nums font-medium text-surface-ink">{{.Actual}}</td>
               </tr>
             {{end}}
           </tbody>

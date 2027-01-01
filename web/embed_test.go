@@ -7,7 +7,6 @@ import (
 	"path"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 
@@ -355,10 +354,10 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 		tokens   []string
 	}{
 		{selector: ".ui-btn--primary", tokens: []string{"--accent", "--accent-ink"}},
-		{selector: ".ui-btn--secondary", tokens: []string{"--surface", "--line-strong", "--ink"}},
+		{selector: ".ui-btn--secondary", tokens: []string{"--surface", "--line-strong", "--surface-ink"}},
 		{selector: ".ui-btn--danger", tokens: []string{"--danger", "--danger-soft", "--danger-ink"}},
-		{selector: ".ui-badge", tokens: []string{"--surface-2", "--line-strong", "--ink-muted"}},
-		{selector: ".ui-chip", tokens: []string{"--surface", "--line-strong", "--ink"}},
+		{selector: ".ui-badge", tokens: []string{"--surface-2", "--line-strong", "--surface-2-ink-muted"}},
+		{selector: ".ui-chip", tokens: []string{"--surface", "--line-strong", "--surface-ink"}},
 		{selector: ".ui-segmented", tokens: []string{"--surface-2", "--line"}},
 	} {
 		rule := compiledRuleBody(t, compiledCSS, check.selector)
@@ -403,7 +402,7 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 	requiredTokens := []string{
 		"--surface", "--surface-2", "--line", "--line-strong",
 		"--accent", "--accent-ink", "--danger", "--danger-soft", "--danger-ink",
-		"--ink", "--ink-muted",
+		"--surface-ink", "--surface-ink-muted", "--surface-2-ink-muted",
 	}
 	for _, theme := range testThemeIDs {
 		tokens := themeTokens(t, inputCSS, theme)
@@ -668,69 +667,6 @@ func TestThemesDefineTheSameTokens(t *testing.T) {
 	}
 }
 
-func TestHolidayThemeContrast(t *testing.T) {
-	t.Parallel()
-
-	inputCSS := readTailwindSource(t)
-
-	holidayThemes := []string{"thanksgiving", "christmas"}
-	pairs := []struct {
-		fg string
-		bg string
-	}{
-		{fg: "--page-ink", bg: "--page"},
-		{fg: "--page-muted", bg: "--page"},
-		{fg: "--chrome-ink", bg: "--chrome-bg"},
-		{fg: "--chrome-muted", bg: "--chrome-bg"},
-		{fg: "--ink", bg: "--surface"},
-		{fg: "--ink-muted", bg: "--surface"},
-		{fg: "--ink-subtle", bg: "--surface"},
-		{fg: "--ink", bg: "--surface-2"},
-		{fg: "--ink-muted", bg: "--surface-2"},
-		{fg: "--ink-subtle", bg: "--surface-2"},
-		{fg: "--accent-ink", bg: "--accent"},
-		{fg: "--accent", bg: "--surface"},
-		{fg: "--positive-ink", bg: "--positive-soft"},
-		{fg: "--warning-ink", bg: "--warning-soft"},
-		{fg: "--danger-ink", bg: "--danger-soft"},
-		{fg: "--grade-clean-ink", bg: "--grade-clean-soft"},
-		{fg: "--grade-solid-ink", bg: "--grade-solid-soft"},
-		{fg: "--mode-solo-ink", bg: "--mode-solo-soft"},
-		{fg: "--mode-coop-ink", bg: "--mode-coop-soft"},
-		{fg: "--mode-versus-ink", bg: "--mode-versus-soft"},
-		{fg: "--chance-1-ink", bg: "--chance-1"},
-		{fg: "--chance-2-ink", bg: "--chance-2"},
-		{fg: "--chance-3-ink", bg: "--chance-3"},
-		{fg: "--chance-4-ink", bg: "--chance-4"},
-	}
-
-	for _, theme := range holidayThemes {
-		t.Run("theme_"+theme, func(t *testing.T) {
-			t.Parallel()
-
-			tokens := themeTokens(t, inputCSS, theme)
-			for _, pair := range pairs {
-				fgValue, ok := tokens[pair.fg]
-				require.True(t, ok, "theme %s missing %s", theme, pair.fg)
-				bgValue, ok := tokens[pair.bg]
-				require.True(t, ok, "theme %s missing %s", theme, pair.bg)
-
-				ratio := contrastRatio(parseHexColor(t, fgValue), parseHexColor(t, bgValue))
-				assert.GreaterOrEqual(
-					t,
-					ratio,
-					4.5,
-					"theme %s %s on %s contrast is %.2f:1",
-					theme,
-					pair.fg,
-					pair.bg,
-					ratio,
-				)
-			}
-		})
-	}
-}
-
 func TestThanksgivingStitchedBorder(t *testing.T) {
 	t.Parallel()
 
@@ -796,22 +732,6 @@ func themeTokens(t *testing.T, inputCSS, theme string) map[string]string {
 		tokens[match[1]] = strings.TrimSpace(match[2])
 	}
 	return tokens
-}
-
-func parseHexColor(t *testing.T, value string) [3]float64 {
-	t.Helper()
-
-	value = strings.TrimSpace(value)
-	require.Len(t, value, 7, "expected #rrggbb color, got %q", value)
-	require.Equal(t, byte('#'), value[0], "expected #rrggbb color, got %q", value)
-
-	var rgb [3]float64
-	for i := range 3 {
-		channel, err := strconv.ParseUint(value[1+i*2:3+i*2], 16, 8)
-		require.NoError(t, err)
-		rgb[i] = float64(channel) / 255
-	}
-	return rgb
 }
 
 func contrastRatio(fg, bg [3]float64) float64 {

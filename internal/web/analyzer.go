@@ -131,7 +131,7 @@ func processOutcomeClass(tone string) string {
 	case "bad":
 		return "bg-danger-soft text-danger-ink"
 	default:
-		return "bg-surface-2 text-ink-muted"
+		return "bg-surface-2 text-surface-2-ink-muted"
 	}
 }
 

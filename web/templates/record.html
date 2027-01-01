@@ -19,7 +19,7 @@
           name="season"
           aria-label="Season"
           onchange="this.form.submit()"
-          class="min-h-11 rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-ink focus:border-accent focus:outline-none sm:text-sm"
+          class="min-h-11 rounded-lg border border-line-strong bg-surface px-2.5 py-1.5 text-xs font-medium text-surface-ink focus:border-accent focus:outline-none sm:text-sm"
         >
           {{range .Seasons}}
             <option value="{{if gt .Year 0}}{{.Year}}{{end}}"{{if .Current}} selected{{end}}>{{if gt .Year 0}}{{.Year}} Season{{else}}All time{{end}}</option>
@@ -29,7 +29,7 @@
           <button
             data-track="record-season-go"
             type="submit"
-            class="min-h-11 rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-medium text-ink sm:text-sm"
+            class="min-h-11 rounded-lg border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-medium text-surface-2-ink sm:text-sm"
           >
             Go
           </button>
@@ -72,12 +72,12 @@
   {{end}}
 
   {{if not .HasGroup}}
-    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
+    <p class="ui-card ui-card-pad border-dashed text-sm text-surface-ink-muted">
       Join or create a group to see its Record Book.
     </p>
   {{else if .IsVersus}}
     {{if not .HasVersus}}
-      <div class="ui-card ui-card-pad border-dashed space-y-2 text-sm text-ink-muted">
+      <div class="ui-card ui-card-pad border-dashed space-y-2 text-sm text-surface-ink-muted">
         <p>No graded Versus matches yet{{if not .Period.IsAllTime}} for the {{.Period.Season}} season{{end}}. Once a Versus slip finishes grading, standings and House results will show up here.</p>
         <a
           href="/slips/new"
@@ -93,7 +93,7 @@
     {{end}}
   {{else if .IsPickEm}}
     {{if not .HasPickEm}}
-      <div class="ui-card ui-card-pad border-dashed space-y-2 text-sm text-ink-muted">
+      <div class="ui-card ui-card-pad border-dashed space-y-2 text-sm text-surface-ink-muted">
         <p>No graded Pick-Em picks yet{{if not .Period.IsAllTime}} for the {{.Period.Season}} season{{end}}. Once games go final, standings and streaks will show up here.</p>
         <a
           href="/pickem"
@@ -108,7 +108,7 @@
       {{template "record-group-closed" .}}
     {{end}}
   {{else if not .HasSlips}}
-    <p class="ui-card ui-card-pad border-dashed text-sm text-ink-muted">
+    <p class="ui-card ui-card-pad border-dashed text-sm text-surface-ink-muted">
       No graded slips yet{{if not .Period.IsAllTime}} for the {{.Period.Season}} season{{end}}. Once a slip finishes grading, your group&rsquo;s record and leaderboard will show up here.
     </p>
   {{else}}

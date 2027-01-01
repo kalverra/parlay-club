@@ -200,7 +200,7 @@ func TestFeaturedShelfWrapsSGPTaxNotesInDivs(t *testing.T) {
 	assert.NotContains(
 		t,
 		body,
-		`<p class="border-t border-line px-3 py-1.5 text-2xs text-ink-muted" data-sgp-tax-note>`,
+		`<p class="border-t border-line px-3 py-1.5 text-2xs text-surface-ink-muted" data-sgp-tax-note>`,
 	)
 }
 

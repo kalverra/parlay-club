@@ -1081,7 +1081,7 @@ func TestGroupWeekSpotlightLiveProgress(t *testing.T) {
 		assert.Contains(t, body, "0/2 hit · 1 live")
 		assert.Contains(t, body, "Live ")
 		assert.Contains(t, body, "min-w-0")
-		assert.Contains(t, body, "ui-identity-wrap text-ink-muted")
+		assert.Contains(t, body, "ui-identity-wrap text-surface-ink-muted")
 		assert.Contains(t, body, "shrink-0 font-semibold tabular-nums")
 		assert.Contains(t, body, "h-1 w-full overflow-hidden rounded-full")
 	})

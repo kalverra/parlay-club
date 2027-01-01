@@ -10,14 +10,18 @@
 
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
-  --color-ink: var(--ink);
-  --color-ink-muted: var(--ink-muted);
-  --color-ink-subtle: var(--ink-subtle);
+  --color-surface-ink: var(--surface-ink);
+  --color-surface-ink-muted: var(--surface-ink-muted);
+  --color-surface-ink-subtle: var(--surface-ink-subtle);
+  --color-surface-2-ink: var(--surface-2-ink);
+  --color-surface-2-ink-muted: var(--surface-2-ink-muted);
+  --color-surface-2-ink-subtle: var(--surface-2-ink-subtle);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
 
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
+  --color-accent-text: var(--accent-text);
   --color-accent-soft: var(--accent-soft);
 
   --color-positive: var(--positive);

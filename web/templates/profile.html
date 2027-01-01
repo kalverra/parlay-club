@@ -5,28 +5,28 @@
   <div class="ui-card ui-card-pad flex items-center gap-2.5 sm:gap-3">
     {{if .User}}{{template "avatar" .User}}{{end}}
     <div class="min-w-0">
-      <p class="ui-identity-wrap text-sm font-medium text-ink">{{if .User}}{{.User.Name}}{{end}}</p>
-      <p class="text-xs text-ink-subtle">Home book and club members</p>
+      <p class="ui-identity-wrap text-sm font-medium text-surface-ink">{{if .User}}{{.User.Name}}{{end}}</p>
+      <p class="text-xs text-surface-ink-subtle">Home book and club members</p>
     </div>
   </div>
 
   <section class="ui-card ui-card-pad space-y-1.5" data-profile-bankroll-card>
     <div class="flex items-center justify-between gap-2">
-      <h2 class="text-sm font-semibold text-ink">Bankroll</h2>
+      <h2 class="text-sm font-semibold text-surface-ink">Bankroll</h2>
       <a
         href="/bankroll"
-        class="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-accent"
+        class="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-surface-ink underline decoration-line-strong underline-offset-2 hover:text-accent-text"
       >
         {{if .BankrollCard.Configured}}Open &rarr;{{else}}Set up &rarr;{{end}}
       </a>
     </div>
     {{if .BankrollCard.Configured}}
-      <p class="text-lg font-semibold tabular-nums text-ink">{{.BankrollCard.Available}}</p>
-      <p class="text-xs text-ink-subtle">
+      <p class="text-lg font-semibold tabular-nums text-surface-ink">{{.BankrollCard.Available}}</p>
+      <p class="text-xs text-surface-ink-subtle">
         Available &middot; {{.BankrollCard.InPlay}} in play &middot; {{.BankrollCard.Total}} total
       </p>
     {{else}}
-      <p class="text-xs text-ink-subtle">
+      <p class="text-xs text-surface-ink-subtle">
         Set your starting balance to track spending and get stake suggestions.
       </p>
     {{end}}
@@ -40,8 +40,8 @@
     hx-swap="innerHTML"
   >
     <div>
-      <h2 class="text-sm font-semibold text-ink">Home book</h2>
-      <p class="mt-1 text-xs text-ink-subtle">Used first on the pick board, split lines, and export card.</p>
+      <h2 class="text-sm font-semibold text-surface-ink">Home book</h2>
+      <p class="mt-1 text-xs text-surface-ink-subtle">Used first on the pick board, split lines, and export card.</p>
     </div>
     <fieldset class="grid grid-cols-3 gap-2">
       <legend class="sr-only">Home book</legend>
@@ -53,7 +53,7 @@
           {{if eq .HomeBook "draftkings"}}checked{{end}}
           class="peer sr-only"
         >
-        <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+        <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
           DraftKings
         </span>
       </label>
@@ -65,7 +65,7 @@
           {{if eq .HomeBook "fanduel"}}checked{{end}}
           class="peer sr-only"
         >
-        <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+        <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
           FanDuel
         </span>
       </label>
@@ -77,7 +77,7 @@
           {{if eq .HomeBook ""}}checked{{end}}
           class="peer sr-only"
         >
-        <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+        <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
           No preference
         </span>
       </label>
@@ -103,8 +103,8 @@
     {{with .Theme.Holiday}}data-holiday-key="{{.Key}}" data-holiday-theme="{{.Theme}}"{{end}}
   >
     <div>
-      <h2 class="text-sm font-semibold text-ink">Theme</h2>
-      <p class="mt-1 text-xs text-ink-subtle">Saved in this browser. Changes right away.</p>
+      <h2 class="text-sm font-semibold text-surface-ink">Theme</h2>
+      <p class="mt-1 text-xs text-surface-ink-subtle">Saved in this browser. Changes right away.</p>
     </div>
     <fieldset class="grid grid-cols-2 gap-2 sm:grid-cols-3">
       <legend class="sr-only">Theme</legend>
@@ -120,7 +120,7 @@
             {{if .Active}}checked{{end}}
             class="peer sr-only"
           >
-          <span class="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+          <span class="flex min-h-11 items-center justify-center gap-2 rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
             <span class="h-3 w-3 shrink-0 rounded-full border border-line-strong" style="background-color: {{.ThemeColor}}" aria-hidden="true"></span>
             <span class="ui-identity-wrap">{{.Label}}</span>
           </span>
@@ -137,19 +137,19 @@
     hidden
   >
     <div>
-      <h2 class="text-sm font-semibold text-ink">Notifications</h2>
-      <p data-push-state class="mt-1 text-xs text-ink-subtle">Checking this device…</p>
+      <h2 class="text-sm font-semibold text-surface-ink">Notifications</h2>
+      <p data-push-state class="mt-1 text-xs text-surface-ink-subtle">Checking this device…</p>
     </div>
     <p
       data-push-install-hint
-      class="hidden rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink-muted"
+      class="hidden rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-surface-2-ink-muted"
     >
       On iPhone, notifications only work in the installed app. Tap Share, choose Add to Home Screen, then open it
       from there.
     </p>
     <p
       data-push-denied-hint
-      class="hidden rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-ink-muted"
+      class="hidden rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-surface-2-ink-muted"
     >
       Notifications are blocked for this site. Allow them in your browser's site settings, then reload.
     </p>
@@ -183,8 +183,8 @@
     </div>
     <div class="space-y-2 border-t border-line pt-2.5 sm:pt-3">
       <div>
-        <h3 class="text-sm font-semibold text-ink">What to send me</h3>
-        <p class="mt-0.5 text-xs text-ink-subtle">Applies to all your devices.</p>
+        <h3 class="text-sm font-semibold text-surface-ink">What to send me</h3>
+        <p class="mt-0.5 text-xs text-surface-ink-subtle">Applies to all your devices.</p>
       </div>
       <div class="space-y-2">
         {{range .Push.Alerts}}{{template "notification-switch" .}}{{end}}
@@ -195,18 +195,18 @@
 
   <section class="ui-card ui-card-pad">
     <div class="flex items-center justify-between gap-2">
-      <h2 class="text-sm font-semibold text-ink">Members</h2>
-      <span class="text-xs text-ink-subtle">{{len .Members}} {{if eq (len .Members) 1}}person{{else}}people{{end}}</span>
+      <h2 class="text-sm font-semibold text-surface-ink">Members</h2>
+      <span class="text-xs text-surface-ink-subtle">{{len .Members}} {{if eq (len .Members) 1}}person{{else}}people{{end}}</span>
     </div>
-    <p class="mt-1 text-xs text-ink-subtle">Inactive people keep their history but drop out of pickers and new slips.</p>
+    <p class="mt-1 text-xs text-surface-ink-subtle">Inactive people keep their history but drop out of pickers and new slips.</p>
     <ul class="mt-2 ui-row-list border-t border-line">
       {{range .Members}}
         <li class="ui-row-item flex min-h-11 items-center justify-between gap-2.5 px-0">
           <div class="flex min-w-0 items-center gap-2">
             {{template "avatar" .Avatar}}
             <div class="min-w-0">
-              <p class="ui-identity-wrap text-sm text-ink">{{.Name}}{{if .Self}} <span class="text-xs text-ink-muted">(you)</span>{{end}}</p>
-              <p class="text-xs {{if .Active}}text-positive-ink{{else}}text-ink-subtle{{end}}">
+              <p class="ui-identity-wrap text-sm text-surface-ink">{{.Name}}{{if .Self}} <span class="text-xs text-surface-ink-muted">(you)</span>{{end}}</p>
+              <p class="text-xs {{if .Active}}text-positive-ink{{else}}text-surface-ink-subtle{{end}}">
                 {{if .Active}}Active{{else}}Inactive{{end}}
               </p>
             </div>
@@ -242,13 +242,13 @@
   </section>
 
   <section class="ui-card ui-card-pad space-y-1.5">
-    <h2 class="text-sm font-semibold text-ink">Market-wide math</h2>
-    <p class="text-xs text-ink-subtle">
+    <h2 class="text-sm font-semibold text-surface-ink">Market-wide math</h2>
+    <p class="text-xs text-surface-ink-subtle">
       Full-slate archived NFL markets&mdash;no private group slips.
     </p>
     <a
       href="/docs/market-eval?from=/me"
-      class="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-ink underline decoration-line-strong underline-offset-2 hover:text-accent"
+      class="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-surface-ink underline decoration-line-strong underline-offset-2 hover:text-accent-text"
     >
       See how the math held up across the NFL &rarr;
     </a>

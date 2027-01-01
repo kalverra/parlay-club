@@ -1,0 +1,50 @@
+/* Declared text/background pairs. web/theme_pairs_test.go reads these,
+   resolves both sides in every theme, and requires 4.5:1. Nothing styles them.
+   Optional third token names the opaque base a translucent background sits on. */
+:root {
+  --pair-body-on-page: var(--page) var(--page-ink);
+  --pair-muted-on-page: var(--page) var(--page-muted);
+
+  --pair-body-on-chrome: var(--chrome-bg) var(--chrome-ink);
+  --pair-muted-on-chrome: var(--chrome-bg) var(--chrome-muted);
+
+  --pair-body-on-surface: var(--surface) var(--surface-ink);
+  --pair-muted-on-surface: var(--surface) var(--surface-ink-muted);
+  --pair-quiet-on-surface: var(--surface) var(--surface-ink-subtle);
+
+  --pair-body-on-surface-2: var(--surface-2) var(--surface-2-ink);
+  --pair-muted-on-surface-2: var(--surface-2) var(--surface-2-ink-muted);
+  --pair-quiet-on-surface-2: var(--surface-2) var(--surface-2-ink-subtle);
+
+  --pair-accent-action: var(--accent) var(--accent-ink);
+  --pair-accent-on-surface: var(--surface) var(--accent-text);
+  --pair-accent-on-surface-2: var(--surface-2) var(--accent-text);
+  --pair-accent-soft-ink: var(--accent-soft) var(--surface-ink) var(--surface);
+
+  --pair-positive-on-surface: var(--surface) var(--positive);
+  --pair-positive-on-surface-2: var(--surface-2) var(--positive);
+  --pair-positive-ink-on-surface: var(--surface) var(--positive-ink);
+  --pair-positive-pill: var(--positive-soft) var(--positive-ink) var(--surface);
+
+  --pair-warning-on-surface: var(--surface) var(--warning);
+  --pair-warning-on-surface-2: var(--surface-2) var(--warning);
+  --pair-warning-pill: var(--warning-soft) var(--warning-ink) var(--surface);
+
+  --pair-danger-on-surface: var(--surface) var(--danger);
+  --pair-danger-on-surface-2: var(--surface-2) var(--danger);
+  --pair-danger-ink-on-surface: var(--surface) var(--danger-ink);
+  --pair-danger-pill: var(--danger-soft) var(--danger-ink) var(--surface);
+
+  --pair-grade-clean-pill: var(--grade-clean-soft) var(--grade-clean-ink) var(--surface);
+  --pair-grade-clean-ink-on-surface: var(--surface) var(--grade-clean-ink);
+  --pair-grade-solid-pill: var(--grade-solid-soft) var(--grade-solid-ink) var(--surface);
+
+  --pair-mode-solo-pill: var(--mode-solo-soft) var(--mode-solo-ink) var(--surface);
+  --pair-mode-coop-pill: var(--mode-coop-soft) var(--mode-coop-ink) var(--surface);
+  --pair-mode-versus-pill: var(--mode-versus-soft) var(--mode-versus-ink) var(--surface);
+
+  --pair-chance-1: var(--chance-1) var(--chance-1-ink) var(--surface);
+  --pair-chance-2: var(--chance-2) var(--chance-2-ink) var(--surface);
+  --pair-chance-3: var(--chance-3) var(--chance-3-ink) var(--surface);
+  --pair-chance-4: var(--chance-4) var(--chance-4-ink) var(--surface);
+}

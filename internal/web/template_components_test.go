@@ -285,7 +285,7 @@ func TestTemplatesUseSharedStatusBadgesAndButtons(t *testing.T) {
 			},
 			notWant: []string{
 				`rounded-lg bg-accent`,
-				`shrink-0 text-xs font-medium text-ink-muted hover:text-danger-ink`,
+				`shrink-0 text-xs font-medium text-surface-ink-muted hover:text-danger-ink`,
 				`rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs`,
 			},
 		},

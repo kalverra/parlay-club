@@ -154,7 +154,7 @@ func TestRecordMemberShowsConvictionCalibrationForCoOpAndVersus(t *testing.T) {
 	assert.NotContains(t, coop, "Weather")
 	assert.Contains(t, coop, "Expected hit %")
 	assert.Contains(t, coop, `class="fill-accent stroke-surface"`)
-	assert.Contains(t, coop, `class="fill-surface stroke-ink-muted"`)
+	assert.Contains(t, coop, `class="fill-surface stroke-surface-ink-muted"`)
 	// One week of rated picks hides the weekly gap; under 20 hides accuracy.
 	assert.NotContains(t, coop, `data-record-chart="conviction-confidence-week"`)
 	assert.NotContains(t, coop, `data-record-chart="conviction-accuracy"`)
@@ -246,7 +246,7 @@ func TestRecordGroupShowsConvictionScatterBesideSkillChalk(t *testing.T) {
 	assert.Contains(t, body, "Said 60%, Vegas said 60%, hit 50% (5 of 10 picks).")
 	assert.Contains(t, body, "Group conviction vs. Vegas across 2 members")
 	assert.Contains(t, body, `class="fill-accent stroke-surface"`)
-	assert.Contains(t, body, `class="fill-surface stroke-ink-muted"`)
+	assert.Contains(t, body, `class="fill-surface stroke-surface-ink-muted"`)
 	assert.Contains(t, body, `sm:grid-cols-2`)
 
 	other := f.get(t, "/record?season=2026")

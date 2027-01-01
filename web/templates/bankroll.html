@@ -16,8 +16,8 @@
   <section class="ui-card ui-card-pad space-y-2" data-bankroll-overview>
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <p class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Available</p>
-        <p class="text-xl font-semibold tabular-nums text-ink">{{.Available}}</p>
+        <p class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Available</p>
+        <p class="text-xl font-semibold tabular-nums text-surface-ink">{{.Available}}</p>
       </div>
       <span class="ui-badge shrink-0">
         Private
@@ -25,30 +25,30 @@
     </div>
     <dl class="grid grid-cols-3 gap-2 border-t border-line pt-2 text-xs">
       <div>
-        <dt class="text-ink-subtle">In play</dt>
-        <dd class="font-semibold tabular-nums text-ink">{{.InPlay}}</dd>
-        <p class="text-2xs text-ink-subtle">Open bets</p>
+        <dt class="text-surface-ink-subtle">In play</dt>
+        <dd class="font-semibold tabular-nums text-surface-ink">{{.InPlay}}</dd>
+        <p class="text-2xs text-surface-ink-subtle">Open bets</p>
       </div>
       <div>
-        <dt class="text-ink-subtle">Total equity</dt>
-        <dd class="font-semibold tabular-nums text-ink">{{.Total}}</dd>
-        <p class="text-2xs text-ink-subtle">Cash + open</p>
+        <dt class="text-surface-ink-subtle">Total equity</dt>
+        <dd class="font-semibold tabular-nums text-surface-ink">{{.Total}}</dd>
+        <p class="text-2xs text-surface-ink-subtle">Cash + open</p>
       </div>
       <div>
-        <dt class="text-ink-subtle">Net club P/L</dt>
-        <dd class="font-semibold tabular-nums text-ink">{{.SettledPL}}</dd>
-        <p class="text-2xs text-ink-subtle">All-time</p>
+        <dt class="text-surface-ink-subtle">Net club P/L</dt>
+        <dd class="font-semibold tabular-nums text-surface-ink">{{.SettledPL}}</dd>
+        <p class="text-2xs text-surface-ink-subtle">All-time</p>
       </div>
     </dl>
     {{if .Configured}}
-      <p class="text-2xs text-ink-subtle">Net club P/L counts settled wagers since tracking started.</p>
+      <p class="text-2xs text-surface-ink-subtle">Net club P/L counts settled wagers since tracking started.</p>
     {{end}}
   </section>
 
   <section class="ui-card ui-card-pad space-y-3 sm:space-y-4" data-bankroll-quick-actions>
     <div class="space-y-0.5">
-      <h2 class="text-sm font-semibold text-ink">Quick actions</h2>
-      <p class="text-xs text-ink-subtle">Add or remove money, or edit your balance directly.</p>
+      <h2 class="text-sm font-semibold text-surface-ink">Quick actions</h2>
+      <p class="text-xs text-surface-ink-subtle">Add or remove money, or edit your balance directly.</p>
     </div>
 
     <form
@@ -62,19 +62,19 @@
         <legend class="sr-only">Entry type</legend>
         <label class="cursor-pointer">
           <input type="radio" name="kind" value="deposit" checked class="peer sr-only">
-          <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+          <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
             Deposit
           </span>
         </label>
         <label class="cursor-pointer">
           <input type="radio" name="kind" value="withdrawal" class="peer sr-only">
-          <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+          <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
             Withdraw
           </span>
         </label>
       </fieldset>
       <div class="grid grid-cols-2 gap-2">
-        <label class="block text-xs font-medium text-ink-muted">
+        <label class="block text-xs font-medium text-surface-ink-muted">
           Amount
           <input
             type="text"
@@ -82,17 +82,17 @@
             name="amount"
             placeholder="25.00"
             autocomplete="off"
-            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink"
+            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-surface-2-ink"
           >
         </label>
-        <label class="block text-xs font-medium text-ink-muted">
+        <label class="block text-xs font-medium text-surface-ink-muted">
           Note
           <input
             type="text"
             name="note"
             maxlength="120"
             placeholder="Optional"
-            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink"
+            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-surface-2-ink"
           >
         </label>
       </div>
@@ -118,13 +118,13 @@
       data-bankroll-balance-form
     >
       <div class="space-y-0.5">
-        <h3 class="text-sm font-semibold text-ink">Set balance</h3>
-        <p class="text-xs text-ink-subtle">
+        <h3 class="text-sm font-semibold text-surface-ink">Set balance</h3>
+        <p class="text-xs text-surface-ink-subtle">
           Move available balance to a new number; the difference is saved as one adjustment.
         </p>
       </div>
       <div class="grid grid-cols-2 gap-2">
-        <label class="block text-xs font-medium text-ink-muted">
+        <label class="block text-xs font-medium text-surface-ink-muted">
           New available balance
           <input
             type="text"
@@ -132,17 +132,17 @@
             name="amount"
             placeholder="{{.Available}}"
             autocomplete="off"
-            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink"
+            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-surface-2-ink"
           >
         </label>
-        <label class="block text-xs font-medium text-ink-muted">
+        <label class="block text-xs font-medium text-surface-ink-muted">
           Note
           <input
             type="text"
             name="note"
             maxlength="120"
             placeholder="Balance edit"
-            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink"
+            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-surface-2-ink"
           >
         </label>
       </div>
@@ -163,8 +163,8 @@
 
   <section class="ui-card ui-card-pad space-y-3 sm:space-y-4" data-bankroll-settings-card>
     <div class="space-y-0.5">
-      <h2 class="text-sm font-semibold text-ink">Sizing &amp; limits</h2>
-      <p class="text-xs text-ink-subtle">
+      <h2 class="text-sm font-semibold text-surface-ink">Sizing &amp; limits</h2>
+      <p class="text-xs text-surface-ink-subtle">
         Suggestions scale with your balance and never block a bet.
       </p>
     </div>
@@ -187,7 +187,7 @@
       hx-swap="innerHTML"
     >
       <fieldset class="space-y-2">
-        <legend class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Sizing</legend>
+        <legend class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Sizing</legend>
         <div class="grid grid-cols-2 gap-2">
           <label class="cursor-pointer">
             <input
@@ -197,7 +197,7 @@
               {{if eq .Settings.SizingMode "kelly"}}checked{{end}}
               class="peer sr-only"
             >
-            <span class="flex min-h-11 flex-col items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+            <span class="flex min-h-11 flex-col items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
               <span>Kelly-inspired</span>
               <span class="text-2xs font-normal opacity-80">Scales with odds</span>
             </span>
@@ -210,7 +210,7 @@
               {{if eq .Settings.SizingMode "horizon"}}checked{{end}}
               class="peer sr-only"
             >
-            <span class="flex min-h-11 flex-col items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+            <span class="flex min-h-11 flex-col items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
               <span>Horizon pacing</span>
               <span class="text-2xs font-normal opacity-80">Even over time</span>
             </span>
@@ -224,8 +224,8 @@
         {{if ne .Settings.SizingMode "kelly"}}hidden{{end}}
       >
         <div class="space-y-0.5">
-          <p class="text-xs font-semibold text-ink">{{template "term-tip" (termTip "kelly" "Kelly-inspired scaling" "/bankroll")}}</p>
-          <p class="text-2xs text-ink-subtle">Suggests a bigger stake on likelier bets and less on long shots.</p>
+          <p class="text-xs font-semibold text-surface-ink">{{template "term-tip" (termTip "kelly" "Kelly-inspired scaling" "/bankroll")}}</p>
+          <p class="text-2xs text-surface-ink-subtle">Suggests a bigger stake on likelier bets and less on long shots.</p>
         </div>
         <div class="flex flex-wrap items-center gap-x-1.5 gap-y-2" role="group" aria-label="Base unit presets">
           <button
@@ -257,10 +257,10 @@
           </button>
         </div>
         <div class="space-y-0.5">
-          <span class="text-xs font-medium text-ink-muted">{{template "term-tip" (termTip "units" "Base unit (1u %)" "/bankroll")}}</span>
-          <p class="text-2xs text-ink-subtle">Your standard bet size as a share of your balance. Example: 5% of $100 = $5 (1u).</p>
+          <span class="text-xs font-medium text-surface-ink-muted">{{template "term-tip" (termTip "units" "Base unit (1u %)" "/bankroll")}}</span>
+          <p class="text-2xs text-surface-ink-subtle">Your standard bet size as a share of your balance. Example: 5% of $100 = $5 (1u).</p>
         </div>
-        <label class="block text-xs font-medium text-ink-muted">
+        <label class="block text-xs font-medium text-surface-ink-muted">
           <span class="sr-only">Base unit %</span>
           <input
             type="number"
@@ -270,10 +270,10 @@
             step="0.5"
             value="{{.Settings.BaseUnitPct}}"
             data-base-unit-input
-            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink"
+            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-surface-2-ink"
           >
         </label>
-        <p class="text-2xs text-ink-subtle">Example suggestions for your current balance:</p>
+        <p class="text-2xs text-surface-ink-subtle">Example suggestions for your current balance:</p>
         <ul class="ui-row-list overflow-hidden rounded-md border border-line bg-surface text-xs" data-kelly-samples>
           {{range .KellySamples}}
             <li
@@ -281,8 +281,8 @@
               data-kelly-sample
               data-odds="{{.Odds}}"
             >
-              <span class="font-mono font-medium text-ink">{{template "price-chance" (explainChance .PriceChance "leg" "/bankroll")}}</span>
-              <span class="font-mono tabular-nums text-ink-muted" data-kelly-sample-amount>{{.Suggested}}</span>
+              <span class="font-mono font-medium text-surface-ink">{{template "price-chance" (explainChance .PriceChance "leg" "/bankroll")}}</span>
+              <span class="font-mono tabular-nums text-surface-ink-muted" data-kelly-sample-amount>{{.Suggested}}</span>
             </li>
           {{end}}
         </ul>
@@ -294,8 +294,8 @@
         {{if ne .Settings.SizingMode "horizon"}}hidden{{end}}
       >
         <div class="space-y-0.5">
-          <p class="text-xs font-semibold text-ink">Horizon pacing</p>
-          <p class="text-2xs text-ink-subtle">Splits what is available evenly across the weeks and bets left in your period.</p>
+          <p class="text-xs font-semibold text-surface-ink">Horizon pacing</p>
+          <p class="text-2xs text-surface-ink-subtle">Splits what is available evenly across the weeks and bets left in your period.</p>
         </div>
         <fieldset class="grid grid-cols-3 gap-2">
           <legend class="sr-only">Horizon period</legend>
@@ -307,7 +307,7 @@
               {{if eq .Settings.HorizonPeriod "week"}}checked{{end}}
               class="peer sr-only"
             >
-            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
               Week
             </span>
           </label>
@@ -319,7 +319,7 @@
               {{if eq .Settings.HorizonPeriod "month"}}checked{{end}}
               class="peer sr-only"
             >
-            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
               Month
             </span>
           </label>
@@ -331,12 +331,12 @@
               {{if eq .Settings.HorizonPeriod "season"}}checked{{end}}
               class="peer sr-only"
             >
-            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-2 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
               Season
             </span>
           </label>
         </fieldset>
-        <label class="block text-xs font-medium text-ink-muted">
+        <label class="block text-xs font-medium text-surface-ink-muted">
           Bets per week
           <input
             type="number"
@@ -344,11 +344,11 @@
             min="1"
             max="20"
             value="{{.Settings.BetsPerWeek}}"
-            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink"
+            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-surface-2-ink"
           >
         </label>
         <p
-          class="rounded-md border border-line bg-surface-2 px-2 py-1.5 font-mono text-xs font-medium tabular-nums text-ink"
+          class="rounded-md border border-line bg-surface-2 px-2 py-1.5 font-mono text-xs font-medium tabular-nums text-surface-2-ink"
           data-horizon-preview
         >
           {{.Horizon.Label}}
@@ -356,8 +356,8 @@
       </div>
 
       <fieldset class="space-y-2 border-t border-line pt-3">
-        <legend class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">Soft limit</legend>
-        <p class="text-xs text-ink-subtle">A friendly heads-up only. Every wager still saves.</p>
+        <legend class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Soft limit</legend>
+        <p class="text-xs text-surface-ink-subtle">A friendly heads-up only. Every wager still saves.</p>
         <div class="grid grid-cols-4 gap-1.5" role="group" aria-label="Limit period">
           <label class="cursor-pointer">
             <input
@@ -367,7 +367,7 @@
               {{if eq .Settings.LimitPeriod "none"}}checked{{end}}
               class="peer sr-only"
             >
-            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-1 py-1.5 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-1 py-1.5 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
               Off
             </span>
           </label>
@@ -379,7 +379,7 @@
               {{if eq .Settings.LimitPeriod "week"}}checked{{end}}
               class="peer sr-only"
             >
-            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-1 py-1.5 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-1 py-1.5 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
               Week
             </span>
           </label>
@@ -391,7 +391,7 @@
               {{if eq .Settings.LimitPeriod "month"}}checked{{end}}
               class="peer sr-only"
             >
-            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-1 py-1.5 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-1 py-1.5 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
               Month
             </span>
           </label>
@@ -403,7 +403,7 @@
               {{if eq .Settings.LimitPeriod "season"}}checked{{end}}
               class="peer sr-only"
             >
-            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-1 py-1.5 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+            <span class="flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-1 py-1.5 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
               Season
             </span>
           </label>
@@ -417,7 +417,7 @@
               {{if eq .Settings.LimitKind "spend"}}checked{{end}}
               class="peer sr-only"
             >
-            <span class="flex min-h-11 flex-col items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-1.5 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+            <span class="flex min-h-11 flex-col items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-1.5 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
               <span>Spend</span>
               <span class="text-2xs font-normal opacity-80">Total dollars bet</span>
             </span>
@@ -430,13 +430,13 @@
               {{if eq .Settings.LimitKind "loss"}}checked{{end}}
               class="peer sr-only"
             >
-            <span class="flex min-h-11 flex-col items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-1.5 text-center text-xs font-medium text-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
+            <span class="flex min-h-11 flex-col items-center justify-center rounded-lg border border-line-strong bg-surface-2 px-2 py-1.5 text-center text-xs font-medium text-surface-2-ink transition-colors peer-checked:border-accent peer-checked:bg-accent peer-checked:font-semibold peer-checked:text-accent-ink">
               <span>Loss</span>
               <span class="text-2xs font-normal opacity-80">Net settled loss</span>
             </span>
           </label>
         </div>
-        <label class="block text-xs font-medium text-ink-muted">
+        <label class="block text-xs font-medium text-surface-ink-muted">
           Limit amount ($)
           <input
             type="text"
@@ -444,7 +444,7 @@
             name="limit_amount"
             value="{{.Settings.LimitAmount}}"
             placeholder="50"
-            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-ink"
+            class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm text-surface-2-ink"
           >
         </label>
         <div class="space-y-1.5" data-limit-preview>
@@ -462,7 +462,7 @@
               data-limit-bar
             ></div>
           </div>
-          <p class="text-xs text-ink-muted" data-limit-summary>
+          <p class="text-xs text-surface-ink-muted" data-limit-summary>
             {{if .Limit.Active}}{{.Limit.Summary}}{{else}}No soft limit set.{{end}}
           </p>
           <p
@@ -491,8 +491,8 @@
 
   <section class="ui-card ui-card-pad space-y-2 sm:space-y-3" data-bankroll-ledger>
     <div class="flex items-center justify-between gap-2">
-      <h2 class="text-sm font-semibold text-ink">Ledger</h2>
-      <span class="text-xs text-ink-subtle">
+      <h2 class="text-sm font-semibold text-surface-ink">Ledger</h2>
+      <span class="text-xs text-surface-ink-subtle">
         {{len .Entries}} {{if eq (len .Entries) 1}}entry{{else}}entries{{end}}
       </span>
     </div>
@@ -502,12 +502,12 @@
           <li class="ui-row-item px-0 py-2" data-bankroll-entry="{{.ID}}">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <p class="text-sm text-ink">
+                <p class="text-sm text-surface-ink">
                   <span class="font-medium">{{.KindLabel}}</span>
                   <span class="font-mono font-semibold tabular-nums">{{.Amount}}</span>
                 </p>
-                {{if .Note}}<p class="ui-identity-wrap text-xs text-ink-muted">{{.Note}}</p>{{end}}
-                <p class="text-2xs text-ink-subtle">{{.CreatedLabel}}</p>
+                {{if .Note}}<p class="ui-identity-wrap text-xs text-surface-ink-muted">{{.Note}}</p>{{end}}
+                <p class="text-2xs text-surface-ink-subtle">{{.CreatedLabel}}</p>
               </div>
               <details class="shrink-0">
                 <summary class="ui-btn ui-btn--secondary ui-btn--sm cursor-pointer list-none">
@@ -520,35 +520,35 @@
                     hx-target="#bankroll-content"
                     hx-swap="innerHTML"
                   >
-                    <label class="block text-xs font-medium text-ink-muted">
+                    <label class="block text-xs font-medium text-surface-ink-muted">
                       Type
                       <select
                         name="kind"
-                        class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink"
+                        class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-surface-ink"
                       >
                         <option value="deposit" {{if eq .Kind "deposit"}}selected{{end}}>Deposit</option>
                         <option value="withdrawal" {{if eq .Kind "withdrawal"}}selected{{end}}>Withdrawal</option>
                         <option value="adjustment" {{if eq .Kind "adjustment"}}selected{{end}}>Adjustment</option>
                       </select>
                     </label>
-                    <label class="block text-xs font-medium text-ink-muted">
+                    <label class="block text-xs font-medium text-surface-ink-muted">
                       Amount
                       <input
                         type="text"
                         inputmode="decimal"
                         name="amount"
                         value="{{.AmountInput}}"
-                        class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink"
+                        class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-surface-ink"
                       >
                     </label>
-                    <label class="block text-xs font-medium text-ink-muted">
+                    <label class="block text-xs font-medium text-surface-ink-muted">
                       Note
                       <input
                         type="text"
                         name="note"
                         value="{{.Note}}"
                         maxlength="120"
-                        class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-ink"
+                        class="mt-1 min-h-11 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-sm text-surface-ink"
                       >
                     </label>
                     <p
@@ -585,7 +585,7 @@
         {{end}}
       </ul>
     {{else}}
-      <p class="text-xs text-ink-subtle">No deposits or withdrawals yet.</p>
+      <p class="text-xs text-surface-ink-subtle">No deposits or withdrawals yet.</p>
     {{end}}
   </section>
 </div>

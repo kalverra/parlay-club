@@ -248,4 +248,6 @@ flowchart LR
   AUDIT -.->|"measures overflow, rows, first item, touch floor"| ROWS
 ```
 
-See [Phone-first UI](docs/concepts/phone-ui.md).
+Every declared text/background pair in `web/tailwind/pairs.css` clears WCAG AA (4.5:1) across all five themes in
+`go test -short`, and `mise run phone-audit` gates all five themes with zero contrast allowances. See
+[Phone-first UI](docs/concepts/phone-ui.md).

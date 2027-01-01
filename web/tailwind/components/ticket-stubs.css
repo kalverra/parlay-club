@@ -6,7 +6,7 @@
     display: flex;
     align-items: stretch;
     background-color: var(--surface);
-    color: var(--ink);
+    color: var(--surface-ink);
     border: 1px solid var(--line);
     border-radius: 0.625rem;
   }

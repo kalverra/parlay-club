@@ -8,7 +8,7 @@
     border-top: 3px solid var(--accent);
     border-radius: 0.75rem;
     background-color: var(--surface);
-    color: var(--ink);
+    color: var(--surface-ink);
   }
 
   .ui-qp-card--clean {

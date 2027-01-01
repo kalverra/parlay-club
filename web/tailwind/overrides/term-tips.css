@@ -13,7 +13,7 @@
 /* Plain drill links use the accent ink; chance badge triggers keep the pill
    classes in @layer components so their band color and weight still apply. */
 [data-term-drill]:not([data-chance-explain]) {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 0.12em;
@@ -35,11 +35,11 @@
   cursor: pointer;
   list-style: none;
   color: inherit;
-  border-bottom: 1px dotted color-mix(in srgb, var(--ink-muted) 70%, transparent);
+  border-bottom: 1px dotted color-mix(in srgb, var(--surface-ink-muted) 70%, transparent);
 }
 
 [data-term-tip] > summary:hover {
-  border-color: var(--accent);
+  border-color: var(--accent-text);
 }
 
 [data-term-tip] > summary::-webkit-details-marker {
@@ -65,7 +65,7 @@
   border: 1px solid var(--line-strong);
   border-radius: 0.5rem;
   background: var(--surface);
-  color: var(--ink);
+  color: var(--surface-ink);
   text-align: left;
   font-size: 0.75rem;
   font-weight: 400;
@@ -85,7 +85,7 @@
 [data-term-tip-title] {
   flex: 1 1 8rem;
   min-width: 8rem;
-  color: var(--ink);
+  color: var(--surface-ink);
   font-weight: 600;
   overflow-wrap: break-word;
 }
@@ -102,7 +102,7 @@
   border: 0;
   border-radius: 0.25rem;
   background: transparent;
-  color: var(--ink-muted);
+  color: var(--surface-ink-muted);
   font: inherit;
   line-height: 1;
   cursor: pointer;
@@ -114,7 +114,7 @@
   min-width: 0;
   max-width: 10rem;
   overflow: hidden;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 500;
   line-height: 1.5rem;
   text-align: left;
@@ -129,7 +129,7 @@
 [data-term-tip-back]:hover,
 [data-term-tip-close]:hover {
   background: var(--surface-2);
-  color: var(--ink);
+  color: var(--surface-2-ink);
 }
 
 [data-term-tip-body] > span[data-term-tip-context],
@@ -137,7 +137,7 @@
 [data-term-tip-body] > span[data-term-tip-example] {
   display: block;
   margin-top: 0.375rem;
-  color: var(--ink-muted);
+  color: var(--surface-ink-muted);
 }
 
 [data-term-tip-body] > span[data-term-tip-context] {
@@ -145,7 +145,7 @@
   border-left: 2px solid var(--accent);
   border-radius: 0.25rem;
   background: var(--surface-2);
-  color: var(--ink);
+  color: var(--surface-2-ink);
   font-size: 0.6875rem;
   line-height: 0.9375rem;
 }
@@ -156,7 +156,7 @@
 }
 
 [data-term-tip-body] a {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 500;
 }
 

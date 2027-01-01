@@ -109,7 +109,7 @@ func (h *gameHandlers) props(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		_, _ = w.Write(
 			[]byte(
-				`<span class="inline-flex items-center gap-1.5 text-xs text-ink-muted" role="status" aria-live="polite">Loading props&hellip;</span>`,
+				`<span class="inline-flex items-center gap-1.5 text-xs text-surface-ink-muted" role="status" aria-live="polite">Loading props&hellip;</span>`,
 			),
 		)
 		return

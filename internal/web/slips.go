@@ -3293,7 +3293,7 @@ func slipCombinedPriceChance(
 		}
 	}
 	view = newPriceChanceView(american, chance).withPriceSuffix("combined")
-	view.Class = "font-semibold text-ink"
+	view.Class = "font-semibold text-surface-ink"
 	if settled {
 		view = view.withPreGame()
 	}
@@ -6081,7 +6081,7 @@ func progressStrokeClass(tone string) string {
 	case "trailing", "lost":
 		return "text-danger-ink"
 	default:
-		return "text-ink-muted"
+		return "text-surface-ink-muted"
 	}
 }
 
@@ -6445,7 +6445,7 @@ func playSentimentStyle(s progress.PlaySentiment) (sentiment, label, dotClass, t
 	default:
 		return string(
 			progress.SentimentNeutral,
-		), "Notable play", "bg-ink-muted", "text-ink-muted", "bg-surface-2 text-ink-muted"
+		), "Notable play", "bg-surface-ink-muted", "text-surface-2-ink-muted", "bg-surface-2 text-surface-2-ink-muted"
 	}
 }
 
@@ -6494,7 +6494,7 @@ func slipLiveBadgeClass(state progress.State, tone string) string {
 		}
 		return "border-positive bg-positive-soft text-positive-ink"
 	default:
-		return "border-line-strong bg-surface-2 text-ink-muted"
+		return "border-line-strong bg-surface-2 text-surface-2-ink-muted"
 	}
 }
 

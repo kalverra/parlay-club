@@ -18,7 +18,7 @@
 
   {{if .IsVersus}}
     <div
-      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent/40 bg-accent-soft px-3 py-1.5 text-xs text-ink"
+      class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-accent/40 bg-accent-soft px-3 py-1.5 text-xs text-surface-ink"
       data-versus-rules-bar
     >
       <p class="font-medium">
@@ -26,7 +26,7 @@
         &middot; {{.LegsPerMember}} {{if eq .LegsPerMember 1}}leg{{else}}legs{{end}}
         &middot; {{.RulesSummary}}
       </p>
-      <span class="text-2xs text-ink-muted">Picks hidden until kickoff</span>
+      <span class="text-2xs text-surface-ink-muted">Picks hidden until kickoff</span>
     </div>
   {{end}}
 
@@ -38,7 +38,7 @@
     <dialog id="pick-swap" class="leg-sheet" aria-label="Swap a pick">
       <div
         id="pick-swap-body"
-        class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-ink shadow-2xl"
+        class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-surface-ink shadow-2xl"
       ></div>
     </dialog>
 
@@ -46,7 +46,7 @@
 
     {{template "leg-sheet" .}}
   {{else}}
-    <div class="ui-card border-dashed p-4 text-sm text-ink-muted">
+    <div class="ui-card border-dashed p-4 text-sm text-surface-ink-muted">
       No games are stored for this week yet. The slate shows up after the next sync.
     </div>
   {{end}}

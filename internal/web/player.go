@@ -494,7 +494,7 @@ func playerResearchOptionView(row board.Row, returnURL, homeBook string) PlayerR
 	}
 	priceChance := newPriceChanceView(row.Odds, row.Report.Hit)
 	priceChance.Class = "shrink-0"
-	priceChance.PriceClass = "ui-odds text-xs font-semibold text-ink"
+	priceChance.PriceClass = "ui-odds text-xs font-semibold text-surface-ink"
 	splitLine := splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook)
 	if splitLine != nil {
 		splitLine.From = returnURL

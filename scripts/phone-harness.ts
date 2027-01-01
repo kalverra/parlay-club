@@ -37,8 +37,8 @@ if (nodeMajor < MIN_NODE_MAJOR || missingFeatures.length > 0) {
   );
 }
 
-export const DEFAULT_THEMES = ["paper-turf", "almanac"];
 export const THEMES = ["paper-turf", "redzone", "almanac", "thanksgiving", "christmas"];
+export const DEFAULT_THEMES = THEMES;
 export const STAGES = ["morning", "early-loss", "all-clear", "sunday-complete"];
 export const GROUPS = ["sunday-sandbox", "me"];
 export interface Viewport {
@@ -1249,6 +1249,9 @@ export async function setTheme(cdp: CDP, theme: string): Promise<void> {
     `(async () => {
       document.documentElement.dataset.theme = ${JSON.stringify(theme)};
       await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      for (const anim of document.getAnimations()) {
+        anim.finish();
+      }
       return true;
     })()`,
     true,
@@ -1732,7 +1735,9 @@ const LAYOUT_BLOCK = `
         const clientWidth = resolveLayoutWidth(el.clientWidth, rect.width);
         const scrollWidth = resolveLayoutWidth(el.scrollWidth, rect.width);
         const resolved = layoutResolveBackground(el);
-        const resolvedColor = layoutResolveColor(style.color);
+        const isSvgText = el.namespaceURI === "http://www.w3.org/2000/svg";
+        const svgFill = isSvgText && style.fill && style.fill !== "none" ? layoutResolveColor(style.fill) : null;
+        const resolvedColor = svgFill ?? layoutResolveColor(style.color);
         const color = resolvedColor ? layoutFormatColor(resolvedColor) : style.color;
         const entry = {
           selector: layoutSelector(el),

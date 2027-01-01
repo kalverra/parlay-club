@@ -1677,8 +1677,8 @@ func TestResearchPlayerRichChartsAndMatchupContext(t *testing.T) {
 	// Injury badge & phone-first matchup strip.
 	assert.Contains(t, body, "Questionable")
 	assert.Contains(t, body, "vs MIA")
-	assert.Contains(t, body, `Spread <span class="font-mono font-semibold tabular-nums text-ink">-3.5</span>`)
-	assert.Contains(t, body, `O/U <span class="font-mono font-semibold tabular-nums text-ink">48.5</span>`)
+	assert.Contains(t, body, `Spread <span class="font-mono font-semibold tabular-nums text-surface-ink">-3.5</span>`)
+	assert.Contains(t, body, `O/U <span class="font-mono font-semibold tabular-nums text-surface-ink">48.5</span>`)
 	assert.Contains(t, body, "42°F · 14 mph")
 
 	// Condensed shape summary: range bullet stays in the chart card; the

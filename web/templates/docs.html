@@ -24,8 +24,8 @@
       href="{{.Href}}"
       class="ui-card p-3 transition-colors hover:border-line-strong"
     >
-      <p class="text-sm font-semibold text-ink">{{.Label}}</p>
-      <p class="mt-1 text-xs text-ink-muted">{{.Summary}}</p>
+      <p class="text-sm font-semibold text-surface-ink">{{.Label}}</p>
+      <p class="mt-1 text-xs text-surface-ink-muted">{{.Summary}}</p>
     </a>{{end}}
 </section>
 
@@ -33,16 +33,16 @@
   <h2 class="text-base font-semibold">How systems work</h2>
   {{range .Hub.Sections}}
     <article id="sys-{{.ID}}" class="ui-card scroll-mt-16 space-y-2 p-4">
-      <h3 class="text-sm font-semibold text-ink">{{.Title}}</h3>
-      <div class="text-sm text-ink-muted">{{annotateTerms .Summary $.BackURL}}</div>
-      <ul class="list-disc space-y-1 pl-4 text-xs text-ink-muted">
+      <h3 class="text-sm font-semibold text-surface-ink">{{.Title}}</h3>
+      <div class="text-sm text-surface-ink-muted">{{annotateTerms .Summary $.BackURL}}</div>
+      <ul class="list-disc space-y-1 pl-4 text-xs text-surface-ink-muted">
         {{range .Points}}<li>{{annotateTerms . $.BackURL}}</li>{{end}}
       </ul>
       {{if .Links}}
         <div class="flex flex-wrap gap-2 pt-1">
           {{range .Links}}<a
               href="{{.Href}}"
-              class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 text-2xs font-medium text-ink hover:bg-surface"
+              class="rounded-full border border-line-strong bg-surface-2 px-2.5 py-0.5 text-2xs font-medium text-surface-2-ink hover:bg-surface"
               >{{.Label}}</a
             >{{end}}
         </div>
@@ -56,11 +56,11 @@
   <div class="space-y-2">
     {{range .Hub.FAQ}}
       <details class="ui-card p-4" data-docs-faq>
-        <summary class="cursor-pointer text-sm font-semibold text-ink">{{.Question}}</summary>
-        <p class="mt-2 text-sm text-ink-muted">{{annotateTermsDrill .Answer $.BackURL}}</p>
+        <summary class="cursor-pointer text-sm font-semibold text-surface-ink">{{.Question}}</summary>
+        <p class="mt-2 text-sm text-surface-ink-muted">{{annotateTermsDrill .Answer $.BackURL}}</p>
         {{if .LinkHref}}<a
             href="{{.LinkHref}}"
-            class="mt-1 inline-block text-xs font-medium text-ink underline"
+            class="mt-1 inline-block text-xs font-medium text-surface-ink underline"
             >{{.LinkLabel}}</a
           >{{end}}
       </details>
@@ -84,19 +84,19 @@
     type="search"
     value="{{.Glossary.Query}}"
     placeholder="Search terms, like epa or de-vig"
-    class="min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-accent focus:outline-none"
+    class="min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-surface-ink placeholder:text-surface-ink-subtle focus:border-accent focus:outline-none"
     data-docs-glossary-search
   >
   <button
     data-track="docs-search"
     type="submit"
-    class="rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-medium text-ink"
+    class="rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-medium text-surface-2-ink"
   >
     Search
   </button>
   {{if .Glossary.Filtered}}<a
       href="/docs/glossary{{if .BackURL}}?from={{.BackURL | urlquery}}{{end}}"
-      class="text-xs font-medium text-ink underline"
+      class="text-xs font-medium text-surface-ink underline"
       >Clear</a
     >{{end}}
 </form>
@@ -110,7 +110,7 @@
 </p>
 
 {{if not .Glossary.Entries}}
-  <p class="ui-card border-dashed p-4 text-sm text-ink-muted" data-glossary-empty>
+  <p class="ui-card border-dashed p-4 text-sm text-surface-ink-muted" data-glossary-empty>
     No terms match &ldquo;{{.Glossary.Query}}&rdquo;. Try a shorter word, or clear the search.
   </p>
 {{else}}
@@ -118,13 +118,13 @@
     {{range .Glossary.Entries}}
       <article id="term-{{.Slug}}" class="ui-card scroll-mt-16 space-y-1.5 p-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-semibold text-ink">{{.Term}}</h3>
-          <span class="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-ink-muted">
+          <h3 class="text-sm font-semibold text-surface-ink">{{.Term}}</h3>
+          <span class="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
             {{.Category}}
           </span>
         </div>
-        <div class="text-sm text-ink-muted">{{annotateTerms .Summary $.BackURL .Slug}}</div>
-        <div class="text-xs italic text-ink-subtle">{{annotateTerms .Example $.BackURL .Slug}}</div>
+        <div class="text-sm text-surface-ink-muted">{{annotateTerms .Summary $.BackURL .Slug}}</div>
+        <div class="text-xs italic text-surface-ink-subtle">{{annotateTerms .Example $.BackURL .Slug}}</div>
       </article>
     {{end}}
   </div>

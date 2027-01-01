@@ -700,7 +700,7 @@ func buildPickEmLines(games []db.Game, odds []db.Odds, homeBook string) map[stri
 				row.Odds,
 				pickEmHitChance(resolver, game.ID, row.Team, row.Odds),
 			)
-			priceChance.Class = "text-xs text-ink-muted"
+			priceChance.Class = "text-xs text-surface-ink-muted"
 			switch row.Team {
 			case game.AwayTeam:
 				raw.awayML = priceChance
@@ -761,7 +761,7 @@ func buildPickEmToSlipView(
 		price := pickEmMLPrice(game.ID, pick.PickedTeam, homeBook, odds)
 		chance := pickEmHitChance(resolver, game.ID, pick.PickedTeam, price)
 		priceChance := newPriceChanceView(price, chance)
-		priceChance.Class = "text-xs text-ink-muted"
+		priceChance.Class = "text-xs text-surface-ink-muted"
 		options = append(options, PickEmToSlipOption{
 			GameID:      game.ID,
 			AwayTeam:    game.AwayTeam,

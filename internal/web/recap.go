@@ -214,7 +214,7 @@ func buildRecapPage(page Page, group db.Group, recap record.WeeklyRecap) RecapPa
 		if s.CombinedOdds != 0 {
 			oddsStr = formatOdds(s.CombinedOdds)
 			combinedPrice = priceChanceFromPrice(s.CombinedOdds)
-			combinedPrice.Class = "text-ink-muted"
+			combinedPrice.Class = "text-surface-ink-muted"
 			combinedPrice.PriceClass = "ui-odds"
 		}
 		cutShort := ""
@@ -241,7 +241,7 @@ func buildRecapPage(page Page, group db.Group, recap record.WeeklyRecap) RecapPa
 		if m.WinningOdds != 0 {
 			winningOdds = formatOdds(m.WinningOdds)
 			winningPrice = priceChanceFromPrice(m.WinningOdds)
-			winningPrice.Class = "text-xs text-ink-muted"
+			winningPrice.Class = "text-xs text-surface-ink-muted"
 			winningPrice.PriceClass = "ui-odds"
 		}
 		versusMatches = append(versusMatches, RecapVersusMatchView{
@@ -322,7 +322,7 @@ func recapResultClass(result parlay.Result) string {
 	case parlay.Push:
 		return "border-warning bg-warning-soft text-warning-ink"
 	default:
-		return "border-line-strong bg-surface-2 text-ink-muted"
+		return "border-line-strong bg-surface-2 text-surface-2-ink-muted"
 	}
 }
 
@@ -335,6 +335,6 @@ func recapAwardToneClass(tone string) string {
 	case "roast":
 		return "border-danger bg-danger-soft text-danger-ink"
 	default:
-		return "border-line-strong bg-surface-2 text-ink-muted"
+		return "border-line-strong bg-surface-2 text-surface-2-ink-muted"
 	}
 }

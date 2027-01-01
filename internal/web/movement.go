@@ -430,7 +430,7 @@ func movementPillClass(perspective analyzer.MovePerspective, direction analyzer.
 		}
 		return "border-warning bg-warning-soft text-warning-ink"
 	default:
-		return "border-line-strong bg-surface-2 text-ink-muted"
+		return "border-line-strong bg-surface-2 text-surface-2-ink-muted"
 	}
 }
 

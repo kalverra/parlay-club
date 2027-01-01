@@ -42,7 +42,7 @@
   .ui-leg-line {
     min-width: 0;
     font-size: 0.75rem;
-    color: var(--ink-muted);
+    color: var(--surface-ink-muted);
   }
 
   .ui-leg-meta {
@@ -56,7 +56,7 @@
 
   .ui-leg-odds {
     font-size: 0.75rem;
-    color: var(--ink-muted);
+    color: var(--surface-ink-muted);
   }
 
   .ui-leg-detail {
