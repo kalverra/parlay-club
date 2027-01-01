@@ -135,6 +135,10 @@ type PickDetailView struct {
 	HideIneligible        bool
 	HideIneligibleHref    string
 	HideIneligiblePushURL string
+	PromisingCount        int
+	PromisingOnly         bool
+	PromisingHref         string
+	PromisingPushURL      string
 	Shelf                 *FeaturedShelfView
 	Sections              []PickDetailSectionView
 	Empty                 bool
@@ -248,6 +252,7 @@ type PickRowView struct {
 	IsAlt              bool
 	OutsideRules       bool
 	OutsideRulesLabel  string
+	HasStatsEdge       bool
 	Review             LegReviewView
 }
 
@@ -1160,7 +1165,26 @@ func (h *slipHandlers) buildPickDetail(
 	if state.Eligible && pickEligibleAllowed(slip) && slip.Status.IsEditable() {
 		detailRows = filterIneligibleRows(rows, slip)
 	}
+	promisingCount := 0
+	if slip.Status.IsEditable() {
+		for _, row := range detailRows {
+			if row.Picked == 0 && row.HasStatsEdge {
+				promisingCount++
+			}
+		}
+	}
+	promisingOnly := state.Promising && slip.Status.IsEditable()
+	if promisingOnly {
+		filtered := make([]board.Row, 0, promisingCount)
+		for _, row := range detailRows {
+			if row.HasStatsEdge {
+				filtered = append(filtered, row)
+			}
+		}
+		detailRows = filtered
+	}
 	detailState := state
+	detailState.Promising = promisingOnly
 	model := board.Detail(game, detailRows, board.Query{
 		GroupBy:  detailState.GroupBy,
 		Category: detailState.Category,
@@ -1179,8 +1203,21 @@ func (h *slipHandlers) buildPickDetail(
 		homeBook,
 	)
 	detail.CanRefresh = slip.Status.IsEditable()
+	detail.PromisingCount = promisingCount
+	detail.PromisingOnly = promisingOnly
+	if slip.Status.IsEditable() && (promisingCount > 0 || promisingOnly) {
+		toggle := detailState
+		toggle.GameID = game.ID
+		if promisingOnly {
+			toggle.Promising = false
+		} else {
+			toggle.Promising = true
+		}
+		detail.PromisingHref = toggle.DetailURL(slip.ID)
+		detail.PromisingPushURL = toggle.PageURL(slip.ID)
+	}
 	applyVersusDetailMeta(&detail, slip, rows, detailState)
-	if detailState.Category == "" {
+	if detailState.Category == "" && !promisingOnly {
 		detail.Shelf = h.pickDetailFeaturedShelf(
 			slip,
 			game,
@@ -2455,6 +2492,7 @@ func pickRowView(
 		ComboWarning:       row.ComboWarning,
 		SplitLine:          splitLine,
 		IsAlt:              row.IsAlt,
+		HasStatsEdge:       row.HasStatsEdge,
 		Review:             legReviewView(row.Report, from),
 	}
 	view.CellText = cellText(row)

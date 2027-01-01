@@ -83,6 +83,11 @@ func TestSignalsScreenTabsCountsFiltersAndReasons(t *testing.T) {
 	assert.Contains(t, promisingBody, "Small samples lie. These are hints.")
 	assert.Contains(t, promisingBody, "Over in 4 of last 4")
 	assert.Contains(t, promisingBody, "Other Receiver out")
+	assert.Contains(t, promisingBody, `data-promising-cue="last_five"`)
+	assert.Contains(t, promisingBody, `data-promising-cue="vacated"`)
+	assert.Contains(t, promisingBody, `data-promising-tier`)
+	assert.Contains(t, promisingBody, `data-signal-cue="last_five"`)
+	assert.Contains(t, promisingBody, `data-signal-cue="vacated"`)
 
 	// Only markets and games with matches get filter chips.
 	assert.NotContains(t, goodBody, `data-signal-market="kicking"`)

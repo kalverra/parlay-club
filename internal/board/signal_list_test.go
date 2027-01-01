@@ -467,6 +467,56 @@ func TestBuildSignalListReasons(t *testing.T) {
 		"every Promising Picks leg carries at least two cues")
 }
 
+func TestBuildSignalListFiltersByCueKind(t *testing.T) {
+	t.Parallel()
+
+	game := analyzer.Game{
+		ID:      "g1",
+		Home:    "BUF",
+		Away:    "MIA",
+		AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 28},
+		Injuries: map[string][]analyzer.Injury{
+			"BUF": {{AthleteID: "wr-out", FullName: "Other Receiver", Position: "WR", Status: "Out"}},
+		},
+	}
+	stats := map[string]analyzer.PlayerStats{
+		"p1": {
+			Games: map[string][]float64{"REC_YDS": {80, 75, 72, 68, 60}},
+		},
+	}
+	both := board.Row{
+		GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerID: "p1", PlayerName: "WR One",
+		Side: "OVER", Line: new(50.5), Position: "WR", Category: board.CategoryReceiving,
+		Text: "WR One Over 50.5", HasStatsEdge: true,
+	}
+	defVacated := board.Row{
+		GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerID: "p2", PlayerName: "WR Two",
+		Side: "OVER", Line: new(35.5), Position: "WR", Category: board.CategoryReceiving,
+		Text: "WR Two Over 35.5", HasStatsEdge: true,
+	}
+
+	all := board.BuildSignalList(
+		[]board.Row{both, defVacated},
+		map[string]analyzer.Game{"g1": game},
+		stats,
+		board.SignalQuery{Signal: board.SignalStats},
+	)
+	require.Len(t, all.Legs, 2)
+	assert.Equal(t, 1, all.CueCounts[board.StatsCueLastFive])
+	assert.Equal(t, 2, all.CueCounts[board.StatsCueDefense])
+	assert.Equal(t, 2, all.CueCounts[board.StatsCueVacated])
+
+	filtered := board.BuildSignalList(
+		[]board.Row{both, defVacated},
+		map[string]analyzer.Game{"g1": game},
+		stats,
+		board.SignalQuery{Signal: board.SignalStats, Cue: board.StatsCueLastFive},
+	)
+	require.Len(t, filtered.Legs, 1)
+	assert.Equal(t, "WR One Over 50.5", filtered.Legs[0].Row.Text)
+	assert.Equal(t, 1, filtered.Total)
+}
+
 func legTexts(legs []board.SignalLeg) []string {
 	texts := make([]string, len(legs))
 	for i, leg := range legs {

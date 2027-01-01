@@ -26,6 +26,7 @@ const (
 	fieldSort
 	fieldGame
 	fieldEligible
+	fieldPromising
 	fieldBoostBook
 	fieldBoostPct
 	fieldBoostType
@@ -146,6 +147,20 @@ var pickFields = []pickFieldDef{
 		set: func(s *pickState, v string) {
 			raw := strings.TrimSpace(v)
 			s.Eligible = raw == "1" || strings.EqualFold(raw, "true")
+		},
+	},
+	{
+		field: fieldPromising,
+		param: "pr",
+		get: func(s pickState) string {
+			if s.Promising {
+				return "1"
+			}
+			return ""
+		},
+		set: func(s *pickState, v string) {
+			raw := strings.TrimSpace(v)
+			s.Promising = raw == "1" || strings.EqualFold(raw, "true")
 		},
 	},
 	{
@@ -301,9 +316,10 @@ func isBoostField(field pickField) bool {
 // pickState holds every filter, sort, boost goal, and game selection for the pick board.
 type pickState struct {
 	board.Query
-	Eligible bool
-	RiskMode board.RiskMode
-	Boost    board.BoostGoal
+	Eligible  bool
+	Promising bool
+	RiskMode  board.RiskMode
+	Boost     board.BoostGoal
 	// Build marks a request entered through /build so full-page URL pushes
 	// stay on /build?slip_id=... instead of jumping to /slips/{id}/pick.
 	Build bool
@@ -369,12 +385,14 @@ func (s pickState) Back() pickState {
 	s.Category = ""
 	s.Team = ""
 	s.Sort = ""
+	s.Promising = false
 	return s
 }
 
 func (s pickState) ForSlate() pickState {
 	s.Team = ""
 	s.Eligible = false
+	s.Promising = false
 	return s
 }
 

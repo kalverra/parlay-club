@@ -93,6 +93,25 @@
             >
           {{end}}
         </div>
+        {{if .Cues}}
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1" role="group" aria-label="Cue">
+            <span class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Cue</span>
+            {{range .Cues}}
+              <a
+                href="{{.PushURL}}"
+                hx-get="{{.Href}}"
+                hx-target="#signals-body"
+                hx-indicator="#signals-body"
+                hx-swap="outerHTML"
+                hx-push-url="{{.PushURL}}"
+                data-signal-cue="{{.Value}}"
+                {{if .Active}}aria-current="true"{{end}}
+                class="ui-chip ui-chip--compact {{if .Active}}border-accent bg-accent-soft text-surface-2-ink{{else}}border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2{{end}}"
+                >{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
+              >
+            {{end}}
+          </div>
+        {{end}}
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1" role="group" aria-label="Window">
           <span class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Window</span>
           {{range .Windows}}
@@ -152,9 +171,25 @@
       >Clear filters</a>
     </div>
   {{else}}
-    <ul class="ui-card ui-row-list overflow-hidden" aria-label="Matching legs">
-      {{range .Rows}}{{template "signal-row" .}}{{end}}
-    </ul>
+    {{if .Groups}}
+      <div class="space-y-2">
+        {{range .Groups}}
+          <section class="space-y-1" data-promising-tier="{{.CueCount}}">
+            <div class="flex items-center justify-between px-1">
+              <h2 class="ui-section-label text-page-muted">{{.Label}}</h2>
+              <span class="font-mono text-2xs tabular-nums text-page-muted">{{.Count}}</span>
+            </div>
+            <ul class="ui-card ui-row-list overflow-hidden" aria-label="{{.Label}}">
+              {{range .Rows}}{{template "signal-row" .}}{{end}}
+            </ul>
+          </section>
+        {{end}}
+      </div>
+    {{else}}
+      <ul class="ui-card ui-row-list overflow-hidden" aria-label="Matching legs">
+        {{range .Rows}}{{template "signal-row" .}}{{end}}
+      </ul>
+    {{end}}
     {{if .HasMore}}
       <a
         href="{{.ShowMorePushURL}}"
@@ -189,7 +224,22 @@
         {{template "price-chance" (explainChance .PriceChance "leg" .From)}}
         <span class="ui-identity-wrap">{{.Matchup}}</span>
       </div>
-      <p class="mt-0.5 text-2xs leading-snug text-surface-ink-muted min-[412px]:truncate" title="{{.Reason}}" data-signal-reason>{{.Reason}}</p>
+      {{if .Cues}}
+        <div class="mt-0.5 flex flex-wrap items-center gap-1" data-signal-reason>
+          {{range .Cues}}
+            <span
+              class="inline-flex items-center gap-0.5 rounded border border-line-strong bg-surface-2 px-1 py-px text-2xs leading-none text-surface-2-ink"
+              data-promising-cue="{{.Kind}}"
+              title="{{.Title}}"
+            >
+              <span class="font-semibold uppercase tracking-wide text-surface-ink-muted">{{.Short}}</span>
+              <span class="font-mono tabular-nums">{{.Label}}</span>
+            </span>
+          {{end}}
+        </div>
+      {{else}}
+        <p class="mt-0.5 text-2xs leading-snug text-surface-ink-muted min-[412px]:truncate" title="{{.Reason}}" data-signal-reason>{{.Reason}}</p>
+      {{end}}
     </div>
     <div class="flex shrink-0 items-center gap-1">
       {{if .Added}}

@@ -7879,3 +7879,34 @@ func BenchmarkPickDetailCategorySwitch(b *testing.B) {
 		}
 	}
 }
+
+func TestPickDetailHighlightsAndFiltersPromisingPicks(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game, _ := seedSignalBoard(t, fixture)
+
+	// Unfiltered detail highlights Promising Picks and shows the filter chip with count.
+	body := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID).Body.String())
+	assert.Contains(t, body, `data-promising-pick`)
+	chip := anchorContaining(t, body, `data-promising-filter`)
+	assert.Contains(t, chip, "pr=1")
+	assert.Contains(t, chip, `aria-pressed="false"`)
+	assert.Contains(t, visibleText(chip), "Promising")
+	assert.Contains(t, visibleText(chip), "1")
+
+	// Filtering with pr=1 keeps only Promising Picks legs.
+	filtered := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&pr=1").Body.String())
+	activeChip := anchorContaining(t, filtered, `data-promising-filter`)
+	assert.Contains(t, activeChip, `aria-pressed="true"`)
+	assert.NotContains(t, activeChip, "pr=1", "tapping active filter clears it")
+	assert.Contains(t, filtered, "Khalil Shakir", "the promising prop stays visible")
+	assert.NotContains(t, filtered, "BUF ML", "non-promising game lines are filtered out")
+	assert.NotContains(t, filtered, "MIA ML", "non-promising game lines are filtered out")
+	assert.NotContains(t, filtered, `name="sig"`, "retired sig param stays gone")
+
+	// Combining pr=1 with a market tab that has none shows a clear empty state.
+	empty := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=lines&pr=1").Body.String())
+	assert.Contains(t, empty, `data-promising-empty`)
+	assert.Contains(t, empty, "Clear filter")
+}

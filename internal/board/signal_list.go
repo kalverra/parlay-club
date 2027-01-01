@@ -48,14 +48,32 @@ type SignalLeg struct {
 	Reason SignalReason
 }
 
+// ParseStatsCueKind normalizes a raw cue filter string, returning empty when
+// unrecognized.
+func ParseStatsCueKind(raw string) StatsCueKind {
+	switch StatsCueKind(strings.ToLower(strings.TrimSpace(raw))) {
+	case StatsCueLastFive:
+		return StatsCueLastFive
+	case StatsCueUsage:
+		return StatsCueUsage
+	case StatsCueDefense:
+		return StatsCueDefense
+	case StatsCueVacated:
+		return StatsCueVacated
+	default:
+		return ""
+	}
+}
+
 // SignalQuery filters, orders, and limits a signal list.
 type SignalQuery struct {
 	Signal   SignalFilter
 	Window   Window
 	Category Category
 	GameID   string
-	Sort     SignalSort // zero value is strength; unknown reads as strength
-	Limit    int        // at most this many legs; zero or less returns every match
+	Cue      StatsCueKind // Promising Picks only
+	Sort     SignalSort   // zero value is strength; unknown reads as strength
+	Limit    int          // at most this many legs; zero or less returns every match
 }
 
 // SignalList is one signal's scoped legs and the counts the screen's tabs and
@@ -66,6 +84,7 @@ type SignalList struct {
 	Counts     map[SignalFilter]int // window only: equals the board's chips
 	Categories map[Category]int     // this signal and window, before market and game filters
 	Games      map[string]int       // same scope as Categories
+	CueCounts  map[StatsCueKind]int // Promising Picks only, same scope as Categories
 }
 
 type signalMatch struct {
@@ -75,6 +94,7 @@ type signalMatch struct {
 	hit          float64
 	kickoff      time.Time
 	identity     string
+	cues         []StatsCue
 }
 
 // BuildSignalList filters rows to one signal, window, category, and game,
@@ -103,6 +123,7 @@ func BuildSignalList(
 
 	categories := make(map[Category]int)
 	gameCounts := make(map[string]int)
+	cueCounts := make(map[StatsCueKind]int)
 	matches := make([]signalMatch, 0)
 	for _, row := range windowRows {
 		if row.Picked != 0 || !row.MatchesSignal(signal) {
@@ -110,7 +131,13 @@ func BuildSignalList(
 		}
 		categories[foldCategory(row.Category)]++
 		gameCounts[row.GameID]++
-		matches = append(matches, newSignalMatch(row, signal, games, stats))
+		match := newSignalMatch(row, signal, games, stats)
+		if signal == SignalStats {
+			for _, cue := range match.cues {
+				cueCounts[cue.Kind]++
+			}
+		}
+		matches = append(matches, match)
 	}
 
 	wantCategory, filterCategory := narrowCategory(q.Category)
@@ -118,12 +145,19 @@ func BuildSignalList(
 	if q.GameID != "" && gameCounts[q.GameID] > 0 {
 		gameFilter = q.GameID
 	}
+	cueFilter := ParseStatsCueKind(string(q.Cue))
+	if signal != SignalStats {
+		cueFilter = ""
+	}
 	filtered := matches[:0]
 	for _, match := range matches {
 		if filterCategory && foldCategory(match.row.Category) != wantCategory {
 			continue
 		}
 		if gameFilter != "" && match.row.GameID != gameFilter {
+			continue
+		}
+		if cueFilter != "" && !hasCueKind(match.cues, cueFilter) {
 			continue
 		}
 		filtered = append(filtered, match)
@@ -142,9 +176,13 @@ func BuildSignalList(
 	legs := make([]SignalLeg, 0, limit)
 	for _, match := range matches[:limit] {
 		game := games[match.row.GameID]
+		reason := buildSignalReason(signal, match.row, game, stats)
+		if signal == SignalStats {
+			reason = SignalReason{Cues: match.cues}
+		}
 		legs = append(legs, SignalLeg{
 			Row:    match.row,
-			Reason: buildSignalReason(signal, match.row, game, stats),
+			Reason: reason,
 		})
 	}
 	return SignalList{
@@ -153,7 +191,17 @@ func BuildSignalList(
 		Counts:     counts,
 		Categories: categories,
 		Games:      gameCounts,
+		CueCounts:  cueCounts,
 	}
+}
+
+func hasCueKind(cues []StatsCue, kind StatsCueKind) bool {
+	for _, cue := range cues {
+		if cue.Kind == kind {
+			return true
+		}
+	}
+	return false
 }
 
 func normalizeListSignal(signal SignalFilter) SignalFilter {
@@ -187,7 +235,8 @@ func newSignalMatch(
 		match.pointsBetter = analyzer.ReadMarket(RowToAnalyzerLeg(row), game).PointsBetter
 	case SignalStats:
 		playerStats := signals.LookupPlayerStats(row.PlayerID, row.PlayerName, stats)
-		match.strength = float64(len(RowStatsCues(row, game, playerStats)))
+		match.cues = RowStatsCues(row, game, playerStats)
+		match.strength = float64(len(match.cues))
 	default:
 		match.strength = row.Report.EV.EVPct
 	}

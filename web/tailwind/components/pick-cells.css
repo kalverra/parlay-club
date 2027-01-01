@@ -95,4 +95,21 @@
     background-color: var(--positive-soft);
     box-shadow: inset 3px 0 0 var(--positive), inset 0 0 0 1px var(--positive);
   }
+
+  /* Promising Picks layer a top accent hairline without replacing the price
+     tag's Good/Fair/Rip Off rail. */
+  .ui-ticket-cell--promising,
+  .ui-market-btn--promising {
+    box-shadow: inset 0 2px 0 var(--accent);
+  }
+
+  .ui-ticket-cell--promising.ui-ticket-cell--good,
+  .ui-market-btn--promising.ui-market-btn--good {
+    box-shadow: inset 3px 0 0 var(--grade-clean), inset 0 2px 0 var(--accent);
+  }
+
+  .ui-ticket-cell--promising.ui-ticket-cell--ripoff,
+  .ui-market-btn--promising.ui-market-btn--ripoff {
+    box-shadow: inset 3px 0 0 var(--danger), inset 0 2px 0 var(--accent);
+  }
 }

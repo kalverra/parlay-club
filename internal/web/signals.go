@@ -48,12 +48,14 @@ type SignalsBodyView struct {
 	Tabs            []PickChip
 	Markets         []PickChip
 	Games           []PickChip
+	Cues            []PickChip
 	Windows         []PickChip
 	Sorts           []PickChip
 	FiltersActive   bool
 	FiltersSummary  string
 	Note            SignalsNoteView
 	Rows            []SignalRowView
+	Groups          []SignalRowGroup
 	HasMore         bool
 	ShowMoreHref    string
 	ShowMorePushURL string
@@ -69,6 +71,22 @@ type SignalsBodyView struct {
 type SignalsNoteView struct {
 	Tip    TermTipView
 	Caveat string
+}
+
+// SignalCueChip is one scannable cue pill behind a Promising Picks row.
+type SignalCueChip struct {
+	Kind  string
+	Short string
+	Label string
+	Title string
+}
+
+// SignalRowGroup clusters Promising Picks rows by how many cues agree.
+type SignalRowGroup struct {
+	CueCount int
+	Label    string
+	Count    int
+	Rows     []SignalRowView
 }
 
 // SignalRowView is one matching leg: its research link, price and Hit chance,
@@ -89,6 +107,8 @@ type SignalRowView struct {
 	Text              string
 	Matchup           string
 	Reason            string
+	CueCount          int
+	Cues              []SignalCueChip
 	ResearchURL       string
 	AddSheetURL       string
 	PriceChance       PriceChanceView
@@ -107,6 +127,7 @@ type signalsState struct {
 	Signal board.SignalFilter
 	Market board.Category
 	GameID string
+	Cue    board.StatsCueKind
 	Sort   board.SignalSort
 	Limit  int
 }
@@ -118,6 +139,7 @@ func parseSignalsState(r *http.Request, slip db.Slip, now time.Time) signalsStat
 		Signal: signalsSignal(signalsParam(r, "sig")),
 		Market: signalsMarket(signalsParam(r, "mk")),
 		GameID: strings.TrimSpace(signalsParam(r, "gm")),
+		Cue:    board.ParseStatsCueKind(signalsParam(r, "cue")),
 		Sort:   board.ParseSignalSort(signalsParam(r, "by")),
 		Limit:  parseSignalsLimit(signalsParam(r, "n")),
 	}.normalized()
@@ -141,6 +163,7 @@ func signalsBoardPickState(base pickState) pickState {
 	base.Sort = ""
 	base.GameID = ""
 	base.Eligible = false
+	base.Promising = false
 	return base
 }
 
@@ -189,6 +212,11 @@ func normalizeSignalsLimit(n int) int {
 func (s signalsState) normalized() signalsState {
 	s.Signal = signalsSignal(string(s.Signal))
 	s.Market = signalsMarket(string(s.Market))
+	if s.Signal == board.SignalStats {
+		s.Cue = board.ParseStatsCueKind(string(s.Cue))
+	} else {
+		s.Cue = ""
+	}
 	s.Sort = board.ParseSignalSort(string(s.Sort))
 	s.Limit = normalizeSignalsLimit(s.Limit)
 	s.pick = signalsBoardPickState(s.pick)
@@ -198,6 +226,13 @@ func (s signalsState) normalized() signalsState {
 func (s signalsState) WithSignal(signal board.SignalFilter) signalsState {
 	s.Signal = signalsSignal(string(signal))
 	s.Market = ""
+	s.Cue = ""
+	s.Limit = signalsDefaultLimit
+	return s.normalized()
+}
+
+func (s signalsState) WithCue(cue board.StatsCueKind) signalsState {
+	s.Cue = board.ParseStatsCueKind(string(cue))
 	s.Limit = signalsDefaultLimit
 	return s.normalized()
 }
@@ -234,6 +269,7 @@ func (s signalsState) WithMore() signalsState {
 func (s signalsState) WithClearFilters() signalsState {
 	s.Market = ""
 	s.GameID = ""
+	s.Cue = ""
 	s.pick = s.pick.With(fieldWindow, "")
 	s.Sort = board.SignalSortStrength
 	s.Limit = signalsDefaultLimit
@@ -278,6 +314,9 @@ func (s signalsState) values() url.Values {
 	if s.GameID != "" {
 		values.Set("gm", s.GameID)
 	}
+	if s.Cue != "" {
+		values.Set("cue", string(s.Cue))
+	}
 	if s.Sort != board.SignalSortStrength {
 		values.Set("by", string(s.Sort))
 	}
@@ -307,6 +346,7 @@ func (s signalsState) HiddenFields() []PickHiddenField {
 		PickHiddenField{Name: "sig", Value: string(s.Signal)},
 		PickHiddenField{Name: "mk", Value: string(s.Market)},
 		PickHiddenField{Name: "gm", Value: s.GameID},
+		PickHiddenField{Name: "cue", Value: string(s.Cue)},
 		PickHiddenField{Name: "by", Value: string(s.Sort)},
 		PickHiddenField{Name: "n", Value: strconv.Itoa(s.Limit)},
 	)
@@ -493,6 +533,7 @@ func (h *slipHandlers) loadSignals(
 		Window:   state.pick.Window,
 		Category: state.Market,
 		GameID:   state.GameID,
+		Cue:      state.Cue,
 		Sort:     state.Sort,
 		Limit:    state.Limit,
 	})
@@ -529,6 +570,9 @@ func buildSignalsBody(slip db.Slip, state signalsState, loaded signalsLoaded) Si
 	gameLabels := signalsGameLabels(loaded.picks.Games, list.Games, matchups)
 	pageURL := state.PageURL(slip.ID)
 
+	rows := signalsRows(
+		state, slip, list, matchups, signalsGamesByID(loaded.picks.Games), pageURL, remainingSlots,
+	)
 	body := SignalsBodyView{
 		State:       state,
 		StateFields: state.HiddenFields(),
@@ -536,12 +580,12 @@ func buildSignalsBody(slip db.Slip, state signalsState, loaded signalsLoaded) Si
 		Tabs:        signalsTabs(state, slip.ID, list),
 		Markets:     signalsMarketChips(state, slip.ID, list),
 		Games:       signalsGameChips(state, slip.ID, gameLabels),
+		Cues:        signalsCueChips(state, slip.ID, list),
 		Windows:     signalsWindowChips(state, slip.ID),
 		Sorts:       signalsSortChips(state, slip.ID),
 		Note:        signalNoteView(state.Signal, pageURL, remainingSlots == 0),
-		Rows: signalsRows(
-			state, slip, list, matchups, signalsGamesByID(loaded.picks.Games), pageURL, remainingSlots,
-		),
+		Rows:        rows,
+		Groups:      signalsRowGroups(state, rows),
 	}
 	body.FiltersSummary, body.FiltersActive = signalsFilterSummary(state, gameLabels)
 	body.HasMore = list.Total > len(body.Rows) && state.Limit < signalsMaxLimit
@@ -640,6 +684,59 @@ func signalsGameChips(state signalsState, slipID int64, labels []signalGameLabel
 	return chips
 }
 
+var signalCueOptions = []struct {
+	Kind  board.StatsCueKind
+	Label string
+}{
+	{board.StatsCueLastFive, "Last 5"},
+	{board.StatsCueUsage, "Usage"},
+	{board.StatsCueDefense, "Defense"},
+	{board.StatsCueVacated, "Teammate out"},
+}
+
+func signalsCueChips(state signalsState, slipID int64, list board.SignalList) []PickChip {
+	if state.Signal != board.SignalStats || len(list.CueCounts) == 0 {
+		return nil
+	}
+	chips := []PickChip{
+		signalsChip(state.WithCue(""), slipID, "", "All", 0, state.Cue == ""),
+	}
+	for _, option := range signalCueOptions {
+		count := list.CueCounts[option.Kind]
+		if count == 0 && state.Cue != option.Kind {
+			continue
+		}
+		chips = append(chips, signalsChip(
+			state.WithCue(option.Kind), slipID, string(option.Kind), option.Label, count, state.Cue == option.Kind,
+		))
+	}
+	return chips
+}
+
+func signalsRowGroups(state signalsState, rows []SignalRowView) []SignalRowGroup {
+	if state.Signal != board.SignalStats || state.Sort != board.SignalSortStrength || len(rows) == 0 {
+		return nil
+	}
+	var groups []SignalRowGroup
+	for _, row := range rows {
+		n := len(groups)
+		if n == 0 || groups[n-1].CueCount != row.CueCount {
+			label := fmt.Sprintf("%d cues agree", row.CueCount)
+			if row.CueCount == 1 {
+				label = "1 cue"
+			}
+			groups = append(groups, SignalRowGroup{
+				CueCount: row.CueCount,
+				Label:    label,
+			})
+			n++
+		}
+		groups[n-1].Rows = append(groups[n-1].Rows, row)
+		groups[n-1].Count++
+	}
+	return groups
+}
+
 func signalsWindowChips(state signalsState, slipID int64) []PickChip {
 	chips := []PickChip{
 		signalsChip(state.WithWindow(""), slipID, "", "Any time", 0, state.pick.Window == ""),
@@ -703,6 +800,9 @@ func signalsFilterSummary(state signalsState, gameLabels []signalGameLabel) (str
 		}
 		parts = append(parts, label)
 	}
+	if state.Cue != "" {
+		parts = append(parts, signalCueLabel(state.Cue))
+	}
 	if state.pick.Window != "" {
 		parts = append(parts, state.pick.Window.Label())
 	}
@@ -719,6 +819,15 @@ func signalSortLabel(sort board.SignalSort) string {
 		}
 	}
 	return signalSortOptions[0].Label
+}
+
+func signalCueLabel(kind board.StatsCueKind) string {
+	for _, option := range signalCueOptions {
+		if option.Kind == kind {
+			return option.Label
+		}
+	}
+	return string(kind)
 }
 
 func signalsRows(
@@ -786,6 +895,8 @@ func signalRowView(
 		Text:         row.Text,
 		Matchup:      matchup,
 		Reason:       signalReasonLine(state.Signal, row, reason),
+		CueCount:     len(reason.Cues),
+		Cues:         signalCueChipsForRow(state.Signal, row, reason),
 		ResearchURL:  betResearchHrefWithLine(selection, pageURL, slip.ID, row.Line, row.IsAlt),
 		AddSheetURL:  betAddSheetHref(selection, line, row.Odds, pageURL, row.IsAlt),
 		PriceChance:  newPriceChanceView(row.Odds, hit),
@@ -818,7 +929,7 @@ func fillSignalsEmptyState(body *SignalsBodyView, state signalsState, totalRows,
 }
 
 func signalsHasHidingFilters(state signalsState) bool {
-	return state.Market != "" || state.GameID != "" || state.pick.Window != ""
+	return state.Market != "" || state.GameID != "" || state.Cue != "" || state.pick.Window != ""
 }
 
 func signalNoteView(signal board.SignalFilter, from string, slipFull bool) SignalsNoteView {
@@ -912,6 +1023,68 @@ func noMarketReadReason(books int) string {
 		return "Only 1 book priced it, so no market read"
 	default:
 		return fmt.Sprintf("Only %d books priced it, so no market read", books)
+	}
+}
+
+func signalCueChipsForRow(signal board.SignalFilter, row board.Row, reason board.SignalReason) []SignalCueChip {
+	if signal != board.SignalStats {
+		return nil
+	}
+	return promisingCueChips(row, reason.Cues)
+}
+
+func promisingCueChips(row board.Row, cues []board.StatsCue) []SignalCueChip {
+	chips := make([]SignalCueChip, 0, len(cues))
+	for _, cue := range cues {
+		chip, ok := statsCueChip(row, cue)
+		if ok {
+			chips = append(chips, chip)
+		}
+	}
+	return chips
+}
+
+func statsCueChip(row board.Row, cue board.StatsCue) (SignalCueChip, bool) {
+	title := statsCueLine(row, cue)
+	if title == "" {
+		return SignalCueChip{}, false
+	}
+	switch cue.Kind {
+	case board.StatsCueLastFive:
+		label := ""
+		if cue.L5.Total > 0 && cue.L5.Hits*2 > cue.L5.Total {
+			label = fmt.Sprintf("%d/%d", cue.L5.Hits, cue.L5.Total)
+		} else {
+			label = "Med " + formatSignalNumber(cue.L5.Median)
+		}
+		return SignalCueChip{Kind: string(cue.Kind), Short: "L5", Label: label, Title: title}, true
+	case board.StatsCueUsage:
+		return SignalCueChip{
+			Kind:  string(cue.Kind),
+			Short: "Usage",
+			Label: fmt.Sprintf(
+				"%s→%s",
+				formatSignalNumber(cue.Opportunity.Actual),
+				formatSignalNumber(cue.Opportunity.Expected),
+			),
+			Title: title,
+		}, true
+	case board.StatsCueDefense:
+		return SignalCueChip{
+			Kind:  string(cue.Kind),
+			Short: "Def",
+			Label: fmt.Sprintf("#%d %s", cue.Defense.Rank, cue.Defense.Split),
+			Title: title,
+		}, true
+	case board.StatsCueVacated:
+		return SignalCueChip{
+			Kind:  string(cue.Kind),
+			Short: "Out",
+			Label: strings.Join(cue.Out, ", "),
+			Title: title,
+		}, true
+	default:
+		return SignalCueChip{}, false
 	}
 }
 

@@ -386,3 +386,55 @@ func TestSignalReasonWording(t *testing.T) {
 	}})
 	assert.Equal(t, "Over in 4 of last 5 · MIA #28 vs pass · +1 more", more)
 }
+
+func TestPromisingCueChipsKeepEveryCue(t *testing.T) {
+	t.Parallel()
+
+	over := board.Row{Side: "OVER"}
+	chips := promisingCueChips(over, []board.StatsCue{
+		{Kind: board.StatsCueLastFive, L5: signals.L5Signal{Hits: 4, Total: 5}},
+		{Kind: board.StatsCueUsage, Opportunity: signals.OpportunitySignal{Actual: 54, Expected: 68}},
+		{Kind: board.StatsCueDefense, Defense: signals.DefenseSignal{Opponent: "MIA", Rank: 28, Split: "pass"}},
+		{Kind: board.StatsCueVacated, Out: []string{"Other Receiver"}},
+	})
+	require.Len(t, chips, 4)
+	assert.Equal(t, "L5", chips[0].Short)
+	assert.Equal(t, "4/5", chips[0].Label)
+	assert.Equal(t, "Over in 4 of last 5", chips[0].Title)
+	assert.Equal(t, "Usage", chips[1].Short)
+	assert.Equal(t, "54→68", chips[1].Label)
+	assert.Equal(t, "Def", chips[2].Short)
+	assert.Equal(t, "#28 pass", chips[2].Label)
+	assert.Equal(t, "Out", chips[3].Short)
+	assert.Equal(t, "Other Receiver", chips[3].Label)
+}
+
+func TestSignalsStateCueParam(t *testing.T) {
+	t.Parallel()
+
+	slip := db.Slip{ID: 7, Status: db.SlipOpen}
+	req := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		"/slips/7/pick/signals?sig=promising&cue=last_five",
+		nil,
+	)
+	state := parseSignalsState(req, slip, time.Date(2026, 12, 6, 15, 0, 0, 0, time.UTC))
+	assert.Equal(t, board.StatsCueLastFive, state.Cue)
+	assert.Contains(t, state.PageURL(7), "cue=last_five")
+
+	// Switching tabs or clearing filters drops cue.
+	assert.Empty(t, state.WithSignal(board.SignalEV).Cue)
+	assert.Empty(t, state.WithClearFilters().Cue)
+	assert.NotContains(t, state.WithSignal(board.SignalEV).PageURL(7), "cue=")
+
+	// Non-promising tab ignores bogus or stray cue param.
+	evReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodGet,
+		"/slips/7/pick/signals?sig=ev&cue=last_five",
+		nil,
+	)
+	evState := parseSignalsState(evReq, slip, time.Date(2026, 12, 6, 15, 0, 0, 0, time.UTC))
+	assert.Empty(t, evState.Cue)
+}
