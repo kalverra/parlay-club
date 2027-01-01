@@ -40,6 +40,7 @@ type SignalReason struct {
 	Market    analyzer.MarketRead    // Good Price
 	KeyNumber bool                   // Good Price: on the good side of a key number
 	Cues      []StatsCue             // Promising Picks
+	Story     signals.Story          // Promising Picks lead story tag + score
 }
 
 // SignalLeg is one listed leg paired with the reason it matched.
@@ -60,6 +61,10 @@ func ParseStatsCueKind(raw string) StatsCueKind {
 		return StatsCueDefense
 	case StatsCueVacated:
 		return StatsCueVacated
+	case StatsCueGameEnv:
+		return StatsCueGameEnv
+	case StatsCueRedZone:
+		return StatsCueRedZone
 	default:
 		return ""
 	}
@@ -95,6 +100,7 @@ type signalMatch struct {
 	kickoff      time.Time
 	identity     string
 	cues         []StatsCue
+	story        signals.Story
 }
 
 // BuildSignalList filters rows to one signal, window, category, and game,
@@ -178,7 +184,7 @@ func BuildSignalList(
 		game := games[match.row.GameID]
 		reason := buildSignalReason(signal, match.row, game, stats)
 		if signal == SignalStats {
-			reason = SignalReason{Cues: match.cues}
+			reason = SignalReason{Cues: match.cues, Story: match.story}
 		}
 		legs = append(legs, SignalLeg{
 			Row:    match.row,
@@ -236,7 +242,8 @@ func newSignalMatch(
 	case SignalStats:
 		playerStats := signals.LookupPlayerStats(row.PlayerID, row.PlayerName, stats)
 		match.cues = RowStatsCues(row, game, playerStats)
-		match.strength = float64(len(match.cues))
+		match.story = RowStory(row, playerStats, match.cues)
+		match.strength = float64(match.story.Score)
 	default:
 		match.strength = row.Report.EV.EVPct
 	}
@@ -308,7 +315,8 @@ func buildSignalReason(
 		}
 	case SignalStats:
 		playerStats := signals.LookupPlayerStats(row.PlayerID, row.PlayerName, stats)
-		return SignalReason{Cues: RowStatsCues(row, game, playerStats)}
+		cues := RowStatsCues(row, game, playerStats)
+		return SignalReason{Cues: cues, Story: RowStory(row, playerStats, cues)}
 	default:
 		return SignalReason{EV: row.Report.EV}
 	}

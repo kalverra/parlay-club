@@ -3,6 +3,7 @@
 package signals
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
@@ -265,6 +266,12 @@ func IsHotL5(l5 L5Signal) bool {
 	return l5.Total == L5MaxBars && l5.Hits >= 4
 }
 
+// IsColdL5 reports whether a player has been cold against the line recently
+// (at most 1 hit in a 3-5 game sample), flagging a potential bounce-back spot.
+func IsColdL5(l5 L5Signal) bool {
+	return l5.Total >= 3 && l5.Hits <= 1
+}
+
 // IsPromisingGate reports whether a leg with cueCount favorable stats cues
 // qualifies for Promising Picks.
 func IsPromisingGate(cueCount int, ripOff bool, l5 L5Signal, l5OK bool) bool {
@@ -275,6 +282,176 @@ func IsPromisingGate(cueCount int, ripOff bool, l5 L5Signal, l5OK bool) bool {
 		return false
 	}
 	return true
+}
+
+const (
+	// MaxEnvRank is the top-N league rank (1 = fastest / most pass-heavy) for
+	// pace and pass-rate environment cues.
+	MaxEnvRank = 10
+	// MinWindMPH is the outdoor wind threshold for weather Under cues.
+	MinWindMPH = 15.0
+	// MinPrecipIn is the outdoor precipitation threshold for weather Under cues.
+	MinPrecipIn = 0.05
+	// MinRedZoneOpps is the EWMA red-zone opportunities per game required for
+	// the touchdown red-zone role cue.
+	MinRedZoneOpps = 1.5
+)
+
+// GameEnvSignal describes cached pace, pass-rate, or outdoor weather context
+// that supports a market side.
+type GameEnvSignal struct {
+	Kind  string // "pace", "pass_rate", or "weather"
+	Label string // short chip label
+	Line  string // plain-English reason
+}
+
+// GameEnvironment returns cached pace, pass-rate, or outdoor weather context
+// supporting marketName and side.
+func GameEnvironment(marketName, team, side string, game analyzer.Game) (GameEnvSignal, bool) {
+	mkt := strings.ToUpper(strings.TrimSpace(marketName))
+	if strings.EqualFold(side, "UNDER") {
+		switch mkt {
+		case market.PassYds, market.PassTDs, market.RecYds, market.Receptions,
+			market.RushRecYds, market.Total, market.KickerPts:
+		default:
+			return GameEnvSignal{}, false
+		}
+		if game.Indoor || game.Weather == nil {
+			return GameEnvSignal{}, false
+		}
+		if game.Weather.WindMPH >= MinWindMPH {
+			return GameEnvSignal{
+				Kind:  "weather",
+				Label: fmt.Sprintf("%.0f mph", game.Weather.WindMPH),
+				Line:  fmt.Sprintf("Windy %.0f mph outdoors", game.Weather.WindMPH),
+			}, true
+		}
+		if game.Weather.PrecipIn >= MinPrecipIn {
+			return GameEnvSignal{
+				Kind:  "weather",
+				Label: "Wet",
+				Line:  "Rain/snow forecast outdoors",
+			}, true
+		}
+		return GameEnvSignal{}, false
+	}
+
+	teamEPA := game.TeamEPA(team)
+	oppEPA := game.OpponentEPA(team)
+	switch mkt {
+	case market.PassYds, market.PassTDs, market.RecYds, market.Receptions:
+		if teamEPA != nil && teamEPA.PassRateRank >= 1 && teamEPA.PassRateRank <= MaxEnvRank {
+			return GameEnvSignal{
+				Kind:  "pass_rate",
+				Label: fmt.Sprintf("Pass #%d", teamEPA.PassRateRank),
+				Line:  fmt.Sprintf("Pass-heavy offense (#%d)", teamEPA.PassRateRank),
+			}, true
+		}
+		return paceSignal(teamEPA, oppEPA)
+	case market.RushYds, market.RushAtt, market.RushRecYds, market.RushTDs, market.RecTDs, market.AnytimeTD:
+		return paceSignal(teamEPA, oppEPA)
+	case market.Total:
+		if game.HomeEPA != nil && game.AwayEPA != nil &&
+			game.HomeEPA.PlaysPerGameRank >= 1 && game.HomeEPA.PlaysPerGameRank <= MaxEnvRank &&
+			game.AwayEPA.PlaysPerGameRank >= 1 && game.AwayEPA.PlaysPerGameRank <= MaxEnvRank {
+			avg := (game.HomeEPA.PlaysPerGameRank + game.AwayEPA.PlaysPerGameRank) / 2
+			return GameEnvSignal{
+				Kind:  "pace",
+				Label: fmt.Sprintf("Pace #%d", avg),
+				Line:  "Both teams play fast",
+			}, true
+		}
+		return GameEnvSignal{}, false
+	default:
+		return GameEnvSignal{}, false
+	}
+}
+
+func paceSignal(teamEPA, oppEPA *analyzer.TeamDefenseProfile) (GameEnvSignal, bool) {
+	if teamEPA != nil && teamEPA.PlaysPerGameRank >= 1 && teamEPA.PlaysPerGameRank <= MaxEnvRank {
+		return GameEnvSignal{
+			Kind:  "pace",
+			Label: fmt.Sprintf("Pace #%d", teamEPA.PlaysPerGameRank),
+			Line:  fmt.Sprintf("Fast-paced offense (#%d)", teamEPA.PlaysPerGameRank),
+		}, true
+	}
+	if oppEPA != nil && oppEPA.PlaysPerGameRank >= 1 && oppEPA.PlaysPerGameRank <= MaxEnvRank {
+		return GameEnvSignal{
+			Kind:  "pace",
+			Label: fmt.Sprintf("Pace #%d", oppEPA.PlaysPerGameRank),
+			Line:  fmt.Sprintf("Fast-paced opponent (#%d)", oppEPA.PlaysPerGameRank),
+		}, true
+	}
+	return GameEnvSignal{}, false
+}
+
+// RedZoneSignal reports a player's red-zone role for touchdown markets.
+type RedZoneSignal struct {
+	RZOpps float64
+}
+
+// RedZoneRole reports whether a player has a meaningful red-zone workload
+// (EWMA RZOpps >= MinRedZoneOpps over >= 3 games) for touchdown props.
+func RedZoneRole(marketName, side string, stats analyzer.PlayerStats) (RedZoneSignal, bool) {
+	if strings.EqualFold(side, "UNDER") || stats.EWMA == nil || stats.EWMA.GamesPlayed < 3 {
+		return RedZoneSignal{}, false
+	}
+	switch strings.ToUpper(strings.TrimSpace(marketName)) {
+	case market.AnytimeTD, market.RushTDs, market.RecTDs:
+	default:
+		return RedZoneSignal{}, false
+	}
+	if stats.EWMA.RZOpps < MinRedZoneOpps {
+		return RedZoneSignal{}, false
+	}
+	return RedZoneSignal{RZOpps: stats.EWMA.RZOpps}, true
+}
+
+// StoryKind names the lead narrative angle for a Promising Picks row.
+type StoryKind string
+
+// Named story angles ordered by narrative strength.
+const (
+	StoryBounceBack StoryKind = "bounce_back"
+	StoryNextManUp  StoryKind = "next_man_up"
+	StoryDueVolume  StoryKind = "due_volume"
+	StoryRedZone    StoryKind = "red_zone"
+	StoryEnvFunnel  StoryKind = "env_funnel"
+)
+
+// Story pairs a short display label with a deterministic ranking score.
+type Story struct {
+	Kind  StoryKind
+	Label string
+	Score int
+}
+
+// ClassifyStory picks the strongest readable story label and score for a
+// Promising Picks leg from its already-computed deterministic signals.
+func ClassifyStory(
+	cueCount int,
+	l5 L5Signal,
+	l5OK bool,
+	hasOpp, hasDef, hasVacated, hasEnv, hasRZ bool,
+) Story {
+	var story Story
+	switch {
+	case l5OK && IsColdL5(l5) && (hasOpp || hasDef):
+		story = Story{Kind: StoryBounceBack, Label: "Bounce-back", Score: 40}
+	case hasVacated && (hasDef || hasOpp):
+		story = Story{Kind: StoryNextManUp, Label: "Next man up", Score: 35}
+	case hasOpp && hasDef:
+		story = Story{Kind: StoryDueVolume, Label: "Due for volume", Score: 30}
+	case hasRZ:
+		story = Story{Kind: StoryRedZone, Label: "Red-zone role", Score: 25}
+	case hasEnv:
+		story = Story{Kind: StoryEnvFunnel, Label: "Game script", Score: 20}
+	}
+	story.Score += cueCount * 5
+	if cueCount >= 3 {
+		story.Score += 5
+	}
+	return story
 }
 
 // IsOutInjuryStatus reports whether an injury status rules a player out.

@@ -352,3 +352,56 @@ func TestRowHasStatsEdgeHotStreakVetoAndUsageGap(t *testing.T) {
 		})
 	}
 }
+
+func TestRowHasStatsEdgeBounceBackAndNewCues(t *testing.T) {
+	t.Parallel()
+
+	weakDefGame := analyzer.Game{
+		ID:      "g1",
+		Home:    "BUF",
+		Away:    "MIA",
+		HomeEPA: &analyzer.TeamDefenseProfile{PassRateRank: 5, PlaysPerGameRank: 7},
+		AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 25},
+	}
+	base := board.Row{
+		Market:     "REC_YDS",
+		Team:       "BUF",
+		Side:       "OVER",
+		Line:       new(50.5),
+		Position:   "WR",
+		PlayerName: "Khalil Shakir",
+	}
+
+	// Cold L5 (1/5) + weak defense qualifies as Bounce-back even with < 2 favorable cues.
+	plainWeakDef := analyzer.Game{
+		ID:      "g1",
+		Home:    "BUF",
+		Away:    "MIA",
+		AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 25},
+	}
+	coldStats := analyzer.PlayerStats{
+		Games: map[string][]float64{"REC_YDS": {60, 40, 35, 30, 25}},
+	}
+	assert.True(
+		t,
+		board.RowHasStatsEdge(base, plainWeakDef, coldStats),
+		"cold L5 + weak defense qualifies as Bounce-back",
+	)
+	story := board.RowStory(base, coldStats, board.RowStatsCues(base, plainWeakDef, coldStats))
+	assert.Equal(t, "Bounce-back", story.Label)
+
+	// New game_env cue appears when team is top-10 pass rate.
+	cues := board.RowStatsCues(base, weakDefGame, analyzer.PlayerStats{})
+	var kinds []board.StatsCueKind
+	for _, c := range cues {
+		kinds = append(kinds, c.Kind)
+	}
+	assert.Contains(t, kinds, board.StatsCueGameEnv)
+
+	// Red-zone role cue appears for TD prop with RZOpps >= 1.5.
+	tdRow := board.Row{Market: "ANYTIME_TD", Team: "BUF", Side: "YES", PlayerName: "James Cook"}
+	rzStats := analyzer.PlayerStats{EWMA: &analyzer.PlayerEWMAUsage{GamesPlayed: 4, RZOpps: 2.2}}
+	tdCues := board.RowStatsCues(tdRow, analyzer.Game{ID: "g1", Home: "BUF", Away: "MIA"}, rzStats)
+	require.Len(t, tdCues, 1)
+	assert.Equal(t, board.StatsCueRedZone, tdCues[0].Kind)
+}

@@ -692,6 +692,8 @@ var signalCueOptions = []struct {
 	{board.StatsCueUsage, "Usage"},
 	{board.StatsCueDefense, "Defense"},
 	{board.StatsCueVacated, "Teammate out"},
+	{board.StatsCueGameEnv, "Game script"},
+	{board.StatsCueRedZone, "Red zone"},
 }
 
 func signalsCueChips(state signalsState, slipID int64, list board.SignalList) []PickChip {
@@ -1090,13 +1092,30 @@ func statsCueChip(row board.Row, cue board.StatsCue) (SignalCueChip, bool) {
 			Label: strings.Join(cue.Out, ", "),
 			Title: title,
 		}, true
+	case board.StatsCueGameEnv:
+		return SignalCueChip{
+			Kind:  string(cue.Kind),
+			Short: "Env",
+			Label: cue.Env.Label,
+			Title: title,
+		}, true
+	case board.StatsCueRedZone:
+		return SignalCueChip{
+			Kind:  string(cue.Kind),
+			Short: "RZ",
+			Label: fmt.Sprintf("%.1f/g", cue.RedZone.RZOpps),
+			Title: title,
+		}, true
 	default:
 		return SignalCueChip{}, false
 	}
 }
 
 func promisingReason(row board.Row, reason board.SignalReason) string {
-	lines := make([]string, 0, len(reason.Cues))
+	lines := make([]string, 0, len(reason.Cues)+1)
+	if reason.Story.Label != "" {
+		lines = append(lines, reason.Story.Label)
+	}
 	for _, cue := range reason.Cues {
 		if line := statsCueLine(row, cue); line != "" {
 			lines = append(lines, line)
@@ -1140,6 +1159,10 @@ func statsCueLine(row board.Row, cue board.StatsCue) string {
 			return ""
 		}
 		return strings.Join(cue.Out, ", ") + " out"
+	case board.StatsCueGameEnv:
+		return cue.Env.Line
+	case board.StatsCueRedZone:
+		return fmt.Sprintf("%.1f red-zone opps/g", cue.RedZone.RZOpps)
 	default:
 		return ""
 	}

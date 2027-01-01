@@ -103,3 +103,119 @@ func TestIsPromisingGate(t *testing.T) {
 		})
 	}
 }
+
+func TestIsColdL5(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		l5   signals.L5Signal
+		want bool
+	}{
+		{name: "0 of 5 cold", l5: signals.L5Signal{Total: 5, Hits: 0}, want: true},
+		{name: "1 of 5 cold", l5: signals.L5Signal{Total: 5, Hits: 1}, want: true},
+		{name: "1 of 3 cold", l5: signals.L5Signal{Total: 3, Hits: 1}, want: true},
+		{name: "2 of 5 not cold", l5: signals.L5Signal{Total: 5, Hits: 2}, want: false},
+		{name: "0 of 2 too thin", l5: signals.L5Signal{Total: 2, Hits: 0}, want: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, signals.IsColdL5(tc.l5))
+		})
+	}
+}
+
+func TestGameEnvironment(t *testing.T) {
+	t.Parallel()
+
+	fastGame := analyzer.Game{
+		Home:    "BUF",
+		Away:    "MIA",
+		HomeEPA: &analyzer.TeamDefenseProfile{PassRateRank: 6, PlaysPerGameRank: 8},
+		AwayEPA: &analyzer.TeamDefenseProfile{PlaysPerGameRank: 5},
+	}
+	windyGame := analyzer.Game{
+		Home:    "BUF",
+		Away:    "MIA",
+		Indoor:  false,
+		Weather: &analyzer.Weather{WindMPH: 18},
+	}
+	indoorWindy := analyzer.Game{
+		Home:    "DET",
+		Away:    "MIN",
+		Indoor:  true,
+		Weather: &analyzer.Weather{WindMPH: 22},
+	}
+
+	env, ok := signals.GameEnvironment(market.RecYds, "BUF", "OVER", fastGame)
+	require.True(t, ok)
+	assert.Equal(t, "pass_rate", env.Kind)
+	assert.Equal(t, "Pass #6", env.Label)
+
+	env, ok = signals.GameEnvironment(market.RushYds, "BUF", "OVER", fastGame)
+	require.True(t, ok)
+	assert.Equal(t, "pace", env.Kind)
+	assert.Equal(t, "Pace #8", env.Label)
+
+	env, ok = signals.GameEnvironment(market.Total, "BUF", "OVER", fastGame)
+	require.True(t, ok)
+	assert.Equal(t, "pace", env.Kind)
+
+	env, ok = signals.GameEnvironment(market.PassYds, "BUF", "UNDER", windyGame)
+	require.True(t, ok)
+	assert.Equal(t, "weather", env.Kind)
+	assert.Equal(t, "18 mph", env.Label)
+
+	_, ok = signals.GameEnvironment(market.PassYds, "DET", "UNDER", indoorWindy)
+	assert.False(t, ok, "indoor game ignores wind")
+}
+
+func TestRedZoneRole(t *testing.T) {
+	t.Parallel()
+
+	highRZ := analyzer.PlayerStats{EWMA: &analyzer.PlayerEWMAUsage{GamesPlayed: 4, RZOpps: 2.1}}
+	lowRZ := analyzer.PlayerStats{EWMA: &analyzer.PlayerEWMAUsage{GamesPlayed: 4, RZOpps: 0.8}}
+
+	rz, ok := signals.RedZoneRole(market.AnytimeTD, "YES", highRZ)
+	require.True(t, ok)
+	assert.InDelta(t, 2.1, rz.RZOpps, 1e-9)
+
+	_, ok = signals.RedZoneRole(market.AnytimeTD, "YES", lowRZ)
+	assert.False(t, ok)
+
+	_, ok = signals.RedZoneRole(market.RecYds, "OVER", highRZ)
+	assert.False(t, ok, "non-TD market should not trigger red-zone cue")
+
+	_, ok = signals.RedZoneRole(market.RushTDs, "UNDER", highRZ)
+	assert.False(t, ok, "UNDER never gets red-zone cue")
+}
+
+func TestClassifyStoryPriorityAndScore(t *testing.T) {
+	t.Parallel()
+
+	cold := signals.L5Signal{Total: 5, Hits: 1}
+	neutral := signals.L5Signal{Total: 5, Hits: 3}
+
+	bounce := signals.ClassifyStory(2, cold, true, true, false, false, false, false)
+	assert.Equal(t, signals.StoryBounceBack, bounce.Kind)
+	assert.Equal(t, "Bounce-back", bounce.Label)
+
+	nextMan := signals.ClassifyStory(2, neutral, true, false, true, true, false, false)
+	assert.Equal(t, signals.StoryNextManUp, nextMan.Kind)
+	assert.Greater(t, bounce.Score, nextMan.Score)
+
+	due := signals.ClassifyStory(2, neutral, true, true, true, false, false, false)
+	assert.Equal(t, signals.StoryDueVolume, due.Kind)
+	assert.Greater(t, nextMan.Score, due.Score)
+
+	rz := signals.ClassifyStory(2, neutral, true, false, false, false, false, true)
+	assert.Equal(t, signals.StoryRedZone, rz.Kind)
+
+	env := signals.ClassifyStory(2, neutral, true, false, false, false, true, false)
+	assert.Equal(t, signals.StoryEnvFunnel, env.Kind)
+
+	rich := signals.ClassifyStory(4, neutral, true, true, true, false, true, false)
+	assert.Greater(t, rich.Score, due.Score, "more cues boost score")
+}
