@@ -301,6 +301,9 @@ func TestSharedComponentClassesCompiled(t *testing.T) {
 		"ui-disclosure-body",
 		"ui-strip",
 		"ui-confirm-pulse",
+		"ui-page-title",
+		"ui-section-label",
+		"ui-card-title",
 	}
 
 	for _, class := range classes {

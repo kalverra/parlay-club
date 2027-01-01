@@ -33,7 +33,7 @@ func TestBankrollScreenFlowsAndHeaderBadge(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
 	for _, want := range []string{
-		`<h1 class="text-lg font-semibold leading-tight sm:text-xl">Bankroll</h1>`,
+		`<h1 class="ui-page-title">Bankroll</h1>`,
 		`id="bankroll-content"`,
 		`id="header-bankroll-link"`,
 		`href="/bankroll"`,

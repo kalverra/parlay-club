@@ -491,3 +491,212 @@ func TestSharedControlsCSSUsesTokensForTiers(t *testing.T) {
 	}
 	assert.NotRegexp(t, `#[0-9a-fA-F]{3,8}\b`, css)
 }
+
+// TestStaticCSSDefinesTypeScaleRoles pins the three named type roles in the
+// compiled stylesheet: declarations, minimum 12px size, no color property,
+// template usage, and component layer order ahead of semantic color rules.
+func TestStaticCSSDefinesTypeScaleRoles(t *testing.T) {
+	t.Parallel()
+
+	source, err := fs.ReadFile(assets.Static, "static/app.css")
+	require.NoError(t, err)
+	style := string(source)
+
+	roles := []struct {
+		selector string
+		wants    []string
+	}{
+		{
+			selector: ".ui-page-title",
+			wants: []string{
+				"font-family:var(--font-head)",
+				"font-size:1.125rem",
+				"font-weight:600",
+				"line-height:1.25",
+			},
+		},
+		{
+			selector: ".ui-section-label",
+			wants: []string{
+				"font-family:var(--font-code)",
+				"font-size:.75rem",
+				"font-weight:700",
+				"line-height:1rem",
+				"letter-spacing:.025em",
+				"text-transform:uppercase",
+			},
+		},
+		{
+			selector: ".ui-card-title",
+			wants: []string{
+				"font-size:.875rem",
+				"font-weight:600",
+				"line-height:1.25rem",
+			},
+		},
+	}
+
+	roleIdx := make(map[string]int, len(roles))
+	for _, role := range roles {
+		pattern := regexp.MustCompile(regexp.QuoteMeta(role.selector) + `\{([^}]*)\}`)
+		match := pattern.FindStringSubmatchIndex(style)
+		require.NotNil(t, match, "missing compiled rule for %s", role.selector)
+		roleIdx[role.selector] = match[0]
+		body := style[match[2]:match[3]]
+		for _, want := range role.wants {
+			assert.Contains(t, body, want, "%s missing %s", role.selector, want)
+		}
+		assert.NotRegexp(t, `(?:^|;)\s*color\s*:`, body, "%s must not set color", role.selector)
+	}
+
+	// Ensure every role font-size in the compiled stylesheet is at least 0.75rem (12px).
+	sizeRe := regexp.MustCompile(`font-size\s*:\s*([0-9]*\.?[0-9]+)rem`)
+	for _, role := range roles {
+		pattern := regexp.MustCompile(regexp.QuoteMeta(role.selector) + `\{([^}]*)\}`)
+		match := pattern.FindStringSubmatch(style)
+		require.Len(t, match, 2)
+		sizeMatch := sizeRe.FindStringSubmatch(match[1])
+		require.Len(t, sizeMatch, 2, "%s missing rem font-size", role.selector)
+		size := parseRem(t, sizeMatch[1])
+		assert.GreaterOrEqual(t, size, 0.75, "%s font-size %.3frem below 0.75rem floor", role.selector, size)
+	}
+
+	// Desktop bump for page title.
+	assert.Contains(t, style, ".ui-page-title{font-size:1.25rem}")
+
+	// Roles sit in @layer components ahead of semantic color rules.
+	componentsIdx := strings.Index(style, "@layer components{")
+	utilitiesIdx := strings.Index(style, "@layer utilities{")
+	semanticIdx := strings.Index(style, ".chance-1{")
+	require.NotEqual(t, -1, componentsIdx)
+	require.NotEqual(t, -1, utilitiesIdx)
+	require.NotEqual(t, -1, semanticIdx)
+	for sel, idx := range roleIdx {
+		assert.Greater(t, idx, componentsIdx, "%s must be inside @layer components", sel)
+		assert.Less(t, idx, semanticIdx, "%s must stay ahead of semantic color rules", sel)
+		assert.Less(t, idx, utilitiesIdx, "%s must stay ahead of @layer utilities", sel)
+	}
+
+	// Every role is used in at least one template.
+	entries, err := fs.ReadDir(assets.Templates, "templates")
+	require.NoError(t, err)
+	var allTemplates strings.Builder
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".html") {
+			continue
+		}
+		raw, err := fs.ReadFile(assets.Templates, "templates/"+entry.Name())
+		require.NoError(t, err)
+		allTemplates.Write(raw)
+		allTemplates.WriteByte('\n')
+	}
+	tplSource := allTemplates.String()
+	for _, class := range []string{"ui-page-title", "ui-section-label", "ui-card-title"} {
+		assert.Contains(t, tplSource, class, "template layer must use %s", class)
+	}
+}
+
+func parseRem(t *testing.T, s string) float64 {
+	t.Helper()
+	var val float64
+	if strings.HasPrefix(s, ".") {
+		s = "0" + s
+	}
+	n := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] == '.' {
+			break
+		}
+		n = n*10 + int(s[i]-'0')
+	}
+	val = float64(n)
+	if dot := strings.IndexByte(s, '.'); dot >= 0 {
+		frac := 0.0
+		div := 10.0
+		for i := dot + 1; i < len(s); i++ {
+			frac += float64(s[i]-'0') / div
+			div *= 10
+		}
+		val += frac
+	}
+	return val
+}
+
+// TestTemplatesHeadingsUseTypeScaleRoles ensures every <h1>–<h4> opening tag
+// carries exactly one type-scale role unless it is sr-only, and that every
+// ui-section-label class list declares an explicit text-* color utility.
+func TestTemplatesHeadingsUseTypeScaleRoles(t *testing.T) {
+	t.Parallel()
+
+	entries, err := fs.ReadDir(assets.Templates, "templates")
+	require.NoError(t, err)
+
+	headingRe := regexp.MustCompile(`(?s)<h[1-4]\b([^>]*)>`)
+	classRe := regexp.MustCompile(`class="([^"]*)"`)
+	roles := []string{"ui-page-title", "ui-section-label", "ui-card-title"}
+	nonColorText := map[string]bool{
+		"text-2xs": true, "text-xs": true, "text-sm": true, "text-base": true,
+		"text-lg": true, "text-xl": true, "text-2xl": true, "text-3xl": true,
+		"text-left": true, "text-center": true, "text-right": true, "text-justify": true,
+		"text-wrap": true, "text-nowrap": true, "text-balance": true, "text-pretty": true,
+		"text-ellipsis": true, "text-clip": true,
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".html") {
+			continue
+		}
+		name := entry.Name()
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			raw, err := fs.ReadFile(assets.Templates, "templates/"+name)
+			require.NoError(t, err)
+			source := string(raw)
+
+			for _, match := range headingRe.FindAllStringSubmatch(source, -1) {
+				attrs := match[1]
+				classMatch := classRe.FindStringSubmatch(attrs)
+				if classMatch == nil {
+					assert.Failf(t, "heading missing class", "%s: %s", name, strings.TrimSpace(match[0]))
+					continue
+				}
+				tokens := strings.Fields(classMatch[1])
+				isSrOnly := false
+				roleCount := 0
+				for _, tok := range tokens {
+					if tok == "sr-only" {
+						isSrOnly = true
+					}
+					for _, role := range roles {
+						if tok == role {
+							roleCount++
+						}
+					}
+				}
+				if isSrOnly {
+					assert.Equal(t, 0, roleCount, "%s: sr-only heading should not carry a visual role: %s", name, match[0])
+					continue
+				}
+				assert.Equal(t, 1, roleCount, "%s: heading must carry exactly one type role: %s", name, strings.TrimSpace(match[0]))
+			}
+
+			for _, cm := range classRe.FindAllStringSubmatch(source, -1) {
+				tokens := strings.Fields(cm[1])
+				hasSectionLabel := false
+				hasTextColor := false
+				for _, tok := range tokens {
+					if tok == "ui-section-label" {
+						hasSectionLabel = true
+					}
+					if strings.HasPrefix(tok, "text-") && !nonColorText[tok] {
+						hasTextColor = true
+					}
+				}
+				if hasSectionLabel {
+					assert.True(t, hasTextColor, "%s: ui-section-label requires an explicit text-* color utility: class=%q", name, cm[1])
+				}
+			}
+		})
+	}
+}

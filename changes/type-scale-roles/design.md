@@ -287,14 +287,14 @@ a pattern the group list already proves)
 Risk: low (the classes are additive and sit behind utilities; a wrong size or line height changes a header height that
 the layout tests and the audit already measure)
 
-- [ ] Add `.ui-page-title`, `.ui-section-label`, and `.ui-card-title` to `web/tailwind/components/primitives.css` with
+- [x] Add `.ui-page-title`, `.ui-section-label`, and `.ui-card-title` to `web/tailwind/components/primitives.css` with
       type only and no color, regenerate `web/static/app.css`, pin them in `internal/web/template_components_test.go`
       (declarations, size at least `0.75rem`, no `color`, used by a template, ahead of the semantic rules), and add the
       three classes to the shared-component list in `web/embed_test.go`.
-- [ ] Adopt `.ui-page-title` on the `<h1>` tags in `web/templates/layout.html` and the pages that share its shape, and
+- [x] Adopt `.ui-page-title` on the `<h1>` tags in `web/templates/layout.html` and the pages that share its shape, and
       `.ui-section-label` on the two labels in the `group-list` partial, dropping only the type utilities each role
       owns.
-- [ ] Record the three roles as part of the shared density system in `ARCHITECTURE.md` under "Phone-first layout and
+- [x] Record the three roles as part of the shared density system in `ARCHITECTURE.md` under "Phone-first layout and
       density", and add the role line to the shared density primitives list in `docs/concepts/phone-ui.md` without
       growing the file.
 
@@ -306,11 +306,11 @@ templates, each needing a role decision while two budgets hold)
 Risk: medium (every core screen's structure changes at once; the contract tests catch a size or a missing role and the
 audit catches row and first-item overruns, but a wrong role choice only shows in a screenshot)
 
-- [ ] Convert the heading tags in the core screen templates (`week.html`, `home.html`, `slip.html`, `slip_manage.html`,
+- [x] Convert the heading tags in the core screen templates (`week.html`, `home.html`, `slip.html`, `slip_manage.html`,
       `pick.html`, `live.html`, `bankroll.html`, `profile.html`, `groups.html`, `pickem.html`, `login.html`,
       `join.html`, and the shared partials they render) to the three roles, following the conversion rule and dropping a
       heading tag that is none of the three.
-- [ ] Run the audit at all three viewports and fix any row or first-item budget the changed labels broke by shortening
+- [x] Run the audit at all three viewports and fix any row or first-item budget the changed labels broke by shortening
       the label or leaving that heading as a card title, recording the first-item offsets in the handoff.
 
 ### Phase 3: Convert the Record Book, research, and remaining screens
@@ -321,11 +321,11 @@ text the roles must not touch)
 Risk: medium (a wrapped label breaks a measured row budget in a screen no unit test renders, and only the audit and a
 screenshot show which heading reads wrong)
 
-- [ ] Convert the heading tags in `record.html`, `record_parts.html`, `record_group.html`, `record_member.html`,
+- [x] Convert the heading tags in `record.html`, `record_parts.html`, `record_group.html`, `record_member.html`,
       `record_profile.html`, `research_bet.html`, `research_game.html`, `research_player.html`, `market_eval.html`,
       `analyzer_guide.html`, `docs.html`, `share.html`, `recap.html`, and the sandbox templates to the three roles,
       leaving chart text, prices, lines, and Hit chance untouched.
-- [ ] Run the audit on the Record Book and research scenarios at all three viewports, fix any row or first-item overrun,
+- [x] Run the audit on the Record Book and research scenarios at all three viewports, fix any row or first-item overrun,
       and screenshot the two families in `paper-turf` and `almanac`.
 
 ### Phase 4: Close the contract
@@ -336,10 +336,10 @@ a doc that must not grow)
 Risk: low (the guards only fail on new drift, a false positive is a test to fix in the same task, and no rendering
 changes in this phase)
 
-- [ ] Add the guard that every `<h1>` to `<h4>` opening tag in `web/templates/**` and every heading class string in
+- [x] Add the guard that every `<h1>` to `<h4>` opening tag in `web/templates/**` and every heading class string in
       `internal/web/*.go` carries exactly one role unless it holds `sr-only`, fix whatever it finds, and update the
       contract tests that pin a converted heading's exact class string.
-- [ ] Add the guard that every class list holding `ui-section-label` also holds a `text-*` color utility, so no section
+- [x] Add the guard that every class list holding `ui-section-label` also holds a `text-*` color utility, so no section
       label can inherit an ink silently, and fix whatever it finds.
-- [ ] Add the heading-guard sentence to the enforcement section of `docs/concepts/phone-ui.md` in place, keeping the
+- [x] Add the heading-guard sentence to the enforcement section of `docs/concepts/phone-ui.md` in place, keeping the
       file the same length or shorter.

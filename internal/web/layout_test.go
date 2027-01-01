@@ -533,7 +533,7 @@ func TestPlaceholderPages(t *testing.T) {
 			webui.TabWeek,
 			"Slip",
 			"Slip contents show up here once the season starts.",
-			`<h1 class="font-display text-lg font-semibold leading-tight sm:text-xl">Slip</h1>`,
+			`<h1 class="ui-page-title">Slip</h1>`,
 		},
 		{
 			"record",
@@ -541,7 +541,7 @@ func TestPlaceholderPages(t *testing.T) {
 			webui.TabRecord,
 			"Record Book",
 			"Join or create a group to see its Record Book.",
-			`<h1 class="font-display text-lg font-semibold leading-tight sm:text-xl">Record Book</h1>`,
+			`<h1 class="ui-page-title">Record Book</h1>`,
 		},
 	}
 

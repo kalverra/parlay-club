@@ -8,7 +8,7 @@
 
   {{if .View.Missing}}
     <div class="ui-card ui-card-pad space-y-2.5 border-dashed sm:space-y-3">
-      <h1 class="text-lg font-semibold text-surface-ink">Bet not found</h1>
+      <h1 class="ui-page-title text-surface-ink">Bet not found</h1>
       <p class="text-sm text-surface-ink-muted">{{.View.MissingMessage}}</p>
     </div>
   {{else}}
@@ -25,7 +25,7 @@
         <div class="min-w-0 flex-1">
           <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <h1 class="ui-identity-wrap text-lg font-semibold leading-tight text-surface-ink">{{.View.Selection}}</h1>
+              <h1 class="ui-page-title ui-identity-wrap text-surface-ink">{{.View.Selection}}</h1>
               <p class="ui-identity-wrap mt-0.5 text-xs text-surface-ink-muted">
                 {{.View.Matchup}}{{if .View.Position}} &middot; {{.View.Position}}{{end}}{{if .View.KickoffISO}} &middot; <time datetime="{{.View.KickoffISO}}">{{.View.KickoffFallback}}</time>{{end}}
               </p>
@@ -104,7 +104,7 @@
     <!-- Player research -->
     {{if .View.Player}}
       <div class="space-y-2">
-        <h2 class="px-1 text-xs font-semibold uppercase tracking-wide text-page-muted">Player research</h2>
+        <h2 class="ui-section-label px-1 text-page-muted">Player research</h2>
         <div id="research-panel">{{template "research-player" .View.Player}}</div>
       </div>
     {{end}}
@@ -116,7 +116,7 @@
         <div class="ui-card ui-card-pad space-y-3 sm:space-y-4" data-team-hero>
           <div data-epa-card>
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h2 class="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">
+              <h2 class="ui-section-label flex items-center gap-1 text-surface-ink-muted">
                 Head-to-head EPA matchup
                 {{template "term-tip" (termTip "epa" "?" "/build")}}
               </h2>
@@ -176,7 +176,7 @@
 
             {{if .Teams}}
               <div class="hidden border-t border-line pt-3" data-epa-view-panel="overall" data-epa-overall hidden>
-                <h3 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Overall EPA ranks</h3>
+                <h3 class="ui-section-label text-surface-ink-muted">Overall EPA ranks</h3>
                 <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {{range .Teams}}
                     <div class="ui-card-pad rounded-lg border border-line bg-surface-2">
@@ -217,7 +217,7 @@
             {{if or .PaceRows .PassRushRows}}
               <div class="border-t border-line pt-2.5 sm:pt-3" data-team-style-matchup>
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                  <h3 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Pace &amp; pass rush</h3>
+                  <h3 class="ui-section-label text-surface-ink-muted">Pace &amp; pass rush</h3>
                   <span class="text-2xs text-surface-ink-subtle">League rank</span>
                 </div>
                 {{if .PaceRows}}
@@ -241,7 +241,7 @@
           {{with .FormChart}}
             <div class="border-t border-line pt-2.5 sm:pt-3" data-team-form-chart data-default-mode="{{.DefaultMode}}" data-bar-detail-scope>
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <h3 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Recent form &middot; L5</h3>
+                <h3 class="ui-section-label text-surface-ink-muted">Recent form &middot; L5</h3>
                 {{if .HasTargetLine}}
                   <span class="text-2xs text-surface-ink-muted">Line <span class="font-mono font-semibold tabular-nums text-surface-ink">{{.TargetLine}}</span></span>
                 {{end}}
@@ -364,7 +364,7 @@
 
         <!-- Compact conditions and key injuries below the hero charts -->
         <div class="ui-card ui-card-pad space-y-2.5 sm:space-y-3" data-team-conditions>
-          <h2 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Conditions &amp; key injuries</h2>
+          <h2 class="ui-section-label text-surface-ink-muted">Conditions &amp; key injuries</h2>
           <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-surface-ink-muted" data-team-conditions-strip>
             {{if .Venue}}<span>{{.Venue}}</span>{{end}}
             {{if .Weather}}<span>{{.Weather}}</span>{{end}}
@@ -375,7 +375,7 @@
               <div class="ui-card-pad rounded-lg border border-line bg-surface-2">
                 <div class="flex items-center gap-2">
                   {{template "team-logo" (dict "URL" .LogoURL "Size" "h-4 w-4")}}
-                  <h4 class="text-xs font-medium text-surface-ink">{{.Team}}</h4>
+                  <h4 class="ui-card-title text-surface-ink">{{.Team}}</h4>
                 </div>
                 {{if .Injuries}}
                   <ul class="mt-1.5 space-y-1">

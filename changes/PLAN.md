@@ -10,7 +10,7 @@ Land these first so tokens, contrast rules, button tiers, and type roles are set
   - Named text/bg pairs, 4.5:1 across all 5 themes, retire 90 contrast allowances, 5-theme audit default.
 - [x] **2. `one-accent-per-screen`** (`status: implemented`, accepted) — [proposal](one-accent-per-screen/proposal.md) | [design](one-accent-per-screen/design.md)
   - Primary/secondary/quiet action tiers, `<= 1` filled primary CTA per screen, enforced by phone audit.
-- [ ] **3. `type-scale-roles`** (`status: designed`, accepted) — [proposal](type-scale-roles/proposal.md) | [design](type-scale-roles/design.md)
+- [x] **3. `type-scale-roles`** (`status: implemented`, accepted) — [proposal](type-scale-roles/proposal.md) | [design](type-scale-roles/design.md)
   - Three named type roles (`page title`, uppercase `section label`, `card title`) + contract test.
 
 ## Wave 2: Core Sunday Screens & Data Integrity

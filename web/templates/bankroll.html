@@ -1,6 +1,6 @@
 {{define "content"}}
 <section class="space-y-2.5 pb-8 sm:space-y-4">
-  <h1 class="text-lg font-semibold leading-tight sm:text-xl">Bankroll</h1>
+  <h1 class="ui-page-title">Bankroll</h1>
   <div id="bankroll-content" data-confirm-pulse>{{template "bankroll-content" .View}}</div>
 </section>
 {{end}}
@@ -47,7 +47,7 @@
 
   <section class="ui-card ui-card-pad space-y-3 sm:space-y-4" data-bankroll-quick-actions>
     <div class="space-y-0.5">
-      <h2 class="text-sm font-semibold text-surface-ink">Quick actions</h2>
+      <h2 class="ui-card-title text-surface-ink">Quick actions</h2>
       <p class="text-xs text-surface-ink-subtle">Add or remove money, or edit your balance directly.</p>
     </div>
 
@@ -118,7 +118,7 @@
       data-bankroll-balance-form
     >
       <div class="space-y-0.5">
-        <h3 class="text-sm font-semibold text-surface-ink">Set balance</h3>
+        <h3 class="ui-card-title text-surface-ink">Set balance</h3>
         <p class="text-xs text-surface-ink-subtle">
           Move available balance to a new number; the difference is saved as one adjustment.
         </p>
@@ -163,7 +163,7 @@
 
   <section class="ui-card ui-card-pad space-y-3 sm:space-y-4" data-bankroll-settings-card>
     <div class="space-y-0.5">
-      <h2 class="text-sm font-semibold text-surface-ink">Sizing &amp; limits</h2>
+      <h2 class="ui-card-title text-surface-ink">Sizing &amp; limits</h2>
       <p class="text-xs text-surface-ink-subtle">
         Suggestions scale with your balance and never block a bet.
       </p>
@@ -491,7 +491,7 @@
 
   <section class="ui-card ui-card-pad space-y-2 sm:space-y-3" data-bankroll-ledger>
     <div class="flex items-center justify-between gap-2">
-      <h2 class="text-sm font-semibold text-surface-ink">Ledger</h2>
+      <h2 class="ui-card-title text-surface-ink">Ledger</h2>
       <span class="text-xs text-surface-ink-subtle">
         {{len .Entries}} {{if eq (len .Entries) 1}}entry{{else}}entries{{end}}
       </span>

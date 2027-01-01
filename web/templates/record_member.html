@@ -54,7 +54,7 @@
         <div class="flex min-w-0 items-center gap-2.5 sm:gap-3">
           {{template "avatar" .VersusMember.Avatar}}
           <div class="min-w-0">
-            <h1 class="ui-identity-wrap text-lg font-semibold leading-tight text-surface-ink sm:text-xl">{{.VersusMember.Name}}</h1>
+            <h1 class="ui-page-title ui-identity-wrap text-surface-ink">{{.VersusMember.Name}}</h1>
             {{if .HasGroup}}
               <p class="ui-identity-wrap text-xs text-surface-ink-muted sm:text-sm">
                 {{.GroupName}} &middot; {{if .Period.IsAllTime}}All-time Versus{{else}}{{.Period.Season}} Versus{{end}}
@@ -111,7 +111,7 @@
       <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="member-versus-trend">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <div class="space-y-0.5">
-            <h2 class="text-sm font-semibold text-surface-ink">Versus Units P/L</h2>
+            <h2 class="ui-card-title text-surface-ink">Versus Units P/L</h2>
             <p class="text-xs text-surface-ink-muted">Cumulative flat-unit P/L (1u per entered match)</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-2xs text-surface-ink-muted">
@@ -133,7 +133,7 @@
         <div class="flex min-w-0 items-center gap-2.5 sm:gap-3">
           {{template "avatar" .PickEmMember.Avatar}}
           <div class="min-w-0">
-            <h1 class="ui-identity-wrap text-lg font-semibold leading-tight text-surface-ink sm:text-xl">{{.PickEmMember.Name}}</h1>
+            <h1 class="ui-page-title ui-identity-wrap text-surface-ink">{{.PickEmMember.Name}}</h1>
             {{if .HasGroup}}
               <p class="ui-identity-wrap text-xs text-surface-ink-muted sm:text-sm">
                 {{.GroupName}} &middot; {{if .Period.IsAllTime}}All-time Pick-Em{{else}}{{.Period.Season}} Pick-Em{{end}}
@@ -187,7 +187,7 @@
       <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="member-pickem-trend">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <div class="space-y-0.5">
-            <h2 class="text-sm font-semibold text-surface-ink">Weekly accuracy</h2>
+            <h2 class="ui-card-title text-surface-ink">Weekly accuracy</h2>
             <p class="text-xs text-surface-ink-muted">Win % by graded week (50% line)</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-2xs text-surface-ink-muted">
@@ -207,7 +207,7 @@
         <div class="flex min-w-0 items-center gap-2.5 sm:gap-3">
           {{template "avatar" .Member.Avatar}}
           <div class="min-w-0">
-            <h1 class="ui-identity-wrap text-lg font-semibold leading-tight text-surface-ink sm:text-xl">{{.Member.Name}}</h1>
+            <h1 class="ui-page-title ui-identity-wrap text-surface-ink">{{.Member.Name}}</h1>
             {{if .HasGroup}}
               <p class="ui-identity-wrap text-xs text-surface-ink-muted sm:text-sm">
                 {{.GroupName}} &middot; {{if .Period.IsAllTime}}All time{{else}}{{.Period.Season}} season{{end}}
@@ -269,7 +269,7 @@
       <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="member-coop-trend">
         <div class="flex flex-wrap items-baseline justify-between gap-2">
           <div class="space-y-0.5">
-            <h2 class="text-sm font-semibold text-surface-ink">Leg Units P/L</h2>
+            <h2 class="ui-card-title text-surface-ink">Leg Units P/L</h2>
             <p class="text-xs text-surface-ink-muted">Cumulative flat-unit P/L across decided legs</p>
           </div>
           <div class="flex flex-wrap items-center gap-2 text-2xs text-surface-ink-muted">

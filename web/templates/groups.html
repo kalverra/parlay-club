@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="space-y-2.5 sm:space-y-4">
   <div class="space-y-0.5">
-    <h1 class="text-lg font-semibold leading-tight sm:text-xl">Groups</h1>
+    <h1 class="ui-page-title">Groups</h1>
     <p class="text-xs text-page-muted sm:text-sm">
       Everyone in a group shares its slips. Invite the people you bet with.
     </p>
@@ -10,7 +10,7 @@
   <ul class="space-y-2.5 sm:space-y-4">
     {{range .Cards}}<li class="ui-card ui-card-pad space-y-3 sm:space-y-4" data-confirm-pulse>
       <div class="flex items-center justify-between gap-3">
-        <h2 class="ui-identity-wrap text-base font-semibold leading-tight">{{.Name}}</h2>
+        <h2 class="ui-card-title ui-identity-wrap">{{.Name}}</h2>
         {{if .Current}}<span
             class="ui-badge ui-badge--pill shrink-0 border-accent bg-accent text-accent-ink"
             >Active</span

@@ -1,6 +1,6 @@
 {{define "content"}}
 <section class="space-y-2.5 sm:space-y-4" data-confirm-pulse>
-  <h1 class="text-lg font-semibold leading-tight sm:text-xl">Profile</h1>
+  <h1 class="ui-page-title">Profile</h1>
 
   <div class="ui-card ui-card-pad flex items-center gap-2.5 sm:gap-3">
     {{if .User}}{{template "avatar" .User}}{{end}}
@@ -12,7 +12,7 @@
 
   <section class="ui-card ui-card-pad space-y-1.5" data-profile-bankroll-card>
     <div class="flex items-center justify-between gap-2">
-      <h2 class="text-sm font-semibold text-surface-ink">Bankroll</h2>
+      <h2 class="ui-card-title text-surface-ink">Bankroll</h2>
       <a
         href="/bankroll"
         class="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-surface-ink underline decoration-line-strong underline-offset-2 hover:text-accent-text"
@@ -40,7 +40,7 @@
     hx-swap="innerHTML"
   >
     <div>
-      <h2 class="text-sm font-semibold text-surface-ink">Home book</h2>
+      <h2 class="ui-card-title text-surface-ink">Home book</h2>
       <p class="mt-1 text-xs text-surface-ink-subtle">Used first on the pick board, split lines, and export card.</p>
     </div>
     <fieldset class="grid grid-cols-3 gap-2">
@@ -103,7 +103,7 @@
     {{with .Theme.Holiday}}data-holiday-key="{{.Key}}" data-holiday-theme="{{.Theme}}"{{end}}
   >
     <div>
-      <h2 class="text-sm font-semibold text-surface-ink">Theme</h2>
+      <h2 class="ui-card-title text-surface-ink">Theme</h2>
       <p class="mt-1 text-xs text-surface-ink-subtle">Saved in this browser. Changes right away.</p>
     </div>
     <fieldset class="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -137,7 +137,7 @@
     hidden
   >
     <div>
-      <h2 class="text-sm font-semibold text-surface-ink">Notifications</h2>
+      <h2 class="ui-card-title text-surface-ink">Notifications</h2>
       <p data-push-state class="mt-1 text-xs text-surface-ink-subtle">Checking this device…</p>
     </div>
     <p
@@ -183,7 +183,7 @@
     </div>
     <div class="space-y-2 border-t border-line pt-2.5 sm:pt-3">
       <div>
-        <h3 class="text-sm font-semibold text-surface-ink">What to send me</h3>
+        <h3 class="ui-card-title text-surface-ink">What to send me</h3>
         <p class="mt-0.5 text-xs text-surface-ink-subtle">Applies to all your devices.</p>
       </div>
       <div class="space-y-2">
@@ -195,7 +195,7 @@
 
   <section class="ui-card ui-card-pad">
     <div class="flex items-center justify-between gap-2">
-      <h2 class="text-sm font-semibold text-surface-ink">Members</h2>
+      <h2 class="ui-card-title text-surface-ink">Members</h2>
       <span class="text-xs text-surface-ink-subtle">{{len .Members}} {{if eq (len .Members) 1}}person{{else}}people{{end}}</span>
     </div>
     <p class="mt-1 text-xs text-surface-ink-subtle">Inactive people keep their history but drop out of pickers and new slips.</p>
@@ -242,7 +242,7 @@
   </section>
 
   <section class="ui-card ui-card-pad space-y-1.5">
-    <h2 class="text-sm font-semibold text-surface-ink">Market-wide math</h2>
+    <h2 class="ui-card-title text-surface-ink">Market-wide math</h2>
     <p class="text-xs text-surface-ink-subtle">
       Full-slate archived NFL markets&mdash;no private group slips.
     </p>

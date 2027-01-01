@@ -2,7 +2,7 @@
 <section class="space-y-2.5 sm:space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
     <div class="min-w-0 space-y-0.5">
-      <h1 class="text-lg font-semibold leading-tight sm:text-xl">
+      <h1 class="ui-page-title">
         {{if .HasRecap}}{{.WeekLabel}} Recap{{else}}Weekly Club Recap{{end}}
       </h1>
       {{if .HasGroup}}
@@ -127,7 +127,7 @@
 
       {{if .Awards}}
         <section class="space-y-2 sm:space-y-2.5" data-recap-awards>
-          <h2 class="text-base font-semibold">Weekly Superlatives</h2>
+          <h2 class="ui-section-label text-page-muted">Weekly Superlatives</h2>
           <div class="grid grid-cols-1 gap-2 sm:gap-2.5 sm:grid-cols-2">
             {{range .Awards}}
               <article class="ui-card ui-card-pad space-y-1.5" data-recap-award="{{.Code}}">
@@ -155,7 +155,7 @@
 
       {{if .CoOp.Slips}}
         <section class="space-y-2 sm:space-y-2.5" data-recap-coop-slips>
-          <h2 class="text-base font-semibold">Co-Op slips</h2>
+          <h2 class="ui-section-label text-page-muted">Co-Op slips</h2>
           <div class="space-y-2 sm:space-y-2.5">
             {{range .CoOp.Slips}}
               <article class="ui-card ui-card-pad space-y-2 sm:space-y-2.5">
@@ -208,7 +208,7 @@
 
       {{if .Versus.Matches}}
         <section class="space-y-2 sm:space-y-2.5" data-recap-versus-matches>
-          <h2 class="text-base font-semibold">Versus matches</h2>
+          <h2 class="ui-section-label text-page-muted">Versus matches</h2>
           <div class="space-y-2 sm:space-y-2.5">
             {{range .Versus.Matches}}
               <a

@@ -1,7 +1,7 @@
 {{define "content"}}
 <section class="space-y-6 pb-8">
   <div class="space-y-2">
-    <h1 class="text-xl font-semibold">Market-Wide Eval</h1>
+    <h1 class="ui-page-title">Market-Wide Eval</h1>
     <p class="text-sm text-page-muted">
       Full-slate archived NFL markets&mdash;no private group slips. Every number below comes from pre-kickoff odds and settled outcomes.
     </p>
@@ -48,7 +48,7 @@
 
     <section class="space-y-3" aria-labelledby="eval-calibration-heading">
       <div class="space-y-1">
-        <h2 id="eval-calibration-heading" class="text-base font-semibold">Hit-chance calibration</h2>
+        <h2 id="eval-calibration-heading" class="ui-section-label text-page-muted">Hit-chance calibration</h2>
         <p class="text-xs text-page-muted">
           De-vigged pre-kickoff implied probabilities compared against actual hit rates across {{.Calibration.OverallN}} legs (expected {{.Calibration.ExpectedHitPct}}, actual {{.Calibration.ActualHitPct}}, error {{.Calibration.ErrorPct}}, Brier {{.Calibration.BrierScore}}).
         </p>
@@ -111,7 +111,7 @@
 
       {{if .Families}}
         <div class="ui-card overflow-x-auto p-4">
-          <h3 class="mb-2 text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">By market family</h3>
+          <h3 class="ui-section-label mb-2 text-surface-ink-muted">By market family</h3>
           <table class="w-full text-left text-xs">
             <thead class="border-b border-line text-surface-ink-muted">
               <tr>
@@ -143,7 +143,7 @@
     {{if .TicketCalibration.Rows}}
       <section class="space-y-3" aria-labelledby="eval-ticket-heading">
         <div class="space-y-1">
-          <h2 id="eval-ticket-heading" class="text-base font-semibold">Do whole tickets land as often as we say?</h2>
+          <h2 id="eval-ticket-heading" class="ui-section-label text-page-muted">Do whole tickets land as often as we say?</h2>
           <p class="text-xs text-page-muted">
             We built practice tickets from past games and checked how often they landed. Tickets across different games are the control: if both miss the same way, the legs were off, not the combination.
           </p>
@@ -243,7 +243,7 @@
     {{if .PriceTags}}
       <section class="space-y-3" aria-labelledby="eval-price-heading">
         <div class="space-y-1">
-          <h2 id="eval-price-heading" class="text-base font-semibold">Price tag efficiency</h2>
+          <h2 id="eval-price-heading" class="ui-section-label text-page-muted">Price tag efficiency</h2>
           <p class="text-xs text-page-muted">
             Flat-1u single-leg ROI and average bookmaker hold across Good Price, Fair Price, and Rip Off legs.
           </p>
@@ -318,7 +318,7 @@
     {{if .CutBands}}
       <section class="space-y-3" aria-labelledby="eval-cut-heading">
         <div class="space-y-1">
-          <h2 id="eval-cut-heading" class="text-base font-semibold">Book&rsquo;s cut bands</h2>
+          <h2 id="eval-cut-heading" class="ui-section-label text-page-muted">Book&rsquo;s cut bands</h2>
           <p class="text-xs text-page-muted">
             Deterministic seeded 2&ndash;6 leg synthetic parlays across {{.CutContext.WeeksEvaluated}} weeks ({{.CutContext.UniqueGames}} unique games, {{.CutContext.SampledSlips}} sampled slips). Overlapping legs across slips mean outcomes are not independent.
           </p>
@@ -393,7 +393,7 @@
     {{if .PolicyBacktests}}
       <section class="space-y-3" aria-labelledby="eval-policy-heading">
         <div class="space-y-1">
-          <h2 id="eval-policy-heading" class="text-base font-semibold">Policy backtests</h2>
+          <h2 id="eval-policy-heading" class="ui-section-label text-page-muted">Policy backtests</h2>
           <p class="text-xs text-page-muted">
             Deterministic weekly parlay construction policies simulated over archived closing odds, grouped by ticket size so 2&ndash;3 leg builds sit apart from 4&ndash;6 leg group builds.
           </p>
@@ -412,7 +412,7 @@
     {{if .LinterRows}}
       <section class="space-y-3" aria-labelledby="eval-linter-heading">
         <div class="space-y-1">
-          <h2 id="eval-linter-heading" class="text-base font-semibold">Construction linter lift</h2>
+          <h2 id="eval-linter-heading" class="ui-section-label text-page-muted">Construction linter lift</h2>
           <p class="text-xs text-page-muted">
             Empirical 2-leg same-game joint hit rate compared against independent expectation P(A)&times;P(B).
           </p>
@@ -454,7 +454,7 @@
 
 {{define "market-eval-policy-group"}}
   <div class="space-y-2" data-policy-group="{{.Key}}">
-    <h3 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">{{.Heading}}</h3>
+    <h3 class="ui-section-label text-surface-ink-muted">{{.Heading}}</h3>
     <div class="ui-card p-4 space-y-3">
       <div class="space-y-2.5 sm:hidden">
         {{range .Rows}}

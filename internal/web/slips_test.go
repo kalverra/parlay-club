@@ -248,7 +248,7 @@ func TestProfilePageRendersTheHomeBookForm(t *testing.T) {
 
 	require.Equal(t, http.StatusOK, recorder.Code)
 	body := recorder.Body.String()
-	assert.Contains(t, body, `<h1 class="text-lg font-semibold leading-tight sm:text-xl">Profile</h1>`)
+	assert.Contains(t, body, `<h1 class="ui-page-title">Profile</h1>`)
 	assert.Contains(t, body, `type="radio"`)
 	assert.Contains(t, body, `name="home_book"`)
 	assert.Contains(t, body, `value="draftkings"`)

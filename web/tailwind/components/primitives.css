@@ -39,6 +39,37 @@
     line-height: 1.2;
   }
 
+  /* Page title: the one heading that names the screen. */
+  .ui-page-title {
+    font-family: var(--font-head);
+    font-size: 1.125rem;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+
+  /* Section label: names a group of cards, distinct from the cards under it. */
+  .ui-section-label {
+    font-family: var(--font-code);
+    font-size: 0.75rem;
+    font-weight: 700;
+    line-height: 1rem;
+    letter-spacing: 0.025em;
+    text-transform: uppercase;
+  }
+
+  /* Card title: names one card. */
+  .ui-card-title {
+    font-size: 0.875rem;
+    font-weight: 600;
+    line-height: 1.25rem;
+  }
+
+  @media (min-width: 640px) {
+    .ui-page-title {
+      font-size: 1.25rem;
+    }
+  }
+
   /* A stitched border hangs under the Thanksgiving header without adding height
      or taking taps. The pseudo-element stays out of the accessibility tree. */
   [data-theme="thanksgiving"] .ui-site-header::after {

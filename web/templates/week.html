@@ -2,7 +2,7 @@
 <section class="space-y-2.5 sm:space-y-4">
   <div class="flex flex-wrap items-start justify-between gap-2 sm:items-center sm:gap-3">
     <div class="min-w-0 space-y-0.5">
-      <h1 class="ui-identity-wrap text-lg font-semibold sm:text-xl">{{.Group.Name}}</h1>
+      <h1 class="ui-page-title ui-identity-wrap">{{.Group.Name}}</h1>
       {{if .Page.WeekLabel}}
         <p class="text-xs text-page-muted sm:text-sm">{{.Page.WeekLabel}}</p>
       {{end}}
@@ -47,7 +47,7 @@
     <article class="ui-card ui-card-pad space-y-2.5 border-dashed sm:space-y-3" data-draft-card>
       <div class="min-w-0 space-y-0.5">
         <div class="flex items-center gap-2">
-          <h2 class="text-sm font-semibold text-surface-ink">Draft in progress</h2>
+          <h2 class="ui-card-title text-surface-ink">Draft in progress</h2>
           <span class="ui-badge uppercase tracking-wide">
             Draft
           </span>
@@ -164,7 +164,7 @@
   {{else}}
     <div class="ui-card ui-card-pad space-y-2.5 border-dashed sm:space-y-3">
       <div class="space-y-1">
-        <h2 class="text-base font-semibold text-surface-ink">No active slip right now</h2>
+        <h2 class="ui-card-title text-surface-ink">No active slip right now</h2>
         {{if .NextWeekLabel}}
           <p class="text-sm text-surface-ink-muted">
             Next up: {{.NextWeekLabel}}. Start a slip when the group is ready to pick.
@@ -207,7 +207,7 @@
     <section class="ui-card ui-card-pad flex items-center justify-between gap-2 sm:gap-3" data-pickem-summary>
       <div class="min-w-0 space-y-0.5">
         <div class="flex items-center gap-2">
-          <h2 class="text-sm font-semibold text-surface-ink">Pick-Em</h2>
+          <h2 class="ui-card-title text-surface-ink">Pick-Em</h2>
           {{if .PickEm.WeekLabel}}
             <span class="ui-badge">
               {{.PickEm.WeekLabel}}
@@ -227,7 +227,7 @@
 
   <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h2 class="text-sm font-semibold text-surface-ink">Group record ({{.Record.Season}})</h2>
+      <h2 class="ui-card-title text-surface-ink">Group record ({{.Record.Season}})</h2>
       <div class="flex items-center gap-3">
         {{if .LatestRecap}}
           <a
@@ -262,7 +262,7 @@
   </section>
 
   <section class="space-y-2 sm:space-y-2.5">
-    <h2 class="text-base font-semibold">Recent slips</h2>
+    <h2 class="ui-section-label text-page-muted">Recent slips</h2>
     {{if .RecentSlips}}
       <div class="ui-card ui-row-list overflow-hidden" data-match-log="recent">
         {{range .RecentSlips}}
@@ -296,7 +296,7 @@
   <section class="space-y-2.5 border-t border-chrome-border pt-3 sm:space-y-3 sm:pt-4">
     <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
       <div class="min-w-0 space-y-0.5 sm:flex-1">
-        <h2 class="text-base font-semibold">Recurring schedules</h2>
+        <h2 class="ui-section-label text-page-muted">Recurring schedules</h2>
         <p class="text-xs text-page-muted">
           Automatically create slips each week for recurring game slates.
         </p>
@@ -392,7 +392,7 @@
 
   <section class="space-y-2.5 border-t border-chrome-border pt-3 sm:space-y-3 sm:pt-4">
     <div class="flex items-center justify-between gap-2">
-      <h2 class="text-base font-semibold">Members</h2>
+      <h2 class="ui-section-label text-page-muted">Members</h2>
       <a href="/groups" class="text-xs font-medium text-page-muted hover:text-page-ink hover:underline">
         Invite friends &rarr;
       </a>

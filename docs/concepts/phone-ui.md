@@ -105,10 +105,9 @@ The shared `@layer components` primitives are:
   it reveals the sentence, named-leg chips, and guide link. Only three rows show at once, with the rest behind
   `+N more`.
 - **`.ui-leg-symbol`** stays inline beside a named leg row so the row keeps its `64px` budget.
-- **`.ui-btn` action tiers:** at most one visible primary action per screen (`.ui-btn--primary`, filled accent) for the
-  forward action; `.ui-btn--secondary` (outlined) for other/repeated actions; `.ui-btn--ghost` or bare link for quiet
-  exits; `.ui-btn--danger` stays semantic and uncounted. Selected states (`aria-current`, `aria-pressed`,
-  `aria-checked`, `peer-checked:`, `has-[:checked]:`, `is-active`) keep their fills and never count as actions.
+- **`.ui-btn` action tiers:** one visible primary (`.ui-btn--primary`) per screen; `.ui-btn--secondary` for other actions;
+  `.ui-btn--ghost` for quiet exits; `.ui-btn--danger` semantic/uncounted. Selected states keep their fills.
+- **Type roles:** `.ui-page-title` (18/20px display), `.ui-section-label` (12px uppercase mono, explicit `text-*`), `.ui-card-title` (14px semibold); no color set.
 
 ## Touch floor and expanded hit areas
 
@@ -204,8 +203,8 @@ because layer order carries meaning and is pinned by tests in `internal/web/`:
 
 Two gates keep the contract from drifting:
 
-- **Go contract tests** (`internal/web/template_components_test.go`, `layout_test.go`, `static_test.go`) pin shell
-  classes, sandbox presets, density primitives, pick-row geometry, touch floor, text floor, tier guard, and CSS budgets.
+- **Go contract tests** (`internal/web/template_components_test.go`, `layout_test.go`, `static_test.go`) pin shell,
+  density, type roles, heading/color-label guards, pick-row geometry, touch/text floors, tier guard, and CSS budgets.
 
 - **Headless-Chrome phone audit** (`scripts/phone-audit.ts`, `mise run phone-audit`) walks the 27 scenarios from
   `GET /dev/sandbox/info` (`internal/sandbox/review.go`) at `360 × 800`, `412 × 915`, and `448 × 997` across all five

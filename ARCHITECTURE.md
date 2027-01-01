@@ -252,4 +252,6 @@ Every declared text/background pair in `web/tailwind/pairs.css` clears WCAG AA (
 `go test -short`, and `mise run phone-audit` gates all five themes with zero contrast allowances. Action controls follow
 three token-driven tiers (`primary`, `secondary`, `quiet`, with `danger` excluded as semantic) and at most one visible
 `.ui-btn--primary` per screen, enforced by `extra-primary` in `mise run phone-audit` and a Go template guard against
-unmarked `bg-accent` actions. See [Phone-first UI](docs/concepts/phone-ui.md).
+unmarked `bg-accent` actions. Headings use three type-only roles in `web/tailwind/components/primitives.css`
+(`.ui-page-title`, `.ui-section-label`, `.ui-card-title`), keeping type in the role and color at the call site. See
+[Phone-first UI](docs/concepts/phone-ui.md).

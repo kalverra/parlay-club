@@ -2,7 +2,7 @@
 <section class="space-y-2.5 sm:space-y-4">
   <div class="flex flex-wrap items-center justify-between gap-2 sm:gap-3">
     <div class="min-w-0 space-y-0.5">
-      <h1 class="font-display text-lg font-semibold leading-tight sm:text-xl">Record Book</h1>
+      <h1 class="ui-page-title">Record Book</h1>
       {{if .HasGroup}}
         <p class="ui-identity-wrap text-xs text-page-muted sm:text-sm">
           {{.GroupName}} &middot; {{if .IsVersus}}Versus{{else if .IsPickEm}}Pick-Em{{else}}Co-Op{{end}} &middot; {{if .Period.IsAllTime}}All time{{else}}{{.Period.Season}} season{{end}}

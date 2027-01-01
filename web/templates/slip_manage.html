@@ -4,7 +4,7 @@
     <div class="ui-mode-banner rounded-lg" data-mode="{{.Slip.Mode.Key}}">
       {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-        <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight text-surface-ink sm:text-xl">Manage {{.Slip.Name}}</h1>
+        <h1 class="ui-page-title ui-identity-wrap text-surface-ink">Manage {{.Slip.Name}}</h1>
         {{if and .Slip.IsVersus .Slip.RulesSummary}}
           <span class="shrink-0 rounded-md border border-line bg-surface px-2 py-0.5 text-xs font-medium text-surface-ink-muted">
             {{.Slip.RulesSummary}}
@@ -27,7 +27,7 @@
     class="ui-card ui-card-pad space-y-2.5 sm:space-y-3"
   >
     <div class="space-y-0.5">
-      <h2 class="text-sm font-semibold text-surface-ink">Rename slip</h2>
+      <h2 class="ui-card-title text-surface-ink">Rename slip</h2>
       {{if .Slip.IsRecurring}}
         <p class="text-xs text-surface-ink-muted">
           Renames only this week&rsquo;s slip; the recurring schedule stays unchanged.
@@ -72,7 +72,7 @@
       data-slip-manage-form
     >
       <div class="space-y-0.5">
-        <h2 class="text-sm font-semibold text-surface-ink">Slip settings</h2>
+        <h2 class="ui-card-title text-surface-ink">Slip settings</h2>
         <p class="text-xs text-surface-ink-muted">
           Adjust legs per member, who&rsquo;s picking, or eligible games. Existing legs stay in place.
         </p>
@@ -225,7 +225,7 @@
   {{else if .IsLocked}}
     <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3">
       <div class="space-y-0.5">
-        <h2 class="text-sm font-semibold text-surface-ink">Slip settings</h2>
+        <h2 class="ui-card-title text-surface-ink">Slip settings</h2>
         <p class="text-xs text-surface-ink-muted">
           Locked slips cannot change legs per member, members, or slate scope. Reopen the slip to edit settings.
         </p>
@@ -268,7 +268,7 @@
   {{else}}
     <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3">
       <div class="space-y-0.5">
-        <h2 class="text-sm font-semibold text-surface-ink">Slip settings</h2>
+        <h2 class="ui-card-title text-surface-ink">Slip settings</h2>
         <p class="text-xs text-surface-ink-muted">
           Settings are locked for Record Book history.
         </p>
@@ -297,7 +297,7 @@
   {{if .DeleteTierHigh}}
     <section class="ui-card border-danger bg-danger-soft/30 ui-card-pad space-y-2.5 sm:space-y-3" data-danger-zone>
       <div class="space-y-0.5">
-        <h2 class="text-sm font-semibold text-danger-ink">Danger zone</h2>
+        <h2 class="ui-card-title text-danger-ink">Danger zone</h2>
         <p class="text-xs text-surface-ink-muted">
           Deleting this slip cannot be undone.
         </p>
@@ -343,7 +343,7 @@
   {{else}}
     <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3" data-delete-low>
       <div class="space-y-0.5">
-        <h2 class="text-sm font-semibold text-surface-ink">Delete slip</h2>
+        <h2 class="ui-card-title text-surface-ink">Delete slip</h2>
         <p class="text-xs text-surface-ink-muted">
           {{.DeleteSummary}}.{{if .Slip.IsRecurring}} Skips this week&rsquo;s recurring slip; future weeks stay scheduled.{{else}} Permanently removes this slip.{{end}}
         </p>

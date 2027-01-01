@@ -7,7 +7,7 @@
   data-record-highlight="closest-call"
   data-record-group-closest-result
 >
-  <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-page-muted">Closest call</h3>
+  <h3 class="ui-section-label text-page-muted">Closest call</h3>
   {{template "record-highlight-leg-card" (dict "Leg" .GroupClosestCall.Leg "Mode" .GroupClosestCall.Mode)}}
 </div>
 {{else if .ClosestURL}}
@@ -20,7 +20,7 @@
   hx-trigger="load"
   hx-swap="outerHTML"
 >
-  <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-page-muted">Closest call</h3>
+  <h3 class="ui-section-label text-page-muted">Closest call</h3>
   <p class="ui-card border-dashed px-3 py-2.5 text-xs text-surface-ink-muted">Loading closest call&hellip;</p>
 </div>
 {{else}}
@@ -92,7 +92,7 @@
 {{define "record-member-closest"}}
 {{if .ClosestCalls}}
 <section id="record-member-closest" class="space-y-2" data-record-highlight="closest-calls">
-  <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-surface-ink-muted">Closest calls</h3>
+  <h3 class="ui-section-label text-surface-ink-muted">Closest calls</h3>
   <div class="space-y-2">
     {{range .ClosestCalls}}{{template "record-highlight-leg-card" (dict "Leg" . "Mode" $.Mode)}}{{end}}
   </div>
@@ -106,7 +106,7 @@
   hx-trigger="load"
   hx-swap="outerHTML"
 >
-  <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-surface-ink-muted">Closest calls</h3>
+  <h3 class="ui-section-label text-surface-ink-muted">Closest calls</h3>
 </section>
 {{else}}
 <div id="record-member-closest" hidden></div>
@@ -150,7 +150,7 @@
         {{if .ProcessMatrixChart.Show}}
           <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="process-matrix">
             <div class="space-y-0.5">
-              <h3 class="text-sm font-semibold text-surface-ink">Process vs. outcome</h3>
+              <h3 class="ui-card-title text-surface-ink">Process vs. outcome</h3>
               <p class="text-xs text-surface-ink-muted">Flagged or not flagged before kickoff vs. final slip result; position inside a column is the book&rsquo;s cut</p>
             </div>
             <svg
@@ -192,7 +192,7 @@
 
         {{if .Transparency.CutBands}}
           <div class="space-y-2">
-            <h3 class="text-sm font-semibold">By book&rsquo;s cut</h3>
+            <h3 class="ui-card-title">By book&rsquo;s cut</h3>
 
             <div class="space-y-2.5 sm:hidden">
               {{range .Transparency.CutBands}}
@@ -261,7 +261,7 @@
 
         {{if .Transparency.PriceTags}}
           <div class="space-y-2">
-            <h3 class="text-sm font-semibold">By Price tag</h3>
+            <h3 class="ui-card-title">By Price tag</h3>
 
             <div class="ui-card ui-row-list overflow-hidden sm:hidden">
               {{range .Transparency.PriceTags}}
@@ -333,7 +333,7 @@
         <div class="grid gap-2.5 sm:grid-cols-2 sm:gap-4">
           {{if .Transparency.HitChanceBands}}
             <div class="space-y-2">
-              <h3 class="text-sm font-semibold">Hit-chance calibration</h3>
+              <h3 class="ui-card-title">Hit-chance calibration</h3>
               <div class="overflow-x-auto ui-card">
                 <table class="w-full text-left text-xs sm:text-sm">
                   <thead class="border-b border-line text-xs font-medium text-surface-ink-muted">
@@ -361,7 +361,7 @@
 
           {{if .Transparency.HasLinter}}
             <div class="space-y-2">
-              <h3 class="text-sm font-semibold">Construction checks</h3>
+              <h3 class="ui-card-title">Construction checks</h3>
               <div class="overflow-x-auto ui-card">
                 <table class="w-full text-left text-xs sm:text-sm">
                   <thead class="border-b border-line text-xs font-medium text-surface-ink-muted">
@@ -640,7 +640,7 @@
           {{range .PickEmWeeks}}
             <div class="space-y-2">
               <div class="flex items-center justify-between gap-2">
-                <h3 class="text-sm font-semibold text-surface-ink">{{.Label}}</h3>
+                <h3 class="ui-card-title text-surface-ink">{{.Label}}</h3>
                 <span class="font-mono text-xs tabular-nums text-surface-ink-muted">{{.Record}} ({{.WinPct}})</span>
               </div>
               <div class="ui-card ui-row-list overflow-hidden">
@@ -781,7 +781,7 @@
 {{if .HasContent}}
 <section class="space-y-2.5 sm:space-y-3" data-record-conviction>
   <div class="space-y-1">
-    <h2 class="text-base font-semibold">Pick conviction</h2>
+    <h2 class="ui-section-label text-page-muted">Pick conviction</h2>
     <p class="text-xs text-page-muted">How your saved chances held up beside Vegas&rsquo;s on the same picks.</p>
   </div>
 
@@ -789,7 +789,7 @@
     <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="conviction-calibration">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="space-y-0.5">
-          <h3 class="text-sm font-semibold text-surface-ink">Calibration vs. Vegas</h3>
+          <h3 class="ui-card-title text-surface-ink">Calibration vs. Vegas</h3>
           <p class="text-xs text-surface-ink-muted">{{.Calibration.SummaryLine}} {{.Calibration.Comparison}}</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-2xs text-surface-ink-muted">
@@ -866,7 +866,7 @@
     <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="conviction-confidence-week">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="space-y-0.5">
-          <h3 class="text-sm font-semibold text-surface-ink">Confidence by week</h3>
+          <h3 class="ui-card-title text-surface-ink">Confidence by week</h3>
           <p class="text-xs text-surface-ink-muted">You minus actual hit %, in points. Above spot on is too confident; below is not confident enough.</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-2xs text-surface-ink-muted">
@@ -920,7 +920,7 @@
   {{if .Accuracy.Show}}
     <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="conviction-accuracy">
       <div class="space-y-0.5">
-        <h3 class="text-sm font-semibold text-surface-ink">Accuracy vs. Vegas</h3>
+        <h3 class="ui-card-title text-surface-ink">Accuracy vs. Vegas</h3>
         <p class="text-xs text-surface-ink-muted">{{.Accuracy.Caption}}</p>
       </div>
       <svg
@@ -977,7 +977,7 @@
 
   {{if .TierRows}}
     <div class="space-y-2" data-conviction-tiers>
-      <h3 class="text-sm font-semibold">By confidence</h3>
+      <h3 class="ui-card-title">By confidence</h3>
       <div class="ui-card overflow-x-auto">
         <table class="w-full text-left text-xs sm:text-sm">
           <thead class="border-b border-line text-xs font-medium text-surface-ink-muted">
@@ -1007,7 +1007,7 @@
 
   {{if .ReasonRows}}
     <div class="space-y-2" data-conviction-reasons>
-      <h3 class="text-sm font-semibold">By reason</h3>
+      <h3 class="ui-card-title">By reason</h3>
       <div class="ui-card overflow-x-auto">
         <table class="w-full text-left text-xs sm:text-sm">
           <thead class="border-b border-line text-xs font-medium text-surface-ink-muted">

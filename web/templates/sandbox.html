@@ -2,7 +2,7 @@
 <section class="space-y-4">
   <div class="flex flex-wrap items-start justify-between gap-2">
     <div>
-      <h1 class="text-xl font-semibold">Sandbox controls</h1>
+      <h1 class="ui-page-title">Sandbox controls</h1>
       <p class="text-xs text-page-muted">
         Development only. Every switch uses the real sign-in, group scope, and services.
       </p>
@@ -36,7 +36,7 @@
 
   <section class="ui-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
     <div class="min-w-0">
-      <h2 class="text-sm font-semibold text-surface-ink">Phone view</h2>
+      <h2 class="ui-card-title text-surface-ink">Phone view</h2>
       <p class="mt-1 text-xs text-surface-ink-subtle">
         Open the app in a phone frame to compare the phone layout with the browser view. Choose the device size and
         Fit/1:1 scale in the toolbar, and leave the frame with Web view to return to the same screen at desktop width.
@@ -53,7 +53,7 @@
 
   <section class="ui-card p-4">
     <div>
-      <h2 class="text-sm font-semibold text-surface-ink">Stages</h2>
+      <h2 class="ui-card-title text-surface-ink">Stages</h2>
       <p class="mt-1 text-xs text-surface-ink-subtle">
         Every stage rebuilds Sunday morning, runs the real refresh, locks the shared slip, and records scripted manual
         grades. The analyzer never infers a result from a score.
@@ -90,7 +90,7 @@
 
   <section class="ui-card p-4">
     <div>
-      <h2 class="text-sm font-semibold text-surface-ink">Personas</h2>
+      <h2 class="ui-card-title text-surface-ink">Personas</h2>
       <p class="mt-1 text-xs text-surface-ink-subtle">
         Ada, Ben, and Cleo share the sandbox slip. Dex stays outside it until they accept the invite.
       </p>
@@ -134,7 +134,7 @@
 
   {{if .InviteToken}}
     <section class="ui-card p-4">
-      <h2 class="text-sm font-semibold text-surface-ink">Shared invite</h2>
+      <h2 class="ui-card-title text-surface-ink">Shared invite</h2>
       <p class="mt-1 text-xs text-surface-ink-subtle">
         Switch to Dex, then open this link to exercise the normal join flow. Joining makes them a shared member, so
         reset when you want the outsider view again.
@@ -150,7 +150,7 @@
 
   <section class="ui-card p-4">
     <div>
-      <h2 class="text-sm font-semibold text-surface-ink">Reminders</h2>
+      <h2 class="ui-card-title text-surface-ink">Reminders</h2>
       <p class="mt-1 text-xs text-surface-ink-subtle">
         Sends the kickoff reminder now for this group's open slip, using the scenario clock. Switch personas to check
         who gets it.
@@ -168,7 +168,7 @@
   </section>
 
   <section class="ui-card border-danger p-4">
-    <h2 class="text-sm font-semibold text-surface-ink">Reset</h2>
+    <h2 class="ui-card-title text-surface-ink">Reset</h2>
     <p class="mt-1 text-xs text-surface-ink-subtle">
       Deletes every sandbox person, group, slip, pick, activity line, stored sync state, and manual edit, then rebuilds Sunday
       morning and signs this browser back in as the same persona. The normal dev database is never touched.

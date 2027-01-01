@@ -81,7 +81,7 @@
 {{if .IsVersus}}
 <section class="space-y-2.5 sm:space-y-3" data-record-standings data-versus-leaderboard>
   <div class="space-y-1">
-    <h2 class="text-base font-semibold">Versus standings</h2>
+    <h2 class="ui-section-label text-page-muted">Versus standings</h2>
     <p class="text-xs text-page-muted">
       Ranked by Crowns (1st place), then Beat-the-House cashes, flat-unit P/L (1u per match), and avg legs hit.
     </p>
@@ -153,7 +153,7 @@
 {{else if .IsPickEm}}
 <section class="space-y-2.5 sm:space-y-3" data-record-standings data-pickem-leaderboard>
   <div class="space-y-1">
-    <h2 class="text-base font-semibold">Pick-Em standings</h2>
+    <h2 class="ui-section-label text-page-muted">Pick-Em standings</h2>
     <p class="text-xs text-page-muted">
       Ranked by Win% (6+ decided picks to qualify). Straight-up picks only &mdash; no odds or payouts.
     </p>
@@ -220,7 +220,7 @@
   {{if .GradedURL}}hx-get="{{.GradedURL}}" hx-trigger="load" hx-swap="outerHTML"{{end}}
 >
   <div class="space-y-1">
-    <h2 class="text-base font-semibold">Co-Op standings</h2>
+    <h2 class="ui-section-label text-page-muted">Co-Op standings</h2>
     <p class="text-xs text-page-muted">
       Ranked by Hit% (6+ decided legs to qualify). Group Units P/L uses active leg odds; personal Dollar P/L uses each member&rsquo;s logged wager odds and boosts.
     </p>
@@ -308,19 +308,19 @@
 {{if or .GroupBestBet .GroupWorstBeat .GroupClosestCall .ClosestURL}}
 <section class="space-y-2.5 sm:space-y-3" data-record-highlights>
   <div class="space-y-1">
-    <h2 class="text-base font-semibold">Group highlights</h2>
+    <h2 class="ui-section-label text-page-muted">Group highlights</h2>
     <p class="text-xs text-page-muted">The best bet, worst beat, and closest call across the group. Each card links to its slip.</p>
   </div>
   <div class="grid gap-2.5 sm:gap-3 lg:grid-cols-3">
     {{if .GroupBestBet}}
       <section class="space-y-2" data-record-highlight="best-bet">
-        <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-page-muted">Best bet</h3>
+        <h3 class="ui-section-label text-page-muted">Best bet</h3>
         {{template "record-highlight-leg-card" (dict "Leg" .GroupBestBet "Mode" .HighlightMode)}}
       </section>
     {{end}}
     {{if .GroupWorstBeat}}
       <section class="space-y-2" data-record-highlight="worst-beat">
-        <h3 class="font-mono text-2xs font-bold uppercase tracking-wide text-page-muted">Worst beat</h3>
+        <h3 class="ui-section-label text-page-muted">Worst beat</h3>
         {{template "record-worst-beat-card" (dict "Beat" .GroupWorstBeat "Mode" .HighlightMode)}}
       </section>
     {{end}}
@@ -339,7 +339,7 @@
     <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="versus-trend">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="space-y-0.5">
-          <h2 class="text-sm font-semibold text-surface-ink">Club vs. House</h2>
+          <h2 class="ui-card-title text-surface-ink">Club vs. House</h2>
           <p class="text-xs text-surface-ink-muted">Cumulative score (+1 club cash, &minus;1 House win)</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-2xs text-surface-ink-muted">
@@ -356,7 +356,7 @@
     <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="pickem-trend">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="space-y-0.5">
-          <h2 class="text-sm font-semibold text-surface-ink">Weekly accuracy</h2>
+          <h2 class="ui-card-title text-surface-ink">Weekly accuracy</h2>
           <p class="text-xs text-surface-ink-muted">Group Win % by graded week (50% line)</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-2xs text-surface-ink-muted">
@@ -373,7 +373,7 @@
     <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="units-curve">
       <div class="flex flex-wrap items-baseline justify-between gap-2">
         <div class="space-y-0.5">
-          <h2 class="text-sm font-semibold text-surface-ink">{{if .Period.IsAllTime}}All-time{{else}}Season{{end}} Units P/L</h2>
+          <h2 class="ui-card-title text-surface-ink">{{if .Period.IsAllTime}}All-time{{else}}Season{{end}} Units P/L</h2>
           <p class="text-xs text-surface-ink-muted">Cumulative profit/loss across settled slips</p>
         </div>
         <div class="flex flex-wrap items-center gap-2 text-2xs text-surface-ink-muted">
@@ -394,7 +394,7 @@
         <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="skill-chalk">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <div class="space-y-0.5">
-              <h3 class="text-sm font-semibold text-surface-ink">Skill vs. Chalk</h3>
+              <h3 class="ui-card-title text-surface-ink">Skill vs. Chalk</h3>
               <p class="text-xs text-surface-ink-muted">Qualified members: actual hit % vs. implied probability (longshots &larr; &rarr; chalk)</p>
             </div>
             <div class="flex items-center gap-2 text-2xs text-surface-ink-muted">
@@ -452,7 +452,7 @@
         <div class="ui-card ui-card-pad relative space-y-2 sm:space-y-2.5" data-record-chart="conviction-scatter">
           <div class="flex flex-wrap items-baseline justify-between gap-2">
             <div class="space-y-0.5">
-              <h3 class="text-sm font-semibold text-surface-ink">Conviction vs. Vegas</h3>
+              <h3 class="ui-card-title text-surface-ink">Conviction vs. Vegas</h3>
               <p class="text-xs text-surface-ink-muted">Qualified members: average estimate vs. actual hit % (hollow dots are Vegas on the same picks)</p>
             </div>
             <div class="flex items-center gap-2 text-2xs text-surface-ink-muted">

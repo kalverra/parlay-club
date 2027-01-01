@@ -5651,7 +5651,7 @@ func TestPickDetailRendersGroupBySwitcherAllChipsSectionsAndSiblingGradePopovers
 	assert.Contains(t, playerBody, `data-group="player"`)
 	assert.Contains(t, playerBody, `data-section="players"`)
 	assert.Contains(t, playerBody, `data-section="lines"`)
-	assert.Equal(t, 1, strings.Count(playerBody, ">Josh Allen</h4>"))
+	assert.Equal(t, 1, strings.Count(playerBody, ">Josh Allen</span>"))
 	assert.Contains(t, playerBody, "Pass Yds")
 	assert.Contains(t, playerBody, "Rush Yds")
 	assert.Contains(t, playerBody, `<div id="pick-state" class="hidden" hx-swap-oob="true">`)

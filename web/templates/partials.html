@@ -68,7 +68,7 @@
 >
   {{if .SoloCards}}
     <section class="space-y-2.5" data-mode-select="solo">
-      <h2 class="font-mono text-xs font-bold uppercase tracking-wide text-page-muted">
+      <h2 class="ui-section-label text-page-muted">
         SELECT MODE
       </h2>
       {{range .SoloCards}}
@@ -95,7 +95,7 @@
 
   {{if .GroupCards}}
     <section class="space-y-2.5" data-mode-select="multiplayer">
-      <h2 class="font-mono text-xs font-bold uppercase tracking-wide text-page-muted">
+      <h2 class="ui-section-label text-page-muted">
         MULTIPLAYER &middot; YOUR GROUPS
       </h2>
       <ul class="space-y-3">
@@ -728,7 +728,7 @@
         {{template "matchup-logos" (dict "AwayURL" .Game.AwayLogo "HomeURL" .Game.HomeLogo "AwayFallback" .Game.AwayTeam "HomeFallback" .Game.HomeTeam "Size" "h-6 w-6")}}
       {{end}}
       <div class="min-w-0">
-        <h2 class="ui-identity-wrap font-display text-sm font-semibold text-surface-ink sm:text-base">{{.Game.Matchup}}</h2>
+        <h2 class="ui-card-title ui-identity-wrap text-surface-ink">{{.Game.Matchup}}</h2>
         {{if and .Game.KickoffISO (ne .Game.Status "SCHEDULED")}}
           <p class="text-2xs text-surface-ink-muted">
             <time datetime="{{.Game.KickoffISO}}">{{.Game.KickoffLabel}}</time>
@@ -1197,7 +1197,7 @@
                 </span>
               {{end}}
               {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
-              <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight sm:text-xl">{{.Slip.Name}}</h1>
+              <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
               {{if .Slip.RulesSummary}}
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted" data-versus-rules>
                   {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
@@ -1283,7 +1283,7 @@
               data-live-resume
               hidden
             >Paused &middot; Resume</button>
-            <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight sm:text-xl">{{.Slip.Name}}</h1>
+            <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
             {{if .Slip.Mode.Key}}
               {{template "mode-emblem" .Slip.Mode}}
             {{end}}
@@ -1502,7 +1502,7 @@
         <div class="flex items-start justify-between gap-2.5">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
-              <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight sm:text-xl">{{.Slip.Name}}</h1>
+              <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
               <span class="shrink-0 rounded-full border border-warning bg-warning-soft px-2 py-0.5 text-2xs font-semibold text-warning-ink">
                 {{.Slip.Status}}
               </span>
@@ -1608,7 +1608,7 @@
               {{if or .AwayLogo .HomeLogo .AwayTeam .HomeTeam}}
                 {{template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "AwayFallback" .AwayTeam "HomeFallback" .HomeTeam "Size" "h-5 w-5")}}
               {{end}}
-              <h2 class="ui-identity-wrap text-xs font-semibold uppercase tracking-wide text-surface-ink">{{.Matchup}}</h2>
+              <h2 class="ui-section-label ui-identity-wrap text-surface-ink">{{.Matchup}}</h2>
             </div>
             {{if .KickoffISO}}
               <time datetime="{{.KickoffISO}}" class="shrink-0 text-xs text-surface-ink-muted">{{.KickoffLabel}}</time>
@@ -1729,7 +1729,7 @@
       <div class="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
-            <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight sm:text-xl">{{.Slip.Name}}</h1>
+            <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
             {{if .Slip.Mode.Key}}
               {{template "mode-emblem" .Slip.Mode}}
             {{end}}
@@ -1994,7 +1994,7 @@
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
               {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
-              <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight sm:text-xl">{{.Slip.Name}}</h1>
+              <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
               {{if .Slip.RulesSummary}}
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted" data-versus-rules>
                   {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
@@ -2060,7 +2060,7 @@
       <section class="ui-slip-card overflow-hidden p-0" data-versus-own-ticket>
         {{if eq .Next.Step "join"}}
           <div class="ui-card-pad space-y-2">
-            <h2 class="font-display text-sm font-semibold text-surface-ink">Join this Versus slip</h2>
+            <h2 class="ui-card-title text-surface-ink">Join this Versus slip</h2>
             <p class="text-xs text-surface-ink-muted">{{.Next.Detail}}</p>
             {{with .Next.Action}}
               <form hx-post="{{.PostURL}}" hx-target="#slip-panel" hx-swap="outerHTML">
@@ -2088,7 +2088,7 @@
         {{else}}
           <div class="ui-ticket-header flex items-center justify-between gap-2 px-2.5 py-2 sm:px-4">
             <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-              <h2 class="font-display text-sm font-semibold text-surface-ink">Your ticket</h2>
+              <h2 class="ui-card-title text-surface-ink">Your ticket</h2>
               <span class="text-xs text-surface-ink-muted tabular-nums">{{.Slip.ViewerLegCount}}/{{.Slip.LegsPerMember}} picks</span>
               {{if .Slip.HasCombinedOdds}}
                 <span class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs">
@@ -2211,7 +2211,7 @@
 
       <section class="ui-slip-card overflow-hidden p-0" data-versus-opponents>
         <div class="ui-ticket-header px-2.5 py-2 sm:px-4">
-          <h2 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Opponents</h2>
+          <h2 class="ui-section-label text-surface-ink-muted">Opponents</h2>
         </div>
         <ul class="ui-ticket-rows border-t border-line">
           {{range .Slip.Members}}
@@ -2263,7 +2263,7 @@
         <div class="flex items-start justify-between gap-2.5">
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-1.5">
-              <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight sm:text-xl">{{.Slip.Name}}</h1>
+              <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
               {{if .Slip.Mode.Key}}
                 {{template "mode-emblem" .Slip.Mode}}
               {{end}}
@@ -2343,7 +2343,7 @@
 
       <section class="border-t border-line bg-accent-soft/40 px-2.5 py-2 sm:px-4" data-next-strip>
         <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-          <h2 class="font-display text-sm font-semibold text-surface-ink">{{.Next.Title}}</h2>
+          <h2 class="ui-card-title text-surface-ink">{{.Next.Title}}</h2>
           {{with .Next.Deadline}}
             <p class="text-2xs text-surface-ink-muted">
               Picks close for {{.Matchup}} at <time datetime="{{.ISO}}">{{.Label}}</time>
@@ -2595,7 +2595,7 @@
     {{if .SlumpNudge}}
       <section class="ui-card ui-card-pad" data-slump-nudge>
         <p class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Slump heads-up</p>
-        <h2 class="mt-0.5 text-sm font-semibold text-surface-ink">{{.SlumpNudge.Headline}}</h2>
+        <h2 class="ui-card-title mt-0.5 text-surface-ink">{{.SlumpNudge.Headline}}</h2>
         <p class="mt-1 text-xs text-surface-ink-muted">{{.SlumpNudge.Detail}}</p>
         {{if .SlumpNudge.Levers}}
           <ul class="mt-2 list-disc space-y-1 pl-4 text-xs text-surface-ink">
@@ -2649,7 +2649,7 @@
     {{if not .Inline}}
       <section class="ui-card ui-card-pad space-y-2">
         <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
-          <h2 class="text-sm font-semibold text-surface-ink">Export</h2>
+          <h2 class="ui-card-title text-surface-ink">Export</h2>
           {{if .LinesAtISO}}
             <p class="text-2xs text-surface-ink-subtle">
               Prices may have moved since <time datetime="{{.LinesAtISO}}">{{.LinesAtLabel}}</time>.
@@ -2764,7 +2764,7 @@
                       class="h-3.5 w-3.5 shrink-0 rounded-sm"
                     >
                   {{end}}
-                  <h3 class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">{{.Label}}</h3>
+                  <h3 class="ui-section-label text-surface-ink-muted">{{.Label}}</h3>
                 </div>
                 {{if .Linked}}
                   <ol class="mt-1 divide-y divide-line/60">
@@ -2910,10 +2910,10 @@
   <div class="flex items-start justify-between gap-2">
     <div>
       {{if .FromPlacedPrompt}}
-        <h2 class="text-sm font-semibold text-positive-ink">&#10003; Marked as placed</h2>
+        <h2 class="ui-card-title text-positive-ink">&#10003; Marked as placed</h2>
         <p class="text-xs text-surface-ink-muted">Log your wager for the Record Book?</p>
       {{else}}
-        <h2 class="text-sm font-semibold text-surface-ink">My wager</h2>
+        <h2 class="ui-card-title text-surface-ink">My wager</h2>
         {{if not .HasWager}}
           <p class="text-xs text-surface-ink-subtle">Tracked in Record Book</p>
         {{end}}
@@ -3175,7 +3175,7 @@
   >
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <h2 class="truncate font-display text-lg font-semibold">{{.Selection}}</h2>
+        <h2 class="ui-card-title truncate">{{.Selection}}</h2>
         {{if .HasAnchor}}<p class="mt-0.5 text-xs text-surface-ink-muted" data-reasoning-anchor-text>{{.AnchorText}}</p>{{end}}
       </div>
       <button
@@ -3352,7 +3352,7 @@
 >
   {{if .Quick}}<input type="hidden" name="quick" value="1">{{end}}
   <div class="flex items-center justify-between gap-3">
-    <h2 class="font-display text-lg font-semibold">{{if .Editing}}Edit leg{{else}}Add a leg{{end}}</h2>
+    <h2 class="ui-card-title">{{if .Editing}}Edit leg{{else}}Add a leg{{end}}</h2>
     <button
       data-track="close-leg-sheet"
       type="button"
@@ -3873,19 +3873,19 @@
   <div class="ui-card ui-card-pad">
     <div class="flex min-w-0 items-center gap-2">
       {{template "team-logo" (dict "URL" .AwayLogo "Size" "h-7 w-7")}}
-      <h2 class="ui-identity-wrap min-w-0 text-lg font-semibold leading-tight text-surface-ink">{{.GameTitle}}</h2>
+      <h2 class="ui-page-title ui-identity-wrap min-w-0 text-surface-ink">{{.GameTitle}}</h2>
       {{template "team-logo" (dict "URL" .HomeLogo "Size" "h-7 w-7")}}
     </div>
 
     <!-- Injuries -->
     <div class="mt-3">
-      <h3 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Key Injuries</h3>
+      <h3 class="ui-section-label text-surface-ink-muted">Key Injuries</h3>
       <div class="mt-2 space-y-2">
         {{range .Injuries}}
           <div class="ui-card-pad rounded-lg border border-line bg-surface-2">
             <div class="flex items-center gap-2">
               {{template "team-logo" (dict "URL" .LogoURL "Size" "h-4 w-4")}}
-              <h4 class="text-xs font-medium text-surface-ink">{{.Team}}</h4>
+              <h4 class="ui-card-title text-surface-ink">{{.Team}}</h4>
             </div>
             {{if .Injuries}}
               <ul class="mt-1.5 space-y-1">
@@ -3921,7 +3921,7 @@
     <div class="mt-4 border-t border-line pt-3 sm:mt-6 sm:pt-4">
       <div class="flex items-center justify-between">
         <div>
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Player Matches</h3>
+          <h3 class="ui-section-label text-surface-ink-muted">Player Matches</h3>
           <p class="text-xs text-surface-ink-subtle">Resolve sportsbook prop player names to ESPN roster athletes.</p>
         </div>
       </div>
@@ -4035,7 +4035,7 @@
         <div class="flex min-w-0 flex-1 items-center gap-3">
           {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Jersey" .Jersey "Size" "h-12 w-12" "TextSize" "text-sm")}}
           <div class="min-w-0 flex-1">
-            <h2 class="ui-identity-wrap text-lg font-semibold leading-tight text-surface-ink sm:text-xl">{{.Name}}</h2>
+            <h2 class="ui-page-title ui-identity-wrap text-surface-ink">{{.Name}}</h2>
             <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-surface-ink-muted">
               {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}
               <span>{{if .Team}}{{.Team}}{{end}}{{if and .Team .Position}} &middot; {{end}}{{if .Position}}{{.Position}}{{end}}</span>
@@ -4088,7 +4088,7 @@
     {{if .ChartHideResults}}data-chart-hide-results="true"{{end}}
   >
     <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
-      <h3 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">
+      <h3 class="ui-section-label text-surface-ink-muted">
         {{if eq .Window "l10"}}Last 10 Games{{else if eq .Window "season"}}Season{{else}}Last 5 Games{{end}} · {{.ActiveMarketName}}
       </h3>
       {{if .WindowOptions}}
@@ -4316,7 +4316,7 @@
 
     <div class="mt-2.5 space-y-2 border-t border-line pt-2.5 sm:mt-3 sm:pt-3" data-shape-usage>
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="text-2xs font-semibold text-surface-ink-muted">Shape &amp; usage</h3>
+        <h3 class="ui-section-label text-surface-ink-muted">Shape &amp; usage</h3>
         {{if gt .BeatOwnLineTotal 0}}
           <div
             class="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-2xs font-semibold text-surface-2-ink"
@@ -4414,7 +4414,7 @@
   {{if .OppDefenseChart}}
     <div class="ui-card ui-card-pad" data-opp-defense-chart>
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">
+        <h3 class="ui-section-label text-surface-ink-muted">
           {{.OppDefenseTitle}}
         </h3>
         {{if or .OppOverallBadge .OppPosBadge}}
@@ -4683,7 +4683,7 @@
   >
     <div class="flex items-center justify-between gap-3">
       <div class="flex min-w-0 items-center gap-2">
-        <h2 class="min-w-0 truncate font-display text-lg font-semibold" tabindex="-1" data-modal-focus>{{.SlipName}}</h2>
+        <h2 class="ui-card-title min-w-0 truncate" tabindex="-1" data-modal-focus>{{.SlipName}}</h2>
         {{if .IsDraft}}
           <span
             class="ui-badge shrink-0 uppercase tracking-wide"
@@ -4994,7 +4994,7 @@
       <div class="flex min-w-0 flex-1 flex-col justify-center">
         <div class="flex min-w-0 items-center gap-1">
           {{template "team-logo" (dict "URL" .AwayLogo "Size" "h-4 w-4")}}
-          <h2 class="ui-identity-wrap font-display text-sm font-semibold leading-tight">{{.Matchup}}</h2>
+          <h2 class="ui-card-title ui-identity-wrap">{{.Matchup}}</h2>
           {{template "team-logo" (dict "URL" .HomeLogo "Size" "h-4 w-4")}}
         </div>
         {{if or .KickoffISO .Venue}}
@@ -5164,7 +5164,7 @@
         {{if .OpenByDefault}}open{{end}}
       >
         <summary class="ui-ticket-header flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 hover:bg-surface-2/60 [&::-webkit-details-marker]:hidden">
-          <h3 class="font-display text-sm font-semibold text-surface-ink">{{.Label}}</h3>
+          <h3 class="ui-card-title text-surface-ink">{{.Label}}</h3>
           <div class="flex items-center gap-2">
             {{if .Count}}
               <span class="font-mono text-2xs tabular-nums text-surface-ink-muted">{{.Count}}</span>
@@ -5207,7 +5207,7 @@
             <header class="ui-ticket-header flex items-center justify-between gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6")}}
-                <h4 class="ui-identity-wrap min-w-0 text-xs font-semibold sm:text-sm">{{.Name}}</h4>
+                <span class="ui-identity-wrap min-w-0 text-xs font-semibold sm:text-sm">{{.Name}}</span>
               </div>
               {{if or .Position .Team .TeamLogo}}
                 <p class="flex shrink-0 items-center gap-1 text-2xs font-medium uppercase tracking-wide text-surface-ink-muted">
@@ -5246,7 +5246,7 @@
             {{if .Badge}}
               <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold {{.BadgeClass}}">{{.Badge}}</span>
             {{end}}
-            <h3 class="font-display text-sm font-semibold text-surface-ink">{{.Label}}</h3>
+            <h3 class="ui-card-title text-surface-ink">{{.Label}}</h3>
           </div>
           <div class="flex items-center gap-2">
             {{if .Count}}
@@ -5295,7 +5295,7 @@
             {{if .Badge}}
               <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold {{.BadgeClass}}">{{.Badge}}</span>
             {{end}}
-            <h3 class="font-display text-sm font-semibold text-page-ink">{{.Label}}</h3>
+            <h3 class="ui-card-title text-page-ink">{{.Label}}</h3>
           </div>
           <div class="flex items-center gap-2">
             {{if .Count}}
@@ -5331,7 +5331,7 @@
             <header class="ui-ticket-header flex items-center justify-between gap-2">
               <div class="flex min-w-0 items-center gap-2">
                 {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6")}}
-                <h4 class="ui-identity-wrap min-w-0 text-xs font-semibold sm:text-sm">{{.Name}}</h4>
+                <span class="ui-identity-wrap min-w-0 text-xs font-semibold sm:text-sm">{{.Name}}</span>
               </div>
               {{if or .Position .Team .TeamLogo}}
                 <p class="flex shrink-0 items-center gap-1 text-2xs font-medium uppercase tracking-wide text-surface-ink-muted">
@@ -6290,7 +6290,7 @@
 <div class="space-y-3">
   <div class="flex items-center justify-between gap-3">
     <div class="min-w-0">
-      <h2 class="font-display text-lg font-semibold">Add to slip</h2>
+      <h2 class="ui-card-title">Add to slip</h2>
       {{if .Selection}}
         <p class="truncate text-sm text-surface-ink-muted">{{.Selection}}{{if .Matchup}} &middot; {{.Matchup}}{{end}}</p>
       {{end}}
@@ -6364,7 +6364,7 @@
 {{define "pick-swap"}}
 <div class="space-y-3">
   <div class="flex items-center justify-between gap-3">
-    <h2 class="font-display text-lg font-semibold">Swap which pick?</h2>
+    <h2 class="ui-card-title">Swap which pick?</h2>
     <button
       data-track="close-swap-sheet"
       type="button"
@@ -6573,7 +6573,7 @@
 {{with .}}{{if .Kind}}
 <section class="space-y-1.5" data-featured-shelf="{{.Kind}}" aria-label="{{.Title}}">
   <details class="group" open data-featured-shelf-toggle>
-    <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-0.5 [&::-webkit-details-marker]:hidden"><h2 class="font-mono text-2xs font-bold uppercase tracking-wide text-page-muted">{{.Title}}</h2><span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink-muted hover:text-surface-2-ink"><span class="group-open:hidden">Show</span><span class="hidden group-open:inline">Hide</span></span></summary>
+    <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-0.5 [&::-webkit-details-marker]:hidden"><h2 class="ui-section-label text-page-muted">{{.Title}}</h2><span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink-muted hover:text-surface-2-ink"><span class="group-open:hidden">Show</span><span class="hidden group-open:inline">Hide</span></span></summary>
     <div class="ui-disclosure-body mt-2 space-y-2">
       {{$shelf := .}}
       {{if or .QuickPicks .Finish .Stack}}
@@ -6853,7 +6853,7 @@
 <section class="ui-card p-4" data-quick-picks>
   <div class="flex items-start justify-between gap-2">
     <div>
-      <h2 class="text-sm font-semibold text-surface-ink">Quick Picks</h2>
+      <h2 class="ui-card-title text-surface-ink">Quick Picks</h2>
       <p class="mt-0.5 text-xs text-surface-ink-muted">Named starting points built from good prices. Add one, then swap or remove any leg.</p>
     </div>
     {{if $shelf.BoardURL}}
@@ -6988,7 +6988,7 @@
   <section class="ui-ticket-card p-4" data-highlights data-risk-active="{{$riskMode}}" data-target-legs="{{$targetLegs}}">
     <div class="flex items-start justify-between gap-2">
       <div>
-        <h2 class="text-sm font-semibold text-surface-ink">
+        <h2 class="ui-card-title text-surface-ink">
           {{if .BestFits}}Best fits for this slip{{else if $fromBoard}}Cleanest builds in this game{{else}}Cleanest builds on the board{{end}}
         </h2>
         <p class="mt-0.5 text-xs text-surface-ink-muted">
@@ -7170,7 +7170,7 @@
           id="tag-explain-tone"
           class="ui-stamp inline-block text-2xs"
         ></span>
-        <h2 id="tag-explain-title" class="font-display text-lg font-semibold"></h2>
+        <h2 id="tag-explain-title" class="ui-card-title"></h2>
       </div>
       <button
         data-track="close-tag-explain"
@@ -7195,7 +7195,7 @@
   <div class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-surface-ink shadow-2xl sm:rounded-2xl">
     <div class="flex items-start justify-between gap-3">
       <div>
-        <h2 id="slip-share-title" class="font-display text-lg font-semibold">Share slip</h2>
+        <h2 id="slip-share-title" class="ui-card-title">Share slip</h2>
         <p class="mt-0.5 text-xs text-surface-ink-muted">Send a read-only link or save a card image.</p>
       </div>
       <button
@@ -7369,7 +7369,7 @@
 <div class="space-y-2.5 sm:space-y-3">
   <section class="ui-slip-card overflow-hidden p-0" data-versus-leaderboard>
     <div class="ui-ticket-header flex items-center justify-between gap-2 px-2.5 py-2 sm:px-4">
-      <h2 class="font-display text-sm font-semibold text-surface-ink">Leaderboard</h2>
+      <h2 class="ui-card-title text-surface-ink">Leaderboard</h2>
       <span class="text-xs font-medium text-surface-ink-muted" data-versus-headline>{{$versus.Headline}}</span>
     </div>
     <ul class="divide-y divide-line border-t border-line">
@@ -7556,7 +7556,7 @@
   {{if $versus.DNS}}
     <section class="ui-slip-card overflow-hidden p-0" data-versus-dns>
       <div class="ui-ticket-header px-2.5 py-2 sm:px-4">
-        <h2 class="text-xs font-semibold uppercase tracking-wide text-surface-ink-muted">Did not finish (DNS)</h2>
+        <h2 class="ui-section-label text-surface-ink-muted">Did not finish (DNS)</h2>
       </div>
       <ul class="divide-y divide-line border-t border-line">
         {{range $versus.DNS}}
@@ -7580,7 +7580,7 @@
     <header class="ui-slip-card ui-mode-rail ui-card-pad" data-versus-share-lobby data-mode="{{.Slip.Mode.Key}}">
       <div class="flex flex-wrap items-center gap-1.5">
         {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
-        <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight sm:text-xl">{{.Slip.Name}}</h1>
+        <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
         {{if .Slip.RulesSummary}}
           <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted" data-versus-rules>
             {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
@@ -7621,7 +7621,7 @@
           </span>
         {{end}}
         {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
-        <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight sm:text-xl">{{.Slip.Name}}</h1>
+        <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
         {{if .Slip.RulesSummary}}
           <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted" data-versus-rules>
             {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
@@ -7650,7 +7650,7 @@
             data-live-label="LIVE"
           >LIVE</span>
           {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
-          <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight sm:text-xl">{{.Slip.Name}}</h1>
+          <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
           {{if .Slip.ScopeBadge}}
             <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
               {{.Slip.ScopeBadge}}
@@ -7746,7 +7746,7 @@
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight sm:text-xl">{{.Slip.Name}}</h1>
+              <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
               {{if .Slip.ScopeBadge}}
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-surface-2-ink-muted">
                   {{.Slip.ScopeBadge}}
@@ -7793,7 +7793,7 @@
         <div class="flex items-start justify-between gap-3">
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <h1 class="ui-identity-wrap font-display text-lg font-semibold leading-tight sm:text-xl">{{.Slip.Name}}</h1>
+              <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
               {{if .Slip.ScopeBadge}}
                 <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-surface-2-ink-muted">
                   {{.Slip.ScopeBadge}}
@@ -7930,7 +7930,7 @@
   </div>
 
   <section class="space-y-2">
-    <h3 class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Stage</h3>
+    <h3 class="ui-section-label text-surface-ink-muted">Stage</h3>
     <div class="grid {{if .Clone}}grid-cols-3{{else}}grid-cols-2{{end}} gap-2">
       {{range .Stages}}
         {{if .Current}}
@@ -7957,7 +7957,7 @@
 
   {{if .Personas}}
     <section class="space-y-2">
-      <h3 class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Persona</h3>
+      <h3 class="ui-section-label text-surface-ink-muted">Persona</h3>
       <div class="grid grid-cols-2 gap-2">
         {{range .Personas}}
           {{if .Current}}
@@ -7985,7 +7985,7 @@
 
   {{if .InviteToken}}
     <section class="space-y-1.5">
-      <h3 class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Outsider invite</h3>
+      <h3 class="ui-section-label text-surface-ink-muted">Outsider invite</h3>
       <a
         href="/join/{{.InviteToken}}"
         class="block w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-center text-xs font-medium text-surface-2-ink hover:border-accent"
@@ -7996,7 +7996,7 @@
   {{end}}
 
   <section class="space-y-1.5">
-    <h3 class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">View</h3>
+    <h3 class="ui-section-label text-surface-ink-muted">View</h3>
     <a
       href="/dev/sandbox/phone"
       target="_top"
@@ -8053,7 +8053,7 @@
       <div class="min-w-0 flex-1">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
-            <h1 class="ui-identity-wrap font-display text-lg font-bold leading-tight text-surface-ink sm:text-xl">{{.Name}}</h1>
+            <h1 class="ui-page-title ui-identity-wrap text-surface-ink">{{.Name}}</h1>
             <p class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-medium text-surface-ink-muted">
               {{if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{end}}
               <span>{{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}</span>
@@ -8107,7 +8107,7 @@
     <div class="space-y-2.5 sm:space-y-4">
       {{range .Sections}}
         <section class="space-y-1.5">
-          <h2 class="px-1 font-display text-xs font-semibold uppercase tracking-wide text-page-muted sm:text-sm">{{.Label}}</h2>
+          <h2 class="ui-section-label px-1 text-page-muted">{{.Label}}</h2>
           <div class="{{if $.SlipID}}ui-card ui-card-pad space-y-2.5 sm:space-y-3{{else}}ui-card ui-row-list overflow-hidden{{end}}">
             {{if $.SlipID}}
               {{range .PickLines}}
@@ -8581,7 +8581,7 @@
 >
   <header class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"{{if .HasStream}} data-live-header{{end}}>
     <div class="flex min-w-0 items-center gap-2">
-      <h1 class="font-display text-lg font-bold leading-none text-page-ink sm:text-2xl">Live</h1>
+      <h1 class="ui-page-title text-page-ink">Live</h1>
       {{if .AnyLive}}
         <span class="text-xs font-medium text-page-muted">{{.LiveCountLabel}}</span>
       {{end}}
@@ -8646,7 +8646,7 @@
                   {{end}}
                 </div>
                 <div class="mt-0.5 flex flex-wrap items-baseline gap-2">
-                  <h2 class="ui-identity-wrap font-display text-base font-semibold leading-tight text-surface-ink sm:text-lg">{{.Name}}</h2>
+                  <h2 class="ui-card-title ui-identity-wrap text-surface-ink">{{.Name}}</h2>
                   {{if .SummaryLine}}
                     <span class="text-2xs font-medium text-surface-ink-muted" data-live-slip-summary>{{.SummaryLine}}</span>
                   {{end}}
@@ -8815,7 +8815,7 @@
 
   {{if .Upcoming}}
     <section class="space-y-2 sm:space-y-2.5" data-live-upcoming>
-      <h2 class="text-xs font-semibold uppercase tracking-wide text-page-muted">Upcoming</h2>
+      <h2 class="ui-section-label text-page-muted">Upcoming</h2>
       <ul class="ui-card ui-row-list overflow-hidden">
         {{range .Upcoming}}
           <li class="ui-row-item p-0">

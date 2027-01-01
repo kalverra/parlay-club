@@ -93,10 +93,10 @@ func TestPageCanvasViewsUsePageInkTokens(t *testing.T) {
 		assert.Contains(
 			t,
 			body,
-			`class="font-display text-lg font-bold leading-none text-page-ink sm:text-2xl">Live</h1>`,
+			`class="ui-page-title text-page-ink">Live</h1>`,
 		)
 		assert.Contains(t, body, `class="text-xs font-medium text-page-muted">1 live slip</span>`)
-		assert.Contains(t, body, `class="text-xs font-semibold uppercase tracking-wide text-page-muted">Upcoming</h2>`)
+		assert.Contains(t, body, `class="ui-section-label text-page-muted">Upcoming</h2>`)
 		assert.Contains(t, body, `class="text-xs font-medium text-page-muted" data-live-summary-counts`)
 	})
 
@@ -115,7 +115,7 @@ func TestPageCanvasViewsUsePageInkTokens(t *testing.T) {
 		assert.Contains(
 			t,
 			body,
-			`class="px-1 text-xs font-semibold uppercase tracking-wide text-page-muted">Player research</h2>`,
+			`class="ui-section-label px-1 text-page-muted">Player research</h2>`,
 		)
 		assert.NotContains(t, body, "More in this game")
 	})

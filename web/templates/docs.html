@@ -2,7 +2,7 @@
 <section class="space-y-6 pb-8">
   <div class="space-y-2">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h1 class="text-xl font-semibold">{{if .Hub}}Docs{{else}}Glossary{{end}}</h1>
+      <h1 class="ui-page-title">{{if .Hub}}Docs{{else}}Glossary{{end}}</h1>
     </div>
     <p class="text-sm text-page-muted">
       {{if .Hub}}
@@ -30,10 +30,10 @@
 </section>
 
 <section class="space-y-3">
-  <h2 class="text-base font-semibold">How systems work</h2>
+  <h2 class="ui-section-label text-page-muted">How systems work</h2>
   {{range .Hub.Sections}}
     <article id="sys-{{.ID}}" class="ui-card scroll-mt-16 space-y-2 p-4">
-      <h3 class="text-sm font-semibold text-surface-ink">{{.Title}}</h3>
+      <h3 class="ui-card-title text-surface-ink">{{.Title}}</h3>
       <div class="text-sm text-surface-ink-muted">{{annotateTerms .Summary $.BackURL}}</div>
       <ul class="list-disc space-y-1 pl-4 text-xs text-surface-ink-muted">
         {{range .Points}}<li>{{annotateTerms . $.BackURL}}</li>{{end}}
@@ -52,7 +52,7 @@
 </section>
 
 <section class="space-y-3">
-  <h2 class="text-base font-semibold">Common questions</h2>
+  <h2 class="ui-section-label text-page-muted">Common questions</h2>
   <div class="space-y-2">
     {{range .Hub.FAQ}}
       <details class="ui-card p-4" data-docs-faq>
@@ -118,7 +118,7 @@
     {{range .Glossary.Entries}}
       <article id="term-{{.Slug}}" class="ui-card scroll-mt-16 space-y-1.5 p-4">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-semibold text-surface-ink">{{.Term}}</h3>
+          <h3 class="ui-card-title text-surface-ink">{{.Term}}</h3>
           <span class="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
             {{.Category}}
           </span>
