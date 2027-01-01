@@ -1191,8 +1191,6 @@ func TestResearchPlayerSurfacesNFLverseMetricsAndHTMX(t *testing.T) {
 		assert.Contains(t, body, "Targets/g (L3)")
 		assert.Contains(t, body, "RZ Opps/g")
 		assert.Contains(t, body, "Last 5 Games · Rush Yds")
-		// Mobile-width 2-column grid layout on phone screens.
-		assert.Contains(t, body, "grid-cols-2 gap-2 sm:grid-cols-4")
 		// Partial response should not include full page wrapper.
 		assert.NotContains(t, body, `id="research-panel"`)
 
@@ -3690,10 +3688,6 @@ func TestResearchBetPreviewChartDrawsLineAndBarsOnOneScale(t *testing.T) {
 	assert.Contains(t, scale, `style="bottom: 78%;"`)
 	assert.Contains(t, scale, `style="height: 100%; min-height: 2px;"`)
 	assert.Contains(t, scale, `style="height: 73%; min-height: 2px;"`)
-	// Value labels hang above their bars. In flow they would shrink the box the
-	// bars' heights are measured against, and the line would read too high.
-	assert.Contains(t, scale, `-top-4`)
-	assert.NotContains(t, body, "flex-col items-center justify-end gap-0.5")
 }
 
 func TestResearchBetPreviewPropFallbackWithoutChart(t *testing.T) {

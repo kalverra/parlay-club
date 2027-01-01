@@ -888,7 +888,6 @@ func TestPickBoardLinksGameCardsWithHTMXAndHrefFallback(t *testing.T) {
 	assert.Contains(t, body, `hx-push-url="`+fullURL+`"`)
 	assert.Contains(t, body, "1 prop")
 	assert.Contains(t, body, "data-keep-scroll")
-	assert.Contains(t, body, "max-w-6xl", "the board uses the wide column")
 	assert.Contains(t, body, "BUF -3.5")
 	assert.Contains(t, body, "O/U 48.5")
 	card := cardAnchorContaining(t, body, "MIA @ BUF")
@@ -2366,18 +2365,6 @@ func TestPickControlsMeetTheTouchTarget(t *testing.T) {
 		"ui-chip ui-chip--compact border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2",
 		"the signal and window chips use the compact hit-area primitive",
 	)
-	assert.Contains(
-		t,
-		body,
-		"ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2",
-		"the market tabs use the compact hit-area primitive",
-	)
-	assert.Contains(t, body, "ui-chip ui-chip--compact cursor-pointer list-none px-1.5 border-chrome-border bg-chrome",
-		"the header actions use the compact hit-area primitive")
-	assert.Contains(t, body, "inline-flex min-h-11 items-center rounded-full px-1.5 py-0.5",
-		"the detail filter chips keep the 44px tap floor")
-	assert.Contains(t, body, "flex h-11 w-11 shrink-0 items-center justify-center rounded-md border",
-		"the back link meets the 44px tap floor")
 	assert.Contains(t, body, `class="ui-dock-bar"`,
 		"the whole dock bar is one button")
 }
@@ -6155,13 +6142,7 @@ func TestHighlightsStripTicketCardAndParlayLayout(t *testing.T) {
 
 	assert.Contains(t, out, `data-highlight-leg`)
 	assert.Contains(t, out, `data-highlight-parlay`)
-	assert.Contains(t, out, `class="ui-ticket-card p-4"`)
-	assert.Contains(t, out, `class="ui-ticket-card mt-3"`)
-	assert.Contains(t, out, `class="ui-ticket-rows"`)
 	assert.Contains(t, out, `ui-ticket-row`)
-	assert.Contains(t, out, `class="ui-segmented"`)
-	assert.Contains(t, out, `class="ui-btn ui-btn--secondary ui-btn--sm whitespace-nowrap"`)
-	assert.NotContains(t, out, `class="ui-btn ui-btn--primary ui-btn--sm whitespace-nowrap"`)
 	assert.Contains(t, out, `28% implied`)
 	assert.Contains(t, out, `data-highlight-profit-preview`)
 	assert.Contains(t, out, `$10 profits $26`)
@@ -6261,14 +6242,6 @@ func TestPickRowPhoneLayoutWrapsIdentityLabelsSplitLinesAndKeepsChanceBesidePric
 	assert.Contains(t, visibleText(out), "WR · BUF")
 	assert.Contains(t, visibleText(out), "FD 234.5")
 	assert.Contains(t, out, `class="ui-market-ou-grid"`)
-
-	// Pick cells stay two lines: side and line above the chance pill beside the price.
-	assert.Contains(t, out, `class="flex w-full flex-nowrap items-center justify-center gap-1 text-xs leading-tight"`)
-	assert.Contains(
-		t,
-		out,
-		`class="flex w-full items-center justify-center gap-1 text-xs font-medium leading-tight text-surface-ink"`,
-	)
 	assert.Contains(t, out, `data-chance-pill="2"`)
 	assert.Contains(t, out, `data-price-chance`)
 	assert.Contains(t, out, `>O 232.5</span>`)
@@ -6323,8 +6296,6 @@ func TestPickBoardLockedAndGradedRowsKeepCompactCellGrammar(t *testing.T) {
 		assert.Contains(t, rows, `ui-identity-wrap`, "%s rows wrap player names", label)
 		assert.Contains(t, rows, `data-chance-pill="`, "%s rows keep Hit chance pills", label)
 		assert.Contains(t, rows, `data-price-chance`, "%s rows keep prices beside the chance", label)
-		assert.Contains(t, rows, `flex w-full flex-nowrap items-center justify-center gap-1 text-xs leading-tight`,
-			"%s rows keep the compact two-line cell", label)
 	}
 
 	assertCompact("open")

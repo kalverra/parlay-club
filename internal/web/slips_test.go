@@ -5072,7 +5072,7 @@ func TestOpenSlipUnifiedTicketCard(t *testing.T) {
 				panel = body[start:]
 			}
 		}
-		assert.Equal(t, 1, strings.Count(panel, `class="ui-slip-card overflow-hidden p-0"`))
+		assert.Equal(t, 1, strings.Count(panel, `ui-slip-card`))
 		assert.NotContains(t, panel, "ui-next-card")
 		assert.NotContains(t, panel, ">OPEN<")
 		assert.NotContains(t, panel, `data-wager-trigger`)

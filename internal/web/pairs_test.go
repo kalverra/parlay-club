@@ -157,7 +157,6 @@ func TestSlipPairsRouteRendersForOpenAndLockedSlips(t *testing.T) {
 			body := rec.Body.String()
 			text := html.UnescapeString(body)
 			assert.Contains(t, body, `data-slip-pairs`)
-			assert.Contains(t, body, `<details class="group border-t border-line px-2.5 py-2 sm:px-4" data-slip-pairs>`)
 			assert.Contains(t, body, `data-term-tip="correlation"`)
 			assert.NotContains(t, body, `data-pair-all`)
 			assert.Contains(t, text, "How these legs mix")

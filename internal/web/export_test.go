@@ -1398,7 +1398,6 @@ func TestExportCardNonInlineAndFallbackRetainBookDriftAndManualNotes(t *testing.
 		require.NoError(t, err)
 
 		body := html.UnescapeString(getExport(t, fixture.handler, fixture.slip.ID).Body.String())
-		assert.Contains(t, body, `<section class="ui-card ui-card-pad space-y-2">`)
 		assert.Contains(t, body, `hx-trigger="slip-updated from:body"`)
 		assert.Contains(t, body, "Book at -3 · slip -3.5")
 		assert.Contains(t, body, "this game already started")

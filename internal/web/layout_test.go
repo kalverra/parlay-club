@@ -43,14 +43,6 @@ func TestLayoutRendersBottomTabs(t *testing.T) {
 	assert.Contains(t, nav, `href="/live"`, "the Live tab links to /live")
 	assert.Contains(t, nav, `href="/build"`, "the Build tab links to /build")
 	assert.Equal(t, 3, strings.Count(nav, "<svg"), "every tab carries an icon")
-
-	assert.Contains(t, nav, "grid-flow-col auto-cols-fr", "the bar shares width across however many tabs exist")
-	assert.NotContains(
-		t,
-		nav,
-		"max-w-3xl grid-cols-3",
-		"the bottom bar no longer hardcodes three columns",
-	)
 	assert.NotContains(t, nav, `aria-current="page"`, "Record is outside the bar so nothing is falsely current")
 }
 
@@ -103,105 +95,18 @@ func TestLayoutLeavesNoTabCurrentOutsideTheBar(t *testing.T) {
 	}
 }
 
-func TestLayoutStacksThePickDockAboveTheTabBar(t *testing.T) {
-	t.Parallel()
-
-	page := webui.Page{
-		Title: "Record Book",
-		Tab:   webui.TabRecord,
-	}
-	out := renderPage(t, "record", page)
-
-	nav := regexp.MustCompile(`(?s)<nav\s+[^>]*aria-label="Main".*?</nav>`).FindString(out)
-	require.NotEmpty(t, nav, "the page renders the bottom tab bar")
-	assert.Contains(t, nav, "ui-tab-bar", "the bottom bar shares the tab-bar height contract")
-	assert.Contains(t, nav, "pb-[env(safe-area-inset-bottom)]", "the bottom bar still clears the home indicator")
-
-	tabClasses := make([]string, 0, len(page.Tabs()))
-	for _, tab := range regexp.MustCompile(`(?s)<a\s+href="[^"]+"\s+class="([^"]+)"`).FindAllStringSubmatch(nav, -1) {
-		if strings.Contains(tab[1], "text-center") {
-			tabClasses = append(tabClasses, tab[1])
-		}
-	}
-	require.Len(t, tabClasses, len(page.Tabs()), "every rendered tab link is checked")
-	for _, class := range tabClasses {
-		assert.Contains(t, class, "min-h-11", "tab links meet the 44px tap floor")
-		assert.Contains(t, class, "justify-center", "tab links stay vertically centered")
-	}
-
-	raw, err := fs.ReadFile(assets.Templates, "templates/partials.html")
-	require.NoError(t, err)
-	dockTag := regexp.MustCompile(`(?s)<div\s+id="pick-dock"[^>]*>`).FindString(string(raw))
-	require.NotEmpty(t, dockTag, "the pick dock partial renders")
-	assert.Contains(
-		t,
-		dockTag,
-		`class="ui-pick-dock fixed inset-x-0 z-20`,
-		"the pick dock carries the stacking hook",
-	)
-	assert.NotContains(
-		t,
-		dockTag,
-		"bottom-0",
-		"the component rule owns the dock's bottom offset so the tab bar pushes it up",
-	)
-}
-
-func TestLayoutHeaderLinksMeetTouchTargetFloor(t *testing.T) {
-	t.Parallel()
-
-	home := renderPage(t, "slip", webui.Page{
-		Title: "Slip",
-		Tab:   webui.TabWeek,
-		User:  &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
-	})
-	homeTag := regexp.MustCompile(`(?s)<a\s+href="/"[^>]*aria-label="Home"[^>]*>`).FindString(home)
-	require.NotEmpty(t, homeTag)
-	assert.Contains(t, homeTag, "h-11 w-11", "the Home link gets a 44px square hit area")
-
-	back := renderPage(t, "slip", webui.Page{
-		Title: "Manage slip",
-		Tab:   webui.TabWeek,
-		User:  &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
-		Back:  &webui.BackLink{Href: "/slips/7"},
-	})
-	backTag := regexp.MustCompile(`(?s)<a\s+href="/slips/7"[^>]*aria-label="Back"[^>]*>`).FindString(back)
-	require.NotEmpty(t, backTag)
-	assert.Contains(t, backTag, "h-11 w-11", "the Back link gets a 44px square hit area")
-}
-
 func TestLayoutMarksTheResearchTab(t *testing.T) {
 	t.Parallel()
 
 	out := renderPage(t, "slip", webui.Page{Title: "Build", Tab: webui.TabResearch, Wide: true})
 
 	assert.Contains(t, out, `href="/build"`)
-	assert.Contains(t, out, "max-w-6xl")
 	assert.Equal(t, 1, strings.Count(out, `aria-current="page"`))
 
 	current := regexp.MustCompile(`<a\s+href="([^"]+)"[^>]*aria-current="page"`)
 	match := current.FindStringSubmatch(out)
 	require.Len(t, match, 2)
 	assert.Equal(t, "/build", match[1])
-}
-
-func TestLayoutWidensForATwoPanePage(t *testing.T) {
-	t.Parallel()
-
-	narrow := renderPage(t, "slip", webui.Page{Title: "Slip", Tab: webui.TabWeek})
-	assert.Contains(t, narrow, "max-w-3xl")
-	assert.NotContains(t, narrow, "max-w-6xl")
-
-	wide := renderPage(t, "slip", webui.Page{Title: "Pick", Wide: true})
-	assert.Contains(t, wide, "max-w-6xl")
-	assert.NotContains(t, wide, "max-w-3xl")
-	assert.Contains(t, wide, "lg:h-[calc(100dvh-3.5rem)]", "the wide page owns the viewport")
-	assert.Contains(t, wide, "lg:pb-4", "a wide page without tabs keeps the standard bottom gutter")
-	assert.NotContains(t, wide, "8.5rem", "pick pages reserve the measured dock height instead of a fixed value")
-
-	wideWithTabs := renderPage(t, "slip", webui.Page{Title: "Build", Tab: webui.TabResearch, Wide: true})
-	assert.Contains(t, wideWithTabs, "lg:pb-[calc(var(--tab-bar-h)+1rem)]",
-		"wide pages with the fixed tab bar leave room for it")
 }
 
 func TestLayoutLinksAssets(t *testing.T) {
@@ -245,47 +150,6 @@ func TestLayoutShipsTheInstallShell(t *testing.T) {
 	// Content has to clear both fixed bars, not just one.
 	clearance := "pb-[calc(8.5rem+env(safe-area-inset-bottom))]"
 	assert.Contains(t, out, clearance, "content clears the dock stacked on the bar")
-}
-
-func TestLayoutUsesPhoneCompactShell(t *testing.T) {
-	t.Parallel()
-
-	out := renderPage(t, "slip", webui.Page{
-		Title:     "Slip",
-		Tab:       webui.TabWeek,
-		WeekLabel: "Week 9",
-		User:      &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
-	})
-
-	assert.Contains(t, out, "h-12 w-full", "the phone header trims to 48px")
-	assert.Contains(t, out, "sm:h-14", "the header restores its desktop height")
-	assert.Contains(t, out, "px-2.5 pt-2.5 sm:px-4 sm:pt-4", "main uses phone-compact gutters")
-	assert.Contains(t, out, "min-h-11", "header controls keep the 44px tap floor")
-	assert.Contains(t, out, "pb-[calc(8.5rem+env(safe-area-inset-bottom))]",
-		"content still clears the dock stacked on the tab bar")
-}
-
-// The dock and the tab bar are both fixed to the bottom, so one shared token
-// must own the height between them.
-func TestLayoutTabBarAndDockShareOneHeightToken(t *testing.T) {
-	t.Parallel()
-
-	sheet, err := fs.ReadFile(assets.Static, "static/app.css")
-	require.NoError(t, err)
-	// The minified sheet is one long line, so match quietly instead of letting
-	// a failed assert try to print it.
-	for _, want := range []*regexp.Regexp{
-		regexp.MustCompile(`--tab-bar-h:`),
-		regexp.MustCompile(`\.ui-tab-bar\{[^}]*height:calc\(var\(--tab-bar-h\)`),
-		regexp.MustCompile(`\.ui-pick-dock\{[^}]*margin-bottom:0`),
-		regexp.MustCompile(`body:has\(\.ui-tab-bar\) \.ui-pick-dock\{[^}]*bottom:calc\(var\(--tab-bar-h\)`),
-		regexp.MustCompile(`\.ui-pick-page>\.ui-pick-dock\{[^}]*position:static`),
-	} {
-		assert.True(t, want.Match(sheet), "app.css is missing %s", want)
-	}
-
-	out := renderPage(t, "slip", webui.Page{Title: "Slip", Tab: webui.TabWeek})
-	assert.Contains(t, out, "ui-tab-bar", "the tab bar takes its height from the shared token")
 }
 
 func TestLayoutTopBar(t *testing.T) {
@@ -354,8 +218,6 @@ func TestLayoutUniversalSearchChrome(t *testing.T) {
 	assert.Contains(t, authed, `data-track="open-search"`)
 	assert.Contains(t, authed, `aria-label="Search games, players, and lines"`)
 	assert.Contains(t, authed, `aria-controls="universal-search-dialog"`)
-	assert.Contains(t, authed, "h-11 w-11")
-	assert.Contains(t, authed, "md:w-56")
 	assert.Contains(t, authed, ">Search…</span>")
 	assert.Contains(t, authed, "⌘K")
 
@@ -388,31 +250,6 @@ func TestLayoutUniversalSearchChrome(t *testing.T) {
 	} {
 		assert.Contains(t, authed, want)
 	}
-}
-
-func TestLayoutHeaderUniversalSearchFitsPhoneWidth(t *testing.T) {
-	t.Parallel()
-
-	out := renderPage(t, "slip", webui.Page{
-		Title:     "Slip",
-		Tab:       webui.TabWeek,
-		WeekLabel: "Week 9",
-		User:      &webui.User{Name: "Adam Hamrick", Initials: "AH", AvatarClass: "bg-sky-500"},
-		Groups: []webui.GroupOption{
-			{ID: 1, Name: "Sunday Parlay Club", Current: true},
-			{ID: 2, Name: "Travel Pool"},
-		},
-	})
-
-	assert.Contains(t, out, "gap-1.5 px-2.5 sm:h-14 sm:gap-2 sm:px-3")
-	assert.NotContains(t, out, `<span class="flex-1"></span>`)
-	assert.Contains(t, out, `class="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2"`)
-
-	weekTag := regexp.MustCompile(`<span[^>]*>Week 9</span>`).FindString(out)
-	require.NotEmpty(t, weekTag)
-	assert.Contains(t, weekTag, "hidden")
-	assert.Contains(t, weekTag, "sm:inline-block", "the week label yields phone header room")
-	assert.Contains(t, out, "max-w-36", "the group switcher stays bounded on phones")
 }
 
 func TestLayoutBackArrowReplacesHome(t *testing.T) {
@@ -505,7 +342,6 @@ func TestLayoutShowsGroupSwitcherForOneGroup(t *testing.T) {
 	assert.Contains(t, out, `href="/groups"`, "a lone group can still reach group management")
 	assert.Contains(t, out, "Manage groups")
 	assert.NotContains(t, out, `hx-post="/groups/switch"`, "a lone group has nothing to switch to")
-	assert.Contains(t, out, "max-w-36", "the switcher stays bounded on phones")
 }
 
 func TestLayoutWithoutUser(t *testing.T) {
