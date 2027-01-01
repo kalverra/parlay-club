@@ -2,6 +2,8 @@ package web_test
 
 import (
 	"io/fs"
+	"os"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -276,10 +278,10 @@ func TestTemplatesUseSharedStatusBadgesAndButtons(t *testing.T) {
 				`class="ui-badge uppercase tracking-wide"`,
 				`class="ui-badge shrink-0"`,
 				`class="ui-badge ui-badge--pill shrink-0 {{.Live.BadgeClass}}"`,
-				`class="ui-btn ui-btn--primary shrink-0"`,
 				`class="ui-btn ui-btn--secondary shrink-0"`,
 				`class="ui-btn ui-btn--danger ui-btn--sm shrink-0"`,
 				`class="ui-btn ui-btn--primary ui-btn--sm"`,
+				`class="ui-btn ui-btn--secondary ui-btn--sm"`,
 				`class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"`,
 				`class="ui-btn ui-btn--danger ui-btn--sm"`,
 			},
@@ -311,7 +313,7 @@ func TestTemplatesUseSharedStatusBadgesAndButtons(t *testing.T) {
 				`class="ui-btn ui-btn--primary w-full"`,
 				`class="ui-btn ui-btn--secondary w-full"`,
 				`class="ui-btn ui-btn--danger ui-btn--sm w-full"`,
-				`class="ui-btn ui-btn--primary ui-btn--sm w-full"`,
+				`class="ui-btn ui-btn--secondary ui-btn--sm w-full"`,
 			},
 			notWant: []string{
 				`w-full rounded-lg bg-accent`,
@@ -324,7 +326,6 @@ func TestTemplatesUseSharedStatusBadgesAndButtons(t *testing.T) {
 			wants: []string{
 				`class="ui-badge ui-badge--pill shrink-0"`,
 				`class="ui-btn ui-btn--primary w-full"`,
-				`class="ui-btn ui-btn--primary disabled:opacity-60"`,
 				`class="ui-btn ui-btn--secondary disabled:opacity-60"`,
 				`class="ui-btn ui-btn--secondary w-full"`,
 			},
@@ -381,4 +382,112 @@ func TestTemplatesUseSharedStatusBadgesAndButtons(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTemplatesDoNotPaintUnmarkedAccentActions(t *testing.T) {
+	t.Parallel()
+
+	entries, err := fs.ReadDir(assets.Templates, "templates")
+	require.NoError(t, err)
+
+	tagRe := regexp.MustCompile(`(?s)<(button|a|summary|[a-z0-9-]+)\b([^>]*)>`)
+	classRe := regexp.MustCompile(`class="([^"]*)"`)
+	tmplActionRe := regexp.MustCompile(`\{\{[^}]*\}\}`)
+	roleButtonRe := regexp.MustCompile(`\brole="button"`)
+
+	selectionMarkers := []string{
+		"aria-current",
+		"aria-pressed",
+		"aria-checked",
+		"peer-checked:",
+		"has-[:checked]:",
+		"is-active",
+	}
+
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".html") {
+			continue
+		}
+		name := entry.Name()
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			raw, err := fs.ReadFile(assets.Templates, "templates/"+name)
+			require.NoError(t, err)
+			source := string(raw)
+
+			matches := tagRe.FindAllStringSubmatch(source, -1)
+			for _, match := range matches {
+				tagName := strings.ToLower(match[1])
+				attrs := match[2]
+				isAction := tagName == "button" || tagName == "a" || tagName == "summary" ||
+					roleButtonRe.MatchString(attrs)
+				if !isAction {
+					continue
+				}
+
+				classMatch := classRe.FindStringSubmatch(attrs)
+				if classMatch == nil {
+					continue
+				}
+				cleanedClass := tmplActionRe.ReplaceAllString(classMatch[1], " ")
+				tokens := strings.Fields(cleanedClass)
+
+				hasBgAccent := false
+				hasPrimaryTier := false
+				for _, tok := range tokens {
+					if tok == "bg-accent" {
+						hasBgAccent = true
+					}
+					if tok == "ui-btn--primary" {
+						hasPrimaryTier = true
+					}
+				}
+				if !hasBgAccent || hasPrimaryTier {
+					continue
+				}
+
+				hasSelectionMarker := false
+				for _, marker := range selectionMarkers {
+					if strings.Contains(attrs, marker) {
+						hasSelectionMarker = true
+						break
+					}
+				}
+				if !hasSelectionMarker {
+					assert.Failf(
+						t,
+						"unmarked accent action",
+						"%s: <%s> paints bg-accent without ui-btn--primary or a selection marker: %s",
+						name,
+						tagName,
+						strings.TrimSpace(match[0]),
+					)
+				}
+			}
+		})
+	}
+}
+
+func TestSharedControlsCSSUsesTokensForTiers(t *testing.T) {
+	t.Parallel()
+
+	raw, err := os.ReadFile("../../web/tailwind/components/shared-controls.css")
+	require.NoError(t, err)
+	css := string(raw)
+
+	for _, want := range []string{
+		"primary",
+		"secondary",
+		"quiet",
+		"danger",
+		"var(--accent)",
+		"var(--accent-ink)",
+		"var(--surface)",
+		"var(--surface-ink)",
+		"var(--line-strong)",
+	} {
+		assert.Contains(t, css, want)
+	}
+	assert.NotRegexp(t, `#[0-9a-fA-F]{3,8}\b`, css)
 }

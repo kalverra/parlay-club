@@ -20,7 +20,7 @@
         {{end}}
         <a
           href="{{.DraftHref}}"
-          class="ui-btn ui-btn--primary shrink-0"
+          class="ui-btn ui-btn--secondary shrink-0"
         >
           + Build a slip
         </a>
@@ -36,7 +36,7 @@
     {{else}}
       <a
         href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
-        class="ui-btn ui-btn--primary shrink-0"
+        class="ui-btn ui-btn--secondary shrink-0"
       >
         + New slip
       </a>
@@ -67,7 +67,7 @@
       <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
         <a
           href="{{.Draft.ContinueHref}}"
-          class="ui-btn ui-btn--primary ui-btn--sm"
+          class="ui-btn ui-btn--secondary ui-btn--sm"
         >
           Resume draft
         </a>

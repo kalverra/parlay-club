@@ -249,7 +249,7 @@ async function main(): Promise<void> {
     const failures: string[] = [];
     const findings: Finding[] = [];
     const unmeasuredContrast: UnmeasuredContrast[] = [];
-    const ruleCounts: Record<RuleName, number> = { squeezed: 0, clipped: 0, "low-contrast": 0 };
+    const ruleCounts: Record<RuleName, number> = { squeezed: 0, clipped: 0, "low-contrast": 0, "extra-primary": 0 };
     let checks = 0;
     for (const state of states) {
       const selected = await selectState(client, {

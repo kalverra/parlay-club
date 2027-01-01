@@ -223,11 +223,17 @@ export interface LayoutContrast {
   count: number;
 }
 
+export interface LayoutPrimaryAction {
+  selector: string;
+  text: string;
+}
+
 export interface LayoutMeasurement {
   pageHeight: number;
   texts: LayoutText[];
   boxes: LayoutBox[];
   contrast: LayoutContrast[];
+  primaryActions: LayoutPrimaryAction[];
 }
 
 export interface PageMeasurement {
@@ -1811,11 +1817,18 @@ const LAYOUT_BLOCK = `
           childCount: el.children.length,
         });
       }
+      const primaryActions = [...(document.body ?? document.documentElement).querySelectorAll(".ui-btn--primary")]
+        .filter((el) => visible(el))
+        .map((el) => ({
+          selector: layoutSelector(el),
+          text: (el.innerText || el.textContent || "").trim().replace(/\\s+/g, " "),
+        }));
       result.layout = {
         pageHeight: document.documentElement.scrollHeight,
         texts: layoutTexts,
         boxes: layoutBoxes,
         contrast: [...layoutContrast.values()],
+        primaryActions,
       };`;
 
 // Keep this as a template string, not a serialized function: the inner
@@ -2273,11 +2286,20 @@ function parseLayout(value: unknown, label: string): LayoutMeasurement {
       count: readNumber(item, "count", itemLabel),
     };
   });
+  const primaryActions = readArray(record, "primaryActions", label).map((entry, index) => {
+    const itemLabel = `${label}.primaryActions[${index}]`;
+    const item = requireRecord(entry, itemLabel);
+    return {
+      selector: readString(item, "selector", itemLabel),
+      text: readString(item, "text", itemLabel),
+    };
+  });
   return {
     pageHeight: readNumber(record, "pageHeight", label),
     texts,
     boxes,
     contrast,
+    primaryActions,
   };
 }
 

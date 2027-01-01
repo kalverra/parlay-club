@@ -2679,7 +2679,7 @@
                 href="{{.OpenURL}}"
                 target="_blank"
                 rel="noopener"
-                class="ui-btn ui-btn--primary ui-btn--sm min-w-0 flex-1 gap-1.5"
+                class="ui-btn ui-btn--secondary ui-btn--sm min-w-0 flex-1 gap-1.5"
               >
                 {{if .LogoAsset}}
                   <img
@@ -2732,7 +2732,7 @@
                   href="{{.OpenURL}}"
                   target="_blank"
                   rel="noopener"
-                  class="ui-btn ui-btn--primary ui-btn--sm w-full justify-between gap-2"
+                  class="ui-btn ui-btn--secondary ui-btn--sm w-full justify-between gap-2"
                 >
                   <span class="flex items-center gap-2">
                     {{if .LogoAsset}}
@@ -3116,7 +3116,7 @@
     <button
       data-track="save-wager"
       type="submit"
-      class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+      class="ui-btn ui-btn--primary ui-btn--sm"
     >
       Save wager
     </button>
@@ -3309,7 +3309,7 @@
       <button
         data-track="save-reasoning"
         type="submit"
-        class="min-w-0 flex-1 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink hover:opacity-90"
+        class="ui-btn ui-btn--primary min-w-0 flex-1"
       >Save</button>
       <button
         data-track="clear-reasoning"
@@ -4529,6 +4529,7 @@
             hx-indicator="#pick-body"
             hx-swap="outerHTML"
             hx-push-url="{{.PushURL}}"
+            aria-pressed="{{if .Active}}true{{else}}false{{end}}"
             class="inline-flex min-h-11 items-center rounded-full border px-2.5 py-1 text-xs font-semibold transition {{if .Active}}border-accent bg-accent text-accent-ink{{else}}border-line-strong bg-surface-2 text-surface-2-ink hover:bg-surface{{end}}"
           >
             {{.Label}}
@@ -4651,7 +4652,7 @@
           <button
             data-track="boost-goal-apply"
             type="submit"
-            class="rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink shadow-sm hover:opacity-90"
+            class="ui-btn ui-btn--secondary ui-btn--sm"
           >
             Apply boost goal
           </button>
@@ -5144,7 +5145,7 @@
       <button
         data-track="load-props"
         type="button"
-        class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+        class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
         hx-get="/games/{{.GameID}}/props?slip={{.SlipID}}"
         hx-swap="outerHTML"
         hx-disabled-elt="this"
@@ -6351,7 +6352,7 @@
       <p class="text-sm text-surface-ink-muted">{{.ReasonText}}</p>
       <a
         href="/slips/new{{if .WeekID}}?week={{.WeekID}}{{end}}"
-        class="inline-flex min-h-11 items-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+        class="ui-btn ui-btn--primary ui-btn--sm"
       >
         + New slip
       </a>
@@ -6522,7 +6523,7 @@
       <button
         data-track="add-to-slip"
         type="submit"
-        class="ui-btn {{if $primaryAdd}}ui-btn--primary{{else}}ui-btn--secondary{{end}} ui-btn--sm whitespace-nowrap"
+        class="ui-btn ui-btn--secondary ui-btn--sm whitespace-nowrap"
       >
         + Add
       </button>
@@ -6629,7 +6630,7 @@
                   <button
                     data-track="quick-pick-add"
                     type="submit"
-                    class="ui-btn ui-btn--primary ui-btn--sm"
+                    class="ui-btn ui-btn--secondary ui-btn--sm"
                   >+ Add</button>
                 </form>
               {{else}}
@@ -6704,7 +6705,7 @@
                   <button
                     data-track="add-all-legs"
                     type="submit"
-                    class="ui-btn ui-btn--primary ui-btn--sm"
+                    class="ui-btn ui-btn--secondary ui-btn--sm"
                   >+ Add</button>
                 </form>
               {{else if .NeedsSlots}}
@@ -6765,7 +6766,7 @@
                   <button
                     data-track="add-all-legs"
                     type="submit"
-                    class="ui-btn ui-btn--primary ui-btn--sm"
+                    class="ui-btn ui-btn--secondary ui-btn--sm"
                   >+ Add</button>
                 </form>
               {{else}}
@@ -6823,7 +6824,7 @@
                     {{template "hit-chance-pill-explain" .Review}}
                     {{template "price-chance" .PriceChance}}
                   </span>
-                  {{if .CanAdd}}<form class="shrink-0" hx-post="{{$shelf.AddLegURL}}" hx-include="{{$shelf.Include}}" hx-target="{{$shelf.HxTarget}}" hx-swap="{{$shelf.HxSwap}}"><input type="hidden" name="from" value="pick"><input type="hidden" name="game_id" value="{{.GameID}}"><input type="hidden" name="market_type" value="{{.MarketType}}"><input type="hidden" name="team" value="{{.Team}}"><input type="hidden" name="side" value="{{.Side}}"><input type="hidden" name="player_name" value="{{.PlayerName}}">{{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}{{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}{{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}<input type="hidden" name="odds" value="{{.OddsValue}}"><button data-track="add-leg" type="submit" class="ui-btn ui-btn--primary ui-btn--sm">+ Add</button></form>{{else}}<button data-track="add-leg" type="button" disabled class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed opacity-60">+ Add</button>{{end}}
+                  {{if .CanAdd}}<form class="shrink-0" hx-post="{{$shelf.AddLegURL}}" hx-include="{{$shelf.Include}}" hx-target="{{$shelf.HxTarget}}" hx-swap="{{$shelf.HxSwap}}"><input type="hidden" name="from" value="pick"><input type="hidden" name="game_id" value="{{.GameID}}"><input type="hidden" name="market_type" value="{{.MarketType}}"><input type="hidden" name="team" value="{{.Team}}"><input type="hidden" name="side" value="{{.Side}}"><input type="hidden" name="player_name" value="{{.PlayerName}}">{{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}{{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}{{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}<input type="hidden" name="odds" value="{{.OddsValue}}"><button data-track="add-leg" type="submit" class="ui-btn ui-btn--secondary ui-btn--sm">+ Add</button></form>{{else}}<button data-track="add-leg" type="button" disabled class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed opacity-60">+ Add</button>{{end}}
                 </div>
               </div>
               {{if .PreviewHref}}
@@ -6924,7 +6925,7 @@
               <button
                 data-track="quick-pick-add"
                 type="submit"
-                class="ui-btn ui-btn--primary ui-btn--sm"
+                class="ui-btn ui-btn--secondary ui-btn--sm"
               >+ {{$action}}</button>
             </form>
           {{else}}
@@ -7077,7 +7078,7 @@
                   <button
                     data-track="add-all-legs"
                     type="submit"
-                    class="ui-btn ui-btn--primary ui-btn--sm whitespace-nowrap"
+                    class="ui-btn ui-btn--secondary ui-btn--sm whitespace-nowrap"
                   >
                     Add all {{.LegCount}}
                   </button>
@@ -8021,7 +8022,7 @@
         <button
           data-track="reset-sandbox"
           type="submit"
-          class="w-full rounded-lg bg-accent px-3 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
+          class="ui-btn ui-btn--primary ui-btn--sm w-full"
         >
           Reset to morning
         </button>
@@ -8090,7 +8091,7 @@
       <button
         data-track="load-player-props"
         type="button"
-        class="inline-flex min-h-12 shrink-0 items-center rounded-lg bg-accent px-3.5 py-2 text-xs font-semibold text-accent-ink hover:opacity-90"
+        class="ui-btn ui-btn--primary ui-btn--sm shrink-0"
         hx-post="/players/{{.PlayerID}}/props{{if .SlipID}}?slip_id={{.SlipID}}{{end}}"
         hx-target="#player-lines-body"
         hx-swap="outerHTML"
@@ -8159,7 +8160,7 @@
               hx-get="{{.AddHref}}"
               hx-target="#bet-add-dialog-body"
               hx-swap="innerHTML"
-              class="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+              class="ui-btn ui-btn--secondary ui-btn--sm w-full"
             >
               + Add
             </button>
@@ -8208,7 +8209,7 @@
                 hx-get="{{.AddHref}}"
                 hx-target="#bet-add-dialog-body"
                 hx-swap="innerHTML"
-                class="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-accent-ink hover:opacity-90"
+                class="ui-btn ui-btn--secondary ui-btn--sm"
               >
                 + Add
               </button>
@@ -8248,7 +8249,7 @@
                     hx-get="{{.AddHref}}"
                     hx-target="#bet-add-dialog-body"
                     hx-swap="innerHTML"
-                    class="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-accent px-2 py-1 text-xs font-semibold text-accent-ink hover:opacity-90"
+                    class="ui-btn ui-btn--secondary ui-btn--sm w-full"
                   >
                     + Add
                   </button>
@@ -8412,7 +8413,7 @@
                       hx-target="#bet-add-dialog-body"
                       hx-swap="innerHTML"
                       data-close-search-on-add
-                      class="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink hover:opacity-90"
+                      class="ui-btn ui-btn--secondary ui-btn--sm"
                     >+ Add</button>
                   {{end}}
                 {{else if .DirectAdd}}
@@ -8435,7 +8436,7 @@
                       data-track="search-add-leg"
                       data-search-option
                       type="submit"
-                      class="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink hover:opacity-90"
+                      class="ui-btn ui-btn--secondary ui-btn--sm"
                     >+ Add</button>
                   </form>
                 {{else if .SwapPickBoard}}
@@ -8464,7 +8465,7 @@
                     hx-target="#bet-add-dialog-body"
                     hx-swap="innerHTML"
                     data-close-search-on-add
-                    class="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-2.5 py-1 text-xs font-semibold text-accent-ink hover:opacity-90"
+                    class="ui-btn ui-btn--secondary ui-btn--sm"
                   >+ Add</button>
                 {{end}}
               </div>

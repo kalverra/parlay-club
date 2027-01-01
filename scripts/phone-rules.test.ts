@@ -21,6 +21,7 @@ import {
   judgeClipped,
   judgeContrast,
   judgeLayout,
+  judgePrimaryActions,
   judgeSqueezed,
   loadAllowances,
   parseAllowances,
@@ -99,13 +100,14 @@ function makeContrast(overrides: Partial<LayoutContrast> = {}): LayoutContrast {
 }
 
 function makeLayout(
-  overrides: Partial<Pick<LayoutMeasurement, "pageHeight" | "texts" | "boxes" | "contrast">> = {},
+  overrides: Partial<Pick<LayoutMeasurement, "pageHeight" | "texts" | "boxes" | "contrast" | "primaryActions">> = {},
 ): LayoutMeasurement {
   return {
     pageHeight: 1800,
     texts: [],
     boxes: [],
     contrast: [],
+    primaryActions: [],
     ...overrides,
   };
 }
@@ -129,7 +131,7 @@ function assertRatioClose(actual: number, expected: number, tolerance = 1e-6): v
 }
 
 void test("RULE_NAMES lists every rule", () => {
-  assert.deepEqual(RULE_NAMES, ["squeezed", "clipped", "low-contrast"]);
+  assert.deepEqual(RULE_NAMES, ["squeezed", "clipped", "low-contrast", "extra-primary"]);
 });
 
 void test("isClippingOverflow matches hidden and clip only", () => {
@@ -788,7 +790,7 @@ void test("judgeLayout combines findings and counts by rule", () => {
     ],
   });
   const result = judgeLayout(layout, makeContext());
-  assert.deepEqual(result.counts, { squeezed: 1, clipped: 1, "low-contrast": 1 });
+  assert.deepEqual(result.counts, { squeezed: 1, clipped: 1, "low-contrast": 1, "extra-primary": 0 });
   assert.deepEqual(
     result.findings.map((finding) => [finding.rule, finding.selector]),
     [
@@ -1216,4 +1218,71 @@ void test("recorded broken screens produce the expected failures and numbers", (
   assert.equal(darkLinkFinding.numbers.requiredRatio, 4.5);
   assert.equal(darkLinkFinding.numbers.count, 2);
   assertRatioClose(darkLinkFinding.numbers.contrastRatio ?? 0, 2.0793543417318006);
+});
+
+void test("judgePrimaryActions allows zero or one primary and reports each extra primary", () => {
+  const context = makeContext({ scenario: "bankroll", viewport: "reference" });
+
+  assert.deepEqual(judgePrimaryActions(makeLayout({ primaryActions: [] }), context), []);
+  assert.deepEqual(
+    judgePrimaryActions(makeLayout({ primaryActions: [{ selector: "#add-entry", text: "Add entry" }] }), context),
+    [],
+  );
+
+  const twoFindings = judgePrimaryActions(
+    makeLayout({
+      primaryActions: [
+        { selector: "#add-entry", text: "Add entry" },
+        { selector: "#save-limits", text: "Save sizing & limits" },
+      ],
+    }),
+    context,
+  );
+  assert.equal(twoFindings.length, 1);
+  assert.equal(twoFindings[0].rule, "extra-primary");
+  assert.equal(twoFindings[0].selector, "#save-limits");
+  assert.equal(twoFindings[0].text, "Save sizing & limits");
+  assert.equal(twoFindings[0].numbers.count, 2);
+
+  const layoutResult = judgeLayout(
+    makeLayout({
+      primaryActions: [
+        { selector: "#first", text: "First" },
+        { selector: "#second", text: "Second" },
+        { selector: "#third", text: "Third" },
+      ],
+    }),
+    context,
+  );
+  assert.equal(layoutResult.counts["extra-primary"], 2);
+  assert.equal(layoutResult.findings.length, 2);
+  assert.equal(layoutResult.findings[0].selector, "#second");
+  assert.equal(layoutResult.findings[0].numbers.count, 3);
+  assert.equal(layoutResult.findings[1].selector, "#third");
+  assert.equal(layoutResult.findings[1].numbers.count, 3);
+});
+
+void test("formatFinding and applyAllowances handle extra-primary", () => {
+  const finding = makeFinding({
+    rule: "extra-primary",
+    selector: "#save-limits",
+    text: "Save sizing & limits",
+    numbers: { count: 2 },
+  });
+  const formatted = formatFinding(finding);
+  assert.match(formatted, /extra-primary #save-limits "Save sizing & limits"/);
+  assert.match(formatted, /2 primary actions/);
+
+  const allowances = parseAllowances([
+    {
+      scenario: finding.scenario,
+      rule: "extra-primary",
+      selector: "#save-limits",
+      reason: "Test allowance for extra primary",
+    },
+  ]);
+  const applied = applyAllowances([finding], allowances);
+  assert.equal(applied.allowed.length, 1);
+  assert.equal(applied.remaining.length, 0);
+  assert.equal(applied.stale.length, 0);
 });

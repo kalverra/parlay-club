@@ -118,6 +118,16 @@ The de-vigged market probability behind a leg's hit chance, resolved in order fr
 consensus, same-book two-way quotes, or a one-way hold estimate for anytime touchdowns. When no reference exists, the
 hit chance falls back to the price's implied chance. No source caps a Price tag.
 
+## Action tier
+
+One of three visual weights for action controls: `primary` (`.ui-btn--primary`, filled accent, at most one visible per
+screen for the forward action), `secondary` (`.ui-btn--secondary`, outlined, for every other action and repeated row
+action), and `quiet` (`.ui-btn--ghost` or bare text link, for ways out and dismissals). `.ui-btn--danger` is a semantic
+tier excluded from primary counts; selected states keep their own fills via `aria-current`, `aria-pressed`,
+`aria-checked`, `peer-checked:`, `has-[:checked]:`, or `is-active`.
+
+_Avoid:_ accent button, CTA tier
+
 _Avoid:_ model fair value, true probability
 
 ## Process vs. Outcome

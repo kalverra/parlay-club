@@ -20,7 +20,7 @@
       <p class="text-sm text-page-muted">You're already in this group.</p>
       <a
         href="/"
-        class="block w-full rounded-lg bg-accent px-4 py-2 text-center font-semibold text-accent-ink hover:opacity-90"
+        class="ui-btn ui-btn--primary w-full"
       >
         Go to the slips
       </a>
@@ -30,7 +30,7 @@
       data-track="join-group"
       type="button"
       hx-post="/join/{{.Token}}"
-      class="w-full rounded-lg bg-accent px-4 py-2 font-semibold text-accent-ink hover:opacity-90"
+      class="ui-btn ui-btn--primary w-full"
     >
       Join {{.GroupName}}
     </button>

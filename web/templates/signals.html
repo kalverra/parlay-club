@@ -211,7 +211,7 @@
           {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
           {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
           <input type="hidden" name="odds" value="{{.Odds}}">
-          <button type="submit" data-track="add-leg" class="ui-btn ui-btn--primary ui-btn--sm">+ Add</button>
+          <button type="submit" data-track="add-leg" class="ui-btn ui-btn--secondary ui-btn--sm">+ Add</button>
         </form>
       {{else}}
         {{if .OutsideRules}}
@@ -224,7 +224,7 @@
             hx-get="{{.AddSheetURL}}"
             hx-target="#bet-add-dialog-body"
             hx-swap="innerHTML"
-            class="ui-btn ui-btn--primary ui-btn--sm"
+            class="ui-btn ui-btn--secondary ui-btn--sm"
           >+ Add</button>
         {{end}}
       {{end}}

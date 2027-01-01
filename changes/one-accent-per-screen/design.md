@@ -246,12 +246,12 @@ selected-state markup nor change a single row height).
 Risk: medium (broad template blast radius; the Go pins, the touch-floor test, and the audit catch most regressions, but
 a size change inside a dialog the catalog never opens can slip through).
 
-- [ ] Document the three tiers in `web/tailwind/components/shared-controls.css` (primary, secondary, quiet, with the
+- [x] Document the three tiers in `web/tailwind/components/shared-controls.css` (primary, secondary, quiet, with the
 danger tier called out as semantic and excluded), convert every ad-hoc `bg-accent … text-accent-ink` action
 control in `web/templates/**` to `ui-btn ui-btn--primary` or to the tier it belongs to, use `ui-btn--sm` wherever
 the control was compact, and add the `internal/web` template guard that fails an accent-filled action element with
 no tier class and no selection marker, keeping `go test -short ./...` and `mise run phone-audit` green.
-- [ ] Add the "Action tier" term to `GLOSSARY.md` and fold the tier vocabulary and the action-versus-selected convention
+- [x] Add the "Action tier" term to `GLOSSARY.md` and fold the tier vocabulary and the action-versus-selected convention
 into `docs/concepts/phone-ui.md` in place, keeping that file net-neutral or shorter and `good-vibes docs lint` at
 0 errors.
 
@@ -262,13 +262,13 @@ the allowance entries are keyed to selectors that move with the markup).
 
 Risk: high (DOM behaviour that unit tests only partly exercise, and a single stale allowance fails the whole audit run).
 
-- [ ] Extend the `layout` block in `scripts/phone-harness.ts` to return `primaryActions` (visible `.ui-btn--primary`
+- [x] Extend the `layout` block in `scripts/phone-harness.ts` to return `primaryActions` (visible `.ui-btn--primary`
 elements with their structural selector and label), read it in `parseLayout` and `LayoutMeasurement`, add the
 `extra-primary` rule with its own `formatFinding` branch and counter to `scripts/phone-rules.ts`, initialise and
 print the counter in `scripts/phone-audit.ts`, update the `RULE_NAMES` assertion and add unit cases in
 `scripts/phone-rules.test.ts`, and re-key or remove every entry in `scripts/phone-allow.json` whose selector
 moved.
-- [ ] Demote the extra primaries the rule finds across the declared review catalog (bankroll, week in both states,
+- [x] Demote the extra primaries the rule finds across the declared review catalog (bankroll, week in both states,
 profile, slip panel, pick and Signals rows, highlights, Quick Picks) per the per-screen table, record an
 `extra-primary` allowance with a stated reason only where a state genuinely needs two, and add the tier invariant
 and the one-primary-action rule to `ARCHITECTURE.md` in its "Phone-first layout and density" section.
@@ -281,7 +281,7 @@ which control keeps primary).
 Risk: medium (these states are verified by inventory, review screenshots, and the Go guard rather than by the audit, so
 a missed screen reads as a quieter page rather than a failure).
 
-- [ ] Inventory every remaining `ui-btn--primary` site in `web/templates/**` with the state it belongs to (dialogs,
+- [x] Inventory every remaining `ui-btn--primary` site in `web/templates/**` with the state it belongs to (dialogs,
 sheets, manage, groups, share sheet, sandbox, research bet, pick tray), demote each one that is not its screen's
 single forward action, keep one primary per open overlay, and add an `extra-primary` allowance with a reason only
 where a state must keep two; re-run the audit and a screenshot pass on the affected states.

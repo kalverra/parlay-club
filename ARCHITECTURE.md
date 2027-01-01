@@ -249,5 +249,7 @@ flowchart LR
 ```
 
 Every declared text/background pair in `web/tailwind/pairs.css` clears WCAG AA (4.5:1) across all five themes in
-`go test -short`, and `mise run phone-audit` gates all five themes with zero contrast allowances. See
-[Phone-first UI](docs/concepts/phone-ui.md).
+`go test -short`, and `mise run phone-audit` gates all five themes with zero contrast allowances. Action controls follow
+three token-driven tiers (`primary`, `secondary`, `quiet`, with `danger` excluded as semantic) and at most one visible
+`.ui-btn--primary` per screen, enforced by `extra-primary` in `mise run phone-audit` and a Go template guard against
+unmarked `bg-accent` actions. See [Phone-first UI](docs/concepts/phone-ui.md).

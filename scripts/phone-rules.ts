@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { LayoutMeasurement, LayoutText } from "./phone-harness.ts";
 
-export const RULE_NAMES = ["squeezed", "clipped", "low-contrast"] as const;
+export const RULE_NAMES = ["squeezed", "clipped", "low-contrast", "extra-primary"] as const;
 
 export type RuleName = (typeof RULE_NAMES)[number];
 
@@ -435,17 +435,40 @@ export function judgeContrast(layout: LayoutMeasurement, context: FindingContext
   return { findings, unmeasured };
 }
 
+export function judgePrimaryActions(layout: LayoutMeasurement, context: FindingContext): Finding[] {
+  const actions = layout.primaryActions;
+  if (actions.length <= 1) {
+    return [];
+  }
+  const findings: Finding[] = [];
+  for (let index = 1; index < actions.length; index++) {
+    const action = actions[index];
+    findings.push({
+      rule: "extra-primary",
+      selector: action.selector,
+      text: action.text,
+      ...context,
+      numbers: {
+        count: actions.length,
+      },
+    });
+  }
+  return findings;
+}
+
 export function judgeLayout(layout: LayoutMeasurement, context: FindingContext): LayoutRuleResult {
   const squeezed = judgeSqueezed(layout, context);
   const clipped = judgeClipped(layout, context);
   const contrast = judgeContrast(layout, context);
+  const extraPrimary = judgePrimaryActions(layout, context);
   return {
-    findings: [...squeezed, ...clipped, ...contrast.findings],
+    findings: [...squeezed, ...clipped, ...contrast.findings, ...extraPrimary],
     unmeasuredContrast: contrast.unmeasured,
     counts: {
       squeezed: squeezed.length,
       clipped: clipped.length,
       "low-contrast": contrast.findings.length,
+      "extra-primary": extraPrimary.length,
     },
   };
 }
@@ -473,6 +496,8 @@ export function formatFinding(finding: Finding): string {
     if (numbers.childCount !== undefined) {
       detail += `, childCount ${formatNumber(numbers.childCount, 0)}`;
     }
+  } else if (finding.rule === "extra-primary") {
+    detail = `${formatNumber(numbers.count ?? 0, 0)} primary actions on screen`;
   } else {
     detail =
       `contrast ${formatNumber(numbers.contrastRatio ?? 0)}:1 < ${formatNumber(numbers.requiredRatio ?? 0)}:1, ` +

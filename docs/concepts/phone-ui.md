@@ -69,7 +69,7 @@ floor preset beside the wider phones.
 
 ## Shared density primitives
 
-`web/tailwind/density.css`, imported by the `web/tailwind/input.css` entry file, defines the density tokens on `:root`
+`web/tailwind/density.css`, imported by `web/tailwind/input.css`, defines the density tokens on `:root`
 and widens them from `640px`:
 
 | Token | Phone | `640px+` | Use |
@@ -104,8 +104,11 @@ The shared `@layer components` primitives are:
   three overlapping `20px` compact `leg-visual` pictures (no jersey number), a kind symbol, and a short label; opening
   it reveals the sentence, named-leg chips, and guide link. Only three rows show at once, with the rest behind
   `+N more`.
-- **`.ui-leg-symbol`** is the tiny plain-span kind symbol beside a named leg row; it stays inline so the row keeps its
-  `64px` budget.
+- **`.ui-leg-symbol`** stays inline beside a named leg row so the row keeps its `64px` budget.
+- **`.ui-btn` action tiers:** at most one visible primary action per screen (`.ui-btn--primary`, filled accent) for the
+  forward action; `.ui-btn--secondary` (outlined) for other/repeated actions; `.ui-btn--ghost` or bare link for quiet
+  exits; `.ui-btn--danger` stays semantic and uncounted. Selected states (`aria-current`, `aria-pressed`,
+  `aria-checked`, `peer-checked:`, `has-[:checked]:`, `is-active`) keep their fills and never count as actions.
 
 ## Touch floor and expanded hit areas
 
@@ -201,19 +204,14 @@ because layer order carries meaning and is pinned by tests in `internal/web/`:
 
 Two gates keep the contract from drifting:
 
-- **Go contract tests** in `internal/web/template_components_test.go`, `layout_test.go`, and `static_test.go` pin the
-  compact shell classes, sandbox phone presets, density tokens and primitives, pick-row geometry, touch floor, minimum
-  text size, and page-size budgets.
+- **Go contract tests** (`internal/web/template_components_test.go`, `layout_test.go`, `static_test.go`) pin shell
+  classes, sandbox presets, density primitives, pick-row geometry, touch floor, text floor, tier guard, and CSS budgets.
 
-- **Headless-Chrome phone audit** (`scripts/phone-audit.ts`, run as `mise run phone-audit`) walks the 27 named review
-  scenarios published by `GET /dev/sandbox/info` (`internal/sandbox/review.go`) at `360 × 800`, `412 × 915`, and
-  `448 × 997` across all five themes (`--all-themes` is an accepted alias). The catalog covers the
-  eighteen core screens plus the solo week, history and settled slips, the live game, and the signed-out share and login
-  pages, with each state's stage, persona, group, path, measurement blocks, and actions resolved by the sandbox. The
-  audit groups scenarios by stage, persona, and group so each stage rebuilds once, switches state through
-  `/dev/sandbox/stage`, `/dev/sandbox/persona`, and `/groups/switch`, and fails when the active persona or group does
-  not match the scenario. `--stage <id>` and `--scenarios <glob>` narrow a run; a full run takes about 20 seconds for
-  162 checks.
+- **Headless-Chrome phone audit** (`scripts/phone-audit.ts`, `mise run phone-audit`) walks the 27 scenarios from
+  `GET /dev/sandbox/info` (`internal/sandbox/review.go`) at `360 × 800`, `412 × 915`, and `448 × 997` across all five
+  themes (`--all-themes` alias). It groups by stage, persona, and group, switches state via `/dev/sandbox/stage`,
+  `/dev/sandbox/persona`, and `/groups/switch`, and verifies active persona/group. `--stage <id>` and `--scenarios
+  <glob>` narrow a run (~20s for 162 checks).
 
   Existing measurements fail on horizontal overflow, pick rows `> 64px` (`> 80px` when wrapped at `360px`), pick cells
   under `44px`, clipped player names, and a first market card more than `128px` below the top of `#pick-detail`; on the
@@ -232,6 +230,8 @@ Two gates keep the contract from drifting:
   - **`low-contrast`** composites each text color against its opaque ancestor background and requires WCAG `4.5:1`, or
     `3:1` for text at `24px` or `18.66px` bold. Contrast over an image or gradient is counted as unmeasured and never
     fails. Color pairs are deduped by color, background, size, and weight.
+  - **`extra-primary`** counts visible `.ui-btn--primary` controls in document order and reports each control past the
+    first so a screen never shows two filled accent actions at once.
 
   Each finding names the scenario, stage, persona, group, viewport, theme, element selector, text sample, colors, and
   measured numbers, and the audit prints per-rule counts before the failure list. Known-open findings live in

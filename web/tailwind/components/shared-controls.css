@@ -1,7 +1,13 @@
 @layer components {
   /* Shared interactive grammar. Buttons, chips, badges, segmented controls,
      disclosures, and horizontal strips inherit the active theme's tokens so
-     every screen uses the same controls. */
+     every screen uses the same controls.
+
+     Action tiers (at most one primary action visible per screen):
+     - primary (.ui-btn--primary): filled accent; the one forward action.
+     - secondary (.ui-btn--secondary): outlined; every other action and repeated row action.
+     - quiet (.ui-btn--ghost or bare text link): transparent; ways out and dismissals.
+     - danger (.ui-btn--danger): semantic destructive tier; excluded from primary counts and never demoted. */
   .ui-btn {
     display: inline-flex;
     align-items: center;

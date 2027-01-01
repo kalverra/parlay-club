@@ -235,6 +235,12 @@ function validMeasurement(): Record<string, unknown> {
           count: 1,
         },
       ],
+      primaryActions: [
+        {
+          selector: "#save-slip",
+          text: "Save slip",
+        },
+      ],
     },
   };
 }
@@ -598,6 +604,7 @@ void test("parsePageMeasurement accepts all blocks and names missing fields", ()
   ]);
   assert.equal(measurement.layout?.contrast[0].count, 2);
   assert.equal(measurement.layout?.contrast[1].background, null);
+  assert.deepEqual(measurement.layout?.primaryActions, [{ selector: "#save-slip", text: "Save slip" }]);
 
   const missingDetail = parsePageMeasurement({
     innerWidth: 412,
