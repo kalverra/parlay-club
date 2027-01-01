@@ -122,7 +122,7 @@ func TestDeclaredThemePairsMeetAA(t *testing.T) {
 
 			// Verify compiled app.css carries the theme's tokens.
 			for token := range referencedTokens {
-				assert.True(t, strings.Contains(compiledCSS, token+":"), "compiled app.css missing token %s", token)
+				assert.Contains(t, compiledCSS, token+":", "compiled app.css missing token %s", token)
 			}
 		})
 	}
@@ -202,8 +202,8 @@ func parseCSSColor(t *testing.T, raw string) rgbaColor {
 	require.NoError(t, err)
 	a := 1.0
 	if m[4] != "" {
-		if strings.HasSuffix(m[4], "%") {
-			pct, err := strconv.ParseFloat(strings.TrimSuffix(m[4], "%"), 64)
+		if rawPct, ok := strings.CutSuffix(m[4], "%"); ok {
+			pct, err := strconv.ParseFloat(rawPct, 64)
 			require.NoError(t, err)
 			a = pct / 100
 		} else {
@@ -242,7 +242,7 @@ func TestNoRetiredBackgroundlessInkClasses(t *testing.T) {
 	require.NotEmpty(t, paths)
 
 	for _, p := range paths {
-		raw, err := os.ReadFile(p)
+		raw, err := os.ReadFile(p) //nolint:gosec // test reads repo-local files from fixed globs
 		require.NoError(t, err)
 		content := string(raw)
 		assert.False(
