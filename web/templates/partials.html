@@ -1087,32 +1087,44 @@
 {{end}}
 
 {{define "slip-pairs"}}
-<section class="ui-card space-y-2 px-3.5 py-2.5" data-slip-pairs>
-  <div class="flex items-center justify-between gap-2">
-    <h2 class="font-display text-sm font-semibold text-ink">How these legs mix</h2>
-    <span class="text-2xs font-semibold uppercase tracking-wide text-ink-muted">{{template "term-tip" (termTipContext "correlation" "pair-readout" "Correlation" .From)}}</span>
-  </div>
-  {{if .Top}}
-    <ul class="space-y-2" data-pair-linked>
-      {{range .Top}}
-        {{template "pair-readout-row" .}}
+<details class="group border-t border-line px-2.5 py-2 sm:px-4" data-slip-pairs>
+  <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-xs text-ink-muted [&::-webkit-details-marker]:hidden">
+    <span class="flex min-w-0 items-center gap-1.5">
+      <span class="font-display text-xs font-semibold text-ink">How these legs mix</span>
+      {{if .Top}}
+        <span class="truncate text-2xs font-medium text-ink-muted">{{(index .Top 0).Heading}}</span>
+      {{else if .EmptyLine}}
+        <span class="truncate text-2xs text-ink-subtle">No clear link</span>
       {{end}}
-    </ul>
-  {{else if .EmptyLine}}
-    <p class="text-xs text-ink-muted" data-pair-empty>{{.EmptyLine}}</p>
-  {{end}}
-  {{if .RestLabel}}
-    <details class="text-xs text-ink-muted" data-pair-all>
-      <summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-ink hover:underline">{{.RestLabel}}</summary>
-      <ul class="mt-1 space-y-1.5">
-        {{range .Rest}}
+    </span>
+    <span class="ui-disclosure-chevron shrink-0 text-2xs leading-none text-ink-muted" aria-hidden="true">&#9662;</span>
+  </summary>
+  <div class="ui-disclosure-body mt-2 space-y-2">
+    <div class="flex items-center justify-end text-2xs font-semibold uppercase tracking-wide text-ink-muted">
+      <span>{{template "term-tip" (termTipContext "correlation" "pair-readout" "Correlation" .From)}}</span>
+    </div>
+    {{if .Top}}
+      <ul class="space-y-2" data-pair-linked>
+        {{range .Top}}
           {{template "pair-readout-row" .}}
         {{end}}
       </ul>
-    </details>
-  {{end}}
-  <p class="border-t border-line pt-2 text-2xs text-ink-muted" data-pair-note>{{.Note}}</p>
-</section>
+    {{else if .EmptyLine}}
+      <p class="text-xs text-ink-muted" data-pair-empty>{{.EmptyLine}}</p>
+    {{end}}
+    {{if .RestLabel}}
+      <details class="text-xs text-ink-muted" data-pair-all>
+        <summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-ink hover:underline">{{.RestLabel}}</summary>
+        <ul class="mt-1 space-y-1.5">
+          {{range .Rest}}
+            {{template "pair-readout-row" .}}
+          {{end}}
+        </ul>
+      </details>
+    {{end}}
+    <p class="border-t border-line pt-2 text-2xs text-ink-muted" data-pair-note>{{.Note}}</p>
+  </div>
+</details>
 {{end}}
 
 {{define "wager-trigger"}}
@@ -1589,16 +1601,6 @@
         </div>
       {{end}}
 
-      {{if .Slip.ShowPairs}}
-        <div class="px-2.5 pt-2 sm:px-4" data-slip-pairs-slot hx-get="/slips/{{.Slip.ID}}/pairs" hx-trigger="load" hx-target="this" hx-swap="outerHTML"></div>
-      {{end}}
-
-      {{if .Slip.Breakdown.Show}}
-        <div class="border-t border-line">
-          {{template "slip-compounding-card" .Slip.Breakdown}}
-        </div>
-      {{end}}
-
       {{range .Slip.LockedGames}}
         <section class="border-t border-line" data-locked-game="{{.GameID}}">
           <div class="ui-ticket-header flex items-center justify-between gap-2 px-2.5 py-2 sm:px-4">
@@ -1704,6 +1706,16 @@
         </section>
       {{else}}
         <p class="border-t border-line px-2.5 py-2.5 text-sm text-ink-subtle sm:px-4">No legs yet.</p>
+      {{end}}
+
+      {{if .Slip.ShowPairs}}
+        <div data-slip-pairs-slot hx-get="/slips/{{.Slip.ID}}/pairs" hx-trigger="load" hx-target="this" hx-swap="outerHTML"></div>
+      {{end}}
+
+      {{if .Slip.Breakdown.Show}}
+        <div class="border-t border-line">
+          {{template "slip-compounding-card" .Slip.Breakdown}}
+        </div>
       {{end}}
 
       {{template "slip-export" .Export}}
@@ -2329,10 +2341,6 @@
         {{end}}
       </header>
 
-      {{if .Slip.ShowPairs}}
-        <div class="px-2.5 pt-2 sm:px-4" data-slip-pairs-slot hx-get="/slips/{{.Slip.ID}}/pairs" hx-trigger="load" hx-target="this" hx-swap="outerHTML"></div>
-      {{end}}
-
       <section class="border-t border-line bg-accent-soft/40 px-2.5 py-2 sm:px-4" data-next-strip>
         <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
           <h2 class="font-display text-sm font-semibold text-ink">{{.Next.Title}}</h2>
@@ -2571,6 +2579,10 @@
             {{end}}
           </ul>
         </section>
+      {{end}}
+
+      {{if .Slip.ShowPairs}}
+        <div data-slip-pairs-slot hx-get="/slips/{{.Slip.ID}}/pairs" hx-trigger="load" hx-target="this" hx-swap="outerHTML"></div>
       {{end}}
 
       {{if .Slip.Breakdown.Show}}

@@ -8,6 +8,7 @@ import (
 	"html"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -156,6 +157,7 @@ func TestSlipPairsRouteRendersForOpenAndLockedSlips(t *testing.T) {
 			body := rec.Body.String()
 			text := html.UnescapeString(body)
 			assert.Contains(t, body, `data-slip-pairs`)
+			assert.Contains(t, body, `<details class="group border-t border-line px-2.5 py-2 sm:px-4" data-slip-pairs>`)
 			assert.Contains(t, body, `data-term-tip="correlation"`)
 			assert.NotContains(t, body, `data-pair-all`)
 			assert.Contains(t, text, "How these legs mix")
@@ -406,6 +408,16 @@ func TestSlipPageRendersPairsSlotOnlyWhenPreKickoff(t *testing.T) {
 			assert.Contains(t, body, `hx-trigger="load"`)
 			assert.Contains(t, body, `hx-target="this"`)
 			assert.Contains(t, body, `hx-swap="outerHTML"`)
+			slotIdx := strings.Index(body, `data-slip-pairs-slot`)
+			legIdx := strings.Index(body, `id="slip-leg-`)
+			assert.Greater(t, slotIdx, legIdx, "pairs slot should render below legs")
+			if locked {
+				gameIdx := strings.Index(body, `data-locked-game`)
+				assert.Less(t, gameIdx, slotIdx, "locked slip legs should appear before pairs slot")
+				if compIdx := strings.Index(body, `data-slip-compounding`); compIdx != -1 {
+					assert.Less(t, gameIdx, compIdx, "locked slip legs should appear before compounding card")
+				}
+			}
 		})
 	}
 

@@ -46,23 +46,24 @@ takeaway). Slump nudges and `#slip-highlights` sit below the ticket card; open s
 `Log wager` button, and graded slips place the same compact tag strip below the legs. Pre-kickoff locked slips (`export`
 step) omit the banner and use one hairline-divided ticket card inside `#slip-panel`—header (title, status, scope badge,
 `N legs · M members`, Share, overflow menu for Reopen, single-slip `+ New slip`, and Manage), summary strip (combined
-odds plus the same shared compact tag strip), the **Hit chance by legs** staircase card when priced legs exist,
-game-grouped legs with shared line-movement badges (neutral, `Better now`/`Worse now`, or `In your favor`/`Against you`
-with a tap-to-open price-and-Hit-chance detail) and underlined `Research` controls (omitting pre-kickoff PENDING and
-cross-slip + Add pills), and the `#slip-export` footer. Live and settled slips omit the staircase card.
-`<dialog id="wager-dialog">` holds **My wager** (`slip-wager`) outside `#slip-shell` so refreshes keep inputs intact.
-Each leg has a chance pill with an in-place receipt, and a Price pill shows only for `Good Price` or `Rip Off` (a
-`Fair Price` leg sits its verdict and rows inside its chance receipt); `analyzer.ReviewSlip` produces the book's cut,
-callout, pacing, and **Construction review** flags (see [Analyzer](analyzer.md#what-the-slip-panel-shows)). Open and
-pre-kickoff locked slips also carry an empty slot after the review block that lazy-loads **How these legs mix** from
-`GET /slips/{id}/pairs`: the strongest linked same-game pairs show how often pairs like them landed together against
-multiplying, with a past-games sample and a closing note that ticket chance and price still multiply the legs; the rest
-sit under `All N pairs`, empty with no report or no shared game, and Versus reads only the viewer's own legs. Multiple
-slips in the active week show one horizontal sibling pill switcher (`[data-sibling-switcher]`) with status summaries and
-a trailing `+ New slip` pill. In `live`, `#slip-panel` switches to the Live layout while export and activity collapse
-below; `app.js` swaps the shell in place when `data-live-mode` flips to keep SSE open. The bottom bar has three
-icon-plus-label tabs: Week, Live, and Build (capped at five). Pick-Em and Record Book open as inner screens with a
-header back arrow to Week. The hub stays one column; `?` bubbles open matching `/docs` sections with `?from=` (see
+odds plus the same shared compact tag strip), game-grouped legs with shared line-movement badges (neutral,
+`Better now`/`Worse now`, or `In your favor`/`Against you` with a tap-to-open price-and-Hit-chance detail) and
+underlined `Research` controls (omitting pre-kickoff PENDING and cross-slip + Add pills), the collapsed
+**How these legs mix** disclosure and **Hit chance by legs** staircase card in the footer when applicable, and
+`#slip-export`. Live and settled slips omit the staircase card. `<dialog id="wager-dialog">` holds **My wager**
+(`slip-wager`) outside `#slip-shell` so refreshes keep inputs intact. Each leg has a chance pill with an in-place
+receipt, and a Price pill shows only for `Good Price` or `Rip Off` (a `Fair Price` leg sits its verdict and rows inside
+its chance receipt); `analyzer.ReviewSlip` produces the book's cut, callout, pacing, and **Construction review** flags
+(see [Analyzer](analyzer.md#what-the-slip-panel-shows)). Open and pre-kickoff locked slips also carry an empty slot
+below the legs that lazy-loads a collapsed **How these legs mix** disclosure from `GET /slips/{id}/pairs`: the strongest
+linked same-game pairs show how often pairs like them landed together against multiplying, with a past-games sample and
+a closing note that ticket chance and price still multiply the legs; the rest sit under `All N pairs`, empty with no
+report or no shared game, and Versus reads only the viewer's own legs. Multiple slips in the active week show one
+horizontal sibling pill switcher (`[data-sibling-switcher]`) with status summaries and a trailing `+ New slip` pill. In
+`live`, `#slip-panel` switches to the Live layout while export and activity collapse below; `app.js` swaps the shell in
+place when `data-live-mode` flips to keep SSE open. The bottom bar has three icon-plus-label tabs: Week, Live, and Build
+(capped at five). Pick-Em and Record Book open as inner screens with a header back arrow to Week. The hub stays one
+column; `?` bubbles open matching `/docs` sections with `?from=` (see
 [Docs hub](docs-hub.md#help-bubbles)).
 
 When the slip is editable in `pick`, `#slip-highlights` lazy-loads below the ticket card from
