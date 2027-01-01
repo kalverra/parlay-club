@@ -8,28 +8,28 @@ pre-commit:
   jobs:
     - name: betterleaks
       tags: [security]
-      run: git diff --cached --diff-filter=ACMR | betterleaks stdin
+      run: git diff --cached --diff-filter=ACMR | mise exec -- betterleaks stdin
 
     # Use global typos config if no local config is found
     - name: typos
       tags: [lint]
       glob: "!{go.mod,go.sum,*.lock,package-lock.json,yarn.lock,pnpm-lock.yaml}"
-      run: typos {staged_files}
+      run: mise exec -- typos {staged_files}
 
     - name: actionlint
       tags: [lint]
       glob: ".github/**"
-      run: actionlint
+      run: mise exec -- actionlint
 
     - name: shellcheck
       tags: [lint]
       glob: "{deploy/**/*.sh,scripts/*.sh}"
-      run: shellcheck {staged_files}
+      run: mise exec -- shellcheck {staged_files}
 
     - name: hadolint
       tags: [lint]
       glob: "Dockerfile*"
-      run: hadolint {staged_files}
+      run: mise exec -- hadolint {staged_files}
 
     - name: script-tests
       tags: [test]
@@ -50,19 +50,19 @@ pre-commit:
               - "cmd/genicons/**"
               - "internal/**"
             exclude: "*_test.go"
-            run: go generate ./...
+            run: mise exec -- go generate ./...
             stage_fixed: true
 
           - name: mod
             tags: [lint]
             glob: "{*.go,go.mod,go.sum}"
-            run: go mod tidy
+            run: mise exec -- go mod tidy
             stage_fixed: true
 
           - name: golangci-lint
             tags: [lint]
             glob: "{*.go,go.mod,go.sum,.golangci.yaml}"
-            run: golangci-lint run ./... --fix
+            run: mise exec -- golangci-lint run ./... --fix
             stage_fixed: true
 
           - name: prettier
@@ -102,7 +102,7 @@ pre-commit:
           - name: rumdl
             tags: [lint]
             glob: "*.md"
-            run: rumdl check --fix {staged_files}
+            run: mise exec -- rumdl check --fix {staged_files}
             stage_fixed: true
 
 pre-push:
@@ -116,7 +116,7 @@ pre-push:
         - "go.sum"
         - "web/**"
         - "seed/**"
-      run: go test -short ./...
+      run: mise exec -- go test -short ./...
 
     - name: tooling-typecheck
       tags: [test]

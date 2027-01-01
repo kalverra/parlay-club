@@ -13,6 +13,7 @@ rumdl = "latest"
 hadolint = "latest"
 shellcheck = "latest"
 "aqua:kjanat/actionlint" = "latest"
+lefthook = "latest"
 
 # Hot-reload runner for `mise run dev`; see .air.toml.
 air = "1.68.0"
