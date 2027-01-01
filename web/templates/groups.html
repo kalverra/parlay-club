@@ -79,6 +79,10 @@
           <p class="text-xs text-surface-ink-subtle">You can't leave your only group.</p>
         {{end}}
       </div>
+
+      {{if .Current}}
+        {{template "group-schedules" .}}
+      {{end}}
     </li>{{end}}
   </ul>
 

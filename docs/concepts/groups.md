@@ -154,14 +154,15 @@ more", "Waiting on Ben", "Ready to place", or "No slip yet"). Oldest-first order
 card opens that group's overview at `/groups/{id}/week`. A person with one group skips the list: `/` sends them straight
 to `/groups/{id}/week`. The list holds no live stream; the browser refetches it when the tab becomes visible.
 
-`/groups/{id}/week` is the per-group overview landing page. It opens with the group name and `+ New slip`, then a hero
-section that spotlights active or upcoming slips (ordered by urgency and earliest deadline) or shows a quiet-state
-`"No active slip right now"` card with `+ Start a slip` when none qualify. For a live Versus slip, the spotlight card
-shows only the viewer's own ticket (and omits the live bar when the viewer has no legs on it), keeping its status line.
-Below the hero, it always renders the 3-metric group record snapshot (`W–L`, `Streak`, `Graded`, linking to
-`/record?season={season}`), recent non-spotlight slips across weeks, recurring schedules with inline active/leg/delete
-controls and `+ Add recurring slip` (`/slips/new?mode=recurring`), and the members strip linking to `/groups`. The
-Pick-Em summary card opens `/pickem?week={id}`.
+`/groups/{id}/week` is the per-group overview landing page, split into **Now** and **Club**. Now opens with the group
+name and `+ New slip`, then the draft card when one is in progress, the spotlight ticket cards for active or upcoming
+slips (ordered by urgency and earliest deadline) or a quiet-state `"No active slip right now"` card with
+`+ Start a slip` when none qualify, and the Pick-Em summary card opening `/pickem?week={id}`. For a live Versus slip,
+the spotlight card shows only the viewer's own ticket (and omits the live bar when the viewer has no legs on it),
+keeping its status line. Club is one compact card below Now with the 3-metric group record snapshot (`W–L`, `Streak`,
+`Graded`), the latest recap link when one exists, one `Record Book →` link to `/record?season={season}`, and one link to
+`/groups` showing the member count (`invite & schedules`). Recent graded slips live in the Record Book (`Every slip`),
+ungraded open or locked slips stay on `/live`, and recurring schedules live on `/groups`.
 
 `/live` is the cross-group Live view accessible from the bottom bar. It shows active live slips and upcoming locked or
 pre-reveal Versus slips across every group the user belongs to, tagged with each slip's group badge, over one SSE stream
@@ -170,8 +171,10 @@ slip's group. See [Live updates](live-updates.md).
 
 `/groups` manages the caller's groups. Each card shows the invite link with copy and reset, direct **Week**
 (`/groups/{id}/week`) and **Record Book** (`/groups/{id}/record`) links, a leave button when the person has more than
-one group, and a note when they do not. A create form names and starts a new group. The Record Book link checks
-membership, makes that group active, and redirects to `/record`.
+one group, and a note when they do not. The active group's card also renders its **Recurring schedules** section with
+inline active/leg/delete controls, `+ Add recurring slip` (`/slips/new?mode=recurring`), and the solo `/slips/new` link.
+A create form names and starts a new group. The Record Book link checks membership, makes that group active, and
+redirects to `/record`.
 
 The top bar shows the group switcher for one or more groups. With one group its popover lists that group and
 **Manage groups**; with more than one it shows the active name, and tapping it opens a sheet of groups plus

@@ -88,13 +88,16 @@ func (h *Handlers) Routes(mux *http.ServeMux) {
 }
 
 // GroupCard is one group on the /groups page: its name, its invite link, and
-// the actions the person can take on it.
+// the actions the person can take on it. The active group also carries its
+// recurring slip schedules.
 type GroupCard struct {
 	ID        int64
 	Name      string
 	InviteURL string
 	Current   bool
 	CanLeave  bool
+	IsSolo    bool
+	Schedules []webui.ScheduleView
 }
 
 // Page is the group list and create form.
@@ -332,13 +335,29 @@ func (h *Handlers) renderGroups(w http.ResponseWriter, r *http.Request, user db.
 	canLeave := len(memberships) > 1
 	cards := make([]GroupCard, 0, len(memberships))
 	for _, group := range memberships {
-		cards = append(cards, GroupCard{
+		current := group.ID == active.ID
+		card := GroupCard{
 			ID:        group.ID,
 			Name:      group.Name,
 			InviteURL: h.inviteURL(r, group.InviteToken),
-			Current:   group.ID == active.ID,
+			Current:   current,
 			CanLeave:  canLeave,
-		})
+		}
+		if current {
+			members, err := h.store.Members(r.Context(), group.ID)
+			if err != nil {
+				h.serverError(w, err)
+				return
+			}
+			schedules, err := h.store.GroupSlipSchedules(r.Context(), group.ID)
+			if err != nil {
+				h.serverError(w, err)
+				return
+			}
+			card.IsSolo = len(members) == 1
+			card.Schedules = webui.NewScheduleViews(schedules, len(members))
+		}
+		cards = append(cards, card)
 	}
 
 	view := webui.NewUser(user)

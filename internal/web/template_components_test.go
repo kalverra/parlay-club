@@ -28,6 +28,7 @@ func TestTemplatesMeetTouchFloorAndSeparateDestructiveActions(t *testing.T) {
 				"ui-pick-dock",
 				`class="ui-badge shrink-0 uppercase tracking-wide"`,
 				`class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"`,
+				`class="ui-btn ui-btn--danger ui-btn--sm"`,
 				`class="inline-flex min-h-11`,
 			},
 		},
@@ -283,7 +284,6 @@ func TestTemplatesUseSharedStatusBadgesAndButtons(t *testing.T) {
 				`class="ui-btn ui-btn--primary ui-btn--sm"`,
 				`class="ui-btn ui-btn--secondary ui-btn--sm"`,
 				`class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"`,
-				`class="ui-btn ui-btn--danger ui-btn--sm"`,
 			},
 			notWant: []string{
 				`rounded-lg bg-accent`,

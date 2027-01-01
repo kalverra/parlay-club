@@ -658,7 +658,7 @@ func TestWeekPageShowsBuildSlipAndResumeDraftCard(t *testing.T) {
 	body := rec.Body.String()
 	assert.Contains(t, body, "+ Build a slip")
 	assert.Contains(t, body, fmt.Sprintf("/slips/draft?week=%d", fixture.week.ID))
-	assert.Contains(t, body, "Custom / recurring")
+	assert.NotContains(t, body, "Custom / recurring", "solo schedule links moved to /groups")
 	assert.NotContains(t, body, "Draft in progress")
 
 	// Once a draft has picks, the Resume draft card appears with odds and profit preview.

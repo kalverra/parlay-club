@@ -340,6 +340,57 @@ func TestGroupsPageListsGroupsAndInviteLinks(t *testing.T) {
 	assert.Contains(t, body, "data-group-switcher", "two groups show the top-bar switcher")
 }
 
+func TestGroupsPageRendersSchedulesForActiveGroupOnly(t *testing.T) {
+	t.Parallel()
+
+	f := newJoinFixture(t)
+	second, err := f.store.Create(t.Context(), f.member.ID, "Lake House")
+	require.NoError(t, err)
+	_, err = f.store.CreateGroupSlipSchedule(
+		t.Context(), f.group.ID, "Thursday Night", db.SlateScopeThursday, 3,
+	)
+	require.NoError(t, err)
+	_, err = f.store.CreateGroupSlipSchedule(
+		t.Context(), second.ID, "Second Group Only", db.SlateScopeFullWeek, 2,
+	)
+	require.NoError(t, err)
+
+	recorder := f.serve(t, request(t, http.MethodGet, "/groups"), f.sessionCookie(t, f.member.ID))
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	body := recorder.Body.String()
+	assert.Contains(t, body, `data-group-schedules="`+strconv.FormatInt(f.group.ID, 10)+`"`)
+	assert.NotContains(t, body, `data-group-schedules="`+strconv.FormatInt(second.ID, 10)+`"`)
+	assert.Contains(t, body, "Recurring schedules")
+	assert.Contains(t, body, "Thursday Night")
+	assert.Contains(t, body, "Thursday Slate")
+	assert.NotContains(t, body, "Second Group Only")
+	assert.Contains(t, body, `hx-post="/groups/`+strconv.FormatInt(f.group.ID, 10)+`/schedules/`)
+	assert.Contains(t, body, `hx-patch="/groups/`+strconv.FormatInt(f.group.ID, 10)+`/schedules/`)
+	assert.Contains(t, body, `hx-delete="/groups/`+strconv.FormatInt(f.group.ID, 10)+`/schedules/`)
+	assert.Contains(t, body, `data-track="toggle-schedule"`)
+	assert.Contains(t, body, `data-track="save-schedule"`)
+	assert.Contains(t, body, `data-track="delete-schedule"`)
+	assert.Contains(t, body, `href="/slips/new?mode=recurring"`)
+	assert.Contains(t, body, `href="/slips/new"`, "solo active group shows Custom / recurring link")
+}
+
+func TestGroupsPageSchedulesEmptyState(t *testing.T) {
+	t.Parallel()
+
+	f := newJoinFixture(t)
+	existing, err := f.store.GroupSlipSchedules(t.Context(), f.group.ID)
+	require.NoError(t, err)
+	for _, s := range existing {
+		require.NoError(t, f.store.DeleteGroupSlipSchedule(t.Context(), s.ID))
+	}
+
+	recorder := f.serve(t, request(t, http.MethodGet, "/groups"), f.sessionCookie(t, f.member.ID))
+
+	require.Equal(t, http.StatusOK, recorder.Code)
+	assert.Contains(t, recorder.Body.String(), "No recurring schedules configured.")
+}
+
 // proxyHost is the Cloud Run hostname a rewriting proxy sends as Host, which
 // is not the public URL people should paste.
 const proxyHost = "parlay-club-xyz.us-central1.run.app"

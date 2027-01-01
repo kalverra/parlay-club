@@ -8941,3 +8941,102 @@
 </div>
 {{end}}
 
+{{define "group-schedules"}}
+<section class="space-y-2.5 border-t border-line pt-3 sm:space-y-3 sm:pt-4" data-group-schedules="{{.ID}}">
+  <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+    <div class="min-w-0 space-y-0.5 sm:flex-1">
+      <h3 class="ui-section-label text-surface-ink-muted">Recurring schedules</h3>
+      <p class="text-xs text-surface-ink-muted">
+        Automatically create slips each week for recurring game slates.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
+      {{if .IsSolo}}
+        <a
+          href="/slips/new"
+          class="text-xs font-medium text-surface-ink-muted hover:text-surface-ink hover:underline"
+        >
+          Custom / recurring
+        </a>
+      {{end}}
+      <a
+        href="/slips/new?mode=recurring"
+        class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
+      >
+        + Add recurring slip
+      </a>
+    </div>
+  </div>
+
+  {{if .Schedules}}
+    <ul class="space-y-2 sm:space-y-2.5">
+      {{range .Schedules}}
+        <li class="space-y-2 rounded-lg border border-line bg-surface-2 p-2.5 sm:p-3">
+          <div class="flex items-center justify-between gap-2 sm:gap-3">
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <span class="ui-identity-wrap text-sm font-semibold text-surface-2-ink">{{.Name}}</span>
+              {{template "mode-emblem" .Mode}}
+              <span class="ui-badge shrink-0">
+                {{.ScopeBadge}}
+              </span>
+              {{if and .IsVersus .RulesSummary}}
+                <span class="ui-badge shrink-0">
+                  {{.RulesSummary}}
+                </span>
+              {{end}}
+            </div>
+            <form hx-post="/groups/{{$.ID}}/schedules/{{.ID}}/active" hx-swap="none">
+              <input type="hidden" name="active" value="{{if .IsActive}}false{{else}}true{{end}}">
+              <button
+                data-track="toggle-schedule"
+                type="submit"
+                class="ui-btn ui-btn--secondary ui-btn--sm {{if .IsActive}}border-positive bg-positive-soft text-positive-ink{{else}}text-surface-ink-muted{{end}}"
+              >
+                {{if .IsActive}}Active{{else}}Inactive{{end}}
+              </button>
+            </form>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 text-xs text-surface-2-ink-muted">
+            <form
+              hx-patch="/groups/{{$.ID}}/schedules/{{.ID}}"
+              hx-swap="none"
+              class="flex items-center gap-2"
+            >
+              <label for="sched-legs-{{.ID}}" class="font-medium text-surface-2-ink">Picks per person:</label>
+              <select
+                id="sched-legs-{{.ID}}"
+                name="legs_per_member"
+                data-track="save-schedule"
+                onchange="this.form.requestSubmit()"
+                class="min-h-11 rounded-md border border-line-strong bg-surface px-2 py-1 text-xs text-surface-ink"
+              >
+                {{$currentLegs := .LegsPerMember}}
+                <option value="1"{{if eq $currentLegs 1}} selected{{end}}>1 pick</option>
+                <option value="2"{{if eq $currentLegs 2}} selected{{end}}>2 picks</option>
+                <option value="3"{{if eq $currentLegs 3}} selected{{end}}>3 picks</option>
+                <option value="4"{{if eq $currentLegs 4}} selected{{end}}>4 picks</option>
+                <option value="5"{{if eq $currentLegs 5}} selected{{end}}>5 picks</option>
+              </select>
+            </form>
+
+            <form hx-delete="/groups/{{$.ID}}/schedules/{{.ID}}" hx-swap="none">
+              <button
+                data-track="delete-schedule"
+                type="submit"
+                hx-confirm="Delete schedule &quot;{{.Name}}&quot;?"
+                class="ui-btn ui-btn--danger ui-btn--sm"
+              >
+                Delete
+              </button>
+            </form>
+          </div>
+        </li>
+      {{end}}
+    </ul>
+  {{else}}
+    <p class="text-xs text-surface-ink-muted">No recurring schedules configured.</p>
+  {{end}}
+</section>
+{{end}}
+

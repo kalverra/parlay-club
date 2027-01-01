@@ -235,7 +235,7 @@ removed copy and a dead-code cleanup the compiler and linter will catch).
 Risk: medium (removing two sections renumbers the week audit allowance selectors and a stale allowance fails the audit;
 several assertions pin copy that moves, while the spotlight markup and the pinned class strings must survive unchanged).
 
-- [ ] Restructure `web/templates/week.html` so the header, draft card, spotlight cards, and Pick-Em summary form the Now
+- [x] Restructure `web/templates/week.html` so the header, draft card, spotlight cards, and Pick-Em summary form the Now
       tier and one `Club` card follows them: keep the `Group record ({{.Record.Season}})` heading and the three-metric
       grid, keep the `data-recap-link` link, replace `Full record book →` with the single `Record Book →` link to
       `/record?season={{.Record.Season}}`, add one `{{.MemberCount}} members · invite & schedules` link to `/groups`,
@@ -244,7 +244,7 @@ several assertions pin copy that moves, while the spotlight markup and the pinne
       to assert the two tiers, one `/record?season=` link, one `/groups` link, and one `Pick 2 more`, and to assert
       `Recent slips`, `Recurring schedules`, `Members` heading, `No finished slips yet.`, and `data-match-log="recent"`
       are absent; keep `internal/web/record_period_test.go`'s `/record?season=2026` assertion true.
-- [ ] Trim the week view model and loads in `internal/web/home.go`: drop `RecentSlips`, `Schedules`, and `Members` from
+- [x] Trim the week view model and loads in `internal/web/home.go`: drop `RecentSlips`, `Schedules`, and `Members` from
       `GroupOverviewPage` and add `MemberCount`; drop `RecentSlips`, `RecentSlipViews`, and `Schedules` from
       `groupOverviewInput`; delete the recent-slip loop, the spotlight-exclusion map, the member view slice, and the
       helpers and types that lose their only caller (`RecentSlipCard`, `recentSlipResult`, `recentResultClass`,
@@ -265,7 +265,7 @@ Complexity: medium (a new cross-package seam: an exported view builder in `inter
 Risk: medium (the audited `groups` scenario gains markup inside a card whose allowances are position-dependent, and a
 mistake would leave a schedule control posting for the wrong group or missing from the page).
 
-- [ ] Export `NewScheduleViews` from `internal/web` (promote `buildScheduleViews` next to `modePresentation`), add
+- [x] Export `NewScheduleViews` from `internal/web` (promote `buildScheduleViews` next to `modePresentation`), add
       `GroupSlipSchedules` to `internal/groups.InviteStore`, and render the active group's schedules inside its
       `/groups` card through a new `group-schedules` partial in `web/templates/partials.html` that carries the section
       moved out of `week.html` with the same heading, mode emblems, scope badges, rules, `Active`/`Inactive` toggle,
@@ -273,7 +273,7 @@ mistake would leave a schedule control posting for the wrong group or missing fr
       `No recurring schedules configured.` empty state, keeping the `data-track` names and the existing
       `/groups/{id}/schedules…` routes. Extend `internal/groups/handlers_test.go` to cover the rendered block, the empty
       state, the solo link, and the active-group id on the forms.
-- [ ] Remove the Recurring schedules section from `web/templates/week.html`, drop `Schedules` from `GroupOverviewPage`
+- [x] Remove the Recurring schedules section from `web/templates/week.html`, drop `Schedules` from `GroupOverviewPage`
       and `groupOverviewInput`, and stop loading schedules in `groupWeek`. Update `internal/web/home_test.go` and
       `internal/web/home_overview_test.go` so they assert the week page has no schedule markup and the `/groups` page
       carries it, and update the `/groups` and `/groups/{id}/week` paragraphs in `docs/concepts/groups.md`.

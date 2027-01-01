@@ -176,18 +176,7 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 	ben := db.User{ID: 2, Name: "Ben", AvatarColor: db.AvatarColor("sage")}
 	lockedAt := now.Add(-time.Hour)
 
-	schedules := []db.GroupSlipSchedule{
-		{
-			ID:            10,
-			GroupID:       1,
-			Name:          "Sunday Main",
-			SlateScope:    db.SlateScopeSundayMain,
-			LegsPerMember: 2,
-			IsActive:      true,
-		},
-	}
-
-	t.Run("open and multi-slip spotlight ordered by priority and excludes from recent", func(t *testing.T) {
+	t.Run("open and multi-slip spotlight ordered by priority", func(t *testing.T) {
 		t.Parallel()
 		exportSlip := db.Slip{
 			ID: 101, GroupID: 1, WeekID: 9, Name: "Early Export",
@@ -235,16 +224,10 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 					Week: week9,
 				},
 			},
-			RecentSlips: []db.RecentSlipRow{
-				{Slip: pickSlip, Week: week9},
-				{Slip: exportSlip, Week: week9},
-				{Slip: gradedSlip, Week: week8},
-			},
 			RecordSeason: 2026,
 			GradedSlips: []db.GradedSlip{
 				{Slip: gradedSlip, Week: week8},
 			},
-			Schedules:    schedules,
 			GroupMembers: []db.User{ada, ben},
 			ViewerID:     ada.ID,
 			Now:          now,
@@ -261,17 +244,11 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 		assert.Equal(t, "Open slip", page.Spotlight[1].ActionLabel)
 		assert.Equal(t, "/slips/101", page.Spotlight[1].ActionHref)
 
-		require.Len(t, page.RecentSlips, 1)
-		assert.Equal(t, gradedSlip.ID, page.RecentSlips[0].ID)
-		assert.Equal(t, "Won", page.RecentSlips[0].ResultLabel)
-		assert.Equal(t, "won", page.RecentSlips[0].ResultTone)
-
 		assert.True(t, page.Record.HasSlips)
 		assert.Equal(t, "1-0", page.Record.Record)
 		assert.Equal(t, "W1", page.Record.Streak)
 		assert.Equal(t, 1, page.Record.TotalSlips)
-		require.Len(t, page.Schedules, 1)
-		require.Len(t, page.Members, 2)
+		assert.Equal(t, 2, page.MemberCount)
 	})
 
 	t.Run("locked-live slip stays in spotlight", func(t *testing.T) {
@@ -321,9 +298,8 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 					Week: week9,
 				},
 			},
-			RecentSlips: []db.RecentSlipRow{{Slip: liveSlip, Week: week9}},
-			ViewerID:    ada.ID,
-			Now:         now,
+			ViewerID: ada.ID,
+			Now:      now,
 		})
 
 		require.Len(t, page.Spotlight, 1)
@@ -335,7 +311,6 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 		assert.Equal(t, "LIVE", page.Spotlight[0].Live.State)
 		assert.Equal(t, "0/1 hit · 1 live", page.Spotlight[0].Live.Summary)
 		assert.NotEmpty(t, page.Spotlight[0].Live.LiveChance)
-		assert.Empty(t, page.RecentSlips)
 	})
 
 	t.Run("live slip beats pick slip in spotlight priority", func(t *testing.T) {
@@ -405,7 +380,7 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 		assert.Equal(t, pickSlip.ID, page.Spotlight[1].ID)
 	})
 
-	t.Run("closed and graded slips move out of spotlight into recent slips and record", func(t *testing.T) {
+	t.Run("closed and graded slips stay out of spotlight and graded count in record", func(t *testing.T) {
 		t.Parallel()
 		closedSlip := db.Slip{
 			ID: 301, GroupID: 1, WeekID: 9, Name: "Missed Thursday",
@@ -454,12 +429,6 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 					Week: week9,
 				},
 			},
-			RecentSlips: []db.RecentSlipRow{
-				{Slip: graded3, Week: week9},
-				{Slip: closedSlip, Week: week9},
-				{Slip: graded2, Week: week9},
-				{Slip: graded1, Week: week8},
-			},
 			RecordSeason: 2026,
 			GradedSlips: []db.GradedSlip{
 				{Slip: graded1, Week: week8},
@@ -473,40 +442,27 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 		assert.Empty(t, page.Spotlight)
 		assert.Equal(t, "Week 10", page.NextWeekLabel)
 
-		require.Len(t, page.RecentSlips, 4)
-		assert.Equal(t, "Lost", page.RecentSlips[0].ResultLabel)
-		assert.Equal(t, "lost", page.RecentSlips[0].ResultTone)
-		assert.Equal(t, "Closed", page.RecentSlips[1].ResultLabel)
-		assert.Equal(t, "closed", page.RecentSlips[1].ResultTone)
-		assert.Equal(t, "Push", page.RecentSlips[2].ResultLabel)
-		assert.Equal(t, "push", page.RecentSlips[2].ResultTone)
-		assert.Equal(t, "Won", page.RecentSlips[3].ResultLabel)
-		assert.Equal(t, "won", page.RecentSlips[3].ResultTone)
-
 		assert.Equal(t, "1-1-1", page.Record.Record)
 		assert.Equal(t, "L1", page.Record.Streak)
 		assert.Equal(t, 3, page.Record.TotalSlips)
 	})
 
-	t.Run("empty state with upcoming week and schedules", func(t *testing.T) {
+	t.Run("empty state with upcoming week", func(t *testing.T) {
 		t.Parallel()
 		page := buildGroupOverviewPage(groupOverviewInput{
 			Group:        group,
 			NextWeek:     &week10,
-			Schedules:    schedules,
 			GroupMembers: []db.User{ada},
 			ViewerID:     ada.ID,
 			Now:          now,
 		})
 
 		assert.Empty(t, page.Spotlight)
-		assert.Empty(t, page.RecentSlips)
 		assert.Equal(t, "Week 10", page.NextWeekLabel)
 		assert.False(t, page.Record.HasSlips)
 		assert.Equal(t, "0-0", page.Record.Record)
 		assert.Equal(t, "–", page.Record.Streak)
-		require.Len(t, page.Schedules, 1)
-		require.Len(t, page.Members, 1)
+		assert.Equal(t, 1, page.MemberCount)
 	})
 
 	t.Run("spotlight live chance uses de-vigged fair probability when week odds are provided", func(t *testing.T) {

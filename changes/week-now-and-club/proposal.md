@@ -1,6 +1,6 @@
 ---
 slug: week-now-and-club
-status: designed
+status: implemented
 created: "2026-12-31"
 summary: The week page leads with what the viewer can act on now and closes with a compact club strip, moving recent slips and recurring schedules behind their own pages.
 accepted_by:

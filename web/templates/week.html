@@ -225,7 +225,7 @@
     </section>
   {{end}}
 
-  <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3">
+  <section class="ui-card ui-card-pad space-y-2.5 sm:space-y-3" data-club-strip>
     <div class="flex flex-wrap items-center justify-between gap-2">
       <h2 class="ui-card-title text-surface-ink">Group record ({{.Record.Season}})</h2>
       <div class="flex items-center gap-3">
@@ -239,7 +239,7 @@
           </a>
         {{end}}
         <a href="/record?season={{.Record.Season}}" class="text-xs font-medium text-surface-ink-muted hover:text-surface-ink hover:underline">
-          Full record book &rarr;
+          Record Book &rarr;
         </a>
       </div>
     </div>
@@ -259,152 +259,11 @@
         <p class="mt-0.5 font-mono text-lg font-semibold tabular-nums text-surface-ink">{{.Record.TotalSlips}}</p>
       </div>
     </div>
-  </section>
-
-  <section class="space-y-2 sm:space-y-2.5">
-    <h2 class="ui-section-label text-page-muted">Recent slips</h2>
-    {{if .RecentSlips}}
-      <div class="ui-card ui-row-list overflow-hidden" data-match-log="recent">
-        {{range .RecentSlips}}
-          <a
-            href="{{.Href}}"
-            class="ui-row-item flex items-center gap-2.5 transition hover:bg-surface-2 sm:gap-3"
-            data-match-log-row
-            data-mode="{{.Mode.Key}}"
-          >
-            {{template "mode-log-emblem" .Mode}}
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-1.5 min-w-0">
-                <span class="ui-identity-wrap text-sm font-semibold text-surface-ink">{{.Name}}</span>
-              </div>
-              <p class="ui-identity-wrap text-xs text-surface-ink-muted">{{.WeekLabel}} &middot; {{.ScopeBadge}}</p>
-            </div>
-            <span
-              class="ui-stamp shrink-0 text-xs {{.ResultClass}}"
-              data-outcome-stamp="{{.ResultTone}}"
-            >{{.ResultLabel}}</span>
-          </a>
-        {{end}}
-      </div>
-    {{else}}
-      <p class="ui-card ui-card-pad border-dashed text-xs text-surface-ink-muted">
-        No finished slips yet.
-      </p>
-    {{end}}
-  </section>
-
-  <section class="space-y-2.5 border-t border-chrome-border pt-3 sm:space-y-3 sm:pt-4">
-    <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
-      <div class="min-w-0 space-y-0.5 sm:flex-1">
-        <h2 class="ui-section-label text-page-muted">Recurring schedules</h2>
-        <p class="text-xs text-page-muted">
-          Automatically create slips each week for recurring game slates.
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
-        {{if .IsSolo}}
-          <a
-            href="/slips/new{{if .Week}}?week={{.Week.ID}}{{end}}"
-            class="text-xs font-medium text-page-muted hover:text-page-ink hover:underline"
-          >
-            Custom / recurring
-          </a>
-        {{end}}
-        <a
-          href="/slips/new?mode=recurring"
-          class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
-        >
-          + Add recurring slip
-        </a>
-      </div>
-    </div>
-
-    {{if .Schedules}}
-      <ul class="space-y-2.5 sm:space-y-3">
-        {{range .Schedules}}
-          <li class="ui-card ui-card-pad space-y-2.5 sm:space-y-3">
-            <div class="flex items-center justify-between gap-2 sm:gap-3">
-              <div class="flex flex-wrap items-center gap-2 min-w-0">
-                <span class="ui-identity-wrap text-sm font-semibold">{{.Name}}</span>
-                {{template "mode-emblem" .Mode}}
-                <span class="ui-badge shrink-0">
-                  {{.ScopeBadge}}
-                </span>
-                {{if and .IsVersus .RulesSummary}}
-                  <span class="ui-badge shrink-0">
-                    {{.RulesSummary}}
-                  </span>
-                {{end}}
-              </div>
-              <form hx-post="/groups/{{$.Group.ID}}/schedules/{{.ID}}/active" hx-swap="none">
-                <input type="hidden" name="active" value="{{if .IsActive}}false{{else}}true{{end}}">
-                <button
-                  data-track="toggle-schedule"
-                  type="submit"
-                  class="ui-btn ui-btn--secondary ui-btn--sm {{if .IsActive}}border-positive bg-positive-soft text-positive-ink{{else}}text-surface-ink-muted{{end}}"
-                >
-                  {{if .IsActive}}Active{{else}}Inactive{{end}}
-                </button>
-              </form>
-            </div>
-
-            <div class="flex items-center justify-between gap-3 text-xs text-surface-ink-muted">
-              <form
-                hx-patch="/groups/{{$.Group.ID}}/schedules/{{.ID}}"
-                hx-swap="none"
-                class="flex items-center gap-2"
-              >
-                <label for="sched-legs-{{.ID}}" class="font-medium text-surface-ink">Picks per person:</label>
-                <select
-                  id="sched-legs-{{.ID}}"
-                  name="legs_per_member"
-                  data-track="save-schedule"
-                  onchange="this.form.requestSubmit()"
-                  class="min-h-11 rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-xs text-surface-2-ink"
-                >
-                  {{$currentLegs := .LegsPerMember}}
-                  <option value="1"{{if eq $currentLegs 1}} selected{{end}}>1 pick</option>
-                  <option value="2"{{if eq $currentLegs 2}} selected{{end}}>2 picks</option>
-                  <option value="3"{{if eq $currentLegs 3}} selected{{end}}>3 picks</option>
-                  <option value="4"{{if eq $currentLegs 4}} selected{{end}}>4 picks</option>
-                  <option value="5"{{if eq $currentLegs 5}} selected{{end}}>5 picks</option>
-                </select>
-              </form>
-
-              <form hx-delete="/groups/{{$.Group.ID}}/schedules/{{.ID}}" hx-swap="none">
-                <button
-                  data-track="delete-schedule"
-                  type="submit"
-                  hx-confirm="Delete schedule &quot;{{.Name}}&quot;?"
-                  class="ui-btn ui-btn--danger ui-btn--sm"
-                >
-                  Delete
-                </button>
-              </form>
-            </div>
-          </li>
-        {{end}}
-      </ul>
-    {{else}}
-      <p class="text-xs text-page-muted">No recurring schedules configured.</p>
-    {{end}}
-  </section>
-
-  <section class="space-y-2.5 border-t border-chrome-border pt-3 sm:space-y-3 sm:pt-4">
-    <div class="flex items-center justify-between gap-2">
-      <h2 class="ui-section-label text-page-muted">Members</h2>
-      <a href="/groups" class="text-xs font-medium text-page-muted hover:text-page-ink hover:underline">
-        Invite friends &rarr;
+    <p class="border-t border-line pt-2 text-xs text-surface-ink-muted">
+      <a href="/groups" class="font-medium text-surface-ink-muted hover:text-surface-ink hover:underline">
+        {{.MemberCount}} {{if eq .MemberCount 1}}member{{else}}members{{end}} &middot; invite &amp; schedules
       </a>
-    </div>
-    <ul class="flex flex-wrap gap-2">
-      {{range .Members}}
-        <li class="ui-card flex items-center gap-2 px-2.5 py-1.5">
-          {{template "avatar" .}}
-          <span class="ui-identity-wrap text-xs font-medium text-surface-ink">{{.Name}}</span>
-        </li>
-      {{end}}
-    </ul>
+    </p>
   </section>
 </section>
 {{end}}

@@ -52,8 +52,6 @@ type ScheduleView struct {
 	IsActive      bool
 }
 
-const recentSlipsLimit = 5
-
 // DraftSlipCard summarizes an uncommitted draft on the group week page.
 type DraftSlipCard struct {
 	ID            int64
@@ -66,8 +64,8 @@ type DraftSlipCard struct {
 }
 
 // GroupOverviewPage is the per-group landing page showing active/upcoming
-// spotlight slips, a group record snapshot, recent slips, recurring schedules,
-// and members.
+// spotlight slips, Pick-Em, and a compact club strip (record snapshot, latest
+// recap, Record Book link, and member count link to /groups).
 type GroupOverviewPage struct {
 	Page
 	Group          db.Group
@@ -81,9 +79,7 @@ type GroupOverviewPage struct {
 	PickEm         PickEmOverviewCard
 	Record         GroupRecordSnapshot
 	LatestRecap    *RecapLinkView
-	RecentSlips    []RecentSlipCard
-	Schedules      []ScheduleView
-	Members        []User
+	MemberCount    int
 }
 
 // PickEmOverviewCard is the compact weekly Pick-Em status card on the group
@@ -135,24 +131,8 @@ type GroupRecordSnapshot struct {
 	Streak     string
 }
 
-// RecentSlipCard is one completed or closed slip in the group overview's
-// recent slips list.
-type RecentSlipCard struct {
-	ID             int64
-	Name           string
-	WeekLabel      string
-	ScopeBadge     string
-	Mode           ModePresentation
-	IsVersus       bool
-	IsSinglePlayer bool
-	ResultLabel    string
-	ResultTone     string
-	ResultClass    string
-	Href           string
-}
-
 // isSpotlightSlip reports whether a slip in the current or upcoming week
-// should appear in the group overview hero rather than the recent slips list.
+// should appear in the group overview hero.
 func isSpotlightSlip(slip db.Slip, next slips.Next, games []db.Game, now time.Time) bool {
 	if slip.Status == db.SlipGraded {
 		return false
@@ -177,25 +157,22 @@ type groupOverviewSlip struct {
 }
 
 type groupOverviewInput struct {
-	Page            Page
-	Group           db.Group
-	ActiveWeek      *db.Week
-	NextWeek        *db.Week
-	WeekSlips       []groupOverviewSlip
-	WeekGames       []db.Game
-	WeekOdds        []db.Odds
-	PickEmPicks     []db.PickEmPick
-	RecentSlips     []db.RecentSlipRow
-	RecentSlipViews map[int64]slips.View
-	RecordSeason    int
-	GradedSlips     []db.GradedSlip
-	LatestRecap     *RecapLinkView
-	Schedules       []db.GroupSlipSchedule
-	GroupMembers    []db.User
-	DraftSlip       *db.Slip
-	DraftLegs       []db.Leg
-	ViewerID        int64
-	Now             time.Time
+	Page         Page
+	Group        db.Group
+	ActiveWeek   *db.Week
+	NextWeek     *db.Week
+	WeekSlips    []groupOverviewSlip
+	WeekGames    []db.Game
+	WeekOdds     []db.Odds
+	PickEmPicks  []db.PickEmPick
+	RecordSeason int
+	GradedSlips  []db.GradedSlip
+	LatestRecap  *RecapLinkView
+	GroupMembers []db.User
+	DraftSlip    *db.Slip
+	DraftLegs    []db.Leg
+	ViewerID     int64
+	Now          time.Time
 }
 
 func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
@@ -206,7 +183,6 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 
 	weekEval := progress.NewWeek(in.WeekGames, in.WeekOdds)
 	spotlightItems := make([]spotlightItem, 0, len(in.WeekSlips))
-	spotlightIDs := make(map[int64]bool, len(in.WeekSlips))
 	for _, ws := range in.WeekSlips {
 		next := ws.Next
 		if !isSpotlightSlip(ws.Slip, next, in.WeekGames, in.Now) {
@@ -239,7 +215,6 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 			actionLabel = "Watch live"
 		}
 
-		spotlightIDs[ws.Slip.ID] = true
 		spotlightItems = append(spotlightItems, spotlightItem{
 			card: SpotlightSlipCard{
 				ID:             ws.Slip.ID,
@@ -281,51 +256,6 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		spotlight[i] = item.card
 	}
 
-	recent := make([]RecentSlipCard, 0, min(recentSlipsLimit, len(in.RecentSlips)))
-	for _, row := range in.RecentSlips {
-		if spotlightIDs[row.Slip.ID] {
-			continue
-		}
-		label, tone := recentSlipResult(row.Slip)
-		resultClass := recentResultClass(tone)
-		view, hasView := in.RecentSlipViews[row.Slip.ID]
-		slipMemberCount := len(in.GroupMembers)
-		if hasView {
-			slipMemberCount = len(view.Members)
-		}
-		displayMode := slips.EffectiveDisplayMode(row.Slip, len(in.GroupMembers), slipMemberCount)
-		if displayMode == slips.DisplayModeVersus && row.Slip.Status == db.SlipGraded {
-			entry := record.BuildVersusSlipEntry(
-				db.GradedSlip(row),
-				view.Visible,
-				in.GroupMembers,
-			)
-			label, resultClass = versusOutcomeStamp(entry)
-			tone = versusReasonTone(entry)
-		}
-		recent = append(recent, RecentSlipCard{
-			ID:             row.Slip.ID,
-			Name:           row.Slip.Name,
-			WeekLabel:      weekLabel(row.Week),
-			ScopeBadge:     scopeBadge(row.Slip),
-			Mode:           modePresentation(displayMode),
-			IsVersus:       displayMode == slips.DisplayModeVersus,
-			IsSinglePlayer: displayMode == slips.DisplayModeSinglePlayer,
-			ResultLabel:    label,
-			ResultTone:     tone,
-			ResultClass:    resultClass,
-			Href:           fmt.Sprintf("/slips/%d", row.Slip.ID),
-		})
-		if len(recent) >= recentSlipsLimit {
-			break
-		}
-	}
-
-	members := make([]User, 0, len(in.GroupMembers))
-	for _, m := range in.GroupMembers {
-		members = append(members, NewUser(m))
-	}
-
 	var nextWeekLabel string
 	if in.NextWeek != nil {
 		nextWeekLabel = weekLabel(*in.NextWeek)
@@ -353,9 +283,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		PickEm:         buildPickEmOverviewCard(in.ActiveWeek, in.WeekGames, in.PickEmPicks, in.ViewerID),
 		Record:         buildGroupRecordSnapshot(in.RecordSeason, in.GradedSlips),
 		LatestRecap:    in.LatestRecap,
-		RecentSlips:    recent,
-		Schedules:      buildScheduleViews(in.Schedules, len(in.GroupMembers)),
-		Members:        members,
+		MemberCount:    len(in.GroupMembers),
 	}
 }
 
@@ -470,48 +398,6 @@ func buildGroupRecordSnapshot(season int, gradedSlips []db.GradedSlip) GroupReco
 	}
 }
 
-func recentSlipResult(slip db.Slip) (label, tone string) {
-	if slip.Status != db.SlipGraded {
-		return "Closed", "closed"
-	}
-	switch slip.Result {
-	case parlay.Won:
-		return "Won", "won"
-	case parlay.Lost:
-		return "Lost", "lost"
-	case parlay.Push, parlay.Void:
-		return "Push", "push"
-	default:
-		return "Closed", "closed"
-	}
-}
-
-func recentResultClass(tone string) string {
-	switch tone {
-	case "won":
-		return "badge-won"
-	case "lost":
-		return "badge-lost"
-	case "push":
-		return "badge-push"
-	default:
-		return "badge-pending"
-	}
-}
-
-func versusReasonTone(entry record.VersusSlipEntry) string {
-	switch {
-	case entry.WinnerIsHouse:
-		return "lost"
-	case entry.CasherCount > 0:
-		return "won"
-	case entry.EnteredCount > 0:
-		return "push"
-	default:
-		return "lost"
-	}
-}
-
 func slipProgressSummary(
 	displayMode slips.DisplayMode,
 	members []slips.MemberState,
@@ -533,7 +419,8 @@ func slipProgressSummary(
 	return placedCount, fmt.Sprintf("%s · %d/%d picks", memberLabel, legCount, len(members)*legsPerMember)
 }
 
-func buildScheduleViews(schedules []db.GroupSlipSchedule, groupMemberCount int) []ScheduleView {
+// NewScheduleViews formats recurring slip schedules for template rendering.
+func NewScheduleViews(schedules []db.GroupSlipSchedule, groupMemberCount int) []ScheduleView {
 	views := make([]ScheduleView, 0, len(schedules))
 	for _, s := range schedules {
 		displayMode := slips.EffectiveDisplayMode(
@@ -804,15 +691,10 @@ type groupWeekOverviewData struct {
 	weekOdds    []db.Odds
 	pickEmPicks []db.PickEmPick
 	weekSlips   []groupOverviewSlip
-	recentSlips []db.RecentSlipRow
-	viewsByID   map[int64]slips.View
 }
 
-// loadGroupWeekOverviews loads the active week's group slips and the group's
-// recent slips. Only views for the active week's slips carry games, so their
-// Next, Games, WeekGames, LiveMode, and Revealed fields are reliable. Recent
-// slips from other weeks are loaded without their week's games; callers should
-// read only their Members, and their Visible once graded.
+// loadGroupWeekOverviews loads the active week's group slips, games, odds, and
+// Pick-Em picks for the group overview page.
 func (h *slipHandlers) loadGroupWeekOverviews(
 	ctx context.Context,
 	group db.Group,
@@ -821,61 +703,36 @@ func (h *slipHandlers) loadGroupWeekOverviews(
 	now time.Time,
 ) (groupWeekOverviewData, error) {
 	var out groupWeekOverviewData
-	var activeWeekSlips []db.Slip
-	if activeWeek != nil {
-		dbStart := time.Now()
-		groupSlips, openedSlips, err := slips.EnsureWeekSlips(
-			ctx, h.deps.Store, group.ID, activeWeek.ID, now,
-		)
-		if err != nil {
-			return groupWeekOverviewData{}, err
-		}
-		AddDBTiming(ctx, time.Since(dbStart))
-		h.notifySlipsOpened(ctx, user.ID, openedSlips)
-		dbStart = time.Now()
-		out.weekGames, err = h.deps.Store.GamesForWeek(ctx, activeWeek.ID)
-		if err != nil {
-			return groupWeekOverviewData{}, err
-		}
-		AddDBTiming(ctx, time.Since(dbStart))
-		activeWeekSlips = groupSlips
-		if len(out.weekGames) > 0 {
-			dbStart = time.Now()
-			out.pickEmPicks, err = h.deps.Store.PickEmPicksForGroupWeek(ctx, group.ID, activeWeek.ID)
-			if err != nil {
-				return groupWeekOverviewData{}, err
-			}
-			AddDBTiming(ctx, time.Since(dbStart))
-		}
+	if activeWeek == nil {
+		return out, nil
 	}
-
 	dbStart := time.Now()
-	recentSlips, err := h.deps.Store.RecentSlipsForGroup(ctx, group.ID, recentSlipsLimit+len(activeWeekSlips))
+	activeWeekSlips, openedSlips, err := slips.EnsureWeekSlips(
+		ctx, h.deps.Store, group.ID, activeWeek.ID, now,
+	)
 	if err != nil {
 		return groupWeekOverviewData{}, err
 	}
 	AddDBTiming(ctx, time.Since(dbStart))
-	out.recentSlips = recentSlips
-
-	allSlips := make([]db.Slip, 0, len(activeWeekSlips)+len(recentSlips))
-	allSlips = append(allSlips, activeWeekSlips...)
-	seenSlipIDs := make(map[int64]bool, len(activeWeekSlips)+len(recentSlips))
-	for _, slip := range activeWeekSlips {
-		seenSlipIDs[slip.ID] = true
-	}
-	for _, row := range recentSlips {
-		if seenSlipIDs[row.Slip.ID] {
-			continue
-		}
-		seenSlipIDs[row.Slip.ID] = true
-		allSlips = append(allSlips, row.Slip)
-	}
-	gamesByWeek := make(map[int64][]db.Game, 1)
-	if activeWeek != nil {
-		gamesByWeek[activeWeek.ID] = out.weekGames
-	}
+	h.notifySlipsOpened(ctx, user.ID, openedSlips)
 	dbStart = time.Now()
-	views, err := slips.LoadViews(ctx, h.deps.Store, allSlips, user.ID, now, gamesByWeek)
+	out.weekGames, err = h.deps.Store.GamesForWeek(ctx, activeWeek.ID)
+	if err != nil {
+		return groupWeekOverviewData{}, err
+	}
+	AddDBTiming(ctx, time.Since(dbStart))
+	if len(out.weekGames) > 0 {
+		dbStart = time.Now()
+		out.pickEmPicks, err = h.deps.Store.PickEmPicksForGroupWeek(ctx, group.ID, activeWeek.ID)
+		if err != nil {
+			return groupWeekOverviewData{}, err
+		}
+		AddDBTiming(ctx, time.Since(dbStart))
+	}
+
+	gamesByWeek := map[int64][]db.Game{activeWeek.ID: out.weekGames}
+	dbStart = time.Now()
+	views, err := slips.LoadViews(ctx, h.deps.Store, activeWeekSlips, user.ID, now, gamesByWeek)
 	AddDBTiming(ctx, time.Since(dbStart))
 	if err != nil {
 		return groupWeekOverviewData{}, err
@@ -884,28 +741,25 @@ func (h *slipHandlers) loadGroupWeekOverviews(
 	for _, view := range views {
 		viewsByID[view.Slip.ID] = view
 	}
-	out.viewsByID = viewsByID
-	if activeWeek != nil {
-		out.weekSlips = make([]groupOverviewSlip, 0, len(activeWeekSlips))
-		hasLegs := false
-		for _, slip := range activeWeekSlips {
-			view := viewsByID[slip.ID]
-			if view.LegCount > 0 {
-				hasLegs = true
-			}
-			out.weekSlips = append(out.weekSlips, groupOverviewSlip{
-				View: view,
-				Week: *activeWeek,
-			})
+	out.weekSlips = make([]groupOverviewSlip, 0, len(activeWeekSlips))
+	hasLegs := false
+	for _, slip := range activeWeekSlips {
+		view := viewsByID[slip.ID]
+		if view.LegCount > 0 {
+			hasLegs = true
 		}
-		if hasLegs {
-			dbStart := time.Now()
-			out.weekOdds, err = h.deps.Store.OddsForWeek(ctx, activeWeek.ID)
-			if err != nil {
-				return groupWeekOverviewData{}, err
-			}
-			AddDBTiming(ctx, time.Since(dbStart))
+		out.weekSlips = append(out.weekSlips, groupOverviewSlip{
+			View: view,
+			Week: *activeWeek,
+		})
+	}
+	if hasLegs {
+		dbStart := time.Now()
+		out.weekOdds, err = h.deps.Store.OddsForWeek(ctx, activeWeek.ID)
+		if err != nil {
+			return groupWeekOverviewData{}, err
 		}
+		AddDBTiming(ctx, time.Since(dbStart))
 	}
 	return out, nil
 }
@@ -996,13 +850,6 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	AddDBTiming(ctx, time.Since(dbStart))
 
 	dbStart = time.Now()
-	schedules, err := h.deps.Store.GroupSlipSchedules(ctx, group.ID)
-	if err != nil {
-		h.serverError(w, err)
-		return
-	}
-	AddDBTiming(ctx, time.Since(dbStart))
-	dbStart = time.Now()
 	groupMembers, err := h.deps.Store.Members(ctx, group.ID)
 	if err != nil {
 		h.serverError(w, err)
@@ -1042,25 +889,22 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	}
 
 	overview := buildGroupOverviewPage(groupOverviewInput{
-		Page:            page,
-		Group:           group,
-		ActiveWeek:      activeWeek,
-		NextWeek:        nextWeek,
-		WeekSlips:       data.weekSlips,
-		WeekGames:       data.weekGames,
-		WeekOdds:        data.weekOdds,
-		PickEmPicks:     data.pickEmPicks,
-		RecentSlips:     data.recentSlips,
-		RecentSlipViews: data.viewsByID,
-		RecordSeason:    recordSeason,
-		GradedSlips:     gradedSlips,
-		LatestRecap:     latestRecap,
-		Schedules:       schedules,
-		GroupMembers:    groupMembers,
-		DraftSlip:       draftSlip,
-		DraftLegs:       draftLegs,
-		ViewerID:        user.ID,
-		Now:             now,
+		Page:         page,
+		Group:        group,
+		ActiveWeek:   activeWeek,
+		NextWeek:     nextWeek,
+		WeekSlips:    data.weekSlips,
+		WeekGames:    data.weekGames,
+		WeekOdds:     data.weekOdds,
+		PickEmPicks:  data.pickEmPicks,
+		RecordSeason: recordSeason,
+		GradedSlips:  gradedSlips,
+		LatestRecap:  latestRecap,
+		GroupMembers: groupMembers,
+		DraftSlip:    draftSlip,
+		DraftLegs:    draftLegs,
+		ViewerID:     user.ID,
+		Now:          now,
 	})
 	h.renderPageCtx(ctx, w, "week", overview)
 }

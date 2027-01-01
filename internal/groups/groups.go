@@ -34,6 +34,7 @@ type InviteStore interface {
 	Store
 	ByToken(ctx context.Context, token string) (Group, error)
 	Members(ctx context.Context, groupID int64) ([]db.User, error)
+	GroupSlipSchedules(ctx context.Context, groupID int64) ([]db.GroupSlipSchedule, error)
 }
 
 var _ InviteStore = (*db.Store)(nil)

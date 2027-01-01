@@ -363,13 +363,26 @@ func TestGroupWeekSwitchesTheGroupAndRendersSpotlightForSingleSlip(t *testing.T)
 	assert.NotContains(t, body, "ui-ticket-stub-stub",
 		"a pick-step card drops the stub because its copy matched the button")
 	assert.Contains(t, body, "Group record")
-	assert.Contains(t, body, `href="/record?season=`, "the Group Record card links to Record Book")
-	assert.Contains(t, body, "Recent slips")
-	assert.Contains(t, body, "Recurring schedules")
-	assert.Contains(t, body, `href="/slips/new?mode=recurring"`)
-	assert.Contains(t, body, "Members")
-	assert.Contains(t, body, `href="/groups"`)
-	assert.Contains(t, body, "Ada")
+	assert.Equal(t, 1, strings.Count(body, `href="/record?season=`),
+		"the Club strip links to Record Book exactly once")
+	assert.Contains(t, body, "Record Book →")
+	assert.NotContains(t, body, "Full record book")
+	assert.Contains(t, body, `data-club-strip`)
+	assert.Contains(t, body, "1 member · invite & schedules")
+	mainStart := strings.Index(body, `id="content"`)
+	require.NotEqual(t, -1, mainStart)
+	mainEnd := strings.Index(body[mainStart:], `</main>`)
+	require.NotEqual(t, -1, mainEnd)
+	mainBody := body[mainStart : mainStart+mainEnd]
+	assert.Equal(t, 1, strings.Count(mainBody, `href="/groups"`),
+		"the Club strip holds the only /groups link in main content")
+	assert.NotContains(t, body, "Recent slips")
+	assert.NotContains(t, body, "Recurring schedules")
+	assert.NotContains(t, body, `data-match-log="recent"`)
+	assert.NotContains(t, body, `href="/slips/new?mode=recurring"`)
+	assert.NotContains(t, body, ">Members</h2>")
+	assert.NotContains(t, body, "Invite friends")
+	assert.NotContains(t, body, "No finished slips yet.")
 }
 
 func TestGroupWeekRendersMultiSlipViewWhenMultipleSlipsExist(t *testing.T) {
@@ -439,7 +452,7 @@ func TestGroupWeekRendersMultiSlipViewWhenMultipleSlipsExist(t *testing.T) {
 	assert.Contains(t, body, fmt.Sprintf(`/slips/%d/pick`, thuSlip.ID))
 	assert.Contains(t, body, "+ Build a slip")
 	assert.Contains(t, body, fmt.Sprintf(`/slips/draft?week=%d`, fixture.week.ID))
-	assert.Contains(t, body, fmt.Sprintf(`/slips/new?week=%d`, fixture.week.ID))
+	assert.NotContains(t, body, "Custom / recurring", "solo schedule links moved to /groups")
 	assert.Contains(t, body, "Pick 2 more")
 	assert.Contains(t, body, "Solo · 0/2 picks")
 	assert.Contains(t, body, thuKick.Format(time.RFC3339))
@@ -486,9 +499,9 @@ func TestGroupWeekAutoCreatesMultipleScheduledSlipsAndRendersView(t *testing.T) 
 	assert.Contains(t, body, "Playoff Weekend")
 	assert.Contains(t, body, "Weekend Slate")
 	assert.Contains(t, body, "+ New slip")
-	assert.Contains(t, body, "Recurring schedules")
-	assert.Contains(t, body, `href="/slips/new?mode=recurring"`)
-	assert.Contains(t, body, fmt.Sprintf(`/groups/%d/schedules`, fixture.second.ID))
+	assert.NotContains(t, body, "Recurring schedules")
+	assert.NotContains(t, body, `href="/slips/new?mode=recurring"`)
+	assert.NotContains(t, body, fmt.Sprintf(`/groups/%d/schedules`, fixture.second.ID))
 	assert.Equal(t, []int64{fixture.second.ID}, fixture.selections)
 }
 
@@ -664,9 +677,9 @@ func TestGroupWeekRendersQuietStateWithRecentSlipsAndRecord(t *testing.T) {
 	assert.Contains(t, body, "Next up: Week 9.")
 	assert.Contains(t, body, "+ Build a slip")
 	assert.Contains(t, body, fmt.Sprintf(`/slips/draft?week=%d`, fixture.week.ID))
-	assert.Contains(t, body, fmt.Sprintf(`/slips/new?week=%d`, fixture.week.ID))
-	assert.Contains(t, body, "Completed Week 9")
-	assert.Contains(t, body, "Won")
+	assert.NotContains(t, body, "Custom / recurring", "solo schedule links moved to /groups")
+	assert.NotContains(t, body, "Completed Week 9", "graded slips live in the Record Book, not /week")
+	assert.NotContains(t, body, `data-match-log="recent"`)
 	assert.Contains(t, body, "1-0")
 	assert.Contains(t, body, "W1")
 	assert.Contains(t, body, ">Lake House</span>", "the top bar shows the group the page acts in")
@@ -688,15 +701,14 @@ func TestGroupWeekQuietStateWithoutAWeekSaysSo(t *testing.T) {
 	assert.Contains(t, body, "+ Start a slip")
 	assert.Contains(t, body, `href="/slips/new"`)
 	assert.Contains(t, body, "0-0")
-	assert.Contains(
-		t,
-		body,
-		`href="/record?season=`,
-		"the Group Record card links to Record Book before any slips settle",
-	)
-	assert.Contains(t, body, "No finished slips yet.")
-	assert.Contains(t, body, "Members")
-	assert.Contains(t, body, "Ada")
+	assert.Equal(t, 1, strings.Count(body, `href="/record?season=`),
+		"the Club strip links to Record Book before any slips settle")
+	assert.NotContains(t, body, "No finished slips yet.")
+	assert.NotContains(t, body, "Recent slips")
+	assert.NotContains(t, body, "Recurring schedules")
+	assert.NotContains(t, body, ">Members</h2>")
+	assert.Contains(t, body, "1 member · invite & schedules")
+	assert.Contains(t, body, `href="/groups"`)
 }
 
 func TestGroupWeekRefusesANonMember(t *testing.T) {
