@@ -31,7 +31,7 @@ Can run `record-real-wager-odds` and `share-page-front-door` in parallel or ahea
 - [x] **6. `live-today-board`** (`status: implemented`, accepted) — [proposal](live-today-board/proposal.md) |
       [design](live-today-board/design.md)
   - Turn `/live` from slip index into per-game today board using existing streamed scores, plays, and chances.
-- [ ] **7. `pick-dock-slim`** (`status: designed`, accepted) — [proposal](pick-dock-slim/proposal.md) |
+- [x] **7. `pick-dock-slim`** (`status: implemented`, accepted) — [proposal](pick-dock-slim/proposal.md) |
       [design](pick-dock-slim/design.md)
   - Two-state pick dock (full on pick change, slim otherwise) with dynamic bottom reserve.
 - [ ] **8. `share-page-front-door`** (`status: designed`, accepted) — [proposal](share-page-front-door/proposal.md) |

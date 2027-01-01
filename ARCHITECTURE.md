@@ -256,5 +256,7 @@ Every declared text/background pair in `web/tailwind/pairs.css` clears WCAG AA (
 three token-driven tiers (`primary`, `secondary`, `quiet`, with `danger` excluded as semantic) and at most one visible
 `.ui-btn--primary` per screen, enforced by `extra-primary` in `mise run phone-audit` and a Go template guard against
 unmarked `bg-accent` actions. Headings use three type-only roles in `web/tailwind/components/primitives.css`
-(`.ui-page-title`, `.ui-section-label`, `.ui-card-title`), keeping type in the role and color at the call site. See
+(`.ui-page-title`, `.ui-section-label`, `.ui-card-title`), keeping type in the role and color at the call site. On
+phones the fixed pick dock is a two-state bar (full after a pick change, slim once the tray opens, the grabber toggles,
+or eight quiet seconds pass) whose `--dock-reserve` follows the measured `.ui-pick-dock` root height. See
 [Phone-first UI](docs/concepts/phone-ui.md).

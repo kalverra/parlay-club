@@ -1,6 +1,6 @@
 ---
 slug: pick-dock-slim
-status: designed
+status: implemented
 created: "2026-12-31"
 summary: The pick dock collapses to one line with the live chance and payout when nothing has changed since the viewer last opened the tray, and expands to the full ticket when a pick changes.
 accepted_by:

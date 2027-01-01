@@ -6648,7 +6648,7 @@ func dockInner(t *testing.T, out string) string {
 	return out[openEnd:closeStart]
 }
 
-func TestPickDockHasOneActingControl(t *testing.T) {
+func TestPickDockHasTwoActingControls(t *testing.T) {
 	t.Parallel()
 
 	renderer, err := sharedTestRenderer()
@@ -6685,6 +6685,7 @@ func TestPickDockHasOneActingControl(t *testing.T) {
 				SlipID:            1,
 				Picked:            len(legs),
 				Limit:             20,
+				Signature:         "1::100",
 				Legs:              legs,
 				PreviewStakeLabel: "$10",
 				Ticket: webui.TicketView{
@@ -6704,6 +6705,7 @@ func TestPickDockHasOneActingControl(t *testing.T) {
 				SlipID:            1,
 				Picked:            len(legs),
 				Limit:             20,
+				Signature:         "1::100",
 				Legs:              legs,
 				PreviewStakeLabel: "$10",
 				Ticket: webui.TicketView{
@@ -6739,13 +6741,23 @@ func TestPickDockHasOneActingControl(t *testing.T) {
 			rendered, err := renderer.RenderPartial("pick-dock", tc.view)
 			require.NoError(t, err)
 			out := string(rendered)
+			assert.Contains(t, out, `data-dock-state="full"`)
+			assert.Contains(t, out, `data-dock-sig="1::100"`)
 			inner := dockInner(t, out)
 			matches := dockActingTagRE.FindAllStringSubmatch(inner, -1)
-			require.Len(t, matches, 1, "only the bar control may act inside #pick-dock: %s", inner)
+			require.Len(t, matches, 2, "only the grabber toggle and tray bar may act inside #pick-dock: %s", inner)
 			assert.Equal(t, "button", strings.ToLower(matches[0][1]))
+			assert.Equal(t, "button", strings.ToLower(matches[1][1]))
+			assert.Contains(t, inner, `class="ui-dock-grabber"`)
+			assert.Contains(t, inner, `data-dock-toggle`)
+			assert.Contains(t, inner, `aria-expanded="true"`)
+			assert.Contains(t, inner, `data-track="dock-toggle"`)
+			assert.Contains(t, inner, `hx-disinherit="*"`)
 			assert.Contains(t, inner, `class="ui-dock-bar"`)
 			assert.Contains(t, inner, `data-track="open-tray"`)
 			assert.Contains(t, inner, `hx-get="/slips/1/tray"`)
+			assert.Contains(t, inner, `class="ui-dock-slim"`)
+			assert.Contains(t, inner, `Open picks`)
 			assert.Equal(t, 5, strings.Count(inner, `data-dock-tile="`),
 				"eight legs keep five tiles and hand the last cell to the overflow tile")
 			assert.Contains(t, inner, `data-dock-overflow="+3"`)
@@ -6755,6 +6767,89 @@ func TestPickDockHasOneActingControl(t *testing.T) {
 			assert.Contains(t, inner, `data-payout-label`)
 		})
 	}
+}
+
+func TestPickDockSignatureChangesOnAddRemoveAndSwap(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game := addGame(t, fixture, gameKickoff())
+
+	getDock := func() string {
+		rec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick/dock", fixture.slip.ID), nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		return rec.Body.String()
+	}
+	dockSig := func(body string) string {
+		match := regexp.MustCompile(`data-dock-sig="([^"]*)"`).FindStringSubmatch(body)
+		require.Len(t, match, 2, "expected data-dock-sig on #pick-dock")
+		return match[1]
+	}
+
+	// Empty slip renders full default with empty signature.
+	emptyBody := getDock()
+	assert.Contains(t, emptyBody, `data-dock-state="full"`)
+	assert.Empty(t, dockSig(emptyBody))
+
+	// Add a leg.
+	leg1 := addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "SPREAD",
+		Selection:  "BUF -3.5",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Line:       new(-3.5),
+		Odds:       -110,
+	})
+	addedBody := getDock()
+	addedSig := dockSig(addedBody)
+	assert.NotEmpty(t, addedSig)
+	assert.Contains(t, addedBody, `data-dock-picked="1"`)
+
+	// Repeat read without changing legs keeps the signature identical.
+	assert.Equal(t, addedSig, dockSig(getDock()))
+
+	// Updating line/odds (e.g., line sync) changes the signature.
+	_, err := fixture.store.UpdateLeg(t.Context(), db.Leg{
+		ID:         leg1.ID,
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "SPREAD",
+		Selection:  "BUF -4.5",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Line:       new(-4.5),
+		Odds:       -105,
+	})
+	require.NoError(t, err)
+	syncedSig := dockSig(getDock())
+	assert.NotEqual(t, addedSig, syncedSig)
+
+	// Swapping to a new leg changes the signature (new ID) while count stays 1.
+	require.NoError(t, fixture.store.DeleteLeg(t.Context(), leg1.ID))
+	leg2 := addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Odds:       -150,
+	})
+	swappedBody := getDock()
+	swappedSig := dockSig(swappedBody)
+	assert.NotEqual(t, syncedSig, swappedSig)
+	assert.Contains(t, swappedBody, `data-dock-picked="1"`)
+
+	// Remove the leg; signature returns to empty and picked count drops to 0.
+	require.NoError(t, fixture.store.DeleteLeg(t.Context(), leg2.ID))
+	removedBody := getDock()
+	assert.Empty(t, dockSig(removedBody))
+	assert.Contains(t, removedBody, `data-dock-picked="0"`)
 }
 
 func TestPickDockRendersFactorDotsBesideChance(t *testing.T) {

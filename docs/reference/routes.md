@@ -247,7 +247,7 @@ slip outside every group is 404.
 | `GET /slips/{id}/pick/shelf`               | Safe / Balanced / Longshot featured-shelf swap                    | Optional `pickState` query (`?risk=`, `?game=`, `?win=`, `?build=1`, and the rest); `featured-shelf` partial, plus an out-of-band `#pick-state` block when rendered by the shelf route. |
 | `POST /slips/{id}/pick/refresh`            | Force a pick-time odds refresh on an `OPEN` slip                 | Optional `game`, `group`, `cat`, `win`, `sort`; `#pick-body` partial (2m cooldown). Returns 422 when the slip is not `OPEN`. |
 | `GET /slips/{id}/pick/swap`                | Swap sheet for one unpicked row                                 | Row fields in the query; swap partial. |
-| `GET /slips/{id}/pick/dock`                | The fixed dock's count and combined price                       | Dock partial. Refreshes on `tray-updated` and `slip-updated`. |
+| `GET /slips/{id}/pick/dock`                | The fixed dock's count, combined price, and ticket signature    | Dock partial (full/slim faces on phones). Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/tray`                     | The viewer's picks, warnings, and one action, loaded into the dock's sheet | Tray partial. Refreshes on `tray-updated` and `slip-updated`. |
 | `GET /slips/{id}/panel`                    | Members, legs, odds, finalize/placed state, and banner          | Panel partial. Refreshes on `slip-updated`. |
 | `GET /slips/{id}/pairs`                    | Lazy same-game pair readout into the slip panel slot            | `slip-pairs` partial built from `eval.ReportCache.Get` and `eval.ReadPairs`; empty 200 body when the slip is not `OPEN`/`LOCKED`, is live, lacks two counting legs in one game, the report is missing/empty/errored, or no pairs remain. Versus reads only the viewer's own legs. |
@@ -365,7 +365,7 @@ and graded slips, with links to each sibling slip and their status summaries (`(
 | `GET /slips/{id}/pick/players/{playerID}/body` | `#player-lines-body` partial for live/swap refreshes          | `#player-lines-body` partial |
 | `POST /slips/{id}/pick/refresh` | Manual pick-time odds refresh on an `OPEN` slip with upcoming games      | `#pick-body` partial (2m cooldown); 422 when not `OPEN`  |
 | `GET /slips/{id}/pick/swap`     | Swap sheet for one unpicked row                                          | Swap partial |
-| `GET /slips/{id}/pick/dock`     | The fixed dock's count and combined price                                | Dock partial |
+| `GET /slips/{id}/pick/dock`     | The fixed dock's count, combined price, and ticket signature            | Dock partial |
 | `GET /slips/{id}/tray`          | The viewer's picks and warnings, loaded into the dock's sheet             | Tray partial |
 | `GET /games`                    | 303 to the active group's week                                           | Redirect |
 | `GET /games/{id}/props`         | Load one game's props on demand, or render its prop partial               | 200 inline `"Loading props…"` fragment (no sync `Hx-Trigger`; SSE `board-updated` on completion) when `?slip=`, otherwise cached props partial + loading notice |
@@ -474,10 +474,14 @@ name one of their legs, a **How chance adds up** disclosure wrapping the **Hit c
 viewer's legs with remove buttons (`DELETE /legs/{id}?from=tray`), progress, any active **Boost goal** rule checklist
 and boosted payout preview, and one action back to the hub. It loads into the dock's sheet, reads `#pick-state` via
 `hx-include`, and refreshes on `tray-updated` and `slip-updated`. Tray Sync-line, Remove, and Draft-commit forms also
-include `#pick-state`. `GET /slips/{id}/pick/dock` renders the fixed dock's bar: the viewer's leg tiles (capped at six
-with a `+N` overflow) beside a stub with the combined price, Hit chance, and profit preview, plus any active
-**Boost goal** rules and Versus target line, reading `#pick-state` and refreshing on the same two signals. Removing a
-leg from the tray fires both `tray-updated` and `board-updated`, so the dock and the board follow.
+include `#pick-state`. `GET /slips/{id}/pick/dock` renders the fixed dock with a `data-dock-sig` signature of the
+viewer's own legs: a grabber toggle (`hx-disinherit="*"`) and the bar holding both the full face (the viewer's leg tiles
+capped at six with a `+N` overflow, combined price, Hit chance, profit preview, **Boost goal** rules, and Versus target
+line) and the slim one-line face (picked count, Hit chance, payout preview, and "Open picks"). Below `lg`, the browser
+collapses the dock to slim when the signature matches what the viewer last saw (via opening the tray, tapping the
+grabber, or eight quiet seconds); unchanged stream refreshes keep a slim dock slim. It reads `#pick-state` and refreshes
+on the same two signals. Removing a leg from the tray fires both `tray-updated` and `board-updated`, so the dock and the
+board follow.
 
 A game with stored lines but no prop rows offers "Load them" on its slate card and in its open detail. The button calls
 `GET /games/{id}/props?slip=` with `hx-swap="outerHTML"` and `hx-disabled-elt="this"`, which kicks off `KickGameProps`

@@ -209,18 +209,18 @@ and a grabber that must not inherit the dock's HTMX attributes, across template,
 Risk: high (the dock is on every pick screen and the state transition only runs in a browser, so unit and string tests
 cover the pieces while the behavior itself needs a phone review to prove)
 
-- [ ] Add `Signature` to `PickDockView` in `internal/web/pick.go` (the viewer's own legs' ids, lines, and odds, in tray
+- [x] Add `Signature` to `PickDockView` in `internal/web/pick.go` (the viewer's own legs' ids, lines, and odds, in tray
       order) and render `data-dock-sig` on `#pick-dock`; restructure the `pick-dock` partial so the grabber is a sibling
       `<button class="ui-dock-grabber" data-dock-toggle aria-expanded data-track="dock-toggle" hx-disinherit="*">` above
       the unchanged `.ui-dock-bar`, add the `ui-dock-slim` line (picked count, `price-chance`, payout hooks, "Open
       picks") inside the bar, keep `data-dock-state="full"` as the rendered default, and add `dock-toggle` to
       `engagementTapNames`; update `TestPickDockHasOneActingControl` to allow exactly the tray bar and the grabber
       toggle.
-- [ ] Add the slim and full rules to `web/tailwind/components/chrome.css` and the below-`lg` scope in
+- [x] Add the slim and full rules to `web/tailwind/components/chrome.css` and the below-`lg` scope in
       `web/tailwind/overrides/chrome.css` (grabber band and slim column with a `44px` tap area, `display: none` on
       tiles, stub, cues, and effect in slim, nothing above `lg`), and regenerate `web/static/app.css` with
       `go generate ./...`.
-- [ ] Add the dock state module to `web/static/app.js` following the `boostGoalStoragePrefix` pattern
+- [x] Add the dock state module to `web/static/app.js` following the `boostGoalStoragePrefix` pattern
       (`pc_dock_seen_<slipID>` in `sessionStorage` with a guarded read and write): apply the state on load, in
       `htmx:afterSwap`, and in `htmx:oobAfterSwap` beside `syncPickDockPulse`, record the signature when the
       `#pick-tray-body` swap opens the tray, when the grabber toggles, and after eight quiet seconds, re-observe the
@@ -234,11 +234,11 @@ plus doc edits that name the new phone-layout invariant)
 Risk: medium (a wrong reserve hides the last market row or leaves dead space on every pick screen; the `layout_test.go`
 pins and the phone audit catch it in part, the 360px review covers the rest)
 
-- [ ] Change `measureDockReserve` in `web/static/app.js` to measure the `.ui-pick-dock` root rather than `.ui-dock-bar`,
+- [x] Change `measureDockReserve` in `web/static/app.js` to measure the `.ui-pick-dock` root rather than `.ui-dock-bar`,
       keep the tab bar height and root font size in the sum, and prove in a test that a slim dock shrinks
       `--dock-reserve` while the full dock still clears the last row; update the dock regexes in
       `internal/web/layout_test.go` for the new child order.
-- [ ] Update the docs this behavior changes: `ARCHITECTURE.md` under **Phone-first layout and density** (the pick dock
+- [x] Update the docs this behavior changes: `ARCHITECTURE.md` under **Phone-first layout and density** (the pick dock
       is a two-state bar whose reserve follows its measured height), `docs/concepts/slips.md` (the dock paragraph and
       the `--dock-reserve` sentence in the pick board section), and `docs/reference/routes.md` (the
       `/slips/{id}/pick/dock` rows and the dock paragraph); leave `docs/concepts/phone-ui.md` untouched unless a bullet

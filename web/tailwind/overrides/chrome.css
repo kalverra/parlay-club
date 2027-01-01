@@ -64,6 +64,39 @@ body:has(.ui-tab-bar) .ui-pick-dock {
   #content:has(.ui-pick-dock) {
     padding-bottom: calc(var(--dock-reserve) + env(safe-area-inset-bottom));
   }
+
+  #pick-dock[data-dock-state="slim"] {
+    flex-direction: row;
+    align-items: stretch;
+  }
+
+  #pick-dock[data-dock-state="slim"] .ui-dock-grabber {
+    flex: 0 0 2.75rem;
+    width: 2.75rem;
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  #pick-dock[data-dock-state="slim"] .ui-dock-bar {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 2.75rem;
+    padding: 0.25rem 0.625rem 0.25rem 0.25rem;
+  }
+
+  #pick-dock[data-dock-state="slim"] .ui-dock-tiles,
+  #pick-dock[data-dock-state="slim"] .ui-dock-stub,
+  #pick-dock[data-dock-state="slim"] .ui-dock-cues,
+  #pick-dock[data-dock-state="slim"] .ui-dock-effect,
+  #pick-dock[data-dock-state="slim"] .ui-dock-empty {
+    display: none;
+  }
+
+  #pick-dock[data-dock-state="slim"] .ui-dock-slim {
+    display: flex;
+  }
 }
 
 /* Wide pick pages flow the dock under the two-pane board so it never covers
@@ -74,7 +107,8 @@ body:has(.ui-tab-bar) .ui-pick-dock {
     inset: auto;
   }
 
-  .ui-dock-grabber {
+  .ui-dock-grabber,
+  .ui-dock-slim {
     display: none;
   }
 

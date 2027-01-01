@@ -6216,12 +6216,25 @@
   class="ui-pick-dock fixed inset-x-0 z-20 border-t border-chrome-border bg-chrome/95 text-chrome-ink pb-[env(safe-area-inset-bottom)] backdrop-blur"
   data-slip-id="{{.SlipID}}"
   data-dock-picked="{{.Picked}}"
+  data-dock-sig="{{.Signature}}"
+  data-dock-state="full"
   {{if .BoostStatus.Active}}data-boost-book="{{.BoostGoal.NormalizedBook}}" data-boost-pct="{{.BoostPctInput}}"{{end}}
   hx-get="/slips/{{.SlipID}}/pick/dock"
   hx-trigger="tray-updated from:body, slip-updated from:body"
   hx-include="#pick-state"
   hx-swap="outerHTML"
 >
+  <button
+    type="button"
+    class="ui-dock-grabber"
+    data-dock-toggle
+    aria-expanded="true"
+    aria-label="Collapse picks dock"
+    data-track="dock-toggle"
+    hx-disinherit="*"
+  >
+    <span class="ui-dock-grabber-pill" aria-hidden="true"></span>
+  </button>
   <button
     type="button"
     class="ui-dock-bar"
@@ -6232,7 +6245,20 @@
     hx-swap="innerHTML"
     aria-label="{{if .Ticket.Legs}}{{len .Ticket.Legs}} {{if eq (len .Ticket.Legs) 1}}leg{{else}}legs{{end}} {{if .Ticket.Shared}}on the ticket{{else}}picked{{end}}{{if .Ticket.Chance}}, {{.Ticket.Chance}}{{if .Ticket.ImpliedChance}} implied{{end}} chance{{end}}{{if .Ticket.Profit}}, {{.Ticket.StakeLabel}} profits {{.Ticket.Profit}}{{end}}{{if .Ticket.ShowEffect}}, {{.Ticket.EffectLine}}{{end}}{{else}}No picks yet{{end}}. Open picks"
   >
-    <span class="ui-dock-grabber" aria-hidden="true"></span>
+    <span class="ui-dock-slim">
+      <span class="ui-dock-slim-main min-w-0 truncate">
+        {{if .Ticket.Legs}}
+          <span class="ui-dock-slim-count">{{.Picked}} {{if eq .Picked 1}}leg{{else}}legs{{end}}</span>
+          <span class="ui-dock-slim-chance">{{template "price-chance" .Ticket.PriceChance}}</span>
+          {{if .Ticket.Profit}}
+            <span class="ui-dock-slim-profit" data-payout data-decimal-odds="{{printf "%.6f" .Ticket.Decimal}}"><span data-payout-label>{{.Ticket.StakeLabel}}</span> &rarr; <span data-payout-profit>{{.Ticket.Profit}}</span></span>
+          {{end}}
+        {{else}}
+          <span class="ui-dock-slim-empty">{{if .IsDraft}}Tap a line to start{{else}}No picks yet{{end}}</span>
+        {{end}}
+      </span>
+      <span class="ui-dock-slim-open shrink-0">Open picks</span>
+    </span>
     {{if .Ticket.ShowEffect}}
       <span class="ui-dock-effect" data-dock-effect>{{.Ticket.EffectLine}}</span>
     {{end}}

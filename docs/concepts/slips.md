@@ -413,12 +413,15 @@ The hub's pick step opens `GET /slips/{id}/pick`, a focused screen whose header 
 no bottom bar. It is a game slate with the open game's picks beside it. On a phone the slate fills the screen and a game
 opens a drilldown with an "All games" back link; at `lg` the slate and detail sit in a `22rem + 1fr` grid and scroll on
 their own while the page body stays put. A fixed dock sits at the bottom on phones and flows under the two-pane board at
-`lg`, so the picks stay in reach while the slate moves. On phones the page reserves the measured bar height above the
-bottom tab bar through `--dock-reserve` (with a two-row fallback) so the last row is never hidden. On a page that also
-draws the bottom tab bar (Build), the dock floats directly above the bar instead of on top of it; both read their height
-from the shared `--tab-bar-h` token. The page sets `Page.Wide`, so the header, main, and dock widen to `max-w-6xl`, and
-carries the slip's `data-live-url`, so it still opens one stream per page. The dock is only on this screen; the hub
-keeps its panel and banner.
+`lg`, so the picks stay in reach while the slate moves. On phones the dock has two states managed in the browser via
+`sessionStorage`: full (tiles, stub, and cues) after a viewer pick changes, and slim (one line with chance, payout, and
+"Open picks") once the viewer opens the tray, taps the grabber toggle, or waits eight quiet seconds. On phones the page
+reserves the measured `.ui-pick-dock` root height above the bottom tab bar through `--dock-reserve` (with a two-row
+fallback) so a slim dock returns space to the board and the last row is never hidden. On a page that also draws the
+bottom tab bar (Build), the dock floats directly above the bar instead of on top of it; both read their height from the
+shared `--tab-bar-h` token. The page sets `Page.Wide`, so the header, main, and dock widen to `max-w-6xl`, and carries
+the slip's `data-live-url`, so it still opens one stream per page. The dock is only on this screen; the hub keeps its
+panel and banner.
 
 `internal/board` turns the week's stored odds into rows. It reads nothing itself. Before building rows and cards, the
 pick board filters the week's games for the active slip using `slips.FilterGamesForSlip`. Games outside the slip's scope

@@ -79,6 +79,7 @@ var engagementTapNames = map[string]bool{
 	"delete-slip":                true,
 	"dev-sign-in":                true,
 	"discard-draft":              true,
+	"dock-toggle":                true,
 	"docs-search":                true,
 	"edit-leg":                   true,
 	"grade-leg":                  true,

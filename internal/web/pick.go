@@ -274,6 +274,7 @@ type PickDockView struct {
 	DraftError            string
 	Picked                int
 	Limit                 int
+	Signature             string
 	PreviewStake          float64
 	PreviewStakeLabel     string
 	BoostGoal             board.BoostGoal
@@ -1912,6 +1913,7 @@ func (h *slipHandlers) dockFrom(
 		IsDraft:      isDraft,
 		Picked:       len(view.Mine),
 		Limit:        pickLegLimit(slip),
+		Signature:    dockSignature(view.Mine),
 		VersusTicket: buildVersusTicketChance(slip, view.Mine),
 	}
 	if isDraft && h.deps.Store != nil {
@@ -2149,6 +2151,21 @@ func combinedLegsFor(legs []db.Leg) []parlay.Leg {
 		})
 	}
 	return out
+}
+
+func dockSignature(legs []db.Leg) string {
+	if len(legs) == 0 {
+		return ""
+	}
+	parts := make([]string, 0, len(legs))
+	for _, leg := range legs {
+		line := ""
+		if leg.Line != nil {
+			line = strconv.FormatFloat(*leg.Line, 'f', -1, 64)
+		}
+		parts = append(parts, fmt.Sprintf("%d:%s:%d", leg.ID, line, leg.Odds))
+	}
+	return strings.Join(parts, ",")
 }
 
 func buildTrayLegs(

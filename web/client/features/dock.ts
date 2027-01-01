@@ -1,32 +1,71 @@
-// Reserve room for the fixed phone dock on pick pages and pulse it when the
-// picked count changes. The bar grows with its tile rows, so measure the
-// rendered bar instead of trusting one fixed height; #content reads
-// --dock-reserve and carries a two-row fallback until this runs.
+// Reserve room for the fixed phone dock on pick pages, manage its full/slim
+// state in sessionStorage keyed by slip ID, and pulse it when the picked count
+// changes. The dock grows with its tile rows and grabber band, so measure the
+// rendered .ui-pick-dock root instead of trusting one fixed height; #content
+// reads --dock-reserve and carries a two-row fallback until this runs.
 
 import type { ClientContext } from "../core/context.ts";
 import { swappedRoot } from "../core/dom.ts";
 import { triggerConfirmPulse } from "../core/pulse.ts";
+import { readSessionString, removeSessionString, writeSessionString } from "../core/storage.ts";
+import type { StorageLike } from "../core/storage.ts";
+
+const dockSeenStoragePrefix = "pc_dock_seen_";
+export const DOCK_QUIET_MS = 8000;
+
+export type DockDisplayState = "full" | "slim";
 
 export interface DockState {
   observer: ResizeObserver | null;
-  observedBar: Element | null;
+  observedDock: Element | null;
   observedTabBar: Element | null;
   lastPickedCount: number | null;
+  quietTimer: ReturnType<typeof setTimeout> | null;
+  quietSlipId: string | null;
+  quietSig: string | null;
 }
 
 export type RootFontSizeReader = (element: Element) => string;
 
+export function dockSeenStorageKey(slipId: string): string {
+  return `${dockSeenStoragePrefix}${slipId}`;
+}
+
+export function readDockSeen(slipId: string, storage?: StorageLike | null): string | null {
+  if (!slipId) {
+    return null;
+  }
+  return readSessionString(dockSeenStorageKey(slipId), null, storage);
+}
+
+export function writeDockSeen(slipId: string, sig: string, storage?: StorageLike | null): void {
+  if (!slipId) {
+    return;
+  }
+  writeSessionString(dockSeenStorageKey(slipId), sig, storage);
+}
+
+export function clearDockSeen(slipId: string, storage?: StorageLike | null): void {
+  if (!slipId) {
+    return;
+  }
+  removeSessionString(dockSeenStorageKey(slipId), storage);
+}
+
 export function createDockState(): DockState {
   return {
     observer: null,
-    observedBar: null,
+    observedDock: null,
     observedTabBar: null,
     lastPickedCount: null,
+    quietTimer: null,
+    quietSlipId: null,
+    quietSig: null,
   };
 }
 
-export function dockReservePixels(barHeight: number, tabHeight: number, rootFontSize: number): number {
-  return Math.ceil(barHeight + tabHeight + rootFontSize);
+export function dockReservePixels(dockHeight: number, tabHeight: number, rootFontSize: number): number {
+  return Math.ceil(dockHeight + tabHeight + rootFontSize);
 }
 
 export function measureDockReserve(
@@ -38,15 +77,17 @@ export function measureDockReserve(
     doc.documentElement.style.removeProperty("--dock-reserve");
     return;
   }
-  const bar = dock.querySelector(".ui-dock-bar") || dock;
-  const barHeight = bar.getBoundingClientRect().height;
-  if (!(barHeight > 0)) {
+  const dockHeight = dock.getBoundingClientRect().height;
+  if (!(dockHeight > 0)) {
     return;
   }
   const tabBar = doc.querySelector("nav.ui-tab-bar");
   const tabHeight = tabBar ? tabBar.getBoundingClientRect().height : 0;
   const rootFontSize = Number.parseFloat(readRootFontSize(doc.documentElement)) || 16;
-  doc.documentElement.style.setProperty("--dock-reserve", `${dockReservePixels(barHeight, tabHeight, rootFontSize)}px`);
+  doc.documentElement.style.setProperty(
+    "--dock-reserve",
+    `${dockReservePixels(dockHeight, tabHeight, rootFontSize)}px`,
+  );
 }
 
 export function observeDockReserve(state: DockState, doc: Document = document): void {
@@ -54,15 +95,14 @@ export function observeDockReserve(state: DockState, doc: Document = document): 
     state.observer = new ResizeObserver(() => measureDockReserve(doc));
   }
   const dock = doc.querySelector(".ui-pick-dock");
-  const bar = dock ? dock.querySelector(".ui-dock-bar") || dock : null;
   const tabBar = doc.querySelector("nav.ui-tab-bar");
-  if (state.observer && bar !== state.observedBar) {
-    if (state.observedBar) {
-      state.observer.unobserve(state.observedBar);
+  if (state.observer && dock !== state.observedDock) {
+    if (state.observedDock) {
+      state.observer.unobserve(state.observedDock);
     }
-    state.observedBar = bar;
-    if (bar) {
-      state.observer.observe(bar);
+    state.observedDock = dock;
+    if (dock) {
+      state.observer.observe(dock);
     }
   }
   if (state.observer && tabBar !== state.observedTabBar) {
@@ -77,8 +117,139 @@ export function observeDockReserve(state: DockState, doc: Document = document): 
   measureDockReserve(doc);
 }
 
+function findDock(root: Element | Document, doc: Document): Element | null {
+  return root instanceof Element && root.id === "pick-dock" ? root : doc.getElementById("pick-dock");
+}
+
+function syncDockToggleAria(dock: Element, next: DockDisplayState): void {
+  const toggle = dock.querySelector("[data-dock-toggle]");
+  if (!toggle) {
+    return;
+  }
+  toggle.setAttribute("aria-expanded", next === "full" ? "true" : "false");
+  toggle.setAttribute("aria-label", next === "full" ? "Collapse picks dock" : "Expand picks dock");
+}
+
+export function clearDockQuietTimer(state: DockState): void {
+  if (state.quietTimer !== null) {
+    clearTimeout(state.quietTimer);
+    state.quietTimer = null;
+  }
+  state.quietSlipId = null;
+  state.quietSig = null;
+}
+
+export function scheduleDockQuietSlim(
+  state: DockState,
+  dock: Element,
+  doc: Document = document,
+  storage?: StorageLike | null,
+): void {
+  const slipId = dock.getAttribute("data-slip-id") || "";
+  const sig = dock.getAttribute("data-dock-sig") ?? "";
+  if (!slipId) {
+    clearDockQuietTimer(state);
+    return;
+  }
+  if (state.quietTimer !== null && state.quietSlipId === slipId && state.quietSig === sig) {
+    return;
+  }
+  clearDockQuietTimer(state);
+  state.quietSlipId = slipId;
+  state.quietSig = sig;
+  state.quietTimer = setTimeout(() => {
+    state.quietTimer = null;
+    state.quietSlipId = null;
+    state.quietSig = null;
+    const current = doc.getElementById("pick-dock");
+    if (!current) {
+      return;
+    }
+    if ((current.getAttribute("data-slip-id") || "") !== slipId) {
+      return;
+    }
+    if ((current.getAttribute("data-dock-sig") ?? "") !== sig) {
+      return;
+    }
+    writeDockSeen(slipId, sig, storage);
+    current.setAttribute("data-dock-state", "slim");
+    syncDockToggleAria(current, "slim");
+    observeDockReserve(state, doc);
+  }, DOCK_QUIET_MS);
+}
+
+export function applyDockState(
+  state: DockState,
+  root: Element | Document,
+  doc: Document = document,
+  storage?: StorageLike | null,
+): void {
+  const dock = findDock(root, doc);
+  if (!dock) {
+    clearDockQuietTimer(state);
+    observeDockReserve(state, doc);
+    return;
+  }
+  const slipId = dock.getAttribute("data-slip-id") || "";
+  if (!slipId) {
+    clearDockQuietTimer(state);
+    observeDockReserve(state, doc);
+    return;
+  }
+  const sig = dock.getAttribute("data-dock-sig") ?? "";
+  const seen = readDockSeen(slipId, storage);
+  const next: DockDisplayState = seen !== null && sig === seen ? "slim" : "full";
+  dock.setAttribute("data-dock-state", next);
+  syncDockToggleAria(dock, next);
+  if (next === "slim") {
+    clearDockQuietTimer(state);
+  } else {
+    scheduleDockQuietSlim(state, dock, doc, storage);
+  }
+  observeDockReserve(state, doc);
+}
+
+export function markDockSeen(state: DockState, doc: Document = document, storage?: StorageLike | null): void {
+  const dock = doc.getElementById("pick-dock");
+  if (!dock) {
+    return;
+  }
+  const slipId = dock.getAttribute("data-slip-id") || "";
+  if (!slipId) {
+    return;
+  }
+  const sig = dock.getAttribute("data-dock-sig") ?? "";
+  writeDockSeen(slipId, sig, storage);
+  clearDockQuietTimer(state);
+  dock.setAttribute("data-dock-state", "slim");
+  syncDockToggleAria(dock, "slim");
+  observeDockReserve(state, doc);
+}
+
+export function toggleDockState(state: DockState, doc: Document = document, storage?: StorageLike | null): void {
+  const dock = doc.getElementById("pick-dock");
+  if (!dock) {
+    return;
+  }
+  const slipId = dock.getAttribute("data-slip-id") || "";
+  const sig = dock.getAttribute("data-dock-sig") ?? "";
+  const current = dock.getAttribute("data-dock-state") === "slim" ? "slim" : "full";
+  if (current === "slim") {
+    clearDockSeen(slipId, storage);
+    dock.setAttribute("data-dock-state", "full");
+    syncDockToggleAria(dock, "full");
+    scheduleDockQuietSlim(state, dock, doc, storage);
+  } else {
+    writeDockSeen(slipId, sig, storage);
+    clearDockQuietTimer(state);
+    dock.setAttribute("data-dock-state", "slim");
+    syncDockToggleAria(dock, "slim");
+  }
+  observeDockReserve(state, doc);
+}
+
 export function syncPickDockPulse(state: DockState, root: Element | Document, doc: Document = document): void {
-  const dock = root instanceof Element && root.id === "pick-dock" ? root : doc.getElementById("pick-dock");
+  const dock = findDock(root, doc);
   if (!dock) {
     state.lastPickedCount = null;
     return;
@@ -102,9 +273,18 @@ export function initDock(ctx: ClientContext): void {
     observeDockReserve(state);
   });
 
+  document.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || !target.closest("[data-dock-toggle]")) {
+      return;
+    }
+    event.preventDefault();
+    toggleDockState(state);
+  });
+
   const start = () => {
     syncPickDockPulse(state, document);
-    observeDockReserve(state);
+    applyDockState(state, document);
   };
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", start);
@@ -113,12 +293,17 @@ export function initDock(ctx: ClientContext): void {
   }
 
   ctx.bus.on("htmx:afterSwap", (event) => {
-    syncPickDockPulse(state, swappedRoot(event));
-    observeDockReserve(state);
+    const root = swappedRoot(event);
+    if (root instanceof Element && root.id === "pick-tray-body") {
+      markDockSeen(state);
+    }
+    syncPickDockPulse(state, root);
+    applyDockState(state, root);
   });
 
   ctx.bus.on("htmx:oobAfterSwap", (event) => {
-    syncPickDockPulse(state, swappedRoot(event));
-    observeDockReserve(state);
+    const root = swappedRoot(event);
+    syncPickDockPulse(state, root);
+    applyDockState(state, root);
   });
 }
