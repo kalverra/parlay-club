@@ -371,21 +371,74 @@ export function syncTrayBankroll(container: Element, stake: number): void {
   note.classList.toggle("hidden", !copy);
 }
 
+function americanToDecimalClient(american: number): number {
+  if (!Number.isFinite(american) || american === 0 || (american > -100 && american < 100)) {
+    return 0;
+  }
+  if (american > 0) {
+    return 1 + american / 100;
+  }
+  return 1 + 100 / -american;
+}
+
+function decimalToAmericanClient(decimal: number): number {
+  if (!Number.isFinite(decimal) || decimal <= 1) {
+    return 0;
+  }
+  if (decimal >= 2) {
+    return Math.round((decimal - 1) * 100);
+  }
+  return Math.round(-100 / (decimal - 1));
+}
+
+export function syncWagerPriceControls(form: Element | null): void {
+  if (!(form instanceof Element)) {
+    return;
+  }
+  const oddsInput = form.querySelector<HTMLInputElement>('input[name="odds"]');
+  const unknownInput = form.querySelector<HTMLInputElement>('input[name="price_unknown"]');
+  const boostInput = form.querySelector<HTMLInputElement>('input[name="boost"]');
+  const hintEl = form.querySelector<HTMLElement>("[data-wager-boost-hint]");
+  const unknown = Boolean(unknownInput?.checked);
+  if (oddsInput) {
+    oddsInput.disabled = unknown;
+    oddsInput.required = !unknown;
+  }
+  if (!hintEl) {
+    return;
+  }
+  const straightDecimal = Number.parseFloat((form as HTMLElement).dataset?.straightDecimal || "0");
+  const parsedBoost = Number.parseFloat(boostInput?.value || "");
+  const boost = Number.isFinite(parsedBoost) && parsedBoost > 0 ? parsedBoost : 0;
+  const typedOdds = !unknown ? Number.parseInt(oddsInput?.value || "", 10) : Number.NaN;
+  const typedDecimal = Number.isFinite(typedOdds) ? americanToDecimalClient(typedOdds) : 0;
+  const showHint =
+    !unknown && boost > 0 && Number.isFinite(straightDecimal) && straightDecimal > 1 && typedDecimal > straightDecimal + 1e-6;
+  hintEl.classList.toggle("hidden", !showHint);
+}
+
 export function syncWagerBankroll(form: Element | null): void {
   if (!(form instanceof Element)) {
     return;
   }
+  syncWagerPriceControls(form);
   const container = form.querySelector<HTMLElement>("[data-wager-bankroll]");
   if (!container) {
     return;
   }
   const stakeInput = form.querySelector<HTMLInputElement>('input[name="stake"]');
   const oddsInput = form.querySelector<HTMLInputElement>('input[name="odds"]');
+  const unknownInput = form.querySelector<HTMLInputElement>('input[name="price_unknown"]');
   const boostInput = form.querySelector<HTMLInputElement>('input[name="boost"]');
   const feeInput = form.querySelector<HTMLInputElement>('input[name="protection_fee"]');
   const parsedStake = Number.parseFloat(stakeInput?.value || "");
   const stake = Number.isFinite(parsedStake) && parsedStake > 0 ? parsedStake : 0;
-  const odds = Number.parseInt(oddsInput?.value || "", 10);
+  const rawOdds = unknownInput?.checked || oddsInput?.disabled ? "" : oddsInput?.value || "";
+  let odds = Number.parseInt(rawOdds, 10);
+  if (!Number.isFinite(odds) || odds === 0) {
+    const straightDecimal = Number.parseFloat((form as HTMLElement).dataset?.straightDecimal || "0");
+    odds = decimalToAmericanClient(straightDecimal);
+  }
   const parsedBoost = Number.parseFloat(boostInput?.value || "");
   const boost = Number.isFinite(parsedBoost) && parsedBoost > 0 ? parsedBoost : 0;
   const feePct = feeInput && feeInput.checked ? Number.parseFloat(feeInput.value || "0") || 0 : 0;

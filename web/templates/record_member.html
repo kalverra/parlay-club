@@ -102,6 +102,9 @@
         <p class="mt-0.5 text-xs text-surface-ink-subtle">
           {{.VersusMember.WagerCount}} logged wager{{if ne .VersusMember.WagerCount 1}}s{{end}}
         </p>
+        {{if .VersusMember.UnpricedWinsNote}}
+          <p class="mt-0.5 text-xs text-warning-ink" data-unpriced-wins-note>{{.VersusMember.UnpricedWinsNote}}</p>
+        {{end}}
       </div>
     </div>
 
@@ -260,6 +263,9 @@
         <p class="mt-0.5 text-xs text-surface-ink-subtle">
           {{.Member.WagerCount}} logged wager{{if ne .Member.WagerCount 1}}s{{end}}
         </p>
+        {{if .Member.UnpricedWinsNote}}
+          <p class="mt-0.5 text-xs text-warning-ink" data-unpriced-wins-note>{{.Member.UnpricedWinsNote}}</p>
+        {{end}}
       </div>
     </div>
 

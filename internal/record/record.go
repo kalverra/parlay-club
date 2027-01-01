@@ -93,6 +93,7 @@ type MemberRow struct {
 	TerroristCount    int
 	ParlayTerrorist   bool
 	WagerCount        int
+	UnpricedWins      int
 	DollarPL          *float64
 	Tags              []Tag
 }
@@ -271,6 +272,9 @@ func accumulateWagers(wagers []Wager, gradedByID map[int64]Slip, stats map[int64
 			continue
 		}
 		st.wagerCount++
+		if s.Result == parlay.Won && w.Odds == 0 {
+			st.unpricedWins++
+		}
 		dec := parlay.AmericanToDecimal(w.Odds)
 		st.dollarPL += parlay.WagerPL(s.Result, w.Stake, dec, w.BoostPct, w.ProtectionFeePct)
 	}
@@ -330,6 +334,7 @@ func buildLeaderboardRows(stats map[int64]*memberStats) []MemberRow {
 			TerroristCount:    st.terroristCount,
 			ParlayTerrorist:   maxTerrorist > 0 && st.terroristCount == maxTerrorist,
 			WagerCount:        st.wagerCount,
+			UnpricedWins:      st.unpricedWins,
 			DollarPL:          dollarPL,
 		}
 		row.Tags = evaluateTags(row, st, meanImpliedPct)
@@ -363,6 +368,7 @@ type memberStats struct {
 	currentLossStreak int
 	terroristCount    int
 	wagerCount        int
+	unpricedWins      int
 	dollarPL          float64
 }
 

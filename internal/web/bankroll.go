@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"math"
 	"net/http"
 	"strconv"
@@ -48,8 +49,9 @@ type BankrollView struct {
 	AvailableValue  float64
 	InPlay          string
 	Total           string
-	SettledPL       string
-	Entries         []BankrollEntryView
+	SettledPL        string
+	UnpricedWinsNote string
+	Entries          []BankrollEntryView
 	Settings        BankrollSettingsView
 	KellySamples    []BankrollKellySample
 	Horizon         BankrollHorizonPreview
@@ -393,7 +395,8 @@ func buildBankrollView(summary bankroll.Summary, limit bankroll.LimitState) Bank
 		AvailableValue: roundMoney(summary.Balance.Available),
 		InPlay:         bankroll.FormatDollars(summary.Balance.InPlay),
 		Total:          bankroll.FormatDollars(summary.Balance.TotalBalance),
-		SettledPL:      bankroll.FormatDollars(summary.Balance.SettledWagerPL),
+		SettledPL:        bankroll.FormatDollars(summary.Balance.SettledWagerPL),
+		UnpricedWinsNote: unpricedWinsNote(summary.Balance.UnpricedWins),
 		Settings: BankrollSettingsView{
 			SizingMode:    string(settings.SizingMode),
 			BaseUnitPct:   formatInputNumber(settings.BaseUnitPct),
@@ -709,5 +712,16 @@ func bankrollEntryKindLabel(kind db.BankrollEntryKind) string {
 		return "Adjustment"
 	default:
 		return string(kind)
+	}
+}
+
+func unpricedWinsNote(count int) string {
+	switch count {
+	case 0:
+		return ""
+	case 1:
+		return "1 win is waiting on its price"
+	default:
+		return fmt.Sprintf("%d wins are waiting on their price", count)
 	}
 }

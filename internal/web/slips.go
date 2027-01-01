@@ -56,6 +56,7 @@ var ruleErrors = []error{
 	slips.ErrRiskTagInvalid,
 	slips.ErrReasoningTakeTooLong,
 	slips.ErrWagerStakeInvalid,
+	slips.ErrWagerPriceMissing,
 	slips.ErrWagerOddsInvalid,
 	slips.ErrWagerBoostInvalid,
 	slips.ErrWagerProtectionFeeInvalid,
@@ -717,21 +718,28 @@ type SGPHaircutView struct {
 
 // WagerView is the signed-in user's logged bet form on a slip.
 type WagerView struct {
-	SlipID            int64
-	HasWager          bool
-	FromPlacedPrompt  bool
-	Book              string
-	Stake             string
-	Odds              string
-	Boost             string
-	ProtectionChecked bool
-	ProtectionFeePct  string
-	ProtectionFee     string
-	TotalCost         string
-	Return            string
-	Profit            string
-	SGPHaircut        SGPHaircutView
-	Bankroll          WagerBankrollView
+	SlipID              int64
+	HasWager            bool
+	FromPlacedPrompt    bool
+	Book                string
+	Stake               string
+	Odds                string
+	PriceUnknown        bool
+	IsLegacy            bool
+	SameGame            bool
+	StraightDecimal     float64
+	StraightAmerican    int
+	StraightPriceChance PriceChanceView
+	StraightBook        string
+	Boost               string
+	ProtectionChecked   bool
+	ProtectionFeePct    string
+	ProtectionFee       string
+	TotalCost           string
+	Return              string
+	Profit              string
+	SGPHaircut          SGPHaircutView
+	Bankroll            WagerBankrollView
 }
 
 // WagerBankrollView carries the private bankroll suggestion, soft heads-up
@@ -1742,10 +1750,19 @@ func (h *slipHandlers) setWager(w http.ResponseWriter, r *http.Request) {
 		h.writeFormError(w, "Stake needs to be a number.")
 		return
 	}
-	odds, err := strconv.Atoi(strings.TrimSpace(r.PostForm.Get("odds")))
-	if err != nil {
-		h.writeFormError(w, "Odds need to be a whole number.")
-		return
+	priceUnknown := r.PostForm.Get("price_unknown") == "1" || r.PostForm.Get("price_unknown") == "on"
+	odds := 0
+	if !priceUnknown {
+		rawOdds := strings.TrimSpace(r.PostForm.Get("odds"))
+		if rawOdds == "" {
+			h.respondError(w, slips.ErrWagerPriceMissing)
+			return
+		}
+		odds, err = strconv.Atoi(rawOdds)
+		if err != nil {
+			h.writeFormError(w, "Odds need to be a whole number.")
+			return
+		}
 	}
 	boost := 0.0
 	if rawBoost := strings.TrimSpace(r.PostForm.Get("boost")); rawBoost != "" {
@@ -1764,12 +1781,37 @@ func (h *slipHandlers) setWager(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	book := r.PostForm.Get("book")
+	var straightDec float64
+	var straightKey string
+	loaded, loadErr := slips.LoadView(r.Context(), h.deps.Store, slip, user.ID, h.deps.now())
+	if loadErr != nil {
+		h.serverError(w, loadErr)
+		return
+	}
+	legs := loaded.Visible
+	if slip.Mode.IsVersus() {
+		legs = loaded.Mine
+	}
+	straight, stErr := h.straightTicket(r.Context(), slip.WeekID, legs, book)
+	if stErr != nil {
+		h.serverError(w, stErr)
+		return
+	}
+	if straight.FullyQuoted {
+		straightDec = straight.Decimal
+		straightKey = straight.Key
+	}
+
 	_, err = h.deps.Slips.SetWager(r.Context(), user.ID, slip.ID, slips.WagerInput{
-		Book:             r.PostForm.Get("book"),
+		Book:             book,
 		Stake:            stake,
 		Odds:             odds,
+		PriceUnknown:     priceUnknown,
 		BoostPct:         boost,
 		ProtectionFeePct: protectionFee,
+		StraightDecimal:  straightDec,
+		StraightKey:      straightKey,
 	})
 	if err != nil {
 		h.respondError(w, err)
@@ -4844,48 +4886,78 @@ func (h *slipHandlers) wagerViewWithPrefill(
 	}
 
 	var (
-		view   WagerView
-		odds   int
-		boost  float64
-		stake  float64
-		feePct float64
+		view         WagerView
+		odds         int
+		boost        float64
+		stake        float64
+		feePct       float64
+		straight     straightTicketResult
+		hasSameGame  = hasSameGameCountingLegs(legs)
+		straightBook string
 	)
 	if found {
 		book := ""
 		if wager.Book != nil {
 			book = *wager.Book
 		}
+		straight, err = h.straightTicket(ctx, slip.WeekID, legs, book)
+		if err != nil {
+			return WagerView{}, err
+		}
+		if db.NormalizeBook(book) != "" {
+			straightBook = book
+		}
+		priceUnknown := wager.PriceSource == db.WagerPriceUnknown
+		isLegacy := wager.PriceSource == db.WagerPriceLegacy
 		decimal := parlay.AmericanToDecimal(wager.Odds)
 		total := parlay.Payout(wager.Stake, decimal, wager.BoostPct)
 		netProfit := parlay.NetProfit(wager.Stake, decimal, wager.BoostPct, wager.ProtectionFeePct)
 		totalCost := parlay.TotalOutlay(wager.Stake, wager.ProtectionFeePct)
 		fee := parlay.ProtectionFee(wager.Stake, wager.ProtectionFeePct)
+		oddsStr := strconv.Itoa(wager.Odds)
+		returnStr := money(total)
+		profitStr := money(netProfit)
+		if priceUnknown {
+			oddsStr = ""
+			returnStr = "–"
+			profitStr = "–"
+		}
 		var haircut SGPHaircutView
-		if hasSameGameCountingLegs(legs) {
-			straightDec, err := h.straightCombinedDecimal(ctx, slip.WeekID, legs, book)
-			if err != nil {
-				return WagerView{}, err
-			}
-			haircut = newSGPHaircutView(book, wager.Odds, decimal, straightDec, wager.BoostPct)
+		if wager.PriceSource == db.WagerPriceBook &&
+			wager.StraightDecimal != nil && *wager.StraightDecimal > 1 &&
+			wager.StraightKey != "" && wager.StraightKey == straight.Key &&
+			hasSameGame {
+			haircut = newSGPHaircutView(book, wager.Odds, decimal, *wager.StraightDecimal, wager.BoostPct)
 		}
 		odds = wager.Odds
+		if priceUnknown {
+			odds = parlay.DecimalToAmerican(straight.Decimal)
+		}
 		boost = wager.BoostPct
 		stake = wager.Stake
 		feePct = wager.ProtectionFeePct
+		straightAmerican := parlay.DecimalToAmerican(straight.Decimal)
 		view = WagerView{
-			SlipID:            slip.ID,
-			HasWager:          true,
-			Book:              book,
-			Stake:             formatFloat(wager.Stake),
-			Odds:              strconv.Itoa(wager.Odds),
-			Boost:             formatFloat(wager.BoostPct),
-			ProtectionChecked: wager.ProtectionFeePct > 0,
-			ProtectionFeePct:  formatFloat(wager.ProtectionFeePct),
-			ProtectionFee:     money(fee),
-			TotalCost:         money(totalCost),
-			Return:            money(total),
-			Profit:            money(netProfit),
-			SGPHaircut:        haircut,
+			SlipID:              slip.ID,
+			HasWager:            true,
+			Book:                book,
+			Stake:               formatFloat(wager.Stake),
+			Odds:                oddsStr,
+			PriceUnknown:        priceUnknown,
+			IsLegacy:            isLegacy,
+			SameGame:            hasSameGame,
+			StraightDecimal:     straight.Decimal,
+			StraightAmerican:    straightAmerican,
+			StraightPriceChance: newPriceChanceView(straightAmerican, analyzer.HitChanceFromPrice(straightAmerican)),
+			StraightBook:        straightBook,
+			Boost:               formatFloat(wager.BoostPct),
+			ProtectionChecked:   wager.ProtectionFeePct > 0,
+			ProtectionFeePct:    formatFloat(wager.ProtectionFeePct),
+			ProtectionFee:       money(fee),
+			TotalCost:           money(totalCost),
+			Return:              returnStr,
+			Profit:              profitStr,
+			SGPHaircut:          haircut,
 		}
 	} else {
 		user, err := h.deps.Store.UserByID(ctx, userID)
@@ -4906,24 +4978,31 @@ func (h *slipHandlers) wagerViewWithPrefill(
 			stake = latest.Stake
 		}
 
-		oddsStr, err := h.prefillWagerOdds(ctx, slip.WeekID, legs, book)
+		straight, err = h.straightTicket(ctx, slip.WeekID, legs, book)
 		if err != nil {
 			return WagerView{}, err
 		}
-		if parsed, parseErr := strconv.Atoi(strings.TrimSpace(oddsStr)); parseErr == nil {
-			odds = parsed
+		if db.NormalizeBook(book) != "" {
+			straightBook = book
 		}
+		straightAmerican := parlay.DecimalToAmerican(straight.Decimal)
+		odds = straightAmerican
 		boostStr := "0"
 		if prefillBoost > 0 {
 			boost = prefillBoost
 			boostStr = formatFloat(prefillBoost)
 		}
 		view = WagerView{
-			SlipID: slip.ID,
-			Book:   book,
-			Stake:  stakeStr,
-			Odds:   oddsStr,
-			Boost:  boostStr,
+			SlipID:              slip.ID,
+			Book:                book,
+			Stake:               stakeStr,
+			Odds:                "",
+			SameGame:            hasSameGame,
+			StraightDecimal:     straight.Decimal,
+			StraightAmerican:    straightAmerican,
+			StraightPriceChance: newPriceChanceView(straightAmerican, analyzer.HitChanceFromPrice(straightAmerican)),
+			StraightBook:        straightBook,
+			Boost:               boostStr,
 		}
 	}
 
@@ -5113,27 +5192,22 @@ func wagerBookLabel(raw string) string {
 	}
 }
 
-// prefillWagerOdds computes combined American odds for book via db.MatchBookOdds
-// (exact line preferred, falling back to each leg's own price when unquoted).
-func (h *slipHandlers) prefillWagerOdds(ctx context.Context, weekID int64, legs []db.Leg, book string) (string, error) {
-	combined, err := h.straightCombinedDecimal(ctx, weekID, legs, book)
-	if err != nil {
-		return "", err
-	}
-	if american := parlay.DecimalToAmerican(combined); american != 0 {
-		return strconv.Itoa(american), nil
-	}
-	return "", nil
+type straightTicketResult struct {
+	Decimal     float64
+	FullyQuoted bool
+	Key         string
 }
 
-// straightCombinedDecimal returns the straight combined decimal odds of legs,
-// matching book quotes when available and falling back to each leg's stored price.
-func (h *slipHandlers) straightCombinedDecimal(
+// straightTicket returns the straight combined decimal odds of legs, whether
+// the wager's book quoted every counting leg at that leg's exact line, and a
+// deterministic key identifying the book and every leg (including voided legs)
+// with its line.
+func (h *slipHandlers) straightTicket(
 	ctx context.Context,
 	weekID int64,
 	legs []db.Leg,
 	book string,
-) (float64, error) {
+) (straightTicketResult, error) {
 	bookKey := db.NormalizeBook(book)
 	var byGame map[string][]db.Odds
 	if bookKey != "" {
@@ -5146,15 +5220,41 @@ func (h *slipHandlers) straightCombinedDecimal(
 		var err error
 		byGame, err = h.weekOddsByGame(ctx, weekID, wantGame)
 		if err != nil {
-			return 0, err
+			return straightTicketResult{}, err
 		}
 	}
+
+	sorted := slices.Clone(legs)
+	slices.SortFunc(sorted, func(a, b db.Leg) int {
+		return cmp.Compare(a.ID, b.ID)
+	})
+	var keyBuilder strings.Builder
+	keyBuilder.WriteString(bookKey)
+	for _, leg := range sorted {
+		keyBuilder.WriteByte('|')
+		keyBuilder.WriteString(strconv.FormatInt(leg.ID, 10))
+		keyBuilder.WriteByte(':')
+		if leg.Line != nil {
+			keyBuilder.WriteString(strconv.FormatFloat(*leg.Line, 'f', -1, 64))
+		}
+	}
+
 	combinedLegs := make([]parlay.Leg, 0, len(legs))
+	counting := 0
+	fullyQuoted := bookKey != ""
 	for _, leg := range legs {
 		price := leg.Odds
+		exactMatch := false
 		if bookKey != "" && leg.GameID != nil {
 			if row, ok := db.MatchBookOdds(leg, byGame[*leg.GameID], bookKey); ok {
 				price = row.Price
+				exactMatch = db.SameLine(leg.Line, row.Line)
+			}
+		}
+		if leg.Result.Counts() {
+			counting++
+			if !exactMatch {
+				fullyQuoted = false
 			}
 		}
 		combinedLegs = append(combinedLegs, parlay.Leg{
@@ -5162,7 +5262,18 @@ func (h *slipHandlers) straightCombinedDecimal(
 			Result:  leg.Result,
 		})
 	}
-	return parlay.CombinedOdds(combinedLegs), nil
+	if counting == 0 {
+		fullyQuoted = false
+	}
+	key := ""
+	if bookKey != "" {
+		key = keyBuilder.String()
+	}
+	return straightTicketResult{
+		Decimal:     parlay.CombinedOdds(combinedLegs),
+		FullyQuoted: fullyQuoted,
+		Key:         key,
+	}, nil
 }
 
 func hasSameGameCountingLegs(legs []db.Leg) bool {
@@ -5857,6 +5968,9 @@ func formatWagerSummary(wager db.Wager) string {
 	stake := formatFloat(wager.Stake)
 	if wager.Stake != math.Trunc(wager.Stake) {
 		stake = fmt.Sprintf("%.2f", wager.Stake)
+	}
+	if wager.PriceSource == db.WagerPriceUnknown || wager.Odds == 0 {
+		return fmt.Sprintf("$%s, price unknown", stake)
 	}
 	return fmt.Sprintf("$%s @ %s", stake, analyzer.FormatOddsWithImplied(wager.Odds))
 }

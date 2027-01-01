@@ -132,14 +132,16 @@ return, `$39.70` net profit, and `4.85x` (`+385`) effective odds.
 
 `WagerPL(result, stake, decimal, boostPct, feePct)` computes settled dollar P/L for a personal wager:
 
-| Result                     | Dollar P/L                                  |
-| -------------------------- | ------------------------------------------- |
-| `WON`                      | `NetProfit(stake, decimal, boostPct, feePct)` |
-| `LOST`                     | `−TotalOutlay(stake, feePct)`               |
-| `PUSH`, `VOID`             | `−ProtectionFee(stake, feePct)`             |
-| `PENDING`, `NEEDS_GRADING` | `0`                                         |
+| Result                     | Dollar P/L                                                                     |
+| -------------------------- | ------------------------------------------------------------------------------ |
+| `WON`                      | `NetProfit(stake, decimal, boostPct, feePct)`, or `0` when `decimal <= 1`/NaN  |
+| `LOST`                     | `−TotalOutlay(stake, feePct)`                                                  |
+| `PUSH`, `VOID`             | `−ProtectionFee(stake, feePct)`                                                |
+| `PENDING`, `NEEDS_GRADING` | `0`                                                                            |
 
-On `PUSH` or `VOID`, the base stake returns while the non-refundable protection fee remains spent.
+On `WON` with an unknown price (`odds = 0`, so `decimal = 0`), `WagerPL` returns `0` so an unpriced win never scores as
+a full loss or invents profit; losses still subtract the full outlay. On `PUSH` or `VOID`, the base stake returns while
+the non-refundable protection fee remains spent.
 
 ### Protection advice (`EvaluateProtection`)
 
@@ -191,8 +193,12 @@ Cuts smaller than `2.0%` return `Show = false` so minor rounding differences bet
 When `boostPct > 0`, `BoostedAmerican` converts `boostedDec` via `DecimalToAmerican` and `BoostCovered` reports whether
 the boost brings the effective return back to or above straight math.
 
-In **My wager** (`slip-wager`), the receipt appears only for saved wagers on slips with at least 2 counting legs in the
-same game. Straight odds use the entered book's matched quotes when available and fall back to each leg's stored price.
+In **My wager** (`slip-wager`), the receipt appears only when `price_source = 'book'`, a frozen `straight_decimal`
+baseline was captured at save time, the stored `straight_key` matches the current ticket key (normalized book plus
+each leg's ID and line in ID order, including voided legs), and the slip still has at least 2 counting legs in the same
+game. `straightTicket` captures the baseline only when the wager's book quotes every counting leg at that leg's exact
+line (`db.SameLine`); saving again with the same key preserves the original baseline even after quotes move or are
+pruned. Legacy and unknown-price wagers make no haircut claim.
 
 ## Implied probability and de-vigging
 

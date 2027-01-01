@@ -709,6 +709,37 @@ func TestBuildDollarPLWithAndWithoutProtectionFee(t *testing.T) {
 	}
 }
 
+func TestBuildUnpricedWins(t *testing.T) {
+	t.Parallel()
+
+	members := []record.Member{{ID: 1, Name: "Ada"}}
+	slips := []record.Slip{
+		{ID: 1, Season: 2026, SeasonType: 2, WeekNum: 1, Status: "GRADED", Result: parlay.Won},
+		{ID: 2, Season: 2026, SeasonType: 2, WeekNum: 2, Status: "GRADED", Result: parlay.Lost},
+		{ID: 3, Season: 2026, SeasonType: 2, WeekNum: 3, Status: "GRADED", Result: parlay.Won},
+		{ID: 4, Season: 2026, SeasonType: 2, WeekNum: 4, Status: "OPEN", Result: parlay.Pending},
+	}
+	legs := []record.Leg{
+		{ID: 1, SlipID: 1, UserID: 1, Odds: -110, Result: parlay.Won},
+		{ID: 2, SlipID: 2, UserID: 1, Odds: -110, Result: parlay.Lost},
+		{ID: 3, SlipID: 3, UserID: 1, Odds: -110, Result: parlay.Won},
+		{ID: 4, SlipID: 4, UserID: 1, Odds: -110, Result: parlay.Pending},
+	}
+	wagers := []record.Wager{
+		{SlipID: 1, UserID: 1, Stake: 20, Odds: 0, ProtectionFeePct: 3},
+		{SlipID: 2, UserID: 1, Stake: 10, Odds: 0, ProtectionFeePct: 3},
+		{SlipID: 3, UserID: 1, Stake: 10, Odds: 200},
+		{SlipID: 4, UserID: 1, Stake: 15, Odds: 0},
+	}
+
+	book := record.Build(2026, slips, legs, members, wagers)
+	byUser := rowsByUser(book.Leaderboard)
+	require.NotNil(t, byUser[1].DollarPL)
+	// Slip 1 (unknown win) = 0, slip 2 (unknown loss) = -10.30, slip 3 (priced win) = +20.00.
+	assert.InDelta(t, 9.70, *byUser[1].DollarPL, 1e-9)
+	assert.Equal(t, 1, byUser[1].UnpricedWins)
+}
+
 func rowsByUser(rows []record.MemberRow) map[int64]record.MemberRow {
 	out := make(map[int64]record.MemberRow, len(rows))
 	for _, r := range rows {

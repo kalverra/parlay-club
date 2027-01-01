@@ -2906,6 +2906,7 @@
   hx-put="/slips/{{.SlipID}}/wagers/me"
   hx-target="#slip-wager"
   hx-swap="outerHTML"
+  {{if gt .StraightDecimal 1.0}}data-straight-decimal="{{printf "%.6f" .StraightDecimal}}"{{end}}
 >
   <div class="flex items-start justify-between gap-2">
     <div>
@@ -2996,15 +2997,15 @@
       >
     </label>
     <label class="block text-xs text-surface-ink-muted">
-      Odds
+      Price before boost
       <input
         type="number"
         name="odds"
         inputmode="numeric"
         placeholder="+350"
         value="{{.Odds}}"
-        required
-        class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-sm text-surface-2-ink"
+        {{if .PriceUnknown}}disabled{{else}}required{{end}}
+        class="mt-1 w-full rounded-md border border-line-strong bg-surface-2 px-2 py-1 text-sm text-surface-2-ink disabled:opacity-50"
       >
     </label>
     <label class="block text-xs text-surface-ink-muted">
@@ -3031,6 +3032,30 @@
       >
     </label>
   </div>
+  {{if .StraightAmerican}}
+    <p class="text-xs text-surface-ink-muted" data-wager-reference>
+      Our math for these legs: {{template "price-chance" .StraightPriceChance}}{{if .StraightBook}} from {{.StraightBook}}{{end}}.{{if .SameGame}} Books usually pay less when legs share a game.{{end}}
+    </p>
+  {{end}}
+  <label class="flex items-center gap-2 text-xs text-surface-ink-muted">
+    <input
+      type="checkbox"
+      name="price_unknown"
+      value="1"
+      {{if .PriceUnknown}}checked{{end}}
+      class="h-4 w-4 rounded border-line-strong bg-surface-2 text-accent-text"
+    >
+    <span>I don't know the price</span>
+  </label>
+  {{if .IsLegacy}}
+    <p class="text-xs text-surface-ink-muted" data-wager-legacy-note>Saved before we asked for the book's price. Fix it if it's off.</p>
+  {{end}}
+  {{if .PriceUnknown}}
+    <p class="text-xs text-warning-ink" data-wager-unknown-note>Price unknown. Add it any time so a win counts.</p>
+  {{end}}
+  <p class="hidden rounded-lg border border-warning bg-warning-soft px-3 py-2 text-xs text-warning-ink" data-wager-boost-hint>
+    That beats straight math. Is it the boosted price? Type the one before the boost.
+  </p>
   <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Book presets">
     <span class="text-xs text-surface-ink-muted">Book:</span>
     <button

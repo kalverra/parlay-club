@@ -1350,14 +1350,14 @@ func TestSlipAndExportWarmOddsCache(t *testing.T) {
 	require.NoError(t, err)
 
 	// Warm the board cache (slipSplitLinesForLegs) and per-week odds cache
-	// (prefillWagerOdds, exportView) and capture baseline results before dropping odds.
+	// (straightTicket, exportView) and capture baseline results before dropping odds.
 	wantSplit, err := h.slipSplitLinesForLegs(ctx, slip.WeekID, games, games, legs, user.ID, "fanduel", now)
 	require.NoError(t, err)
 	require.NotEmpty(t, wantSplit)
 
-	wantOdds, err := h.prefillWagerOdds(ctx, slip.WeekID, legs, "DraftKings")
+	wantStraight, err := h.straightTicket(ctx, slip.WeekID, legs, "DraftKings")
 	require.NoError(t, err)
-	require.NotEmpty(t, wantOdds)
+	require.Greater(t, wantStraight.Decimal, 1.0)
 
 	require.NoError(t, store.SetSlipStatus(ctx, slip.ID, db.SlipLocked))
 	lockedSlip, err := store.SlipByID(ctx, slip.ID)
@@ -1374,9 +1374,9 @@ func TestSlipAndExportWarmOddsCache(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, wantSplit, gotSplit)
 
-	gotOdds, err := h.prefillWagerOdds(ctx, slip.WeekID, legs, "DraftKings")
+	gotStraight, err := h.straightTicket(ctx, slip.WeekID, legs, "DraftKings")
 	require.NoError(t, err)
-	assert.Equal(t, wantOdds, gotOdds)
+	assert.Equal(t, wantStraight, gotStraight)
 
 	gotExport, err := h.exportView(ctx, lockedSlip)
 	require.NoError(t, err)

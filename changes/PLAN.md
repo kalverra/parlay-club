@@ -17,7 +17,7 @@ Land these first so tokens, contrast rules, button tiers, and type roles are set
 
 Can run `record-real-wager-odds` and `share-page-front-door` in parallel or ahead of Wave 2 screen restructures.
 
-- [ ] **4. `record-real-wager-odds`** (`status: designed`, accepted) — [proposal](record-real-wager-odds/proposal.md) | [design](record-real-wager-odds/design.md)
+- [x] **4. `record-real-wager-odds`** (`status: implemented`, accepted) — [proposal](record-real-wager-odds/proposal.md) | [design](record-real-wager-odds/design.md)
   - Stop prefilling straight math in My Wager; add "price unknown"; capture straight-math baseline at save. (Urgent data-integrity fix; independent of CSS.)
 - [ ] **5. `week-now-and-club`** (`status: designed`, accepted) — [proposal](week-now-and-club/proposal.md) | [design](week-now-and-club/design.md)
   - Restructure `/week` into `Now` (active slip, live strip, Pick-Em) + compact `Club` strip.

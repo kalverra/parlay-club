@@ -21,6 +21,7 @@ type Balance struct {
 	InPlay         float64
 	TotalBalance   float64
 	Available      float64
+	UnpricedWins   int
 }
 
 // IsTracked reports whether wager was logged at or after trackedSince. Wagers
@@ -96,6 +97,9 @@ func ComputeBalance(
 			result, ok := PersonalResult(wager)
 			if !ok {
 				continue
+			}
+			if result == parlay.Won && wager.Odds == 0 {
+				balance.UnpricedWins++
 			}
 			decimal := parlay.AmericanToDecimal(wager.Odds)
 			balance.SettledWagerPL += parlay.WagerPL(

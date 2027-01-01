@@ -186,12 +186,12 @@ Complexity: medium (one rule for a missing price has to hold in the store, servi
 
 Risk: high (a migration on real rows and the function behind every member's P/L)
 
-- [ ] Add the migration and `db.Wager` fields, carry them through every wager query, and set the sandbox seed to `book`.
+- [x] Add the migration and `db.Wager` fields, carry them through every wager query, and set the sandbox seed to `book`.
       Test the migration and round trip, and update `docs/reference/schema.md`.
-- [ ] Make `parlay.WagerPL` return 0 for an unpriced win, count `UnpricedWins` in `record` and `bankroll`, and show the
+- [x] Make `parlay.WagerPL` return 0 for an unpriced win, count `UnpricedWins` in `record` and `bankroll`, and show the
       waiting-on-its-price line on the member, group, and bankroll screens. Update `docs/reference/odds-math.md`,
       `docs/concepts/record-book.md`, and `docs/concepts/bankroll.md`.
-- [ ] Add `PriceUnknown`, the source rules, and `ErrWagerPriceMissing` to `SetWager`, with a test for each state change.
+- [x] Add `PriceUnknown`, the source rules, and `ErrWagerPriceMissing` to `SetWager`, with a test for each state change.
   The current form keeps working until phase 2.
 
 ### Phase 2: Ask for the book's price
@@ -200,10 +200,10 @@ Complexity: medium (server defaults, form state, and the stake suggestion have t
 
 Risk: medium (script behavior is only partly covered, and extra friction could cost logged wagers)
 
-- [ ] Replace the odds prefill with the empty input, reference line, unknown-price checkbox, legacy note, and unknown
+- [x] Replace the odds prefill with the empty input, reference line, unknown-price checkbox, legacy note, and unknown
       summary. Rewrite the prefill tests and the Wagers section of `docs/concepts/slips.md` and
       `docs/reference/routes.md`.
-- [ ] Add the boosted-price hint, the disabled input, and the reference-price fallback for the suggested stake to
+- [x] Add the boosted-price hint, the disabled input, and the reference-price fallback for the suggested stake to
       `app.js`. Assert the script contract in `static_test.go` and do the phone check.
 
 ### Phase 3: Freeze the receipt's baseline
@@ -212,6 +212,6 @@ Complexity: medium (capture, keep, and clear rules depend on the book, legs, and
 
 Risk: medium (a wrong baseline makes a false claim about a sportsbook, though it changes no money figure)
 
-- [ ] Replace `straightCombinedDecimal` with `straightTicket`, pass the baseline and key through `SetWager` with its
+- [x] Replace `straightCombinedDecimal` with `straightTicket`, pass the baseline and key through `SetWager` with its
       keep and clear rules, and read the receipt from the stored row. Cover the baseline cases above, and update the SGP
       haircut section of `docs/reference/odds-math.md`.

@@ -916,24 +916,28 @@ Each group member can log their placed bet via the **My wager** modal (`<dialog 
 - **Who can log:** Any member of the slip's group can save, update (upsert), or clear their own wager at any time via
   `PUT` or `DELETE` `/slips/{id}/wagers/me`, whether or not they have legs on the slip and regardless of whether the
   slip is `OPEN`, `LOCKED`, or `GRADED`. Non-group members get a 404.
-- **Validation and defaults:** `stake` must be finite and > 0, `odds` must be <= -100 or >= 100, `boost` must be finite
+- **Validation and defaults:** `stake` must be finite and > 0, `price_unknown` stores `odds = 0` with `price_source = 'unknown'`,
+  otherwise `odds` is required (`ErrWagerPriceMissing` when blank) and must be <= -100 or >= 100, `boost` must be finite
   and >= 0 (default 0, with 1-tap 0%, 25%, 30%, 50% preset chips), `protection_fee` must be finite and in 0–100 (default
   0; non-refundable in `parlay.WagerPL`), and `book` is optional (max 40 chars, with 1-tap FanDuel and DraftKings preset
   chips). With no saved wager on the slip, `slip-wager` prefills book from `?book=` when passed from an active
   **Boost goal** (otherwise the user's home book, falling back to their latest wager), stake from their latest wager,
-  odds from book-matched combined odds via `db.MatchBookOdds` (falling back to each leg's price when unquoted, or
-  `CombinedOdds` with no book), and boost from `?boost=` (otherwise 0). Saved wagers are never overwritten by query
-  prefill.
-- **Display and live updates:** Once saved, the form shows return (`parlay.Payout`), net profit (`parlay.NetProfit`), a
-  Protected (+3%) pill and **Total cost** (`parlay.TotalOutlay`) when `protection_fee_pct > 0`, an SGP payout haircut
-  receipt (`data-sgp-haircut`) with a profit-boost offset note when the slip has 2+ counting legs in one game and the
-  entered odds trail straight math by at least 2% (see [SGP haircut](../reference/odds-math.md#sgp-haircut)), and a
-  Clear button (`DELETE /slips/{id}/wagers/me`). A configured bankroll also shows a `Suggested:` banner and soft
-  heads-ups ([Bankroll](bankroll.md)); an unconfigured viewer sees a `/bankroll` setup link. Saving a wager on a
-  `LOCKED` or `GRADED` slip via `SetWager` also marks the member placed if unset (`DeleteWager` leaves placed status
-  untouched). Both `SetWager` and `DeleteWager` publish `slip:{id}` without an activity entry, and `PUT` and `DELETE` on
-  `/slips/{id}/wagers/me` emit `slip-updated` and `wager-saved` so `#wager-dialog` closes and the placed/wager summary
-  refreshes live.
+  and boost from `?boost=` (otherwise 0), while leaving the odds input empty (labeled **Price before boost**) with a
+  reference line showing straight combined math and its implied percent. Saved wagers are never overwritten by query
+  prefill. Legacy rows saved before migration 0055 show a note and stay `legacy` until a different price is entered or
+  **I don't know the price** is ticked.
+- **Display and live updates:** Once saved, the form shows return (`parlay.Payout`) and net profit (`parlay.NetProfit`)
+  (or `–` when `price_source = 'unknown'`, with trigger summary `"$10, price unknown"`), a Protected (+3%) pill and
+  **Total cost** (`parlay.TotalOutlay`) when `protection_fee_pct > 0`, an SGP payout haircut receipt (`data-sgp-haircut`)
+  with a profit-boost offset note when `price_source = 'book'`, a matching frozen baseline was captured at save time,
+  the slip has 2+ counting legs in one game, and the entered odds trail straight math by at least 2% (see
+  [SGP haircut](../reference/odds-math.md#sgp-haircut)), and a Clear button (`DELETE /slips/{id}/wagers/me`). A
+  configured bankroll also shows a `Suggested:` banner (falling back to the reference price when odds are blank or
+  unknown) and soft heads-ups ([Bankroll](bankroll.md)); an unconfigured viewer sees a `/bankroll` setup link. Saving a
+  wager on a `LOCKED` or `GRADED` slip via `SetWager` also marks the member placed if unset (`DeleteWager` leaves placed
+  status untouched). Both `SetWager` and `DeleteWager` publish `slip:{id}` without an activity entry, and `PUT` and
+  `DELETE` on `/slips/{id}/wagers/me` emit `slip-updated` and `wager-saved` so `#wager-dialog` closes and the
+  placed/wager summary refreshes live.
 
 ## Several slips
 

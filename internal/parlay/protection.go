@@ -45,10 +45,14 @@ func EffectiveOdds(decimal, boostPct, feePct float64) float64 {
 
 // WagerPL returns the settled dollar profit or loss for a personal wager,
 // deducting any non-refundable protection fee on wins, losses, pushes, and
-// voids. Ungraded wagers return 0.
+// voids. A win whose price is unknown (decimal <= 1 or non-finite) returns 0
+// instead of scoring as a loss. Ungraded wagers return 0.
 func WagerPL(result Result, stake, decimal, boostPct, feePct float64) float64 {
 	switch result {
 	case Won:
+		if !(decimal > 1) || math.IsInf(decimal, 0) {
+			return 0
+		}
 		return NetProfit(stake, decimal, boostPct, feePct)
 	case Lost:
 		if outlay := TotalOutlay(stake, feePct); outlay != 0 {

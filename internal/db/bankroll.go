@@ -586,13 +586,15 @@ func scanBankrollEntry(row rowScanner) (BankrollEntry, error) {
 
 func scanBankrollWager(row rowScanner) (BankrollWager, error) {
 	var (
-		wager     BankrollWager
-		book      sql.NullString
-		createdAt string
-		updatedAt string
-		mode      string
-		status    string
-		result    string
+		wager       BankrollWager
+		book        sql.NullString
+		priceSource string
+		straightDec sql.NullFloat64
+		createdAt   string
+		updatedAt   string
+		mode        string
+		status      string
+		result      string
 	)
 	if err := row.Scan(
 		&wager.SlipID,
@@ -602,6 +604,9 @@ func scanBankrollWager(row rowScanner) (BankrollWager, error) {
 		&wager.Odds,
 		&wager.BoostPct,
 		&wager.ProtectionFeePct,
+		&priceSource,
+		&straightDec,
+		&wager.StraightKey,
 		&createdAt,
 		&updatedAt,
 		&mode,
@@ -619,6 +624,11 @@ func scanBankrollWager(row rowScanner) (BankrollWager, error) {
 		return BankrollWager{}, err
 	}
 	wager.Book = nullableStringPtr(book)
+	wager.PriceSource = WagerPriceSource(priceSource)
+	if straightDec.Valid {
+		v := straightDec.Float64
+		wager.StraightDecimal = &v
+	}
 	wager.Mode = SlipMode(mode)
 	wager.Status = SlipStatus(status)
 	wager.Result = parlay.Result(result)

@@ -37,6 +37,7 @@ func TestSetWagerAllowsGroupMemberAndPublishes(t *testing.T) {
 	assert.Equal(t, "FanDuel", *saved.Book)
 	assert.InDelta(t, float64(25), saved.Stake, 0.001)
 	assert.Equal(t, 350, saved.Odds)
+	assert.Equal(t, db.WagerPriceBook, saved.PriceSource)
 	assert.InDelta(t, float64(25), saved.BoostPct, 0.001)
 	assert.InDelta(t, float64(3), saved.ProtectionFeePct, 0.001)
 	assert.Contains(t, f.published.topics, fmt.Sprintf("slip:%d", f.slip.ID))
@@ -69,7 +70,7 @@ func TestSetWagerRejectsOutsiderAndInvalidInputs(t *testing.T) {
 		{name: "negative stake", input: slips.WagerInput{Stake: -5, Odds: 200}, want: slips.ErrWagerStakeInvalid},
 		{name: "nan stake", input: slips.WagerInput{Stake: math.NaN(), Odds: 200}, want: slips.ErrWagerStakeInvalid},
 		{name: "inf stake", input: slips.WagerInput{Stake: math.Inf(1), Odds: 200}, want: slips.ErrWagerStakeInvalid},
-		{name: "zero odds", input: slips.WagerInput{Stake: 10, Odds: 0}, want: slips.ErrWagerOddsInvalid},
+		{name: "zero odds", input: slips.WagerInput{Stake: 10, Odds: 0}, want: slips.ErrWagerPriceMissing},
 		{name: "odds 50", input: slips.WagerInput{Stake: 10, Odds: 50}, want: slips.ErrWagerOddsInvalid},
 		{name: "odds -99", input: slips.WagerInput{Stake: 10, Odds: -99}, want: slips.ErrWagerOddsInvalid},
 		{
@@ -259,5 +260,121 @@ func TestSetWagerAutoMarksPlacedOnNonOpenSlips(t *testing.T) {
 		assert.True(t, earlier.Equal(*members[0].PlacedAt), "existing placed_at is preserved")
 		require.NotNil(t, members[1].PlacedAt)
 		assert.True(t, testNow.Equal(*members[1].PlacedAt))
+	})
+}
+
+func TestSetWagerPriceSourceAndBaselineTransitions(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	t.Run("new typed price becomes book", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		saved, err := f.service.SetWager(ctx, f.ada.ID, f.slip.ID, slips.WagerInput{
+			Book:            "FanDuel",
+			Stake:           10,
+			Odds:            350,
+			StraightDecimal: 5.5,
+			StraightKey:     "fanduel|1:-110",
+		})
+		require.NoError(t, err)
+		assert.Equal(t, db.WagerPriceBook, saved.PriceSource)
+		assert.Equal(t, 350, saved.Odds)
+		require.NotNil(t, saved.StraightDecimal)
+		assert.InDelta(t, 5.5, *saved.StraightDecimal, 1e-9)
+		assert.Equal(t, "fanduel|1:-110", saved.StraightKey)
+	})
+
+	t.Run("new unknown price ignores odds and stores zero", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		saved, err := f.service.SetWager(ctx, f.ada.ID, f.slip.ID, slips.WagerInput{
+			Book:            "FanDuel",
+			Stake:           10,
+			Odds:            50, // ignored when PriceUnknown is true
+			PriceUnknown:    true,
+			StraightDecimal: 5.5,
+			StraightKey:     "fanduel|1:-110",
+		})
+		require.NoError(t, err)
+		assert.Equal(t, db.WagerPriceUnknown, saved.PriceSource)
+		assert.Zero(t, saved.Odds)
+		require.NotNil(t, saved.StraightDecimal)
+		assert.InDelta(t, 5.5, *saved.StraightDecimal, 1e-9)
+
+		// Adding the price later with same key keeps the original baseline.
+		updated, err := f.service.SetWager(ctx, f.ada.ID, f.slip.ID, slips.WagerInput{
+			Book:            "FanDuel",
+			Stake:           10,
+			Odds:            320,
+			StraightDecimal: 6.2,
+			StraightKey:     "fanduel|1:-110",
+		})
+		require.NoError(t, err)
+		assert.Equal(t, db.WagerPriceBook, updated.PriceSource)
+		assert.Equal(t, 320, updated.Odds)
+		require.NotNil(t, updated.StraightDecimal)
+		assert.InDelta(t, 5.5, *updated.StraightDecimal, 1e-9)
+
+		// Ticking unknown again transitions book -> unknown.
+		back, err := f.service.SetWager(ctx, f.ada.ID, f.slip.ID, slips.WagerInput{
+			Book:         "FanDuel",
+			Stake:        10,
+			PriceUnknown: true,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, db.WagerPriceUnknown, back.PriceSource)
+		assert.Zero(t, back.Odds)
+		// Key changed (empty) so baseline is cleared.
+		assert.Nil(t, back.StraightDecimal)
+		assert.Empty(t, back.StraightKey)
+	})
+
+	t.Run("legacy transitions", func(t *testing.T) {
+		t.Parallel()
+		f := newFixture(t)
+		_, err := f.store.UpsertWager(ctx, db.Wager{
+			SlipID:      f.slip.ID,
+			UserID:      f.ada.ID,
+			Stake:       10,
+			Odds:        400,
+			PriceSource: db.WagerPriceLegacy,
+		})
+		require.NoError(t, err)
+
+		// Same odds keeps legacy.
+		same, err := f.service.SetWager(ctx, f.ada.ID, f.slip.ID, slips.WagerInput{
+			Stake: 15,
+			Odds:  400,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, db.WagerPriceLegacy, same.PriceSource)
+		assert.Equal(t, 400, same.Odds)
+
+		// Different odds promotes to book.
+		changed, err := f.service.SetWager(ctx, f.ada.ID, f.slip.ID, slips.WagerInput{
+			Stake: 15,
+			Odds:  380,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, db.WagerPriceBook, changed.PriceSource)
+		assert.Equal(t, 380, changed.Odds)
+
+		// Reset to legacy and tick unknown -> unknown.
+		_, err = f.store.UpsertWager(ctx, db.Wager{
+			SlipID:      f.slip.ID,
+			UserID:      f.ada.ID,
+			Stake:       15,
+			Odds:        380,
+			PriceSource: db.WagerPriceLegacy,
+		})
+		require.NoError(t, err)
+		unknown, err := f.service.SetWager(ctx, f.ada.ID, f.slip.ID, slips.WagerInput{
+			Stake:        15,
+			PriceUnknown: true,
+		})
+		require.NoError(t, err)
+		assert.Equal(t, db.WagerPriceUnknown, unknown.PriceSource)
+		assert.Zero(t, unknown.Odds)
 	})
 }

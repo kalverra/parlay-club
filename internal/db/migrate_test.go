@@ -16,7 +16,7 @@ import (
 )
 
 // latestSchemaVersion is the version the last migration records.
-const latestSchemaVersion = 54
+const latestSchemaVersion = 55
 
 func TestMigrateFreshDatabase(t *testing.T) {
 	t.Parallel()
@@ -1872,6 +1872,65 @@ func TestMigration0053RenamesDefaultSoloGroup(t *testing.T) {
 	assert.Equal(t, "Me", names[1])
 	assert.Equal(t, "Me", names[2])
 	assert.Equal(t, "Just me club", names[3])
+}
+
+func TestMigration0055WagerPriceSource(t *testing.T) {
+	t.Parallel()
+
+	database := openTestDB(t)
+
+	entries, err := os.ReadDir("migrations")
+	require.NoError(t, err)
+	for _, entry := range entries {
+		if entry.Name() < "0055" && filepath.Ext(entry.Name()) == ".sql" {
+			content, err := os.ReadFile(filepath.Join("migrations", entry.Name()))
+			require.NoError(t, err)
+			_, err = database.ExecContext(t.Context(), string(content))
+			require.NoError(t, err)
+		}
+	}
+	_, err = database.ExecContext(t.Context(), "PRAGMA user_version = 54")
+	require.NoError(t, err)
+	_, err = database.ExecContext(t.Context(), `
+		INSERT INTO users (id, name, avatar_color) VALUES (1, 'Ada', 'sky');
+		INSERT INTO groups (id, name, invite_token) VALUES (1, 'Club', 'tok');
+		INSERT INTO weeks (id, season, season_type, week_num) VALUES (2026201, 2026, 2, 1);
+		INSERT INTO slips (id, group_id, week_id, name) VALUES (10, 1, 2026201, 'Week 1');
+		INSERT INTO wagers (slip_id, user_id, book, stake, odds, boost_pct, protection_fee_pct)
+			VALUES (10, 1, 'FanDuel', 20, 400, 10, 3);
+	`)
+	require.NoError(t, err)
+
+	require.NoError(t, db.Migrate(t.Context(), database))
+	assert.Equal(t, latestSchemaVersion, schemaVersion(t, database))
+
+	var (
+		book        string
+		stake       float64
+		odds        int
+		boostPct    float64
+		feePct      float64
+		priceSource string
+		straightDec sql.NullFloat64
+		straightKey string
+	)
+	require.NoError(t, database.QueryRowContext(t.Context(), `
+		SELECT book, stake, odds, boost_pct, protection_fee_pct,
+			price_source, straight_decimal, straight_key
+		FROM wagers WHERE slip_id = 10 AND user_id = 1
+	`).Scan(&book, &stake, &odds, &boostPct, &feePct, &priceSource, &straightDec, &straightKey))
+	assert.Equal(t, "FanDuel", book)
+	assert.InDelta(t, 20.0, stake, 1e-9)
+	assert.Equal(t, 400, odds)
+	assert.InDelta(t, 10.0, boostPct, 1e-9)
+	assert.InDelta(t, 3.0, feePct, 1e-9)
+	assert.Equal(t, "legacy", priceSource)
+	assert.False(t, straightDec.Valid)
+	assert.Empty(t, straightKey)
+
+	_, err = database.ExecContext(t.Context(),
+		"UPDATE wagers SET price_source = 'guess' WHERE slip_id = 10 AND user_id = 1")
+	require.Error(t, err)
 }
 
 func userCount(t *testing.T, database *sql.DB) int {

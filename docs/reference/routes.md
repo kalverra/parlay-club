@@ -306,15 +306,17 @@ actor's panel response and the other browsers' refresh both show the new tally. 
 `GET /slips/{id}/wagers/me` renders `slip-wager` inside `#wager-dialog` (`?prompt=1` switches the header to
 `"✓ Marked as placed"` / `"Log your wager for the Record Book?"`; optional `?book=` and `?boost=` prefill unsaved wagers
 from an active **Boost goal** without overwriting saved wagers). `PUT /slips/{id}/wagers/me` saves or updates the
-signed-in member's personal wager (`stake`, `odds`, optional `boost`, `protection_fee`, and `book`), renders
-`slip-wager` (with a `Protected (+3%)` pill, **Total cost**, **To return**, and **Profit** when `protection_fee > 0`),
-and emits `Hx-Trigger: {"slip-updated": true, "wager-saved": true}` so `#wager-dialog` closes and the placed/wager
-summary refreshes live. When no wager is saved, `wagerView` prefills `book` from `User.HomeBook` (or
-`LatestWagerForUser.Book`), `stake` from `LatestWagerForUser.Stake`, `odds` from book-matched combined odds via
-`db.MatchBookOdds`, and `boost` to `0` (with `0%`, `25%`, `30%`, `50%` boost chips and `FanDuel`, `DraftKings` book
-chips). Saving on a non-`OPEN` slip marks `placed_at` if unset; `DELETE /slips/{id}/wagers/me` clears the wager (leaving
-`placed_at` untouched), emits `slip-updated` + `wager-saved`, and resets the form. Invalid numbers, non-positive stakes,
-odds in `-99..99`, negative boosts, fees outside `0..100`, or books over 40 chars answer 422. See
+signed-in member's personal wager (`stake`, `odds`, optional `price_unknown`, `boost`, `protection_fee`, and `book`),
+renders `slip-wager` (with a `Protected (+3%)` pill, **Total cost**, **To return**, and **Profit** when
+`protection_fee > 0`, or `–` for return/profit when `price_unknown` is set), and emits
+`Hx-Trigger: {"slip-updated": true, "wager-saved": true}` so `#wager-dialog` closes and the placed/wager summary
+refreshes live. When no wager is saved, `wagerView` prefills `book` from `User.HomeBook` (or
+`LatestWagerForUser.Book`), `stake` from `LatestWagerForUser.Stake`, and `boost` to `0` (with `0%`, `25%`, `30%`, `50%`
+boost chips and `FanDuel`, `DraftKings` book chips), while leaving `odds` empty (labeled **Price before boost**) with a
+reference line showing straight combined odds and implied percent. Saving on a non-`OPEN` slip marks `placed_at` if
+unset; `DELETE /slips/{id}/wagers/me` clears the wager (leaving `placed_at` untouched), emits `slip-updated` +
+`wager-saved`, and resets the form. Invalid numbers, non-positive stakes, blank odds without `price_unknown`, odds in
+`-99..99`, negative boosts, fees outside `0..100`, or books over 40 chars answer 422. See
 [Slips](../concepts/slips.md#wagers).
 
 `GET /slips/{id}/events` serves one connection for one slip. If the slip is already `GRADED`, it answers immediately

@@ -31,8 +31,10 @@ flowchart LR
 
 The ledger holds manual deposits, withdrawals, and balance adjustments. Settled wagers move into the balance through
 their personal result, while open and locked wagers hold their outlay in play until graded; Co-Op uses the slip result
-and Versus evaluates the viewer's own legs so a groupmate's win never credits a busted ticket. Setting a balance
-directly records one auditable adjustment rather than rewriting history.
+and Versus evaluates the viewer's own legs so a groupmate's win never credits a busted ticket. A graded win logged as
+price unknown (`odds = 0`) returns its stake to available balance at `$0` profit (no fee deducted) until the price is
+added, and `/bankroll` notes how many wins are waiting on their price under settled P/L. Setting a balance directly
+records one auditable adjustment rather than rewriting history.
 
 The first settings save or ledger entry starts tracking. Only wagers logged at or after that point affect balances and
 limits, and editing an older wager keeps its original creation time, so pre-tracking history never slips into current

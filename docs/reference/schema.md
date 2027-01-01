@@ -154,7 +154,10 @@ writer handle.
 - `0053_rename_default_group_me.sql` renames existing default solo groups named "Just me" to "Me".
 - `0054_team_colors.sql` adds nullable `home_color`, `home_alt_color`, `away_color`, and `away_alt_color` columns to
   `games`, holding the ESPN scoreboard's team colors as `#rrggbb` for leg-row portraits and jersey badges.
-- Never edit an applied file. Add `0054_name.sql` and up.
+- `0055_wager_price_source.sql` adds `price_source` (`'legacy'`, `'book'`, or `'unknown'`, default `'legacy'`), nullable
+  `straight_decimal`, and `straight_key` (default `''`) to `wagers` so every wager records where its odds came from and
+  freezes its straight-math baseline at save time.
+- Never edit an applied file. Add `0056_name.sql` and up.
 - `PRAGMA user_version` on the database file is the only record of what ran.
 
 ## Tables
@@ -572,6 +575,9 @@ CREATE TABLE wagers (
   odds               INTEGER NOT NULL,
   boost_pct          REAL NOT NULL DEFAULT 0,
   protection_fee_pct REAL NOT NULL DEFAULT 0,
+  price_source       TEXT NOT NULL DEFAULT 'legacy' CHECK (price_source IN ('legacy', 'book', 'unknown')),
+  straight_decimal   REAL,
+  straight_key       TEXT NOT NULL DEFAULT '',
   created_at         TEXT NOT NULL DEFAULT '',   -- empty on pre-0046 rows
   updated_at         TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (slip_id, user_id)

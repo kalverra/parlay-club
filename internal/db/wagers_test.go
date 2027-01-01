@@ -24,6 +24,7 @@ func TestUpsertAndGetWager(t *testing.T) {
 	assert.False(t, found)
 
 	book := "DraftKings"
+	straight := 5.2
 	inserted, err := store.UpsertWager(t.Context(), db.Wager{
 		SlipID:           slip.ID,
 		UserID:           ada.ID,
@@ -32,11 +33,18 @@ func TestUpsertAndGetWager(t *testing.T) {
 		Odds:             340,
 		BoostPct:         25,
 		ProtectionFeePct: 3,
+		PriceSource:      db.WagerPriceBook,
+		StraightDecimal:  &straight,
+		StraightKey:      "draftkings|1:-110|2:+100",
 	})
 	require.NoError(t, err)
 	require.NotNil(t, inserted.Book)
 	assert.Equal(t, "DraftKings", *inserted.Book)
 	assert.InDelta(t, 3.0, inserted.ProtectionFeePct, 0.001)
+	assert.Equal(t, db.WagerPriceBook, inserted.PriceSource)
+	require.NotNil(t, inserted.StraightDecimal)
+	assert.InDelta(t, 5.2, *inserted.StraightDecimal, 1e-9)
+	assert.Equal(t, "draftkings|1:-110|2:+100", inserted.StraightKey)
 
 	got, found, err := store.WagerForUser(t.Context(), slip.ID, ada.ID)
 	require.NoError(t, err)
@@ -56,6 +64,9 @@ func TestUpsertAndGetWager(t *testing.T) {
 	require.NoError(t, err)
 	assert.Nil(t, updated.Book)
 	assert.Zero(t, updated.ProtectionFeePct)
+	assert.Equal(t, db.WagerPriceLegacy, updated.PriceSource)
+	assert.Nil(t, updated.StraightDecimal)
+	assert.Empty(t, updated.StraightKey)
 
 	got, found, err = store.WagerForUser(t.Context(), slip.ID, ada.ID)
 	require.NoError(t, err)

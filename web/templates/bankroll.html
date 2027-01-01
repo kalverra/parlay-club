@@ -38,6 +38,9 @@
         <dt class="text-surface-ink-subtle">Net club P/L</dt>
         <dd class="font-semibold tabular-nums text-surface-ink">{{.SettledPL}}</dd>
         <p class="text-2xs text-surface-ink-subtle">All-time</p>
+        {{if .UnpricedWinsNote}}
+          <p class="text-2xs text-warning-ink" data-unpriced-wins-note>{{.UnpricedWinsNote}}</p>
+        {{end}}
       </div>
     </dl>
     {{if .Configured}}

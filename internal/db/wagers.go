@@ -9,8 +9,19 @@ import (
 	"time"
 )
 
+// WagerPriceSource records where a wager's stored odds came from.
+type WagerPriceSource string
+
+// Valid values for Wager.PriceSource.
+const (
+	WagerPriceLegacy  WagerPriceSource = "legacy"
+	WagerPriceBook    WagerPriceSource = "book"
+	WagerPriceUnknown WagerPriceSource = "unknown"
+)
+
 // Wager is one group member's logged bet on a slip. CreatedAt and UpdatedAt
-// are zero for wagers saved before migration 0046.
+// are zero for wagers saved before migration 0046. PriceSource defaults to
+// WagerPriceLegacy for rows saved before migration 0055.
 type Wager struct {
 	SlipID           int64
 	UserID           int64
@@ -19,12 +30,16 @@ type Wager struct {
 	Odds             int
 	BoostPct         float64
 	ProtectionFeePct float64
+	PriceSource      WagerPriceSource
+	StraightDecimal  *float64
+	StraightKey      string
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 }
 
 const wagerColumns = `
-	slip_id, user_id, book, stake, odds, boost_pct, protection_fee_pct, created_at, updated_at`
+	slip_id, user_id, book, stake, odds, boost_pct, protection_fee_pct,
+	price_source, straight_decimal, straight_key, created_at, updated_at`
 
 // UpsertWager inserts or updates one member's logged bet on a slip. A new
 // wager stamps CreatedAt and UpdatedAt from the caller's times when provided
@@ -32,6 +47,13 @@ const wagerColumns = `
 // and moves only UpdatedAt.
 func (s *Store) UpsertWager(ctx context.Context, wager Wager) (Wager, error) {
 	wager.Book = normalizeOptionalText(wager.Book)
+	if wager.PriceSource == "" {
+		wager.PriceSource = WagerPriceLegacy
+	}
+	var straightDec any
+	if wager.StraightDecimal != nil {
+		straightDec = *wager.StraightDecimal
+	}
 	createdAt := wager.CreatedAt
 	if createdAt.IsZero() {
 		createdAt = time.Now().UTC()
@@ -48,18 +70,22 @@ func (s *Store) UpsertWager(ctx context.Context, wager Wager) (Wager, error) {
 		stored, scanErr = scanWager(s.conn().QueryRowContext(ctx, `
 		INSERT INTO wagers (
 			slip_id, user_id, book, stake, odds, boost_pct, protection_fee_pct,
-			created_at, updated_at
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			price_source, straight_decimal, straight_key, created_at, updated_at
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (slip_id, user_id) DO UPDATE SET
 			book = excluded.book,
 			stake = excluded.stake,
 			odds = excluded.odds,
 			boost_pct = excluded.boost_pct,
 			protection_fee_pct = excluded.protection_fee_pct,
+			price_source = excluded.price_source,
+			straight_decimal = excluded.straight_decimal,
+			straight_key = excluded.straight_key,
 			updated_at = excluded.updated_at
 		RETURNING `+wagerColumns,
 			wager.SlipID, wager.UserID, wager.Book, wager.Stake, wager.Odds, wager.BoostPct,
-			wager.ProtectionFeePct, createdStamp, updatedStamp))
+			wager.ProtectionFeePct, string(wager.PriceSource), straightDec, wager.StraightKey,
+			createdStamp, updatedStamp))
 		return scanErr
 	})
 	if err != nil {
@@ -229,10 +255,12 @@ func (s *Store) wagersForGroupPeriod(
 
 func scanWager(scanner interface{ Scan(...any) error }) (Wager, error) {
 	var (
-		wager     Wager
-		book      sql.NullString
-		createdAt string
-		updatedAt string
+		wager       Wager
+		book        sql.NullString
+		priceSource string
+		straightDec sql.NullFloat64
+		createdAt   string
+		updatedAt   string
 	)
 	if err := scanner.Scan(
 		&wager.SlipID,
@@ -242,6 +270,9 @@ func scanWager(scanner interface{ Scan(...any) error }) (Wager, error) {
 		&wager.Odds,
 		&wager.BoostPct,
 		&wager.ProtectionFeePct,
+		&priceSource,
+		&straightDec,
+		&wager.StraightKey,
 		&createdAt,
 		&updatedAt,
 	); err != nil {
@@ -255,6 +286,11 @@ func scanWager(scanner interface{ Scan(...any) error }) (Wager, error) {
 		return Wager{}, err
 	}
 	wager.Book = nullableStringPtr(book)
+	wager.PriceSource = WagerPriceSource(priceSource)
+	if straightDec.Valid {
+		v := straightDec.Float64
+		wager.StraightDecimal = &v
+	}
 	return wager, nil
 }
 

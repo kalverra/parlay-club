@@ -16,7 +16,9 @@ import (
 var (
 	// ErrWagerStakeInvalid is returned when a wager's stake is not positive or finite.
 	ErrWagerStakeInvalid = errors.New("stake must be greater than $0")
-	// ErrWagerOddsInvalid is returned when American odds are 0 or between -99 and 99.
+	// ErrWagerPriceMissing is returned when a wager omits odds without marking price unknown.
+	ErrWagerPriceMissing = errors.New("type the price your book showed, or tick I don't know the price")
+	// ErrWagerOddsInvalid is returned when American odds are between -99 and 99 (non-zero).
 	ErrWagerOddsInvalid = errors.New("odds must be -100 or lower, or +100 or higher")
 	// ErrWagerBoostInvalid is returned when a boost percentage is negative or non-finite.
 	ErrWagerBoostInvalid = errors.New("boost can't be negative")
@@ -33,8 +35,11 @@ type WagerInput struct {
 	Book             string
 	Stake            float64
 	Odds             int
+	PriceUnknown     bool
 	BoostPct         float64
 	ProtectionFeePct float64
+	StraightDecimal  float64
+	StraightKey      string
 }
 
 // SetWager validates and saves actorID's personal wager on slipID. Any member
@@ -53,6 +58,30 @@ func (s *Service) SetWager(ctx context.Context, actorID, slipID int64, input Wag
 		slip, err := requireSlipGroupMember(ctx, tx, slipID, actorID)
 		if err != nil {
 			return err
+		}
+		existing, found, err := tx.WagerForUser(ctx, slipID, actorID)
+		if err != nil {
+			return err
+		}
+		if input.PriceUnknown {
+			wager.Odds = 0
+			wager.PriceSource = db.WagerPriceUnknown
+		} else if found && existing.PriceSource == db.WagerPriceLegacy && existing.Odds == input.Odds {
+			wager.PriceSource = db.WagerPriceLegacy
+		} else {
+			wager.PriceSource = db.WagerPriceBook
+		}
+		if found && existing.StraightDecimal != nil &&
+			existing.StraightKey != "" && existing.StraightKey == input.StraightKey {
+			wager.StraightDecimal = existing.StraightDecimal
+			wager.StraightKey = existing.StraightKey
+		} else if input.StraightDecimal > 1 && !math.IsInf(input.StraightDecimal, 0) && input.StraightKey != "" {
+			dec := input.StraightDecimal
+			wager.StraightDecimal = &dec
+			wager.StraightKey = input.StraightKey
+		} else {
+			wager.StraightDecimal = nil
+			wager.StraightKey = ""
 		}
 		saved, err = tx.UpsertWager(ctx, wager)
 		if err != nil {
@@ -107,8 +136,13 @@ func validateWager(slipID, userID int64, input WagerInput) (db.Wager, error) {
 	if math.IsNaN(input.Stake) || math.IsInf(input.Stake, 0) || input.Stake <= 0 {
 		return db.Wager{}, ErrWagerStakeInvalid
 	}
-	if input.Odds == 0 || (input.Odds > -100 && input.Odds < 100) {
-		return db.Wager{}, ErrWagerOddsInvalid
+	if !input.PriceUnknown {
+		if input.Odds == 0 {
+			return db.Wager{}, ErrWagerPriceMissing
+		}
+		if input.Odds > -100 && input.Odds < 100 {
+			return db.Wager{}, ErrWagerOddsInvalid
+		}
 	}
 	if math.IsNaN(input.BoostPct) || math.IsInf(input.BoostPct, 0) || input.BoostPct < 0 {
 		return db.Wager{}, ErrWagerBoostInvalid
@@ -125,12 +159,16 @@ func validateWager(slipID, userID int64, input WagerInput) (db.Wager, error) {
 	if book != "" {
 		bookPtr = &book
 	}
+	odds := input.Odds
+	if input.PriceUnknown {
+		odds = 0
+	}
 	return db.Wager{
 		SlipID:           slipID,
 		UserID:           userID,
 		Book:             bookPtr,
 		Stake:            input.Stake,
-		Odds:             input.Odds,
+		Odds:             odds,
 		BoostPct:         input.BoostPct,
 		ProtectionFeePct: input.ProtectionFeePct,
 	}, nil

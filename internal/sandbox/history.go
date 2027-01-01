@@ -250,6 +250,7 @@ func seedHistoryWeek(
 			Odds:             combinedOdds,
 			BoostPct:         w.boostPct,
 			ProtectionFeePct: w.protectionFeePct,
+			PriceSource:      db.WagerPriceBook,
 			CreatedAt:        wk.kickoff,
 			UpdatedAt:        wk.kickoff,
 		}); err != nil {

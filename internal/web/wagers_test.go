@@ -52,8 +52,12 @@ func TestSlipPageRendersMyWagerDefaults(t *testing.T) {
 	body := wagerRec.Body.String()
 	assert.Contains(t, body, `id="slip-wager"`)
 	assert.Contains(t, body, "My wager")
-	assert.Contains(t, body, fmt.Sprintf(`hx-put="/slips/%d/wagers/me"`, f.slip.ID))
-	assert.Contains(t, body, `value="150"`)
+	assert.Contains(t, body, `hx-put="/slips/`)
+	assert.Contains(t, body, `Price before boost`)
+	assert.Contains(t, body, `data-wager-reference`)
+	assert.Contains(t, body, `40% implied`)
+	assert.Contains(t, body, `&#43;150`)
+	assert.Contains(t, body, `name="price_unknown"`)
 	assert.Contains(t, body, `data-book-preset="FanDuel"`)
 	assert.Contains(t, body, `data-book-preset="DraftKings"`)
 	assert.Contains(t, body, `data-boost-preset="0"`)
@@ -63,6 +67,22 @@ func TestSlipPageRendersMyWagerDefaults(t *testing.T) {
 	assert.Contains(t, body, `data-close-wager-dialog`)
 	assert.Contains(t, body, "Close")
 	assert.NotContains(t, body, fmt.Sprintf(`hx-delete="/slips/%d/wagers/me"`, f.slip.ID))
+
+	// Saving untouched (blank odds, unknown unchecked) returns 422 and writes no row.
+	blankForm := url.Values{"stake": {"10"}, "odds": {""}, "boost": {"0"}}
+	blankReq := httptest.NewRequestWithContext(
+		t.Context(),
+		http.MethodPut,
+		fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+		strings.NewReader(blankForm.Encode()),
+	)
+	blankReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	blankRec := httptest.NewRecorder()
+	f.handler.ServeHTTP(blankRec, blankReq)
+	require.Equal(t, http.StatusUnprocessableEntity, blankRec.Code)
+	_, found, err := f.store.WagerForUser(t.Context(), f.slip.ID, f.user.ID)
+	require.NoError(t, err)
+	assert.False(t, found)
 
 	promptReq := httptest.NewRequestWithContext(
 		t.Context(),
@@ -368,11 +388,15 @@ func TestMyWagerZeroTypingPrefillAndPlacedRefresh(t *testing.T) {
 	assert.Contains(t, body, `name="book"`+"\n")
 	assert.Contains(t, body, `value="FanDuel"`)
 	assert.Contains(t, body, `value="25"`)
-	assert.Contains(t, body, `value="350"`)
+	assert.Contains(t, body, `data-wager-reference`)
+	assert.Contains(t, body, `&#43;350`)
+	assert.Contains(t, body, `from FanDuel`)
+	assert.Contains(t, body, `Books usually pay less when legs share a game.`)
+	assert.NotContains(t, body, `value="350"`)
 	assert.Contains(t, body, `value="0"`)
 
 	// 2. Clearing HomeBook falls back to LatestWagerForUser.Book ("DraftKings"):
-	//    DraftKings combined odds = 1.90909 * 2.50 = 4.7727 -> +377.
+	//    DraftKings reference = 1.90909 * 2.50 = 4.7727 -> +377, odds input stays empty.
 	_, err = f.store.SetUserHomeBook(t.Context(), f.user.ID, nil)
 	require.NoError(t, err)
 
@@ -388,7 +412,9 @@ func TestMyWagerZeroTypingPrefillAndPlacedRefresh(t *testing.T) {
 	body2 := rec2.Body.String()
 	assert.Contains(t, body2, `value="DraftKings"`)
 	assert.Contains(t, body2, `value="25"`)
-	assert.Contains(t, body2, `value="377"`)
+	assert.Contains(t, body2, `&#43;377`)
+	assert.Contains(t, body2, `from DraftKings`)
+	assert.NotContains(t, body2, `value="377"`)
 
 	// 3. On a finalized (LOCKED) slip, saving the wager emits Hx-Trigger with
 	//    slip-updated and wager-saved, and auto-marks the member as Placed.
@@ -817,6 +843,31 @@ func TestMyWagerSGPHaircutReceipt(t *testing.T) {
 		})
 		require.NoError(t, err)
 
+		// Seed exact-line FanDuel quotes so straightTicket captures a trustworthy baseline.
+		seedFDOdds := func(target *slipFixture, targetGameID string, mlPrice, totalPrice int, totalLine float64) {
+			_, err := target.store.UpsertOdds(t.Context(), []db.Odds{
+				{
+					GameID:     targetGameID,
+					Book:       "fanduel",
+					MarketType: "ML",
+					Team:       "BUF",
+					Price:      mlPrice,
+					FetchedAt:  time.Now().UTC(),
+				},
+				{
+					GameID:     targetGameID,
+					Book:       "fanduel",
+					MarketType: "TOTAL",
+					Side:       "OVER",
+					Line:       new(totalLine),
+					Price:      totalPrice,
+					FetchedAt:  time.Now().UTC(),
+				},
+			})
+			require.NoError(t, err)
+		}
+		seedFDOdds(f, game.ID, 100, 175, 47.5)
+
 		put := func(odds, boost, book string) string {
 			form := url.Values{
 				"stake": {"20"},
@@ -836,6 +887,18 @@ func TestMyWagerSGPHaircutReceipt(t *testing.T) {
 			require.Equal(t, http.StatusOK, rec.Code)
 			return html.UnescapeString(rec.Body.String())
 		}
+		getWager := func() string {
+			req := httptest.NewRequestWithContext(
+				t.Context(),
+				http.MethodGet,
+				fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+				nil,
+			)
+			rec := httptest.NewRecorder()
+			f.handler.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code)
+			return html.UnescapeString(rec.Body.String())
+		}
 
 		// +300 (4.0) vs +450 (5.5) => 27.3% cut (rounds to 27%).
 		body := put("300", "0", "FanDuel")
@@ -848,13 +911,21 @@ func TestMyWagerSGPHaircutReceipt(t *testing.T) {
 		assert.NotContains(t, body, "boost covered")
 		assert.NotContains(t, body, "trails straight math")
 
-		// Empty book omits book prefix.
-		noBookBody := put("300", "0", "")
+		// Moving FanDuel quotes does not drift the captured receipt.
+		seedFDOdds(f, game.ID, -150, -110, 47.5)
+		afterMove := getWager()
 		assert.Contains(
 			t,
-			noBookBody,
-			"Trimmed this SGP by 27% vs. straight math (+300 (25% implied) vs. +450 (18% implied)).",
+			afterMove,
+			"FanDuel trimmed this SGP by 27% vs. straight math (+300 (25% implied) vs. +450 (18% implied)).",
 		)
+
+		// Empty book has no baseline and omits the receipt.
+		noBookBody := put("300", "0", "")
+		assert.NotContains(t, noBookBody, `data-sgp-haircut`)
+
+		// Restore quotes for boost checks.
+		seedFDOdds(f, game.ID, 100, 175, 47.5)
 
 		// 25% boost on +300 => +375 effective (trails +450).
 		trailBody := put("300", "25", "FanDuel")
@@ -873,6 +944,71 @@ func TestMyWagerSGPHaircutReceipt(t *testing.T) {
 		// Within 2% of straight math omits the callout (+445 vs +450 => 0.9% cut).
 		smallCutBody := put("445", "0", "FanDuel")
 		assert.NotContains(t, smallCutBody, `data-sgp-haircut`)
+	})
+
+	t.Run("alt line quote mismatch omits baseline and receipt", func(t *testing.T) {
+		t.Parallel()
+
+		f := newSlipFixture(t, 2)
+		game := addGame(t, f, gameKickoff())
+		_, err := f.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     f.slip.ID,
+			UserID:     f.user.ID,
+			GameID:     &game.ID,
+			MarketType: "ML",
+			Team:       new("BUF"),
+			Selection:  "BUF ML",
+			Odds:       100,
+		})
+		require.NoError(t, err)
+		_, err = f.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     f.slip.ID,
+			UserID:     f.user.ID,
+			GameID:     &game.ID,
+			MarketType: "TOTAL",
+			Side:       new("OVER"),
+			Line:       new(47.5),
+			Selection:  "Over 47.5",
+			Odds:       175,
+		})
+		require.NoError(t, err)
+		_, err = f.store.UpsertOdds(t.Context(), []db.Odds{
+			{
+				GameID:     game.ID,
+				Book:       "fanduel",
+				MarketType: "ML",
+				Team:       "BUF",
+				Price:      100,
+				FetchedAt:  time.Now().UTC(),
+			},
+			{
+				GameID:     game.ID,
+				Book:       "fanduel",
+				MarketType: "TOTAL",
+				Side:       "OVER",
+				Line:       new(48.5), // different line than leg (47.5)
+				Price:      175,
+				FetchedAt:  time.Now().UTC(),
+			},
+		})
+		require.NoError(t, err)
+		form := url.Values{
+			"stake": {"20"},
+			"odds":  {"300"},
+			"boost": {"0"},
+			"book":  {"FanDuel"},
+		}
+		req := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodPut,
+			fmt.Sprintf("/slips/%d/wagers/me", f.slip.ID),
+			strings.NewReader(form.Encode()),
+		)
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		rec := httptest.NewRecorder()
+		f.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		assert.NotContains(t, rec.Body.String(), `data-sgp-haircut`)
 	})
 
 	t.Run("cross-game slip and voided duplicate leg omit callout", func(t *testing.T) {

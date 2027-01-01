@@ -137,8 +137,9 @@ Every user with at least one leg on a graded slip in the period gets a row:
 - **Personal Dollar P/L:** Sums net wager outcome via `parlay.WagerPL` across the member's logged wagers on graded
   slips, deducting any non-refundable `protection_fee_pct` surcharge (`WON` adds
   `parlay.NetProfit(stake, parlay.AmericanToDecimal(w.Odds), w.BoostPct, w.ProtectionFeePct)`, `LOST` subtracts `stake`
-  plus the fee, and `PUSH` subtracts the non-refundable fee, or `0` when `0%`). Members with zero logged wagers show
-  "–", distinct from "$0.00".
+  plus the fee, and `PUSH` subtracts the non-refundable fee, or `0` when `0%`). A graded win logged as price unknown
+  (`odds = 0`) contributes `$0` until the price is added, and increments `UnpricedWins` so the member card and group
+  table note how many wins are waiting on their price. Members with zero logged wagers show "–", distinct from "$0.00".
 
 On phones (below `sm:`), each member renders as a compact row; at `sm:` and wider, the leaderboard renders as a table.
 Each member link carries the active mode and period, such as `/record/members/{id}?season=2025`.

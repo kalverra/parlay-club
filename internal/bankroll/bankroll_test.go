@@ -1346,3 +1346,38 @@ func TestServiceExcludesPreTrackingWagersFromBalanceAndLimits(t *testing.T) {
 	assert.Zero(t, limit.Used, "pre-tracking wagers never count toward limits")
 	assert.Equal(t, bankroll.LimitStatusOK, limit.Status)
 }
+
+func TestComputeBalanceUnpricedWins(t *testing.T) {
+	t.Parallel()
+
+	trackedSince := time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)
+	entries := []db.BankrollEntry{{Kind: db.BankrollEntryDeposit, Amount: 100, CreatedAt: trackedSince}}
+	wagers := []db.BankrollWager{
+		{
+			Wager:  db.Wager{SlipID: 1, UserID: 1, Stake: 20, Odds: 0, ProtectionFeePct: 3, CreatedAt: trackedSince},
+			Mode:   db.SlipModeCoOp,
+			Status: db.SlipGraded,
+			Result: parlay.Won,
+		},
+		{
+			Wager:  db.Wager{SlipID: 2, UserID: 1, Stake: 10, Odds: 0, ProtectionFeePct: 3, CreatedAt: trackedSince},
+			Mode:   db.SlipModeCoOp,
+			Status: db.SlipGraded,
+			Result: parlay.Lost,
+		},
+		{
+			Wager:  db.Wager{SlipID: 3, UserID: 1, Stake: 10, Odds: 0, CreatedAt: trackedSince},
+			Mode:   db.SlipModeCoOp,
+			Status: db.SlipOpen,
+			Result: parlay.Pending,
+		},
+	}
+
+	bal := bankroll.ComputeBalance(wagers, entries, trackedSince)
+	// Unknown win returns stake at $0 profit (no fee deducted); unknown loss subtracts $10.30.
+	assert.InDelta(t, -10.30, bal.SettledWagerPL, 1e-9)
+	assert.InDelta(t, 10, bal.InPlay, 1e-9)
+	assert.InDelta(t, 89.70, bal.TotalBalance, 1e-9)
+	assert.InDelta(t, 79.70, bal.Available, 1e-9)
+	assert.Equal(t, 1, bal.UnpricedWins)
+}

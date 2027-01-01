@@ -106,7 +106,7 @@
             </span>
             <span class="shrink-0 text-right">
               <span class="block font-mono text-xs font-semibold tabular-nums {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">{{.UnitsPL}}</span>
-              <span class="block font-mono text-2xs tabular-nums {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-surface-ink-subtle{{end}}">{{.DollarPL}}</span>
+              <span class="block font-mono text-2xs tabular-nums {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-surface-ink-subtle{{end}}"{{if .UnpricedWinsNote}} title="{{.UnpricedWinsNote}}"{{end}}>{{.DollarPL}}{{if .UnpricedWinsNote}}*{{end}}</span>
             </span>
           </a>
         </div>
@@ -142,7 +142,7 @@
               <td class="px-3 py-3 text-right font-mono tabular-nums text-surface-ink-muted">{{.MatchesEntered}}</td>
               <td class="px-3 py-3 text-right font-mono tabular-nums text-surface-ink-muted">{{.LegsRecord}}</td>
               <td class="px-3 py-3 text-right font-mono tabular-nums font-medium {{if .UnitsPositive}}text-positive-ink{{else if .UnitsNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">{{.UnitsPL}}</td>
-              <td class="px-4 py-3 text-right font-mono tabular-nums font-medium {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">{{.DollarPL}}</td>
+              <td class="px-4 py-3 text-right font-mono tabular-nums font-medium {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}"{{if .UnpricedWinsNote}} title="{{.UnpricedWinsNote}}"{{end}}>{{.DollarPL}}{{if .UnpricedWinsNote}}*{{end}}</td>
             </tr>
           {{end}}
         </tbody>
@@ -241,7 +241,7 @@
               <span class="ui-identity-wrap block text-sm font-semibold text-surface-ink group-hover:underline">{{.Name}}</span>
               <span class="flex flex-wrap items-center gap-1 font-mono text-2xs tabular-nums text-surface-ink-muted">Legs: {{.LegsRecord}} &middot; {{.HitPct}} &middot; {{template "price-chance" .AvgLegOddsPriceChance}}</span>
             </span>
-            <span class="shrink-0 font-mono text-xs font-semibold tabular-nums {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">{{.DollarPL}}</span>
+            <span class="shrink-0 font-mono text-xs font-semibold tabular-nums {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}"{{if .UnpricedWinsNote}} title="{{.UnpricedWinsNote}}"{{end}}>{{.DollarPL}}{{if .UnpricedWinsNote}}*{{end}}</span>
           </a>
           {{if .Tags}}
             <div class="flex flex-wrap gap-1.5">
@@ -290,8 +290,8 @@
               </td>
               <td class="px-3 py-3 text-right font-mono tabular-nums text-surface-ink-muted">{{template "price-chance" (explainChance .AvgLegOddsPriceChance "historical" "/record")}}</td>
               <td class="px-3 py-3 text-right font-mono tabular-nums text-surface-ink-muted">{{.TerroristCount}}</td>
-              <td class="px-4 py-3 text-right font-mono tabular-nums font-medium {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">
-                {{.DollarPL}}
+              <td class="px-4 py-3 text-right font-mono tabular-nums font-medium {{if .DollarPositive}}text-positive-ink{{else if .DollarNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}"{{if .UnpricedWinsNote}} title="{{.UnpricedWinsNote}}"{{end}}>
+                {{.DollarPL}}{{if .UnpricedWinsNote}}*{{end}}
               </td>
             </tr>
           {{end}}

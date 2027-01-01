@@ -165,6 +165,46 @@ void test("syncWagerBankroll redraws the suggestion and heads-up copy", () => {
   assert.equal(wrapper.classList.contains("hidden"), false);
 });
 
+void test("syncWagerBankroll disables odds when price unknown, falls back to reference odds, and toggles boost hint", () => {
+  const form = element("FORM");
+  form.dataset.straightDecimal = "5";
+  const container = element("DIV", { "data-wager-bankroll": "" });
+  container.dataset.available = "100";
+  container.dataset.sizingMode = "kelly";
+  container.dataset.baseUnitPct = "5";
+  container.dataset.fairProb = "0.25";
+  const suggestion = element("SPAN", { "data-wager-suggestion": "" });
+  container.append(suggestion);
+
+  const odds = element("INPUT", { name: "odds" });
+  odds.value = "";
+  const boost = element("INPUT", { name: "boost" });
+  boost.value = "25";
+  const unknown = element("INPUT", { name: "price_unknown" });
+  const hint = element("P", { "data-wager-boost-hint": "" });
+  hint.classList.add("hidden");
+  form.append(container, odds, boost, unknown, hint);
+
+  withGlobals({ Element: FakeElement, HTMLElement: FakeElement }, () => {
+    // Empty odds falls back to straightDecimal=5 (+400) for suggestion; hint stays hidden.
+    syncWagerBankroll(form as unknown as Element);
+    assert.match(suggestion.textContent, /^Suggested: \$/);
+    assert.equal(hint.classList.contains("hidden"), true);
+
+    // Typed odds beating straight math with boost > 0 shows hint.
+    odds.value = "+500";
+    syncWagerBankroll(form as unknown as Element);
+    assert.equal(hint.classList.contains("hidden"), false);
+
+    // Unknown checked disables odds and hides hint.
+    (unknown as unknown as { checked: boolean }).checked = true;
+    syncWagerBankroll(form as unknown as Element);
+    assert.equal((odds as unknown as { disabled: boolean }).disabled, true);
+    assert.equal((odds as unknown as { required: boolean }).required, false);
+    assert.equal(hint.classList.contains("hidden"), true);
+  });
+});
+
 void test("syncTrayBankroll prints the remaining headroom on the tray note", () => {
   const container = element("DIV");
   const note = element("P", { "data-tray-bankroll": "" });

@@ -325,6 +325,7 @@ type RecordMemberView struct {
 	TerroristCount        int
 	ParlayTerrorist       bool
 	WagerCount            int
+	UnpricedWinsNote      string
 	DollarPL              string
 	DollarPositive        bool
 	DollarNegative        bool
@@ -368,8 +369,9 @@ type VersusRecordMemberView struct {
 	UnitsPL        string
 	UnitsPositive  bool
 	UnitsNegative  bool
-	WagerCount     int
-	DollarPL       string
+	WagerCount       int
+	UnpricedWinsNote string
+	DollarPL         string
 	DollarPositive bool
 	DollarNegative bool
 }
@@ -2087,6 +2089,7 @@ func buildLeaderboardViews(
 			TerroristCount:        row.TerroristCount,
 			ParlayTerrorist:       row.ParlayTerrorist,
 			WagerCount:            row.WagerCount,
+			UnpricedWinsNote:      unpricedWinsNote(row.UnpricedWins),
 			DollarPL:              dollarPL,
 			DollarPositive:        dollarPos,
 			DollarNegative:        dollarNeg,
@@ -2519,8 +2522,9 @@ func buildVersusMemberView(
 		UnitsPL:        formatUnits(row.UnitsPL),
 		UnitsPositive:  uPos,
 		UnitsNegative:  uNeg,
-		WagerCount:     row.WagerCount,
-		DollarPL:       dollarPL,
+		WagerCount:       row.WagerCount,
+		UnpricedWinsNote: unpricedWinsNote(row.UnpricedWins),
+		DollarPL:         dollarPL,
 		DollarPositive: dollarPos,
 		DollarNegative: dollarNeg,
 	}

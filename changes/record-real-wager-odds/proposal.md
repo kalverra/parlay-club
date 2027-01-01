@@ -1,6 +1,6 @@
 ---
 slug: record-real-wager-odds
-status: designed
+status: implemented
 created: "2026-12-30"
 summary: Record the price a member's book showed, or that they do not know it, and capture the straight-math baseline when the wager is saved so the same-game cut cannot drift.
 accepted_by:

@@ -82,6 +82,7 @@ type VersusMemberRow struct {
 	AvgLegsHit     float64
 	UnitsPL        float64
 	WagerCount     int
+	UnpricedWins   int
 	DollarPL       *float64
 }
 
@@ -133,6 +134,7 @@ type versusMemberStats struct {
 	legsTotal      int
 	unitsPL        float64
 	wagerCount     int
+	unpricedWins   int
 	dollarPL       float64
 }
 
@@ -250,6 +252,9 @@ func BuildVersus(
 				continue
 			}
 			st.wagerCount++
+			if res == parlay.Won && w.Odds == 0 {
+				st.unpricedWins++
+			}
 			dec := parlay.AmericanToDecimal(w.Odds)
 			st.dollarPL += parlay.WagerPL(res, w.Stake, dec, w.BoostPct, w.ProtectionFeePct)
 		}
@@ -279,6 +284,7 @@ func BuildVersus(
 			AvgLegsHit:     avgLegs,
 			UnitsPL:        st.unitsPL,
 			WagerCount:     st.wagerCount,
+			UnpricedWins:   st.unpricedWins,
 			DollarPL:       dollarPL,
 		})
 	}
