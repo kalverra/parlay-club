@@ -282,3 +282,73 @@ func TestRowHasStatsEdgeRequiresTwoSignalsAndSkipsRipOff(t *testing.T) {
 	under.Side = "UNDER"
 	assert.False(t, board.RowHasStatsEdge(under, game, emptyStats), "under gets no vacated usage or weak-defense boost")
 }
+
+func TestRowHasStatsEdgeHotStreakVetoAndUsageGap(t *testing.T) {
+	t.Parallel()
+
+	weakDefGame := analyzer.Game{
+		ID:      "g1",
+		Home:    "BUF",
+		Away:    "MIA",
+		AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 25},
+	}
+	base := board.Row{
+		Market:     "REC_YDS",
+		Team:       "BUF",
+		Side:       "OVER",
+		Line:       new(50.5),
+		Position:   "WR",
+		PlayerName: "Khalil Shakir",
+	}
+
+	tests := []struct {
+		name  string
+		stats analyzer.PlayerStats
+		want  bool
+	}{
+		{
+			name:  "3 of 5 plus defense qualifies",
+			stats: analyzer.PlayerStats{Games: map[string][]float64{"REC_YDS": {60, 55, 52, 40, 38}}},
+			want:  true,
+		},
+		{
+			name:  "4 of 5 hot streak vetoes promising",
+			stats: analyzer.PlayerStats{Games: map[string][]float64{"REC_YDS": {60, 55, 52, 51, 38}}},
+			want:  false,
+		},
+		{
+			name:  "5 of 5 hot streak vetoes promising",
+			stats: analyzer.PlayerStats{Games: map[string][]float64{"REC_YDS": {60, 55, 52, 51, 62}}},
+			want:  false,
+		},
+		{
+			name: "usage gap under 10 percent does not count",
+			stats: analyzer.PlayerStats{
+				EWMA: &analyzer.PlayerEWMAUsage{
+					GamesPlayed: 3,
+					RecYds:      45.5,
+					ExpRecYds:   50.0,
+				},
+			},
+			want: false,
+		},
+		{
+			name: "usage gap at 10 percent counts",
+			stats: analyzer.PlayerStats{
+				EWMA: &analyzer.PlayerEWMAUsage{
+					GamesPlayed: 3,
+					RecYds:      45.0,
+					ExpRecYds:   50.0,
+				},
+			},
+			want: true,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, board.RowHasStatsEdge(base, weakDefGame, tc.stats))
+		})
+	}
+}

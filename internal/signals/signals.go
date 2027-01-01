@@ -14,6 +14,10 @@ import (
 // L5MaxBars caps how many recent game logs an L5 trend reads.
 const L5MaxBars = 5
 
+// MinOpportunityRelGap is the minimum relative difference between expected
+// and actual EWMA output required for Opportunity to mark a leg favorable.
+const MinOpportunityRelGap = 0.10
+
 // L5Signal is a player's recent form against a line.
 type L5Signal struct {
 	Series    []float64 // oldest -> newest, capped at L5MaxBars
@@ -117,10 +121,11 @@ func Opportunity(marketName, side string, stats analyzer.PlayerStats) (Opportuni
 		return OpportunitySignal{}, false
 	}
 	isUnder := strings.EqualFold(side, "UNDER")
-	favorable := expected > actual
+	relGap := (expected - actual) / expected
 	if isUnder {
-		favorable = actual > expected
+		relGap = (actual - expected) / expected
 	}
+	favorable := relGap >= MinOpportunityRelGap
 	return OpportunitySignal{
 		Actual:      actual,
 		Expected:    expected,
@@ -252,6 +257,24 @@ func LookupPlayerStats(playerID, playerName string, all map[string]analyzer.Play
 		}
 	}
 	return analyzer.PlayerStats{}
+}
+
+// IsHotL5 reports whether a 5-game sample is on a hot streak (4/5 or 5/5 hits)
+// that books typically shade into the line.
+func IsHotL5(l5 L5Signal) bool {
+	return l5.Total == L5MaxBars && l5.Hits >= 4
+}
+
+// IsPromisingGate reports whether a leg with cueCount favorable stats cues
+// qualifies for Promising Picks.
+func IsPromisingGate(cueCount int, ripOff bool, l5 L5Signal, l5OK bool) bool {
+	if cueCount < 2 || ripOff {
+		return false
+	}
+	if l5OK && IsHotL5(l5) {
+		return false
+	}
+	return true
 }
 
 // IsOutInjuryStatus reports whether an injury status rules a player out.

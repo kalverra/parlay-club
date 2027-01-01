@@ -224,7 +224,7 @@ Complexity: low (pure deterministic functions in `internal/signals` with no exte
 
 Risk: low (small blast radius, fully covered by table-driven unit tests; existing `L5` UI output stays untouched).
 
-- [ ] Add `MinOpportunityRelGap = 0.10`, `IsHotL5`, and `IsPromisingGate` in `internal/signals/signals.go` with
+- [x] Add `MinOpportunityRelGap = 0.10`, `IsHotL5`, and `IsPromisingGate` in `internal/signals/signals.go` with
   table-driven tests covering OVER/UNDER usage gaps around 10%, `L5` window sizes/hit counts, and gate combinations.
 
 ### Phase 2: Wire shared gate into board and eval with consensus-line filtering
@@ -235,9 +235,9 @@ Complexity: medium (coordinates `board.RowHasStatsEdge`, `eval.buildCanonicalLeg
 Risk: medium (changes live `Promising Picks` counts and eval output; mismatches between board and eval gates must be
 prevented by tests).
 
-- [ ] Update `board.RowHasStatsEdge` in `internal/board/signal_filter.go` to delegate to `signals.IsPromisingGate` while
+- [x] Update `board.RowHasStatsEdge` in `internal/board/signal_filter.go` to delegate to `signals.IsPromisingGate` while
       preserving the `DK != nil && FD != nil` `Rip Off` guard, and update `signal_filter_test.go`.
-- [ ] Add `BookCount` to `eval.EvaluatedLeg` (`internal/eval/types.go`), populate it from distinct books in
+- [x] Add `BookCount` to `eval.EvaluatedLeg` (`internal/eval/types.go`), populate it from distinct books in
   `buildCanonicalLegs` (`internal/eval/loader.go`), switch `IsPromising` to `signals.IsPromisingGate`, and exclude
   `BookCount == 1` legs inside `buildPromisingSummary` (`internal/eval/promising.go`) with matching tests.
 
@@ -247,5 +247,5 @@ Complexity: low (two small copy edits matching the finalized rule).
 
 Risk: low (checked by `internal/web/docs_test.go` and Markdown lint; amends `glossary`).
 
-- [ ] Update `Promising Picks` in `GLOSSARY.md` (`## Signal`) and `internal/web/docs.go` to explain the 10% usage gap
+- [x] Update `Promising Picks` in `GLOSSARY.md` (`## Signal`) and `internal/web/docs.go` to explain the 10% usage gap
   requirement and hot-streak (`4/5`, `5/5`) exclusion, and confirm `docs_test.go` passes.

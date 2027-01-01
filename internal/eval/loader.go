@@ -15,6 +15,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/ingest/odds"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/replay"
+	"github.com/kalverra/parlay-club/internal/signals"
 )
 
 // LoadMarketSlate reconstructs a leak-free pre-kickoff market slate from
@@ -164,7 +165,8 @@ func evaluateFinalGame(
 		WeekNum: week.WeekNum,
 	}
 
-	for _, leg := range canonical {
+	for _, cl := range canonical {
+		leg := cl.leg
 		res := grader.GradeLeg(grader.LegInput{
 			Market:     leg.Market,
 			Team:       leg.Team,
@@ -204,6 +206,8 @@ func evaluateFinalGame(
 			stats = playerStats[leg.PlayerID]
 		}
 		cues := ScoreLegStatsCues(leg, converted, stats)
+		l5, l5OK := signals.L5(leg.Market, leg.Side, leg.Line, stats)
+		ripOff := report.Value.Tag == analyzer.PriceTagRipOff
 		evalGame.Legs = append(evalGame.Legs, EvaluatedLeg{
 			GameID:      g.ID,
 			Season:      week.Season,
@@ -214,9 +218,10 @@ func evaluateFinalGame(
 			DecimalOdds: parlay.AmericanToDecimal(leg.Odds),
 			HoldPct:     lookupQuoteHold(converted, leg),
 			Family:      MarketFamilyFor(leg.Market),
+			BookCount:   cl.bookCount,
 			StatsCues:   cues,
 			CueCount:    len(cues),
-			IsPromising: len(cues) >= 2 && report.Value.Tag != analyzer.PriceTagRipOff,
+			IsPromising: signals.IsPromisingGate(len(cues), ripOff, l5, l5OK),
 		})
 	}
 
@@ -410,12 +415,17 @@ func resolvePlayers(
 	return identities
 }
 
+type canonicalLeg struct {
+	leg       analyzer.Leg
+	bookCount int
+}
+
 func buildCanonicalLegs(
 	game db.Game,
 	rows []db.Odds,
 	rosterPlayers []db.RosterPlayer,
 	nextLegID *int64,
-) []analyzer.Leg {
+) []canonicalLeg {
 	identities := resolvePlayers(game, rows, rosterPlayers)
 	groups := make(map[canonicalKey]*canonicalGroup, len(rows))
 
@@ -500,7 +510,7 @@ func buildCanonicalLegs(
 	}
 	slices.SortFunc(keys, compareCanonicalKeys)
 
-	legs := make([]analyzer.Leg, 0, len(keys))
+	legs := make([]canonicalLeg, 0, len(keys))
 	for _, k := range keys {
 		grp := groups[k]
 		probs := make([]float64, 0, len(grp.byBook)+len(grp.allProbs))
@@ -523,17 +533,20 @@ func buildCanonicalLegs(
 		id := *nextLegID
 		*nextLegID++
 
-		legs = append(legs, analyzer.Leg{
-			ID:         id,
-			GameID:     game.ID,
-			Market:     k.market,
-			Team:       k.team,
-			PlayerID:   grp.playerID,
-			PlayerName: grp.playerName,
-			Position:   grp.position,
-			Side:       k.side,
-			Line:       grp.line,
-			Odds:       american,
+		legs = append(legs, canonicalLeg{
+			leg: analyzer.Leg{
+				ID:         id,
+				GameID:     game.ID,
+				Market:     k.market,
+				Team:       k.team,
+				PlayerID:   grp.playerID,
+				PlayerName: grp.playerName,
+				Position:   grp.position,
+				Side:       k.side,
+				Line:       grp.line,
+				Odds:       american,
+			},
+			bookCount: len(grp.byBook),
 		})
 	}
 	return legs

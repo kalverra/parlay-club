@@ -72,6 +72,7 @@ type EvaluatedLeg struct {
 	DecimalOdds float64
 	HoldPct     float64 // decimal fraction (e.g. 0.045), 0 when unavailable
 	Family      MarketFamily
+	BookCount   int // distinct named books quoting this canonical line
 	StatsCues   []string
 	CueCount    int
 	IsPromising bool

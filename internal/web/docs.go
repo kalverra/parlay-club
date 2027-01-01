@@ -447,7 +447,7 @@ var glossaryEntries = []GlossaryEntry{
 		Slug:     "promising-picks",
 		Term:     "Promising Picks",
 		Category: "Usage & efficiency",
-		Summary:  "A leg backed by at least two football stats signals (last five, opportunity, defense EPA matchup, or vacated usage) and not priced as a Rip Off.",
+		Summary:  "A leg backed by at least two football stats signals (last five, opportunity with at least a 10% gap between expected and actual output, defense EPA matchup, or vacated usage), not priced as a Rip Off, and not on a 4/5 or 5/5 hot streak (books already price recent hot streaks into the line).",
 		Example:  "A receiver facing a weak pass defense with an injured teammate freeing up targets — at a Fair or Good price — qualifies.",
 	},
 	{

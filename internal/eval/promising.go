@@ -17,6 +17,9 @@ const (
 	// DefaultMinPromisingGames is the minimum distinct games before a tier or
 	// cue row is marked Enough.
 	DefaultMinPromisingGames = 15
+	// MinConsensusBooks is the minimum distinct named books required before a
+	// canonical leg is included in PromisingSummary.
+	MinConsensusBooks = 2
 )
 
 var promisingTierDefs = []struct {
@@ -146,6 +149,9 @@ func buildPromisingSummary(legs []EvaluatedLeg) PromisingSummary {
 
 	for _, leg := range legs {
 		if leg.Result != parlay.Won && leg.Result != parlay.Lost {
+			continue
+		}
+		if leg.BookCount > 0 && leg.BookCount < MinConsensusBooks {
 			continue
 		}
 		cueCount := leg.CueCount

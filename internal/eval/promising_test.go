@@ -124,3 +124,55 @@ func TestEvaluateSlatePromisingSummary(t *testing.T) {
 	assert.InDelta(t, 60.0, cueByKey["last_five"].ActualHitPct, 0.01)
 	assert.InDelta(t, 10.0, cueByKey["last_five"].HitEdgePct, 0.01)
 }
+
+func TestEvaluateSlatePromisingSummaryExcludesSingleBookLegs(t *testing.T) {
+	t.Parallel()
+
+	legs := []eval.EvaluatedLeg{
+		// Single-book outlier with 2 cues: must be excluded from PromisingSummary.
+		{
+			GameID:      "g1",
+			Season:      2026,
+			WeekNum:     5,
+			Result:      parlay.Won,
+			DecimalOdds: 1.91,
+			BookCount:   1,
+			Report:      analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+			StatsCues:   []string{"last_five", "defense"},
+			CueCount:    2,
+			IsPromising: true,
+		},
+		// Consensus line (2 books) with 2 cues: must be included.
+		{
+			GameID:      "g2",
+			Season:      2026,
+			WeekNum:     5,
+			Result:      parlay.Lost,
+			DecimalOdds: 1.91,
+			BookCount:   2,
+			Report:      analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+			StatsCues:   []string{"usage", "defense"},
+			CueCount:    2,
+			IsPromising: true,
+		},
+	}
+
+	report := eval.EvaluateSlate(eval.MarketSlate{
+		Games: []eval.EvaluatedGame{{Season: 2026, WeekNum: 5, Legs: legs}},
+	})
+
+	tierByKey := make(map[string]eval.PromisingBucketRow, 4)
+	for _, row := range report.Promising.Tiers {
+		tierByKey[row.Key] = row
+	}
+	assert.Equal(t, 1, tierByKey["2"].N, "only the 2-book consensus leg should count")
+	assert.Equal(t, 1, tierByKey["2"].Lost)
+
+	cueByKey := make(map[string]eval.PromisingBucketRow, 4)
+	for _, row := range report.Promising.Cues {
+		cueByKey[row.Key] = row
+	}
+	assert.Equal(t, 0, cueByKey["last_five"].N, "single-book cue must be excluded")
+	assert.Equal(t, 1, cueByKey["usage"].N)
+	assert.Equal(t, 1, cueByKey["defense"].N)
+}

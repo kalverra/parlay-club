@@ -108,31 +108,33 @@ func TestBuildCanonicalLegsBackfillsTeamAndDeduplicates(t *testing.T) {
 	legs := buildCanonicalLegs(game, rows, roster, &nextID)
 	require.Len(t, legs, 4, "expected Parlay and Odds rows for Drake Maye to deduplicate into one leg")
 
-	var mayeLeg, shakirLeg, foreignLeg, totalLeg analyzer.Leg
+	var mayeLeg, shakirLeg, foreignLeg, totalLeg canonicalLeg
 	for _, l := range legs {
 		switch {
-		case l.Market == "PASS_YDS":
+		case l.leg.Market == "PASS_YDS":
 			mayeLeg = l
-		case l.PlayerName == "Khalil Shakir":
+		case l.leg.PlayerName == "Khalil Shakir":
 			shakirLeg = l
-		case l.PlayerName == "Foreign Player":
+		case l.leg.PlayerName == "Foreign Player":
 			foreignLeg = l
-		case l.Market == "TOTAL":
+		case l.leg.Market == "TOTAL":
 			totalLeg = l
 		}
 	}
 
-	assert.Equal(t, "NE", mayeLeg.Team)
-	assert.Equal(t, "espn-maye", mayeLeg.PlayerID)
-	assert.Equal(t, "QB", mayeLeg.Position)
+	assert.Equal(t, "NE", mayeLeg.leg.Team)
+	assert.Equal(t, "espn-maye", mayeLeg.leg.PlayerID)
+	assert.Equal(t, "QB", mayeLeg.leg.Position)
+	assert.Equal(t, 2, mayeLeg.bookCount, "Drake Maye quoted by draftkings and fanduel")
 	// Median implied probability of -115 and -105 is near -110.
-	assert.InDelta(t, -110, mayeLeg.Odds, 2)
+	assert.InDelta(t, -110, mayeLeg.leg.Odds, 2)
 
-	assert.Equal(t, "BUF", shakirLeg.Team)
-	assert.Equal(t, "espn-shakir", shakirLeg.PlayerID)
+	assert.Equal(t, "BUF", shakirLeg.leg.Team)
+	assert.Equal(t, "espn-shakir", shakirLeg.leg.PlayerID)
+	assert.Equal(t, 1, shakirLeg.bookCount, "Khalil Shakir quoted by fanduel only")
 
-	assert.Empty(t, foreignLeg.Team, "player on team outside game home/away must not be backfilled")
-	assert.Empty(t, totalLeg.Team, "TOTAL market must keep empty team")
+	assert.Empty(t, foreignLeg.leg.Team, "player on team outside game home/away must not be backfilled")
+	assert.Empty(t, totalLeg.leg.Team, "TOTAL market must keep empty team")
 }
 
 func TestBuildCanonicalLegsResolvesTeamFromGameRows(t *testing.T) {
@@ -169,10 +171,11 @@ func TestBuildCanonicalLegsResolvesTeamFromGameRows(t *testing.T) {
 	legs := buildCanonicalLegs(game, rows, nil, &nextID)
 	require.Len(t, legs, 1, "expected rows with and without a team to merge into one leg")
 
-	assert.Equal(t, "NE", legs[0].Team)
-	assert.Empty(t, legs[0].PlayerID)
+	assert.Equal(t, "NE", legs[0].leg.Team)
+	assert.Empty(t, legs[0].leg.PlayerID)
+	assert.Equal(t, 2, legs[0].bookCount)
 	// Median implied probability of -115 and -105 is near -110.
-	assert.InDelta(t, -110, legs[0].Odds, 1)
+	assert.InDelta(t, -110, legs[0].leg.Odds, 1)
 }
 
 func TestBuildCanonicalLegsKeepsSharedNamesApart(t *testing.T) {
@@ -235,8 +238,8 @@ func TestBuildCanonicalLegsKeepsSharedNamesApart(t *testing.T) {
 	require.Len(t, legs, 3, "shared-name teams stay apart and the blank row stays blank")
 
 	byTeam := make(map[string]analyzer.Leg, len(legs))
-	for _, leg := range legs {
-		byTeam[leg.Team] = leg
+	for _, cl := range legs {
+		byTeam[cl.leg.Team] = cl.leg
 	}
 	require.Contains(t, byTeam, "NE")
 	require.Contains(t, byTeam, "BUF")
@@ -275,8 +278,9 @@ func TestBuildCanonicalLegsLeavesNeverKnownTeamBlank(t *testing.T) {
 	legs := buildCanonicalLegs(game, rows, nil, &nextID)
 	require.Len(t, legs, 1)
 
-	assert.Empty(t, legs[0].Team)
-	assert.Empty(t, legs[0].PlayerID)
+	assert.Empty(t, legs[0].leg.Team)
+	assert.Empty(t, legs[0].leg.PlayerID)
+	assert.Equal(t, 1, legs[0].bookCount)
 }
 
 func TestLookupQuoteHoldEmptyTeamFallback(t *testing.T) {
@@ -406,16 +410,17 @@ func TestBuildCanonicalLegsPairClassificationSameTeamAndOpp(t *testing.T) {
 		require.Len(t, canon, 3)
 
 		evalLegs := make([]EvaluatedLeg, 0, len(canon))
-		for _, leg := range canon {
+		for _, cl := range canon {
 			res := parlay.Lost
 			if i < 24 {
 				res = parlay.Won
 			}
 			evalLegs = append(evalLegs, EvaluatedLeg{
-				GameID: gid,
-				Leg:    leg,
-				Result: res,
-				Report: analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				GameID:    gid,
+				Leg:       cl.leg,
+				BookCount: cl.bookCount,
+				Result:    res,
+				Report:    analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
 			})
 		}
 		games = append(games, EvaluatedGame{

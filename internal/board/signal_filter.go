@@ -74,18 +74,16 @@ func RowStatsCues(row Row, game analyzer.Game, stats analyzer.PlayerStats) []Sta
 	return cues
 }
 
-// RowHasStatsEdge reports whether at least two independent cached deterministic
-// research signals agree in favor of a board row (and the price is not tagged
-// Rip Off): favorable L5 hit rate, favorable actual-vs-expected usage, a
-// positive opponent EPA matchup, or same-position vacated usage. Requiring two
-// signals keeps Stats Edge selective rather than lighting up on a single cue
-// the market already prices in.
+// RowHasStatsEdge reports whether a board row qualifies for Promising Picks:
+// at least two independent cached deterministic research signals agree, the
+// price is not tagged Rip Off (with both DraftKings and FanDuel quotes), and
+// the player is not on a hot L5 streak (4/5 or 5/5 hits).
 func RowHasStatsEdge(row Row, game analyzer.Game, stats analyzer.PlayerStats) bool {
 	if row.Market == "" || row.Market == "OTHER" {
 		return false
 	}
-	if row.Report.Value.Tag == analyzer.PriceTagRipOff && row.DK != nil && row.FD != nil {
-		return false
-	}
-	return len(RowStatsCues(row, game, stats)) >= 2
+	ripOff := row.Report.Value.Tag == analyzer.PriceTagRipOff && row.DK != nil && row.FD != nil
+	cues := RowStatsCues(row, game, stats)
+	l5, l5OK := signals.L5(row.Market, row.Side, row.Line, stats)
+	return signals.IsPromisingGate(len(cues), ripOff, l5, l5OK)
 }
