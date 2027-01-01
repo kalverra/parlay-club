@@ -413,7 +413,11 @@ export function syncWagerPriceControls(form: Element | null): void {
   const typedOdds = !unknown ? Number.parseInt(oddsInput?.value || "", 10) : Number.NaN;
   const typedDecimal = Number.isFinite(typedOdds) ? americanToDecimalClient(typedOdds) : 0;
   const showHint =
-    !unknown && boost > 0 && Number.isFinite(straightDecimal) && straightDecimal > 1 && typedDecimal > straightDecimal + 1e-6;
+    !unknown &&
+    boost > 0 &&
+    Number.isFinite(straightDecimal) &&
+    straightDecimal > 1 &&
+    typedDecimal > straightDecimal + 1e-6;
   hintEl.classList.toggle("hidden", !showHint);
 }
 

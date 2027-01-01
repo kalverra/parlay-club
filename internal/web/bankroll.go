@@ -44,22 +44,22 @@ type BankrollPage struct {
 // deposit/withdraw/balance forms, sizing and soft-limit controls, and ledger
 // history.
 type BankrollView struct {
-	Configured      bool
-	Available       string
-	AvailableValue  float64
-	InPlay          string
-	Total           string
+	Configured       bool
+	Available        string
+	AvailableValue   float64
+	InPlay           string
+	Total            string
 	SettledPL        string
 	UnpricedWinsNote string
 	Entries          []BankrollEntryView
-	Settings        BankrollSettingsView
-	KellySamples    []BankrollKellySample
-	Horizon         BankrollHorizonPreview
-	Limit           BankrollLimitPreview
-	PlacedThisWeek  int
-	WeeksLeftMonth  int
-	WeeksLeftSeason int
-	LimitUsed       BankrollLimitUsageView
+	Settings         BankrollSettingsView
+	KellySamples     []BankrollKellySample
+	Horizon          BankrollHorizonPreview
+	Limit            BankrollLimitPreview
+	PlacedThisWeek   int
+	WeeksLeftMonth   int
+	WeeksLeftSeason  int
+	LimitUsed        BankrollLimitUsageView
 }
 
 // BankrollSettingsView is the settings form's current values.
@@ -390,11 +390,11 @@ func (h *bankrollHandlers) serverError(w http.ResponseWriter, err error) {
 func buildBankrollView(summary bankroll.Summary, limit bankroll.LimitState) BankrollView {
 	settings := effectiveBankrollSettings(summary)
 	view := BankrollView{
-		Configured:     summary.Configured,
-		Available:      bankroll.FormatDollars(summary.Balance.Available),
-		AvailableValue: roundMoney(summary.Balance.Available),
-		InPlay:         bankroll.FormatDollars(summary.Balance.InPlay),
-		Total:          bankroll.FormatDollars(summary.Balance.TotalBalance),
+		Configured:       summary.Configured,
+		Available:        bankroll.FormatDollars(summary.Balance.Available),
+		AvailableValue:   roundMoney(summary.Balance.Available),
+		InPlay:           bankroll.FormatDollars(summary.Balance.InPlay),
+		Total:            bankroll.FormatDollars(summary.Balance.TotalBalance),
 		SettledPL:        bankroll.FormatDollars(summary.Balance.SettledWagerPL),
 		UnpricedWinsNote: unpricedWinsNote(summary.Balance.UnpricedWins),
 		Settings: BankrollSettingsView{

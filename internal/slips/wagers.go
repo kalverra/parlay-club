@@ -63,23 +63,25 @@ func (s *Service) SetWager(ctx context.Context, actorID, slipID int64, input Wag
 		if err != nil {
 			return err
 		}
-		if input.PriceUnknown {
+		switch {
+		case input.PriceUnknown:
 			wager.Odds = 0
 			wager.PriceSource = db.WagerPriceUnknown
-		} else if found && existing.PriceSource == db.WagerPriceLegacy && existing.Odds == input.Odds {
+		case found && existing.PriceSource == db.WagerPriceLegacy && existing.Odds == input.Odds:
 			wager.PriceSource = db.WagerPriceLegacy
-		} else {
+		default:
 			wager.PriceSource = db.WagerPriceBook
 		}
-		if found && existing.StraightDecimal != nil &&
-			existing.StraightKey != "" && existing.StraightKey == input.StraightKey {
+		switch {
+		case found && existing.StraightDecimal != nil &&
+			existing.StraightKey != "" && existing.StraightKey == input.StraightKey:
 			wager.StraightDecimal = existing.StraightDecimal
 			wager.StraightKey = existing.StraightKey
-		} else if input.StraightDecimal > 1 && !math.IsInf(input.StraightDecimal, 0) && input.StraightKey != "" {
+		case input.StraightDecimal > 1 && !math.IsInf(input.StraightDecimal, 0) && input.StraightKey != "":
 			dec := input.StraightDecimal
 			wager.StraightDecimal = &dec
 			wager.StraightKey = input.StraightKey
-		} else {
+		default:
 			wager.StraightDecimal = nil
 			wager.StraightKey = ""
 		}

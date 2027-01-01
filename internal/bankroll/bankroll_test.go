@@ -1354,19 +1354,19 @@ func TestComputeBalanceUnpricedWins(t *testing.T) {
 	entries := []db.BankrollEntry{{Kind: db.BankrollEntryDeposit, Amount: 100, CreatedAt: trackedSince}}
 	wagers := []db.BankrollWager{
 		{
-			Wager:  db.Wager{SlipID: 1, UserID: 1, Stake: 20, Odds: 0, ProtectionFeePct: 3, CreatedAt: trackedSince},
+			SlipID: 1, UserID: 1, Stake: 20, Odds: 0, ProtectionFeePct: 3, CreatedAt: trackedSince,
 			Mode:   db.SlipModeCoOp,
 			Status: db.SlipGraded,
 			Result: parlay.Won,
 		},
 		{
-			Wager:  db.Wager{SlipID: 2, UserID: 1, Stake: 10, Odds: 0, ProtectionFeePct: 3, CreatedAt: trackedSince},
+			SlipID: 2, UserID: 1, Stake: 10, Odds: 0, ProtectionFeePct: 3, CreatedAt: trackedSince,
 			Mode:   db.SlipModeCoOp,
 			Status: db.SlipGraded,
 			Result: parlay.Lost,
 		},
 		{
-			Wager:  db.Wager{SlipID: 3, UserID: 1, Stake: 10, Odds: 0, CreatedAt: trackedSince},
+			SlipID: 3, UserID: 1, Stake: 10, Odds: 0, CreatedAt: trackedSince,
 			Mode:   db.SlipModeCoOp,
 			Status: db.SlipOpen,
 			Result: parlay.Pending,

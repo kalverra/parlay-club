@@ -603,7 +603,7 @@ func parseRem(t *testing.T, s string) float64 {
 		s = "0" + s
 	}
 	n := 0
-	for i := 0; i < len(s); i++ {
+	for i := range len(s) {
 		if s[i] == '.' {
 			break
 		}
@@ -675,10 +675,24 @@ func TestTemplatesHeadingsUseTypeScaleRoles(t *testing.T) {
 					}
 				}
 				if isSrOnly {
-					assert.Equal(t, 0, roleCount, "%s: sr-only heading should not carry a visual role: %s", name, match[0])
+					assert.Equal(
+						t,
+						0,
+						roleCount,
+						"%s: sr-only heading should not carry a visual role: %s",
+						name,
+						match[0],
+					)
 					continue
 				}
-				assert.Equal(t, 1, roleCount, "%s: heading must carry exactly one type role: %s", name, strings.TrimSpace(match[0]))
+				assert.Equal(
+					t,
+					1,
+					roleCount,
+					"%s: heading must carry exactly one type role: %s",
+					name,
+					strings.TrimSpace(match[0]),
+				)
 			}
 
 			for _, cm := range classRe.FindAllStringSubmatch(source, -1) {
@@ -694,7 +708,13 @@ func TestTemplatesHeadingsUseTypeScaleRoles(t *testing.T) {
 					}
 				}
 				if hasSectionLabel {
-					assert.True(t, hasTextColor, "%s: ui-section-label requires an explicit text-* color utility: class=%q", name, cm[1])
+					assert.True(
+						t,
+						hasTextColor,
+						"%s: ui-section-label requires an explicit text-* color utility: class=%q",
+						name,
+						cm[1],
+					)
 				}
 			}
 		})

@@ -355,25 +355,25 @@ type VersusRecordView struct {
 
 // VersusRecordMemberView is one member's row on the Versus leaderboard or profile.
 type VersusRecordMemberView struct {
-	UserID         int64
-	Rank           int
-	Name           string
-	Href           string
-	Avatar         User
-	MatchesEntered int
-	Crowns         int
-	Cashes         int
-	Podiums        int
-	LegsRecord     string
-	AvgLegsHit     string
-	UnitsPL        string
-	UnitsPositive  bool
-	UnitsNegative  bool
+	UserID           int64
+	Rank             int
+	Name             string
+	Href             string
+	Avatar           User
+	MatchesEntered   int
+	Crowns           int
+	Cashes           int
+	Podiums          int
+	LegsRecord       string
+	AvgLegsHit       string
+	UnitsPL          string
+	UnitsPositive    bool
+	UnitsNegative    bool
 	WagerCount       int
 	UnpricedWinsNote string
 	DollarPL         string
-	DollarPositive bool
-	DollarNegative bool
+	DollarPositive   bool
+	DollarNegative   bool
 }
 
 // VersusRecordSlipView is one graded Versus slip in the season match list.
@@ -2508,25 +2508,25 @@ func buildVersusMemberView(
 		dollarNeg = *row.DollarPL < -0.005
 	}
 	return VersusRecordMemberView{
-		UserID:         row.UserID,
-		Rank:           rank,
-		Name:           row.Name,
-		Href:           recordMemberHref(row.UserID, recordModeVersus, period),
-		Avatar:         NewUser(u),
-		MatchesEntered: row.MatchesEntered,
-		Crowns:         row.Crowns,
-		Cashes:         row.Cashes,
-		Podiums:        row.Podiums,
-		LegsRecord:     fmt.Sprintf("%d/%d", row.LegsHit, row.LegsTotal),
-		AvgLegsHit:     fmt.Sprintf("%.1f", row.AvgLegsHit),
-		UnitsPL:        formatUnits(row.UnitsPL),
-		UnitsPositive:  uPos,
-		UnitsNegative:  uNeg,
+		UserID:           row.UserID,
+		Rank:             rank,
+		Name:             row.Name,
+		Href:             recordMemberHref(row.UserID, recordModeVersus, period),
+		Avatar:           NewUser(u),
+		MatchesEntered:   row.MatchesEntered,
+		Crowns:           row.Crowns,
+		Cashes:           row.Cashes,
+		Podiums:          row.Podiums,
+		LegsRecord:       fmt.Sprintf("%d/%d", row.LegsHit, row.LegsTotal),
+		AvgLegsHit:       fmt.Sprintf("%.1f", row.AvgLegsHit),
+		UnitsPL:          formatUnits(row.UnitsPL),
+		UnitsPositive:    uPos,
+		UnitsNegative:    uNeg,
 		WagerCount:       row.WagerCount,
 		UnpricedWinsNote: unpricedWinsNote(row.UnpricedWins),
 		DollarPL:         dollarPL,
-		DollarPositive: dollarPos,
-		DollarNegative: dollarNeg,
+		DollarPositive:   dollarPos,
+		DollarNegative:   dollarNeg,
 	}
 }
 
