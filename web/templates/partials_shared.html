@@ -1,0 +1,1376 @@
+{{define "docs-nav"}}
+<nav class="flex flex-wrap gap-2 pt-1 text-xs" aria-label="Docs sections" data-docs-nav>
+  {{range .Nav}}<a
+      href="{{.Href}}"
+      class="rounded-full border px-2.5 py-1 {{if .Current}}border-accent bg-accent font-medium text-accent-ink{{else}}border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2{{end}}"
+      {{if .Current}}aria-current="page"{{end}}>{{.Label}}</a
+    >{{end}}
+</nav>
+{{end}}
+
+{{define "help-bubble"}}
+<a
+  href="{{.Href}}"
+  class="ui-help-bubble inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-2xs font-semibold leading-none text-surface-ink-muted hover:border-surface-ink-muted hover:text-surface-ink"
+  aria-label="{{.Label}}"
+  title="{{.Label}}"
+  data-help-bubble
+>?</a>
+{{end}}
+
+{{define "notification-switch"}}
+<form
+  class="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2.5"
+  data-notification-switch="{{.Kind}}"
+  data-confirm-pulse
+  hx-put="/me/notifications/{{.Kind}}"
+  hx-target="this"
+  hx-swap="outerHTML"
+>
+  <div class="min-w-0">
+    <p class="text-sm font-medium text-surface-ink">{{.Label}}</p>
+    <p class="mt-0.5 text-xs text-surface-ink-subtle">{{.Help}}</p>
+  </div>
+  <input type="hidden" name="enabled" value="{{if .Enabled}}0{{else}}1{{end}}">
+  <button
+    data-track="toggle-notification"
+    type="submit"
+    role="switch"
+    aria-checked="{{.Enabled}}"
+    aria-label="{{.Label}}"
+    class="ui-switch relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors {{if .Enabled}}bg-accent{{else}}bg-line-strong{{end}}"
+  >
+    <span
+      class="inline-block h-4 w-4 rounded-full bg-white shadow-sm transition-transform {{if .Enabled}}translate-x-6{{else}}translate-x-1{{end}}"
+    ></span>
+  </button>
+</form>
+{{end}}
+
+{{define "group-card-members"}}
+{{if .}}<span class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" data-group-members>
+  {{range .}}<span class="inline-flex min-w-0 max-w-full items-center gap-1.5" data-group-member>
+    {{template "avatar-sm" .}}
+    <span class="truncate font-medium text-surface-ink">{{.Name}}</span>
+  </span>{{end}}
+</span>{{end}}
+{{end}}
+
+{{define "group-list"}}
+<div
+  id="group-list"
+  class="space-y-5"
+  data-refresh-on-visible
+  hx-get="/"
+  hx-trigger="refresh-on-visible"
+  hx-target="#group-list"
+  hx-swap="outerHTML"
+>
+  {{if .SoloCards}}
+    <section class="space-y-2.5" data-mode-select="solo">
+      <h2 class="ui-section-label text-page-muted">
+        SELECT MODE
+      </h2>
+      {{range .SoloCards}}
+        <a
+          href="/groups/{{.ID}}/week"
+          class="ui-card ui-mode-rail block p-4 transition-colors hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+          data-solo-hero
+          data-mode="single_player"
+        >
+          <span class="flex flex-wrap items-center gap-2">
+            {{template "mode-emblem" .Mode}}
+            <span class="min-w-0 truncate text-base font-bold uppercase tracking-wide">SINGLE PLAYER</span>
+            <span class="ml-auto shrink-0 font-mono text-sm font-bold tabular-nums text-surface-ink">{{.RecordSummary}}</span>
+          </span>
+          <span class="mt-2 flex min-w-0 flex-wrap items-center justify-between gap-2 text-sm">
+            <span class="min-w-0 truncate font-semibold text-surface-ink">{{.Name}}</span>
+            <span class="shrink-0 text-surface-ink-muted">{{.Summary}}</span>
+          </span>
+          {{template "group-card-members" .Members}}
+        </a>
+      {{end}}
+    </section>
+  {{end}}
+
+  {{if .GroupCards}}
+    <section class="space-y-2.5" data-mode-select="multiplayer">
+      <h2 class="ui-section-label text-page-muted">
+        MULTIPLAYER &middot; YOUR GROUPS
+      </h2>
+      <ul class="space-y-3">
+        {{range .GroupCards}}
+          <li>
+            <a
+              href="/groups/{{.ID}}/week"
+              class="ui-card ui-mode-rail block p-4 transition-colors hover:bg-surface-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+              {{if .HasActiveSlip}}data-mode="{{.Mode.Key}}"{{end}}
+              data-group-card
+            >
+              <span class="flex flex-wrap items-center gap-2">
+                {{if .HasActiveSlip}}{{template "mode-emblem" .Mode}}{{end}}
+                <span class="min-w-0 truncate text-base font-semibold text-surface-ink">{{.Name}}</span>
+                <span class="ml-auto shrink-0 whitespace-nowrap font-mono text-sm font-bold tabular-nums text-surface-ink">
+                  {{.PlayerCountLabel}}
+                  <span class="font-sans text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Players</span>
+                </span>
+              </span>
+              {{template "group-card-members" .Members}}
+              <span class="mt-2 block text-sm text-surface-ink-muted">{{.Summary}}</span>
+            </a>
+          </li>
+        {{end}}
+      </ul>
+    </section>
+  {{end}}
+
+  {{if and (not .SoloCards) (not .GroupCards)}}
+    <div
+      class="ui-card border-dashed p-4 text-sm text-surface-ink-muted"
+    >
+      No groups yet. Start one from the groups page.
+    </div>
+  {{end}}
+</div>
+{{end}}
+
+{{define "mode-emblem"}}
+<span
+  class="ui-mode-emblem"
+  data-mode-badge
+  data-mode="{{.Key}}"
+  aria-label="{{.AriaLabel}}"
+>
+  <span aria-hidden="true">{{.Code}}</span>
+  <span class="sr-only">{{.Label}}</span>
+</span>
+{{end}}
+
+{{define "mode-log-emblem"}}
+<span
+  class="ui-mode-emblem ui-mode-emblem--log"
+  data-mode-badge
+  data-mode="{{.Key}}"
+  aria-label="{{.AriaLabel}}"
+>
+  <span aria-hidden="true">{{.LogCode}}</span>
+  <span class="sr-only">{{.Label}}</span>
+</span>
+{{end}}
+
+{{define "side-badge"}}
+  {{if .SideBadge}}
+    <span
+      class="inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs font-bold uppercase tracking-wide {{.SideClass}}"
+      data-side-badge="{{.SideBadge}}"
+    >
+      <span aria-hidden="true">{{if eq .SideBadge "OVER"}}&#9650;{{else}}&#9660;{{end}}</span>
+      <span>{{.SideBadge}}</span>
+    </span>
+  {{end}}
+{{end}}
+
+{{define "value-receipt-body"}}
+  {{if .Value.Verdict}}<p class="mt-0.5 text-surface-ink-muted">{{annotateTermsDrill .Value.Verdict .From}}</p>{{end}}
+  {{if .Value.Rows}}
+    <ul class="mt-1.5 space-y-1">
+      {{range .Value.Rows}}
+        <li class="flex items-start justify-between gap-2" data-explanation="{{.Code}}">
+          <span class="min-w-0">
+            <span class="font-medium text-surface-ink">{{annotateTermsDrill .Label .From}}</span>
+            {{if .Detail}}<span class="text-surface-ink-muted">{{annotateTermsDrill .Detail .From}}</span>{{end}}
+          </span>
+          <span class="shrink-0 font-mono font-semibold tabular-nums {{if .Positive}}text-grade-clean-ink{{else if .Negative}}text-warning-ink{{else}}text-surface-ink-muted{{end}}">{{.ImpactText}}</span>
+        </li>
+      {{end}}
+    </ul>
+  {{end}}
+{{end}}
+
+{{define "leg-value-pill"}}
+  {{if .Value.Badge}}
+    <details class="relative max-w-full" data-value-pill="{{.Value.Slug}}">
+      <summary
+        class="inline-flex cursor-pointer list-none items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-xs font-semibold {{.Value.Class}}"
+        title="{{.Value.Tag}} ({{.Value.Score}}/100)"
+      >
+        {{.Value.Tag}}
+      </summary>
+      <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-value-receipt>
+        <p class="flex items-center gap-1 font-semibold text-surface-ink">
+          {{.Value.Tag}} · {{.Value.Score}}/100
+          {{template "help-bubble" (dict "Href" "/docs/grading#value-grade" "Label" "How price tags work")}}
+        </p>
+        {{template "value-receipt-body" (dict "Value" .Value "From" .From)}}
+      </div>
+    </details>
+  {{end}}
+{{end}}
+
+{{define "leg-live-review-pills"}}
+{{if .Value.Badge}}
+<div class="flex max-w-full flex-wrap items-start gap-1.5" data-leg-review>
+  {{template "leg-value-pill" .}}
+</div>
+{{end}}
+{{end}}
+
+{{define "price-chance"}}
+<span
+  class="inline-flex shrink-0 items-baseline gap-1 whitespace-nowrap{{if .Class}} {{.Class}}{{end}}"
+  aria-label="{{if .AriaLabel}}{{.AriaLabel}}{{else}}{{if and .Chance (not .HideChance)}}{{.Chance}}{{if .Implied}} implied{{end}}{{if .Qualifier}} {{.Qualifier}}{{end}} {{end}}{{if .Prefix}}{{.Prefix}} {{end}}{{if .Price}}{{.Price}}{{else}}&mdash;{{end}}{{if .Suffix}} {{.Suffix}}{{end}}{{end}}"
+  data-price-chance
+>
+  {{- if and .Chance (not .HideChance) -}}
+    {{template "chance-explain" .ExplainView}}
+  {{- end -}}
+  <span class="font-mono tabular-nums{{if .PriceClass}} {{.PriceClass}}{{end}}"{{if .LiveKey}} data-live-key="{{.LiveKey}}"{{end}}>{{if .Prefix}}{{.Prefix}} {{end}}{{if .Price}}{{.Price}}{{else}}&mdash;{{end}}{{if .Suffix}} {{.Suffix}}{{end}}</span>
+</span>
+{{end}}
+
+{{define "chance-explain"}}
+{{- $r := .Resolved -}}
+{{- if $r.Show -}}
+<a{{if and (not .WrapInner) .Class}} class="{{.Class}}"{{end}} data-chance-explain data-term-drill="{{$r.Slug}}"{{if $r.Context}} data-term-drill-context="{{$r.Context}}"{{end}} data-term-drill-link="{{$r.LinkLabel}}" data-term-drill-href="{{$r.LinkHref}}"{{if .Title}} title="{{.Title}}"{{end}}{{if .ChancePill}} data-chance-pill="{{.ChancePill}}"{{end}}{{if .LegReview}} data-leg-review{{end}} href="{{$r.Href}}">{{if .WrapInner}}<span class="{{.InnerClass}}">{{.Text}}</span>{{else}}{{.Text}}{{end}}</a>
+{{- else if .WrapInner -}}
+<span class="{{.InnerClass}}">{{.Text}}</span>
+{{- else -}}
+<span{{if .Class}} class="{{.Class}}"{{end}}{{if .Title}} title="{{.Title}}"{{end}}{{if .ChancePill}} data-chance-pill="{{.ChancePill}}"{{end}}{{if .LegReview}} data-leg-review{{end}}>{{.Text}}</span>
+{{- end -}}
+{{end}}
+
+{{define "line-movement"}}
+{{if .Moved}}
+<details
+  class="group inline-block max-w-full align-middle"
+  data-line-movement="{{.Direction}}"
+  data-movement-perspective="{{.Perspective}}"
+  {{if .NumericDir}}data-movement-dir="{{.NumericDir}}"{{end}}
+>
+  <summary
+    class="inline-flex max-w-full cursor-pointer list-none items-center gap-1 rounded-full border px-1.5 py-0.5 text-2xs font-semibold leading-tight {{.PillClass}}"
+    {{if .Caption}}title="{{.Caption}}"{{end}}
+  >
+    <span class="truncate tabular-nums">{{.Pill}}</span>
+    {{if .BookNote}}<span class="truncate text-2xs font-medium text-surface-ink-muted" data-movement-books>{{.BookNote}}</span>{{end}}
+    <span class="ui-disclosure-chevron text-current opacity-70" aria-hidden="true">&#9662;</span>
+  </summary>
+  {{if eq .Perspective "placed"}}
+    <div
+      class="mt-1.5 w-full max-w-sm rounded-lg border bg-surface-2 px-3 py-2 text-xs text-surface-2-ink {{if eq .Direction "favorable"}}border-positive/40{{else if eq .Direction "unfavorable"}}border-danger/40{{else}}border-line{{end}}"
+      data-movement-receipt="placed"
+    >
+      <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2">
+        <div class="min-w-0 space-y-0.5" data-movement-from>
+          <p class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">{{.FromLabel}}</p>
+          <p class="truncate font-semibold tabular-nums text-surface-ink">{{.FromText}}</p>
+          <div class="text-2xs">{{template "price-chance" (explainChance .FromPriceChance "leg" .From)}}</div>
+        </div>
+        <span class="text-xs font-semibold text-surface-ink-muted" aria-hidden="true">&rarr;</span>
+        <div class="min-w-0 space-y-0.5 text-right" data-movement-to>
+          <p class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">{{.ToLabel}}</p>
+          <p class="truncate font-semibold tabular-nums text-surface-ink">{{.ToText}}</p>
+          <div class="flex justify-end text-2xs">{{template "price-chance" (explainChance .ToPriceChance "leg" .From)}}</div>
+        </div>
+      </div>
+      {{if .HasOpening}}
+        <div class="mt-2 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 border-t border-line pt-1.5 text-2xs" data-movement-opening>
+          <span class="font-semibold text-surface-ink-muted">{{.OpeningLabel}}:</span>
+          <span class="flex min-w-0 flex-wrap items-baseline justify-end gap-1.5">
+            <span class="font-medium tabular-nums text-surface-ink">{{.OpeningText}}</span>
+            {{template "price-chance" (explainChance .OpeningPriceChance "leg" .From)}}
+          </span>
+        </div>
+      {{end}}
+      {{if .Caption}}
+        <p class="mt-1.5 border-t border-line pt-1.5 text-2xs leading-snug text-surface-ink-muted">{{.Caption}}</p>
+      {{end}}
+    </div>
+  {{else}}
+    <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-surface-2-ink">
+      {{if .HasOpening}}
+        <div class="mb-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1" data-movement-opening>
+          <span class="font-semibold text-surface-ink-muted">{{.OpeningLabel}}:</span>
+          <span class="flex min-w-0 flex-wrap items-baseline justify-end gap-1.5">
+            <span class="font-medium text-surface-ink">{{.OpeningText}}</span>
+            {{template "price-chance" (explainChance .OpeningPriceChance "leg" .From)}}
+          </span>
+        </div>
+      {{end}}
+      <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1" data-movement-from>
+        <span class="font-semibold text-surface-ink-muted">{{.FromLabel}}:</span>
+        <span class="flex min-w-0 flex-wrap items-baseline justify-end gap-1.5">
+          <span class="font-medium text-surface-ink">{{.FromText}}</span>
+          {{template "price-chance" (explainChance .FromPriceChance "leg" .From)}}
+        </span>
+      </div>
+      <div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1" data-movement-to>
+        <span class="font-semibold text-surface-ink-muted">{{.ToLabel}}:</span>
+        <span class="flex min-w-0 flex-wrap items-baseline justify-end gap-1.5">
+          <span class="font-medium text-surface-ink">{{.ToText}}</span>
+          {{template "price-chance" (explainChance .ToPriceChance "leg" .From)}}
+        </span>
+      </div>
+      {{if .Caption}}
+        <p class="mt-1.5 text-2xs leading-snug text-surface-ink-muted">{{.Caption}}</p>
+      {{end}}
+    </div>
+  {{end}}
+</details>
+{{end}}
+{{end}}
+
+{{define "hit-chance-pill"}}
+{{if .Has}}
+<span
+  class="ui-badge ui-badge--pill chance-{{.Band}}"
+  data-chance-pill="{{.Band}}"
+  data-leg-review
+  title="Chance to hit {{.Percent}}{{if .Implied}} implied{{end}}"
+>{{.Percent}}{{if .Implied}} implied{{end}}</span>
+{{end}}
+{{end}}
+
+{{define "leg-review-inline"}}
+{{if .Hit.Has}}
+<span
+  class="ui-badge ui-badge--pill chance-{{.Hit.Band}}"
+  data-chance-pill="{{.Hit.Band}}"
+  data-leg-review
+  title="Chance to hit {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}"
+  aria-label="{{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}"
+>{{.Hit.Percent}}</span>
+{{end}}
+{{end}}
+
+{{define "hit-chance-pill-explain"}}
+{{- if .Hit.Has -}}
+{{template "chance-explain" (explainHitChance .Hit .From)}}
+{{- end -}}
+{{end}}
+
+{{define "leg-review-pills"}}
+{{if or .Hit.Has .Value.Badge}}
+<div class="flex max-w-full flex-wrap items-start gap-1.5" data-leg-review>
+  {{if .Hit.Has}}
+    {{$receipt := explainHitChanceReceipt .Hit .From}}
+    <details class="relative max-w-full" data-chance-pill="{{.Hit.Band}}">
+      <summary
+        class="ui-badge ui-badge--pill chance-{{.Hit.Band}} cursor-pointer list-none"
+        title="Chance to hit {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}"
+      >
+        {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}
+      </summary>
+      <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-chance-receipt>
+        {{if $receipt.Show}}
+          <p class="font-medium text-surface-ink">
+            <a
+              href="{{$receipt.LeadHref}}"
+              data-term-drill="{{$receipt.Slug}}"
+              {{if $receipt.Context}}data-term-drill-context="{{$receipt.Context}}"{{end}}
+              data-term-drill-link="{{$receipt.LinkLabel}}"
+              data-term-drill-href="{{$receipt.LinkHref}}"
+            >{{$receipt.LeadLabel}}</a>
+          </p>
+        {{end}}
+        <p class="flex items-center gap-1 font-semibold text-surface-ink">
+          Chance to hit {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}
+          {{template "help-bubble" (dict "Href" "/docs/grading#hit-chance" "Label" "How hit chance works")}}
+        </p>
+        {{if .Hit.SourceLabel}}<p class="mt-0.5 text-surface-ink-muted">{{.Hit.SourceLabel}}</p>{{end}}
+        {{if .Hit.Summary}}<p class="mt-1 text-surface-ink-muted">{{annotateTermsDrill .Hit.Summary .From}}</p>{{end}}
+        {{if .Hit.PayoutShareText}}<p class="mt-1 text-surface-ink-muted" data-payout-share>{{.Hit.PayoutShareText}}</p>{{end}}
+        {{if .Hit.PayoutMultText}}<p class="mt-0.5 text-surface-ink-muted" data-payout-mult>{{.Hit.PayoutMultText}}</p>{{end}}
+        {{if and .Value.Has (not .Value.Badge)}}
+          <section class="mt-1.5 border-t border-line pt-1.5" data-value-receipt data-price-part>
+            <p class="flex items-center gap-1 font-semibold text-surface-ink">
+              Price
+              {{template "help-bubble" (dict "Href" "/docs/grading#value-grade" "Label" "How price tags work")}}
+            </p>
+            {{template "value-receipt-body" (dict "Value" .Value "From" .From)}}
+          </section>
+        {{end}}
+        {{if $receipt.Show}}
+          <p class="mt-1"><a href="{{$receipt.FurtherHref}}">{{$receipt.LinkLabel}}</a></p>
+        {{end}}
+      </div>
+    </details>
+  {{end}}
+  {{template "leg-value-pill" .}}
+</div>
+{{end}}
+{{end}}
+
+{{define "leg-reasoning-action"}}
+{{if .CanEdit}}
+  <button
+    data-track="reasoning-open"
+    type="button"
+    class="{{if .HasContent}}inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink hover:border-accent hover:bg-accent-soft{{else}}inline-flex shrink-0 items-center gap-1 rounded-full border border-accent/60 bg-accent-soft px-2 py-0.5 text-2xs font-semibold text-surface-2-ink hover:border-accent{{end}}"
+    hx-get="/legs/{{.LegID}}/reasoning{{if .FromTray}}?from=tray{{end}}"
+    hx-target="#leg-sheet-body"
+    hx-swap="innerHTML"
+  >
+    <svg class="h-3 w-3 shrink-0" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      {{if .HasContent}}
+        <path d="M11.5 2.5 13.5 4.5 5.5 12.5H3.5V10.5L11.5 2.5Z" stroke-linejoin="round" />
+      {{else}}
+        <path d="M8 3.5v9M3.5 8h9" stroke-linecap="round" />
+      {{end}}
+    </svg>
+    <span>{{if .HasContent}}Edit take{{else}}Add take{{end}}</span>
+  </button>
+{{end}}
+{{end}}
+
+{{define "leg-reasoning-summary"}}
+{{if .Show}}
+  {{if .HasContent}}
+    <div class="mt-2 space-y-1 rounded-r-md border-l-2 border-accent/60 bg-surface-2/60 px-2.5 py-1.5" data-leg-reasoning>
+      <div class="flex items-start justify-between gap-2">
+        {{if .Take}}
+          <p class="min-w-0 text-xs font-medium leading-snug text-surface-ink" data-leg-reasoning-take>&ldquo;{{.Take}}&rdquo;</p>
+        {{else}}
+          <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-surface-ink-muted">
+            {{if .EstimateText}}
+              <span class="font-semibold tabular-nums text-surface-ink" data-leg-reasoning-estimate>{{.EstimateText}}</span>
+              {{if .DeltaText}}<span class="tabular-nums text-positive-ink" data-leg-reasoning-delta>({{.DeltaText}})</span>{{end}}
+            {{else if .ShowVibes}}
+              <span class="font-semibold text-surface-ink" data-leg-reasoning-vibes>Pure vibes</span>
+            {{end}}
+            {{range .ReasonTags}}
+              <span aria-hidden="true">&middot;</span>
+              <span data-leg-reasoning-tag>{{.}}</span>
+            {{end}}
+            {{if .RiskLabel}}
+              <span aria-hidden="true">&middot;</span>
+              <span class="font-medium text-warning-ink" data-leg-reasoning-risk>Risk: {{.RiskLabel}}</span>
+            {{end}}
+          </div>
+        {{end}}
+        {{template "leg-reasoning-action" .}}
+      </div>
+      {{if and .Take (or .EstimateText .ShowVibes .ReasonTags .RiskLabel)}}
+        <div class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-surface-ink-muted">
+          {{if .EstimateText}}
+            <span class="font-semibold tabular-nums text-surface-ink" data-leg-reasoning-estimate>{{.EstimateText}}</span>
+            {{if .DeltaText}}<span class="tabular-nums text-positive-ink" data-leg-reasoning-delta>({{.DeltaText}})</span>{{end}}
+          {{else if .ShowVibes}}
+            <span class="font-semibold text-surface-ink" data-leg-reasoning-vibes>Pure vibes</span>
+          {{end}}
+          {{range .ReasonTags}}
+            <span aria-hidden="true">&middot;</span>
+            <span data-leg-reasoning-tag>{{.}}</span>
+          {{end}}
+          {{if .RiskLabel}}
+            <span aria-hidden="true">&middot;</span>
+            <span class="font-medium text-warning-ink" data-leg-reasoning-risk>Risk: {{.RiskLabel}}</span>
+          {{end}}
+        </div>
+      {{end}}
+    </div>
+  {{else}}
+    <div class="mt-1.5 flex flex-wrap items-center gap-1.5" data-leg-reasoning>
+      {{template "leg-reasoning-action" .}}
+    </div>
+  {{end}}
+{{end}}
+{{end}}
+
+{{define "bet-research-control"}}
+  {{- $previewURL := .PreviewURL -}}
+  {{- $url := .URL -}}
+  {{- $pill := .Pill -}}
+  {{if $previewURL}}
+    <details class="group min-w-0 open:basis-full">
+      <summary
+        hx-get="{{$previewURL}}"
+        hx-trigger="click"
+        data-load-once
+        hx-target="next [data-bet-preview-body]"
+        hx-swap="innerHTML"
+        class="{{if $pill}}inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink transition-colors hover:border-accent hover:bg-accent-soft [&::-webkit-details-marker]:hidden{{else}}inline-flex cursor-pointer list-none items-center gap-1 text-2xs font-medium text-surface-2-ink-muted hover:text-surface-2-ink [&::-webkit-details-marker]:hidden{{end}}"
+      >
+        {{if $pill}}
+          <svg class="h-3 w-3 text-surface-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
+          </svg>
+        {{end}}
+        <span{{if not $pill}} class="underline decoration-line-strong underline-offset-2"{{end}}><span>Research</span></span>
+        <span class="ui-disclosure-chevron text-surface-ink-muted" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="ui-disclosure-body mt-2 rounded-lg border border-line bg-surface px-3 pb-2.5 shadow-sm" data-bet-preview-body>
+        <p class="pt-2 text-xs text-surface-ink-muted">Loading line drivers&hellip;</p>
+      </div>
+    </details>
+  {{else if $url}}
+    <a
+      href="{{$url}}"
+      class="{{if $pill}}inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink transition-colors hover:border-accent hover:bg-accent-soft{{else}}shrink-0 text-2xs font-medium text-surface-2-ink-muted underline decoration-line-strong underline-offset-2 hover:text-surface-2-ink{{end}}"
+    >
+      {{if $pill}}
+        <svg class="h-3 w-3 text-surface-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
+        </svg>
+      {{end}}
+      <span>Research</span>
+      <span aria-hidden="true">&rarr;</span>
+    </a>
+  {{end}}
+{{end}}
+
+{{define "segmented-bar"}}
+  {{- $height := .Height -}}
+  {{- $gap := .Gap -}}
+  <div
+    class="{{.Class}} flex w-full {{$gap}}"
+    role="progressbar"
+    aria-label="{{.Label}}"
+    aria-valuemin="0"
+    aria-valuemax="100"
+    aria-valuenow="{{.ProgressPct}}"
+    {{if .DataAttr}}data-segmented-bar="{{.DataAttr}}"{{end}}
+  >
+    {{if .Segments}}
+      {{range .Segments}}
+        <div class="{{$height}} min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" data-bar-segment data-segment-tone="{{.Tone}}">
+          <div class="h-full rounded-full transition-all {{.BarClass}}" style="width: {{.FillPct}}%"></div>
+        </div>
+      {{end}}
+    {{else}}
+      <div class="{{$height}} w-full overflow-hidden rounded-full bg-surface-2">
+        <div class="h-full rounded-full transition-all {{.BarClass}}" style="width: {{.ProgressPct}}%"></div>
+      </div>
+    {{end}}
+  </div>
+{{end}}
+
+{{define "book-cut-short"}}
+{{if .Has}}
+<span class="inline-flex shrink-0 items-center rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink" title="Book's cut" data-book-cut="{{.Dollars}}" data-book-cut-short>{{.Short}}</span>
+{{end}}
+{{end}}
+
+{{define "leg-lint-symbol"}}
+{{if .Has}}
+<span class="ui-leg-symbol" data-leg-symbol data-lint-kind="{{.Kind}}" data-lint-code="{{.Code}}" data-lint-severity="{{.SeverityKey}}" title="{{.Short}}">
+  <span aria-hidden="true">{{.Symbol}}</span>
+  <span class="sr-only">{{.KindLabel}}: {{.Short}}</span>
+</span>
+{{end}}
+{{end}}
+
+{{define "leg-link"}}
+<details
+  class="ui-leg-link group {{if .Callout}}ui-leg-link--callout {{end}}w-full max-w-full open:basis-full"
+  data-leg-link="{{.Code}}"
+  {{if .Callout}}data-callout="{{.Code}}"{{else}}data-lint="{{.Code}}" data-lint-severity="{{.SeverityKey}}"{{end}}
+>
+  <summary class="ui-leg-link-summary {{.Class}}" title="{{.Short}}">
+    {{if .Pics}}
+      <span class="ui-leg-link-pics" aria-hidden="true">
+        {{range .Pics}}<span class="ui-leg-link-pic">{{template "leg-visual" .}}</span>{{end}}
+        {{if .MorePics}}<span class="ui-leg-link-more" data-leg-link-more-pics>+{{.MorePics}}</span>{{end}}
+      </span>
+    {{end}}
+    <span class="ui-leg-link-symbol" data-lint-kind="{{.Kind}}" aria-hidden="true">{{.Symbol}}</span>
+    <span class="sr-only">{{.SeverityLabel}}: </span>
+    <span class="min-w-0 truncate">{{.Short}}</span>
+    <span class="ui-disclosure-chevron ml-auto shrink-0 text-2xs leading-none opacity-75" aria-hidden="true">&#9662;</span>
+  </summary>
+  <div class="ui-disclosure-body ui-leg-link-body mt-1.5 w-full rounded-lg border px-3 py-2 text-xs {{.Class}}">
+    <div class="flex items-start justify-between gap-2">
+      <div class="min-w-0">
+        {{if .SeverityLabel}}<p class="text-2xs font-semibold uppercase tracking-wide">{{.SeverityLabel}}</p>{{end}}
+        {{if and .Callout .Title (ne .Title .Short)}}
+          <p class="text-sm font-medium" data-callout-title>{{annotateTermsDrill .Title .From}}</p>
+        {{end}}
+        {{if .Detail}}
+          <p class="{{if and .Callout .Title (ne .Title .Short)}}mt-0.5{{end}}" {{if .Callout}}data-callout-detail{{else}}data-leg-link-detail{{end}}>{{annotateTermsDrill .Detail .From}}</p>
+        {{end}}
+      </div>
+      {{template "help-bubble" (dict "Href" .GuideHref "Label" .GuideLabel)}}
+    </div>
+    {{if .Legs}}
+      <ul class="mt-2 flex flex-wrap items-center gap-1.5" data-leg-link-legs>
+        {{range .Legs}}
+          <li>
+            <a
+              href="#slip-leg-{{.LegID}}"
+              class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 text-surface-ink hover:border-accent"
+              data-leg-link-leg="{{.LegID}}"
+            >
+              {{if .Owner}}{{.Owner}} &middot; {{end}}{{.Selection}}
+            </a>
+          </li>
+        {{end}}
+      </ul>
+    {{end}}
+  </div>
+</details>
+{{end}}
+
+{{define "ticket-check"}}
+<div class="contents" data-ticket-check>
+  {{if .Cut.Has}}
+    <details class="group max-w-full open:basis-full" data-book-cut="{{.Cut.Dollars}}">
+      <summary
+        class="inline-flex max-w-full cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-xs font-medium text-surface-2-ink transition-colors hover:border-accent [&::-webkit-details-marker]:hidden"
+        title="Book's cut"
+      >
+        <span class="truncate" data-book-cut-short>{{.Cut.Short}}</span>
+        <span class="ui-disclosure-chevron shrink-0 text-2xs leading-none text-surface-ink-muted" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-book-cut-receipt>
+        <div class="flex items-start justify-between gap-2">
+          <p class="font-medium text-surface-ink" data-book-cut-headline>{{annotateTermsDrill .Cut.Headline .From}}</p>
+          {{template "help-bubble" (dict "Href" "/docs/grading#ticket-cost" "Label" "How book's cut works")}}
+        </div>
+        <div class="mt-2" data-book-cut-bar role="img" aria-label="{{.Cut.Headline}}">
+          <div class="h-2 w-full overflow-hidden rounded-full bg-line-strong/50">
+            <div class="h-full rounded-full bg-surface-ink-muted" style="width: {{printf "%.1f" .Cut.SharePct}}%;"></div>
+          </div>
+        </div>
+        {{if .Cut.Costly}}
+          <ul class="mt-2 space-y-1" data-book-cut-costly>
+            {{range .Cut.Costly}}
+              <li class="flex items-baseline justify-between gap-2" data-book-cut-leg="{{.LegID}}">
+                <span class="min-w-0 truncate text-surface-ink">{{.Label}}</span>
+                <span class="shrink-0 font-mono tabular-nums text-surface-ink-muted">{{printf "%.0f" .SharePct}}%</span>
+              </li>
+            {{end}}
+          </ul>
+        {{end}}
+        {{if .Cut.Compare}}
+          <p class="mt-2 text-surface-ink-muted" data-book-cut-compare>{{annotateTermsDrill .Cut.Compare $.From}}</p>
+        {{end}}
+        {{if .Cut.Notes}}
+          <ul class="mt-1.5 space-y-0.5 text-surface-ink-muted" data-book-cut-notes>
+            {{range .Cut.Notes}}
+              <li>{{annotateTermsDrill . $.From}}</li>
+            {{end}}
+          </ul>
+        {{end}}
+      </div>
+    </details>
+  {{end}}
+  {{range .Notes}}
+    <span
+      class="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium {{.Class}}"
+      data-note-chip="{{.Code}}"
+      data-lint="{{.Code}}"
+      data-lint-severity="{{.SeverityKey}}"
+      title="{{.Title}}"
+    >
+      <span class="ui-leg-link-symbol" data-lint-kind="{{.Kind}}" aria-hidden="true">{{.Symbol}}</span>
+      <span class="sr-only">Note: </span>
+      <span>{{.Short}}</span>
+    </span>
+  {{end}}
+  {{if .Callout.Has}}
+    {{template "leg-link" .Callout.LegLinkView}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "slip-review-tags"}}
+{{if .HasAnything}}
+<div
+  {{if or .Lints .Notes .Rows .MoreRows}}id="construction-review" data-construction-review{{end}}
+  class="flex max-w-full flex-wrap items-start gap-1.5"
+  data-slip-review-tags
+>
+  {{template "ticket-check" .}}
+
+  {{if .Pacing.Line}}
+    {{if .Pacing.Note}}
+      <details class="group max-w-full open:basis-full" data-pacing>
+        <summary
+          class="inline-flex max-w-full cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-xs font-medium text-surface-2-ink transition-colors hover:border-accent [&::-webkit-details-marker]:hidden"
+          title="Sweat pacing"
+        >
+          <span class="truncate" data-pacing-line>{{.Pacing.Line}}</span>
+          <span class="ui-disclosure-chevron shrink-0 text-2xs leading-none text-surface-ink-muted" aria-hidden="true">&#9662;</span>
+        </summary>
+        <div class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs">
+          <div class="flex items-start justify-between gap-2">
+            <p class="text-surface-ink-muted" data-pacing-note>{{annotateTermsDrill .Pacing.Note .From}}</p>
+            {{template "help-bubble" (dict "Href" "/docs/grading#sweat-pacing" "Label" "How sweat pacing works")}}
+          </div>
+        </div>
+      </details>
+    {{else}}
+      <div
+        class="inline-flex max-w-full items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-xs font-medium text-surface-2-ink"
+        data-pacing
+      >
+        <span class="truncate" data-pacing-line>{{.Pacing.Line}}</span>
+        {{template "help-bubble" (dict "Href" "/docs/grading#sweat-pacing" "Label" "How sweat pacing works")}}
+      </div>
+    {{end}}
+  {{end}}
+
+  {{range .Rows}}
+    {{template "leg-link" .}}
+  {{end}}
+
+  {{if .MoreRows}}
+    <details class="group w-full max-w-full open:basis-full" data-leg-link-more>
+      <summary class="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-xs font-medium text-surface-ink-muted hover:text-surface-ink [&::-webkit-details-marker]:hidden">
+        <span>+{{len .MoreRows}} more</span>
+        <span class="ui-disclosure-chevron text-2xs leading-none" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="mt-1 space-y-1.5" data-leg-link-more-list>
+        {{range .MoreRows}}
+          {{template "leg-link" .}}
+        {{end}}
+      </div>
+    </details>
+  {{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "slip-review"}}
+{{if .HasAnything}}
+<section class="ui-card px-3.5 py-2.5" data-slip-review>
+  {{template "slip-review-tags" .}}
+</section>
+{{end}}
+{{end}}
+
+{{define "pair-readout-row"}}
+<li class="rounded-lg border border-line bg-surface-2 px-2.5 py-2 text-xs text-surface-2-ink" data-pair-state="{{.State}}"{{if .Direction}} data-pair-direction="{{.Direction}}"{{end}}>
+  {{if eq .State "linked"}}
+    <p class="text-xs font-medium text-surface-ink">{{.Legs}}</p>
+    <p class="mt-0.5 text-sm font-semibold text-surface-ink">{{.Heading}}</p>
+    <p class="mt-0.5">{{.Body}}</p>
+    <details class="mt-1 text-2xs text-surface-ink-muted" data-pair-sample>
+      <summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-surface-ink hover:underline">Where this comes from</summary>
+      <p class="pt-0.5">{{.Sample}}</p>
+    </details>
+  {{else}}
+    <p class="text-surface-ink-muted">{{.Body}}</p>
+  {{end}}
+</li>
+{{end}}
+
+{{define "slip-pairs"}}
+<details class="group border-t border-line px-2.5 py-2 sm:px-4" data-slip-pairs>
+  <summary class="flex cursor-pointer list-none items-center justify-between gap-2 text-xs text-surface-ink-muted [&::-webkit-details-marker]:hidden">
+    <span class="flex min-w-0 items-center gap-1.5">
+      <span class="font-display text-xs font-semibold text-surface-ink">How these legs mix</span>
+      {{if .Top}}
+        <span class="truncate text-2xs font-medium text-surface-ink-muted">{{(index .Top 0).Heading}}</span>
+      {{else if .EmptyLine}}
+        <span class="truncate text-2xs text-surface-ink-subtle">No clear link</span>
+      {{end}}
+    </span>
+    <span class="ui-disclosure-chevron shrink-0 text-2xs leading-none text-surface-ink-muted" aria-hidden="true">&#9662;</span>
+  </summary>
+  <div class="ui-disclosure-body mt-2 space-y-2">
+    <div class="flex items-center justify-end text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">
+      <span>{{template "term-tip" (termTipContext "correlation" "pair-readout" "Correlation" .From)}}</span>
+    </div>
+    {{if .Top}}
+      <ul class="space-y-2" data-pair-linked>
+        {{range .Top}}
+          {{template "pair-readout-row" .}}
+        {{end}}
+      </ul>
+    {{else if .EmptyLine}}
+      <p class="text-xs text-surface-ink-muted" data-pair-empty>{{.EmptyLine}}</p>
+    {{end}}
+    {{if .RestLabel}}
+      <details class="text-xs text-surface-ink-muted" data-pair-all>
+        <summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-surface-ink hover:underline">{{.RestLabel}}</summary>
+        <ul class="mt-1 space-y-1.5">
+          {{range .Rest}}
+            {{template "pair-readout-row" .}}
+          {{end}}
+        </ul>
+      </details>
+    {{end}}
+    <p class="border-t border-line pt-2 text-2xs text-surface-ink-muted" data-pair-note>{{.Note}}</p>
+  </div>
+</details>
+{{end}}
+
+{{define "header-bankroll-link"}}
+<a
+  id="header-bankroll-link"
+  href="/bankroll"
+  hx-get="/bankroll/badge"
+  hx-trigger="wager-saved from:body, bankroll-updated from:body"
+  hx-swap="outerHTML"
+  class="flex min-h-11 shrink-0 items-center justify-center rounded-md border border-chrome-border bg-chrome px-2 py-1.5 text-xs font-medium tabular-nums text-chrome-muted hover:bg-chrome-border/40 hover:text-chrome-ink"
+  title="Bankroll"
+  aria-label="{{if .Configured}}Bankroll: {{.BalanceLabel}}{{else}}Bankroll{{end}}"
+>{{.BalanceLabel}}</a>
+{{end}}
+
+{{define "tag-explain-dialog"}}
+<dialog id="tag-explain-dialog" class="leg-sheet" aria-labelledby="tag-explain-title">
+  <div
+    class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-surface-ink shadow-2xl sm:rounded-2xl"
+  >
+    <div class="flex items-start justify-between gap-3">
+      <div class="space-y-1.5">
+        <span
+          id="tag-explain-tone"
+          class="ui-stamp inline-block text-2xs"
+        ></span>
+        <h2 id="tag-explain-title" class="ui-card-title"></h2>
+      </div>
+      <button
+        data-track="close-tag-explain"
+        type="button"
+        class="rounded-md border border-line-strong px-2 py-1 text-xs text-surface-2-ink-muted hover:bg-surface-2 hover:text-surface-2-ink"
+        data-close-tag-explain
+      >
+        Close
+      </button>
+    </div>
+    <p id="tag-explain-body" class="mt-3 text-sm text-surface-ink"></p>
+    <div class="mt-3 rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-surface-2-ink-muted">
+      <span class="font-semibold text-surface-ink">Rule:</span>
+      <span id="tag-explain-rule"></span>
+    </div>
+  </div>
+</dialog>
+{{end}}
+
+{{define "sandbox-drawer"}}
+<div class="space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs">
+    <div class="min-w-0">
+      <p class="font-medium text-surface-ink">
+        {{.CurrentName}}
+        <span class="text-surface-ink-subtle">· {{if .GroupName}}{{.GroupName}}{{else}}No group{{end}}</span>
+      </p>
+      <p class="text-surface-ink-subtle">
+        <time datetime="{{.WhenISO}}">{{.WhenLabel}}</time>
+      </p>
+    </div>
+    <span class="shrink-0 rounded-full border border-warning bg-warning-soft px-2 py-0.5 text-2xs font-medium text-warning-ink">
+      {{.Stage}}
+    </span>
+  </div>
+
+  <section class="space-y-2">
+    <h3 class="ui-section-label text-surface-ink-muted">Stage</h3>
+    <div class="grid {{if .Clone}}grid-cols-3{{else}}grid-cols-2{{end}} gap-2">
+      {{range .Stages}}
+        {{if .Current}}
+          <div class="rounded-lg border border-positive bg-positive-soft px-3 py-2 text-left text-xs text-positive-ink">
+            <p class="font-semibold">{{.Phase}}</p>
+            <p class="truncate text-2xs opacity-90">{{.Name}}</p>
+          </div>
+        {{else}}
+          <form hx-post="/dev/sandbox/stage" hx-swap="none">
+            <input type="hidden" name="stage" value="{{.ID}}">
+            <button
+              data-track="sandbox-stage"
+              type="submit"
+              class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-left text-xs text-surface-2-ink hover:border-accent"
+            >
+              <span class="block font-semibold">{{.Phase}}</span>
+              <span class="block truncate text-2xs text-surface-ink-subtle">{{.Name}}</span>
+            </button>
+          </form>
+        {{end}}
+      {{end}}
+    </div>
+  </section>
+
+  {{if .Personas}}
+    <section class="space-y-2">
+      <h3 class="ui-section-label text-surface-ink-muted">Persona</h3>
+      <div class="grid grid-cols-2 gap-2">
+        {{range .Personas}}
+          {{if .Current}}
+            <div class="rounded-lg border border-accent bg-accent-soft px-3 py-2 text-left text-xs text-surface-ink">
+              <p class="font-semibold">{{.Name}}</p>
+              <p class="truncate text-2xs text-surface-ink-subtle">{{if .Shared}}shared group{{else}}outsider{{end}}</p>
+            </div>
+          {{else}}
+            <form hx-post="/dev/sandbox/persona" hx-swap="none">
+              <input type="hidden" name="persona" value="{{.ID}}">
+              <button
+                data-track="sandbox-persona"
+                type="submit"
+                class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-left text-xs text-surface-2-ink hover:border-accent"
+              >
+                <span class="block font-semibold">{{.Name}}</span>
+                <span class="block truncate text-2xs text-surface-ink-subtle">{{if .Shared}}shared group{{else}}outsider{{end}}</span>
+              </button>
+            </form>
+          {{end}}
+        {{end}}
+      </div>
+    </section>
+  {{end}}
+
+  {{if .InviteToken}}
+    <section class="space-y-1.5">
+      <h3 class="ui-section-label text-surface-ink-muted">Outsider invite</h3>
+      <a
+        href="/join/{{.InviteToken}}"
+        class="block w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-center text-xs font-medium text-surface-2-ink hover:border-accent"
+      >
+        Open outsider invite link
+      </a>
+    </section>
+  {{end}}
+
+  <section class="space-y-1.5">
+    <h3 class="ui-section-label text-surface-ink-muted">View</h3>
+    <a
+      href="/dev/sandbox/phone"
+      target="_top"
+      data-sandbox-phone-toggle
+      class="block w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-center text-xs font-medium text-surface-2-ink hover:border-accent"
+    >
+      <span data-sandbox-phone-toggle-label>Phone view</span>
+    </a>
+  </section>
+
+  {{if not .Clone}}
+    <section class="grid grid-cols-2 gap-2 pt-1">
+      <form hx-post="/dev/sandbox/reminders" hx-swap="none">
+        <button
+          data-track="sandbox-reminders"
+          type="submit"
+          class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-xs font-medium text-surface-2-ink hover:opacity-90"
+        >
+          Send reminders
+        </button>
+      </form>
+      <form hx-post="/dev/sandbox/reset" hx-swap="none">
+        <button
+          data-track="reset-sandbox"
+          type="submit"
+          class="ui-btn ui-btn--primary ui-btn--sm w-full"
+        >
+          Reset to morning
+        </button>
+      </form>
+    </section>
+
+    <p class="text-center text-xs">
+      <a href="/dev/sandbox" target="_top" class="text-surface-ink-subtle underline hover:text-surface-ink">Open full sandbox page</a>
+    </p>
+  {{end}}
+</div>
+{{end}}
+
+
+{{define "universal-search-results"}}
+<div class="divide-y divide-line/60" data-universal-search-results data-search-query="{{.Query}}">
+  {{if .EmptyQuery}}
+    {{if .Games}}
+      <section data-search-group="games">
+        <div class="px-3 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">
+          Upcoming games
+        </div>
+        <div class="divide-y divide-line/60">
+          {{range .Games}}
+            <a
+              id="{{.ID}}"
+              href="{{.Href}}"
+              data-search-option
+              class="flex min-h-12 items-center justify-between gap-2.5 px-3 py-2 text-left transition hover:bg-surface-2 focus:bg-surface-2 focus:outline-none"
+            >
+              <span class="flex min-w-0 items-center gap-2.5">
+                {{template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "Size" "h-5 w-5")}}
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-semibold text-surface-ink">{{.Matchup}}</span>
+                  {{if .KickoffISO}}
+                    <time datetime="{{.KickoffISO}}" class="block text-xs text-surface-ink-muted">{{.KickoffFallback}}</time>
+                  {{end}}
+                </span>
+              </span>
+              {{if .PropCount}}
+                <span class="shrink-0 font-mono text-xs tabular-nums text-surface-ink-muted">{{.PropCount}} props</span>
+              {{end}}
+            </a>
+          {{end}}
+        </div>
+      </section>
+    {{end}}
+    <div class="px-3 py-3 text-xs text-surface-ink-muted" data-search-hints>
+      <p class="font-medium text-surface-ink">Search games, players, and lines</p>
+      <p class="mt-1">
+        Try a team (<span class="font-mono">BUF</span>), a player (<span class="font-mono">allen pass</span>),
+        or a line (<span class="font-mono">over 45</span>).
+      </p>
+    </div>
+  {{else}}
+    {{if not .HasResults}}
+      <p class="px-3 py-4 text-sm text-surface-ink-muted">No matching games, players, or lines.</p>
+    {{end}}
+    {{if .Games}}
+      <section data-search-group="games">
+        <div class="px-3 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">
+          Games
+        </div>
+        <div class="divide-y divide-line/60">
+          {{range .Games}}
+            <a
+              id="{{.ID}}"
+              href="{{.Href}}"
+              data-search-option
+              class="flex min-h-12 items-center justify-between gap-2.5 px-3 py-2 text-left transition hover:bg-surface-2 focus:bg-surface-2 focus:outline-none"
+            >
+              <span class="flex min-w-0 items-center gap-2.5">
+                {{template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "Size" "h-5 w-5")}}
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-semibold text-surface-ink">{{.Matchup}}</span>
+                  {{if .KickoffISO}}
+                    <time datetime="{{.KickoffISO}}" class="block text-xs text-surface-ink-muted">{{.KickoffFallback}}</time>
+                  {{end}}
+                </span>
+              </span>
+              {{if .PropCount}}
+                <span class="shrink-0 font-mono text-xs tabular-nums text-surface-ink-muted">{{.PropCount}} props</span>
+              {{end}}
+            </a>
+          {{end}}
+        </div>
+      </section>
+    {{end}}
+    {{if .Players}}
+      <section data-search-group="players">
+        <div class="px-3 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">
+          Players
+        </div>
+        <div class="divide-y divide-line/60">
+          {{range .Players}}
+            <a
+              id="{{.ID}}"
+              href="{{.Href}}"
+              data-search-option
+              class="flex min-h-12 items-center justify-between gap-2.5 px-3 py-2 text-left transition hover:bg-surface-2 focus:bg-surface-2 focus:outline-none"
+            >
+              <span class="flex min-w-0 items-center gap-2.5">
+                {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-8 w-8" "TextSize" "text-xs")}}
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-semibold text-surface-ink">{{.Name}}</span>
+                  <span class="block truncate text-xs text-surface-ink-muted">
+                    {{.Position}}{{if and .Position .Team}} &middot; {{end}}{{.Team}}{{if .Matchup}} &middot; {{.Matchup}}{{end}}
+                  </span>
+                </span>
+              </span>
+              <span class="shrink-0 font-mono text-xs tabular-nums {{if .LineCount}}font-semibold text-surface-ink{{else}}text-surface-ink-muted{{end}}">
+                {{if .LineCount}}
+                  {{.LineCount}} {{if eq .LineCount 1}}line{{else}}lines{{end}}
+                {{else if not .GameHasProps}}
+                  Load props
+                {{else}}
+                  No lines
+                {{end}}
+              </span>
+            </a>
+          {{end}}
+        </div>
+      </section>
+    {{end}}
+    {{if .Lines}}
+      <section data-search-group="lines">
+        <div class="px-3 pb-1 pt-2 text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">
+          Lines
+        </div>
+        <ul class="divide-y divide-line/60">
+          {{range .Lines}}
+            <li class="flex min-h-12 items-center gap-2 px-3 py-1.5" data-search-line>
+              <a
+                id="{{.ID}}"
+                href="{{.Href}}"
+                data-search-option
+                class="flex min-h-12 min-w-0 flex-1 items-center justify-between gap-2.5 rounded-md text-left transition hover:bg-surface-2 focus:bg-surface-2 focus:outline-none"
+              >
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-semibold text-surface-ink">{{.Text}}</span>
+                  <span class="block truncate text-xs text-surface-ink-muted">
+                    {{.Matchup}}{{if .KickoffISO}} &middot; <time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}
+                  </span>
+                </span>
+                {{template "price-chance" .PriceChance}}
+              </a>
+              <div class="flex shrink-0 items-center gap-1">
+                {{if .Picked}}
+                  <span
+                    class="inline-flex items-center rounded-full border border-line bg-surface-2 px-2 py-1 text-2xs font-semibold text-surface-2-ink-muted"
+                    data-search-picked
+                  >Picked ✓</span>
+                {{else if .OutsideRules}}
+                  <span class="ui-badge ui-badge--pill shrink-0" data-outside-rules>{{if .OutsideRulesLabel}}{{.OutsideRulesLabel}}{{else}}Outside rules{{end}}</span>
+                  {{if .AddSheetURL}}
+                    <button
+                      data-track="search-add-leg"
+                      data-search-option
+                      type="button"
+                      hx-get="{{.AddSheetURL}}"
+                      hx-target="#bet-add-dialog-body"
+                      hx-swap="innerHTML"
+                      data-close-search-on-add
+                      class="ui-btn ui-btn--secondary ui-btn--sm"
+                    >+ Add</button>
+                  {{end}}
+                {{else if .DirectAdd}}
+                  <form
+                    class="flex"
+                    hx-post="/slips/{{.SlipID}}/legs"
+                    hx-swap="none"
+                  >
+                    <input type="hidden" name="from" value="search">
+                    <input type="hidden" name="game_id" value="{{.GameID}}">
+                    <input type="hidden" name="market_type" value="{{.Market}}">
+                    <input type="hidden" name="team" value="{{.Team}}">
+                    <input type="hidden" name="side" value="{{.Side}}">
+                    <input type="hidden" name="player_name" value="{{.PlayerName}}">
+                    {{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}
+                    {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
+                    {{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}
+                    <input type="hidden" name="odds" value="{{.Odds}}">
+                    <button
+                      data-track="search-add-leg"
+                      data-search-option
+                      type="submit"
+                      class="ui-btn ui-btn--secondary ui-btn--sm"
+                    >+ Add</button>
+                  </form>
+                {{else if .SwapPickBoard}}
+                  <button
+                    data-track="swap-pick"
+                    data-search-option
+                    type="button"
+                    hx-get="{{.SwapURL}}"
+                    hx-target="#pick-swap-body"
+                    hx-swap="innerHTML"
+                    class="inline-flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-xs font-semibold text-surface-2-ink hover:bg-surface-2"
+                  >Swap</button>
+                {{else if .SwapHref}}
+                  <a
+                    href="{{.SwapHref}}"
+                    data-track="swap-pick"
+                    data-search-option
+                    class="inline-flex min-h-11 items-center justify-center rounded-lg border border-line-strong bg-surface px-2.5 py-1 text-xs font-semibold text-surface-2-ink hover:bg-surface-2"
+                  >Swap</a>
+                {{else if .AddSheetURL}}
+                  <button
+                    data-track="search-add-leg"
+                    data-search-option
+                    type="button"
+                    hx-get="{{.AddSheetURL}}"
+                    hx-target="#bet-add-dialog-body"
+                    hx-swap="innerHTML"
+                    data-close-search-on-add
+                    class="ui-btn ui-btn--secondary ui-btn--sm"
+                  >+ Add</button>
+                {{end}}
+              </div>
+            </li>
+          {{end}}
+        </ul>
+      </section>
+    {{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "calibration-axes"}}
+  <line x1="40" y1="16" x2="304" y2="16" class="stroke-line" stroke-width="1" />
+  <line x1="40" y1="55" x2="304" y2="55" class="stroke-line" stroke-width="1" />
+  <line x1="40" y1="94" x2="304" y2="94" class="stroke-line" stroke-width="1" />
+  <line x1="40" y1="133" x2="304" y2="133" class="stroke-line" stroke-width="1" />
+  <line x1="40" y1="172" x2="304" y2="172" class="stroke-line-strong" stroke-width="1" />
+
+  <line x1="40" y1="16" x2="40" y2="172" class="stroke-line-strong" stroke-width="1" />
+  <line x1="106" y1="16" x2="106" y2="172" class="stroke-line" stroke-width="1" />
+  <line x1="172" y1="16" x2="172" y2="172" class="stroke-line" stroke-width="1" />
+  <line x1="238" y1="16" x2="238" y2="172" class="stroke-line" stroke-width="1" />
+  <line x1="304" y1="16" x2="304" y2="172" class="stroke-line" stroke-width="1" />
+
+  <line x1="40" y1="172" x2="304" y2="16" class="stroke-line-strong" stroke-width="1.5" stroke-dasharray="4 4" />
+
+  <text x="34" y="19" text-anchor="end" fill="currentColor" class="text-surface-ink-muted text-xs font-mono">100%</text>
+  <text x="34" y="97" text-anchor="end" fill="currentColor" class="text-surface-ink-muted text-xs font-mono">50%</text>
+  <text x="34" y="175" text-anchor="end" fill="currentColor" class="text-surface-ink-muted text-xs font-mono">0%</text>
+
+  <text x="40" y="187" text-anchor="middle" fill="currentColor" class="text-surface-ink-muted text-xs font-mono">0%</text>
+  <text x="172" y="187" text-anchor="middle" fill="currentColor" class="text-surface-ink-muted text-xs font-mono">50%</text>
+  <text x="304" y="187" text-anchor="middle" fill="currentColor" class="text-surface-ink-muted text-xs font-mono">100%</text>
+  <text x="172" y="200" text-anchor="middle" fill="currentColor" class="text-surface-ink-subtle text-xs">Expected hit %</text>
+{{end}}
+
+{{define "record-curve-svg"}}
+<svg
+  viewBox="{{.ViewBox}}"
+  class="w-full h-auto overflow-visible"
+  role="img"
+  aria-label="{{.AriaLabel}}"
+>
+  {{if .HasZeroLine}}
+    <line x1="36" y1="{{.ZeroY}}" x2="308" y2="{{.ZeroY}}" class="stroke-line-strong" stroke-width="1" stroke-dasharray="3 3" />
+    <text x="32" y="{{.ZeroY}}" dy="3" text-anchor="end" fill="currentColor" class="text-surface-ink-subtle text-xs font-mono">{{.ZeroLabel}}</text>
+  {{end}}
+  <text x="32" y="17" text-anchor="end" fill="currentColor" class="text-surface-ink-muted text-xs font-mono">{{.YMaxLabel}}</text>
+  <text x="32" y="102" text-anchor="end" fill="currentColor" class="text-surface-ink-muted text-xs font-mono">{{.YMinLabel}}</text>
+  <text x="36" y="118" text-anchor="start" fill="currentColor" class="text-surface-ink-subtle text-xs">{{.StartLabel}}</text>
+  <text x="308" y="118" text-anchor="end" fill="currentColor" class="text-surface-ink-subtle text-xs">{{.EndLabel}}</text>
+  {{if .AreaPathD}}
+    <path d="{{.AreaPathD}}" class="fill-accent/15" />
+  {{end}}
+  {{if .PathD}}
+    <path d="{{.PathD}}" fill="none" class="stroke-accent" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+  {{end}}
+  {{range .Points}}
+    {{if .Marked}}
+      <g
+        tabindex="0"
+        role="button"
+        aria-label="{{.Title}}: {{.Subtitle}}"
+        data-chart-point
+        data-title="{{.Title}}"
+        data-subtitle="{{.Subtitle}}"
+        data-href="{{.Href}}"
+        class="cursor-pointer focus:outline-none"
+      >
+        <circle cx="{{.X}}" cy="{{.Y}}" r="12" fill="transparent" />
+        <circle cx="{{.X}}" cy="{{.Y}}" r="3.5" class="{{.DotClass}}" stroke-width="1.5" />
+      </g>
+    {{end}}
+  {{end}}
+</svg>
+{{end}}
+
+{{define "team-style-row"}}
+<div class="space-y-1" data-team-style-row="{{.Key}}">
+  <div class="flex items-center justify-between gap-2 text-2xs">
+    <span class="inline-flex min-w-0 items-center gap-1 font-semibold text-surface-ink-muted">
+      <span>{{.Label}}</span>
+      {{if .TermSlug}}{{template "term-tip" (termTip .TermSlug "?" "/build")}}{{end}}
+    </span>
+  </div>
+  <div class="flex items-center gap-1.5">
+    <div class="flex min-w-0 flex-1 items-center gap-1.5">
+      <span class="w-8 shrink-0 text-right font-mono text-2xs font-semibold tabular-nums {{if .Left.HasValue}}text-surface-ink{{else}}text-surface-ink-subtle{{end}}">{{.Left.RankText}}</span>
+      <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" title="{{.Left.Team}} {{.Left.Label}} {{.Left.Value}} · {{.Left.RankText}}">
+        <div class="ml-auto h-full rounded-full border {{if .Left.HasValue}}border-line-strong bg-surface-ink-muted{{else}}badge-void{{end}}" style="width: {{.Left.BarPct}}%;"></div>
+      </div>
+    </div>
+    <span class="h-4 w-px shrink-0 bg-line-strong" aria-hidden="true"></span>
+    <div class="flex min-w-0 flex-1 items-center gap-1.5">
+      <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" title="{{.Right.Team}} {{.Right.Label}} {{.Right.Value}} · {{.Right.RankText}}">
+        <div class="h-full rounded-full border {{if .Right.HasValue}}border-line-strong bg-surface-ink-muted{{else}}badge-void{{end}}" style="width: {{.Right.BarPct}}%;"></div>
+      </div>
+      <span class="w-8 shrink-0 font-mono text-2xs font-semibold tabular-nums {{if .Right.HasValue}}text-surface-ink{{else}}text-surface-ink-subtle{{end}}">{{.Right.RankText}}</span>
+    </div>
+  </div>
+  <div class="flex items-center justify-between gap-2 text-2xs text-surface-ink-muted">
+    <span class="min-w-0"><span class="font-semibold text-surface-ink">{{.Left.Team}}</span> <span class="font-mono tabular-nums">{{.Left.Value}}</span>{{if .Left.HasValue}} <span class="text-surface-ink-subtle">{{.Left.Label}}</span>{{end}}</span>
+    <span class="min-w-0 text-right">{{if .Right.HasValue}}<span class="text-surface-ink-subtle">{{.Right.Label}}</span> {{end}}<span class="font-mono tabular-nums">{{.Right.Value}}</span> <span class="font-semibold text-surface-ink">{{.Right.Team}}</span></span>
+  </div>
+</div>
+{{end}}
+
+{{define "group-schedules"}}
+<section class="space-y-2.5 border-t border-line pt-3 sm:space-y-3 sm:pt-4" data-group-schedules="{{.ID}}">
+  <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
+    <div class="min-w-0 space-y-0.5 sm:flex-1">
+      <h3 class="ui-section-label text-surface-ink-muted">Recurring schedules</h3>
+      <p class="text-xs text-surface-ink-muted">
+        Automatically create slips each week for recurring game slates.
+      </p>
+    </div>
+    <div class="flex flex-wrap items-center gap-2 sm:shrink-0 sm:justify-end">
+      {{if .IsSolo}}
+        <a
+          href="/slips/new"
+          class="text-xs font-medium text-surface-ink-muted hover:text-surface-ink hover:underline"
+        >
+          Custom / recurring
+        </a>
+      {{end}}
+      <a
+        href="/slips/new?mode=recurring"
+        class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
+      >
+        + Add recurring slip
+      </a>
+    </div>
+  </div>
+
+  {{if .Schedules}}
+    <ul class="space-y-2 sm:space-y-2.5">
+      {{range .Schedules}}
+        <li class="space-y-2 rounded-lg border border-line bg-surface-2 p-2.5 sm:p-3">
+          <div class="flex items-center justify-between gap-2 sm:gap-3">
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <span class="ui-identity-wrap text-sm font-semibold text-surface-2-ink">{{.Name}}</span>
+              {{template "mode-emblem" .Mode}}
+              <span class="ui-badge shrink-0">
+                {{.ScopeBadge}}
+              </span>
+              {{if and .IsVersus .RulesSummary}}
+                <span class="ui-badge shrink-0">
+                  {{.RulesSummary}}
+                </span>
+              {{end}}
+            </div>
+            <form hx-post="/groups/{{$.ID}}/schedules/{{.ID}}/active" hx-swap="none">
+              <input type="hidden" name="active" value="{{if .IsActive}}false{{else}}true{{end}}">
+              <button
+                data-track="toggle-schedule"
+                type="submit"
+                class="ui-btn ui-btn--secondary ui-btn--sm {{if .IsActive}}border-positive bg-positive-soft text-positive-ink{{else}}text-surface-ink-muted{{end}}"
+              >
+                {{if .IsActive}}Active{{else}}Inactive{{end}}
+              </button>
+            </form>
+          </div>
+
+          <div class="flex items-center justify-between gap-3 text-xs text-surface-2-ink-muted">
+            <form
+              hx-patch="/groups/{{$.ID}}/schedules/{{.ID}}"
+              hx-swap="none"
+              class="flex items-center gap-2"
+            >
+              <label for="sched-legs-{{.ID}}" class="font-medium text-surface-2-ink">Picks per person:</label>
+              <select
+                id="sched-legs-{{.ID}}"
+                name="legs_per_member"
+                data-track="save-schedule"
+                onchange="this.form.requestSubmit()"
+                class="min-h-11 rounded-md border border-line-strong bg-surface px-2 py-1 text-xs text-surface-ink"
+              >
+                {{$currentLegs := .LegsPerMember}}
+                <option value="1"{{if eq $currentLegs 1}} selected{{end}}>1 pick</option>
+                <option value="2"{{if eq $currentLegs 2}} selected{{end}}>2 picks</option>
+                <option value="3"{{if eq $currentLegs 3}} selected{{end}}>3 picks</option>
+                <option value="4"{{if eq $currentLegs 4}} selected{{end}}>4 picks</option>
+                <option value="5"{{if eq $currentLegs 5}} selected{{end}}>5 picks</option>
+              </select>
+            </form>
+
+            <form hx-delete="/groups/{{$.ID}}/schedules/{{.ID}}" hx-swap="none">
+              <button
+                data-track="delete-schedule"
+                type="submit"
+                hx-confirm="Delete schedule &quot;{{.Name}}&quot;?"
+                class="ui-btn ui-btn--danger ui-btn--sm"
+              >
+                Delete
+              </button>
+            </form>
+          </div>
+        </li>
+      {{end}}
+    </ul>
+  {{else}}
+    <p class="text-xs text-surface-ink-muted">No recurring schedules configured.</p>
+  {{end}}
+</section>
+{{end}}
+

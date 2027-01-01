@@ -1,0 +1,634 @@
+{{define "highlight-leg-row"}}
+  {{- $leg := .Leg -}}
+  {{- $slipID := .SlipID -}}
+  {{- $fromBoard := .FromBoard -}}
+  {{- $hxTarget := .HxTarget -}}
+  {{- $reason := .Reason -}}
+  {{- $primaryAdd := .PrimaryAdd -}}
+  <li class="ui-ticket-row flex items-stretch justify-between gap-0 bg-surface" {{if $primaryAdd}}data-highlight-leg{{end}}>
+    <div class="min-w-0 flex-1 space-y-1 px-3 py-2">
+      <div class="flex min-w-0 items-center gap-2">
+        {{template "leg-visual" $leg.Visual}}
+        <p class="ui-identity-wrap min-w-0 {{if $primaryAdd}}text-sm{{else}}text-xs{{end}} font-medium text-surface-ink">{{$leg.Text}}</p>
+      </div>
+      {{if $reason}}<p class="text-xs text-surface-ink-muted">{{$reason}}</p>{{end}}
+      <div class="flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
+        {{template "leg-review-pills" $leg.Review}}
+        {{template "price-chance" (withoutChance $leg.PriceChance)}}
+        {{if $leg.SplitLine}}{{template "split-line-badge" $leg.SplitLine}}{{end}}
+        {{template "bet-research-control" (dict "PreviewURL" $leg.ResearchPreviewURL "URL" $leg.ResearchURL "Pill" false)}}
+      </div>
+    </div>
+    <form
+      class="flex shrink-0 items-center border-l border-line bg-surface-2/40 px-2.5 py-2"
+      hx-post="/slips/{{$slipID}}/legs"
+      {{if $fromBoard}}hx-include="#pick-state"{{end}}
+      hx-target="{{$hxTarget}}"
+      hx-swap="outerHTML"
+    >
+      {{if $fromBoard}}<input type="hidden" name="from" value="pick">{{end}}
+      <input type="hidden" name="game_id" value="{{$leg.GameID}}">
+      <input type="hidden" name="market_type" value="{{$leg.Market}}">
+      <input type="hidden" name="team" value="{{$leg.Team}}">
+      <input type="hidden" name="side" value="{{$leg.Side}}">
+      <input type="hidden" name="player_name" value="{{$leg.PlayerName}}">
+      {{if $leg.PlayerID}}<input type="hidden" name="player_id" value="{{$leg.PlayerID}}">{{end}}
+      {{if $leg.Line}}<input type="hidden" name="line" value="{{$leg.Line}}">{{end}}
+      <input type="hidden" name="odds" value="{{$leg.Odds}}">
+      <button
+        data-track="add-to-slip"
+        type="submit"
+        class="ui-btn ui-btn--secondary ui-btn--sm whitespace-nowrap"
+      >
+        + Add
+      </button>
+    </form>
+  </li>
+{{end}}
+
+{{define "highlight-risk-btn"}}
+  <button
+    data-track="highlight-risk"
+    type="button"
+    data-risk-mode="{{.Value}}"
+    aria-pressed="{{if .Active}}true{{else}}false{{end}}"
+    hx-get="{{.Href}}"
+    hx-target="closest [data-highlights-wrap]"
+    hx-swap="outerHTML"
+  >{{.Label}}</button>
+{{end}}
+
+{{define "highlight-legs-btn"}}
+  <button
+    data-track="highlight-legs"
+    type="button"
+    data-legs-mode="{{.Value}}"
+    aria-pressed="{{if .Active}}true{{else}}false{{end}}"
+    hx-get="{{.Href}}"
+    hx-target="closest [data-highlights-wrap]"
+    hx-swap="outerHTML"
+  >{{.Label}}</button>
+{{end}}
+
+{{define "featured-leg-inputs"}}
+  {{range $i, $leg := .}}
+    <input type="hidden" name="legs[{{$i}}][game_id]" value="{{$leg.GameID}}">
+    <input type="hidden" name="legs[{{$i}}][market_type]" value="{{$leg.Market}}">
+    <input type="hidden" name="legs[{{$i}}][team]" value="{{$leg.Team}}">
+    <input type="hidden" name="legs[{{$i}}][side]" value="{{$leg.Side}}">
+    <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
+    {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
+    {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
+    {{if $leg.IsAlt}}<input type="hidden" name="legs[{{$i}}][is_alt]" value="1">{{end}}
+    <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.OddsValue}}">
+  {{end}}
+{{end}}
+
+{{define "featured-shelf"}}
+{{with .}}{{if .Kind}}
+<section class="space-y-1.5" data-featured-shelf="{{.Kind}}" aria-label="{{.Title}}">
+  <details class="group" open data-featured-shelf-toggle>
+    <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-0.5 [&::-webkit-details-marker]:hidden"><h2 class="ui-section-label text-page-muted">{{.Title}}</h2><span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink-muted hover:text-surface-2-ink"><span class="group-open:hidden">Show</span><span class="hidden group-open:inline">Hide</span></span></summary>
+    <div class="ui-disclosure-body mt-2 space-y-2">
+      {{$shelf := .}}
+      {{if or .QuickPicks .Finish .Stack}}
+      <div class="ui-strip flex snap-x items-stretch gap-2.5 overflow-x-auto pb-2 pr-1" data-featured-shelf-strip>
+      {{range .QuickPicks}}
+        <article
+          class="ui-qp-card{{if or (eq .Style "price_shopper") (eq .Style "clean_lines")}} ui-qp-card--clean{{end}} flex w-[20.5rem] shrink-0 snap-start flex-col sm:w-[22rem]"
+          data-featured-card="quick-pick"
+          data-quick-pick-card
+          data-quick-pick="{{.Style}}"
+          data-quick-pick-name="{{.Name}}"
+        >
+          <div class="space-y-1.5 px-3 pt-2.5 pb-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex min-w-0 items-center truncate rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-semibold text-surface-2-ink">{{.Name}}</span>
+              <span class="shrink-0">{{template "book-cut-short" .Cut}}</span>
+            </div>
+            <p class="line-clamp-2 text-xs leading-snug text-surface-ink-muted">{{.Tagline}}</p>
+          </div>
+          <ul class="ui-leg-rail px-3 py-1">
+            {{range .Legs}}
+              <li class="ui-leg-rail-item items-start" data-featured-leg>
+                <span class="ui-leg-rail-marker mt-0.5" aria-hidden="true">
+                  {{if .Visual.Show}}{{template "leg-visual" .Visual}}{{else if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{else}}<span class="ui-leg-rail-dot"></span>{{end}}
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-medium leading-snug text-surface-ink">{{.Text}}</p>
+                </div>
+                <span class="shrink-0 text-2xs">{{template "price-chance" (explainChance .PriceChance "leg" $shelf.From)}}</span>
+              </li>
+            {{end}}
+          </ul>
+          <div class="mt-auto">
+            {{if .SGPNote}}
+              <div class="px-3 pt-1 pb-1.5 text-2xs text-surface-ink-muted" data-sgp-tax-note>{{template "term-tip" (termTipContext "sgp-tax" "sgp-tax-note" .SGPNote $shelf.From)}}</div>
+            {{end}}
+            <div class="flex items-center justify-between gap-2 border-t border-line bg-surface-2/50 px-3 py-2">
+              <div class="min-w-0 space-y-0.5">
+                <div class="text-xs font-semibold text-surface-ink">
+                  {{template "price-chance" (explainChance .CombinedPriceChance "combined" $shelf.From)}}
+                </div>
+                {{if .ProfitPreview}}<p class="font-mono text-2xs tabular-nums text-surface-ink-muted" data-quick-pick-profit-preview>{{.ProfitPreview}}</p>{{end}}
+              </div>
+              {{if .CanAdd}}
+                <form
+                  class="shrink-0"
+                  hx-post="{{$shelf.BatchURL}}"
+                  hx-include="{{$shelf.Include}}"
+                  hx-target="{{$shelf.HxTarget}}"
+                  hx-swap="{{$shelf.HxSwap}}"
+                >
+                  <input type="hidden" name="from" value="pick">
+                  {{template "featured-leg-inputs" .Legs}}
+                  <button
+                    data-track="quick-pick-add"
+                    type="submit"
+                    class="ui-btn ui-btn--secondary ui-btn--sm"
+                  >+ Add</button>
+                </form>
+              {{else}}
+                <button
+                  data-track="quick-pick-add"
+                  type="button"
+                  disabled
+                  class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed opacity-60"
+                >Needs {{.LegCount}}</button>
+              {{end}}
+            </div>
+          </div>
+        </article>
+      {{end}}
+
+      {{with .Finish}}
+        <article class="ui-qp-card ui-qp-card--solid flex w-[20.5rem] shrink-0 snap-start flex-col sm:w-[22rem]" data-featured-card="finish" data-auto-finish>
+          <div class="space-y-1.5 px-3 pt-2.5 pb-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex min-w-0 items-center truncate rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-semibold uppercase tracking-wide text-surface-2-ink">Finish my slip</span>
+              <span class="shrink-0">{{template "book-cut-short" .Cut}}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <p class="truncate text-xs text-surface-ink-muted">{{.Label}}</p>
+              <span class="shrink-0 font-mono text-2xs font-semibold tabular-nums text-surface-ink-muted">{{.TotalLegs}} legs</span>
+            </div>
+            <div class="ui-segmented" role="group" aria-label="Finish style" data-finish-risk>
+              {{range $shelf.RiskChips}}
+                <button
+                  data-track="highlight-risk"
+                  type="button"
+                  data-risk-mode="{{.Value}}"
+                  aria-pressed="{{if .Active}}true{{else}}false{{end}}"
+                  hx-get="{{.Href}}"
+                  hx-target="closest [data-featured-shelf]"
+                  hx-swap="outerHTML"
+                >{{.Label}}</button>
+              {{end}}
+            </div>
+          </div>
+          <ul class="ui-leg-rail px-3 py-1">
+            {{range .Legs}}
+              <li class="ui-leg-rail-item items-start" data-featured-leg>
+                <span class="ui-leg-rail-marker mt-0.5" aria-hidden="true">
+                  {{if .Visual.Show}}{{template "leg-visual" .Visual}}{{else if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{else}}<span class="ui-leg-rail-dot"></span>{{end}}
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-medium leading-snug text-surface-ink">{{.Text}}</p>
+                </div>
+                <span class="shrink-0 text-2xs">{{template "price-chance" (explainChance .PriceChance "leg" $shelf.From)}}</span>
+              </li>
+            {{end}}
+          </ul>
+          <div class="mt-auto">
+            <div class="flex items-center justify-between gap-2 border-t border-line bg-surface-2/50 px-3 py-2">
+              <div class="min-w-0 space-y-0.5">
+                <div class="text-xs font-semibold text-surface-ink">
+                  {{template "price-chance" (explainChance .CombinedPriceChance "combined" $shelf.From)}}
+                </div>
+                {{if .ProfitPreview}}<p class="font-mono text-2xs tabular-nums text-surface-ink-muted" data-quick-pick-profit-preview>{{.ProfitPreview}}</p>{{end}}
+              </div>
+              {{if .CanAdd}}
+                <form
+                  class="shrink-0"
+                  hx-post="{{$shelf.BatchURL}}"
+                  hx-include="{{$shelf.Include}}"
+                  hx-target="{{$shelf.HxTarget}}"
+                  hx-swap="{{$shelf.HxSwap}}"
+                >
+                  <input type="hidden" name="from" value="pick">
+                  {{template "featured-leg-inputs" .Legs}}
+                  <button
+                    data-track="add-all-legs"
+                    type="submit"
+                    class="ui-btn ui-btn--secondary ui-btn--sm"
+                  >+ Add</button>
+                </form>
+              {{else if .NeedsSlots}}
+                <button
+                  data-track="add-all-legs"
+                  type="button"
+                  disabled
+                  class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed opacity-60"
+                >Needs {{.LegCount}}</button>
+              {{end}}
+            </div>
+          </div>
+        </article>
+      {{end}}
+
+      {{with .Stack}}
+        <article class="ui-qp-card flex w-[20.5rem] shrink-0 snap-start flex-col sm:w-[22rem]" data-featured-card="same-game-stack" data-stack-card>
+          <div class="space-y-1.5 px-3 pt-2.5 pb-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="inline-flex min-w-0 items-center rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-2xs font-semibold text-surface-ink" data-stack-tag>{{template "term-tip" (termTipContext "sgp-tax" "same-game-stack" "Same-game stack" $shelf.From)}}</span>
+              <span class="shrink-0">{{template "book-cut-short" .Cut}}</span>
+            </div>
+            {{if .Name}}<p class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">{{.Name}}</p>{{end}}
+            {{if .Tagline}}<p class="line-clamp-2 text-xs leading-snug text-surface-ink-muted">{{.Tagline}}</p>{{end}}
+          </div>
+          <ul class="ui-leg-rail px-3 py-1">
+            {{range .Legs}}
+              <li class="ui-leg-rail-item items-start" data-featured-leg>
+                <span class="ui-leg-rail-marker mt-0.5" aria-hidden="true">
+                  {{if .Visual.Show}}{{template "leg-visual" .Visual}}{{else if .TeamLogo}}{{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}{{else}}<span class="ui-leg-rail-dot"></span>{{end}}
+                </span>
+                <div class="min-w-0 flex-1">
+                  <p class="text-xs font-medium leading-snug text-surface-ink">{{.Text}}</p>
+                </div>
+                <span class="shrink-0 text-2xs">{{template "price-chance" (explainChance .PriceChance "leg" $shelf.From)}}</span>
+              </li>
+            {{end}}
+          </ul>
+          <div class="mt-auto">
+            <div class="px-3 pt-1 pb-1.5 text-2xs text-surface-ink-muted" data-sgp-tax-note>{{template "term-tip" (termTipContext "sgp-tax" "sgp-tax-note" .SGPNote $shelf.From)}}</div>
+            <div class="flex items-center justify-between gap-2 border-t border-line bg-surface-2/50 px-3 py-2">
+              <div class="min-w-0 space-y-0.5">
+                <div class="text-xs font-semibold text-surface-ink">
+                  {{template "price-chance" (explainChance .CombinedPriceChance "combined" $shelf.From)}}
+                </div>
+                {{if .ProfitPreview}}<p class="font-mono text-2xs tabular-nums text-surface-ink-muted" data-quick-pick-profit-preview>{{.ProfitPreview}}</p>{{end}}
+              </div>
+              {{if .CanAdd}}
+                <form
+                  class="shrink-0"
+                  hx-post="{{$shelf.BatchURL}}"
+                  hx-include="{{$shelf.Include}}"
+                  hx-target="{{$shelf.HxTarget}}"
+                  hx-swap="{{$shelf.HxSwap}}"
+                >
+                  <input type="hidden" name="from" value="pick">
+                  {{template "featured-leg-inputs" .Legs}}
+                  <button
+                    data-track="add-all-legs"
+                    type="submit"
+                    class="ui-btn ui-btn--secondary ui-btn--sm"
+                  >+ Add</button>
+                </form>
+              {{else}}
+                <button
+                  data-track="add-all-legs"
+                  type="button"
+                  disabled
+                  class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed opacity-60"
+                >Needs {{.LegCount}}</button>
+              {{end}}
+            </div>
+          </div>
+        </article>
+      {{end}}
+      </div>
+      {{end}}
+
+      {{if .BestFits}}
+      <div class="ui-ticket-card" data-best-fit-list>
+        <ul class="ui-ticket-rows">
+          {{range .BestFits}}
+            <li class="ui-ticket-row bg-surface" data-featured-card="best-fit" data-best-fit-card>
+              <div class="flex items-center justify-between gap-2 px-3 py-2">
+                <div class="min-w-0 flex-1">
+                  <p class="truncate text-sm font-semibold leading-tight text-surface-ink">{{.Selection}}</p>
+                  <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-surface-ink-muted">
+                    {{if .Tag}}<span class="ui-badge ui-badge--pill {{.TagClass}}" data-fit-tag>{{template "term-tip" (termTip .TagSlug .Tag $shelf.From)}}</span>{{end}}
+                    <span class="truncate">{{.Matchup}}{{if .KickoffFallback}} &middot; <time datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}</span>
+                    {{if .PreviewHref}}
+                      <button
+                        data-track="toggle-research"
+                        type="button"
+                        data-ticket-research-toggle
+                        aria-expanded="false"
+                        hx-get="{{.PreviewHref}}"
+                        hx-trigger="click"
+                        data-load-once
+                        hx-target="next [data-bet-preview-body]"
+                        hx-swap="innerHTML"
+                        class="group inline-flex cursor-pointer items-center gap-1 text-2xs font-medium text-surface-ink-muted hover:text-surface-ink"
+                      >
+                        <span class="underline decoration-line-strong underline-offset-2">Research</span>
+                        <span class="ui-disclosure-chevron text-surface-ink-muted" aria-hidden="true">&#9662;</span>
+                      </button>
+                    {{else if .BetHref}}
+                      <a
+                        href="{{.BetHref}}"
+                        class="inline-flex text-2xs font-medium text-surface-ink-muted underline decoration-line-strong underline-offset-2 hover:text-surface-ink"
+                      >Research</a>
+                    {{end}}
+                  </div>
+                </div>
+                <div class="flex shrink-0 items-center gap-2">
+                  <span class="flex shrink-0 items-center gap-1">
+                    {{template "hit-chance-pill-explain" .Review}}
+                    {{template "price-chance" .PriceChance}}
+                  </span>
+                  {{if .CanAdd}}<form class="shrink-0" hx-post="{{$shelf.AddLegURL}}" hx-include="{{$shelf.Include}}" hx-target="{{$shelf.HxTarget}}" hx-swap="{{$shelf.HxSwap}}"><input type="hidden" name="from" value="pick"><input type="hidden" name="game_id" value="{{.GameID}}"><input type="hidden" name="market_type" value="{{.MarketType}}"><input type="hidden" name="team" value="{{.Team}}"><input type="hidden" name="side" value="{{.Side}}"><input type="hidden" name="player_name" value="{{.PlayerName}}">{{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}{{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}{{if .IsAlt}}<input type="hidden" name="is_alt" value="1">{{end}}<input type="hidden" name="odds" value="{{.OddsValue}}"><button data-track="add-leg" type="submit" class="ui-btn ui-btn--secondary ui-btn--sm">+ Add</button></form>{{else}}<button data-track="add-leg" type="button" disabled class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed opacity-60">+ Add</button>{{end}}
+                </div>
+              </div>
+              {{if .PreviewHref}}
+                <div class="border-t border-line bg-surface-2 px-3 pb-2.5" data-bet-preview-drawer hidden>
+                  <div data-bet-preview-body>
+                    <p class="pt-2 text-xs text-surface-ink-muted">Loading line drivers&hellip;</p>
+                  </div>
+                </div>
+              {{end}}
+            </li>
+          {{end}}
+        </ul>
+      </div>
+      {{end}}
+    </div>
+  </details>
+</section>
+{{if .OOBState}}{{template "pick-state" (dict "Fields" .StateFields "OOB" true)}}{{end}}
+{{end}}{{end}}
+{{end}}
+
+{{define "starter-bases-shelf"}}
+{{$shelf := .}}
+{{$action := $shelf.ActionLabel}}
+{{if not $action}}{{$action = "Add"}}{{end}}
+<section class="ui-card p-4" data-quick-picks>
+  <div class="flex items-start justify-between gap-2">
+    <div>
+      <h2 class="ui-card-title text-surface-ink">Quick Picks</h2>
+      <p class="mt-0.5 text-xs text-surface-ink-muted">Named starting points built from good prices. Add one, then swap or remove any leg.</p>
+    </div>
+    {{if $shelf.BoardURL}}
+      <a
+        href="{{$shelf.BoardURL}}"
+        class="shrink-0 text-xs font-medium text-surface-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
+      >Full board &rarr;</a>
+    {{end}}
+  </div>
+  <div class="mt-3 grid grid-cols-1 gap-2.5 md:grid-cols-2">
+    {{range $base := $shelf.Bases}}
+      <article
+        class="ui-ticket-card flex flex-col"
+        data-quick-pick="{{$base.Style}}"
+        data-quick-pick-name="{{$base.Name}}"
+      >
+        <div class="ui-ticket-header space-y-1.5 bg-surface-2 p-3">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <span class="inline-flex items-center rounded-full border border-line-strong bg-surface px-2 py-0.5 text-xs font-semibold text-surface-ink">{{$base.Name}}</span>
+              <p class="mt-1 text-xs text-surface-ink-muted">{{$base.Tagline}}</p>
+            </div>
+          </div>
+          <div class="flex flex-wrap items-center gap-1.5 text-xs">
+            {{template "book-cut-short" $base.Cut}}
+            {{if $base.CombinedPriceChance.Price}}{{template "price-chance" (explainChance $base.CombinedPriceChance "combined" $shelf.ReturnURL)}}{{end}}
+            {{if $base.ProfitPreview}}<span class="font-medium text-surface-ink tabular-nums" data-quick-pick-profit-preview>{{$base.ProfitPreview}}</span>{{end}}
+            {{if $base.BoostedPreview}}<span class="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-2xs font-semibold text-surface-ink tabular-nums" data-quick-pick-boost-preview>{{$base.BoostedPreview}}</span>{{end}}
+          </div>
+          {{if $base.PacingLine}}<p class="text-2xs text-surface-ink-muted" data-quick-pick-pacing>{{$base.PacingLine}}</p>{{end}}
+        </div>
+        <ul class="ui-ticket-rows">
+          {{range $base.Legs}}
+            <li class="ui-ticket-row flex items-center justify-between gap-2 bg-surface px-3 py-2" data-quick-pick-leg>
+              <div class="flex min-w-0 items-center gap-2">
+                {{template "leg-visual" .Visual}}
+                <div class="min-w-0">
+                  <p class="ui-identity-wrap text-xs font-medium text-surface-ink">{{.Text}}</p>
+                  {{if .Matchup}}<p class="ui-identity-wrap text-2xs text-surface-ink-muted">{{.Matchup}}</p>{{end}}
+                </div>
+              </div>
+              {{template "price-chance" (explainChance .PriceChance "leg" $shelf.ReturnURL)}}
+            </li>
+          {{end}}
+        </ul>
+        {{if $base.SGPNote}}
+          <p class="border-t border-line px-3 py-2 text-2xs text-surface-ink-muted" data-sgp-tax-note>{{$base.SGPNote}}</p>
+        {{end}}
+        <div class="mt-auto border-t border-line bg-surface-2/40 px-3 py-2">
+          {{if $base.CanAdd}}
+            <form
+              class="flex justify-end"
+              hx-post="{{$shelf.PostURL}}"
+              {{if $shelf.Include}}hx-include="{{$shelf.Include}}"{{end}}
+              {{if $shelf.HxTarget}}hx-target="{{$shelf.HxTarget}}"{{end}}
+              {{if $shelf.HxSwap}}hx-swap="{{$shelf.HxSwap}}"{{end}}
+            >
+              {{if $shelf.From}}<input type="hidden" name="from" value="{{$shelf.From}}">{{end}}
+              {{range $i, $leg := $base.Legs}}
+                <input type="hidden" name="legs[{{$i}}][game_id]" value="{{$leg.GameID}}">
+                <input type="hidden" name="legs[{{$i}}][market_type]" value="{{$leg.Market}}">
+                <input type="hidden" name="legs[{{$i}}][team]" value="{{$leg.Team}}">
+                <input type="hidden" name="legs[{{$i}}][side]" value="{{$leg.Side}}">
+                <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
+                {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
+                {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
+                <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.Odds}}">
+              {{end}}
+              <button
+                data-track="quick-pick-add"
+                type="submit"
+                class="ui-btn ui-btn--secondary ui-btn--sm"
+              >+ {{$action}}</button>
+            </form>
+          {{else}}
+            <button
+              data-track="quick-pick-add"
+              type="button"
+              disabled
+              class="ui-btn ui-btn--secondary ui-btn--sm w-full cursor-not-allowed opacity-60"
+            >Needs {{$base.LegCount}} open slots</button>
+          {{end}}
+        </div>
+      </article>
+    {{end}}
+  </div>
+</section>
+{{end}}
+
+{{define "highlights-strip"}}
+{{$slipID := .SlipID}}
+{{$fromBoard := .FromBoard}}
+{{$riskMode := .RiskMode}}
+{{if not $riskMode}}{{$riskMode = "balanced"}}{{end}}
+{{$targetLegs := .TargetLegs}}
+{{$legsQuery := ""}}
+{{if gt $targetLegs 0}}{{$legsQuery = printf "&legs=%d" $targetLegs}}{{end}}
+{{$baseURL := .HighlightsBaseURL}}
+{{if not $baseURL}}{{$baseURL = printf "/slips/%d/highlights" $slipID}}{{end}}
+{{$boostQuery := .BoostQuery}}
+{{$refreshURL := .RefreshURL}}
+{{if not $refreshURL}}{{$refreshURL = printf "%s?risk=%s%s" $baseURL $riskMode $boostQuery}}{{end}}
+{{$showEmptyMode := and (not .Has) $slipID (or .BoostActive (ne $targetLegs 0) (and (ne .RiskMode "") (ne .RiskMode "balanced")))}}
+{{if .Starter}}
+  <div
+    id="{{if $fromBoard}}game-highlights{{else}}slip-highlights{{end}}"
+    data-highlights-wrap
+    {{if not $fromBoard}}
+      hx-get="{{$refreshURL}}"
+      hx-trigger="board-updated from:body"
+      hx-swap="outerHTML"
+      hx-sync="this:drop"
+    {{end}}
+  >
+    {{if .Starter.Bases}}{{template "starter-bases-shelf" .Starter}}{{end}}
+  </div>
+{{else if or .Has $showEmptyMode}}
+  {{$gameQuery := ""}}
+  {{if .GameID}}{{$gameQuery = printf "&game=%s" (urlquery .GameID)}}{{end}}
+  {{$hxTarget := "#slip-panel"}}
+  {{if $fromBoard}}{{$hxTarget = "#pick-body"}}{{end}}
+  <div
+    id="{{if $fromBoard}}game-highlights{{else}}slip-highlights{{end}}"
+    data-highlights-wrap
+    {{if not $fromBoard}}
+      hx-get="{{$baseURL}}?risk={{$riskMode}}{{$legsQuery}}{{$boostQuery}}"
+      hx-trigger="board-updated from:body"
+      hx-swap="outerHTML"
+      hx-sync="this:drop"
+    {{end}}
+  >
+  <section class="ui-ticket-card p-4" data-highlights data-risk-active="{{$riskMode}}" data-target-legs="{{$targetLegs}}">
+    <div class="flex items-start justify-between gap-2">
+      <div>
+        <h2 class="ui-card-title text-surface-ink">
+          {{if .BestFits}}Best fits for this slip{{else if $fromBoard}}Cleanest builds in this game{{else}}Cleanest builds on the board{{end}}
+        </h2>
+        <p class="mt-0.5 text-xs text-surface-ink-muted">
+          {{if .BestFits}}
+            {{if eq $riskMode "safe"}}Higher-chance fits that add no red flags, never heavy chalk
+            {{else if eq $riskMode "longshot"}}Longer-payout picks with no price problem that add no red flags
+            {{else}}Picks that add no red flags, with friendly stacks first{{end}}
+          {{else}}
+            {{if eq $riskMode "safe"}}Higher-chance legs that still avoid heavy chalk
+            {{else if eq $riskMode "longshot"}}Longer payouts with no price problem
+            {{else}}Picks with no price problem and clean numbers{{end}}
+          {{end}}
+        </p>
+      </div>
+      {{if not $fromBoard}}
+        <a
+          href="/slips/{{$slipID}}/pick"
+          class="shrink-0 text-xs font-medium text-surface-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
+        >Full board &rarr;</a>
+      {{end}}
+    </div>
+    <div class="mt-2.5 flex flex-wrap items-center gap-2">
+      <div class="ui-segmented" role="group" aria-label="Risk mode">
+        {{template "highlight-risk-btn" (dict "Value" "safe" "Label" "Safe" "Active" (eq $riskMode "safe") "Href" (printf "%s?risk=safe%s%s%s" $baseURL $gameQuery $legsQuery $boostQuery))}}
+        {{template "highlight-risk-btn" (dict "Value" "balanced" "Label" "Balanced" "Active" (eq $riskMode "balanced") "Href" (printf "%s?risk=balanced%s%s%s" $baseURL $gameQuery $legsQuery $boostQuery))}}
+        {{template "highlight-risk-btn" (dict "Value" "longshot" "Label" "Longshot" "Active" (eq $riskMode "longshot") "Href" (printf "%s?risk=longshot%s%s%s" $baseURL $gameQuery $legsQuery $boostQuery))}}
+      </div>
+      {{if not $fromBoard}}
+        <div class="ui-segmented" role="group" aria-label="Target legs" data-legs-toggle>
+          {{template "highlight-legs-btn" (dict "Value" 0 "Label" "Auto" "Active" (eq $targetLegs 0) "Href" (printf "%s?risk=%s%s" $baseURL $riskMode $boostQuery))}}
+          {{template "highlight-legs-btn" (dict "Value" 2 "Label" "2" "Active" (eq $targetLegs 2) "Href" (printf "%s?risk=%s&legs=2%s" $baseURL $riskMode $boostQuery))}}
+          {{template "highlight-legs-btn" (dict "Value" 3 "Label" "3" "Active" (eq $targetLegs 3) "Href" (printf "%s?risk=%s&legs=3%s" $baseURL $riskMode $boostQuery))}}
+          {{template "highlight-legs-btn" (dict "Value" 4 "Label" "4" "Active" (eq $targetLegs 4) "Href" (printf "%s?risk=%s&legs=4%s" $baseURL $riskMode $boostQuery))}}
+          {{template "highlight-legs-btn" (dict "Value" 5 "Label" "5" "Active" (eq $targetLegs 5) "Href" (printf "%s?risk=%s&legs=5%s" $baseURL $riskMode $boostQuery))}}
+          {{template "highlight-legs-btn" (dict "Value" 6 "Label" "6" "Active" (eq $targetLegs 6) "Href" (printf "%s?risk=%s&legs=6%s" $baseURL $riskMode $boostQuery))}}
+        </div>
+      {{end}}
+    </div>
+    {{if not .Has}}
+      <p class="mt-3 text-xs text-surface-ink-muted">{{if .BoostActive}}No combos match {{.BoostSummary}} right now.{{else}}No plays match this mode right now.{{end}}</p>
+    {{end}}
+    {{if .Legs}}
+      <div class="ui-ticket-card mt-3">
+        <ul class="ui-ticket-rows">
+          {{range .Legs}}
+            {{- $reason := "" -}}
+            {{- if and $.BestFits .Reason -}}{{- $reason = .Reason -}}{{- end -}}
+            {{template "highlight-leg-row" (dict "Leg" . "SlipID" $slipID "FromBoard" $fromBoard "HxTarget" $hxTarget "Reason" $reason "PrimaryAdd" true)}}
+          {{end}}
+        </ul>
+      </div>
+    {{end}}
+    {{if .Parlays}}
+      <div class="mt-3 space-y-2">
+        {{range .Parlays}}
+          <div class="ui-ticket-card" data-highlight-parlay>
+            <div class="ui-ticket-header flex items-start justify-between gap-2 bg-surface-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2 text-xs">
+                  {{template "book-cut-short" .Cut}}
+                  <span class="font-semibold text-surface-ink">{{.Label}}</span>
+                  {{if .CombinedOdds}}{{template "price-chance" (explainChance .CombinedPriceChance "combined" (printf "/slips/%d" $slipID))}}{{end}}
+                  {{if .ProfitPreview}}<span class="font-medium text-surface-ink tabular-nums" data-highlight-profit-preview>{{.ProfitPreview}}</span>{{end}}
+                  {{if .BoostedPreview}}<span class="rounded-full bg-accent-soft px-1.5 py-0.5 font-mono text-2xs font-semibold text-surface-ink tabular-nums" data-highlight-boost-preview>{{.BoostedPreview}}</span>{{end}}
+                </div>
+                {{if .Reason}}<p class="mt-1 text-xs text-surface-ink-muted">{{.Reason}}</p>{{end}}
+              </div>
+              {{if .CanAddAll}}
+                <form
+                  class="shrink-0"
+                  hx-post="/slips/{{$slipID}}/legs/batch"
+                  {{if $fromBoard}}hx-include="#pick-state"{{end}}
+                  hx-target="{{$hxTarget}}"
+                  hx-swap="outerHTML"
+                >
+                  {{if $fromBoard}}<input type="hidden" name="from" value="pick">{{end}}
+                  {{range $i, $leg := .Legs}}
+                    <input type="hidden" name="legs[{{$i}}][game_id]" value="{{$leg.GameID}}">
+                    <input type="hidden" name="legs[{{$i}}][market_type]" value="{{$leg.Market}}">
+                    <input type="hidden" name="legs[{{$i}}][team]" value="{{$leg.Team}}">
+                    <input type="hidden" name="legs[{{$i}}][side]" value="{{$leg.Side}}">
+                    <input type="hidden" name="legs[{{$i}}][player_name]" value="{{$leg.PlayerName}}">
+                    {{if $leg.PlayerID}}<input type="hidden" name="legs[{{$i}}][player_id]" value="{{$leg.PlayerID}}">{{end}}
+                    {{if $leg.Line}}<input type="hidden" name="legs[{{$i}}][line]" value="{{$leg.Line}}">{{end}}
+                    <input type="hidden" name="legs[{{$i}}][odds]" value="{{$leg.Odds}}">
+                  {{end}}
+                  <button
+                    data-track="add-all-legs"
+                    type="submit"
+                    class="ui-btn ui-btn--secondary ui-btn--sm whitespace-nowrap"
+                  >
+                    Add all {{.LegCount}}
+                  </button>
+                </form>
+              {{else}}
+                <button
+                  data-track="add-all-legs"
+                  type="button"
+                  disabled
+                  class="ui-btn ui-btn--secondary ui-btn--sm shrink-0 cursor-not-allowed whitespace-nowrap opacity-60"
+                >
+                  Needs {{.LegCount}} open slots
+                </button>
+              {{end}}
+            </div>
+            <ul class="ui-ticket-rows">
+              {{range .Legs}}
+                {{template "highlight-leg-row" (dict "Leg" . "SlipID" $slipID "FromBoard" $fromBoard "HxTarget" $hxTarget "Reason" "" "PrimaryAdd" false)}}
+              {{end}}
+            </ul>
+          </div>
+        {{end}}
+      </div>
+    {{end}}
+  </section>
+  </div>
+{{else if and $slipID (not $fromBoard)}}
+  <div
+    id="slip-highlights"
+    data-highlights-wrap
+    hx-get="{{$baseURL}}?risk={{$riskMode}}{{$legsQuery}}"
+    hx-trigger="board-updated from:body"
+    hx-swap="outerHTML"
+    hx-sync="this:drop"
+  ></div>
+{{end}}
+{{end}}
+

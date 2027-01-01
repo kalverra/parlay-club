@@ -763,16 +763,6 @@ stores only choices that differ from the type's default. The three push routes a
 `https` on a known browser push host, and each person keeps at most 10; an 11th replaces the oldest. See
 [Notifications](../concepts/notifications.md) and [Push setup](../runbooks/push-setup.md).
 
-### Bug reports
-
-| Method + path      | Purpose                                                                      | Response |
-| ------------------ | ---------------------------------------------------------------------------- | -------- |
-| `POST /bug-reports` | Save a bug report (`description`, optional `page_url`, `screen_size`, `user_agent`, and base64 `screenshot` data URL) and optionally file a GitHub issue | 200 `bug-report-success` partial, or 400 `bug-report-error` partial on validation failure. |
-
-`POST /bug-reports` caps bodies at 2 MiB, accepts `image/jpeg`, `image/png`, or `image/webp` `data:` URLs for
-`screenshot`, and saves to SQLite before GitHub issue creation, so the user gets 200 even when GitHub is unconfigured or
-unreachable. No screen posts to it now: the header Report a bug button and dialog were removed.
-
 ### Client timing beacon
 
 | Method + path        | Purpose                                              | Response |

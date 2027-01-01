@@ -72,10 +72,10 @@ func TestFormatOddsCallSitesAreListed(t *testing.T) {
 		"internal/web/games.go:gameLineView":                 "legacy Price string kept beside the rendered PriceChance pair",
 		"internal/web/market_eval.go:buildPriceTagViews":     "legacy AvgOdds string kept beside the rendered AvgOddsPriceChance pair",
 		"internal/web/modes.go:buildVersusBoardView":         "legacy CombinedOdds and HitOdds strings gate the rendered PriceChance pairs",
-		"internal/web/pick.go:buildTicketView":               "combined price string feeds the rendered Ticket PriceChance pair",
-		"internal/web/pick.go:buildTrayLegs":                 "legacy TrayLegView Odds string kept beside the rendered PriceChance pair",
-		"internal/web/pick.go:pickRowView":                   "legacy PickRowView Price string kept beside the rendered PriceChance pair",
-		"internal/web/pick.go:pickRowFromLeg":                "legacy PickRowView Price string kept beside the rendered PriceChance pair",
+		"internal/web/pick_tray.go:buildTicketView":          "combined price string feeds the rendered Ticket PriceChance pair",
+		"internal/web/pick_tray.go:buildTrayLegs":            "legacy TrayLegView Odds string kept beside the rendered PriceChance pair",
+		"internal/web/pick_detail.go:pickRowView":            "legacy PickRowView Price string kept beside the rendered PriceChance pair",
+		"internal/web/pick_detail.go:pickRowFromLeg":         "legacy PickRowView Price string kept beside the rendered PriceChance pair",
 		"internal/web/player.go:playerResearchOptionView":    "legacy Price string kept beside the rendered PriceChance pair",
 		"internal/web/price_chance.go:newPriceChanceView":    "the shared price-chance constructor formats the visible price",
 		"internal/web/recap.go:buildRecapPage":               "legacy CombinedOdds and WinningOdds strings kept beside the rendered PriceChance pairs",
@@ -85,10 +85,10 @@ func TestFormatOddsCallSitesAreListed(t *testing.T) {
 		"internal/web/record.go:buildMemberBets":             "legacy Odds string kept beside the rendered PriceChance pair",
 		"internal/web/record.go:buildLeaderboardViews":       "legacy AvgLegOdds string kept beside the rendered AvgLegOddsPriceChance pair",
 		"internal/web/record.go:buildVersusMemberMatches":    "legacy CombinedOdds and HitOdds strings gate the rendered PriceChance pairs",
-		"internal/web/slips.go:highlightsView":               "legacy CombinedOdds string kept beside the rendered CombinedPriceChance pair",
-		"internal/web/slips.go:legHighlightView":             "legacy Price string kept beside the rendered PriceChance pair",
-		"internal/web/slips.go:legViews":                     "legacy LegView Odds string kept beside the rendered PriceChance pair",
-		"internal/web/slips.go:slipCombinedOdds":             "combined odds helper returns the formatted price beside the combined PriceChance pair",
+		"internal/web/slips_highlights.go:highlightsView":    "legacy CombinedOdds string kept beside the rendered CombinedPriceChance pair",
+		"internal/web/slips_highlights.go:legHighlightView":  "legacy Price string kept beside the rendered PriceChance pair",
+		"internal/web/slips_views.go:legViews":               "legacy LegView Odds string kept beside the rendered PriceChance pair",
+		"internal/web/slips_wagers.go:slipCombinedOdds":      "combined odds helper returns the formatted price beside the combined PriceChance pair",
 	}
 	root := webModuleRoot(t)
 	seen := make(map[string]bool, len(allowed))
@@ -170,14 +170,14 @@ func TestHideChanceIsListed(t *testing.T) {
 	t.Parallel()
 
 	allowed := map[string]string{
-		"internal/web/price_chance.go:withoutChance": "shared helper for rows that already render a chance pill beside the price",
-		"internal/web/pick.go:pickRowView":           "pick board cells already render leg-review-inline beside the price",
-		"internal/web/pick.go:buildTrayLegs":         "tray rows already render leg-review-pills beside the price",
-		"templates/partials.html:slip-panel":         "slip leg rows render leg-review-pills beside the hidden-chance price pair",
-		"templates/partials.html:highlight-leg-row":  "highlight rows render leg-review-pills beside the hidden-chance price pair",
-		"templates/partials.html:slip-share-view":    "share leg rows render leg-review-pills or live pills beside the hidden-chance price pair",
-		"templates/partials.html:player-line-group":  "player prop option cards render leg-review-pills beside the hidden-chance price pair",
-		"templates/research_bet.html:content":        "bet page summary and related cards render leg-review-pills beside the hidden-chance price pair",
+		"internal/web/price_chance.go:withoutChance":           "shared helper for rows that already render a chance pill beside the price",
+		"internal/web/pick_detail.go:pickRowView":              "pick board cells already render leg-review-inline beside the price",
+		"internal/web/pick_tray.go:buildTrayLegs":              "tray rows already render leg-review-pills beside the price",
+		"templates/partials_slip.html:slip-panel":              "slip leg rows render leg-review-pills beside the hidden-chance price pair",
+		"templates/partials_highlights.html:highlight-leg-row": "highlight rows render leg-review-pills beside the hidden-chance price pair",
+		"templates/partials_share.html:slip-share-view":        "share leg rows render leg-review-pills or live pills beside the hidden-chance price pair",
+		"templates/partials_pick.html:player-line-group":       "player prop option cards render leg-review-pills beside the hidden-chance price pair",
+		"templates/research_bet.html:content":                  "bet page summary and related cards render leg-review-pills beside the hidden-chance price pair",
 	}
 	root := webModuleRoot(t)
 	seen := make(map[string]bool, len(allowed))

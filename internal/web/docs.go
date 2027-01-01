@@ -114,8 +114,25 @@ type TermTipView struct {
 	Links       []TermTipLink
 }
 
+// docsHandlers serves the docs hub, glossary, grading guide, market eval, and
+// legacy results redirects.
+type docsHandlers struct {
+	baseHandlers
+}
+
+func (h *docsHandlers) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /docs", h.docsHub)
+	mux.HandleFunc("GET /docs/glossary", h.docsGlossary)
+	mux.HandleFunc("GET /docs/terms.json", h.docsTermsJSON)
+	mux.HandleFunc("GET /docs/grading", h.analyzerGuide)
+	mux.HandleFunc("GET /docs/market-eval", h.marketEval)
+	mux.HandleFunc("GET /docs/evals", h.legacyResultsRedirect)
+	mux.HandleFunc("GET /analyzer/guide", h.analyzerGuide)
+	mux.HandleFunc("GET /analyzer/results", h.legacyResultsRedirect)
+}
+
 // docsHub serves GET /docs: plain-language explainers and common questions.
-func (h *slipHandlers) docsHub(w http.ResponseWriter, r *http.Request) {
+func (h *docsHandlers) docsHub(w http.ResponseWriter, r *http.Request) {
 	backURL := safeReturnPath(r.URL.Query().Get("from"))
 	page := h.pageWithTab(r, "Docs", TabDocs)
 	page.Back = backOrDefault(r.URL.Query().Get("from"), "/")
@@ -131,7 +148,7 @@ func (h *slipHandlers) docsHub(w http.ResponseWriter, r *http.Request) {
 // legacyResultsRedirect sends the retired Grading Results screens to the
 // grading guide. It keeps a safe back link so the guide can return the person
 // to the slip they came from.
-func (h *slipHandlers) legacyResultsRedirect(w http.ResponseWriter, r *http.Request) {
+func (h *docsHandlers) legacyResultsRedirect(w http.ResponseWriter, r *http.Request) {
 	target := "/docs/grading"
 	if backURL := safeReturnPath(r.URL.Query().Get("from")); backURL != "" {
 		target += "?from=" + url.QueryEscape(backURL)
@@ -141,7 +158,7 @@ func (h *slipHandlers) legacyResultsRedirect(w http.ResponseWriter, r *http.Requ
 
 // docsGlossary serves GET /docs/glossary: the searchable term list. Filtering
 // runs over the static slice, so it reads no database.
-func (h *slipHandlers) docsGlossary(w http.ResponseWriter, r *http.Request) {
+func (h *docsHandlers) docsGlossary(w http.ResponseWriter, r *http.Request) {
 	backURL := safeReturnPath(r.URL.Query().Get("from"))
 	query := strings.Join(strings.Fields(r.URL.Query().Get("q")), " ")
 	entries := filterGlossary(glossaryEntries, query)
@@ -201,7 +218,7 @@ func buildGlossaryTermsJSON() []byte {
 
 // docsTermsJSON serves GET /docs/terms.json: the static pre-annotated term
 // registry the drill-in explainer card fetches once. It reads no database.
-func (h *slipHandlers) docsTermsJSON(w http.ResponseWriter, _ *http.Request) {
+func (h *docsHandlers) docsTermsJSON(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "public, max-age=3600")
 	_, _ = w.Write(glossaryTermsJSON)
@@ -447,7 +464,7 @@ var glossaryEntries = []GlossaryEntry{
 		Slug:     "promising-picks",
 		Term:     "Promising Picks",
 		Category: "Usage & efficiency",
-		Summary:  "A leg backed by at least two football stats signals (last five, opportunity with at least a 10% gap between expected and actual output, defense EPA matchup, or vacated usage), not priced as a Rip Off, and not on a 4/5 or 5/5 hot streak (books already price recent hot streaks into the line).",
+		Summary:  "A leg backed by at least two of six football stats cues (last five, usage with at least a 10% and minimum absolute gap between expected and actual output, defense EPA matchup, vacated usage, game environment like pace, pass rate, or outdoor weather, or red-zone role) — or a cold-L5 Bounce-back paired with favorable usage or defense — not priced as a Rip Off, and not on a 4/5 or 5/5 hot streak (books already price recent hot streaks into the line).",
 		Example:  "A receiver facing a weak pass defense with an injured teammate freeing up targets — at a Fair or Good price — qualifies.",
 	},
 	{

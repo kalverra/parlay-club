@@ -143,7 +143,7 @@ func TestEngagementRejectsMalformedBeacons(t *testing.T) {
 
 	tooManyTaps := []string{
 		"add-all-legs", "add-bet", "add-leg", "add-quick-leg", "add-to-slip",
-		"boost-preset", "book-preset", "bug-close", "add-to-draft", "cancel-pickem-slip",
+		"boost-preset", "book-preset", "boost-goal-apply", "add-to-draft", "cancel-pickem-slip",
 		"chart-toggle-leg", "clear-wager", "close-bet-add-dialog", "close-dialog", "close-dock",
 		"close-leg-sheet", "close-pickem-slip", "close-swap-sheet", "copy-invite", "copy-slip-text",
 		"create-group", "create-pickem-slip", "create-slip", "cycle-theme", "delete-leg",

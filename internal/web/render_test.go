@@ -1,8 +1,11 @@
 package web_test
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +14,16 @@ import (
 	webui "github.com/kalverra/parlay-club/internal/web"
 	assets "github.com/kalverra/parlay-club/web"
 )
+
+type countingFS struct {
+	fsys  fs.FS
+	opens atomic.Int64
+}
+
+func (c *countingFS) Open(name string) (fs.File, error) {
+	c.opens.Add(1)
+	return c.fsys.Open(name)
+}
 
 func TestRendererReloadsFromDisk(t *testing.T) {
 	t.Parallel()
@@ -79,7 +92,7 @@ func TestRendererStripsIndentationPreservingLinesAndData(t *testing.T) {
 		"slip.html",
 		"{{define \"content\"}}\n    <div>\n\t  <span>hello world</span>\n  <p>{{.Title}}</p>\n    </div>\n{{end}}",
 	)
-	writeTemplate(t, dir, "partials.html", "{{define \"pick-slate\"}}\n    <span>\n      ok\n    </span>\n{{end}}")
+	writeTemplate(t, dir, "partials_pick.html", "{{define \"pick-slate\"}}\n    <span>\n      ok\n    </span>\n{{end}}")
 
 	renderer, err := webui.NewRenderer(os.DirFS(dir), false)
 	require.NoError(t, err)
@@ -118,7 +131,7 @@ func TestMediaHelpersRenderAndFallback(t *testing.T) {
 	mediaBytes, err := assets.Templates.ReadFile("templates/media.html")
 	require.NoError(t, err)
 	writeTemplate(t, dir, "media.html", string(mediaBytes))
-	writeTemplate(t, dir, "partials.html", `
+	writeTemplate(t, dir, "partials_pick.html", `
 		{{define "pick-slate"}}
 			<div id="logo-with-url">{{template "team-logo" (dict "URL" "https://a.espncdn.com/buf.png")}}</div>
 			<div id="logo-with-fallback">{{template "team-logo" (dict "URL" "" "Fallback" "BUF" "Size" "h-6 w-6")}}</div>
@@ -152,6 +165,175 @@ func TestMediaHelpersRenderAndFallback(t *testing.T) {
 	}
 }
 
+func TestRendererCachesPartialsWhenNotReloading(t *testing.T) {
+	t.Parallel()
+
+	cfs := &countingFS{fsys: assets.Templates}
+	renderer, err := webui.NewRenderer(cfs, false)
+	require.NoError(t, err)
+
+	opensAfterNew := cfs.opens.Load()
+	assert.Positive(t, opensAfterNew, "NewRenderer should parse templates up front")
+
+	cases := []struct {
+		name string
+		data any
+		want string
+	}{
+		{name: "pick-detail-empty", data: nil, want: `id="pick-detail"`},
+		{
+			name: "notification-switch",
+			data: map[string]any{
+				"Kind":    "reminder",
+				"Label":   "Reminders",
+				"Help":    "Ping before kickoff.",
+				"Enabled": true,
+			},
+			want: `data-notification-switch="reminder"`,
+		},
+		{name: "term-tip", data: map[string]any{"Label": "EV", "Href": ""}, want: "<span>EV</span>"},
+		{
+			name: "sandbox-phone",
+			data: map[string]any{"Target": "/pick", "ShowControls": false},
+			want: `data-phone-path`,
+		},
+	}
+
+	for _, tc := range cases {
+		for range 2 {
+			out, err := renderer.RenderPartial(tc.name, tc.data)
+			require.NoError(t, err, "partial %s", tc.name)
+			assert.Contains(t, string(out), tc.want)
+		}
+	}
+
+	assert.Equal(t, opensAfterNew, cfs.opens.Load(), "RenderPartial must not reopen templates when reload is false")
+}
+
+func TestRendererReloadsPartialsFromDisk(t *testing.T) {
+	t.Parallel()
+
+	dir := writeTemplates(t, "ok")
+	writeTemplate(t, dir, "partials_pick.html", `{{define "pick-slate"}}first{{end}}`)
+
+	cfs := &countingFS{fsys: os.DirFS(dir)}
+	renderer, err := webui.NewRenderer(cfs, true)
+	require.NoError(t, err)
+
+	opensAfterNew := cfs.opens.Load()
+
+	first, err := renderer.RenderPartial("pick-slate", struct{}{})
+	require.NoError(t, err)
+	assert.Equal(t, "first", string(first))
+	assert.Greater(t, cfs.opens.Load(), opensAfterNew)
+
+	opensAfterFirst := cfs.opens.Load()
+	writeTemplate(t, dir, "partials_pick.html", `{{define "pick-slate"}}second{{end}}`)
+
+	second, err := renderer.RenderPartial("pick-slate", struct{}{})
+	require.NoError(t, err)
+	assert.Equal(t, "second", string(second))
+	assert.Greater(t, cfs.opens.Load(), opensAfterFirst)
+}
+
+func TestRendererConcurrentRenderPartial(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := webui.NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+
+	const workers = 16
+	const iterations = 10
+	var wg sync.WaitGroup
+	errCh := make(chan error, workers*iterations*3)
+
+	for range workers {
+		wg.Go(func() {
+			for range iterations {
+				if _, err := renderer.RenderPartial("pick-detail-empty", nil); err != nil {
+					errCh <- err
+				}
+				if _, err := renderer.RenderPartial("term-tip", map[string]any{"Label": "EV", "Href": ""}); err != nil {
+					errCh <- err
+				}
+				phoneData := map[string]any{"Target": "/pick", "ShowControls": false}
+				if _, err := renderer.RenderPartial("sandbox-phone", phoneData); err != nil {
+					errCh <- err
+				}
+			}
+		})
+	}
+
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		require.NoError(t, err)
+	}
+}
+
+func TestRendererRejectsUnknownPartial(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := webui.NewRenderer(assets.Templates, false)
+	require.NoError(t, err)
+
+	_, err = renderer.RenderPartial("nope", nil)
+	require.Error(t, err)
+}
+
+func TestRendererRejectsBrokenPartialTemplates(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		file string
+		body string
+	}{
+		{
+			name: "broken partials_pick.html",
+			file: "partials_pick.html",
+			body: `{{define "pick-slate"}}{{if true}}unclosed`,
+		},
+		{
+			name: "broken partials_shared.html",
+			file: "partials_shared.html",
+			body: `{{define "price-chance"}}{{if true}}unclosed`,
+		},
+		{
+			name: "broken sandbox_phone.html",
+			file: "sandbox_phone.html",
+			body: `{{define "sandbox-phone"}}{{if true}}unclosed`,
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			dir := writeTemplates(t, "ok")
+			writeTemplate(t, dir, tc.file, tc.body)
+
+			_, err := webui.NewRenderer(os.DirFS(dir), false)
+			require.Error(t, err)
+		})
+	}
+}
+
+func BenchmarkRenderPartial(b *testing.B) {
+	renderer, err := webui.NewRenderer(assets.Templates, false)
+	if err != nil {
+		b.Fatalf("NewRenderer: %v", err)
+	}
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for b.Loop() {
+		if _, err := renderer.RenderPartial("pick-detail-empty", nil); err != nil {
+			b.Fatalf("RenderPartial: %v", err)
+		}
+	}
+}
+
 // writeTemplates writes a minimal template set and returns its directory.
 func writeTemplates(t *testing.T, content string) string {
 	t.Helper()
@@ -167,11 +349,22 @@ func writeTemplates(t *testing.T, content string) string {
 		`{{define "team-logo"}}{{end}}{{define "player-portrait"}}{{end}}{{define "matchup-logos"}}{{end}}`+
 			`{{define "leg-visual"}}{{end}}`,
 	)
-	writeTemplate(t, dir, "partials.html", "")
+	for _, name := range []string{
+		"partials_shared.html",
+		"partials_slip.html",
+		"partials_pick.html",
+		"partials_highlights.html",
+		"partials_research.html",
+		"partials_live.html",
+		"partials_share.html",
+	} {
+		writeTemplate(t, dir, name, "")
+	}
 	writeTemplate(t, dir, "term_tip.html", "")
 	writeTemplate(t, dir, "record_parts.html", "")
 	writeTemplate(t, dir, "record_group.html", "")
 	writeTemplate(t, dir, "record_profile.html", "")
+	writeTemplate(t, dir, "sandbox_phone.html", "")
 	pages := []string{
 		"home",
 		"live",

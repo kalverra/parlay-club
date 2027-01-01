@@ -14,6 +14,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/signals"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
@@ -81,9 +82,9 @@ type SignalCueChip struct {
 	Title string
 }
 
-// SignalRowGroup clusters Promising Picks rows by how many cues agree.
+// SignalRowGroup clusters Promising Picks rows by their lead story angle.
 type SignalRowGroup struct {
-	CueCount int
+	StoryKey string
 	Label    string
 	Count    int
 	Rows     []SignalRowView
@@ -107,6 +108,7 @@ type SignalRowView struct {
 	Text              string
 	Matchup           string
 	Reason            string
+	StoryKind         signals.StoryKind
 	StoryLabel        string
 	CueCount          int
 	Cues              []SignalCueChip
@@ -356,7 +358,7 @@ func (s signalsState) HiddenFields() []PickHiddenField {
 
 // signalsPage renders the full Signals screen, or sends a locked or graded
 // slip back to its pick board where it has no scored rows.
-func (h *slipHandlers) signalsPage(w http.ResponseWriter, r *http.Request) {
+func (h *pickHandlers) signalsPage(w http.ResponseWriter, r *http.Request) {
 	slip, _, _, ok := h.loadSlip(w, r, r.PathValue("id"))
 	if !ok {
 		return
@@ -384,7 +386,7 @@ func (h *slipHandlers) signalsPage(w http.ResponseWriter, r *http.Request) {
 
 // signalsList renders the #signals-body partial for tab, filter, sort, and
 // "Show more" swaps.
-func (h *slipHandlers) signalsList(w http.ResponseWriter, r *http.Request) {
+func (h *pickHandlers) signalsList(w http.ResponseWriter, r *http.Request) {
 	slip, _, _, ok := h.loadSlip(w, r, r.PathValue("id"))
 	if !ok {
 		return
@@ -414,7 +416,7 @@ func signalsPickBoardURL(slipID int64) string {
 // renderSignalsAddedLeg answers a from=signals add with just that row marked
 // Added, so it stays put under a second tap. When the slip is now full, or the
 // new leg is not a row on this board, it answers with the whole body instead.
-func (h *slipHandlers) renderSignalsAddedLeg(
+func (h *pickHandlers) renderSignalsAddedLeg(
 	w http.ResponseWriter,
 	r *http.Request,
 	slip db.Slip,
@@ -446,6 +448,10 @@ func (h *slipHandlers) renderSignalsAddedLeg(
 		state.PageURL(slip.ID),
 		remainingSlots,
 	)
+	if signalsGrouped(state) {
+		// Group header names the story once; clear row badge to avoid a duplicate pill.
+		view.StoryLabel = ""
+	}
 	view.Added = true
 	h.renderPartialCtx(r.Context(), w, "signal-row", view)
 }
@@ -459,7 +465,7 @@ func signalPickedRow(rows []board.Row, legID int64) (board.Row, bool) {
 	return board.Row{}, false
 }
 
-func (h *slipHandlers) signalsPageData(
+func (h *pickHandlers) signalsPageData(
 	ctx context.Context,
 	slip db.Slip,
 	state signalsState,
@@ -496,7 +502,7 @@ type signalsLoaded struct {
 	list  board.SignalList
 }
 
-func (h *slipHandlers) loadSignals(
+func (h *pickHandlers) loadSignals(
 	ctx context.Context,
 	slip db.Slip,
 	state signalsState,
@@ -552,7 +558,7 @@ func (h *slipHandlers) loadSignals(
 	}, nil
 }
 
-func (h *slipHandlers) signalsBody(
+func (h *pickHandlers) signalsBody(
 	ctx context.Context,
 	slip db.Slip,
 	state signalsState,
@@ -716,46 +722,70 @@ func signalsCueChips(state signalsState, slipID int64, list board.SignalList) []
 	return chips
 }
 
-var promisingStoryOrder = []string{
-	"Bounce-back",
-	"Next man up",
-	"Due for volume",
-	"Red-zone role",
-	"Game script",
+func signalsGrouped(state signalsState) bool {
+	return state.Signal == board.SignalStats && state.Sort == board.SignalSortStrength
 }
 
 func signalsRowGroups(state signalsState, rows []SignalRowView) []SignalRowGroup {
-	if state.Signal != board.SignalStats || state.Sort != board.SignalSortStrength || len(rows) == 0 {
+	if !signalsGrouped(state) || len(rows) == 0 {
 		return nil
 	}
-	buckets := make(map[string][]SignalRowView, len(promisingStoryOrder)+1)
+	buckets := make(map[signals.StoryKind][]SignalRowView, len(signals.StoryOrder)+1)
+	labels := make(map[signals.StoryKind]string, len(signals.StoryOrder)+1)
 	for _, row := range rows {
-		label := row.StoryLabel
-		if label == "" {
-			label = "More picks"
+		kind := row.StoryKind
+		if kind != "" && labels[kind] == "" && row.StoryLabel != "" {
+			labels[kind] = row.StoryLabel
 		}
 		// Header names the story once; clear row badge so cue pills get full width.
 		row.StoryLabel = ""
-		buckets[label] = append(buckets[label], row)
+		buckets[kind] = append(buckets[kind], row)
 	}
 	groups := make([]SignalRowGroup, 0, len(buckets))
-	for _, label := range promisingStoryOrder {
-		items := buckets[label]
+	for _, kind := range signals.StoryOrder {
+		items := buckets[kind]
 		if len(items) == 0 {
 			continue
 		}
+		label := labels[kind]
+		if label == "" {
+			label = string(kind)
+		}
 		groups = append(groups, SignalRowGroup{
-			Label: label,
-			Count: len(items),
-			Rows:  items,
+			StoryKey: string(kind),
+			Label:    label,
+			Count:    len(items),
+			Rows:     items,
 		})
-		delete(buckets, label)
+		delete(buckets, kind)
 	}
-	if rest := buckets["More picks"]; len(rest) > 0 {
+	var unknown []signals.StoryKind
+	for kind, items := range buckets {
+		if kind == "" || len(items) == 0 {
+			continue
+		}
+		unknown = append(unknown, kind)
+	}
+	slices.Sort(unknown)
+	for _, kind := range unknown {
+		items := buckets[kind]
+		label := labels[kind]
+		if label == "" {
+			label = string(kind)
+		}
 		groups = append(groups, SignalRowGroup{
-			Label: "More picks",
-			Count: len(rest),
-			Rows:  rest,
+			StoryKey: string(kind),
+			Label:    label,
+			Count:    len(items),
+			Rows:     items,
+		})
+	}
+	if rest := buckets[""]; len(rest) > 0 {
+		groups = append(groups, SignalRowGroup{
+			StoryKey: "more",
+			Label:    "More picks",
+			Count:    len(rest),
+			Rows:     rest,
 		})
 	}
 	return groups
@@ -919,6 +949,7 @@ func signalRowView(
 		Text:         row.Text,
 		Matchup:      matchup,
 		Reason:       signalReasonLine(state.Signal, row, reason),
+		StoryKind:    reason.Story.Kind,
 		StoryLabel:   reason.Story.Label,
 		CueCount:     len(reason.Cues),
 		Cues:         signalCueChipsForRow(state.Signal, row, reason),

@@ -18,6 +18,7 @@ func TestScoreLegStatsCuesFixedOrder(t *testing.T) {
 		ID:      "g1",
 		Home:    "BUF",
 		Away:    "MIA",
+		HomeEPA: &analyzer.TeamDefenseProfile{PassRateRank: 4},
 		AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 28},
 		Injuries: map[string][]analyzer.Injury{
 			"BUF": {{AthleteID: "wr-out", FullName: "Amari Cooper", Position: "WR", Status: "Out"}},
@@ -43,7 +44,23 @@ func TestScoreLegStatsCuesFixedOrder(t *testing.T) {
 	}
 
 	cues := eval.ScoreLegStatsCues(leg, game, stats)
-	assert.Equal(t, []string{"last_five", "usage", "defense", "vacated"}, cues)
+	assert.Equal(t, []string{"last_five", "usage", "defense", "vacated", "game_env"}, cues)
+
+	// Red-zone role cue is evaluated for TD props.
+	tdLeg := analyzer.Leg{
+		GameID:     "g1",
+		Market:     "ANYTIME_TD",
+		Team:       "BUF",
+		PlayerID:   "rb-1",
+		PlayerName: "James Cook",
+		Side:       "YES",
+		Position:   "RB",
+	}
+	tdStats := analyzer.PlayerStats{
+		EWMA: &analyzer.PlayerEWMAUsage{GamesPlayed: 4, RZOpps: 2.3},
+	}
+	tdGame := analyzer.Game{ID: "g1", Home: "BUF", Away: "MIA"}
+	assert.Equal(t, []string{"red_zone"}, eval.ScoreLegStatsCues(tdLeg, tdGame, tdStats))
 }
 
 func TestEvaluateSlatePromisingSummary(t *testing.T) {
@@ -97,7 +114,7 @@ func TestEvaluateSlatePromisingSummary(t *testing.T) {
 	}
 	report := eval.EvaluateSlate(slate)
 	require.Len(t, report.Promising.Tiers, 4)
-	require.Len(t, report.Promising.Cues, 4)
+	require.Len(t, report.Promising.Cues, 6)
 
 	tierByKey := make(map[string]eval.PromisingBucketRow, 4)
 	for _, row := range report.Promising.Tiers {
@@ -113,7 +130,7 @@ func TestEvaluateSlatePromisingSummary(t *testing.T) {
 	assert.False(t, tierByKey["2"].Enough, "small sample must be flagged sparse")
 	assert.Equal(t, 1, tierByKey["3+"].N)
 
-	cueByKey := make(map[string]eval.PromisingBucketRow, 4)
+	cueByKey := make(map[string]eval.PromisingBucketRow, 6)
 	for _, row := range report.Promising.Cues {
 		cueByKey[row.Key] = row
 	}
@@ -121,6 +138,8 @@ func TestEvaluateSlatePromisingSummary(t *testing.T) {
 	assert.Equal(t, 1, cueByKey["usage"].N)
 	assert.Equal(t, 3, cueByKey["defense"].N)
 	assert.Equal(t, 1, cueByKey["vacated"].N)
+	assert.Equal(t, 0, cueByKey["game_env"].N)
+	assert.Equal(t, 0, cueByKey["red_zone"].N)
 	assert.InDelta(t, 60.0, cueByKey["last_five"].ActualHitPct, 0.01)
 	assert.InDelta(t, 10.0, cueByKey["last_five"].HitEdgePct, 0.01)
 }

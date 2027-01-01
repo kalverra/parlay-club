@@ -242,3 +242,152 @@ func TestClassifyStoryPriorityAndScore(t *testing.T) {
 	rich := signals.ClassifyStory(4, neutral, true, true, true, false, true, false)
 	assert.Greater(t, rich.Score, due.Score, "more cues boost score")
 }
+
+func TestOpportunityMinAbsGaps(t *testing.T) {
+	t.Parallel()
+
+	assert.InDelta(t, 4.0, signals.MinOpportunityYdsGap, 1e-9)
+	assert.InDelta(t, 0.15, signals.MinOpportunityTDGap, 1e-9)
+	assert.InDelta(t, 0.4, signals.MinOpportunityRecGap, 1e-9)
+
+	// Yards gap >= 10% but < 4.0 yds/g must not fire.
+	lowYds := analyzer.PlayerStats{
+		EWMA: &analyzer.PlayerEWMAUsage{
+			GamesPlayed: 4,
+			RecYds:      27.0,
+			ExpRecYds:   30.5, // 3.5 gap, 11.5% rel
+		},
+	}
+	got, ok := signals.Opportunity(market.RecYds, "OVER", lowYds)
+	require.True(t, ok)
+	assert.False(t, got.Favorable)
+
+	// Receptions gap >= 10% and >= 0.4 rec/g fires; < 0.4 does not.
+	lowRec := analyzer.PlayerStats{
+		EWMA: &analyzer.PlayerEWMAUsage{
+			GamesPlayed:   4,
+			Receptions:    2.0,
+			ExpReceptions: 2.3, // 0.3 gap, 13% rel
+		},
+	}
+	recGot, ok := signals.Opportunity(market.Receptions, "OVER", lowRec)
+	require.True(t, ok)
+	assert.False(t, recGot.Favorable)
+
+	goodRec := analyzer.PlayerStats{
+		EWMA: &analyzer.PlayerEWMAUsage{
+			GamesPlayed:   4,
+			Receptions:    2.0,
+			ExpReceptions: 2.5, // 0.5 gap, 20% rel
+		},
+	}
+	recGot, ok = signals.Opportunity(market.Receptions, "OVER", goodRec)
+	require.True(t, ok)
+	assert.True(t, recGot.Favorable)
+}
+
+func TestEvaluatePromisingSinglePassAndOrder(t *testing.T) {
+	t.Parallel()
+
+	assert.Equal(t, []signals.StoryKind{
+		signals.StoryBounceBack,
+		signals.StoryNextManUp,
+		signals.StoryDueVolume,
+		signals.StoryRedZone,
+		signals.StoryEnvFunnel,
+	}, signals.StoryOrder)
+
+	// Early return for empty or OTHER market.
+	assert.Equal(t, signals.PromisingEval{}, signals.EvaluatePromising(
+		signals.LegInput{Market: ""}, analyzer.Game{}, analyzer.PlayerStats{}, false,
+	))
+	assert.Equal(t, signals.PromisingEval{}, signals.EvaluatePromising(
+		signals.LegInput{Market: market.Other}, analyzer.Game{}, analyzer.PlayerStats{}, false,
+	))
+
+	// All 6 cues in fixed order on a TD prop.
+	fullGame := analyzer.Game{
+		ID:      "g1",
+		Home:    "BUF",
+		Away:    "MIA",
+		HomeEPA: &analyzer.TeamDefenseProfile{PlaysPerGameRank: 5},
+		AwayEPA: &analyzer.TeamDefenseProfile{DefRushEPAAllowedRank: 26},
+		Injuries: map[string][]analyzer.Injury{
+			"BUF": {{AthleteID: "rb-out", FullName: "Backup RB", Position: "RB", Status: "Out"}},
+		},
+	}
+	fullStats := analyzer.PlayerStats{
+		Games: map[string][]float64{market.RushTDs: {1, 1, 0, 1, 0}},
+		EWMA: &analyzer.PlayerEWMAUsage{
+			GamesPlayed: 5,
+			RushTDs:     0.2,
+			ExpRushTDs:  0.8,
+			RZOpps:      2.5,
+		},
+	}
+	in := signals.LegInput{
+		Market:     market.RushTDs,
+		Team:       "BUF",
+		Side:       "OVER",
+		Position:   "RB",
+		PlayerID:   "rb-1",
+		PlayerName: "James Cook",
+		Line:       new(0.5),
+	}
+	ev := signals.EvaluatePromising(in, fullGame, fullStats, false)
+	require.True(t, ev.L5OK)
+	assert.Equal(t, 3, ev.L5.Hits)
+	assert.True(t, ev.Promising)
+	var kinds []signals.CueKind
+	for _, cue := range ev.Cues {
+		kinds = append(kinds, cue.Kind)
+	}
+	assert.Equal(t, []signals.CueKind{
+		signals.CueLastFive,
+		signals.CueUsage,
+		signals.CueDefense,
+		signals.CueVacated,
+		signals.CueGameEnv,
+		signals.CueRedZone,
+	}, kinds)
+	assert.Equal(t, signals.StoryNextManUp, ev.Story.Kind)
+
+	// Rip Off vetoes even with all 6 cues.
+	ripOffEv := signals.EvaluatePromising(in, fullGame, fullStats, true)
+	assert.False(t, ripOffEv.Promising)
+	assert.Len(t, ripOffEv.Cues, 6)
+
+	// Cold L5 + 1 defense cue qualifies as Bounce-back unless Rip Off.
+	coldGame := analyzer.Game{
+		ID:      "g2",
+		Home:    "BUF",
+		Away:    "MIA",
+		AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 25},
+	}
+	coldStats := analyzer.PlayerStats{
+		Games: map[string][]float64{market.RecYds: {60, 40, 35, 30, 25}},
+	}
+	coldIn := signals.LegInput{
+		Market:     market.RecYds,
+		Team:       "BUF",
+		Side:       "OVER",
+		Position:   "WR",
+		PlayerName: "Khalil Shakir",
+		Line:       new(50.5),
+	}
+	bounce := signals.EvaluatePromising(coldIn, coldGame, coldStats, false)
+	assert.Len(t, bounce.Cues, 1)
+	assert.Equal(t, signals.StoryBounceBack, bounce.Story.Kind)
+	assert.True(t, bounce.Promising)
+
+	bounceRipOff := signals.EvaluatePromising(coldIn, coldGame, coldStats, true)
+	assert.False(t, bounceRipOff.Promising)
+
+	// Hot L5 (4/5) vetoes 2+ cues.
+	hotStats := analyzer.PlayerStats{
+		Games: map[string][]float64{market.RecYds: {60, 55, 52, 51, 38}},
+	}
+	hot := signals.EvaluatePromising(coldIn, coldGame, hotStats, false)
+	assert.Len(t, hot.Cues, 2)
+	assert.False(t, hot.Promising)
+}

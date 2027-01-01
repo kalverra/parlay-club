@@ -1,0 +1,638 @@
+{{define "slip-live-hero-body"}}
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="flex min-w-0 items-center gap-2">
+      <span class="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold {{.Live.BadgeClass}}">
+        {{.Live.StatusLabel}}
+      </span>
+      <span class="truncate text-sm font-medium text-surface-ink">{{.Live.Summary}}</span>
+    </div>
+    {{if not .IsShare}}
+      {{template "help-bubble" (dict "Href" (printf "/docs?from=/slips/%d#sys-live" .SlipID) "Label" "How live hit chance works")}}
+    {{end}}
+  </div>
+
+  <div class="mt-3 grid grid-cols-2 gap-2">
+    <div class="rounded-lg border border-line bg-surface-2 px-3 py-2">
+      <p class="text-2xs font-medium uppercase tracking-wide text-surface-ink-muted">Before</p>
+      <p class="mt-0.5 text-base font-semibold tabular-nums text-surface-ink">
+        {{if .Live.PreGameChance}}{{.Live.PreGameChance}}{{else}}&mdash;{{end}}
+      </p>
+    </div>
+    <div class="rounded-lg border border-line bg-surface-2 px-3 py-2">
+      <p class="text-2xs font-medium uppercase tracking-wide text-surface-ink-muted">Now</p>
+      <div class="mt-0.5 flex flex-wrap items-baseline gap-1.5">
+        <span class="text-base font-semibold tabular-nums text-surface-ink" {{if not .IsShare}}data-live-key="parlay-prob:{{.SlipID}}"{{end}}>
+          {{if .Live.LiveChance}}{{.Live.LiveChance}}{{else}}&mdash;{{end}}
+        </span>
+        {{if .Live.ProbDelta}}
+          <span class="rounded px-1.5 py-0.5 text-2xs font-semibold tabular-nums {{if eq .Live.ProbTrend "up"}}bg-positive-soft text-positive-ink{{else if eq .Live.ProbTrend "down"}}bg-danger-soft text-danger-ink{{else}}bg-surface text-surface-ink-muted{{end}}">
+            {{.Live.ProbDelta}}
+          </span>
+        {{end}}
+      </div>
+    </div>
+  </div>
+
+  {{template "segmented-bar" (dict "Class" "mt-3" "Height" "h-2" "Gap" "gap-1" "Label" "Live parlay progress" "ProgressPct" .Live.ProgressPct "BarClass" .Live.BarClass "Segments" .Live.Segments "DataAttr" "parlay")}}
+
+  {{if .Live.Chart.Show}}
+    <div class="mt-3 rounded-lg border border-line bg-surface-2 p-2.5" data-slip-chart="{{.SlipID}}" data-auto-max="{{.Live.Chart.AutoMaxPct}}"{{if .Live.Chart.ScrubPointsJSON}} data-chart-points="{{.Live.Chart.ScrubPointsJSON}}"{{end}}>
+      <div class="mb-0.5 flex items-center justify-between gap-2 text-2xs font-medium text-surface-ink-muted">
+        <div class="flex min-w-0 items-center gap-2">
+          <span class="shrink-0">Hit chance</span>
+          <span class="hidden min-w-0 items-center gap-2 text-surface-ink-subtle" data-chart-legend>
+            <span class="inline-flex shrink-0 items-center gap-1">
+              <span class="inline-block h-0.5 w-3 rounded-full bg-current {{.Live.Chart.StrokeClass}}"></span>
+              <span>Slip {{.Live.LiveChance}}</span>
+            </span>
+            <span class="inline-flex min-w-0 items-center gap-1" data-chart-legend-leg>
+              <span class="inline-block w-3 shrink-0 border-t-2 border-dashed border-current" data-chart-legend-swatch></span>
+              <span class="max-w-[7rem] truncate" data-chart-legend-label></span>
+            </span>
+          </span>
+        </div>
+        <span class="shrink-0 tabular-nums" data-chart-ymax>0&ndash;{{.Live.Chart.AutoMaxPct}}%</span>
+      </div>
+      <div class="mb-1 h-4 truncate text-2xs font-medium tabular-nums text-surface-ink-muted" data-chart-readout aria-live="polite"></div>
+      <svg viewBox="0 0 320 112" class="block h-28 w-full touch-pan-y select-none overflow-visible" role="img" aria-label="Live hit chance chart">
+        <defs>
+          <linearGradient id="slip-chart-grad-{{.SlipID}}" x1="0" y1="0" x2="0" y2="1" class="{{.Live.Chart.StrokeClass}}">
+            <stop offset="0%" stop-color="currentColor" stop-opacity="0.22" />
+            <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <line x1="8" y1="104" x2="312" y2="104" stroke="currentColor" stroke-width="0.75" class="text-line-strong" />
+        {{range .Live.Chart.WindowBreaks}}
+          <line x1="{{printf "%.1f" .X}}" y1="8" x2="{{printf "%.1f" .X}}" y2="104" stroke="currentColor" stroke-width="1" stroke-dasharray="2 3" class="text-surface-ink-subtle opacity-50" />
+          {{if .Label}}
+            <text x="{{printf "%.1f" .X}}" y="15" text-anchor="middle" fill="currentColor" class="text-xs font-medium text-surface-ink-subtle">{{.Label}}</text>
+          {{end}}
+        {{end}}
+        <g data-chart-mode="auto">
+          <line x1="8" y1="{{printf "%.1f" .Live.Chart.MidAutoY}}" x2="312" y2="{{printf "%.1f" .Live.Chart.MidAutoY}}" stroke="currentColor" stroke-width="0.75" stroke-dasharray="2 3" class="text-line-strong opacity-35" />
+          {{if .Live.Chart.MidAutoLabel}}
+            <text x="312" y="{{printf "%.1f" .Live.Chart.MidAutoY}}" dy="-2" text-anchor="end" fill="currentColor" class="text-xs font-medium tabular-nums text-surface-ink-subtle">{{.Live.Chart.MidAutoLabel}}</text>
+          {{end}}
+          <line x1="8" y1="{{printf "%.1f" .Live.Chart.PreGameAutoY}}" x2="312" y2="{{printf "%.1f" .Live.Chart.PreGameAutoY}}" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" class="text-surface-ink-subtle opacity-70" />
+          {{if .Live.Chart.PreGameLabel}}
+            <text x="10" y="{{printf "%.1f" .Live.Chart.PreGameAutoLabelY}}" text-anchor="start" fill="currentColor" class="text-xs font-medium tabular-nums text-surface-ink-subtle">{{.Live.Chart.PreGameLabel}}</text>
+          {{end}}
+          {{if .Live.Chart.SlipAreaAuto}}
+            <path d="{{.Live.Chart.SlipAreaAuto}}" fill="url(#slip-chart-grad-{{.SlipID}})" class="{{.Live.Chart.StrokeClass}}" />
+          {{end}}
+          <path d="{{.Live.Chart.SlipPathAuto}}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="{{.Live.Chart.StrokeClass}}" />
+          {{range .Live.Chart.Markers}}
+            {{if eq .Kind "settled"}}
+              <circle cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .AutoY}}" r="4" fill="none" stroke="currentColor" stroke-width="1.25" class="{{.StrokeClass}} opacity-85" />
+              <circle cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .AutoY}}" r="2.25" fill="currentColor" class="{{.StrokeClass}}" />
+            {{else}}
+              <circle cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .AutoY}}" r="2" fill="currentColor" class="{{.StrokeClass}}" />
+            {{end}}
+          {{end}}
+          {{if .Live.Chart.IsLive}}
+            <circle cx="{{printf "%.1f" .Live.Chart.SlipEndAutoX}}" cy="{{printf "%.1f" .Live.Chart.SlipEndAutoY}}" r="4" fill="currentColor" class="{{.Live.Chart.StrokeClass}} slip-chart-pulse" />
+          {{end}}
+          <circle cx="{{printf "%.1f" .Live.Chart.SlipEndAutoX}}" cy="{{printf "%.1f" .Live.Chart.SlipEndAutoY}}" r="3" fill="currentColor" class="{{.Live.Chart.StrokeClass}}" />
+        </g>
+        <g data-chart-mode="overlay" hidden>
+          <line x1="8" y1="{{printf "%.1f" .Live.Chart.PreGameFullY}}" x2="312" y2="{{printf "%.1f" .Live.Chart.PreGameFullY}}" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" class="text-surface-ink-subtle opacity-60" />
+          {{if .Live.Chart.PreGameLabel}}
+            <text x="10" y="{{printf "%.1f" .Live.Chart.PreGameFullLabelY}}" text-anchor="start" fill="currentColor" class="text-xs font-medium tabular-nums text-surface-ink-subtle">{{.Live.Chart.PreGameLabel}}</text>
+          {{end}}
+          <path d="{{.Live.Chart.SlipPathFull}}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="{{.Live.Chart.StrokeClass}}" />
+          {{range .Live.Chart.Markers}}
+            {{if eq .Kind "settled"}}
+              <circle cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .FullY}}" r="4" fill="none" stroke="currentColor" stroke-width="1.25" class="{{.StrokeClass}} opacity-85" />
+              <circle cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .FullY}}" r="2.25" fill="currentColor" class="{{.StrokeClass}}" />
+            {{else}}
+              <circle cx="{{printf "%.1f" .X}}" cy="{{printf "%.1f" .FullY}}" r="2" fill="currentColor" class="{{.StrokeClass}}" />
+            {{end}}
+          {{end}}
+          {{if .Live.Chart.IsLive}}
+            <circle cx="{{printf "%.1f" .Live.Chart.SlipEndFullX}}" cy="{{printf "%.1f" .Live.Chart.SlipEndFullY}}" r="4" fill="currentColor" class="{{.Live.Chart.StrokeClass}} slip-chart-pulse" />
+          {{end}}
+          <circle cx="{{printf "%.1f" .Live.Chart.SlipEndFullX}}" cy="{{printf "%.1f" .Live.Chart.SlipEndFullY}}" r="3" fill="currentColor" class="{{.Live.Chart.StrokeClass}}" />
+          {{range .Live.Chart.LegOverlays}}
+            <g data-overlay-leg="{{.LegID}}"{{if .ScrubPointsJSON}} data-leg-points="{{.ScrubPointsJSON}}"{{end}} data-leg-label="{{.Label}}" data-leg-chance="{{.CurrentChance}}" data-leg-stroke="{{.StrokeClass}}" hidden>
+              <path d="{{.PathFull}}" fill="none" stroke="currentColor" stroke-width="1.75" stroke-dasharray="4 3" stroke-linecap="round" stroke-linejoin="round" class="{{.StrokeClass}}" />
+              <circle cx="{{printf "%.1f" .EndFullX}}" cy="{{printf "%.1f" .EndFullY}}" r="2.75" fill="currentColor" class="{{.StrokeClass}}" />
+            </g>
+          {{end}}
+        </g>
+        <g data-chart-scrub hidden>
+          <line x1="0" y1="8" x2="0" y2="104" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2" class="text-surface-ink-subtle opacity-75" data-chart-scrub-line />
+          <circle cx="0" cy="0" r="3.5" fill="currentColor" stroke="var(--surface-2)" stroke-width="1.5" class="{{.Live.Chart.StrokeClass}}" data-chart-scrub-dot />
+        </g>
+      </svg>
+      <div class="mt-1 flex items-center justify-between text-2xs text-surface-ink-subtle">
+        <span>{{.Live.Chart.StartLabel}}</span>
+        <span>{{.Live.Chart.EndLabel}}</span>
+      </div>
+      {{if .Live.Chart.LegOverlays}}
+        <div class="ui-strip mt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar" role="group" aria-label="Compare leg hit chance">
+          <button
+            data-track="chart-toggle-leg"
+            type="button"
+            class="shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-2xs font-medium text-surface-ink"
+            data-chart-toggle-leg=""
+            data-chart-slip="{{$.SlipID}}"
+            aria-pressed="true"
+          >
+            Slip only
+          </button>
+          {{range .Live.Chart.LegOverlays}}
+            <button
+              data-track="chart-toggle-leg"
+              type="button"
+              class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface px-2 py-0.5 text-2xs font-medium text-surface-ink-muted hover:text-surface-ink"
+              data-chart-toggle-leg="{{.LegID}}"
+              data-chart-slip="{{$.SlipID}}"
+              aria-pressed="false"
+            >
+              <span class="max-w-[9rem] truncate">{{.Label}}</span>
+              <span class="tabular-nums {{.StrokeClass}}">{{.CurrentChance}}</span>
+            </button>
+          {{end}}
+        </div>
+      {{end}}
+    </div>
+  {{end}}
+{{end}}
+
+{{define "leg-live-progress-block"}}
+  <div class="mt-2 space-y-1.5" {{if not .IsShare}}data-leg-live-progress {{end}}data-live-state="{{.Live.State}}">
+    {{template "segmented-bar" (dict "Class" "" "Height" "h-1.5" "Gap" "gap-0.5" "Label" "Leg live progress" "ProgressPct" .Live.ProgressPct "BarClass" .Live.BarClass "Segments" .Live.Segments "DataAttr" "leg")}}
+    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-2xs text-surface-ink-muted">
+      <span class="min-w-0 truncate" {{if not .IsShare}}data-live-key="leg-stat:{{.LegID}}"{{end}}>
+        {{- .Live.StatLabel -}}
+        {{- if and .Live.StatLabel .Live.ClockLabel }} · {{end -}}
+        {{- .Live.ClockLabel -}}
+      </span>
+      <div class="flex shrink-0 items-center gap-1.5 tabular-nums" {{if not .IsShare}}data-leg-chances{{end}}>
+        {{if .Live.Sparkline.Show}}
+          <button
+            data-track="chart-toggle-leg"
+            type="button"
+            class="inline-flex shrink-0 items-center rounded border border-line bg-surface-2 px-1 py-0.5 hover:border-line-strong"
+            data-chart-toggle-leg="{{.LegID}}"
+            data-chart-slip="{{.SlipID}}"
+            aria-pressed="false"
+            aria-label="Compare leg hit chance on slip chart"
+            title="Compare on slip chart"
+          >
+            <svg viewBox="0 0 56 18" class="block h-[18px] w-[56px]" aria-hidden="true">
+              <line x1="2" y1="{{printf "%.1f" .Live.Sparkline.BaseY}}" x2="54" y2="{{printf "%.1f" .Live.Sparkline.BaseY}}" stroke="currentColor" stroke-width="0.75" stroke-dasharray="2 2" class="text-surface-ink-subtle opacity-60" />
+              <path d="{{.Live.Sparkline.Path}}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="{{.Live.Sparkline.StrokeClass}}" />
+              <circle cx="{{printf "%.1f" .Live.Sparkline.EndX}}" cy="{{printf "%.1f" .Live.Sparkline.EndY}}" r="2" fill="currentColor" class="{{.Live.Sparkline.StrokeClass}}" />
+            </svg>
+          </button>
+        {{end}}
+        {{if and (ne .Live.State "SCHEDULED") (ne .Live.State "UNAVAILABLE")}}
+          <span>Before {{if .Live.PreGameChance}}{{.Live.PreGameChance}}{{else}}&mdash;{{end}}</span>
+          <span aria-hidden="true" class="text-surface-ink-subtle">&rarr;</span>
+          <span class="font-semibold text-surface-ink" {{if not .IsShare}}data-live-key="leg-prob:{{.LegID}}"{{end}}>Now {{if .Live.LiveChance}}{{.Live.LiveChance}}{{else}}&mdash;{{end}}</span>
+          {{if .Live.ProbDelta}}
+            <span class="rounded px-1 py-0.5 text-2xs font-semibold {{if eq .Live.ProbTrend "up"}}bg-positive-soft text-positive-ink{{else if eq .Live.ProbTrend "down"}}bg-danger-soft text-danger-ink{{else}}bg-surface-2 text-surface-2-ink-muted{{end}}">
+              {{.Live.ProbDelta}}
+            </span>
+          {{end}}
+        {{else if not .IsShare}}
+          <span class="hidden" data-live-key="leg-prob:{{.LegID}}"></span>
+        {{end}}
+      </div>
+    </div>
+    {{if .Live.PlayerStatLine}}
+      <p class="text-2xs leading-snug tabular-nums text-surface-ink-subtle" {{if not .IsShare}}data-live-key="leg-player-stat:{{.LegID}}"{{end}}>{{.Live.PlayerStatLine}}</p>
+    {{end}}
+  </div>
+{{end}}
+
+{{define "live-game-header"}}
+  <div class="flex items-center justify-between gap-2">
+    <div class="flex min-w-0 items-center gap-2">
+      {{if or .Game.AwayLogo .Game.HomeLogo .Game.AwayTeam .Game.HomeTeam}}
+        {{template "matchup-logos" (dict "AwayURL" .Game.AwayLogo "HomeURL" .Game.HomeLogo "AwayFallback" .Game.AwayTeam "HomeFallback" .Game.HomeTeam "Size" "h-6 w-6")}}
+      {{end}}
+      <div class="min-w-0">
+        <h2 class="ui-card-title ui-identity-wrap text-surface-ink">{{.Game.Matchup}}</h2>
+        {{if and .Game.KickoffISO (ne .Game.Status "SCHEDULED")}}
+          <p class="text-2xs text-surface-ink-muted">
+            <time datetime="{{.Game.KickoffISO}}">{{.Game.KickoffLabel}}</time>
+          </p>
+        {{end}}
+      </div>
+    </div>
+    <div class="flex shrink-0 items-center gap-2">
+      {{if .Game.ScoreLabel}}
+        <span class="font-mono text-sm font-bold tabular-nums text-surface-ink" {{if not .IsShare}}data-live-key="score:{{if .SlipID}}{{.SlipID}}:{{end}}{{.Game.GameID}}"{{end}}>{{.Game.ScoreLabel}}</span>
+      {{end}}
+      {{if eq .Game.Status "LIVE"}}
+        <span class="rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold text-positive-ink" {{if not .IsShare}}data-live-key="clock:{{if .SlipID}}{{.SlipID}}:{{end}}{{.Game.GameID}}"{{end}}>
+          {{if .Game.ClockLabel}}{{.Game.ClockLabel}}{{else}}Live{{end}}
+        </span>
+      {{else if eq .Game.Status "FINAL"}}
+        <span class="rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
+          {{if .Game.ClockLabel}}{{.Game.ClockLabel}}{{else}}Final{{end}}
+        </span>
+      {{else if eq .Game.Status "SCHEDULED"}}
+        <span class="text-xs text-surface-ink-muted">
+          {{if .Game.KickoffISO}}<time datetime="{{.Game.KickoffISO}}">{{.Game.KickoffLabel}}</time>{{else}}{{.Game.KickoffLabel}}{{end}}
+        </span>
+      {{else}}
+        <span class="rounded-full border border-line bg-surface-2 px-2 py-0.5 text-2xs text-surface-2-ink-muted">Custom</span>
+      {{end}}
+    </div>
+  </div>
+  {{if and (eq .Game.Status "LIVE") .Game.Situation}}
+    <p class="mt-1.5 flex items-center gap-1.5 text-xs font-medium text-surface-ink-muted" {{if not .IsShare}}data-live-key="situation:{{if .SlipID}}{{.SlipID}}:{{end}}{{.Game.GameID}}"{{end}}>
+      <span class="h-1.5 w-1.5 shrink-0 rounded-full bg-positive" aria-hidden="true"></span>
+      <span class="ui-identity-wrap">{{.Game.Situation}}</span>
+    </p>
+  {{end}}
+{{end}}
+
+{{define "live-game-progress-bar"}}
+  {{if ne .Game.Status "UNLINKED"}}
+    <div
+      class="mt-2.5"
+      role="progressbar"
+      aria-label="{{.Game.Matchup}} game progress"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="{{.Game.GameProgressPct}}"
+      {{if not .IsShare}}data-game-progress{{end}}
+    >
+      <div class="relative">
+        <div class="flex w-full gap-1">
+          {{range .Game.Quarters}}
+            <div class="min-w-0 flex-1" data-game-quarter="{{.Label}}">
+              <div class="h-1.5 w-full overflow-hidden rounded-full bg-surface-2">
+                <div class="h-full rounded-full bg-accent transition-all" style="width: {{.FillPct}}%"></div>
+              </div>
+              <p class="mt-0.5 text-center text-2xs font-medium text-surface-ink-subtle">{{.Label}}</p>
+            </div>
+          {{end}}
+        </div>
+        {{if .Game.NotablePlays}}
+          <div class="pointer-events-none absolute inset-x-0 top-0 h-1.5" data-play-markers>
+            {{range .Game.NotablePlays}}
+              <div
+                class="pointer-events-auto absolute top-1/2 -translate-x-1/2 -translate-y-1/2"
+                style="left: {{.GamePct}}%"
+                data-play-marker-wrap="{{.ID}}"
+              >
+                <button
+                  data-track="play-marker"
+                  type="button"
+                  class="group relative flex h-6 w-6 items-center justify-center rounded-full after:absolute after:-inset-2.5 after:content-[''] focus:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                  aria-expanded="false"
+                  aria-label="{{if .ClockLabel}}{{.ClockLabel}} · {{end}}{{if .TeamAbbrev}}{{.TeamAbbrev}} · {{end}}{{.SentimentLabel}}: {{.Text}}"
+                  data-play-marker="{{.ID}}"
+                  data-play-sentiment="{{.Sentiment}}"
+                >
+                  <span class="h-2.5 w-2.5 rounded-full ring-1 ring-surface transition-transform group-hover:scale-125 group-focus-visible:scale-125 {{.DotClass}}"></span>
+                </button>
+                <div
+                  class="hidden absolute bottom-full left-1/2 z-30 mb-2 w-64 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-lg border border-line bg-surface p-2.5 text-left shadow-lg"
+                  role="tooltip"
+                  data-play-popover="{{.ID}}"
+                >
+                  <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-1.5 text-2xs">
+                      {{if .ClockLabel}}<span class="font-mono text-surface-ink-subtle">{{.ClockLabel}}</span>{{end}}
+                      {{if .TeamAbbrev}}<span class="font-semibold text-surface-ink">{{.TeamAbbrev}}</span>{{end}}
+                    </div>
+                    <span class="shrink-0 rounded-full px-1.5 py-0.5 text-2xs font-medium {{.SentimentBadgeClass}}">{{.SentimentLabel}}</span>
+                  </div>
+                  <p class="mt-1 text-2xs leading-snug text-surface-ink">{{.Text}}</p>
+                  {{if .Impacts}}
+                    <ul class="mt-1.5 space-y-1 border-t border-line pt-1.5">
+                      {{range .Impacts}}
+                        <li class="flex items-center gap-1.5 text-2xs">
+                          <span class="h-1.5 w-1.5 shrink-0 rounded-full {{.DotClass}}" aria-hidden="true"></span>
+                          <span class="min-w-0 rounded px-1 py-0.5 font-medium {{.BadgeClass}}">{{.Summary}}</span>
+                        </li>
+                      {{end}}
+                    </ul>
+                  {{end}}
+                </div>
+              </div>
+            {{end}}
+          </div>
+        {{end}}
+      </div>
+    </div>
+  {{end}}
+{{end}}
+
+{{define "live-game-play-row"}}
+  <li class="flex items-center gap-1.5" data-notable-play="{{.ID}}" data-play-sentiment="{{.Sentiment}}">
+    <span class="h-2 w-2 shrink-0 rounded-full {{.DotClass}}" aria-hidden="true"></span>
+    {{if .ClockLabel}}<span class="shrink-0 font-mono text-2xs text-surface-ink-subtle">{{.ClockLabel}}</span>{{end}}
+    {{if .TeamAbbrev}}<span class="shrink-0 font-semibold text-surface-ink">{{.TeamAbbrev}}</span>{{end}}
+    <span class="min-w-0 truncate {{.TextClass}}" title="{{.Text}}">{{.Text}}</span>
+  </li>
+{{end}}
+
+{{define "live-game-plays"}}
+  {{if .NotablePlays}}
+    <div class="mt-2.5 space-y-1 border-t border-line pt-2" data-notable-plays>
+      <ul class="space-y-1 text-2xs text-surface-ink-muted">
+        {{range $i, $p := .NotablePlays}}
+          {{if lt $i 3}}
+            {{template "live-game-play-row" $p}}
+          {{end}}
+        {{end}}
+      </ul>
+      {{if gt (len .NotablePlays) 3}}
+        <details class="text-2xs text-surface-ink-muted">
+          <summary class="inline-flex min-h-11 cursor-pointer items-center font-medium text-surface-ink hover:underline">
+            All {{len .NotablePlays}} plays
+          </summary>
+          <ul class="mt-1 space-y-1">
+            {{range $i, $p := .NotablePlays}}
+              {{if ge $i 3}}
+                {{template "live-game-play-row" $p}}
+              {{end}}
+            {{end}}
+          </ul>
+        </details>
+      {{end}}
+    </div>
+  {{end}}
+{{end}}
+
+{{define "live-leg-research-disclosure"}}
+  {{if .LiveResearchURL}}
+    <details
+      class="group/leg-research mt-1.5"
+      data-live-leg-research="{{.ID}}"
+      hx-get="{{.LiveResearchURL}}"
+      hx-trigger="toggle once"
+      hx-target="find [data-live-leg-research-body]"
+      hx-swap="innerHTML"
+    >
+      <summary
+        class="ui-chip ui-chip--compact cursor-pointer list-none text-surface-ink-muted [&::-webkit-details-marker]:hidden"
+        data-track="live-leg-research"
+      >
+        <span>Research</span>
+        <span class="ui-disclosure-chevron" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="mt-1.5 rounded-lg border border-line bg-surface-2/60 px-2.5 py-2" data-live-leg-research-body>
+        <p class="text-2xs text-surface-ink-muted">Loading research&hellip;</p>
+      </div>
+    </details>
+  {{end}}
+{{end}}
+
+{{define "live-board"}}
+  <div class="space-y-2.5 sm:space-y-4" data-live-board>
+    {{range .}}
+      <section class="ui-slip-card p-0" data-live-board-card data-live-game="{{.Game.GameID}}" data-live-game-status="{{.Game.Status}}">
+        <div class="px-2.5 pt-2.5 pb-2 sm:px-4 sm:pt-4 sm:pb-3">
+          {{template "live-game-header" (dict "Game" .Game "IsShare" false)}}
+          {{template "live-game-progress-bar" (dict "Game" .Game "IsShare" false)}}
+        </div>
+        <ul class="ui-ticket-rows">
+          {{range .Legs}}
+            {{$leg := .Leg}}
+            {{$slipID := .SlipID}}
+            <li class="ui-ticket-row ui-row-item sm:px-4{{if and .IsActive (eq .Leg.Result "WON")}} opacity-70{{end}}" data-live-leg="{{.Leg.ID}}" data-live-leg-slip="{{.SlipID}}">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex min-w-0 flex-1 items-start gap-2">
+                  {{template "leg-visual" .Leg.Visual}}
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      {{template "side-badge" .Leg}}
+                      <a href="/slips/{{.SlipID}}" class="ui-identity-wrap min-w-0 text-sm font-medium text-surface-ink hover:underline">{{.Leg.Selection}}</a>
+                      {{template "leg-lint-symbol" .Leg.LintSymbol}}
+                    </div>
+                    <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
+                      <a href="/slips/{{.SlipID}}" class="inline-flex max-w-full flex-wrap items-center gap-x-1 rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink hover:border-accent" data-live-leg-slip-chip>
+                        <span class="ui-identity-wrap">{{.SlipName}}</span>
+                        <span class="text-surface-2-ink-muted" aria-hidden="true">&middot;</span>
+                        <span class="ui-identity-wrap text-surface-2-ink-muted">{{.GroupName}}</span>
+                      </a>
+                      {{template "price-chance" (explainChance .Leg.PriceChance "live" "/live")}}
+                      <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Leg.Result}}">
+                        {{resultLabel .Leg.Result .Leg.GradedBy}}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                {{if and (not .IsVersus) .Leg.OwnerName}}
+                  <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink" data-owner-badge>
+                    {{if .Leg.Owner.PictureURL}}
+                      <img src="{{.Leg.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-4 w-4 rounded-full object-cover">
+                    {{else if .Leg.Owner.Initials}}
+                      <span class="flex h-4 w-4 items-center justify-center rounded-full text-2xs font-semibold text-zinc-950 {{.Leg.Owner.AvatarClass}}">{{.Leg.Owner.Initials}}</span>
+                    {{end}}
+                    <span>{{.Leg.OwnerName}}</span>
+                  </span>
+                {{end}}
+              </div>
+              {{with .Leg.Live}}
+                {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $slipID "IsShare" false)}}
+              {{end}}
+              {{template "live-leg-research-disclosure" $leg}}
+            </li>
+          {{end}}
+        </ul>
+        {{if .HasPlay}}
+          <div class="border-t border-line px-2.5 py-2 sm:px-4 sm:py-2.5" data-live-board-last-play>
+            <ul class="space-y-1 text-2xs text-surface-ink-muted">
+              {{template "live-game-play-row" .LastPlay}}
+            </ul>
+            {{if .LastPlay.Impacts}}
+              <ul class="mt-1 flex flex-wrap items-center gap-1.5 text-2xs">
+                {{range .LastPlay.Impacts}}
+                  <li class="inline-flex items-center gap-1">
+                    <span class="h-1.5 w-1.5 shrink-0 rounded-full {{.DotClass}}" aria-hidden="true"></span>
+                    <span class="rounded px-1 py-0.5 font-medium {{.BadgeClass}}">{{.Summary}}</span>
+                  </li>
+                {{end}}
+              </ul>
+            {{end}}
+          </div>
+        {{end}}
+      </section>
+    {{end}}
+  </div>
+{{end}}
+
+{{define "live-panel"}}
+<div
+  id="live-panel"
+  class="space-y-2.5 sm:space-y-4"
+  data-live-mode="{{.AnyLive}}"
+  hx-get="/live/panel"
+  hx-trigger="slip-updated from:body, board-updated from:body"
+  hx-sync="this:drop"
+  hx-disinherit="hx-sync"
+  hx-swap="outerHTML"
+>
+  <header class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1"{{if .HasStream}} data-live-header{{end}}>
+    <div class="flex min-w-0 items-center gap-2">
+      <h1 class="ui-page-title text-page-ink">Live</h1>
+      {{if .AnyLive}}
+        <span class="text-xs font-medium text-page-muted">{{.LiveCountLabel}}</span>
+      {{end}}
+      {{if .HasStream}}
+        <span
+          class="inline-flex shrink-0 items-center gap-1 rounded-full border {{if .AnyLive}}border-positive bg-positive-soft text-positive-ink{{else}}border-line-strong bg-surface-2 text-surface-2-ink-muted{{end}} px-2 py-0.5 text-2xs font-semibold tracking-wide"
+          data-live-status
+          data-live-label="{{if .AnyLive}}LIVE{{else}}STANDBY{{end}}"
+          aria-live="polite"
+        >{{if .AnyLive}}LIVE{{else}}STANDBY{{end}}</span>
+        <button
+          data-track="live-resume"
+          type="button"
+          class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-surface-ink"
+          data-live-resume
+          hidden
+        >Paused &middot; Resume</button>
+      {{end}}
+    </div>
+    {{if .LiveSlips}}
+      <button
+        type="button"
+        class="ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface-2 text-surface-2-ink-muted hover:border-accent"
+        data-live-filter-alive
+        data-track="live-filter-alive"
+        aria-pressed="false"
+      >Alive only</button>
+    {{end}}
+  </header>
+
+  {{if .LiveSlips}}
+    <div class="flex flex-wrap items-center gap-x-2" data-live-summary-strip>
+      <p class="text-xs font-medium text-page-muted" data-live-summary-counts>{{.LiveSummaryStrip}}</p>
+    </div>
+    <nav class="ui-card ui-row-list overflow-hidden" aria-label="Active slips" data-live-slips>
+      {{range .LiveSlips}}
+        <a
+          href="/slips/{{.ID}}"
+          class="ui-row-item flex items-center gap-2 transition hover:bg-surface-2"
+          data-live-slip="{{.ID}}"
+          data-live-slip-card="{{.ID}}"
+          data-live-slip-state="{{.State}}"
+          data-live-slip-mode="{{if .IsVersus}}versus{{else if .IsSinglePlayer}}single_player{{else}}coop{{end}}"
+          data-mode="{{.Mode.Key}}"
+        >
+          {{template "mode-emblem" .Mode}}
+          <div class="min-w-0 flex-1">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink" data-live-group>
+                {{.GroupName}}
+              </span>
+              {{if .WeekLabel}}
+                <span class="shrink-0 text-2xs text-surface-ink-muted">{{.WeekLabel}}</span>
+              {{end}}
+              {{if .StatusPillLabel}}
+                <span class="shrink-0 rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.StatusPillClass}}" data-live-slip-status-pill>{{.StatusPillLabel}}</span>
+              {{end}}
+            </div>
+            <div class="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span class="ui-identity-wrap text-sm font-semibold leading-snug text-surface-ink">{{.Name}}</span>
+              {{if .SummaryLine}}
+                <span class="text-2xs font-medium text-surface-ink-muted" data-live-slip-summary>{{.SummaryLine}}</span>
+              {{end}}
+            </div>
+          </div>
+          <span class="shrink-0 text-xs text-surface-ink-subtle" aria-hidden="true">&rsaquo;</span>
+        </a>
+      {{end}}
+    </nav>
+  {{end}}
+
+  {{if gt .BoardQuiet.SlipCount 0}}
+    <p class="rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs text-surface-ink-muted" data-live-board-quiet>
+      Nothing live right now.
+      {{if .BoardQuiet.NextKickoffISO}}
+        Next kickoff <time class="font-mono font-medium text-surface-ink" datetime="{{.BoardQuiet.NextKickoffISO}}">{{.BoardQuiet.NextKickoffLabel}}</time>
+      {{end}}
+      {{if gt .BoardQuiet.PendingLegs 0}}
+        &middot; {{.BoardQuiet.PendingLegs}} pending leg{{if ne .BoardQuiet.PendingLegs 1}}s{{end}}
+      {{end}}
+      across {{.BoardQuiet.SlipCount}} slip{{if ne .BoardQuiet.SlipCount 1}}s{{end}}.
+    </p>
+  {{end}}
+
+  {{if .Board}}
+    {{template "live-board" .Board}}
+  {{end}}
+
+  {{if .Upcoming}}
+    <section class="space-y-2 sm:space-y-2.5" data-live-upcoming>
+      <h2 class="ui-section-label text-page-muted">Upcoming</h2>
+      <ul class="ui-card ui-row-list overflow-hidden">
+        {{range .Upcoming}}
+          <li class="ui-row-item p-0">
+            <a
+              href="/slips/{{.ID}}"
+              class="ui-mode-rail block transition hover:bg-surface-2"
+              data-upcoming-slip="{{.ID}}"
+              data-mode="{{.Mode.Key}}"
+              {{if .PreReveal}}data-versus-prereveal{{end}}
+            >
+              <div class="ui-mode-banner" data-mode="{{.Mode.Key}}">
+                {{template "mode-emblem" .Mode}}
+                <span class="shrink-0 rounded-full border border-line-strong bg-surface px-2 py-0.5 text-2xs font-medium text-surface-ink">
+                  {{.GroupName}}
+                </span>
+                {{if .WeekLabel}}
+                  <span class="shrink-0 text-2xs text-surface-ink-muted">{{.WeekLabel}}</span>
+                {{end}}
+              </div>
+              <div class="flex items-center justify-between gap-2 px-2.5 py-2 sm:gap-3 sm:px-3.5 sm:py-3">
+                <div class="min-w-0 space-y-1">
+                  <p class="ui-identity-wrap font-display text-base font-semibold leading-tight text-surface-ink">{{.Name}}</p>
+                  <p class="text-xs text-surface-ink-muted">
+                    {{if .PreReveal}}
+                      {{.ReadyCount}} of {{.MemberCount}} ready{{if .RulesSummary}} · {{.RulesSummary}}{{end}} · Picks revealed at kickoff
+                    {{else}}
+                      {{.LegCount}} leg{{if ne .LegCount 1}}s{{end}} locked
+                    {{end}}
+                  </p>
+                </div>
+                {{if .KickoffISO}}
+                  <time datetime="{{.KickoffISO}}" class="shrink-0 text-right font-mono text-xs font-medium text-surface-ink-muted">{{.KickoffLabel}}</time>
+                {{end}}
+              </div>
+            </a>
+          </li>
+        {{end}}
+      </ul>
+    </section>
+  {{end}}
+
+  {{if and (not .LiveSlips) (not .Upcoming)}}
+    <section class="ui-card ui-card-pad space-y-2.5 border-dashed text-center sm:space-y-3 sm:p-6" data-live-empty>
+      <p class="font-display text-base font-semibold text-surface-ink">Nothing live right now</p>
+      <p class="text-sm text-surface-ink-muted">When games kick off for any of your groups, every live slip shows up here.</p>
+      <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
+        <a
+          href="/"
+          class="ui-btn ui-btn--secondary ui-btn--sm"
+        >
+          Your groups
+        </a>
+        {{with .Page.Tabs}}
+          {{range .}}
+            {{if eq .Tab "week"}}
+              <a
+                href="{{.Href}}"
+                class="ui-btn ui-btn--primary ui-btn--sm"
+              >
+                Week
+              </a>
+            {{end}}
+          {{end}}
+        {{end}}
+      </div>
+    </section>
+  {{end}}
+</div>
+{{end}}
+

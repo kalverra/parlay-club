@@ -1,0 +1,399 @@
+{{define "slip-share-dialog"}}
+<dialog id="slip-share-dialog" class="leg-sheet" aria-labelledby="slip-share-title" data-share-url="{{.Slip.ShareURL}}">
+  <div class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-surface-ink shadow-2xl sm:rounded-2xl">
+    <div class="flex items-start justify-between gap-3">
+      <div>
+        <h2 id="slip-share-title" class="ui-card-title">Share slip</h2>
+        <p class="mt-0.5 text-xs text-surface-ink-muted">Send a read-only link or save a card image.</p>
+      </div>
+      <button
+        data-track="close-share-sheet"
+        type="button"
+        class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
+        data-close-share-sheet
+      >
+        Close
+      </button>
+    </div>
+
+    <div class="mt-3 grid grid-cols-2 gap-2">
+      <button
+        data-track="share-copy-link"
+        type="button"
+        class="ui-btn ui-btn--secondary ui-btn--sm"
+        data-share-copy-link
+        data-share-url="{{.Slip.ShareURL}}"
+      >
+        Copy link
+      </button>
+      <button
+        data-track="share-screenshot"
+        type="button"
+        class="ui-btn ui-btn--primary ui-btn--sm"
+        data-share-card-image
+        data-share-filename="slip-{{.Slip.ID}}.png"
+      >
+        Share screenshot
+      </button>
+    </div>
+
+    <p class="mt-2 hidden text-xs text-surface-ink-muted" data-share-feedback role="status" aria-live="polite"></p>
+
+    <div class="mt-3 max-h-[60vh] overflow-y-auto rounded-xl border border-line bg-page p-2">
+      {{template "slip-share-card" .}}
+    </div>
+  </div>
+</dialog>
+{{end}}
+
+{{define "slip-share-card"}}
+<div
+  id="slip-share-card"
+  class="rounded-xl bg-page p-3 text-surface-ink"
+  data-share-card
+  hx-get="/slips/{{.Slip.ID}}/share-card"
+  hx-trigger="slip-updated from:body"
+  hx-swap="outerHTML"
+>
+  {{template "slip-share-view" .}}
+</div>
+{{end}}
+
+{{define "slip-share-view"}}
+<div class="space-y-2.5 sm:space-y-3" data-share-slip="{{.Slip.ID}}">
+  {{if .Slip.IsVersusLobby}}
+    <header class="ui-slip-card ui-mode-rail ui-card-pad" data-versus-share-lobby data-mode="{{.Slip.Mode.Key}}">
+      <div class="flex flex-wrap items-center gap-1.5">
+        {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
+        <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
+        {{if .Slip.RulesSummary}}
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted" data-versus-rules>
+            {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
+          </span>
+        {{end}}
+        {{if .Slip.ScopeBadge}}
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
+            {{.Slip.ScopeBadge}}
+          </span>
+        {{end}}
+      </div>
+      <p class="mt-2 text-sm text-surface-ink-muted">
+        {{if .Slip.RevealISO}}
+          Picks reveal at kickoff (<time datetime="{{.Slip.RevealISO}}">{{.Slip.RevealLabel}}</time>).
+        {{else}}
+          Picks stay hidden until kickoff.
+        {{end}}
+      </p>
+      <p class="mt-1 text-xs text-surface-ink-muted tabular-nums" data-versus-share-readiness>
+        {{.Slip.ReadyCount}} of {{.Slip.MemberCount}} ready &middot; {{.Slip.MemberCount}} player{{if ne .Slip.MemberCount 1}}s{{end}}
+      </p>
+    </header>
+  {{else if and .Slip.IsVersus .Slip.Revealed .Slip.Versus}}
+    <header class="ui-slip-card ui-mode-rail ui-card-pad" data-versus-share-revealed data-mode="{{.Slip.Mode.Key}}"{{if .Slip.LiveMode}} data-live-header{{end}}>
+      <div class="flex flex-wrap items-center gap-1.5">
+        {{if .Slip.LiveMode}}
+          <span
+            class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-positive-ink"
+            data-live-status
+            data-live-label="LIVE"
+          >LIVE</span>
+        {{else if eq .Slip.Status "GRADED"}}
+          <span
+            data-slip-status
+            class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold {{if eq .Slip.Result "LOST"}}badge-lost{{else if eq .Slip.Result "PUSH"}}badge-push{{else if eq .Slip.Result "VOID"}}badge-void{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
+          >
+            {{if .Slip.Result}}{{.Slip.Result}}{{else}}GRADED{{end}}
+          </span>
+        {{end}}
+        {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
+        <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
+        {{if .Slip.RulesSummary}}
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted" data-versus-rules>
+            {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
+          </span>
+        {{end}}
+        {{if .Slip.ScopeBadge}}
+          <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
+            {{.Slip.ScopeBadge}}
+          </span>
+        {{end}}
+      </div>
+      {{if .Slip.LiveUpdatedISO}}
+        <p class="mt-1 text-xs text-surface-ink-muted">
+          Updated <time datetime="{{.Slip.LiveUpdatedISO}}">{{.Slip.LiveUpdatedLabel}}</time>
+        </p>
+      {{end}}
+    </header>
+    {{template "versus-board" (dict "Versus" .Slip.Versus "SlipID" .Slip.ID "IsShare" true "LegsPerMember" .Slip.LegsPerMember "From" .From)}}
+  {{else if .Slip.LiveMode}}
+    <header class="ui-slip-card ui-mode-rail ui-card-pad" data-live-header data-mode="{{.Slip.Mode.Key}}">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span
+            class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-positive-ink"
+            data-live-status
+            data-live-label="LIVE"
+          >LIVE</span>
+          {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
+          <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
+          {{if .Slip.ScopeBadge}}
+            <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
+              {{.Slip.ScopeBadge}}
+            </span>
+          {{end}}
+        </div>
+        <p class="mt-1 text-xs text-surface-ink-muted">
+          {{if .Slip.LiveUpdatedISO}}
+            Updated <time datetime="{{.Slip.LiveUpdatedISO}}">{{.Slip.LiveUpdatedLabel}}</time>
+          {{else}}
+            Live updates
+          {{end}}
+          {{if .Slip.HasCombinedOdds}}
+            <span aria-hidden="true">·</span>
+            <span class="font-medium text-surface-ink">{{.Slip.CombinedDecimal}}</span>
+            <span class="ui-odds">({{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" .From)}})</span>
+          {{end}}
+        </p>
+      </div>
+    </header>
+
+    {{if .Slip.Live.Show}}
+      <section class="ui-slip-card ui-card-pad" data-slip-live-progress data-live-state="{{.Slip.Live.State}}" data-live-hero>
+        {{template "slip-live-hero-body" (dict "Live" .Slip.Live "SlipID" .Slip.ID "IsShare" true)}}
+      </section>
+    {{end}}
+
+    {{if .Slip.Autopsy.Show}}
+      {{template "slip-autopsy" (dict "Autopsy" .Slip.Autopsy "InShare" true "SlipID" .Slip.ID "From" .From)}}
+    {{end}}
+
+    {{range .Slip.LiveGames}}
+      <section class="ui-slip-card p-0" data-live-game="{{.GameID}}" data-live-game-status="{{.Status}}">
+        <div class="px-2.5 pt-2.5 pb-2 sm:px-4 sm:pt-4">
+          {{template "live-game-header" (dict "Game" . "IsShare" true)}}
+          {{template "live-game-progress-bar" (dict "Game" . "IsShare" true)}}
+        </div>
+
+        <ul class="ui-ticket-rows">
+          {{range .Legs}}
+            {{$leg := .}}
+            <li class="ui-ticket-row px-2.5 py-2 sm:px-4" data-share-leg="{{.ID}}">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex min-w-0 flex-1 items-start gap-2">
+                  {{template "leg-visual" .Visual}}
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      {{template "side-badge" .}}
+                      <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
+                    </div>
+                    <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
+                      {{template "price-chance" (explainChance .PriceChance "live" $.From)}}
+                      {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
+                      {{template "leg-live-review-pills" .Review}}
+                      <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
+                        {{resultLabel .Result .GradedBy}}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink">
+                  {{if .Owner.PictureURL}}
+                    <img src="{{.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-4 w-4 rounded-full object-cover">
+                  {{else if .Owner.Initials}}
+                    <span class="flex h-4 w-4 items-center justify-center rounded-full text-2xs font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
+                  {{end}}
+                  <span>{{.OwnerName}}</span>
+                </span>
+              </div>
+
+              {{with .Live}}
+                {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $.Slip.ID "IsShare" true)}}
+              {{end}}
+            </li>
+          {{end}}
+        </ul>
+        {{if .NotablePlays}}
+          <div class="px-2.5 pb-2.5 sm:px-4 sm:pb-4">
+            {{template "live-game-plays" .}}
+          </div>
+        {{end}}
+      </section>
+    {{end}}
+
+    {{template "slip-review" .Slip.Review}}
+  {{else}}
+    {{if eq .Slip.Status "GRADED"}}
+      <header
+        class="ui-slip-card ui-card-pad"
+        {{if .Slip.Live.Show}}data-slip-live-progress data-live-state="{{.Slip.Live.State}}" data-live-hero{{end}}
+      >
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
+              {{if .Slip.ScopeBadge}}
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-surface-2-ink-muted">
+                  {{.Slip.ScopeBadge}}
+                </span>
+              {{end}}
+              {{if .Slip.HasCombinedOdds}}
+                <span class="text-xs text-surface-ink-muted">
+                  <span class="font-medium text-surface-ink">{{.Slip.CombinedDecimal}}</span>
+                  <span class="ui-odds">({{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" .From)}})</span>
+                </span>
+              {{end}}
+            </div>
+            {{if .Slip.ProcessOutcome.Has}}
+              <p class="mt-1 text-xs text-surface-ink-muted" data-process-outcome-summary>{{.Slip.ProcessOutcome.Summary}}</p>
+            {{end}}
+          </div>
+          <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            {{if .Slip.ProcessOutcome.Has}}
+              <span
+                class="ui-stamp text-2xs {{.Slip.ProcessOutcome.Class}}"
+                data-process-outcome="{{.Slip.ProcessOutcome.Key}}"
+                title="{{.Slip.ProcessOutcome.Summary}}"
+              >{{.Slip.ProcessOutcome.Label}}</span>
+            {{end}}
+            <span
+              data-slip-status
+              class="shrink-0 rounded-full border px-2 py-1 text-xs font-medium {{if eq .Slip.Result "LOST"}}badge-lost{{else if eq .Slip.Result "PUSH"}}badge-push{{else if eq .Slip.Result "VOID"}}badge-void{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
+            >
+              {{if .Slip.Result}}{{.Slip.Result}}{{else}}{{.Slip.Status}}{{end}}
+            </span>
+          </div>
+        </div>
+        {{if .Slip.Live.Show}}
+          <div class="mt-3 border-t border-line pt-3">
+            {{template "slip-live-hero-body" (dict "Live" .Slip.Live "SlipID" .Slip.ID "IsShare" true)}}
+          </div>
+        {{end}}
+      </header>
+      {{if .Slip.Autopsy.Show}}
+        {{template "slip-autopsy" (dict "Autopsy" .Slip.Autopsy "InShare" true "SlipID" .Slip.ID "From" .From)}}
+      {{end}}
+    {{else}}
+      <header class="ui-slip-card ui-card-pad">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
+              {{if .Slip.ScopeBadge}}
+                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs font-medium text-surface-2-ink-muted">
+                  {{.Slip.ScopeBadge}}
+                </span>
+              {{end}}
+            </div>
+            <p class="mt-1 text-sm text-surface-ink-muted">
+              {{if .Slip.Open}}
+                {{.Slip.PickedCount}}/{{.Slip.TotalPicks}} picks
+              {{else}}
+                Placed {{.Slip.PlacedCount}} of {{.Slip.MemberCount}}
+              {{end}}
+              <span aria-hidden="true">·</span>
+              {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} per member
+              {{if .Slip.HasCombinedOdds}}
+                <span aria-hidden="true">·</span>
+                <span class="font-medium text-surface-ink tabular-nums">{{.Slip.CombinedDecimal}}</span>
+                <span class="inline-flex items-center"{{if .Slip.CombinedPriceChance.Implied}} data-slip-combined-implied{{end}}>({{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" .From)}})</span>
+                {{if .Slip.CombinedProfitPreview}}
+                  <span aria-hidden="true">·</span>
+                  <span class="font-medium text-surface-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
+                {{end}}
+              {{end}}
+            </p>
+            {{if .Slip.ProcessOutcome.Has}}
+              <p class="mt-1 text-xs text-surface-ink-muted" data-process-outcome-summary>{{.Slip.ProcessOutcome.Summary}}</p>
+            {{end}}
+          </div>
+          <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+            {{if .Slip.ProcessOutcome.Has}}
+              <span
+                class="ui-stamp text-2xs {{.Slip.ProcessOutcome.Class}}"
+                data-process-outcome="{{.Slip.ProcessOutcome.Key}}"
+                title="{{.Slip.ProcessOutcome.Summary}}"
+              >{{.Slip.ProcessOutcome.Label}}</span>
+            {{end}}
+            <span
+              data-slip-status
+              class="shrink-0 rounded-full border px-2 py-1 text-xs font-medium {{if eq .Slip.Status "OPEN"}}border-accent bg-accent-soft text-surface-ink{{else if eq .Slip.Status "LOCKED"}}border-warning bg-warning-soft text-warning-ink{{else if eq .Slip.Result "LOST"}}badge-lost{{else if eq .Slip.Result "PUSH"}}badge-push{{else if eq .Slip.Result "VOID"}}badge-void{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
+            >
+              {{.Slip.Status}}
+            </span>
+          </div>
+        </div>
+      </header>
+
+      {{if .Slip.Live.Show}}
+        <section class="ui-slip-card ui-card-pad" data-slip-live-progress data-live-state="{{.Slip.Live.State}}" data-live-hero>
+          {{template "slip-live-hero-body" (dict "Live" .Slip.Live "SlipID" .Slip.ID "IsShare" true)}}
+        </section>
+      {{end}}
+    {{end}}
+
+    {{range .Slip.Members}}
+      <section class="ui-slip-card overflow-hidden p-0">
+        <div class="ui-ticket-header flex items-center justify-between gap-2 px-4 py-3">
+          <div class="flex min-w-0 items-center gap-2">
+            {{template "avatar" .User}}
+            <div class="min-w-0">
+              <p class="ui-identity-wrap font-medium">{{.User.Name}}</p>
+              <p class="text-xs text-surface-ink-muted">
+                {{.LegCount}}/{{$.Slip.LegsPerMember}} picks
+              </p>
+            </div>
+          </div>
+          {{if and (not $.Slip.Open) .Placed}}
+            <span class="shrink-0 rounded-full border border-positive bg-positive-soft px-2 py-1 text-xs text-positive-ink">
+              Placed
+            </span>
+          {{end}}
+        </div>
+
+        <ul class="ui-ticket-rows">
+          {{range .Legs}}
+            {{$leg := .}}
+            <li class="ui-ticket-row flex items-start justify-between gap-2.5 px-2.5 py-2 sm:gap-3 sm:px-4" data-share-leg="{{.ID}}">
+              <div class="flex min-w-0 flex-1 items-start gap-2.5">
+                {{template "leg-visual" .Visual}}
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    {{template "side-badge" .}}
+                    <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
+{{template "leg-lint-symbol" .LintSymbol}}
+                  </div>
+                  <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-surface-ink-muted">
+                    {{- $isLiveOrSettled := or .Live (eq $.Slip.Status "GRADED") -}}
+                    {{if $isLiveOrSettled}}{{if .Live}}{{template "price-chance" (explainChance .PriceChance "live" $.From)}}{{else}}{{template "price-chance" (explainChance .PriceChance "leg" $.From)}}{{end}}{{else}}{{template "price-chance" (withoutChance .PriceChance)}}{{end}}
+                    {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
+                    {{if $isLiveOrSettled}}{{template "leg-live-review-pills" .Review}}{{else}}{{template "leg-review-pills" .Review}}{{end}}
+                    <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
+                      {{resultLabel .Result .GradedBy}}
+                    </span>
+                  </div>
+                  {{if .Movement}}
+                    <div class="mt-1.5">{{template "line-movement" .Movement}}</div>
+                  {{end}}
+                  {{with .Live}}
+                    {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $.Slip.ID "IsShare" true)}}
+                  {{end}}
+                </div>
+              </div>
+            </li>
+          {{else}}
+            <li class="ui-ticket-row px-4 py-2.5 text-sm text-surface-ink-subtle">No legs yet.</li>
+          {{end}}
+        </ul>
+      </section>
+    {{end}}
+
+    {{template "slip-review" .Slip.Review}}
+  {{end}}
+
+  <footer class="pt-1 text-center text-xs text-page-muted" data-share-footer>
+    Sunday Parlay Club
+  </footer>
+</div>
+{{end}}
+

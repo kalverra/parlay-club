@@ -1,6 +1,6 @@
 ---
 slug: one-accent-per-screen
-status: designed
+status: implemented
 created: "2026-12-31"
 summary: Each screen carries at most one filled accent action, with everything else on a second or third tier, so the main thing to do on a screen is the one filled button.
 accepted_by:

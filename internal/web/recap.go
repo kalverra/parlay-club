@@ -1,7 +1,6 @@
 package web
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -127,28 +126,10 @@ func parseRequestedWeekID(w http.ResponseWriter, r *http.Request) (int64, bool) 
 	return id, true
 }
 
-func (h *slipHandlers) latestRecapLink(ctx context.Context, groupID int64) (*RecapLinkView, error) {
-	if h.deps.Store == nil {
-		return nil, nil
-	}
-	settled, err := h.deps.Store.SettledWeeksForGroup(ctx, groupID)
-	if err != nil {
-		return nil, err
-	}
-	if len(settled) == 0 {
-		return nil, nil
-	}
-	latest := settled[0]
-	return &RecapLinkView{
-		Label: weekLabel(latest) + " Recap",
-		Href:  fmt.Sprintf("/recap?week=%d", latest.ID),
-	}, nil
-}
-
 // weeklyRecap renders the active group's cross-mode Weekly Club Recap at
 // GET /recap?week=. It reads SQLite and cached replay grades only and never
 // triggers metered syncs.
-func (h *slipHandlers) weeklyRecap(w http.ResponseWriter, r *http.Request) {
+func (h *recordHandlers) weeklyRecap(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	page := h.pageWithTab(r, "Weekly Recap", TabRecord)
 	page.Back = backLink("/record")

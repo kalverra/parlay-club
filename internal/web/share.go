@@ -32,7 +32,7 @@ func NewShareHandler(deps Dependencies) http.Handler {
 		publicDeps.Record = record.New(publicDeps.Store, publicDeps.ReplayCache, publicDeps.Logger)
 	}
 
-	h := &slipHandlers{deps: publicDeps}
+	h := &slipHandlers{baseHandlers{deps: publicDeps}}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h.deps.Store == nil || h.deps.Renderer == nil {
 			http.NotFound(w, r)

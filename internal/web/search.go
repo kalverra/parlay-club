@@ -150,7 +150,7 @@ type UniversalSearchLineView struct {
 }
 
 func (h *searchHandlers) results(w http.ResponseWriter, r *http.Request) {
-	sh := &slipHandlers{deps: h.deps}
+	sh := &baseHandlers{deps: h.deps}
 	user, ok := sh.user(r.Context())
 	if !ok {
 		sh.redirect(w, r, "/login")

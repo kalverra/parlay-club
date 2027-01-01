@@ -69,8 +69,8 @@ floor preset beside the wider phones.
 
 ## Shared density primitives
 
-`web/tailwind/density.css`, imported by `web/tailwind/input.css`, defines the density tokens on `:root`
-and widens them from `640px`:
+`web/tailwind/density.css`, imported by `web/tailwind/input.css`, defines the density tokens on `:root` and widens them
+from `640px`:
 
 | Token | Phone | `640px+` | Use |
 | --- | --- | --- | --- |
@@ -105,9 +105,10 @@ The shared `@layer components` primitives are:
   it reveals the sentence, named-leg chips, and guide link. Only three rows show at once, with the rest behind
   `+N more`.
 - **`.ui-leg-symbol`** stays inline beside a named leg row so the row keeps its `64px` budget.
-- **`.ui-btn` action tiers:** one visible primary (`.ui-btn--primary`) per screen; `.ui-btn--secondary` for other actions;
-  `.ui-btn--ghost` for quiet exits; `.ui-btn--danger` semantic/uncounted. Selected states keep their fills.
-- **Type roles:** `.ui-page-title` (18/20px display), `.ui-section-label` (12px uppercase mono, explicit `text-*`), `.ui-card-title` (14px semibold); no color set.
+- **`.ui-btn` action tiers:** one visible primary (`.ui-btn--primary`) per screen; `.ui-btn--secondary` for other
+  actions; `.ui-btn--ghost` for quiet exits; `.ui-btn--danger` semantic/uncounted. Selected states keep their fills.
+- **Type roles:** `.ui-page-title` (18/20px display), `.ui-section-label` (12px uppercase mono, explicit `text-*`),
+  `.ui-card-title` (14px semibold); no color set.
 
 ## Touch floor and expanded hit areas
 
@@ -184,7 +185,7 @@ Within `#pick-detail`, the first market card starts within about `120px` of the 
 `web/static/app.css` compiles through `go generate ./...` from `web/tailwind/input.css`, a small entry file whose
 imports point at the focused stylesheets (fonts, tokens, themes, density, `components/`, motion, and overrides) under
 `web/tailwind/`; edit those sources, never the generated stylesheet. The import order in `input.css` is load-bearing
-because layer order carries meaning and is pinned by tests in `internal/web/`:
+because layer order carries meaning and is pinned by `scripts/css-contracts.test.ts` (`mise run tooling-test`):
 
 - **Components before utilities:** `@layer components` holds the shared primitives and semantic rules, and
   `@layer utilities` follows it so Tailwind utilities can override component defaults.
@@ -203,14 +204,15 @@ because layer order carries meaning and is pinned by tests in `internal/web/`:
 
 Two gates keep the contract from drifting:
 
-- **Go contract tests** (`internal/web/template_components_test.go`, `layout_test.go`, `static_test.go`) pin shell,
-  density, type roles, heading/color-label guards, pick-row geometry, touch/text floors, tier guard, and CSS budgets.
+- **TypeScript contract tests** (`scripts/css-contracts.test.ts`, `scripts/template-contracts.test.ts`, run via
+  `mise run tooling-test`) pin shell, density, type roles, heading/color-label guards, pick-row geometry, touch/text
+  floors, tier guard, WCAG contrast pairs, and CSS budgets.
 
 - **Headless-Chrome phone audit** (`scripts/phone-audit.ts`, `mise run phone-audit`) walks the 27 scenarios from
   `GET /dev/sandbox/info` (`internal/sandbox/review.go`) at `360 × 800`, `412 × 915`, and `448 × 997` across all five
   themes (`--all-themes` alias). It groups by stage, persona, and group, switches state via `/dev/sandbox/stage`,
-  `/dev/sandbox/persona`, and `/groups/switch`, and verifies active persona/group. `--stage <id>` and `--scenarios
-  <glob>` narrow a run (~20s for 162 checks).
+  `/dev/sandbox/persona`, and `/groups/switch`, and verifies active persona/group. `--stage <id>` and
+  `--scenarios <glob>` narrow a run (~20s for 162 checks).
 
   Existing measurements fail on horizontal overflow, pick rows `> 64px` (`> 80px` when wrapped at `360px`), pick cells
   under `44px`, clipped player names, and a first market card more than `128px` below the top of `#pick-detail`; on the
@@ -239,7 +241,8 @@ Two gates keep the contract from drifting:
   allowance whose scenario ran fails; `--stage` and `--scenarios` report out-of-selection allowances as not checked
   instead. The baseline holds only the two readonly invite-input scroll allowances and zero `low-contrast` entries.
 
-  The five-theme baseline is green with `low-contrast=0`, backed by `web/tailwind/pairs.css` and `web/theme_pairs_test.go`.
+  The five-theme baseline is green with `low-contrast=0`, backed by `web/tailwind/pairs.css` and
+  `scripts/css-contracts.test.ts`.
 
   Its sibling review command (`scripts/phone-review.ts`, run as `mise run phone-review`) uses the same harness for one
   screen or a named scenario, viewport, theme, optional actions, optional clip, and `--full-page` capture, returning a

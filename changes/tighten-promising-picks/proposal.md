@@ -1,6 +1,6 @@
 ---
 slug: tighten-promising-picks
-status: proposed
+status: implemented
 created: "2027-01-01"
 summary: Tighten Promising Picks by requiring a meaningful usage gap, excluding hot-streak lines the market already shades, and fixing eval single-book noise.
 amends:

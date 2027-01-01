@@ -13,9 +13,22 @@ import (
 	"github.com/kalverra/parlay-club/internal/slips"
 )
 
+// scheduleHandlers serves recurring group slip schedule routes.
+type scheduleHandlers struct {
+	baseHandlers
+}
+
+func (h *scheduleHandlers) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /groups/{id}/schedules", h.listSchedules)
+	mux.HandleFunc("POST /groups/{id}/schedules", h.createSchedule)
+	mux.HandleFunc("POST /groups/{id}/schedules/{scheduleID}/active", h.setScheduleActive)
+	mux.HandleFunc("PATCH /groups/{id}/schedules/{scheduleID}", h.updateSchedule)
+	mux.HandleFunc("DELETE /groups/{id}/schedules/{scheduleID}", h.deleteSchedule)
+}
+
 // scheduleForMember loads a schedule from r.PathValue("scheduleID"), verifies that
 // r.PathValue("id") matches sched.GroupID, and verifies that the current user is a member of the group.
-func (h *slipHandlers) scheduleForMember(w http.ResponseWriter, r *http.Request) (db.GroupSlipSchedule, bool) {
+func (h *scheduleHandlers) scheduleForMember(w http.ResponseWriter, r *http.Request) (db.GroupSlipSchedule, bool) {
 	user, ok := h.user(r.Context())
 	if !ok {
 		h.redirect(w, r, "/login")
@@ -195,7 +208,7 @@ func decodeScheduleInput(w http.ResponseWriter, r *http.Request) (scheduleInput,
 }
 
 // createSchedule adds a recurring slip schedule for a group.
-func (h *slipHandlers) createSchedule(w http.ResponseWriter, r *http.Request) {
+func (h *scheduleHandlers) createSchedule(w http.ResponseWriter, r *http.Request) {
 	user, ok := h.user(r.Context())
 	if !ok {
 		h.redirect(w, r, "/login")
@@ -288,7 +301,7 @@ func (h *slipHandlers) createSchedule(w http.ResponseWriter, r *http.Request) {
 }
 
 // setScheduleActive turns a recurring schedule on or off.
-func (h *slipHandlers) setScheduleActive(w http.ResponseWriter, r *http.Request) {
+func (h *scheduleHandlers) setScheduleActive(w http.ResponseWriter, r *http.Request) {
 	sched, ok := h.scheduleForMember(w, r)
 	if !ok {
 		return
@@ -347,7 +360,7 @@ func (h *slipHandlers) setScheduleActive(w http.ResponseWriter, r *http.Request)
 }
 
 // listSchedules returns the recurring schedules for a group.
-func (h *slipHandlers) listSchedules(w http.ResponseWriter, r *http.Request) {
+func (h *scheduleHandlers) listSchedules(w http.ResponseWriter, r *http.Request) {
 	user, ok := h.user(r.Context())
 	if !ok {
 		h.redirect(w, r, "/login")
@@ -385,7 +398,7 @@ func (h *slipHandlers) listSchedules(w http.ResponseWriter, r *http.Request) {
 }
 
 // updateSchedule changes a schedule's name, slate scope, or legs per member.
-func (h *slipHandlers) updateSchedule(w http.ResponseWriter, r *http.Request) {
+func (h *scheduleHandlers) updateSchedule(w http.ResponseWriter, r *http.Request) {
 	sched, ok := h.scheduleForMember(w, r)
 	if !ok {
 		return
@@ -466,7 +479,7 @@ func (h *slipHandlers) updateSchedule(w http.ResponseWriter, r *http.Request) {
 }
 
 // deleteSchedule removes a recurring slip schedule.
-func (h *slipHandlers) deleteSchedule(w http.ResponseWriter, r *http.Request) {
+func (h *scheduleHandlers) deleteSchedule(w http.ResponseWriter, r *http.Request) {
 	sched, ok := h.scheduleForMember(w, r)
 	if !ok {
 		return

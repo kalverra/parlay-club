@@ -6,6 +6,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/market"
 	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/signals"
 )
@@ -36,41 +37,42 @@ var promisingCueDefs = []struct {
 	key   string
 	label string
 }{
-	{"last_five", "Last 5"},
-	{"usage", "Usage"},
-	{"defense", "Defense"},
-	{"vacated", "Teammate out"},
+	{string(signals.CueLastFive), "Last 5"},
+	{string(signals.CueUsage), "Usage"},
+	{string(signals.CueDefense), "Defense"},
+	{string(signals.CueVacated), "Teammate out"},
+	{string(signals.CueGameEnv), "Game script"},
+	{string(signals.CueRedZone), "Red zone"},
+}
+
+func legToSignalInput(leg analyzer.Leg) signals.LegInput {
+	return signals.LegInput{
+		Market:     leg.Market,
+		Team:       leg.Team,
+		Side:       leg.Side,
+		Position:   leg.Position,
+		PlayerID:   leg.PlayerID,
+		PlayerName: leg.PlayerName,
+		Line:       leg.Line,
+	}
+}
+
+func cueKindsToStrings(cues []signals.Cue) []string {
+	if len(cues) == 0 {
+		return nil
+	}
+	out := make([]string, len(cues))
+	for i, cue := range cues {
+		out[i] = string(cue.Kind)
+	}
+	return out
 }
 
 // ScoreLegStatsCues returns the favorable deterministic research cues for a
-// canonical leg in fixed order: last_five, usage, defense, vacated.
+// canonical leg in fixed order: last_five, usage, defense, vacated, game_env,
+// red_zone.
 func ScoreLegStatsCues(leg analyzer.Leg, game analyzer.Game, stats analyzer.PlayerStats) []string {
-	if leg.Market == "" || leg.Market == "OTHER" {
-		return nil
-	}
-	var cues []string
-	if l5, ok := signals.L5(leg.Market, leg.Side, leg.Line, stats); ok && l5.Favorable {
-		cues = append(cues, "last_five")
-	}
-	if opp, ok := signals.Opportunity(leg.Market, leg.Side, stats); ok && opp.Favorable {
-		cues = append(cues, "usage")
-	}
-	if def, ok := signals.DefenseMatchup(leg.Market, leg.Team, leg.Side, game); ok && def.Tone == "positive" {
-		cues = append(cues, "defense")
-	}
-	if _, names := signals.VacatedUsage(
-		leg.Market,
-		leg.Team,
-		leg.Side,
-		leg.Position,
-		leg.PlayerID,
-		leg.PlayerName,
-		game,
-		stats,
-	); len(names) > 0 {
-		cues = append(cues, "vacated")
-	}
-	return cues
+	return cueKindsToStrings(signals.EvaluatePromising(legToSignalInput(leg), game, stats, false).Cues)
 }
 
 type promisingAccum struct {
@@ -162,6 +164,7 @@ func buildPromisingSummary(legs []EvaluatedLeg) PromisingSummary {
 		case cueCount <= 0:
 			tiers["none"].add(leg)
 		case cueCount == 1:
+			// Includes 1-cue Bounce-back exceptions so no settled leg disappears from the tier table.
 			tiers["1"].add(leg)
 		case cueCount == 2:
 			if leg.IsPromising {
@@ -235,14 +238,14 @@ func buildPriorPlayerStats(rows []db.NFLversePlayerWeek, beforeWeek int) map[str
 		games := map[string][]float64{}
 		limit := min(len(pRows), 5)
 		for _, r := range pRows[:limit] {
-			games["PASS_YDS"] = append(games["PASS_YDS"], float64(r.PassYds))
-			games["PASS_TDS"] = append(games["PASS_TDS"], float64(r.PassTDs))
-			games["RUSH_YDS"] = append(games["RUSH_YDS"], float64(r.RushYds))
-			games["RUSH_ATT"] = append(games["RUSH_ATT"], float64(r.Carries))
-			games["RUSH_REC_YDS"] = append(games["RUSH_REC_YDS"], float64(r.RushYds+r.RecYds))
-			games["REC_YDS"] = append(games["REC_YDS"], float64(r.RecYds))
-			games["RECEPTIONS"] = append(games["RECEPTIONS"], float64(r.Receptions))
-			games["KICKER_PTS"] = append(games["KICKER_PTS"], float64(r.KickerPts))
+			games[market.PassYds] = append(games[market.PassYds], float64(r.PassYds))
+			games[market.PassTDs] = append(games[market.PassTDs], float64(r.PassTDs))
+			games[market.RushYds] = append(games[market.RushYds], float64(r.RushYds))
+			games[market.RushAtt] = append(games[market.RushAtt], float64(r.Carries))
+			games[market.RushRecYds] = append(games[market.RushRecYds], float64(r.RushYds+r.RecYds))
+			games[market.RecYds] = append(games[market.RecYds], float64(r.RecYds))
+			games[market.Receptions] = append(games[market.Receptions], float64(r.Receptions))
+			games[market.KickerPts] = append(games[market.KickerPts], float64(r.KickerPts))
 		}
 		out[id] = analyzer.PlayerStats{
 			Games: games,

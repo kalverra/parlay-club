@@ -12,7 +12,7 @@ import (
 // active tab. It reads cached rows only and never kicks a paid odds sync.
 func (h *researchHandlers) build(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	sh := &slipHandlers{deps: h.deps}
+	sh := &pickHandlers{baseHandlers{deps: h.deps}}
 	page := sh.pageWithTab(r, "Build", TabResearch)
 	page.Wide = true
 	page.Back = nil

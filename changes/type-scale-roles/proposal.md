@@ -1,6 +1,6 @@
 ---
 slug: type-scale-roles
-status: designed
+status: implemented
 created: "2026-12-31"
 summary: Page titles, section labels, and card titles become three named type roles, with a distinct small uppercase section label, so long pages stop reading as one flat stack of equally weighted cards.
 accepted_by:

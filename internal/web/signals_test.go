@@ -85,7 +85,8 @@ func TestSignalsScreenTabsCountsFiltersAndReasons(t *testing.T) {
 	assert.Contains(t, promisingBody, "Other Receiver out")
 	assert.Contains(t, promisingBody, `data-promising-cue="last_five"`)
 	assert.Contains(t, promisingBody, `data-promising-cue="vacated"`)
-	assert.Contains(t, promisingBody, `data-promising-tier`)
+	assert.Contains(t, promisingBody, `data-promising-story-group=`)
+	assert.NotContains(t, promisingBody, `data-promising-tier`)
 	assert.Contains(t, promisingBody, `data-signal-cue="last_five"`)
 	assert.Contains(t, promisingBody, `data-signal-cue="vacated"`)
 	assert.Contains(t, promisingBody, `href="/docs/market-eval#promising"`)
@@ -581,6 +582,92 @@ func TestSignalsAddLegSwapsOneRowAndFiresTriggers(t *testing.T) {
 	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
 	require.NoError(t, err)
 	require.Len(t, legs, 1)
+}
+
+func TestSignalsAddLegPromisingStoryBadgeGroupedVsUngrouped(t *testing.T) {
+	t.Parallel()
+
+	seedBounceBack := func(t *testing.T) *slipFixture {
+		t.Helper()
+		fixture := newSlipFixture(t, 2)
+		seedSignalBoard(t, fixture)
+		now := time.Now().UTC()
+		// Cold L5 (1/5) + weak MIA pass defense => Bounce-back story.
+		require.NoError(t, fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
+			AthleteID:   "wr-shakir",
+			GamesPlayed: 5,
+			StatsJSON:   `{"REC_YDS":[70,40,35,30,25]}`,
+			UpdatedAt:   now,
+		}))
+		teams := []string{
+			"BUF", "NE", "NYJ", "BAL", "CIN", "CLE", "PIT",
+			"HOU", "IND", "JAX", "TEN", "DEN", "KC", "LV", "LAC",
+			"DAL", "NYG", "PHI", "WAS", "CHI", "DET", "GB", "MIN",
+			"ATL", "CAR", "NO", "TB", "ARI", "LAR", "SF", "SEA", "MIA",
+		}
+		twRows := make([]db.NFLverseTeamWeek, 0, len(teams))
+		for i, team := range teams {
+			twRows = append(twRows, db.NFLverseTeamWeek{
+				Season:            fixture.week.Season,
+				SeasonType:        fixture.week.SeasonType,
+				WeekNum:           1,
+				Team:              team,
+				DefPassEPAAllowed: float64(i) * 0.02, // MIA is rank 32
+				PlaysPerGame:      62,
+				PassRate:          0.56,
+				UpdatedAt:         now,
+			})
+		}
+		_, err := fixture.store.UpsertNFLverseTeamWeeks(t.Context(), twRows)
+		require.NoError(t, err)
+		require.NoError(t, fixture.store.RecordSync(
+			t.Context(),
+			fmt.Sprintf("nflverse:season:%d", fixture.week.Season),
+			now,
+			nil,
+		))
+		return fixture
+	}
+
+	shakirForm := func(t *testing.T, page string) url.Values {
+		t.Helper()
+		for _, f := range signalsRowForms(t, page) {
+			if f.Get("player_id") == "wr-shakir" {
+				return f
+			}
+		}
+		t.Fatal("expected Khalil Shakir form in promising picks page")
+		return nil
+	}
+
+	t.Run("grouped clears duplicate story badge", func(t *testing.T) {
+		t.Parallel()
+		fixture := seedBounceBack(t)
+		page := html.UnescapeString(signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=promising").Body.String())
+		require.Contains(t, page, `data-promising-story-group="bounce_back"`)
+
+		rec := postSignalsAdd(t, fixture.handler, fixture.slip.ID, signalsAddForm(t, page, shakirForm(t, page)))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := html.UnescapeString(rec.Body.String())
+		assert.Contains(t, body, `data-signal-added`)
+		assert.NotContains(t, body, `data-promising-story`, "grouped + Add must not pop a duplicate story badge")
+	})
+
+	t.Run("ungrouped keeps story badge", func(t *testing.T) {
+		t.Parallel()
+		fixture := seedBounceBack(t)
+		page := html.UnescapeString(
+			signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=promising&by=chance").Body.String(),
+		)
+		require.NotContains(t, page, `data-promising-story-group=`)
+		require.Contains(t, page, `data-promising-story`)
+
+		rec := postSignalsAdd(t, fixture.handler, fixture.slip.ID, signalsAddForm(t, page, shakirForm(t, page)))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := html.UnescapeString(rec.Body.String())
+		assert.Contains(t, body, `data-signal-added`)
+		assert.Contains(t, body, `data-promising-story`, "ungrouped + Add keeps the story badge")
+	})
 }
 
 func TestSignalsAddLegLastSlotRetargetsBody(t *testing.T) {

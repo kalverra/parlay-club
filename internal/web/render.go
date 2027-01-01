@@ -7,6 +7,7 @@ import (
 	"html/template"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 )
 
@@ -41,9 +42,41 @@ var pageFiles = map[string]string{
 	"market-eval":          "templates/market_eval.html",
 }
 
-// partialsFile holds the fragments HTMX swaps into a page. Each fragment is a
-// named template in the file.
-const partialsFile = "templates/partials.html"
+// Domain-split partial files hold the fragments HTMX swaps into a page.
+const (
+	partialsSharedFile     = "templates/partials_shared.html"
+	partialsSlipFile       = "templates/partials_slip.html"
+	partialsPickFile       = "templates/partials_pick.html"
+	partialsHighlightsFile = "templates/partials_highlights.html"
+	partialsResearchFile   = "templates/partials_research.html"
+	partialsLiveFile       = "templates/partials_live.html"
+	partialsShareFile      = "templates/partials_share.html"
+)
+
+// sharedPartialFiles are loaded together so cross-partial {{template}} calls
+// work everywhere without manual dependency lists.
+var sharedPartialFiles = []string{
+	partialsSharedFile,
+	partialsSlipFile,
+	partialsPickFile,
+	partialsHighlightsFile,
+	partialsResearchFile,
+	partialsLiveFile,
+	partialsShareFile,
+}
+
+func isSharedPartialFile(file string) bool {
+	return slices.Contains(sharedPartialFiles, file)
+}
+
+// partialCacheKey collapses all domain-split partial files to one shared
+// compiled template set so NewRenderer parses them once instead of seven times.
+func partialCacheKey(file string) string {
+	if isSharedPartialFile(file) {
+		return partialsSharedFile
+	}
+	return file
+}
 
 // termTipFile holds the shared term-tip card template so both the page
 // templates and the server-side annotator render one markup source.
@@ -71,82 +104,82 @@ var partialFiles = map[string]string{
 	"record-member-history-coop":    recordPartsFile,
 	"record-member-history-versus":  recordPartsFile,
 	"record-member-history-pickem":  recordPartsFile,
-	"group-list":                    partialsFile,
-	"mode-emblem":                   partialsFile,
-	"slip-create-games":             partialsFile,
-	"slip-panel":                    partialsFile,
-	"highlights-strip":              partialsFile,
-	"slip-share-card":               partialsFile,
-	"slip-export":                   partialsFile,
-	"slip-activity":                 partialsFile,
-	"slip-wager":                    partialsFile,
-	"leg-form":                      partialsFile,
-	"leg-value-pill":                partialsFile,
-	"leg-live-review-pills":         partialsFile,
-	"leg-review-pills":              partialsFile,
-	"ticket-check":                  partialsFile,
-	"slip-review-tags":              partialsFile,
-	"slip-pairs":                    partialsFile,
-	"leg-reasoning":                 partialsFile,
-	"leg-added":                     partialsFile,
-	"game-props":                    partialsFile,
-	"pick-boost-bar":                partialsFile,
-	"pick-body":                     partialsFile,
-	"pick-slate":                    partialsFile,
-	"pick-detail":                   partialsFile,
-	"pick-detail-empty":             partialsFile,
+	"group-list":                    partialsSharedFile,
+	"mode-emblem":                   partialsSharedFile,
+	"slip-create-games":             partialsSlipFile,
+	"slip-panel":                    partialsSlipFile,
+	"highlights-strip":              partialsHighlightsFile,
+	"slip-share-card":               partialsShareFile,
+	"slip-export":                   partialsSlipFile,
+	"slip-activity":                 partialsSlipFile,
+	"slip-wager":                    partialsSlipFile,
+	"leg-form":                      partialsSlipFile,
+	"leg-value-pill":                partialsSharedFile,
+	"leg-live-review-pills":         partialsSharedFile,
+	"leg-review-pills":              partialsSharedFile,
+	"ticket-check":                  partialsSharedFile,
+	"slip-review-tags":              partialsSharedFile,
+	"slip-pairs":                    partialsSharedFile,
+	"leg-reasoning":                 partialsSlipFile,
+	"leg-added":                     partialsSlipFile,
+	"game-props":                    partialsResearchFile,
+	"pick-boost-bar":                partialsPickFile,
+	"pick-body":                     partialsPickFile,
+	"pick-slate":                    partialsPickFile,
+	"pick-detail":                   partialsPickFile,
+	"pick-detail-empty":             partialsPickFile,
 	"signals-body":                  "templates/signals.html",
 	"signal-row":                    "templates/signals.html",
-	"pick-line-group":               partialsFile,
-	"price-chance":                  partialsFile,
-	"chance-explain":                partialsFile,
-	"hit-chance-pill-explain":       partialsFile,
-	"line-movement":                 partialsFile,
-	"pick-tray":                     partialsFile,
-	"pick-dock":                     partialsFile,
-	"featured-shelf":                partialsFile,
-	"pick-swap":                     partialsFile,
-	"player-lines-body":             partialsFile,
-	"player-line-group":             partialsFile,
-	"universal-search-results":      partialsFile,
-	"research-game":                 partialsFile,
-	"research-player":               partialsFile,
-	"research-bet-preview":          partialsFile,
-	"research-leg-preview":          partialsFile,
-	"research-preview-player-chart": partialsFile,
-	"research-preview-epa-matchup":  partialsFile,
-	"research-preview-pricing":      partialsFile,
+	"pick-line-group":               partialsPickFile,
+	"price-chance":                  partialsSharedFile,
+	"chance-explain":                partialsSharedFile,
+	"hit-chance-pill-explain":       partialsSharedFile,
+	"line-movement":                 partialsSharedFile,
+	"pick-tray":                     partialsPickFile,
+	"pick-dock":                     partialsPickFile,
+	"featured-shelf":                partialsHighlightsFile,
+	"pick-swap":                     partialsPickFile,
+	"player-lines-body":             partialsPickFile,
+	"player-line-group":             partialsPickFile,
+	"universal-search-results":      partialsSharedFile,
+	"research-game":                 partialsResearchFile,
+	"research-player":               partialsResearchFile,
+	"research-bet-preview":          partialsResearchFile,
+	"research-leg-preview":          partialsResearchFile,
+	"research-preview-player-chart": partialsResearchFile,
+	"research-preview-epa-matchup":  partialsResearchFile,
+	"research-preview-pricing":      partialsResearchFile,
 	"term-tip":                      termTipFile,
-	"bet-add-sheet":                 partialsFile,
-	"header-bankroll-link":          partialsFile,
+	"bet-add-sheet":                 partialsPickFile,
+	"header-bankroll-link":          partialsSharedFile,
 	"bankroll-content":              "templates/bankroll.html",
-	"bug-report-success":            partialsFile,
-	"bug-report-error":              partialsFile,
-	"sandbox-drawer":                partialsFile,
+	"sandbox-drawer":                partialsSharedFile,
 	"sandbox-phone":                 "templates/sandbox_phone.html",
-	"live-board":                    partialsFile,
-	"live-panel":                    partialsFile,
-	"notification-switch":           partialsFile,
+	"live-board":                    partialsLiveFile,
+	"live-panel":                    partialsLiveFile,
+	"notification-switch":           partialsSharedFile,
 	"pickem-card-swap":              "templates/pickem.html",
 }
 
 // Renderer parses and runs the page templates. It is safe to use from several
 // requests at once.
 type Renderer struct {
-	fsys   fs.FS
-	reload bool
-	pages  map[string]*template.Template
+	fsys     fs.FS
+	reload   bool
+	pages    map[string]*template.Template
+	partials map[string]*template.Template
 }
 
-// NewRenderer loads the layout and every page from fsys. With reload set it
-// reads the templates again on each Render, so a dev edit shows up on the next
-// request. Either way it parses once up front, so a broken template fails at
-// startup.
+// NewRenderer loads the layout, every page, and every partial file set from
+// fsys. With reload set it reads the templates again on each Render, so a dev
+// edit shows up on the next request. Either way it parses once up front, so a
+// broken template fails at startup.
 func NewRenderer(fsys fs.FS, reload bool) (*Renderer, error) {
 	renderer := &Renderer{
-		fsys:   fsys,
-		reload: reload,
-		pages:  make(map[string]*template.Template, len(pageFiles)),
+		fsys:     fsys,
+		reload:   reload,
+		pages:    make(map[string]*template.Template, len(pageFiles)),
+		partials: make(map[string]*template.Template),
 	}
 
 	for name, file := range pageFiles {
@@ -156,6 +189,22 @@ func NewRenderer(fsys fs.FS, reload bool) (*Renderer, error) {
 		}
 		if !reload {
 			renderer.pages[name] = tmpl
+		}
+	}
+
+	seenPartials := make(map[string]bool)
+	for _, file := range partialFiles {
+		key := partialCacheKey(file)
+		if seenPartials[key] {
+			continue
+		}
+		seenPartials[key] = true
+		tmpl, err := parseFiles(fsys, partialFileSet(key)...)
+		if err != nil {
+			return nil, fmt.Errorf("parse partial templates %s: %w", key, err)
+		}
+		if !reload {
+			renderer.partials[key] = tmpl
 		}
 	}
 
@@ -186,20 +235,14 @@ func (r *Renderer) RenderPartial(name string, data any) ([]byte, error) {
 		return nil, fmt.Errorf("unknown partial %q", name)
 	}
 
-	files := []string{"templates/avatar.html", "templates/media.html"}
-	switch file {
-	case recordPartsFile, recordProfileFile:
-		files = append(files, partialsFile, recordPartsFile, recordProfileFile, recordGroupFile)
-	case termTipFile:
-		files = append(files, termTipFile)
-	case partialsFile:
-		files = append(files, partialsFile, termTipFile)
-	default:
-		files = append(files, partialsFile, termTipFile, file)
-	}
-	tmpl, err := parseFiles(r.fsys, files...)
-	if err != nil {
-		return nil, fmt.Errorf("parse partial %s: %w", name, err)
+	key := partialCacheKey(file)
+	tmpl := r.partials[key]
+	if r.reload {
+		var err error
+		tmpl, err = parseFiles(r.fsys, partialFileSet(key)...)
+		if err != nil {
+			return nil, fmt.Errorf("parse partial %s: %w", name, err)
+		}
 	}
 
 	var out bytes.Buffer
@@ -207,6 +250,25 @@ func (r *Renderer) RenderPartial(name string, data any) ([]byte, error) {
 		return nil, fmt.Errorf("render partial %s: %w", name, err)
 	}
 	return out.Bytes(), nil
+}
+
+// partialFileSet returns the template files needed to parse partials in file.
+func partialFileSet(file string) []string {
+	files := []string{"templates/avatar.html", "templates/media.html"}
+	switch {
+	case file == recordPartsFile || file == recordProfileFile:
+		files = append(files, sharedPartialFiles...)
+		files = append(files, recordPartsFile, recordProfileFile, recordGroupFile)
+	case file == termTipFile:
+		files = append(files, termTipFile)
+	case isSharedPartialFile(file):
+		files = append(files, sharedPartialFiles...)
+		files = append(files, termTipFile)
+	default:
+		files = append(files, sharedPartialFiles...)
+		files = append(files, termTipFile, file)
+	}
+	return files
 }
 
 // template returns the parsed page, reloading it from the file system in dev.
@@ -305,9 +367,9 @@ func (r *Renderer) parse(file string) (*template.Template, error) {
 		"templates/layout.html",
 		"templates/avatar.html",
 		"templates/media.html",
-		partialsFile,
-		termTipFile,
 	}
+	files = append(files, sharedPartialFiles...)
+	files = append(files, termTipFile)
 	if file == "templates/record.html" || file == "templates/record_member.html" {
 		files = append(files, recordPartsFile, recordProfileFile, recordGroupFile)
 	}

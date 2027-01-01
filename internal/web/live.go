@@ -116,7 +116,7 @@ func (h *liveHandlers) Routes(mux *http.ServeMux) {
 }
 
 func (h *liveHandlers) page(w http.ResponseWriter, r *http.Request) {
-	sh := &slipHandlers{deps: h.deps}
+	sh := &slipHandlers{baseHandlers{deps: h.deps}}
 	data, ok := h.loadOrError(w, r)
 	if !ok {
 		return
@@ -125,7 +125,7 @@ func (h *liveHandlers) page(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *liveHandlers) panel(w http.ResponseWriter, r *http.Request) {
-	sh := &slipHandlers{deps: h.deps}
+	sh := &slipHandlers{baseHandlers{deps: h.deps}}
 	data, ok := h.loadOrError(w, r)
 	if !ok {
 		return
@@ -134,7 +134,7 @@ func (h *liveHandlers) panel(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *liveHandlers) loadOrError(w http.ResponseWriter, r *http.Request) (LivePage, bool) {
-	sh := &slipHandlers{deps: h.deps}
+	sh := &slipHandlers{baseHandlers{deps: h.deps}}
 	if h.deps.Store == nil {
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return LivePage{}, false
@@ -153,7 +153,7 @@ func (h *liveHandlers) loadOrError(w http.ResponseWriter, r *http.Request) (Live
 }
 
 func (h *liveHandlers) events(w http.ResponseWriter, r *http.Request) {
-	sh := &slipHandlers{deps: h.deps}
+	sh := &slipHandlers{baseHandlers{deps: h.deps}}
 	if h.deps.Stream == nil || h.deps.Store == nil {
 		http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
 		return
@@ -204,7 +204,7 @@ type liveSlipPrep struct {
 }
 
 func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user db.User) (LivePage, error) {
-	sh := &slipHandlers{deps: h.deps}
+	sh := &slipHandlers{baseHandlers{deps: h.deps}}
 	page := sh.pageWithTab(r, "Live", TabLive)
 	out := LivePage{Page: page}
 

@@ -1,0 +1,1022 @@
+{{define "game-props"}}
+<div class="mt-3 border-t border-line pt-3">
+  <div class="flex items-center justify-between">
+    <p class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Props</p>
+    <a
+      href="/build/games/{{.GameID}}"
+      class="text-xs font-medium text-surface-ink-muted underline hover:text-surface-ink"
+    >
+      Game research &rarr;
+    </a>
+  </div>
+
+  {{if .TeamTotals}}
+    <div class="mt-2.5">
+      <p class="text-2xs font-medium text-surface-ink-muted">Team Totals</p>
+      <div class="mt-1.5 flex flex-wrap gap-2">
+        {{range .TeamTotals}}
+          {{if and $.CanAdd}}
+            <form hx-post="/slips/{{$.SlipID}}/legs" hx-target="#quick-add-{{$.GameID}}" hx-swap="innerHTML">
+              <input type="hidden" name="quick" value="1">
+              <input type="hidden" name="game_id" value="{{$.GameID}}">
+              <input type="hidden" name="market_type" value="{{.Market}}">
+              <input type="hidden" name="team" value="{{.Team}}">
+              <input type="hidden" name="side" value="{{.Side}}">
+              {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
+              <input type="hidden" name="odds" value="{{.Odds}}">
+              <button
+                data-track="add-quick-leg"
+                type="submit"
+                class="rounded-full border border-accent bg-accent-soft px-3 py-1.5 text-xs font-medium text-surface-ink hover:opacity-90"
+              >
+                {{.Text}} {{template "price-chance" .PriceChance}}
+              </button>
+            </form>
+          {{else}}
+            <span class="rounded-full border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-medium text-surface-2-ink-muted">
+              {{.Text}} {{template "price-chance" (explainChance .PriceChance "leg" $.From)}}
+            </span>
+          {{end}}
+        {{end}}
+      </div>
+    </div>
+  {{end}}
+
+  {{if .Players}}
+    <div class="mt-3 space-y-3">
+      <p class="text-2xs font-medium text-surface-ink-muted">Player Props</p>
+      {{range .Players}}
+        <div>
+          <div class="flex items-center justify-between gap-2 text-xs">
+            <div class="flex min-w-0 items-center gap-2">
+              {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-7 w-7" "TextSize" "text-2xs")}}
+              <span class="min-w-0 truncate font-medium text-surface-ink">
+                {{.Name}} {{if .Team}}<span class="text-surface-ink-muted">({{.Team}})</span>{{end}}
+              </span>
+            </div>
+            {{if .PlayerID}}
+              <a
+                href="/build/players/{{.PlayerID}}"
+                class="shrink-0 font-medium text-surface-ink-muted underline hover:text-surface-ink"
+              >
+                Research &rarr;
+              </a>
+            {{end}}
+          </div>
+          <div class="mt-1.5 flex flex-wrap gap-2">
+            {{range .Pills}}
+              {{if and $.CanAdd}}
+                <form hx-post="/slips/{{$.SlipID}}/legs" hx-target="#quick-add-{{$.GameID}}" hx-swap="innerHTML">
+                  <input type="hidden" name="quick" value="1">
+                  <input type="hidden" name="game_id" value="{{$.GameID}}">
+                  <input type="hidden" name="market_type" value="{{.Market}}">
+                  <input type="hidden" name="team" value="{{.Team}}">
+                  <input type="hidden" name="side" value="{{.Side}}">
+                  <input type="hidden" name="player_name" value="{{.PlayerName}}">
+                  {{if .PlayerID}}<input type="hidden" name="player_id" value="{{.PlayerID}}">{{end}}
+                  {{if .Line}}<input type="hidden" name="line" value="{{.Line}}">{{end}}
+                  <input type="hidden" name="odds" value="{{.Odds}}">
+                  <button
+                    data-track="add-quick-leg"
+                    type="submit"
+                    class="rounded-full border border-accent bg-accent-soft px-3 py-1.5 text-xs font-medium text-surface-ink hover:opacity-90"
+                  >
+                    {{.Text}} {{template "price-chance" .PriceChance}}
+                  </button>
+                </form>
+              {{else}}
+                <span class="rounded-full border border-line-strong bg-surface-2 px-3 py-1.5 text-xs font-medium text-surface-2-ink-muted">
+                  {{.Text}} {{template "price-chance" (explainChance .PriceChance "leg" $.From)}}
+                </span>
+              {{end}}
+            {{end}}
+          </div>
+        </div>
+      {{end}}
+    </div>
+  {{end}}
+
+  {{if and (not .TeamTotals) (not .Players)}}
+    {{if .Loading}}
+      <p class="mt-2 text-xs text-surface-ink-muted" role="status" aria-live="polite">No prop lines available yet. Loading props&hellip;</p>
+    {{else}}
+      <p class="mt-2 text-xs text-surface-ink-subtle">No prop lines available yet.</p>
+    {{end}}
+  {{end}}
+</div>
+{{end}}
+
+
+{{define "research-preview-player-chart"}}
+{{if and . .Bars}}
+<div class="rounded-md border border-line bg-surface px-2 py-1.5" data-preview-player-chart>
+  {{if .HasLine}}
+    <div class="flex items-center justify-end text-2xs leading-none text-surface-ink-muted">
+      <span>O/U <span class="font-mono font-semibold tabular-nums text-surface-ink">{{.LineStr}}</span></span>
+    </div>
+  {{end}}
+  <div class="pt-4" data-preview-player-chart-plot>
+    <div class="relative h-12">
+      {{if .HasLine}}
+        <div class="pointer-events-none absolute inset-x-0 z-10 border-t border-dashed border-surface-ink-subtle" style="bottom: {{.LinePct}}%;" title="O/U {{.LineStr}}" data-preview-line></div>
+      {{end}}
+      <div class="flex h-full items-end justify-around gap-1.5">
+        {{range .Bars}}
+          <div class="flex h-full min-w-0 flex-1 items-end justify-center">
+            <div class="relative w-full max-w-7 rounded-t-sm border-t-2 {{if .ResultClass}}{{.ResultClass}}{{else}}bar-neutral{{end}}" style="height: {{.HeightPct}}%; min-height: 2px;" data-preview-bar>
+              <span class="pointer-events-none absolute inset-x-0 -top-4 text-center font-mono text-2xs leading-none tabular-nums text-surface-ink">{{.ValueStr}}</span>
+            </div>
+          </div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+  <div class="mt-0.5 flex items-start justify-around gap-1.5">
+    {{range .Bars}}
+      <span class="min-w-0 flex-1 truncate text-center text-2xs leading-tight text-surface-ink-muted">{{if .OpponentLabel}}{{.OpponentLabel}}{{else}}{{.Label}}{{end}}</span>
+    {{end}}
+  </div>
+</div>
+{{end}}
+{{end}}
+
+{{define "research-preview-team-form"}}
+{{if and . .DefaultMode}}
+{{$mode := .DefaultMode}}
+{{$bars := .MarginBars}}
+{{if eq $mode "total"}}{{$bars = .TotalBars}}{{end}}
+<div class="rounded-md border border-line bg-surface px-2 py-1.5" data-preview-team-form="{{$mode}}">
+  <div class="flex items-center justify-between gap-2 text-2xs leading-none text-surface-ink-muted">
+    <span class="shrink-0 font-semibold uppercase tracking-wide">{{if eq $mode "total"}}Recent form · {{.TotalHeading}}{{else}}Recent form · Margin{{end}}</span>
+    <span class="min-w-0 truncate text-right font-mono tabular-nums text-surface-ink">{{if eq $mode "total"}}{{.TotalSummary}}{{else}}{{.MarginSummary}}{{end}}</span>
+  </div>
+  <div class="pt-4" data-preview-team-form-plot>
+    <div class="relative h-12">
+      <div class="flex h-full items-end justify-around gap-1.5">
+        {{range $bars}}
+          <div class="flex h-full min-w-0 flex-1 items-end justify-center">
+            <div class="relative w-full max-w-7 rounded-t-sm border-t-2 {{if eq $mode "total"}}{{.TotalClass}}{{else}}{{.MarginClass}}{{end}}" style="height: {{if eq $mode "total"}}{{.TotalPct}}{{else}}{{.MarginPct}}{{end}}%; min-height: 2px;" data-preview-bar>
+              <span class="pointer-events-none absolute inset-x-0 -top-4 text-center font-mono text-2xs leading-none tabular-nums text-surface-ink">{{if eq $mode "total"}}{{.TotalStr}}{{else}}{{.MarginStr}}{{end}}</span>
+            </div>
+          </div>
+        {{end}}
+      </div>
+    </div>
+  </div>
+  <div class="mt-0.5 flex items-start justify-around gap-1.5">
+    {{range $bars}}
+      <span class="min-w-0 flex-1 truncate text-center text-2xs leading-tight text-surface-ink-muted">{{.Label}}</span>
+    {{end}}
+  </div>
+  <div class="mt-1 flex items-start justify-around gap-1.5">
+    {{range $bars}}
+      {{if eq $mode "total"}}
+        {{if .HasOU}}
+          <span class="min-w-0 flex-1 truncate rounded px-0.5 text-center font-mono text-2xs leading-tight tabular-nums {{if eq .OUOutcome "over"}}bg-positive-soft text-positive-ink{{else if eq .OUOutcome "under"}}bg-danger-soft text-danger-ink{{else}}bg-warning-soft text-warning-ink{{end}}">{{.OULabel}} {{.ClosingTotal}}</span>
+        {{else}}
+          <span class="min-w-0 flex-1 text-center text-2xs leading-tight text-surface-ink-subtle">&mdash;</span>
+        {{end}}
+      {{else}}
+        {{if .HasATS}}
+          <span class="min-w-0 flex-1 truncate rounded px-0.5 text-center font-mono text-2xs leading-tight tabular-nums {{if eq .ATSOutcome "over"}}bg-positive-soft text-positive-ink{{else if eq .ATSOutcome "under"}}bg-danger-soft text-danger-ink{{else}}bg-warning-soft text-warning-ink{{end}}">{{.ATSLabel}} {{.ClosingSpread}}</span>
+        {{else}}
+          <span class="min-w-0 flex-1 text-center text-2xs leading-tight text-surface-ink-subtle">&mdash;</span>
+        {{end}}
+      {{end}}
+    {{end}}
+  </div>
+</div>
+{{end}}
+{{end}}
+
+{{define "research-preview-epa-matchup"}}
+{{if .}}
+<div class="space-y-1.5 rounded-md border border-line bg-surface px-2.5 py-2" data-preview-epa-matchup>
+  <div class="flex items-center justify-between gap-2 text-2xs text-surface-ink-muted">
+    <span class="font-semibold uppercase tracking-wide">EPA matchup</span>
+    <span class="text-surface-ink-subtle">#1 strongest</span>
+  </div>
+  {{range .}}
+    <div class="space-y-0.5" data-preview-epa-row="{{.Key}}">
+      <div class="flex items-center justify-between gap-2 text-2xs">
+        <span class="ui-identity-wrap min-w-0 font-semibold text-surface-ink">{{.Offense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}}</span>
+        <span class="shrink-0 text-surface-ink-subtle">vs</span>
+        <span class="ui-identity-wrap min-w-0 text-right text-surface-ink">{{.Defense.Team}} {{if eq .Phase "pass"}}pass{{else}}rush{{end}} def</span>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <div class="flex min-w-0 flex-1 items-center gap-1">
+          <span class="w-7 shrink-0 text-right font-mono text-2xs font-semibold tabular-nums {{if .Offense.HasEPA}}text-surface-ink{{else}}text-surface-ink-subtle{{end}}">{{.Offense.RankText}}</span>
+          <div class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" title="{{.Offense.Team}} offense {{.Offense.RankText}}">
+            <div class="ml-auto h-full rounded-full border {{if .Offense.HasEPA}}{{.Offense.BadgeClass}}{{else}}badge-void{{end}}" style="width: {{.Offense.BarPct}}%;"></div>
+          </div>
+        </div>
+        <span class="h-3 w-px shrink-0 bg-line-strong" aria-hidden="true"></span>
+        <div class="flex min-w-0 flex-1 items-center gap-1">
+          <div class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2" title="{{.Defense.Team}} defense {{.Defense.RankText}}">
+            <div class="h-full rounded-full border {{if .Defense.HasEPA}}{{.Defense.BadgeClass}}{{else}}badge-void{{end}}" style="width: {{.Defense.BarPct}}%;"></div>
+          </div>
+          <span class="w-7 shrink-0 font-mono text-2xs font-semibold tabular-nums {{if .Defense.HasEPA}}text-surface-ink{{else}}text-surface-ink-subtle{{end}}">{{.Defense.RankText}}</span>
+        </div>
+      </div>
+    </div>
+  {{end}}
+</div>
+{{end}}
+{{end}}
+
+{{define "research-preview-pricing"}}
+{{if .DevigEdge}}
+<div
+  class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 rounded-lg border border-line bg-surface px-2 py-1"
+  data-preview-fair
+>
+  <span class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">{{template "term-tip" (termTipContext "fair-odds" "research-preview-pricing" "Fair" .From)}}</span>
+  <span class="font-mono text-2xs font-semibold leading-snug tabular-nums text-surface-ink">{{.DevigEdge}}</span>
+</div>
+{{end}}
+{{end}}
+
+{{define "research-bet-preview"}}
+<div class="space-y-1.5 pt-1.5 text-xs" data-bet-preview>
+  {{if .Missing}}
+    <p class="text-xs text-surface-ink-muted" data-bet-preview-empty>{{.MissingMessage}}</p>
+  {{else}}
+    {{if .Thesis}}
+      <p class="text-xs font-medium leading-snug text-surface-ink" data-bet-preview-thesis>{{annotateTermsDrill .Thesis .From}}</p>
+    {{end}}
+
+    {{if .Movement}}
+      <div class="pt-0.5">{{template "line-movement" .Movement}}</div>
+    {{end}}
+
+    {{if .PlayerChart}}
+      {{template "research-preview-player-chart" .PlayerChart}}
+    {{else if .FormChart}}
+      {{template "research-preview-team-form" .FormChart}}
+    {{else if .EPAMatchups}}
+      {{template "research-preview-epa-matchup" .EPAMatchups}}
+    {{else if .PropBar}}
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-2xs" data-preview-driver="Last-5 median" data-preview-prop-fallback>
+        <span class="font-semibold text-surface-ink">
+          L5 Med <span class="font-mono tabular-nums">{{.PropBar.Median}}</span>
+          <span class="font-normal text-surface-ink-muted">vs Line</span>
+          <span class="font-mono tabular-nums">{{.PropBar.Line}}</span>
+        </span>
+        {{if .PropBar.HitRate}}
+          <span class="shrink-0 rounded-full border {{if .PropBar.Favorable}}border-positive bg-positive-soft text-positive-ink{{else}}border-line bg-surface text-surface-ink-muted{{end}} px-1.5 py-0.5 font-mono text-2xs font-semibold tabular-nums">
+            {{.PropBar.HitRate}} over
+          </span>
+        {{end}}
+      </div>
+    {{end}}
+
+    {{if or .TileDrivers .Pricing.DevigEdge}}
+      <div class="flex flex-wrap gap-1" data-bet-preview-drivers>
+        {{range .TileDrivers}}
+          <div
+            class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 rounded-lg border px-2 py-1 {{if eq .Tone "positive"}}border-positive bg-positive-soft{{else if eq .Tone "warning"}}border-warning bg-warning-soft{{else}}border-line bg-surface{{end}}"
+            data-preview-driver="{{.Label}}"
+          >
+            <span class="text-2xs font-semibold uppercase tracking-wide {{if eq .Tone "positive"}}text-positive-ink{{else if eq .Tone "warning"}}text-warning-ink{{else}}text-surface-ink-muted{{end}}">{{.Label}}</span>
+            <span class="break-words font-mono text-2xs font-semibold leading-snug text-surface-ink">{{.Value}}</span>
+          </div>
+        {{end}}
+        {{if .Pricing.DevigEdge}}
+          {{template "research-preview-pricing" .Pricing}}
+        {{end}}
+      </div>
+    {{end}}
+
+    {{if .InjuryPills}}
+      <div class="flex flex-wrap gap-1 text-2xs text-surface-ink-muted" data-preview-injuries>
+        {{range .InjuryPills}}
+          <span class="rounded border border-line bg-surface px-1.5 py-0.5">{{if .Team}}{{.Team}} {{end}}{{.Name}} ({{.Status}})</span>
+        {{end}}
+      </div>
+    {{end}}
+
+    {{if .DetailHref}}
+      <div class="text-xs">
+        <a
+          href="{{.DetailHref}}"
+          class="font-semibold text-surface-ink underline decoration-line-strong underline-offset-2 hover:opacity-75"
+          >Full breakdown &amp; charts &rarr;</a
+        >
+      </div>
+    {{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "research-leg-preview"}}
+<div class="space-y-1.5 text-xs" data-leg-research-preview="{{.LegID}}">
+  {{if .Missing}}
+    <p class="text-2xs text-surface-ink-muted" data-leg-research-preview-empty>{{.MissingMessage}}</p>
+  {{else if .Player}}
+    {{$p := .Player}}
+    <div class="flex flex-wrap items-center justify-between gap-1.5">
+      <div class="flex min-w-0 items-center gap-1.5">
+        <span class="ui-identity-wrap font-semibold text-surface-ink">{{$p.Name}}</span>
+        {{if $p.Jersey}}<span class="font-mono text-2xs font-semibold tabular-nums text-surface-ink-muted" data-player-jersey>#{{$p.Jersey}}</span>{{end}}
+        {{if $p.InjuryStatus}}<span class="rounded-full border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-semibold text-warning-ink">{{$p.InjuryStatus}}</span>{{end}}
+      </div>
+      {{if $p.ActiveMarketName}}
+        <span class="shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-2xs font-medium text-surface-ink-muted">{{$p.ActiveMarketName}}{{if $p.HasLine}} {{$p.LineStr}}{{end}}</span>
+      {{end}}
+    </div>
+
+    <div class="flex flex-wrap items-center gap-1.5 text-2xs tabular-nums">
+      {{if $p.L5Median}}<span class="rounded border border-line bg-surface px-1.5 py-0.5 text-surface-ink">L5 Med <strong class="font-mono">{{$p.L5Median}}</strong></span>{{end}}
+      {{if $p.L5HitRate}}<span class="rounded border border-line bg-surface px-1.5 py-0.5 text-surface-ink">L5 Hit <strong class="font-mono">{{$p.L5HitRate}}</strong></span>{{end}}
+      {{if $p.SeasonMean}}<span class="rounded border border-line bg-surface px-1.5 py-0.5 text-surface-ink-muted">Season <strong class="font-mono text-surface-ink">{{$p.SeasonMean}}</strong></span>{{end}}
+    </div>
+
+    {{template "research-preview-player-chart" $p.PlayerChart}}
+
+    {{if or $p.Matchup $p.OppPosBadge $p.OppOverallBadge}}
+      <div class="flex flex-wrap items-center gap-1.5 text-2xs text-surface-ink-muted">
+        {{if $p.Matchup}}
+          <span class="font-medium text-surface-ink">{{$p.Matchup.OpponentLabel}}</span>
+          {{if $p.Matchup.Weather}}<span>&middot; {{$p.Matchup.Weather}}</span>{{end}}
+        {{end}}
+        {{with $p.OppPosBadge}}<span class="rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.BadgeClass}}">{{.Label}}</span>{{end}}
+        {{with $p.OppOverallBadge}}<span class="rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.BadgeClass}}">{{.Label}}</span>{{end}}
+      </div>
+    {{end}}
+
+    {{if .DetailHref}}
+      <div class="pt-0.5">
+        <a href="{{.DetailHref}}" class="text-2xs font-semibold text-surface-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Full player research &rarr;</a>
+      </div>
+    {{end}}
+  {{else if .TeamContext}}
+    {{$tc := .TeamContext}}
+    <div class="flex flex-wrap items-center justify-between gap-1.5">
+      <span class="ui-identity-wrap font-semibold text-surface-ink">{{$tc.Matchup}}</span>
+      {{if $tc.MarketValue}}
+        <span class="rounded border border-line bg-surface px-1.5 py-0.5 font-mono text-2xs font-medium text-surface-ink-muted">{{$tc.MarketLabel}} {{$tc.MarketValue}}</span>
+      {{end}}
+    </div>
+    {{if or $tc.Weather $tc.Venue}}
+      <p class="text-2xs text-surface-ink-muted">
+        {{- if $tc.Weather}}{{$tc.Weather}}{{end -}}
+        {{- if and $tc.Weather $tc.Venue}} &middot; {{end -}}
+        {{- if $tc.Venue}}{{$tc.Venue}}{{end -}}
+      </p>
+    {{end}}
+    {{if $tc.FormChart}}
+      {{template "research-preview-team-form" $tc.FormChart}}
+    {{else}}
+      {{template "research-preview-epa-matchup" $tc.EPAMatchups}}
+    {{end}}
+    {{if .InjuryPills}}
+      <div class="flex flex-wrap gap-1 text-2xs text-surface-ink-muted" data-preview-injuries>
+        {{range .InjuryPills}}
+          <span class="rounded border border-line bg-surface px-1.5 py-0.5">{{if .Team}}{{.Team}} {{end}}{{.Name}} ({{.Status}})</span>
+        {{end}}
+      </div>
+    {{end}}
+    {{if .DetailHref}}
+      <div class="pt-0.5">
+        <a href="{{.DetailHref}}" class="text-2xs font-semibold text-surface-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Full game research &rarr;</a>
+      </div>
+    {{end}}
+  {{end}}
+</div>
+{{end}}
+
+{{define "research-game"}}
+<div id="research-game" class="space-y-2.5 sm:space-y-4">
+  <div class="ui-card ui-card-pad">
+    <div class="flex min-w-0 items-center gap-2">
+      {{template "team-logo" (dict "URL" .AwayLogo "Size" "h-7 w-7")}}
+      <h2 class="ui-page-title ui-identity-wrap min-w-0 text-surface-ink">{{.GameTitle}}</h2>
+      {{template "team-logo" (dict "URL" .HomeLogo "Size" "h-7 w-7")}}
+    </div>
+
+    <!-- Injuries -->
+    <div class="mt-3">
+      <h3 class="ui-section-label text-surface-ink-muted">Key Injuries</h3>
+      <div class="mt-2 space-y-2">
+        {{range .Injuries}}
+          <div class="ui-card-pad rounded-lg border border-line bg-surface-2">
+            <div class="flex items-center gap-2">
+              {{template "team-logo" (dict "URL" .LogoURL "Size" "h-4 w-4")}}
+              <h4 class="ui-card-title text-surface-ink">{{.Team}}</h4>
+            </div>
+            {{if .Injuries}}
+              <ul class="mt-1.5 space-y-1">
+                {{range .Injuries}}
+                  <li class="flex items-center justify-between gap-2 text-xs">
+                    <div class="flex min-w-0 items-center gap-2">
+                      {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
+                      <span class="shrink-0 rounded border border-line bg-surface px-1.5 py-0.5 text-2xs font-semibold text-surface-ink-muted">{{.Position}}</span>
+                      {{if .AthleteID}}
+                        <a href="/build/players/{{.AthleteID}}" class="ui-identity-wrap min-w-0 font-medium text-surface-ink hover:underline">{{.FullName}}</a>
+                      {{else}}
+                        <span class="ui-identity-wrap min-w-0 font-medium text-surface-ink">{{.FullName}}</span>
+                      {{end}}
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2 text-right text-surface-ink-muted">
+                      {{if .Detail}}<span class="text-2xs text-surface-ink-subtle">{{.Detail}}</span>{{end}}
+                      <span class="rounded border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-medium text-warning-ink">{{.Status}}</span>
+                    </div>
+                  </li>
+                {{end}}
+              </ul>
+            {{else}}
+              <p class="mt-1 text-xs text-surface-ink-subtle">No key injuries reported.</p>
+            {{end}}
+          </div>
+        {{else}}
+          <p class="text-xs text-surface-ink-subtle">No injury reports available.</p>
+        {{end}}
+      </div>
+    </div>
+
+    <!-- Player Matches -->
+    <div class="mt-4 border-t border-line pt-3 sm:mt-6 sm:pt-4">
+      <div class="flex items-center justify-between">
+        <div>
+          <h3 class="ui-section-label text-surface-ink-muted">Player Matches</h3>
+          <p class="text-xs text-surface-ink-subtle">Resolve sportsbook prop player names to ESPN roster athletes.</p>
+        </div>
+      </div>
+
+      {{if .Matches}}
+        <div class="ui-row-list mt-2.5 overflow-hidden rounded-lg border border-line bg-surface-2">
+          {{range .Matches}}
+            <div class="ui-row-item flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="min-w-0">
+                <span class="font-medium text-surface-ink">{{.OddsName}}</span>
+                {{if .Team}}<span class="text-surface-ink-subtle">({{.Team}})</span>{{end}}
+              </div>
+              <div class="flex shrink-0 items-center gap-2">
+                {{if .Matched}}
+                  {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Size" "h-6 w-6" "TextSize" "text-2xs")}}
+                  <span class="text-surface-ink-muted">
+                    &rarr; <a href="/build/players/{{.ESPNAthleteID}}" class="font-medium text-surface-ink underline hover:text-surface-ink-muted">{{.AthleteName}} ({{.Position}})</a>
+                  </span>
+                  {{if .Manual}}
+                    <span class="rounded border border-accent bg-accent-soft px-1.5 py-0.5 text-2xs font-semibold text-surface-ink">Manual</span>
+                  {{else}}
+                    <span class="rounded border border-line bg-surface px-1.5 py-0.5 text-2xs text-surface-ink-muted">Auto</span>
+                  {{end}}
+                {{else}}
+                  <span class="rounded border border-warning bg-warning-soft px-1.5 py-0.5 text-2xs font-semibold text-warning-ink">Unmatched</span>
+                {{end}}
+              </div>
+            </div>
+          {{end}}
+        </div>
+
+        <!-- Manual match fix form -->
+        <form
+          action="/build/matches"
+          method="POST"
+          hx-post="/build/matches"
+          hx-target="#research-game"
+          hx-swap="outerHTML"
+          class="ui-card-pad mt-3 space-y-2.5 rounded-lg border border-line bg-surface-2 sm:mt-4 sm:space-y-3"
+        >
+          <input type="hidden" name="game_id" value="{{.GameID}}">
+          <p class="text-xs font-semibold text-surface-ink">Manual match fix</p>
+          <div class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            <div>
+              <label for="match-odds-name" class="block text-2xs text-surface-ink-muted mb-1">Prop Name</label>
+              <select
+                id="match-odds-name"
+                name="odds_name"
+                class="min-h-11 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-surface-ink"
+                required
+              >
+                <option value="">Select prop player...</option>
+                {{range .Matches}}
+                  <option value="{{.OddsName}}">{{.OddsName}} ({{.Team}})</option>
+                {{end}}
+              </select>
+            </div>
+            <div>
+              <label for="match-team" class="block text-2xs text-surface-ink-muted mb-1">Team</label>
+              <select
+                id="match-team"
+                name="team"
+                class="min-h-11 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-surface-ink"
+                required
+              >
+                {{if .AwayTeam}}<option value="{{.AwayTeam}}">{{.AwayTeam}}</option>{{end}}
+                {{if .HomeTeam}}<option value="{{.HomeTeam}}">{{.HomeTeam}}</option>{{end}}
+              </select>
+            </div>
+            <div>
+              <label for="match-athlete" class="block text-2xs text-surface-ink-muted mb-1">ESPN Athlete</label>
+              <select
+                id="match-athlete"
+                name="athlete_id"
+                class="min-h-11 w-full rounded-md border border-line-strong bg-surface px-2.5 py-1.5 text-xs text-surface-ink"
+                required
+              >
+                <option value="">Select athlete...</option>
+                {{range .RosterOptions}}
+                  <option value="{{.AthleteID}}">{{.FullName}} ({{.Position}} - {{.Team}})</option>
+                {{end}}
+              </select>
+            </div>
+          </div>
+          <button
+            data-track="save-match"
+            type="submit"
+            class="ui-btn ui-btn--primary ui-btn--sm"
+          >
+            Save match
+          </button>
+        </form>
+      {{else}}
+        <p class="mt-2 text-xs text-surface-ink-subtle">No prop players available for this game yet.</p>
+      {{end}}
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "research-player"}}
+<div
+  id="research-player"
+  class="space-y-2.5 sm:space-y-4"
+  data-player-embedded="{{if .Embedded}}true{{else}}false{{end}}"
+>
+  {{if not .Embedded}}
+    <div class="ui-card ui-card-pad" data-player-header>
+      <!-- Header -->
+      <div class="flex items-start justify-between gap-3">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          {{template "player-portrait" (dict "URL" .HeadshotURL "Initials" .Initials "Jersey" .Jersey "Size" "h-12 w-12" "TextSize" "text-sm")}}
+          <div class="min-w-0 flex-1">
+            <h2 class="ui-page-title ui-identity-wrap text-surface-ink">{{.Name}}</h2>
+            <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-surface-ink-muted">
+              {{template "team-logo" (dict "URL" .TeamLogo "Size" "h-4 w-4")}}
+              <span>{{if .Team}}{{.Team}}{{end}}{{if and .Team .Position}} &middot; {{end}}{{if .Position}}{{.Position}}{{end}}</span>
+              {{if .GamesPlayed}}
+                <span class="text-surface-ink-subtle">&middot;</span>
+                <span class="font-mono tabular-nums">{{template "term-tip" (termTip "gp" (printf "%d GP" .GamesPlayed) "/build")}}</span>
+              {{end}}
+            </div>
+          </div>
+        </div>
+        {{if .InjuryStatus}}
+          <div class="flex shrink-0 items-center gap-1.5">
+            <span class="rounded-full border border-danger bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger-ink">
+              {{.InjuryStatus}}
+            </span>
+          </div>
+        {{end}}
+      </div>
+
+      <!-- Phone-first matchup context strip: matchup line, then conditions -->
+      {{if .Matchup}}
+        <div class="mt-2.5 space-y-1 rounded-lg border border-line bg-surface-2 px-2.5 py-2 text-xs text-surface-2-ink-muted" data-player-matchup>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <div class="flex items-center gap-1.5 font-semibold text-surface-ink">
+              {{template "team-logo" (dict "URL" .Matchup.OpponentLogo "Size" "h-4 w-4")}}
+              <span>{{.Matchup.OpponentLabel}}</span>
+            </div>
+            {{if or .Matchup.Spread .Matchup.GameTotal}}
+              <span class="text-surface-ink-subtle">&middot;</span>
+              <span>
+                {{if .Matchup.Spread}}Spread <span class="font-mono font-semibold tabular-nums text-surface-ink">{{.Matchup.Spread}}</span>{{end}}
+                {{if and .Matchup.Spread .Matchup.GameTotal}} &middot; {{end}}
+                {{if .Matchup.GameTotal}}O/U <span class="font-mono font-semibold tabular-nums text-surface-ink">{{.Matchup.GameTotal}}</span>{{end}}
+              </span>
+            {{end}}
+          </div>
+          {{if .Matchup.Weather}}
+            <div class="text-surface-ink-muted">{{.Matchup.Weather}}</div>
+          {{end}}
+        </div>
+      {{end}}
+    </div>
+  {{end}}
+
+  <!-- Game Log chart directly under the header -->
+  <div
+    class="ui-card ui-card-pad"
+    data-player-chart-card
+    {{if .ChartDense}}data-chart-dense="true"{{end}}
+    {{if .ChartHideResults}}data-chart-hide-results="true"{{end}}
+  >
+    <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
+      <h3 class="ui-section-label text-surface-ink-muted">
+        {{if eq .Window "l10"}}Last 10 Games{{else if eq .Window "season"}}Season{{else}}Last 5 Games{{end}} · {{.ActiveMarketName}}
+      </h3>
+      {{if .WindowOptions}}
+        <div class="ui-segmented shrink-0" role="group" aria-label="Chart window">
+          {{range .WindowOptions}}
+            <a
+              href="{{.Href}}"
+              hx-get="{{.Href}}"
+              hx-target="#research-player"
+              hx-swap="outerHTML"
+              data-track="research-window-toggle"
+              {{if .Active}}aria-current="true"{{end}}
+            >
+              {{.Label}}
+            </a>
+          {{end}}
+        </div>
+      {{end}}
+    </div>
+
+    {{if .Embedded}}
+      <div class="mt-2 space-y-1 text-2xs text-surface-ink-muted" data-player-embedded-meta>
+        {{if or .InjuryStatus (and .Matchup (or .Matchup.Spread .Matchup.GameTotal))}}
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            {{if .InjuryStatus}}
+              <span class="rounded-full border border-danger bg-danger-soft px-2 py-0.5 text-2xs font-semibold text-danger-ink">{{.InjuryStatus}}</span>
+            {{end}}
+            {{if .Matchup}}
+              {{if or .Matchup.Spread .Matchup.GameTotal}}
+                <span>
+                  {{if .Matchup.Spread}}Spread <span class="font-mono font-semibold tabular-nums text-surface-ink">{{.Matchup.Spread}}</span>{{end}}
+                  {{if and .Matchup.Spread .Matchup.GameTotal}} &middot; {{end}}
+                  {{if .Matchup.GameTotal}}O/U <span class="font-mono font-semibold tabular-nums text-surface-ink">{{.Matchup.GameTotal}}</span>{{end}}
+                </span>
+              {{end}}
+            {{end}}
+          </div>
+        {{end}}
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1" data-player-embedded-conditions>
+          {{if .Matchup}}{{if .Matchup.Weather}}<span>{{.Matchup.Weather}}</span>{{end}}{{end}}
+          {{if .GamesPlayed}}
+            <span class="font-mono tabular-nums">{{template "term-tip" (termTip "gp" (printf "%d GP" .GamesPlayed) "/build")}}</span>
+          {{end}}
+        </div>
+      </div>
+    {{end}}
+
+    <!-- Market selector: one scrollable row so the chart stays above the fold -->
+    {{if .AvailableMarkets}}
+      <nav class="ui-strip no-scrollbar -mx-1 mt-2.5 min-w-0 overflow-x-auto sm:mt-3" aria-label="Markets">
+        <div class="flex w-max shrink-0 items-center gap-1.5 px-1">
+          {{range .AvailableMarkets}}
+            <a
+              href="{{.Href}}"
+              hx-get="{{.Href}}"
+              hx-target="#research-player"
+              hx-swap="outerHTML"
+              {{if .Active}}aria-current="true"{{end}}
+              class="ui-chip ui-chip--compact shrink-0{{if .Active}} is-active{{end}}"
+            >
+              {{.Label}}
+            </a>
+          {{end}}
+        </div>
+      </nav>
+    {{end}}
+
+    {{if .PlayerChart.Bars}}
+      <div class="mt-2.5" data-bar-detail-scope>
+        {{if or .PlayerChart.HasOwnLines .PlayerChart.HasLine}}
+          <div class="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-surface-ink-muted" data-player-chart-legend>
+            {{if .PlayerChart.HasLine}}
+              <span class="inline-flex items-center gap-1.5">
+                <span class="inline-block w-4 border-t-2 border-dashed border-warning" aria-hidden="true"></span>
+                <span class="font-mono font-semibold tabular-nums text-warning-ink">O/U {{.PlayerChart.LineStr}}</span>
+              </span>
+            {{end}}
+            {{if .PlayerChart.HasOwnLines}}
+              <span class="inline-flex items-center gap-1.5">
+                <span class="inline-block w-4 border-t-2 border-surface-ink" aria-hidden="true"></span>
+                <span>That week's line</span>
+              </span>
+            {{end}}
+          </div>
+        {{end}}
+        <div class="{{if .ChartScrollable}}overflow-x-auto{{end}}" data-player-chart-scroll>
+          <div class="pt-7"{{if .ChartScrollable}} style="--chart-min-width: {{.ChartMinWidthPx}}px; --chart-compact-min-width: {{.ChartCompactMinWidthPx}}px;"{{end}}>
+            <div class="relative h-40">
+              {{if .PlayerChart.HasLine}}
+                <div
+                  class="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-warning"
+                  style="bottom: {{.PlayerChart.LinePct}}%;"
+                  title="O/U {{.PlayerChart.LineStr}}"
+                ></div>
+              {{end}}
+              <div class="relative flex h-full min-w-0 items-end gap-1.5 sm:gap-3" data-chart-cols data-player-chart-plot>
+                {{range .PlayerChart.Bars}}
+                  <button
+                    type="button"
+                    data-track="research-bar-inspect"
+                    data-bar-inspect="{{.Index}}"
+                    data-bar-title="{{.Label}} &middot; {{.ValueStr}}{{if .ResultText}} {{.ResultText}}{{end}}"
+                    {{if .Weather}}data-bar-weather="{{.Weather}}"{{end}}
+                    {{if .OverallDef}}data-bar-def-overall="{{.OverallDef.Label}}"{{end}}
+                    {{if .PosDef}}data-bar-def-pos="{{.PosDef.Label}}"{{end}}
+                    {{if .HasOwnLine}}data-bar-own-line="Week line {{.LineValue}} &middot; {{if .BeatOwnLine}}Beat{{else}}Missed{{end}}"{{end}}
+                    aria-expanded="false"
+                    aria-label="{{.Label}} {{.ValueStr}}{{if .ResultText}}, {{.ResultText}}{{end}}"
+                    class="relative flex h-full min-w-0 flex-1 items-end justify-center rounded-sm"
+                  >
+                    <span
+                      class="relative block w-full"
+                      style="height: {{.HeightPct}}%; min-height: 2px;"
+                    >
+                      <span class="block h-full w-full rounded-t-md border-t-2 {{.ResultClass}}"></span>
+                      <span class="ui-bar-value pointer-events-none absolute inset-x-0 -top-5 whitespace-nowrap text-center font-mono text-2xs font-bold tabular-nums text-surface-ink">
+                        {{.ValueStr}}{{if and .ResultText (not $.ChartHideResults)}} <span class="{{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">{{.ResultText}}</span>{{end}}
+                      </span>
+                    </span>
+                    {{if .HasOwnLine}}
+                      <span
+                        class="pointer-events-none absolute inset-x-0 z-10 block border-t-2 border-surface-ink"
+                        style="bottom: {{.LinePct}}%;"
+                        title="That week's line: {{.LineValue}} · {{if .BeatOwnLine}}Beat{{else}}Did not beat{{end}} line"
+                        data-own-line-tick
+                      ></span>
+                    {{end}}
+                  </button>
+                {{end}}
+                {{if .CorrelatedStats}}
+                  <svg
+                    class="pointer-events-none absolute inset-0 z-20 h-full w-full overflow-visible"
+                    viewBox="0 0 100 100"
+                    preserveAspectRatio="none"
+                    aria-hidden="true"
+                    data-player-chart-overlay
+                  >
+                    {{range .CorrelatedStats}}
+                      {{with .Overlay}}
+                        <g data-overlay-series="{{.Key}}" hidden>
+                          <polyline
+                            points="{{.Points}}"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="2"
+                            stroke-linecap="round"
+                            stroke-linejoin="round"
+                            vector-effect="non-scaling-stroke"
+                            class="text-accent-text"
+                          />
+                        </g>
+                      {{end}}
+                    {{end}}
+                  </svg>
+                  {{range .CorrelatedStats}}
+                    {{with .Overlay}}
+                      <span class="pointer-events-none absolute inset-0 z-30" data-overlay-series="{{.Key}}" aria-hidden="true" hidden>
+                        {{range .Dots}}
+                          <span class="ui-overlay-dot" style="left: {{.X}}%; top: {{.Y}}%;"></span>
+                        {{end}}
+                      </span>
+                    {{end}}
+                  {{end}}
+                {{end}}
+              </div>
+            </div>
+
+            <div class="mt-1.5 flex items-start gap-1.5 sm:gap-3" data-chart-cols>
+              {{range .PlayerChart.Bars}}
+                <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
+                  <span class="max-w-full truncate text-2xs font-medium text-surface-ink">{{.Label}}</span>
+                </div>
+              {{end}}
+            </div>
+
+            <div
+              class="mt-2 flex flex-wrap items-center gap-1.5 rounded-md border border-line bg-surface px-2 py-1.5 text-2xs text-surface-ink-subtle"
+              data-bar-detail-strip
+              data-bar-detail-empty=""
+              aria-live="polite"
+              hidden
+            ></div>
+
+            {{if .CorrelatedStats}}
+              <div class="mt-2 space-y-1 border-t border-line pt-2" data-correlated-stats>
+                {{range .CorrelatedStats}}
+                  <div
+                    class="border-t border-line pt-1.5 first:border-t-0 first:pt-0"
+                    data-correlated-stat="{{.Key}}"
+                    data-trend="{{.Trend}}"
+                  >
+                    <div class="flex items-center gap-1 text-2xs font-semibold text-surface-ink">
+                      <span>{{.Label}}</span>
+                      {{if .TermSlug}}{{template "term-tip" (termTip .TermSlug "?" "/build")}}{{end}}
+                      <span class="ml-auto font-normal {{.TrendClass}}" title="Recent 3 avg {{.RecentAvg}} vs season {{.SeasonAvg}} ({{.Delta}})">
+                        {{.TrendArrow}} {{.Delta}}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      data-track="research-overlay-toggle"
+                      data-overlay-toggle="{{.Key}}"
+                      aria-pressed="false"
+                      aria-label="Overlay {{.Label}} on chart"
+                      {{if not .Overlay}}disabled{{end}}
+                      class="mt-0.5 flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-md border border-transparent py-1 transition-colors hover:border-line hover:bg-surface disabled:cursor-default disabled:opacity-60 sm:gap-3"
+                      data-chart-cols
+                    >
+                      {{range .Values}}
+                        <span class="min-w-0 flex-1 truncate text-center font-mono text-2xs tabular-nums {{if .HasValue}}text-surface-ink-muted{{else}}text-surface-ink-subtle{{end}}">
+                          {{if .HasValue}}{{.Display}}{{else}}&mdash;{{end}}
+                        </span>
+                      {{end}}
+                    </button>
+                  </div>
+                {{end}}
+              </div>
+            {{end}}
+          </div>
+        </div>
+      </div>
+    {{else}}
+      <p class="mt-2 text-xs text-surface-ink-subtle">No game log stats available for this market.</p>
+    {{end}}
+
+    <div class="mt-2.5 space-y-2 border-t border-line pt-2.5 sm:mt-3 sm:pt-3" data-shape-usage>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="ui-section-label text-surface-ink-muted">Shape &amp; usage</h3>
+        {{if gt .BeatOwnLineTotal 0}}
+          <div
+            class="inline-flex items-center gap-1.5 rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-2xs font-semibold text-surface-2-ink"
+            data-beat-own-line
+          >
+            <span>Beat own line</span>
+            <span class="font-mono tabular-nums">{{.BeatOwnLineRate}}</span>
+          </div>
+        {{end}}
+      </div>
+
+      {{if .RangeBullet}}
+        <div
+          class="ui-card-pad rounded-lg border border-line bg-surface-2"
+          data-range-bullet
+          aria-label="L5 range {{.RangeBullet.RangeLabel}}"
+        >
+          <div class="flex items-center justify-between gap-2 text-2xs">
+            <span class="font-semibold text-surface-ink-muted">L5 range</span>
+            <span class="font-mono font-semibold tabular-nums text-surface-ink">{{.RangeBullet.RangeLabel}}</span>
+          </div>
+          <div class="relative mt-2 h-5">
+            <div class="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-surface"></div>
+            <div class="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-accent opacity-40" style="left: {{.RangeBullet.MinPct}}%; width: {{.RangeBullet.SpanPct}}%;"></div>
+            <div class="absolute bottom-1 top-1 w-0.5 -translate-x-1/2 rounded bg-surface-ink" style="left: {{.RangeBullet.MedianPct}}%;" title="L5 median {{.RangeBullet.MedianLabel}}"></div>
+            {{if .RangeBullet.HasSeason}}
+              <div class="absolute top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full border border-surface bg-surface-ink-muted" style="left: {{.RangeBullet.SeasonPct}}%;" title="Season mean {{.RangeBullet.SeasonLabel}}"></div>
+            {{end}}
+            {{if .RangeBullet.HasLine}}
+              <div class="absolute -bottom-0.5 -top-0.5 w-0.5 -translate-x-1/2 rounded bg-warning" style="left: {{.RangeBullet.LinePct}}%;" title="Line {{.RangeBullet.LineLabel}}"></div>
+            {{end}}
+          </div>
+          <div class="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-2xs text-surface-ink-muted">
+            <span>L5 median <strong class="font-mono tabular-nums text-surface-ink">{{if .L5Median}}{{.L5Median}}{{else}}--{{end}}</strong></span>
+            <span>Season mean <strong class="font-mono tabular-nums text-surface-ink">{{if .SeasonMean}}{{.SeasonMean}}{{else}}--{{end}}</strong></span>
+            {{if .HasLine}}
+              <span>Line <strong class="font-mono tabular-nums text-warning-ink">{{.LineStr}}</strong></span>
+            {{end}}
+          </div>
+        </div>
+      {{end}}
+
+      {{with .ExpectedVsActual}}
+        <div class="ui-card-pad rounded-lg border border-line bg-surface-2" data-expected-vs-actual>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="inline-flex items-center gap-1 text-2xs font-semibold text-surface-ink-muted">
+              Actual vs expected
+              {{template "term-tip" (termTip "xyds" "?" "/build")}}
+            </span>
+            <span class="rounded-full border px-2 py-0.5 text-2xs font-semibold {{if .Over}}border-positive bg-positive-soft text-positive-ink{{else}}border-warning bg-warning-soft text-warning-ink{{end}}">
+              {{.Summary}}
+            </span>
+          </div>
+          <div class="mt-2 space-y-1.5">
+            <div class="flex items-center gap-2 text-2xs">
+              <span class="w-14 shrink-0 text-surface-ink-muted">Actual</span>
+              <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface">
+                <div class="h-full rounded-full {{if .Over}}bg-positive{{else}}bg-danger{{end}}" style="width: {{.ActualPct}}%;"></div>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 text-2xs">
+              <span class="w-14 shrink-0 text-surface-ink-muted">Expected</span>
+              <div class="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-surface">
+                <div class="h-full rounded-full bg-surface-ink-muted opacity-60" style="width: {{.ExpectedPct}}%;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      {{end}}
+
+      {{if .UsageTiles}}
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {{range .UsageTiles}}
+            <div class="ui-card-pad rounded-lg border border-line bg-surface-2 text-center" data-usage-tile>
+              <div class="flex items-center justify-center gap-1 text-2xs font-semibold text-surface-ink-muted">
+                <span class="min-w-0 truncate">{{.Label}}</span>
+                {{if .TermSlug}}{{template "term-tip" (termTip .TermSlug "?" "/build")}}{{end}}
+              </div>
+              <div class="mt-1 flex items-center justify-center gap-1.5">
+                <p class="font-mono text-base font-bold tabular-nums text-surface-ink">{{.Value}}</p>
+                {{if .SparklinePoints}}
+                  <svg viewBox="0 0 48 16" class="h-4 w-10 shrink-0 text-accent-text" preserveAspectRatio="none" aria-hidden="true" data-usage-sparkline>
+                    <polyline points="{{.SparklinePoints}}" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke" />
+                  </svg>
+                {{end}}
+              </div>
+            </div>
+          {{end}}
+        </div>
+      {{end}}
+    </div>
+  </div>
+
+  <!-- Opposing Defense Last-5 Chart -->
+  {{if .OppDefenseChart}}
+    <div class="ui-card ui-card-pad" data-opp-defense-chart>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h3 class="ui-section-label text-surface-ink-muted">
+          {{.OppDefenseTitle}}
+        </h3>
+        {{if or .OppOverallBadge .OppPosBadge}}
+          <div class="flex items-center gap-1.5">
+            {{if .OppOverallBadge}}
+              <span class="rounded border px-1.5 py-0.5 text-2xs font-semibold {{.OppOverallBadge.BadgeClass}}">
+                {{.OppOverallBadge.Label}}
+              </span>
+            {{end}}
+            {{if .OppPosBadge}}
+              <span class="rounded border px-1.5 py-0.5 text-2xs font-semibold {{.OppPosBadge.BadgeClass}}">
+                {{.OppPosBadge.Label}}
+              </span>
+            {{end}}
+          </div>
+        {{end}}
+      </div>
+
+      <div class="mt-2.5 rounded-lg border border-line bg-surface-2 px-2 pt-6 pb-2 sm:mt-3 sm:px-3">
+        {{if .OppDefenseChart.HasLine}}
+          <div class="mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-surface-ink-muted">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="inline-block w-4 border-t-2 border-dashed border-warning" aria-hidden="true"></span>
+              <span class="font-mono font-semibold tabular-nums text-warning-ink">O/U {{.OppDefenseChart.LineStr}}</span>
+            </span>
+          </div>
+        {{end}}
+        <div class="relative h-40">
+          {{if .OppDefenseChart.HasLine}}
+            <div
+              class="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-warning"
+              style="bottom: {{.OppDefenseChart.LinePct}}%;"
+              title="O/U {{.OppDefenseChart.LineStr}}"
+            ></div>
+          {{end}}
+          <div class="flex h-full items-end gap-1.5 sm:gap-4">
+            {{range .OppDefenseChart.Bars}}
+              <div class="flex h-full min-w-0 flex-1 items-end justify-center">
+                <div
+                  class="relative w-full"
+                  style="height: {{.HeightPct}}%; min-height: 2px;"
+                >
+                  <div class="h-full w-full rounded-t-md border-t-2 {{.ResultClass}}"></div>
+                  <span class="ui-bar-value pointer-events-none absolute inset-x-0 -top-5 text-center font-mono text-2xs font-bold tabular-nums text-surface-ink">
+                    {{.ValueStr}}
+                  </span>
+                </div>
+              </div>
+            {{end}}
+          </div>
+        </div>
+
+        <div class="mt-1.5 flex items-start gap-1.5 sm:gap-4">
+          {{range .OppDefenseChart.Bars}}
+            <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5 text-center">
+              {{if .ResultText}}
+                <span class="text-2xs font-semibold leading-tight {{if eq .ResultText "OVER"}}text-positive-ink{{else if eq .ResultText "UNDER"}}text-danger-ink{{else}}text-warning-ink{{end}}">
+                  {{.ResultText}}
+                </span>
+              {{end}}
+              <span class="max-w-full truncate text-2xs font-medium text-surface-ink">{{.Label}}</span>
+              {{if .SubLabel}}
+                <span class="max-w-full truncate text-2xs text-surface-ink-subtle">{{.SubLabel}}</span>
+              {{end}}
+              {{if $.OppDefenseChart.HasOwnLines}}
+                <span
+                  class="max-w-full truncate rounded font-mono text-2xs leading-tight tabular-nums {{if .HasOwnLine}}{{if .BeatOwnLine}}bg-positive-soft font-semibold text-positive-ink{{else}}bg-danger-soft font-semibold text-danger-ink{{end}}{{else}}text-surface-ink-subtle{{end}}"
+                  {{if .HasOwnLine}}title="Week line {{.LineValue}} · {{if .BeatOwnLine}}Beat{{else}}Missed{{end}}"{{end}}
+                >
+                  {{if .HasOwnLine}}vs {{.LineValue}}{{else}}&mdash;{{end}}
+                </span>
+              {{end}}
+              {{if .Weather}}
+                <span class="max-w-full truncate text-2xs leading-tight text-surface-ink-subtle">{{.Weather}}</span>
+              {{end}}
+            </div>
+          {{end}}
+        </div>
+      </div>
+      <div class="mt-2 flex items-center justify-between px-1 text-2xs text-surface-ink-subtle">
+        <span>Oldest</span>
+        <span>Latest</span>
+      </div>
+    </div>
+  {{end}}
+</div>
+{{end}}
+

@@ -19,6 +19,18 @@ const L5MaxBars = 5
 // and actual EWMA output required for Opportunity to mark a leg favorable.
 const MinOpportunityRelGap = 0.10
 
+const (
+	// MinOpportunityYdsGap is the minimum absolute yardage gap (yds/g) required
+	// for Opportunity to mark a leg favorable.
+	MinOpportunityYdsGap = 4.0
+	// MinOpportunityTDGap is the minimum absolute touchdown gap (TD/g) required
+	// for Opportunity to mark a leg favorable.
+	MinOpportunityTDGap = 0.15
+	// MinOpportunityRecGap is the minimum absolute receptions gap (rec/g)
+	// required for Opportunity to mark a leg favorable.
+	MinOpportunityRecGap = 0.4
+)
+
 // L5Signal is a player's recent form against a line.
 type L5Signal struct {
 	Series    []float64 // oldest -> newest, capped at L5MaxBars
@@ -126,12 +138,12 @@ func Opportunity(marketName, side string, stats analyzer.PlayerStats) (Opportuni
 	if isUnder {
 		diff = actual - expected
 	}
-	minAbsGap := 4.0
+	minAbsGap := MinOpportunityYdsGap
 	switch {
 	case isTD:
-		minAbsGap = 0.15
+		minAbsGap = MinOpportunityTDGap
 	case unit == "rec/g":
-		minAbsGap = 0.4
+		minAbsGap = MinOpportunityRecGap
 	}
 	relGap := diff / expected
 	favorable := relGap >= MinOpportunityRelGap && diff >= minAbsGap
@@ -426,6 +438,116 @@ const (
 	StoryRedZone    StoryKind = "red_zone"
 	StoryEnvFunnel  StoryKind = "env_funnel"
 )
+
+// StoryOrder lists the named story angles in canonical display order.
+var StoryOrder = []StoryKind{
+	StoryBounceBack,
+	StoryNextManUp,
+	StoryDueVolume,
+	StoryRedZone,
+	StoryEnvFunnel,
+}
+
+// CueKind names one favorable deterministic research cue.
+type CueKind string
+
+// The favorable stats cues in the order EvaluatePromising returns them.
+const (
+	CueLastFive CueKind = "last_five"
+	CueUsage    CueKind = "usage"
+	CueDefense  CueKind = "defense"
+	CueVacated  CueKind = "vacated"
+	CueGameEnv  CueKind = "game_env"
+	CueRedZone  CueKind = "red_zone"
+)
+
+// Cue is one favorable research cue behind a Promising Picks evaluation. The
+// matching signal field is populated for the cue's kind.
+type Cue struct {
+	Kind        CueKind
+	L5          L5Signal
+	Opportunity OpportunitySignal
+	Defense     DefenseSignal
+	Out         []string
+	Env         GameEnvSignal
+	RedZone     RedZoneSignal
+}
+
+// LegInput holds the leg fields required to evaluate Promising Picks cues,
+// narrative story, and qualification gate.
+type LegInput struct {
+	Market     string
+	Team       string
+	Side       string
+	Position   string
+	PlayerID   string
+	PlayerName string
+	Line       *float64
+}
+
+// PromisingEval is the complete single-pass Promising Picks evaluation for a
+// leg.
+type PromisingEval struct {
+	L5        L5Signal
+	L5OK      bool
+	Cues      []Cue
+	Story     Story
+	Promising bool
+}
+
+// EvaluatePromising computes L5 once, evaluates all six favorable cues in
+// fixed order (last_five, usage, defense, vacated, game_env, red_zone),
+// classifies the lead story, and evaluates the Promising Picks gate
+// (including the Bounce-back exception).
+func EvaluatePromising(in LegInput, game analyzer.Game, stats analyzer.PlayerStats, ripOff bool) PromisingEval {
+	if in.Market == "" || in.Market == market.Other {
+		return PromisingEval{}
+	}
+	l5, l5OK := L5(in.Market, in.Side, in.Line, stats)
+	var cues []Cue
+	var hasOpp, hasDef, hasVacated, hasEnv, hasRZ bool
+	if l5OK && l5.Favorable {
+		cues = append(cues, Cue{Kind: CueLastFive, L5: l5})
+	}
+	if opp, ok := Opportunity(in.Market, in.Side, stats); ok && opp.Favorable {
+		hasOpp = true
+		cues = append(cues, Cue{Kind: CueUsage, Opportunity: opp})
+	}
+	if def, ok := DefenseMatchup(in.Market, in.Team, in.Side, game); ok && def.Tone == "positive" {
+		hasDef = true
+		cues = append(cues, Cue{Kind: CueDefense, Defense: def})
+	}
+	if _, names := VacatedUsage(
+		in.Market,
+		in.Team,
+		in.Side,
+		in.Position,
+		in.PlayerID,
+		in.PlayerName,
+		game,
+		stats,
+	); len(names) > 0 {
+		hasVacated = true
+		cues = append(cues, Cue{Kind: CueVacated, Out: names})
+	}
+	if env, ok := GameEnvironment(in.Market, in.Team, in.Side, game); ok {
+		hasEnv = true
+		cues = append(cues, Cue{Kind: CueGameEnv, Env: env})
+	}
+	if rz, ok := RedZoneRole(in.Market, in.Side, stats); ok {
+		hasRZ = true
+		cues = append(cues, Cue{Kind: CueRedZone, RedZone: rz})
+	}
+	story := ClassifyStory(len(cues), l5, l5OK, hasOpp, hasDef, hasVacated, hasEnv, hasRZ)
+	promising := !ripOff && (IsPromisingGate(len(cues), false, l5, l5OK) || story.Kind == StoryBounceBack)
+	return PromisingEval{
+		L5:        l5,
+		L5OK:      l5OK,
+		Cues:      cues,
+		Story:     story,
+		Promising: promising,
+	}
+}
 
 // Story pairs a short display label with a deterministic ranking score.
 type Story struct {

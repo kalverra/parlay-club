@@ -412,7 +412,7 @@ func TestPickSearchPushURLKeepsTeamFilter(t *testing.T) {
 func TestPickTemplatesUseSharedInclude(t *testing.T) {
 	t.Parallel()
 
-	raw, err := os.ReadFile("../../web/templates/partials.html")
+	raw, err := os.ReadFile("../../web/templates/partials_pick.html")
 	require.NoError(t, err)
 	content := string(raw)
 

@@ -1096,53 +1096,6 @@ func fakeNFLverse(t *testing.T) *httptest.Server {
 	return server
 }
 
-func TestMuxProtectsBugReports(t *testing.T) {
-	t.Parallel()
-
-	shell := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusNoContent)
-	})
-	mux := newMux(
-		shell,
-		http.NotFoundHandler(),
-		http.NotFoundHandler(),
-		nil,
-		http.NotFoundHandler(),
-		nil,
-		nil,
-		nil,
-		nil,
-		newTestHandlers(),
-		nil,
-		passthrough,
-		nil,
-		nil,
-		nil,
-	)
-
-	t.Run("rejects non-HTMX POST", func(t *testing.T) {
-		t.Parallel()
-
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/bug-reports", nil)
-		mux.ServeHTTP(rec, req)
-
-		assert.Equal(t, http.StatusForbidden, rec.Code)
-	})
-
-	t.Run("redirects unauthenticated HTMX POST to login", func(t *testing.T) {
-		t.Parallel()
-
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/bug-reports", nil)
-		req.Header.Set("Hx-Request", "true")
-		mux.ServeHTTP(rec, req)
-
-		assert.Equal(t, http.StatusOK, rec.Code)
-		assert.Equal(t, "/login", rec.Header().Get("Hx-Redirect"))
-	})
-}
-
 // TestMuxProtectsClientTiming proves the beacon sits inside auth while staying
 // outside the HTMX header check: sendBeacon cannot set HX-Request, so an
 // unauthenticated beacon must reach RequireUser instead of a 403.

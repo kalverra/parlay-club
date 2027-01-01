@@ -205,9 +205,9 @@ func evaluateFinalGame(
 		if leg.PlayerID != "" {
 			stats = playerStats[leg.PlayerID]
 		}
-		cues := ScoreLegStatsCues(leg, converted, stats)
-		l5, l5OK := signals.L5(leg.Market, leg.Side, leg.Line, stats)
 		ripOff := report.Value.Tag == analyzer.PriceTagRipOff
+		ev := signals.EvaluatePromising(legToSignalInput(leg), converted, stats, ripOff)
+		cues := cueKindsToStrings(ev.Cues)
 		evalGame.Legs = append(evalGame.Legs, EvaluatedLeg{
 			GameID:      g.ID,
 			Season:      week.Season,
@@ -221,7 +221,7 @@ func evaluateFinalGame(
 			BookCount:   cl.bookCount,
 			StatsCues:   cues,
 			CueCount:    len(cues),
-			IsPromising: signals.IsPromisingGate(len(cues), ripOff, l5, l5OK),
+			IsPromising: ev.Promising,
 		})
 	}
 

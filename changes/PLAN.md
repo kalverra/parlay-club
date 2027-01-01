@@ -49,3 +49,8 @@ Can run `record-real-wager-odds` and `share-page-front-door` in parallel or ahea
 - [ ] **10. `slip-leg-row-one-tap`** (`status: designed`, accepted, `depends_on: price-tag-badge-explainer`) —
       [proposal](slip-leg-row-one-tap/proposal.md) | [design](slip-leg-row-one-tap/design.md)
   - Make slip leg row a single tap target opening leg sheet; move Edit/Delete/Research/Take into sheet.
+
+## Completed Outside Wave Sequence
+
+- [x] **`tighten-promising-picks`** (`status: implemented`) — [proposal](tighten-promising-picks/proposal.md)
+  - Require meaningful usage gap, exclude shaded hot-streak lines, and fix eval single-book noise.

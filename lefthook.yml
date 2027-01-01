@@ -132,6 +132,10 @@ pre-push:
       tags: [test]
       glob:
         - "scripts/**/*.ts"
+        - "web/templates/**"
+        - "web/tailwind/**"
+        - "web/static/app.css"
+        - "internal/web/*.go"
         - "package.json"
         - "package-lock.json"
       run: mise run tooling-test

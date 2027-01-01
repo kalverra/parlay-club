@@ -245,7 +245,7 @@ type MarketEvalBarView struct {
 
 // marketEval serves GET /docs/market-eval from the cached eval.ReportCache
 // without scanning the archive on the request path.
-func (h *slipHandlers) marketEval(w http.ResponseWriter, r *http.Request) {
+func (h *docsHandlers) marketEval(w http.ResponseWriter, r *http.Request) {
 	backURL := safeReturnPath(r.URL.Query().Get("from"))
 	shell := h.pageWithTab(r, "Market-Wide Eval", TabDocs)
 	shell.Back = backOrDefault(r.URL.Query().Get("from"), "/docs")

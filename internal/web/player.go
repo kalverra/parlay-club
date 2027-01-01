@@ -126,7 +126,7 @@ func (h *playerHandlers) standalonePlayer(w http.ResponseWriter, r *http.Request
 
 	body, ok, err := h.loadStandaloneBody(r.Context(), week.ID, playerID)
 	if err != nil {
-		h.slip().serverError(w, err)
+		h.pick().serverError(w, err)
 		return
 	}
 	if !ok {
@@ -134,18 +134,18 @@ func (h *playerHandlers) standalonePlayer(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	page := h.slip().pageWithTab(r, body.Name, TabResearch)
+	page := h.pick().pageWithTab(r, body.Name, TabResearch)
 	page.WeekLabel = weekLabel(week)
 	page.Back = backOrDefault(r.URL.Query().Get("return"), "/build")
 	page.Search = searchContextForRequest(r, 0, false)
-	h.slip().renderPageCtx(r.Context(), w, "player", PlayerPage{
+	h.pick().renderPageCtx(r.Context(), w, "player", PlayerPage{
 		Page: page,
 		Body: body,
 	})
 }
 
 func (h *playerHandlers) slipPlayer(w http.ResponseWriter, r *http.Request) {
-	sh := h.slip()
+	sh := h.pick()
 	slip, user, _, ok := sh.loadSlip(w, r, r.PathValue("id"))
 	if !ok {
 		return
@@ -193,7 +193,7 @@ func (h *playerHandlers) slipPlayer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *playerHandlers) slipPlayerBody(w http.ResponseWriter, r *http.Request) {
-	sh := h.slip()
+	sh := h.pick()
 	slip, user, _, ok := sh.loadSlip(w, r, r.PathValue("id"))
 	if !ok {
 		return
@@ -225,7 +225,7 @@ func (h *playerHandlers) loadProps(w http.ResponseWriter, r *http.Request) {
 
 	slipIDRaw := strings.TrimSpace(r.FormValue("slip_id"))
 	if slipIDRaw != "" {
-		sh := h.slip()
+		sh := h.pick()
 		slip, user, _, ok := sh.loadSlip(w, r, slipIDRaw)
 		if !ok {
 			return
@@ -264,7 +264,7 @@ func (h *playerHandlers) loadProps(w http.ResponseWriter, r *http.Request) {
 	}
 	probe, err := h.researchService().ProbePlayerGame(r.Context(), week.ID, nil, playerID)
 	if err != nil {
-		h.slip().serverError(w, err)
+		h.pick().serverError(w, err)
 		return
 	}
 	if probe.NotFound {
@@ -278,14 +278,14 @@ func (h *playerHandlers) loadProps(w http.ResponseWriter, r *http.Request) {
 	}
 	body, ok, err := h.loadStandaloneBody(r.Context(), week.ID, playerID)
 	if err != nil {
-		h.slip().serverError(w, err)
+		h.pick().serverError(w, err)
 		return
 	}
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	h.slip().renderPartialCtx(r.Context(), w, "player-lines-body", body)
+	h.pick().renderPartialCtx(r.Context(), w, "player-lines-body", body)
 }
 
 func (h *playerHandlers) loadStandaloneBody(
@@ -317,7 +317,7 @@ func (h *playerHandlers) loadSlipPlayer(
 	playerID string,
 	includeDock bool,
 ) (PlayerLinesBodyView, PickDockView, bool, error) {
-	sh := h.slip()
+	sh := h.pick()
 	homeBook := ""
 	if user.HomeBook != nil {
 		homeBook = *user.HomeBook
@@ -364,15 +364,15 @@ func (h *playerHandlers) loadSlipPlayer(
 }
 
 func (h *playerHandlers) viewerHomeBook(ctx context.Context) string {
-	user, ok := h.slip().user(ctx)
+	user, ok := h.pick().user(ctx)
 	if !ok || user.HomeBook == nil {
 		return ""
 	}
 	return *user.HomeBook
 }
 
-func (h *playerHandlers) slip() *slipHandlers {
-	return &slipHandlers{deps: h.deps}
+func (h *playerHandlers) pick() *pickHandlers {
+	return &pickHandlers{baseHandlers{deps: h.deps}}
 }
 
 func buildPlayerLinesBodyView(

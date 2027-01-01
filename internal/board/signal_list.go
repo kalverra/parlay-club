@@ -181,10 +181,12 @@ func BuildSignalList(
 	}
 	legs := make([]SignalLeg, 0, limit)
 	for _, match := range matches[:limit] {
-		game := games[match.row.GameID]
-		reason := buildSignalReason(signal, match.row, game, stats)
+		var reason SignalReason
 		if signal == SignalStats {
 			reason = SignalReason{Cues: match.cues, Story: match.story}
+		} else {
+			game := games[match.row.GameID]
+			reason = buildSignalReason(signal, match.row, game, stats)
 		}
 		legs = append(legs, SignalLeg{
 			Row:    match.row,
@@ -241,8 +243,9 @@ func newSignalMatch(
 		match.pointsBetter = analyzer.ReadMarket(RowToAnalyzerLeg(row), game).PointsBetter
 	case SignalStats:
 		playerStats := signals.LookupPlayerStats(row.PlayerID, row.PlayerName, stats)
-		match.cues = RowStatsCues(row, game, playerStats)
-		match.story = RowStory(row, playerStats, match.cues)
+		ev := signals.EvaluatePromising(rowLegInput(row), game, playerStats, rowIsRipOff(row))
+		match.cues = ev.Cues
+		match.story = ev.Story
 		match.strength = float64(match.story.Score)
 	default:
 		match.strength = row.Report.EV.EVPct
@@ -315,8 +318,8 @@ func buildSignalReason(
 		}
 	case SignalStats:
 		playerStats := signals.LookupPlayerStats(row.PlayerID, row.PlayerName, stats)
-		cues := RowStatsCues(row, game, playerStats)
-		return SignalReason{Cues: cues, Story: RowStory(row, playerStats, cues)}
+		ev := signals.EvaluatePromising(rowLegInput(row), game, playerStats, rowIsRipOff(row))
+		return SignalReason{Cues: ev.Cues, Story: ev.Story}
 	default:
 		return SignalReason{EV: row.Report.EV}
 	}

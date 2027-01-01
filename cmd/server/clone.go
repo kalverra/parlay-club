@@ -328,12 +328,3 @@ func pushKeysFor(cfg config.Config) push.Keys {
 	}
 	return push.Keys{Public: cfg.VAPIDPublicKey, Private: cfg.VAPIDPrivateKey}
 }
-
-// githubTokenFor drops the token in an offline run, so a bug report cannot
-// open a real GitHub issue.
-func githubTokenFor(cfg config.Config) string {
-	if cfg.Offline() {
-		return ""
-	}
-	return cfg.GitHubToken
-}

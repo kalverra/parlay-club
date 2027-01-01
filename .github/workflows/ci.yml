@@ -74,7 +74,7 @@ jobs:
             docker=true
           fi
 
-          if grep -qE '^(scripts/.*\.ts$|package\.json$|package-lock\.json$|tsconfig(\..+)?\.json$|eslint\.config\.js$|\.prettier(rc(\.json)?|ignore)$|mise\.toml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
+          if grep -qE '^(scripts/.*\.ts$|web/templates/|web/tailwind/|web/static/app\.css$|internal/web/.*\.go$|package\.json$|package-lock\.json$|tsconfig(\..+)?\.json$|eslint\.config\.js$|\.prettier(rc(\.json)?|ignore)$|mise\.toml$|\.github/workflows/ci\.yml$)' <<< "$files"; then
             tooling=true
           fi
 

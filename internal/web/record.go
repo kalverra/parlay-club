@@ -595,14 +595,17 @@ type RecordMemberBetView struct {
 	NetVotesNegative   bool
 }
 
-func (h *slipHandlers) recordService() *record.Service {
-	if h.deps.Record != nil {
-		return h.deps.Record
-	}
-	if h.deps.Store == nil {
-		return nil
-	}
-	return record.New(h.deps.Store, h.deps.ReplayCache, h.deps.Logger)
+// recordHandlers serves the Record Book and Weekly Recap routes.
+type recordHandlers struct {
+	baseHandlers
+}
+
+func (h *recordHandlers) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /record", h.recordBook)
+	mux.HandleFunc("GET /record/parts/{part}", h.recordPart)
+	mux.HandleFunc("GET /record/members/{id}", h.recordMember)
+	mux.HandleFunc("GET /record/members/{id}/parts/{part}", h.recordMemberPart)
+	mux.HandleFunc("GET /recap", h.weeklyRecap)
 }
 
 // RecordBookHref builds a Record Book link that keeps only a known mode and a
@@ -726,7 +729,7 @@ func resolveRecordMode(r *http.Request) string {
 
 // recordBook renders the active group's Record Book at GET /record?season=; no season means all time.
 // Pass ?mode=versus for Versus standings or ?mode=pickem for straight-up Pick-Em standings.
-func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
+func (h *recordHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	mode := resolveRecordMode(r)
 	isVersus := mode == recordModeVersus
@@ -808,7 +811,7 @@ func (h *slipHandlers) recordBook(w http.ResponseWriter, r *http.Request) {
 
 // recordSlipModes derives each graded Co-Op slip's display mode from the
 // active group membership and the slip's own member list.
-func (h *slipHandlers) recordSlipModes(
+func (h *recordHandlers) recordSlipModes(
 	ctx context.Context,
 	groupID int64,
 	entries []record.SlipEntry,
@@ -841,7 +844,7 @@ func (h *slipHandlers) recordSlipModes(
 // recordMember renders one group member's season summary, tags, and newest-first
 // graded leg history (or Versus match history / Pick-Em pick history when
 // ?mode=versus or ?mode=pickem) at GET /record/members/{id}?season=.
-func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
+func (h *recordHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	userID, ok := parseID(r.PathValue("id"))
 	if !ok {
@@ -927,7 +930,7 @@ func (h *slipHandlers) recordMember(w http.ResponseWriter, r *http.Request) {
 
 // recordPart serves one follow-up fragment for the group Record Book:
 // graded standings and charts, the grade report, or the paginated slip list.
-func (h *slipHandlers) recordPart(w http.ResponseWriter, r *http.Request) {
+func (h *recordHandlers) recordPart(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	part := r.PathValue("part")
 	if !validRecordPart(part, false) {
@@ -986,7 +989,7 @@ func (h *slipHandlers) recordPart(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h *slipHandlers) buildRecordPartPage(
+func (h *recordHandlers) buildRecordPartPage(
 	ctx context.Context,
 	recSvc *record.Service,
 	group db.Group,
@@ -1080,7 +1083,7 @@ type recordMemberPartReports struct {
 	user   db.User
 }
 
-func (h *slipHandlers) loadRecordMemberPart(
+func (h *recordHandlers) loadRecordMemberPart(
 	ctx context.Context,
 	recSvc *record.Service,
 	groupID, userID int64,
@@ -1146,7 +1149,7 @@ func (h *slipHandlers) loadRecordMemberPart(
 
 // recordMemberPart serves one follow-up fragment for a member's Record Book:
 // graded tags or the paginated leg, match, or pick history.
-func (h *slipHandlers) recordMemberPart(w http.ResponseWriter, r *http.Request) {
+func (h *recordHandlers) recordMemberPart(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	userID, ok := parseID(r.PathValue("id"))
 	if !ok {

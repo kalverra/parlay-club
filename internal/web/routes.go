@@ -9,7 +9,6 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/bankroll"
 	"github.com/kalverra/parlay-club/internal/board"
-	"github.com/kalverra/parlay-club/internal/bugs"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/eval"
 	"github.com/kalverra/parlay-club/internal/live"
@@ -67,7 +66,6 @@ type Dependencies struct {
 	Store       *db.Store
 	Board       *board.Loader
 	Slips       *slips.Service
-	Bugs        *bugs.Service
 	Stream      *live.Stream
 	Refresh     Refresher
 	Reminders   ReminderScheduler
@@ -136,7 +134,20 @@ func NewWithDeps(deps Dependencies) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /static/{path...}", StaticHandler())
 
-	slipRoutes := &slipHandlers{deps: deps}
+	base := baseHandlers{deps: deps}
+	homeRoutes := &homeHandlers{baseHandlers: base}
+	homeRoutes.Routes(mux)
+	docsRoutes := &docsHandlers{baseHandlers: base}
+	docsRoutes.Routes(mux)
+	recordRoutes := &recordHandlers{baseHandlers: base}
+	recordRoutes.Routes(mux)
+	profileRoutes := &profileHandlers{baseHandlers: base}
+	profileRoutes.Routes(mux)
+	scheduleRoutes := &scheduleHandlers{baseHandlers: base}
+	scheduleRoutes.Routes(mux)
+	pickRoutes := &pickHandlers{baseHandlers: base}
+	pickRoutes.Routes(mux)
+	slipRoutes := &slipHandlers{baseHandlers: base}
 	slipRoutes.Routes(mux)
 	bankrollRoutes := &bankrollHandlers{deps: deps}
 	bankrollRoutes.Routes(mux)
@@ -152,8 +163,6 @@ func NewWithDeps(deps Dependencies) http.Handler {
 	playerRoutes.Routes(mux)
 	searchRoutes := &searchHandlers{deps: deps}
 	searchRoutes.Routes(mux)
-	bugRoutes := &bugHandlers{deps: deps}
-	bugRoutes.Routes(mux)
 	pushRoutes := &pushHandlers{deps: deps}
 	pushRoutes.Routes(mux)
 	timingRoutes := &clientTimingHandlers{deps: deps}

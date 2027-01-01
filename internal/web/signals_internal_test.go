@@ -438,3 +438,61 @@ func TestSignalsStateCueParam(t *testing.T) {
 	evState := parseSignalsState(evReq, slip, time.Date(2026, 12, 6, 15, 0, 0, 0, time.UTC))
 	assert.Empty(t, evState.Cue)
 }
+
+func TestSignalsRowGroupsByStoryKindAndKeepsUnknown(t *testing.T) {
+	t.Parallel()
+
+	groupedState := signalsState{
+		Signal: board.SignalStats,
+		Sort:   board.SignalSortStrength,
+	}
+	rows := []SignalRowView{
+		{Text: "no story"},
+		{Text: "custom z", StoryKind: signals.StoryKind("zeta_angle"), StoryLabel: "Zeta angle"},
+		{Text: "due", StoryKind: signals.StoryDueVolume, StoryLabel: "Due for volume"},
+		{Text: "custom a", StoryKind: signals.StoryKind("alpha_angle"), StoryLabel: "Alpha angle"},
+		{Text: "bounce", StoryKind: signals.StoryBounceBack, StoryLabel: "Bounce-back"},
+		{Text: "env", StoryKind: signals.StoryEnvFunnel, StoryLabel: "Game script"},
+	}
+
+	groups := signalsRowGroups(groupedState, rows)
+	require.Len(t, groups, 6)
+	keys := make([]string, len(groups))
+	labels := make([]string, len(groups))
+	for i, g := range groups {
+		keys[i] = g.StoryKey
+		labels[i] = g.Label
+		for _, r := range g.Rows {
+			assert.Empty(t, r.StoryLabel, "grouped rows clear duplicate StoryLabel")
+		}
+	}
+	assert.Equal(t, []string{
+		string(signals.StoryBounceBack),
+		string(signals.StoryDueVolume),
+		string(signals.StoryEnvFunnel),
+		"alpha_angle",
+		"zeta_angle",
+		"more",
+	}, keys)
+	assert.Equal(t, []string{
+		"Bounce-back",
+		"Due for volume",
+		"Game script",
+		"Alpha angle",
+		"Zeta angle",
+		"More picks",
+	}, labels)
+
+	// Ungrouped sorts return nil groups.
+	assert.Nil(t, signalsRowGroups(signalsState{Signal: board.SignalStats, Sort: board.SignalSortChance}, rows))
+	assert.Nil(t, signalsRowGroups(signalsState{Signal: board.SignalEV, Sort: board.SignalSortStrength}, rows))
+}
+
+func TestSignalsGroupedHelper(t *testing.T) {
+	t.Parallel()
+
+	assert.True(t, signalsGrouped(signalsState{Signal: board.SignalStats, Sort: board.SignalSortStrength}))
+	assert.False(t, signalsGrouped(signalsState{Signal: board.SignalStats, Sort: board.SignalSortChance}))
+	assert.False(t, signalsGrouped(signalsState{Signal: board.SignalStats, Sort: board.SignalSortKickoff}))
+	assert.False(t, signalsGrouped(signalsState{Signal: board.SignalEV, Sort: board.SignalSortStrength}))
+}

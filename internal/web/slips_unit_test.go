@@ -333,13 +333,13 @@ func TestSlipPageDataLiveModeAndUpdatedStamp(t *testing.T) {
 	require.NoError(t, err)
 
 	handlers := &slipHandlers{
-		deps: Dependencies{
+		baseHandlers{deps: Dependencies{
 			Store: store,
 			Now:   func() time.Time { return now },
 			UserFrom: func(context.Context) (db.User, bool) {
 				return ada, true
 			},
-		},
+		}},
 	}
 	page, err := handlers.slipPageData(t.Context(), loaded)
 	require.NoError(t, err)
@@ -569,13 +569,13 @@ func TestSlipPageDataEarlyBustLiveMode(t *testing.T) {
 	require.Equal(t, db.SlipGraded, loaded.Status)
 
 	handlers := &slipHandlers{
-		deps: Dependencies{
+		baseHandlers{deps: Dependencies{
 			Store: store,
 			Now:   func() time.Time { return now },
 			UserFrom: func(context.Context) (db.User, bool) {
 				return ada, true
 			},
-		},
+		}},
 	}
 
 	// Early-busted slip with a live game stays in liveMode.
@@ -745,7 +745,7 @@ func newPartialEquivalenceHandler(
 	require.NoError(t, err)
 
 	nowFn := func() time.Time { return now }
-	h := &slipHandlers{deps: Dependencies{
+	h := &slipHandlers{baseHandlers{deps: Dependencies{
 		Logger:      zerolog.Nop(),
 		Renderer:    renderer,
 		Store:       store,
@@ -762,7 +762,7 @@ func newPartialEquivalenceHandler(
 			return []GroupOption{{ID: group.ID, Name: group.Name, Current: true}}
 		},
 		Now: nowFn,
-	}}
+	}}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /slips/{id}/activity", h.activity)
 	mux.HandleFunc("GET /slips/{id}/share-card", h.shareCard)
@@ -957,7 +957,7 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 	var currentUser atomic.Value
 	currentUser.Store(userA)
 	nowFn := func() time.Time { return now }
-	h := &slipHandlers{deps: Dependencies{
+	h := &pickHandlers{baseHandlers{deps: Dependencies{
 		Logger:      zerolog.Nop(),
 		Renderer:    renderer,
 		Store:       store,
@@ -974,7 +974,7 @@ func TestPickBoardCacheReuseInvalidationAndMineOverlay(t *testing.T) {
 			return []GroupOption{{ID: group.ID, Name: group.Name, Current: true}}
 		},
 		Now: nowFn,
-	}}
+	}}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /slips/{id}/pick/results", h.pickResults)
 
@@ -1462,7 +1462,7 @@ func TestSlipViewsReusePickBoardCacheWithoutExtraOddsReads(t *testing.T) {
 	require.NoError(t, err)
 
 	// 1. Pick Board warms the shared week board cache once.
-	_, err = h.pickPageData(ctx, slip, pickState{Now: now})
+	_, err = h.pick().pickPageData(ctx, slip, pickState{Now: now})
 	require.NoError(t, err)
 	hits, misses := h.deps.Board.CacheStats()
 	assert.Equal(t, uint64(1), misses)
@@ -1550,7 +1550,7 @@ func TestSlipRoutesRecordDBTiming(t *testing.T) {
 	mux.HandleFunc("GET /slips/{id}", h.slipPage)
 	mux.HandleFunc("GET /slips/{id}/panel", h.panel)
 	mux.HandleFunc("GET /slips/{id}/highlights", h.highlights)
-	mux.HandleFunc("GET /slips/{id}/pick/dock", h.pickDock)
+	mux.HandleFunc("GET /slips/{id}/pick/dock", h.pick().pickDock)
 	mux.HandleFunc("GET /slips/{id}/share-card", h.shareCard)
 	mux.HandleFunc("GET /slips/{id}/export", h.export)
 
@@ -1663,13 +1663,13 @@ func TestSlipPageDataUsesDeViggedFairProbForLiveCards(t *testing.T) {
 	require.NoError(t, err)
 
 	handlers := &slipHandlers{
-		deps: Dependencies{
+		baseHandlers{deps: Dependencies{
 			Store: store,
 			Now:   func() time.Time { return now },
 			UserFrom: func(context.Context) (db.User, bool) {
 				return ada, true
 			},
-		},
+		}},
 	}
 	page, err := handlers.slipPageData(ctx, loaded)
 	require.NoError(t, err)
@@ -1850,7 +1850,7 @@ func TestSearchReusesSharedBoardCache(t *testing.T) {
 	require.NoError(t, err)
 
 	// 1. Pick Board warms the shared primary-only week board cache once.
-	_, err = h.pickPageData(ctx, slip, pickState{Now: now})
+	_, err = h.pick().pickPageData(ctx, slip, pickState{Now: now})
 	require.NoError(t, err)
 	hits, misses := h.deps.Board.CacheStats()
 	assert.Equal(t, uint64(1), misses)

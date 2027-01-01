@@ -166,7 +166,7 @@ type featuredStarterLoader interface {
 
 // pickFeaturedShelf returns the featured shelf partial for a style toggle or
 // an HTMX shelf refresh. It reads cached rows only and never kicks a paid sync.
-func (h *slipHandlers) pickFeaturedShelf(w http.ResponseWriter, r *http.Request) {
+func (h *pickHandlers) pickFeaturedShelf(w http.ResponseWriter, r *http.Request) {
 	slip, _, _, ok := h.loadSlip(w, r, r.PathValue("id"))
 	if !ok {
 		return
@@ -184,7 +184,7 @@ func (h *slipHandlers) pickFeaturedShelf(w http.ResponseWriter, r *http.Request)
 	h.renderPartialCtx(r.Context(), w, "featured-shelf", shelf)
 }
 
-func (h *slipHandlers) featuredShelfData(
+func (h *pickHandlers) featuredShelfData(
 	ctx context.Context,
 	slip db.Slip,
 	state pickState,
@@ -247,7 +247,7 @@ func (h *slipHandlers) featuredShelfData(
 
 // featuredStarterLoader exposes the board loader's cached Quick Picks builder
 // to the featured shelf without requiring one in tests that skip the board.
-func (h *slipHandlers) featuredStarterLoader() featuredStarterLoader {
+func (h *pickHandlers) featuredStarterLoader() featuredStarterLoader {
 	if h.deps.Board == nil {
 		return nil
 	}

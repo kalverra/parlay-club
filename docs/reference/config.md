@@ -26,8 +26,8 @@ exits with status 1 when any value is invalid.
 | `BASE_URL`             | `http://localhost:{PORT}` | Absolute public base URL without a trailing slash. Must be an `http` or `https` URL with a host. The redirect URI is `BASE_URL + /auth/google/callback`. Required in prod. |
 | `ODDS_API_KEY`         | empty                    | Parlay API key. Empty disables odds calls.                                    |
 | `THE_ODDS_API_KEY`     | empty                    | The Odds API key for enrichment and fallback lines. Empty disables that provider. |
-| `GITHUB_TOKEN`         | empty                    | GitHub token for issues from reports sent to `POST /bug-reports` (no current screen calls it). Optional; empty saves reports to SQLite only. |
-| `GITHUB_REPO`          | `kalverra/parlay-club`   | Target `owner/repo` for issues from `POST /bug-reports`. Defaults to `kalverra/parlay-club` in dev and prod. |
+| `GITHUB_TOKEN`         | empty                    | Unused legacy setting (the `POST /bug-reports` endpoint was removed). Kept optional so existing deploys stay compatible. |
+| `GITHUB_REPO`          | `kalverra/parlay-club`   | Unused legacy setting (the `POST /bug-reports` endpoint was removed). Defaults to `kalverra/parlay-club` in dev and prod. |
 | `PREFILL_TOKEN`        | empty                    | Bearer token for `POST /internal/prefill`. Optional in dev and prod; empty disables the endpoint (`404`). |
 | `REMINDER_TOKEN`       | empty                    | Bearer token for `POST /internal/reminders` and `POST /internal/results`. A secret: the deploy workflow mounts it from Secret Manager. Optional in dev and prod; empty disables both endpoints (`404`) and scheduling. |
 | `REMINDER_QUEUE`       | empty                    | Full Cloud Tasks queue path, `projects/{project}/locations/{region}/queues/{queue}`. Prod needs it with `REMINDER_TOKEN` to schedule reminders and results checks. Optional in dev. |
@@ -86,9 +86,8 @@ unconfigured, fails, or falls below its credit floor. `internal/ingest/odds` def
 `https://parlay-api.com/v1/sports/americanfootball_nfl` and the fallback base URL to
 `https://api.the-odds-api.com/v4/sports/americanfootball_nfl`; tests point `NewClient` at a fake server instead.
 
-`GITHUB_TOKEN` and `GITHUB_REPO` configure GitHub issue creation for reports sent to `POST /bug-reports`, which no
-screen calls now. Both are trimmed of surrounding whitespace and are optional in both dev and prod. When `GITHUB_TOKEN`
-is empty, reports still save to SQLite without creating a GitHub issue. `GITHUB_REPO` defaults to
+`GITHUB_TOKEN` and `GITHUB_REPO` are unused legacy settings retained for deploy compatibility after `POST /bug-reports`
+was removed. Both are trimmed of surrounding whitespace and are optional in both dev and prod. `GITHUB_REPO` defaults to
 `kalverra/parlay-club`.
 
 `PREFILL_TOKEN` is trimmed of surrounding whitespace and is optional in both dev and prod. When empty,

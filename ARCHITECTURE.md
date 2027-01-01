@@ -243,7 +243,7 @@ flowchart LR
   SHELL["layout.html shell<br/>h-12 sm:h-14 header<br/>10px phone gutters"]
   PRIMS["input.css primitives<br/>ui-card-pad · ui-row-list<br/>ui-chip--compact · ui-identity-wrap<br/>44px hit areas"]
   ROWS["Core screens and board<br/>two-line pick cells<br/>rows <= 64px (<= 80px wrapped)<br/>first item <= 120px"]
-  GUARDS["Go template and CSS guards"]
+  GUARDS["TS template and CSS guards"]
   AUDIT["mise run phone-audit<br/>headless Chrome across themes"]
   LADDER --> SHELL --> PRIMS --> ROWS
   GUARDS -.->|"pins shell and primitives"| SHELL
@@ -252,11 +252,12 @@ flowchart LR
 ```
 
 Every declared text/background pair in `web/tailwind/pairs.css` clears WCAG AA (4.5:1) across all five themes in
-`go test -short`, and `mise run phone-audit` gates all five themes with zero contrast allowances. Action controls follow
-three token-driven tiers (`primary`, `secondary`, `quiet`, with `danger` excluded as semantic) and at most one visible
-`.ui-btn--primary` per screen, enforced by `extra-primary` in `mise run phone-audit` and a Go template guard against
-unmarked `bg-accent` actions. Headings use three type-only roles in `web/tailwind/components/primitives.css`
-(`.ui-page-title`, `.ui-section-label`, `.ui-card-title`), keeping type in the role and color at the call site. On
-phones the fixed pick dock is a two-state bar (full after a pick change, slim once the tray opens, the grabber toggles,
-or eight quiet seconds pass) whose `--dock-reserve` follows the measured `.ui-pick-dock` root height. See
+`scripts/css-contracts.test.ts` (run via `mise run tooling-test`), and `mise run phone-audit` gates all five themes with
+zero contrast allowances. Action controls follow three token-driven tiers (`primary`, `secondary`, `quiet`, with
+`danger` excluded as semantic) and at most one visible `.ui-btn--primary` per screen, enforced by `extra-primary` in
+`mise run phone-audit` and a template guard in `scripts/template-contracts.test.ts` against unmarked `bg-accent`
+actions. Headings use three type-only roles in `web/tailwind/components/primitives.css` (`.ui-page-title`,
+`.ui-section-label`, `.ui-card-title`), keeping type in the role and color at the call site. On phones the fixed pick
+dock is a two-state bar (full after a pick change, slim once the tray opens, the grabber toggles, or eight quiet seconds
+pass) whose `--dock-reserve` follows the measured `.ui-pick-dock` root height. See
 [Phone-first UI](docs/concepts/phone-ui.md).

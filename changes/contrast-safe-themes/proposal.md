@@ -1,6 +1,6 @@
 ---
 slug: contrast-safe-themes
-status: designed
+status: implemented
 created: "2026-12-31"
 summary: Every text and background pair the app renders meets WCAG AA in all five themes, the contrast allowance list is retired, and the five-theme audit becomes the gate.
 accepted_by:

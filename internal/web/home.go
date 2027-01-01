@@ -452,10 +452,20 @@ func scopeBadge(slip db.Slip) string {
 	return slips.ScopeBadge(slip)
 }
 
+// homeHandlers serves the group list and weekly overview screens.
+type homeHandlers struct {
+	baseHandlers
+}
+
+func (h *homeHandlers) Routes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /{$}", h.home)
+	mux.HandleFunc("GET /groups/{id}/week", h.groupWeek)
+}
+
 // home lists every group the person belongs to, oldest first. A person with one
 // group skips the list and lands on that group's week. The list carries no live
 // stream; app.js refetches it when the tab becomes visible.
-func (h *slipHandlers) home(w http.ResponseWriter, r *http.Request) {
+func (h *homeHandlers) home(w http.ResponseWriter, r *http.Request) {
 	page := h.pageWithTab(r, "Groups", TabGroups)
 	if h.deps.Store == nil {
 		h.renderHome(w, r, page, nil)
@@ -567,7 +577,7 @@ func (h *slipHandlers) home(w http.ResponseWriter, r *http.Request) {
 }
 
 // latestWeek returns the latest stored week, and whether there is one.
-func (h *slipHandlers) latestWeek(w http.ResponseWriter, r *http.Request) (db.Week, bool, bool) {
+func (h *homeHandlers) latestWeek(w http.ResponseWriter, r *http.Request) (db.Week, bool, bool) {
 	ctx := r.Context()
 	dbStart := time.Now()
 	week, err := h.deps.Store.LatestWeek(ctx)
@@ -594,7 +604,7 @@ type homeWeekState struct {
 // groupWeekSummary picks the highest-priority next-step summary across all of
 // a group's slips in the week. It writes the error response and returns false
 // when a query fails.
-func (h *slipHandlers) groupWeekSummary(
+func (h *homeHandlers) groupWeekSummary(
 	w http.ResponseWriter,
 	r *http.Request,
 	groupSlips []db.Slip,
@@ -695,7 +705,7 @@ type groupWeekOverviewData struct {
 
 // loadGroupWeekOverviews loads the active week's group slips, games, odds, and
 // Pick-Em picks for the group overview page.
-func (h *slipHandlers) loadGroupWeekOverviews(
+func (h *homeHandlers) loadGroupWeekOverviews(
 	ctx context.Context,
 	group db.Group,
 	user db.User,
@@ -765,7 +775,7 @@ func (h *slipHandlers) loadGroupWeekOverviews(
 }
 
 // groupWeek switches the active group and renders the group overview page.
-func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
+func (h *homeHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	if h.deps.Store == nil {
 		http.NotFound(w, r)
 		return
@@ -909,24 +919,7 @@ func (h *slipHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 	h.renderPageCtx(ctx, w, "week", overview)
 }
 
-func (h *slipHandlers) slipMemberCounts(
-	ctx context.Context,
-	slipIDs []int64,
-) (map[int64]int, error) {
-	counts := make(map[int64]int, len(slipIDs))
-	for _, slipID := range slipIDs {
-		dbStart := time.Now()
-		members, err := h.deps.Store.SlipMembers(ctx, slipID)
-		if err != nil {
-			return nil, err
-		}
-		AddDBTiming(ctx, time.Since(dbStart))
-		counts[slipID] = len(members)
-	}
-	return counts, nil
-}
-
-func (h *slipHandlers) overviewRecordSeason(
+func (h *homeHandlers) overviewRecordSeason(
 	w http.ResponseWriter,
 	r *http.Request,
 	groupID int64,
@@ -962,7 +955,7 @@ func (h *slipHandlers) overviewRecordSeason(
 
 // renderHome writes the group list, or just its list element for an HTMX
 // refresh.
-func (h *slipHandlers) renderHome(w http.ResponseWriter, r *http.Request, page Page, cards []HomeCard) {
+func (h *homeHandlers) renderHome(w http.ResponseWriter, r *http.Request, page Page, cards []HomeCard) {
 	view := buildHomePage(page, cards)
 	if isHTMX(r) {
 		h.renderPartialCtx(r.Context(), w, "group-list", view)
@@ -981,14 +974,6 @@ func buildHomePage(page Page, cards []HomeCard) HomePage {
 		}
 	}
 	return view
-}
-
-// setGroup makes groupID the browser's active group. A nil seam leaves the
-// shell's small constructor without a cookie.
-func (h *slipHandlers) setGroup(w http.ResponseWriter, groupID int64) {
-	if h.deps.SetGroup != nil {
-		h.deps.SetGroup(w, groupID)
-	}
 }
 
 // isHTMX reports whether HTMX sent the request.

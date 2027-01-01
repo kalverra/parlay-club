@@ -22,11 +22,11 @@ setup lives in [GCP setup](../guides/gcp-setup.md); this runbook covers every de
 - The [GCP setup](../guides/gcp-setup.md) is finished: the bucket, secrets, service accounts, Workload Identity, and
   GitHub variables all exist.
 - The five required secrets have an `ENABLED` version. `github-token`, `prefill-token`, `refresh-token`, the VAPID pair,
-  and `reminder-token` are optional: a version turns on GitHub issues for `POST /bug-reports` (no screen calls it now),
-  the prefill fallback, Cloud Tasks background refreshes (with `REFRESH_QUEUE` or `REMINDER_QUEUE` set), Web Push (both
-  halves), and reminders (with `REMINDER_QUEUE` set); without one they stay off. Per-game-day pre-fill still runs
-  automatically on the first authenticated visit at or after 6:00 AM ET on a scheduled game day via `prefill:gameday` in
-  `sync_state`.
+  and `reminder-token` are optional: a version mounts the legacy `GITHUB_TOKEN` (unused since `POST /bug-reports` was
+  removed), the prefill fallback, Cloud Tasks background refreshes (with `REFRESH_QUEUE` or `REMINDER_QUEUE` set), Web
+  Push (both halves), and reminders (with `REMINDER_QUEUE` set); without one they stay off. Per-game-day pre-fill still
+  runs automatically on the first authenticated visit at or after 6:00 AM ET on a scheduled game day via
+  `prefill:gameday` in `sync_state`.
 - `parlay-deployer` can read Secret Manager metadata and the Litestream bucket, read replica objects, and write verified
   backups under `backups/`. A project set up before these checks existed needs `deploy/setup.sh` run once more; it
   grants `roles/secretmanager.viewer`, `roles/storage.bucketViewer`, `roles/storage.objectViewer`, and

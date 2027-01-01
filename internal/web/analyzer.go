@@ -53,7 +53,7 @@ type GuideLintView struct {
 
 // analyzerGuide serves GET /analyzer/guide and GET /docs/grading from
 // analyzer.Catalog().
-func (h *slipHandlers) analyzerGuide(w http.ResponseWriter, r *http.Request) {
+func (h *docsHandlers) analyzerGuide(w http.ResponseWriter, r *http.Request) {
 	backURL := safeReturnPath(r.URL.Query().Get("from"))
 	shell := h.pageWithTab(r, "Grading & Analyzer Guide", TabDocs)
 	shell.Back = backOrDefault(r.URL.Query().Get("from"), "/docs")

@@ -27,7 +27,6 @@ import (
 	"github.com/rs/zerolog"
 
 	"github.com/kalverra/parlay-club/internal/auth"
-	"github.com/kalverra/parlay-club/internal/bugs"
 	"github.com/kalverra/parlay-club/internal/cloudtasks"
 	"github.com/kalverra/parlay-club/internal/config"
 	"github.com/kalverra/parlay-club/internal/db"
@@ -318,13 +317,6 @@ func runOnce(cfg config.Config) (string, error) {
 	}
 	setAfterPass(refresher, reminderService, logger)
 
-	bugService := bugs.NewService(bugs.Deps{
-		Store:       store,
-		Repo:        cfg.GitHubRepo,
-		BaseURL:     cfg.BaseURL,
-		GitHubToken: githubTokenFor(cfg),
-		Logger:      logger,
-	})
 	deps := web.Dependencies{
 		Logger:        logger,
 		Renderer:      renderer,
@@ -334,7 +326,6 @@ func runOnce(cfg config.Config) (string, error) {
 		SetGroup:      cookies.SetGroup,
 		Store:         store,
 		Slips:         slipService,
-		Bugs:          bugService,
 		Stream:        stream,
 		Refresh:       webRefresherFor(refresher),
 		Reminders:     reminderService,
