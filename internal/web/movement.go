@@ -324,26 +324,6 @@ func marketMovementView(row board.Row) *LineMovementView {
 	)
 }
 
-// marketLineHeaderMovement builds the neutral line shift shown once on a
-// paired Over/Under line header instead of duplicating it on both sides.
-func marketLineHeaderMovement(options []board.Row) *LineMovementView {
-	for _, row := range options {
-		if row.IsAlt || row.OpeningPrice == 0 || row.Odds == 0 {
-			continue
-		}
-		from := analyzer.QuotePointFromPrice(row.OpeningLine, row.OpeningPrice)
-		to := analyzer.QuotePointFromPrice(row.Line, row.Odds)
-		movement := analyzer.EvaluateMovement(
-			row.Market, "", false, analyzer.MovePerspectiveMarket, from, to,
-		)
-		if !movement.Moved || !movement.LineChanged {
-			continue
-		}
-		return newLineMovementView(movement, row.Market, "", "", "")
-	}
-	return nil
-}
-
 // unplacedMovementView builds a Better/Worse to buy now movement for a picked
 // board row or tray leg from the saved quote to the current board quote.
 func unplacedMovementView(row board.Row) *LineMovementView {
@@ -450,6 +430,14 @@ func movementPillText(
 			prefix = "Against you"
 			if movement.Direction == analyzer.MoveFavorable {
 				prefix = "In your favor"
+			}
+			if movement.LineChanged && fromLine != "" && toLine != "" {
+				return prefix + " · " + fromLine + " → " + toLine
+			}
+			fromChance := movement.From.Hit.Percent
+			toChance := movement.To.Hit.Percent
+			if fromChance != "" && toChance != "" {
+				return prefix + " · " + fromChance + " → " + toChance
 			}
 			return prefix
 		}

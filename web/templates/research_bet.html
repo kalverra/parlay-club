@@ -43,6 +43,9 @@
             {{if .View.SplitLine}}
               {{template "split-line-badge" .View.SplitLine}}
             {{end}}
+            {{if .View.Movement}}
+              {{template "line-movement" .View.Movement}}
+            {{end}}
             {{if .View.Reason}}
               <span class="ui-identity-wrap min-w-0 text-surface-ink-muted">{{if .View.ReasonTermSlug}}{{template "term-tip" (termTip .View.ReasonTermSlug .View.Reason "/build")}}{{else}}{{.View.Reason}}{{end}}</span>
             {{end}}

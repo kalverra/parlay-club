@@ -1646,22 +1646,6 @@ func pickLineGroupView(
 		)
 	}
 	if view.IsOU {
-		if movement := marketLineHeaderMovement(group.Options); movement != nil {
-			if len(group.Options) > 0 {
-				movement.From = pickFromURL(slipID, group.Options[0].GameID)
-			}
-			view.Movement = movement
-			for i := range view.Options {
-				opt := &view.Options[i]
-				if opt.Movement != nil &&
-					opt.Movement.Perspective == string(analyzer.MovePerspectiveMarket) &&
-					opt.Movement.LineChanged {
-					opt.Movement = nil
-				}
-			}
-		}
-	}
-	if view.IsOU {
 		for _, opt := range view.Options {
 			if opt.PickID != 0 && opt.SplitLine != nil {
 				view.SplitLine = opt.SplitLine
@@ -2505,9 +2489,6 @@ func pickRowView(
 			view.Movement = movement
 			view.CanRefresh = canRefresh
 		}
-	} else if movement := marketMovementView(row); movement != nil {
-		movement.From = from
-		view.Movement = movement
 	}
 	if atLimit && row.Picked == 0 {
 		view.SwapURL = state.SwapURL(slipID, view)

@@ -66,6 +66,7 @@ type BetResearchView struct {
 	Position        string
 	Selection       string
 	SplitLine       *SplitLineParts
+	Movement        *LineMovementView
 	Matchup         string
 	HomeTeam        string
 	AwayTeam        string
@@ -128,6 +129,7 @@ type BetPreviewView struct {
 	Selection      string
 	Matchup        string
 	Thesis         string
+	Movement       *LineMovementView
 	PropBar        *BetPreviewPropBarView
 	PlayerChart    *BarChartView
 	FormChart      *TeamFormChartView
@@ -843,11 +845,16 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 	sel := betRowSelection(bet)
 	pricing := mapBetPricingView(report.Pricing)
 	pricing.From = from
+	movement := marketMovementView(bet)
+	if movement != nil {
+		movement.From = from
+	}
 	return BetPreviewView{
 		From:        from,
 		Selection:   bet.Text,
 		Matchup:     report.Game.AwayTeam + " @ " + report.Game.HomeTeam,
 		Thesis:      story.Thesis,
+		Movement:    movement,
 		PropBar:     propBar,
 		PlayerChart: playerChart,
 		FormChart:   formChart,
@@ -929,6 +936,10 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	view.SplitLine = splitLineBadge(bet.Market, bet.DK, bet.FD, bet.LinesDiffer, homeBook)
 	if view.SplitLine != nil {
 		view.SplitLine.From = view.ReturnURL
+	}
+	if movement := marketMovementView(bet); movement != nil {
+		movement.From = view.ReturnURL
+		view.Movement = movement
 	}
 	view.Review = legReviewView(report.Report, view.ReturnURL)
 	view.Reason = board.ValueReason(report.Report.Value)

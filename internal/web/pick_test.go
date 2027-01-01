@@ -4486,7 +4486,7 @@ func TestPickBoardAndTrayShowDriftAndSyncLine(t *testing.T) {
 	assert.Equal(t, 1, votes[0].Value)
 }
 
-func TestPickBoardShowsNeutralOpenedToNowMovement(t *testing.T) {
+func TestPickBoardHidesNeutralMovementAndResearchShowsIt(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 2)
@@ -4531,18 +4531,35 @@ func TestPickBoardShowsNeutralOpenedToNowMovement(t *testing.T) {
 	require.NoError(t, err)
 
 	body := html.UnescapeString(pickDetail(t, fixture, "game="+game.ID+"&cat=lines").Body.String())
-	// The paired total header carries one neutral line shift from first seen.
-	assert.Contains(t, body, `data-line-movement="neutral"`)
-	assert.Contains(t, body, `data-movement-perspective="market"`)
-	assert.Contains(t, body, "Opened 48.5 → 49.5")
-	assert.Contains(t, body, "First seen:")
-	assert.Contains(t, body, "49.5")
-	// The single-side moneyline row carries a neutral price-only shift with both
-	// prices paired to their implied chances.
-	assert.Contains(t, body, "Opened 59% → 64%")
-	assert.Contains(t, body, "BUF ML")
-	assert.Contains(t, body, "59% implied")
-	assert.Contains(t, body, "64% implied")
+	// Board rows stay clean: no neutral Opened -> Now movement pills on headers or unpicked options.
+	assert.NotContains(t, body, `data-movement-perspective="market"`)
+	assert.NotContains(t, body, "Opened 48.5 → 49.5")
+	assert.NotContains(t, body, "Opened 59% → 64%")
+
+	// Inline research preview drawer shows the neutral movement for the bet.
+	previewURL := "/build/bet/preview?game_id=" + game.ID + "&market=TOTAL&side=OVER&line=49.5"
+	previewRec := httptest.NewRecorder()
+	previewReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, previewURL, nil)
+	fixture.handler.ServeHTTP(previewRec, previewReq)
+	require.Equal(t, http.StatusOK, previewRec.Code, previewRec.Body.String())
+	previewBody := html.UnescapeString(previewRec.Body.String())
+	assert.Contains(t, previewBody, `data-line-movement="neutral"`)
+	assert.Contains(t, previewBody, `data-movement-perspective="market"`)
+	assert.Contains(t, previewBody, "Opened 48.5 → 49.5")
+	assert.Contains(t, previewBody, "First seen:")
+
+	// Full research bet page shows the neutral movement with prices paired to Hit chances.
+	researchURL := "/build/bet?game_id=" + game.ID + "&market=ML&team=BUF&side=TEAM"
+	researchRec := httptest.NewRecorder()
+	researchReq := httptest.NewRequestWithContext(t.Context(), http.MethodGet, researchURL, nil)
+	fixture.handler.ServeHTTP(researchRec, researchReq)
+	require.Equal(t, http.StatusOK, researchRec.Code, researchRec.Body.String())
+	researchBody := html.UnescapeString(researchRec.Body.String())
+	assert.Contains(t, researchBody, `data-line-movement="neutral"`)
+	assert.Contains(t, researchBody, `data-movement-perspective="market"`)
+	assert.Contains(t, researchBody, "Opened 59% → 64%")
+	assert.Contains(t, researchBody, "59% implied")
+	assert.Contains(t, researchBody, "64% implied")
 }
 
 func TestPickTraySyncLineRefreshesTrayAndBoard(t *testing.T) {
