@@ -716,26 +716,47 @@ func signalsCueChips(state signalsState, slipID int64, list board.SignalList) []
 	return chips
 }
 
+var promisingStoryOrder = []string{
+	"Bounce-back",
+	"Next man up",
+	"Due for volume",
+	"Red-zone role",
+	"Game script",
+}
+
 func signalsRowGroups(state signalsState, rows []SignalRowView) []SignalRowGroup {
 	if state.Signal != board.SignalStats || state.Sort != board.SignalSortStrength || len(rows) == 0 {
 		return nil
 	}
-	var groups []SignalRowGroup
+	buckets := make(map[string][]SignalRowView, len(promisingStoryOrder)+1)
 	for _, row := range rows {
-		n := len(groups)
-		if n == 0 || groups[n-1].CueCount != row.CueCount {
-			label := fmt.Sprintf("%d cues agree", row.CueCount)
-			if row.CueCount == 1 {
-				label = "1 cue"
-			}
-			groups = append(groups, SignalRowGroup{
-				CueCount: row.CueCount,
-				Label:    label,
-			})
-			n++
+		label := row.StoryLabel
+		if label == "" {
+			label = "More picks"
 		}
-		groups[n-1].Rows = append(groups[n-1].Rows, row)
-		groups[n-1].Count++
+		// Header names the story once; clear row badge so cue pills get full width.
+		row.StoryLabel = ""
+		buckets[label] = append(buckets[label], row)
+	}
+	groups := make([]SignalRowGroup, 0, len(buckets))
+	for _, label := range promisingStoryOrder {
+		items := buckets[label]
+		if len(items) == 0 {
+			continue
+		}
+		groups = append(groups, SignalRowGroup{
+			Label: label,
+			Count: len(items),
+			Rows:  items,
+		})
+		delete(buckets, label)
+	}
+	if rest := buckets["More picks"]; len(rest) > 0 {
+		groups = append(groups, SignalRowGroup{
+			Label: "More picks",
+			Count: len(rest),
+			Rows:  rest,
+		})
 	}
 	return groups
 }
@@ -1091,7 +1112,7 @@ func statsCueChip(row board.Row, cue board.StatsCue) (SignalCueChip, bool) {
 		return SignalCueChip{
 			Kind:  string(cue.Kind),
 			Short: "Out",
-			Label: strings.Join(cue.Out, ", "),
+			Label: shortOutLabel(cue.Out),
 			Title: title,
 		}, true
 	case board.StatsCueGameEnv:
@@ -1168,6 +1189,24 @@ func statsCueLine(row board.Row, cue board.StatsCue) string {
 	default:
 		return ""
 	}
+}
+
+func shortOutLabel(names []string) string {
+	if len(names) == 0 {
+		return ""
+	}
+	parts := strings.Fields(names[0])
+	short := names[0]
+	if len(parts) >= 2 {
+		first := []rune(parts[0])
+		if len(first) > 0 {
+			short = string(first[0]) + ". " + strings.Join(parts[1:], " ")
+		}
+	}
+	if len(names) > 1 {
+		return fmt.Sprintf("%s +%d", short, len(names)-1)
+	}
+	return short
 }
 
 func formatSignalNumber(value float64) string {

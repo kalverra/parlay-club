@@ -122,11 +122,19 @@ func Opportunity(marketName, side string, stats analyzer.PlayerStats) (Opportuni
 		return OpportunitySignal{}, false
 	}
 	isUnder := strings.EqualFold(side, "UNDER")
-	relGap := (expected - actual) / expected
+	diff := expected - actual
 	if isUnder {
-		relGap = (actual - expected) / expected
+		diff = actual - expected
 	}
-	favorable := relGap >= MinOpportunityRelGap
+	minAbsGap := 4.0
+	switch {
+	case isTD:
+		minAbsGap = 0.15
+	case unit == "rec/g":
+		minAbsGap = 0.4
+	}
+	relGap := diff / expected
+	favorable := relGap >= MinOpportunityRelGap && diff >= minAbsGap
 	return OpportunitySignal{
 		Actual:      actual,
 		Expected:    expected,

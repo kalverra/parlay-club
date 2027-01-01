@@ -47,6 +47,29 @@ func TestOpportunityMinRelGap(t *testing.T) {
 			assert.Equal(t, tc.wantFav, got.Favorable)
 		})
 	}
+
+	// Tiny TD deltas (e.g. 0.01 vs 0.03) must not fire as favorable usage.
+	tinyTD := analyzer.PlayerStats{
+		EWMA: &analyzer.PlayerEWMAUsage{
+			GamesPlayed: 4,
+			RushTDs:     0.01,
+			ExpRushTDs:  0.03,
+		},
+	}
+	tdGot, ok := signals.Opportunity(market.AnytimeTD, "YES", tinyTD)
+	require.True(t, ok)
+	assert.False(t, tdGot.Favorable, "tiny TD gap must not round to USAGE 0->0")
+
+	realTD := analyzer.PlayerStats{
+		EWMA: &analyzer.PlayerEWMAUsage{
+			GamesPlayed: 4,
+			RushTDs:     0.3,
+			ExpRushTDs:  0.6,
+		},
+	}
+	realTDGot, ok := signals.Opportunity(market.AnytimeTD, "YES", realTD)
+	require.True(t, ok)
+	assert.True(t, realTDGot.Favorable)
 }
 
 func TestIsHotL5(t *testing.T) {

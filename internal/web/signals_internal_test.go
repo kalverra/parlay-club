@@ -406,7 +406,7 @@ func TestPromisingCueChipsKeepEveryCue(t *testing.T) {
 	assert.Equal(t, "Def", chips[2].Short)
 	assert.Equal(t, "#28 pass", chips[2].Label)
 	assert.Equal(t, "Out", chips[3].Short)
-	assert.Equal(t, "Other Receiver", chips[3].Label)
+	assert.Equal(t, "O. Receiver", chips[3].Label)
 }
 
 func TestSignalsStateCueParam(t *testing.T) {
