@@ -31,6 +31,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/refresh"
 	"github.com/kalverra/parlay-club/internal/replay"
 	"github.com/kalverra/parlay-club/internal/slips"
+	"github.com/kalverra/parlay-club/internal/tz"
 	webui "github.com/kalverra/parlay-club/internal/web"
 )
 
@@ -195,7 +196,7 @@ func seedSignalBoard(t *testing.T, fixture *slipFixture) (db.Game, db.Game) {
 	require.NoError(t, upsertErr)
 	other := addSecondGameAt(
 		t, fixture, "401772099", "CIN", "CLE", "Cincinnati Bengals", "Cleveland Browns",
-		gameKickoff().Add(24*time.Hour),
+		game.Kickoff,
 	)
 	require.NoError(t, fixture.store.UpsertRosterPlayers(t.Context(), []db.RosterPlayer{
 		{AthleteID: "wr-shakir", FullName: "Khalil Shakir", Team: "BUF", Position: "WR", UpdatedAt: now},
@@ -2359,8 +2360,12 @@ func TestPickControlsMeetTheTouchTarget(t *testing.T) {
 
 	body := html.UnescapeString(pickBoard(t, fixture, "game="+game.ID+"&cat=passing").Body.String())
 
-	assert.Contains(t, body, "ui-chip ui-chip--compact border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2",
-		"the signal and window chips use the compact hit-area primitive")
+	assert.Contains(
+		t,
+		body,
+		"ui-chip ui-chip--compact border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2",
+		"the signal and window chips use the compact hit-area primitive",
+	)
 	assert.Contains(
 		t,
 		body,
@@ -4967,7 +4972,7 @@ func TestPickBoardGameCardsCondenseLinesWeatherAndProps(t *testing.T) {
 	assert.NotContains(t, card, "MIA +3.5")
 	assert.Contains(t, card, "O/U 48.5")
 	assert.Contains(t, card, "4 props")
-	assert.Contains(t, visibleText(card), "Sat")
+	assert.Contains(t, visibleText(card), outdoor.Kickoff.In(tz.Eastern).Format("Mon"))
 	assert.Contains(t, card, "Highmark Stadium")
 	assert.Contains(t, card, "💨 42°F · 18 mph")
 	assert.NotContains(t, card, "Moneyline")

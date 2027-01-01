@@ -1211,7 +1211,7 @@ func assertResearchShowcase(t *testing.T, app *sandboxApp, client *http.Client, 
 		chartIndex := strings.Index(body, "data-opp-defense-chart")
 		require.GreaterOrEqual(t, chartIndex, 0, context)
 		chart := body[chartIndex:]
-		assert.Equal(t, 5, strings.Count(chart, `class="relative w-full rounded-t-md border-t-2 `),
+		assert.Equal(t, 5, strings.Count(chart, `class="h-full w-full rounded-t-md border-t-2 `),
 			"%s opponent defense bars", context)
 		assert.Contains(t, chart, "Def #", "%s opponent overall defense badge", context)
 		assert.Contains(t, chart, "vs WR #", "%s opponent position defense badge", context)

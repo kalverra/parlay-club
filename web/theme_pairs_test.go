@@ -72,11 +72,28 @@ func TestDeclaredThemePairsMeetAA(t *testing.T) {
 				fg := parseCSSColor(t, fgRaw)
 
 				if bg.a < 0.999 {
-					require.NotEmpty(t, p.base, "theme %s %s has translucent bg %s (%s) without declared base", theme, p.name, p.bg, bgRaw)
+					require.NotEmpty(
+						t,
+						p.base,
+						"theme %s %s has translucent bg %s (%s) without declared base",
+						theme,
+						p.name,
+						p.bg,
+						bgRaw,
+					)
 					baseRaw, ok := tokens[p.base]
 					require.True(t, ok, "theme %s missing base %s for %s", theme, p.base, p.name)
 					base := parseCSSColor(t, baseRaw)
-					require.GreaterOrEqual(t, base.a, 0.999, "theme %s base %s (%s) for %s must be opaque", theme, p.base, baseRaw, p.name)
+					require.GreaterOrEqual(
+						t,
+						base.a,
+						0.999,
+						"theme %s base %s (%s) for %s must be opaque",
+						theme,
+						p.base,
+						baseRaw,
+						p.name,
+					)
 					bg = compositeRGBA(bg, base)
 				}
 				if fg.a < 0.999 {
@@ -123,7 +140,13 @@ func parseThemePairs(t *testing.T, css string) []themePair {
 	for _, m := range matches {
 		name := m[1]
 		vars := varPattern.FindAllStringSubmatch(m[2], -1)
-		require.True(t, len(vars) == 2 || len(vars) == 3, "pair %s must declare 2 or 3 var(--token) entries, got %q", name, m[2])
+		require.True(
+			t,
+			len(vars) == 2 || len(vars) == 3,
+			"pair %s must declare 2 or 3 var(--token) entries, got %q",
+			name,
+			m[2],
+		)
 		p := themePair{
 			name: name,
 			bg:   vars[0][1],
@@ -165,7 +188,9 @@ func parseCSSColor(t *testing.T, raw string) rgbaColor {
 		}
 	}
 
-	rgbPattern := regexp.MustCompile(`^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)(?:\s*[/,]\s*([0-9.]+%?))?\s*\)$`)
+	rgbPattern := regexp.MustCompile(
+		`^rgba?\(\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)\s*[,\s]\s*([0-9.]+)(?:\s*[/,]\s*([0-9.]+%?))?\s*\)$`,
+	)
 	m := rgbPattern.FindStringSubmatch(value)
 	require.Len(t, m, 5, "unsupported CSS color %q", raw)
 
@@ -220,7 +245,18 @@ func TestNoRetiredBackgroundlessInkClasses(t *testing.T) {
 		raw, err := os.ReadFile(p)
 		require.NoError(t, err)
 		content := string(raw)
-		assert.False(t, retired.MatchString(content), "%s still uses retired background-less ink class (%q)", p, retired.FindString(content))
-		assert.False(t, standaloneAccent.MatchString(content), "%s still uses standalone text-accent instead of text-accent-text or text-accent-ink", p)
+		assert.False(
+			t,
+			retired.MatchString(content),
+			"%s still uses retired background-less ink class (%q)",
+			p,
+			retired.FindString(content),
+		)
+		assert.False(
+			t,
+			standaloneAccent.MatchString(content),
+			"%s still uses standalone text-accent instead of text-accent-text or text-accent-ink",
+			p,
+		)
 	}
 }
