@@ -226,6 +226,12 @@
       </div>
       {{if .Cues}}
         <div class="mt-0.5 flex flex-wrap items-center gap-1" data-signal-reason>
+          {{if .StoryLabel}}
+            <span
+              class="inline-flex items-center rounded border border-accent/50 bg-accent-soft px-1 py-px text-2xs font-semibold leading-none text-surface-ink"
+              data-promising-story
+            >{{.StoryLabel}}</span>
+          {{end}}
           {{range .Cues}}
             <span
               class="inline-flex items-center gap-0.5 rounded border border-line-strong bg-surface-2 px-1 py-px text-2xs leading-none text-surface-2-ink"

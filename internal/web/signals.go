@@ -107,6 +107,7 @@ type SignalRowView struct {
 	Text              string
 	Matchup           string
 	Reason            string
+	StoryLabel        string
 	CueCount          int
 	Cues              []SignalCueChip
 	ResearchURL       string
@@ -897,6 +898,7 @@ func signalRowView(
 		Text:         row.Text,
 		Matchup:      matchup,
 		Reason:       signalReasonLine(state.Signal, row, reason),
+		StoryLabel:   reason.Story.Label,
 		CueCount:     len(reason.Cues),
 		Cues:         signalCueChipsForRow(state.Signal, row, reason),
 		ResearchURL:  betResearchHrefWithLine(selection, pageURL, slip.ID, row.Line, row.IsAlt),
