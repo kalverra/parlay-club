@@ -50,13 +50,13 @@ pre-commit:
               - "cmd/genicons/**"
               - "internal/**"
             exclude: "*_test.go"
-            run: mise exec -- go generate ./...
+            run: mise exec -- go generate ./... && git add -u web/static
             stage_fixed: true
 
           - name: mod
             tags: [lint]
             glob: "{*.go,go.mod,go.sum}"
-            run: mise exec -- go mod tidy
+            run: mise exec -- go mod tidy && git add -u go.mod go.sum
             stage_fixed: true
 
           - name: golangci-lint
@@ -96,7 +96,7 @@ pre-commit:
               - "tsconfig.client.json"
               - "package.json"
               - "package-lock.json"
-            run: mise run client-build
+            run: mise run client-build && git add -u web/static/app.js
             stage_fixed: true
 
           - name: rumdl
