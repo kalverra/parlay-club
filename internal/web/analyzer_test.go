@@ -301,7 +301,7 @@ func TestSlipPanelAndTrayRenderReviewPacing(t *testing.T) {
 	require.Equal(t, http.StatusOK, trayRec.Code)
 	trayBody := trayRec.Body.String()
 	trayText := html.UnescapeString(trayBody)
-	assert.Contains(t, trayBody, "data-leg-review")
+	assert.Contains(t, trayBody, "ui-badge--pill chance-")
 	assert.Contains(t, trayBody, `data-book-cut="`)
 	assert.Contains(t, trayBody, "data-pacing-line")
 	assert.NotContains(t, trayBody, "data-on-pace-chip", "the tray no longer projects a pace chip")

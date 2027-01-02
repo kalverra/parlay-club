@@ -191,27 +191,30 @@ func TestFairPriceHiddenWhileGoodAndRipOffBadgesShowOnSlipAndTray(t *testing.T) 
 		Odds:       -110,
 	})
 
-	for _, path := range []string{
-		fmt.Sprintf("/slips/%d/panel", fixture.slip.ID),
-		fmt.Sprintf("/slips/%d/tray", fixture.slip.ID),
-	} {
-		body := getWebBody(t, fixture.handler, path)
-		assert.Contains(t, body, `data-value-pill="good"`, path)
-		assert.Contains(t, body, `data-value-pill="rip_off"`, path)
-		assert.NotContains(t, body, `data-value-pill="fair"`, path)
-		assert.Equal(
-			t,
-			1,
-			strings.Count(body, "data-price-part"),
-			"only the Fair Price leg moves its facts into chance",
-			path,
-		)
-		visible := visibleText(body)
-		assert.NotContains(t, visible, "Fair Price", path)
-		assert.Contains(t, visible, "Good Price", path)
-		assert.Contains(t, visible, "Rip Off", path)
-		assert.Contains(t, body, "No market read yet", "the Fair Price verdict stays one tap away", path)
-	}
+	panelPath := fmt.Sprintf("/slips/%d/panel", fixture.slip.ID)
+	panelBody := getWebBody(t, fixture.handler, panelPath)
+	assert.Contains(t, panelBody, `data-value-pill="good"`, panelPath)
+	assert.Contains(t, panelBody, `data-value-pill="rip_off"`, panelPath)
+	assert.NotContains(t, panelBody, `data-value-pill="fair"`, panelPath)
+	assert.Equal(
+		t,
+		1,
+		strings.Count(panelBody, "data-price-part"),
+		"only the Fair Price leg moves its facts into chance",
+		panelPath,
+	)
+	panelVisible := visibleText(panelBody)
+	assert.NotContains(t, panelVisible, "Fair Price", panelPath)
+	assert.Contains(t, panelVisible, "Good Price", panelPath)
+	assert.Contains(t, panelVisible, "Rip Off", panelPath)
+	assert.Contains(t, panelBody, "No market read yet", "the Fair Price verdict stays one tap away", panelPath)
+
+	trayPath := fmt.Sprintf("/slips/%d/tray", fixture.slip.ID)
+	trayBody := getWebBody(t, fixture.handler, trayPath)
+	trayVisible := visibleText(trayBody)
+	assert.NotContains(t, trayVisible, "Fair Price", trayPath)
+	assert.Contains(t, trayVisible, "Good Price", trayPath)
+	assert.Contains(t, trayVisible, "Rip Off", trayPath)
 }
 
 func TestFairPriceHiddenOnResearchAndMemberHistory(t *testing.T) {

@@ -1893,11 +1893,9 @@ func TestPickTrayRendersReviewAndRefreshesOnTrayUpdates(t *testing.T) {
 	assert.Contains(t, tray, `hx-trigger="tray-updated from:body, slip-updated from:body"`,
 		"the tray listens to both refresh events")
 	assert.Contains(t, tray, "data-leg-row", "each leg is a disclosure row")
-	assert.Contains(t, tray, "data-leg-review")
-	assert.Contains(t, tray, `data-chance-pill="`)
-	assert.Contains(t, tray, "data-chance-receipt")
-	assert.Contains(t, tray, "data-price-part")
-	assert.Contains(t, tray, "data-value-receipt")
+	assert.NotContains(t, tray, "data-leg-review", "tray leg detail does not duplicate summary pills")
+	assert.Contains(t, tray, `hx-get="/build/bet/preview?`, "tray leg detail carries the research dropdown toggle")
+	assert.Contains(t, tray, `data-bet-preview-body`)
 	assert.Contains(t, tray, `data-slip-review-tags`)
 	assert.Contains(t, tray, `open:basis-full`)
 	assert.Contains(t, tray, `data-book-cut="`)
@@ -1977,7 +1975,8 @@ func TestPickTrayRefreshesOnSlipUpdates(t *testing.T) {
 	body := html.UnescapeString(tray.Body.String())
 	assert.Contains(t, body, "James Cook Over 65.5 Rush Yds",
 		"a slip-updated refresh shows the new leg")
-	assert.Contains(t, body, `data-chance-pill="`)
+	assert.Contains(t, body, `ui-badge--pill chance-`)
+	assert.Contains(t, body, `hx-get="/build/bet/preview?`)
 	assert.Contains(t, body, `data-lint="pass_vs_rush"`,
 		"the slip-updated refresh recomputes the review")
 	assert.Contains(t, body, `data-leg-link="pass_vs_rush"`,
@@ -4927,17 +4926,16 @@ func TestPickBoardTrayAndDockRenderImpliedChances(t *testing.T) {
 	assert.Contains(t, atLimitBody[atLimitLinesIdx:], `data-split-line`)
 	assert.NotContains(t, atLimitBody[atLimitLinesIdx:], "% implied")
 
-	// Tray leg rows render the chance pill and its receipt instead of an implied chip.
+	// Tray leg rows render the summary chance badge without duplicating review pills in the detail.
 	trayResp := get(fmt.Sprintf("/slips/%d/tray", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, trayResp.Code)
 	trayBody := html.UnescapeString(trayResp.Body.String())
 	assert.Contains(t, trayBody, "ui-ticket-rows")
 	assert.Contains(t, trayBody, "ui-ticket-row")
 	assert.Contains(t, trayBody, "data-leg-row")
-	assert.Contains(t, trayBody, "data-leg-review")
-	assert.Contains(t, trayBody, `data-chance-pill="`)
-	assert.Contains(t, trayBody, "Chance to hit 58%")
-	assert.Contains(t, trayBody, "Chance to hit 50%")
+	assert.Contains(t, trayBody, `ui-badge--pill chance-`)
+	assert.Contains(t, trayBody, "58%")
+	assert.Contains(t, trayBody, "50%")
 	trayRowsIdx := strings.Index(trayBody, `class="ui-ticket-rows"`)
 	require.Greater(t, trayRowsIdx, -1)
 	assert.NotContains(

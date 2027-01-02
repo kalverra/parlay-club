@@ -88,27 +88,29 @@ type TrayLegView struct {
 	ID        int64
 	Selection string
 	// Visual is the leg's identity picture.
-	Visual      LegVisual
-	RowName     string
-	RowLine     string
-	RowNoWrap   bool
-	TileTop     string
-	TileLine    string
-	OwnerName   string
-	Mine        bool
-	SideBadge   string
-	SideClass   string
-	Odds        string
-	PriceChance PriceChanceView
-	Review      LegReviewView
-	FairProb    float64
-	LintSymbol  LintSymbolView
-	SwapPreview *SwapChancePreviewView
-	Locked      bool
-	SplitLine   *SplitLineParts
-	Movement    *LineMovementView
-	Refresh     *LegRefreshView
-	Reasoning   LegReasoningView
+	Visual             LegVisual
+	RowName            string
+	RowLine            string
+	RowNoWrap          bool
+	TileTop            string
+	TileLine           string
+	OwnerName          string
+	Mine               bool
+	SideBadge          string
+	SideClass          string
+	Odds               string
+	PriceChance        PriceChanceView
+	Review             LegReviewView
+	FairProb           float64
+	LintSymbol         LintSymbolView
+	SwapPreview        *SwapChancePreviewView
+	Locked             bool
+	SplitLine          *SplitLineParts
+	Movement           *LineMovementView
+	Refresh            *LegRefreshView
+	Reasoning          LegReasoningView
+	ResearchURL        string
+	ResearchPreviewURL string
 }
 
 // pickDockData loads the dock and tray for a request.
@@ -516,6 +518,12 @@ func buildTrayLegs(
 				slip.Status != db.SlipGraded && legPreKickoff(leg, gameByID, now),
 				true,
 			),
+		}
+		if hasGame && leg.MarketType != "" && leg.MarketType != "OTHER" && now.Before(game.Kickoff) {
+			sel := db.LegSelection(leg)
+			from := pickFromURL(slip.ID, game.ID)
+			trayLeg.ResearchURL = betResearchHrefWithLine(sel, from, slip.ID, leg.Line, leg.IsAlt)
+			trayLeg.ResearchPreviewURL = betPreviewHrefWithLine(sel, from, slip.ID, leg.Line, leg.IsAlt)
 		}
 		if row, ok := rowByLegID[leg.ID]; ok {
 			trayLeg.SplitLine = splitLineBadge(row.Market, row.DK, row.FD, row.LinesDiffer, homeBook)

@@ -111,7 +111,7 @@ func TestPickBoardEmptyStarterBasesLoadAndRefreshDockAndTray(t *testing.T) {
 		nil,
 	))
 	require.Equal(t, http.StatusOK, trayRec.Code, trayRec.Body.String())
-	assert.Equal(t, added, strings.Count(trayRec.Body.String(), "data-leg-delete-btn"))
+	assert.Equal(t, added, strings.Count(trayRec.Body.String(), "ui-leg-remove-btn"))
 }
 
 func TestPickBoardGameDetailUsesSameGameStarterBases(t *testing.T) {

@@ -152,7 +152,7 @@ func TestPickBoardShelfAddsUpdatePickBodyAndRefreshDockAndTray(t *testing.T) {
 	fixture.handler.ServeHTTP(tray, httptest.NewRequestWithContext(
 		t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", fixture.slip.ID), nil))
 	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
-	assert.Equal(t, starterBatchLegCount(batchForm.values), strings.Count(tray.Body.String(), "data-leg-delete-btn"))
+	assert.Equal(t, starterBatchLegCount(batchForm.values), strings.Count(tray.Body.String(), "ui-leg-remove-btn"))
 
 	// A single shelf add from the Game shelf refreshes #pick-body and fires the
 	// same events so the dock and tray reload their legs.

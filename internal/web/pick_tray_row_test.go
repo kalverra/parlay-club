@@ -259,20 +259,32 @@ func TestPickTrayLegRowsAreDisclosuresWithReceiptsInTheDetail(t *testing.T) {
 	// Quick one-tap remove button sits outside <details> so tapping × removes without opening the accordion.
 	assert.Contains(t, body, `aria-label="Remove Josh Allen Over 245.5 Pass Yds"`)
 	assert.Contains(t, body, `ui-leg-remove-btn`)
+	assert.Contains(t, body, fmt.Sprintf(`hx-delete="/legs/%d?from=tray"`, propLeg.ID))
 	for _, want := range []string{
-		`data-chance-receipt`,
-		`data-value-receipt`,
+		`hx-get="/build/bet/preview?`,
+		`data-bet-preview-body`,
+		"Research",
 		"Trust the matchup.",
 		fmt.Sprintf(`hx-get="/legs/%d/reasoning?from=tray"`, propLeg.ID),
 		`data-track="reasoning-open"`,
 		`data-line-movement="unfavorable"`,
 		fmt.Sprintf(`hx-put="/legs/%d"`, propLeg.ID),
 		"Sync line",
-		fmt.Sprintf(`hx-delete="/legs/%d?from=tray"`, propLeg.ID),
-		`data-track="remove-pick"`,
 	} {
 		assert.Contains(t, propDetail, want)
 	}
+	assert.NotContains(
+		t,
+		propDetail,
+		`data-leg-review`,
+		"tray leg detail does not repeat chance/price pills from summary",
+	)
+	assert.NotContains(
+		t,
+		propDetail,
+		`data-leg-delete-btn`,
+		"tray leg detail does not repeat the Remove link beside the × button",
+	)
 
 	spreadSummary, spreadDetail := legRowParts(t, body, spreadLeg.ID)
 	for _, match := range detailTagRE.FindAllStringSubmatch(spreadSummary, -1) {
@@ -288,12 +300,23 @@ func TestPickTrayLegRowsAreDisclosuresWithReceiptsInTheDetail(t *testing.T) {
 	}
 	assert.NotContains(t, spreadSummary, "ui-leg-price", "a Fair Price leg wears no badge on the closed row")
 	for _, want := range []string{
+		`hx-get="/build/bet/preview?`,
+		`data-bet-preview-body`,
+		"Research",
 		`data-split-line`,
-		`data-chance-receipt`,
-		`data-value-receipt`,
-		fmt.Sprintf(`hx-delete="/legs/%d?from=tray"`, spreadLeg.ID),
-		`data-track="remove-pick"`,
 	} {
 		assert.Contains(t, spreadDetail, want)
 	}
+	assert.NotContains(
+		t,
+		spreadDetail,
+		`data-leg-review`,
+		"tray leg detail does not repeat chance/price pills from summary",
+	)
+	assert.NotContains(
+		t,
+		spreadDetail,
+		`data-leg-delete-btn`,
+		"tray leg detail does not repeat the Remove link beside the × button",
+	)
 }
