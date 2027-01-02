@@ -365,7 +365,7 @@ func TestBuildRouteQuickPicksAddThroughPickBody(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()
 	assert.Contains(t, body, `data-featured-shelf="quick_picks"`)
-	assert.Contains(t, body, "Quick Picks this week")
+	assert.Contains(t, body, "Pre-Builds this week")
 	assert.Contains(t, body, "+ Add")
 	assert.NotContains(t, body, "Starter Base")
 	assert.NotContains(t, body, "Load base")

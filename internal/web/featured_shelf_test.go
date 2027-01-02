@@ -97,7 +97,7 @@ func TestBuildFeaturedWeekShelfQuickPicks(t *testing.T) {
 
 	require.NotNil(t, shelf)
 	assert.Equal(t, featuredShelfQuickPicks, shelf.Kind)
-	assert.Equal(t, "Quick Picks this week", shelf.Title)
+	assert.Equal(t, "Pre-Builds this week", shelf.Title)
 	require.NotEmpty(t, shelf.QuickPicks)
 	assert.Nil(t, shelf.Finish)
 	assert.Empty(t, shelf.BestFits)
@@ -379,9 +379,9 @@ func TestBuildFeaturedWeekShelfBoostEmptyNote(t *testing.T) {
 
 	require.NotNil(t, shelf)
 	assert.Equal(t, featuredShelfQuickPicks, shelf.Kind)
-	assert.Equal(t, "Quick Picks this week", shelf.Title)
+	assert.Equal(t, "Pre-Builds this week", shelf.Title)
 	assert.Empty(t, shelf.QuickPicks)
-	assert.Contains(t, shelf.EmptyNote, "No Quick Picks match")
+	assert.Contains(t, shelf.EmptyNote, "No Pre-Builds match")
 	assert.Contains(t, shelf.EmptyNote, "DK +25% SGP+")
 
 	// Without an active boost goal, zero Quick Picks still hides the shelf.

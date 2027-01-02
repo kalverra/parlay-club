@@ -2087,7 +2087,7 @@ func TestSlipHubRendersTopAGradeIdeasDuringPickStep(t *testing.T) {
 	highlightsResp := get(highlightsPath)
 	require.Equal(t, http.StatusOK, highlightsResp.Code)
 	body := highlightsResp.Body.String()
-	assert.Contains(t, body, "Quick Picks")
+	assert.Contains(t, body, "Pre-Builds")
 	assert.Contains(t, body, "data-quick-picks")
 	assert.Contains(t, body, "data-quick-pick")
 	assert.Contains(t, body, "data-quick-pick-leg")

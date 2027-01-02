@@ -279,9 +279,9 @@ func buildFeaturedWeekShelf(input featuredShelfInput, loader featuredStarterLoad
 		if len(cards) == 0 {
 			if input.Boost.Active() {
 				shelf.Kind = featuredShelfQuickPicks
-				shelf.Title = "Quick Picks this week"
+				shelf.Title = "Pre-Builds this week"
 				shelf.EmptyNote = fmt.Sprintf(
-					"No Quick Picks match %s right now — check Signals or pick legs below.",
+					"No Pre-Builds match %s right now — check Signals or pick legs below.",
 					formatBoostGoalSummary(input.Boost),
 				)
 				return shelf
@@ -289,7 +289,7 @@ func buildFeaturedWeekShelf(input featuredShelfInput, loader featuredStarterLoad
 			return nil
 		}
 		shelf.Kind = featuredShelfQuickPicks
-		shelf.Title = "Quick Picks this week"
+		shelf.Title = "Pre-Builds this week"
 		shelf.QuickPicks = cards
 		return shelf
 	}

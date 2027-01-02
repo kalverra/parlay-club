@@ -119,7 +119,7 @@ func TestPickBoardWeekShelfShowsFinishAndBestFitsForSlipWithLegs(t *testing.T) {
 	assert.Contains(t, body, "Finish my slip")
 	assert.Contains(t, body, `data-featured-card="finish"`)
 	assert.Contains(t, body, `data-featured-card="best-fit"`)
-	assert.NotContains(t, body, "Quick Picks this week")
+	assert.NotContains(t, body, "Pre-Builds this week")
 }
 
 func TestPickBoardShelfAddsUpdatePickBodyAndRefreshDockAndTray(t *testing.T) {

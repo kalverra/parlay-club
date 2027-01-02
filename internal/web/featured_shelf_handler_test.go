@@ -108,7 +108,7 @@ func TestPickShelfHandlerRendersQuickPicksAndAddsBatch(t *testing.T) {
 	body := rec.Body.String()
 
 	assert.Contains(t, body, `data-featured-shelf="quick_picks"`)
-	assert.Contains(t, body, "Quick Picks this week")
+	assert.Contains(t, body, "Pre-Builds this week")
 	assert.Contains(t, body, `data-featured-card="quick-pick"`)
 	assert.Contains(t, body, "data-book-cut-short")
 	assert.Contains(t, body, "Cut ")
@@ -188,7 +188,7 @@ func TestPickShelfHandlerRendersFinishAndBestFitsWithRiskSwap(t *testing.T) {
 	assert.Contains(t, body, `data-track="add-all-legs"`)
 	assert.Contains(t, body, `data-track="add-leg"`)
 	assert.Contains(t, body, `data-featured-card="best-fit"`)
-	assert.NotContains(t, body, "Quick Picks this week")
+	assert.NotContains(t, body, "Pre-Builds this week")
 	assertEveryPriceChanceHasPercent(t, body)
 
 	fitIdx := strings.Index(body, `data-featured-card="best-fit"`)
@@ -320,7 +320,7 @@ func TestPickShelfHandlerRendersGameFitsStackAndSingleAdd(t *testing.T) {
 	assert.Contains(t, body, `data-sgp-tax-note`)
 	assert.Contains(t, body, `data-term-tip="sgp-tax"`)
 	assertSGPTaxNoteWrapped(t, body, "Books trim correlated same-game payouts")
-	assert.NotContains(t, body, "Quick Picks this week")
+	assert.NotContains(t, body, "Pre-Builds this week")
 	assertEveryPriceChanceHasPercent(t, body)
 
 	form := findFormWithField(t, body, "hx-post", fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), "game_id", game.ID)

@@ -56,7 +56,7 @@ func TestPickBoardEmptyStarterBasesLoadAndRefreshDockAndTray(t *testing.T) {
 	assert.Contains(t, body, `data-featured-shelf="quick_picks"`)
 	assert.Contains(t, body, `data-featured-card="quick-pick"`)
 	assert.Contains(t, body, "data-featured-leg")
-	assert.Contains(t, body, "Quick Picks")
+	assert.Contains(t, body, "Pre-Builds")
 	assert.Contains(t, body, "+ Add")
 	assert.Contains(t, body, `data-track="quick-pick-add"`)
 	assert.Contains(t, body, `hx-include="#pick-state"`)
