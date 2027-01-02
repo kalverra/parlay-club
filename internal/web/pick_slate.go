@@ -47,6 +47,7 @@ type PickGameCardView struct {
 	KickoffISO      string
 	KickoffFallback string
 	Spread          string
+	SpreadTeam      string
 	SpreadSplit     *SplitLineParts
 	Total           string
 	TotalSplit      *SplitLineParts
@@ -184,6 +185,7 @@ func pickGameCardView(slipID int64, card board.GameCard, state pickState) PickGa
 		KickoffISO:      kickoffISO(card.Kickoff),
 		KickoffFallback: kickoffFallback(card.Kickoff),
 		Spread:          spreadSummary(card),
+		SpreadTeam:      favoredSpreadTeam(card),
 		Total:           totalSummary(card),
 		Props:           card.Props,
 		HasProps:        card.HasProps,

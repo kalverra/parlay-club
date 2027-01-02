@@ -902,9 +902,9 @@ func TestPickBoardLinksGameCardsWithHTMXAndHrefFallback(t *testing.T) {
 	assert.Contains(t, body, `hx-push-url="`+fullURL+`"`)
 	assert.Contains(t, body, "1 prop")
 	assert.Contains(t, body, "data-keep-scroll")
-	assert.Contains(t, body, "BUF -3.5")
-	assert.Contains(t, body, "O/U 48.5")
 	card := cardAnchorContaining(t, body, "MIA @ BUF")
+	assert.Contains(t, visibleText(card), "BUF DK -3 FD -3.5")
+	assert.Contains(t, body, "O/U 48.5")
 	assert.NotContains(t, card, "Moneyline")
 	assert.Contains(t, body, " ET</time>", "the server renders an ET fallback before app.js localizes it")
 }
@@ -4983,16 +4983,23 @@ func TestPickBoardGameCardsCondenseLinesWeatherAndProps(t *testing.T) {
 
 	body := html.UnescapeString(pickBoard(t, fixture, "").Body.String())
 	card := cardAnchorContaining(t, body, "MIA @ BUF")
+	region := cardRegionContaining(t, body, "MIA @ BUF")
 
-	// The card leads with lines only: favorite spread, O/U, and prop count text
-	// with no moneyline, prices in parentheses, or price-chance markup.
-	assert.Contains(t, card, "BUF -3.5")
+	// The card leads with lines, kickoff, and weather only: no stadium name,
+	// moneyline, prices in parentheses, or price-chance markup.
+	assert.Contains(t, visibleText(card), "BUF FD -3.5 DK -3")
+	assert.NotContains(
+		t,
+		visibleText(card),
+		"BUF -3.5 FD -3.5",
+		"avoid duplicating the favored spread next to the split badge",
+	)
 	assert.NotContains(t, card, "MIA +3.5")
 	assert.Contains(t, card, "O/U 48.5")
-	assert.Contains(t, card, "4 props")
 	assert.Contains(t, visibleText(card), outdoor.Kickoff.In(tz.Eastern).Format("Mon"))
-	assert.Contains(t, card, "Highmark Stadium")
+	assert.NotContains(t, card, "Highmark Stadium", "slate cards omit the stadium name to stay clean and focused")
 	assert.Contains(t, card, "💨 42°F · 18 mph")
+	assert.Contains(t, region, "4 props")
 	assert.NotContains(t, card, "Moneyline")
 	assert.NotContains(t, card, "+125 / -145")
 	assert.NotContains(t, card, "-145")
@@ -5251,7 +5258,13 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 	// The slate card keeps the books-disagree badge as bare lines with no prices.
 	slateDK := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
 	cardDK := cardAnchorContaining(t, slateDK, "MIA @ BUF")
-	assert.Contains(t, visibleText(cardDK), "BUF -3.5 DK -3.5 FD -3")
+	assert.Contains(t, visibleText(cardDK), "BUF DK -3.5 FD -3")
+	assert.NotContains(
+		t,
+		visibleText(cardDK),
+		"BUF -3.5 DK -3.5",
+		"avoid duplicating the favored spread next to the split badge",
+	)
 	assert.Contains(t, cardDK, `title="DK -3.5 · FD -3"`)
 	assert.Equal(t, 2, strings.Count(cardDK, "data-split-line-book="),
 		"both lines can split, but the card shows only the spread badge")
@@ -5293,7 +5306,13 @@ func TestPickBoardRendersSplitLinesWithHomeBookFirst(t *testing.T) {
 
 	slateFD := get(fmt.Sprintf("/slips/%d/pick/slate", fixture.slip.ID))
 	cardFD := cardAnchorContaining(t, slateFD, "MIA @ BUF")
-	assert.Contains(t, visibleText(cardFD), "BUF -3 FD -3 DK -3.5")
+	assert.Contains(t, visibleText(cardFD), "BUF FD -3 DK -3.5")
+	assert.NotContains(
+		t,
+		visibleText(cardFD),
+		"BUF -3 FD -3",
+		"avoid duplicating the favored spread next to the split badge",
+	)
 	assert.Contains(t, cardFD, `title="FD -3 · DK -3.5"`)
 	assert.Equal(t, 2, strings.Count(cardFD, "data-split-line-book="))
 	assert.NotContains(t, cardFD, "data-price-chance")

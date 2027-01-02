@@ -450,42 +450,36 @@
               <p class="ui-identity-wrap font-semibold leading-tight text-surface-ink">{{.Matchup}}</p>
               {{template "team-logo" (dict "URL" .HomeLogo "Size" "h-5 w-5")}}
             </div>
-            {{if .KickoffISO}}<time class="shrink-0 text-2xs text-surface-ink-muted" datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}
+            {{if .KickoffISO}}<time class="shrink-0 text-2xs font-medium tabular-nums text-surface-ink-muted" datetime="{{.KickoffISO}}">{{.KickoffFallback}}</time>{{end}}
           </div>
-          <p class="mt-0.5 flex flex-wrap items-center gap-x-1 text-2xs text-surface-ink-muted">
-            {{if .Venue}}<span>{{.Venue}}</span>{{end}}
-            {{if and .Venue .Weather}}<span>&middot;</span>{{end}}
-            {{if .Weather}}<span data-game-weather>{{.Weather}}</span>{{end}}
-          </p>
-          {{if or .Spread .Total .HasProps}}
-            <p class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 border-t border-line/70 pt-1.5 font-mono text-xs text-surface-ink">
-              {{if .Spread}}
-                <span>{{.Spread}}</span>
-                {{if .SpreadSplit}}{{template "card-split-line-badge" .SpreadSplit}}{{end}}
-              {{end}}
-              {{if and .Spread .Total}}<span class="font-sans text-surface-ink-muted">&middot;</span>{{end}}
-              {{if .Total}}
-                <span>{{.Total}}</span>
-                {{if .TotalSplit}}{{template "card-split-line-badge" .TotalSplit}}{{end}}
-              {{end}}
-              {{if and (or .Spread .Total) .HasProps}}<span class="font-sans text-surface-ink-muted">&middot;</span>{{end}}
-              {{if .HasProps}}<span class="font-sans text-surface-ink-muted">{{.Props}} prop{{if ne .Props 1}}s{{end}}</span>{{end}}
-            </p>
+          {{if or .Spread .Total .Weather}}
+            <div class="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <div class="flex min-w-0 flex-wrap items-center gap-1 font-mono text-xs tabular-nums text-surface-ink">
+                {{if .Spread}}
+                  {{if .SpreadSplit}}
+                    <span class="inline-flex items-center gap-1 text-xs font-semibold leading-none">
+                      {{- if .SpreadTeam}}<span>{{.SpreadTeam}}</span>{{end -}}
+                      {{template "card-split-line-badge" .SpreadSplit}}
+                    </span>
+                  {{else}}
+                    <span class="rounded border border-line bg-surface-2/60 px-1.5 py-0.5 font-semibold leading-tight">{{.Spread}}</span>
+                  {{end}}
+                {{end}}
+                {{if .Total}}
+                  {{if .TotalSplit}}
+                    <span class="inline-flex items-center gap-1 text-xs font-semibold leading-none">
+                      <span>O/U</span>
+                      {{template "card-split-line-badge" .TotalSplit}}
+                    </span>
+                  {{else}}
+                    <span class="rounded border border-line bg-surface-2/60 px-1.5 py-0.5 font-semibold leading-tight">{{.Total}}</span>
+                  {{end}}
+                {{end}}
+              </div>
+              {{if .Weather}}<span class="shrink-0 text-2xs tabular-nums text-surface-ink-muted" data-game-weather>{{.Weather}}</span>{{end}}
+            </div>
           {{end}}
         </a>
-        {{if .Signals}}
-          <div class="flex flex-wrap gap-1 border-t border-line/70 px-2.5 pb-2 pt-1.5" data-game-signals>
-            {{range .Signals}}
-              <a
-                href="{{.Href}}"
-                data-game-signal-chip="{{.Value}}"
-                class="ui-chip ui-chip--compact border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2"
-                aria-label="{{.Count}} {{.Label}} in {{$card.Matchup}}, see why"
-                >{{.Label}} <span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a
-              >
-            {{end}}
-          </div>
-        {{end}}
         {{if .Unloaded}}
           <div class="flex items-center justify-between gap-2 border-t border-line/70 bg-surface-2/60 px-2.5 py-1">
             <span class="min-w-0 text-2xs text-surface-ink-muted">Props not loaded</span>
@@ -497,6 +491,23 @@
               hx-swap="outerHTML"
               hx-disabled-elt="this"
             >+ Load props</button>
+          </div>
+        {{else if or .HasProps .Signals}}
+          <div class="flex items-center justify-between gap-2 border-t border-line/70 px-2.5 py-1.5">
+            {{if .HasProps}}<span class="shrink-0 text-2xs tabular-nums text-surface-ink-muted">{{.Props}} prop{{if ne .Props 1}}s{{end}}</span>{{else}}<span></span>{{end}}
+            {{if .Signals}}
+              <div class="flex flex-wrap justify-end gap-1" data-game-signals>
+                {{range .Signals}}
+                  <a
+                    href="{{.Href}}"
+                    data-game-signal-chip="{{.Value}}"
+                    class="ui-chip ui-chip--compact border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2"
+                    aria-label="{{.Count}} {{.Label}} in {{$card.Matchup}}, see why"
+                    >{{.Label}} <span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a
+                  >
+                {{end}}
+              </div>
+            {{end}}
           </div>
         {{end}}
       </div>
