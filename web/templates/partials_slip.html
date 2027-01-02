@@ -552,7 +552,7 @@
                             </span>
                           {{end}}
                           {{if and .Movement .Movement.Moved}}
-                            <span class="font-medium {{if eq .Movement.Direction "favorable"}}text-positive-ink{{else if eq .Movement.Direction "unfavorable"}}text-warning-ink{{else}}text-surface-ink-muted{{end}}" data-leg-signal="movement">
+                            <span class="inline-flex items-center rounded-full border px-1.5 py-px font-semibold leading-tight tabular-nums {{.Movement.PillClass}}" data-leg-signal="movement">
                               {{.Movement.Pill}}
                             </span>
                           {{end}}
@@ -1467,7 +1467,7 @@
                             </span>
                           {{end}}
                           {{if and .Movement .Movement.Moved}}
-                            <span class="font-medium {{if eq .Movement.Direction "favorable"}}text-positive-ink{{else if eq .Movement.Direction "unfavorable"}}text-warning-ink{{else}}text-surface-ink-muted{{end}}" data-leg-signal="movement">
+                            <span class="inline-flex items-center rounded-full border px-1.5 py-px font-semibold leading-tight tabular-nums {{.Movement.PillClass}}" data-leg-signal="movement">
                               {{.Movement.Pill}}
                             </span>
                           {{end}}

@@ -82,7 +82,11 @@ func buildLegMovementViews(
 			from.Hit = analyzer.HitChanceFromPrice(from.Price)
 		}
 		books := legMovementBooks(homeBook, snapshot.Book)
-		movement, ok := movedLegMovement(leg, rows, books, resolver, perspective, from)
+		placedBook := ""
+		if hasSnapshot {
+			placedBook = db.NormalizeBook(snapshot.Book)
+		}
+		movement, ok := movedLegMovement(leg, rows, books, placedBook, resolver, perspective, from)
 		if !ok {
 			continue
 		}
@@ -189,17 +193,34 @@ func legBookQuotePoint(
 
 // movedLegMovement evaluates the baseline against each candidate book quote
 // and returns the first movement that clears the threshold, so a book that
-// still quotes the baseline never hides a move on the other book. When no book
-// quote exists it falls back to the stored leg quote.
+// still quotes the baseline never hides a move on the other book. For placed
+// legs with a recorded placement book, it compares against that book alone when
+// a live quote exists so split-book pricing never reads as line movement. When
+// no book quote exists it falls back to the stored leg quote.
 func movedLegMovement(
 	leg db.Leg,
 	odds []db.Odds,
 	books []string,
+	placedBook string,
 	resolver *analyzer.FairProbResolver,
 	perspective analyzer.MovePerspective,
 	from analyzer.QuotePoint,
 ) (analyzer.LineMovement, bool) {
 	side := db.StringValue(leg.Side)
+	if perspective == analyzer.MovePerspectivePlaced && placedBook != "" {
+		if to, ok := legBookQuotePoint(leg, odds, placedBook, resolver); ok {
+			if to.Hit.Percent == "" {
+				to.Hit = analyzer.HitChanceFromPrice(to.Price)
+			}
+			movement := analyzer.EvaluateMovement(
+				leg.MarketType, side, leg.IsAlt, perspective, from, to,
+			)
+			if isVisibleMovement(movement) {
+				return movement, true
+			}
+			return analyzer.LineMovement{}, false
+		}
+	}
 	quotes := make([]analyzer.QuotePoint, 0, len(books)+1)
 	for _, book := range books {
 		quote, ok := legBookQuotePoint(leg, odds, book, resolver)
@@ -217,11 +238,26 @@ func movedLegMovement(
 		movement := analyzer.EvaluateMovement(
 			leg.MarketType, side, leg.IsAlt, perspective, from, to,
 		)
-		if movement.Moved {
+		if isVisibleMovement(movement) {
 			return movement, true
 		}
 	}
 	return analyzer.LineMovement{}, false
+}
+
+// isVisibleMovement suppresses price-only moves whose displayed Hit chance did
+// not change (for example, vig trimming on a soft book while consensus Hit%
+// stays flat), preventing nonsensical "50% -> 50%" pills.
+func isVisibleMovement(movement analyzer.LineMovement) bool {
+	if !movement.Moved {
+		return false
+	}
+	if movement.PriceOnly &&
+		movement.From.Hit.Percent != "" &&
+		movement.From.Hit.Percent == movement.To.Hit.Percent {
+		return false
+	}
+	return true
 }
 
 func currentLegQuotePoint(
@@ -354,7 +390,7 @@ func evaluateMovementView(
 		to.Hit = analyzer.HitChanceFromPrice(to.Price)
 	}
 	movement := analyzer.EvaluateMovement(market, side, isAlt, perspective, from, to)
-	if !movement.Moved {
+	if !isVisibleMovement(movement) {
 		return nil
 	}
 	return newLineMovementView(movement, market, team, player, side)
@@ -369,6 +405,8 @@ func newLineMovementView(
 	toChance := newPriceChanceView(movement.To.Price, movement.To.Hit)
 	toChance.PriceClass = "ui-odds"
 
+	fromText := movementQuoteText(market, team, player, side, movement.From.Line)
+	toText := movementQuoteText(market, team, player, side, movement.To.Line)
 	view := &LineMovementView{
 		Perspective:     string(movement.Perspective),
 		Direction:       string(movement.Direction),
@@ -379,9 +417,9 @@ func newLineMovementView(
 		PillClass:       movementPillClass(movement.Perspective, movement.Direction),
 		FromLabel:       movementFromLabel(movement.Perspective),
 		ToLabel:         "Now",
-		FromText:        movementQuoteText(market, team, player, side, movement.From.Line),
-		ToText:          movementQuoteText(market, team, player, side, movement.To.Line),
-		Caption:         movementCaption(movement),
+		FromText:        fromText,
+		ToText:          toText,
+		Caption:         movementCaption(movement, market, side, fromText, toText),
 		FromPriceChance: fromChance,
 		ToPriceChance:   toChance,
 	}
@@ -431,13 +469,12 @@ func movementPillText(
 			if movement.Direction == analyzer.MoveFavorable {
 				prefix = "In your favor"
 			}
-			if movement.LineChanged && fromLine != "" && toLine != "" {
-				return prefix + " · " + fromLine + " → " + toLine
+			if movement.LineChanged && toLine != "" {
+				return prefix + " · now " + toLine
 			}
-			fromChance := movement.From.Hit.Percent
 			toChance := movement.To.Hit.Percent
-			if fromChance != "" && toChance != "" {
-				return prefix + " · " + fromChance + " → " + toChance
+			if toChance != "" {
+				return prefix + " · now " + toChance
 			}
 			return prefix
 		}
@@ -470,7 +507,7 @@ func movementPillText(
 	}
 }
 
-func movementCaption(movement analyzer.LineMovement) string {
+func movementCaption(movement analyzer.LineMovement, market, side, fromText, toText string) string {
 	switch movement.Perspective {
 	case analyzer.MovePerspectiveUnplaced:
 		switch {
@@ -484,16 +521,46 @@ func movementCaption(movement analyzer.LineMovement) string {
 			return "The price got worse to buy now; sync to update your slip."
 		}
 	case analyzer.MovePerspectivePlaced:
-		if movement.Direction == analyzer.MoveFavorable {
-			if movement.LineChanged {
+		if movement.LineChanged {
+			upperSide := strings.ToUpper(strings.TrimSpace(side))
+			toLine := movementLineText(market, movement.To.Line)
+			if (upperSide == "OVER" || upperSide == "UNDER") && fromText != "" && toLine != "" {
+				movedDir := "down"
+				expects := "expects lower"
+				if movement.NumericDir == "up" {
+					movedDir = "up"
+					expects = "expects higher"
+				}
+				effect := "hurts"
+				if movement.Direction == analyzer.MoveFavorable {
+					effect = "helps"
+				}
+				return fmt.Sprintf(
+					"You locked %s. Market moved %s to %s (%s), which %s your %s.",
+					fromText, movedDir, toLine, expects, effect, titleSide(upperSide),
+				)
+			}
+			if strings.EqualFold(strings.TrimSpace(market), "SPREAD") && fromText != "" && toText != "" {
+				if movement.Direction == analyzer.MoveFavorable {
+					return fmt.Sprintf(
+						"You locked %s. Market moved to %s, so you got the better number.",
+						fromText, toText,
+					)
+				}
+				return fmt.Sprintf(
+					"You locked %s. Market moved to %s, so your number got worse.",
+					fromText, toText,
+				)
+			}
+			if movement.Direction == analyzer.MoveFavorable {
 				return "The market moved after you placed, so your number is in a better spot."
 			}
-			return "The market moved after you placed, leaving your price in a better spot."
+			return "The market moved against your number after you placed."
 		}
-		if movement.LineChanged {
-			return "The market moved past your ticket after you placed."
+		if movement.Direction == analyzer.MoveFavorable {
+			return "Market odds shortened after you placed, so your ticket is in a better spot."
 		}
-		return "The price moved against your placed ticket."
+		return "Market odds lengthened after you placed, moving against your ticket."
 	default:
 		if movement.LineChanged {
 			return "The line has moved since it first opened."
