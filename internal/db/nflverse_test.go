@@ -648,3 +648,51 @@ func TestNFLversePlayerFormerTeams(t *testing.T) {
 	require.NoError(t, err)
 	assert.Empty(t, empty)
 }
+
+func TestNFLverseVacatedRowsForTeamsTypesAndSignalsVersion(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	now := time.Date(2026, time.November, 8, 12, 0, 0, 0, time.UTC)
+
+	v0 := store.SignalsVersion()
+	changed, err := store.UpsertNFLversePlayerWeeks(t.Context(), []db.NFLversePlayerWeek{
+		{
+			ESPNID: "wr1", Season: 2026, SeasonType: 2, WeekNum: 1, Team: "BUF",
+			PlayerName: "Alpha WR", Position: "WR", OffenseSnaps: 55, OffensePct: 0.90,
+			TargetShare: 0.28, Targets: 10, UpdatedAt: now,
+		},
+		{
+			ESPNID: "rb1", Season: 2026, SeasonType: 2, WeekNum: 1, Team: "KC",
+			PlayerName: "Lead RB", Position: "RB", OffenseSnaps: 42, OffensePct: 0.72,
+			CarryShare: 0.65, Carries: 18, UpdatedAt: now,
+		},
+		{
+			ESPNID: "wr2", Season: 2025, SeasonType: 2, WeekNum: 1, Team: "BUF",
+			PlayerName: "Old WR", Position: "WR", OffenseSnaps: 50, OffensePct: 0.80,
+			TargetShare: 0.20, Targets: 7, UpdatedAt: now,
+		},
+	})
+	require.NoError(t, err)
+	assert.True(t, changed)
+	assert.Greater(t, store.SignalsVersion(), v0, "UpsertNFLversePlayerWeeks must bump SignalsVersion")
+
+	got, err := store.NFLverseVacatedRowsForTeamsTypes(t.Context(), []string{"BUF"}, 2026, 2)
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, db.NFLverseVacatedRow{
+		ESPNID:       "wr1",
+		WeekNum:      1,
+		Team:         "BUF",
+		PlayerName:   "Alpha WR",
+		Position:     "WR",
+		OffenseSnaps: 55,
+		OffensePct:   0.90,
+		TargetShare:  0.28,
+		Targets:      10,
+	}, got[0])
+
+	empty, err := store.NFLverseVacatedRowsForTeamsTypes(t.Context(), nil, 2026, 2)
+	require.NoError(t, err)
+	assert.Empty(t, empty)
+}

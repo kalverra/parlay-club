@@ -101,11 +101,16 @@ func isOutStatus(status string) bool {
 	}
 }
 
-func playedGame(r db.NFLversePlayerWeek) bool {
+func playedVacatedGame(r db.NFLverseVacatedRow) bool {
 	if r.OffenseSnaps >= VacatedMinOffenseSnaps {
 		return true
 	}
 	return r.OffenseSnaps == 0 && (r.Targets > 0 || r.Carries > 0 || r.PassAtt > 0)
+}
+
+type vacatedWeekStat struct {
+	targets int
+	carries int
 }
 
 type teamPlayerSummary struct {
@@ -116,7 +121,7 @@ type teamPlayerSummary struct {
 	snapSum float64
 	tsSum   float64
 	csSum   float64
-	byWeek  map[int]db.NFLversePlayerWeek
+	byWeek  map[int]vacatedWeekStat
 	avgSnap float64
 	avgTS   float64
 	avgCS   float64
@@ -138,6 +143,42 @@ type teamVacatedAbsent struct {
 	qbOut       bool
 }
 
+// GroupVacatedRowsByTeam buckets compact vacated-usage rows by team in a
+// single pass so multi-game enrichment avoids rescanning the full slice per team.
+func GroupVacatedRowsByTeam(rows []db.NFLverseVacatedRow) map[string][]db.NFLverseVacatedRow {
+	if len(rows) == 0 {
+		return nil
+	}
+	byTeam := make(map[string][]db.NFLverseVacatedRow, 32)
+	for _, r := range rows {
+		if r.Team == "" {
+			continue
+		}
+		byTeam[r.Team] = append(byTeam[r.Team], r)
+	}
+	return byTeam
+}
+
+// EnrichGameInjuriesFromVacatedRows enriches game.Injuries and populates
+// game.VacatedImpact using pre-bucketed compact team rows.
+func EnrichGameInjuriesFromVacatedRows(
+	game *Game,
+	rowsByTeam map[string][]db.NFLverseVacatedRow,
+	beforeWeek int,
+) {
+	if game == nil || len(rowsByTeam) == 0 {
+		return
+	}
+	for _, team := range []string{game.Away, game.Home} {
+		if team == "" || len(game.Injuries[team]) == 0 {
+			continue
+		}
+		if teamRows := rowsByTeam[team]; len(teamRows) > 0 {
+			enrichTeamVacatedRows(game, team, teamRows, beforeWeek)
+		}
+	}
+}
+
 // EnrichGameInjuriesAndVacated enriches game.Injuries with prior nflverse usage
 // and recency stats and populates game.VacatedImpact for active beneficiaries
 // on both teams. When beforeWeek > 0, only rows with WeekNum < beforeWeek are
@@ -147,14 +188,37 @@ func EnrichGameInjuriesAndVacated(game *Game, rows []db.NFLversePlayerWeek, befo
 		return
 	}
 	for _, team := range []string{game.Away, game.Home} {
-		if team != "" {
-			enrichTeamVacated(game, team, rows, beforeWeek)
+		if team == "" {
+			continue
+		}
+		var teamRows []db.NFLverseVacatedRow
+		for _, r := range rows {
+			if r.Team != team {
+				continue
+			}
+			teamRows = append(teamRows, db.NFLverseVacatedRow{
+				ESPNID:       r.ESPNID,
+				WeekNum:      r.WeekNum,
+				Team:         r.Team,
+				PlayerName:   r.PlayerName,
+				Position:     r.Position,
+				OffenseSnaps: r.OffenseSnaps,
+				OffensePct:   r.OffensePct,
+				TargetShare:  r.TargetShare,
+				CarryShare:   r.CarryShare,
+				Targets:      r.Targets,
+				Carries:      r.Carries,
+				PassAtt:      r.PassAtt,
+			})
+		}
+		if len(teamRows) > 0 {
+			enrichTeamVacatedRows(game, team, teamRows, beforeWeek)
 		}
 	}
 }
 
-func enrichTeamVacated(game *Game, team string, rows []db.NFLversePlayerWeek, beforeWeek int) {
-	teamWeeks, players, nameToID := summarizeTeamPlayerWeeks(team, rows, beforeWeek)
+func enrichTeamVacatedRows(game *Game, team string, rows []db.NFLverseVacatedRow, beforeWeek int) {
+	teamWeeks, players, nameToID := summarizeTeamPlayerWeeks(rows, beforeWeek)
 	if len(teamWeeks) == 0 {
 		return
 	}
@@ -194,16 +258,15 @@ func enrichTeamVacated(game *Game, team string, rows []db.NFLversePlayerWeek, be
 }
 
 func summarizeTeamPlayerWeeks(
-	team string,
-	rows []db.NFLversePlayerWeek,
+	rows []db.NFLverseVacatedRow,
 	beforeWeek int,
 ) ([]int, map[string]*teamPlayerSummary, map[string]string) {
-	weekSet := make(map[int]struct{})
-	players := make(map[string]*teamPlayerSummary)
-	nameToID := make(map[string]string)
+	weekSet := make(map[int]struct{}, 18)
+	players := make(map[string]*teamPlayerSummary, 64)
+	nameToID := make(map[string]string, 64)
 
 	for _, r := range rows {
-		if r.Team != team || (beforeWeek > 0 && r.WeekNum >= beforeWeek) {
+		if beforeWeek > 0 && r.WeekNum >= beforeWeek {
 			continue
 		}
 		weekSet[r.WeekNum] = struct{}{}
@@ -220,7 +283,7 @@ func summarizeTeamPlayerWeeks(
 				id:     pid,
 				name:   r.PlayerName,
 				pos:    db.NormalizePosition(r.Position),
-				byWeek: make(map[int]db.NFLversePlayerWeek),
+				byWeek: make(map[int]vacatedWeekStat, 16),
 			}
 			players[pid] = ps
 		}
@@ -233,12 +296,12 @@ func summarizeTeamPlayerWeeks(
 		if norm := db.NormalizePlayerName(r.PlayerName); norm != "" {
 			nameToID[norm] = pid
 		}
-		if playedGame(r) {
+		if playedVacatedGame(r) {
 			ps.games++
 			ps.snapSum += r.OffensePct
 			ps.tsSum += r.TargetShare
 			ps.csSum += r.CarryShare
-			ps.byWeek[r.WeekNum] = r
+			ps.byWeek[r.WeekNum] = vacatedWeekStat{targets: r.Targets, carries: r.Carries}
 		}
 	}
 
@@ -445,7 +508,7 @@ func buildTeamVacatedImpact(
 	return teamImpact
 }
 
-func countConsecMissed(played map[int]db.NFLversePlayerWeek, teamWeeks []int) int {
+func countConsecMissed(played map[int]vacatedWeekStat, teamWeeks []int) int {
 	consec := 0
 	for _, teamWeek := range slices.Backward(teamWeeks) {
 		if _, ok := played[teamWeek]; ok {
@@ -475,9 +538,9 @@ func bestEmpiricalDelta(
 			if !yPlayed {
 				continue
 			}
-			val := float64(yr.Carries)
+			val := float64(yr.carries)
 			if receiving {
-				val = float64(yr.Targets)
+				val = float64(yr.targets)
 			}
 			if _, xPlayed := x.ps.byWeek[w]; xPlayed {
 				withSum += val

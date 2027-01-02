@@ -75,6 +75,10 @@ export function shouldArmLiveIdleTimer(
   return Boolean(liveURL) && !hidden && !idlePaused && !serverLive;
 }
 
+export function shouldRefreshOnResume(hasOpenSource: boolean, idlePaused: boolean): boolean {
+  return !hasOpenSource || idlePaused;
+}
+
 export function kickoffWakeDelay(iso: string | null, now: number = Date.now()): number | null {
   if (!iso) {
     return null;
@@ -334,6 +338,11 @@ export function initLiveStream(ctx: ClientContext): void {
 
   function resumeLive() {
     if (!liveURL || document.hidden) {
+      return;
+    }
+
+    if (!shouldRefreshOnResume(liveSource !== null, liveIdlePaused)) {
+      resetLiveIdleTimer();
       return;
     }
 

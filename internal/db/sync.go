@@ -72,6 +72,7 @@ func (s *Store) RecordSync(ctx context.Context, source string, fetchedAt time.Ti
 	if err != nil {
 		return fmt.Errorf("record sync %s: %w", source, err)
 	}
+	s.bumpSignalsVersion()
 	return nil
 }
 

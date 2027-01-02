@@ -527,6 +527,9 @@ func (s *Store) UpsertNFLverseTeamWeeks(ctx context.Context, rows []NFLverseTeam
 				changed = true
 			}
 		}
+		if changed {
+			tx.bumpSignalsVersion()
+		}
 		return nil
 	})
 	if err != nil {
@@ -841,6 +844,9 @@ func (s *Store) UpsertNFLversePlayerWeeks(ctx context.Context, rows []NFLversePl
 				changed = true
 			}
 		}
+		if changed {
+			tx.bumpSignalsVersion()
+		}
 		return nil
 	})
 	if err != nil {
@@ -1059,6 +1065,83 @@ func (s *Store) NFLversePlayerWeeksForTeamsTypes(
 	}
 	defer func() { _ = rows.Close() }()
 	return scanNFLversePlayerWeeks(rows)
+}
+
+// NFLverseVacatedRow holds the narrow 12-column slice of nflverse_player_weeks
+// needed by analyzer vacated-usage and injury-recency enrichment, avoiding the
+// 58-column scan, pointer allocations, and timestamp parsing of full rows.
+type NFLverseVacatedRow struct {
+	ESPNID       string
+	WeekNum      int
+	Team         string
+	PlayerName   string
+	Position     string
+	OffenseSnaps int
+	OffensePct   float64
+	TargetShare  float64
+	CarryShare   float64
+	Targets      int
+	Carries      int
+	PassAtt      int
+}
+
+// NFLverseVacatedRowsForTeamsTypes returns compact vacated-usage rows for teams
+// in season across seasonTypes, backed by idx_nflverse_player_weeks_team.
+func (s *Store) NFLverseVacatedRowsForTeamsTypes(
+	ctx context.Context,
+	teams []string,
+	season int,
+	seasonTypes ...int,
+) ([]NFLverseVacatedRow, error) {
+	if len(teams) == 0 || len(seasonTypes) == 0 {
+		return nil, nil
+	}
+	teamMarks := make([]string, len(teams))
+	typeMarks, typeArgs := seasonTypePlaceholders(seasonTypes)
+	args := make([]any, 0, 1+len(typeArgs)+len(teams))
+	args = append(args, season)
+	args = append(args, typeArgs...)
+	for i, team := range teams {
+		teamMarks[i] = "?"
+		args = append(args, team)
+	}
+
+	rows, err := s.readConn().QueryContext(ctx, `
+		SELECT espn_id, week_num, team, player_name, position,
+		       offense_snaps, offense_pct, target_share, carry_share,
+		       targets, carries, pass_att
+		FROM nflverse_player_weeks
+		WHERE season = ? AND season_type IN (`+typeMarks+`) AND team IN (`+strings.Join(teamMarks, ",")+`)`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("nflverse vacated rows teams %v/%d: %w", teams, season, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []NFLverseVacatedRow
+	for rows.Next() {
+		var r NFLverseVacatedRow
+		if err := rows.Scan(
+			&r.ESPNID,
+			&r.WeekNum,
+			&r.Team,
+			&r.PlayerName,
+			&r.Position,
+			&r.OffenseSnaps,
+			&r.OffensePct,
+			&r.TargetShare,
+			&r.CarryShare,
+			&r.Targets,
+			&r.Carries,
+			&r.PassAtt,
+		); err != nil {
+			return nil, fmt.Errorf("scan nflverse vacated row: %w", err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("nflverse vacated rows teams %v/%d: %w", teams, season, err)
+	}
+	return out, nil
 }
 
 // NFLversePlayerWeeksAgainstOpponent returns weekly nflverse rows for all

@@ -26,6 +26,7 @@ const (
 type Loader struct {
 	store        *db.Store
 	cache        weekBoardCache
+	signalsCache weekSignalsCache
 	gameCache    gameBoardCache
 	starterCache starterBaseCache
 	openings     openingCache
@@ -51,6 +52,12 @@ func (l *Loader) StarterCacheStats() (hits, misses uint64) {
 	return l.starterCache.hits.Load(), l.starterCache.misses.Load()
 }
 
+// WeekSignalsCacheStats returns cumulative scored week-signals cache hit and
+// miss counts.
+func (l *Loader) WeekSignalsCacheStats() (hits, misses uint64) {
+	return l.signalsCache.hits.Load(), l.signalsCache.misses.Load()
+}
+
 // WeekRequest configures a cached week-board load.
 type WeekRequest struct {
 	WeekID      int64
@@ -66,10 +73,15 @@ type WeekRequest struct {
 
 // WeekBoard holds viewer-isolated board rows and optional analyzer signals for
 // a week request.
+//
+// Games, Stats, TeamEPA, and PlayerUsage may be backed by the week-signals
+// cache and must be treated as read-only by callers.
 type WeekBoard struct {
-	Rows  []Row
-	Games map[string]analyzer.Game
-	Stats map[string]analyzer.PlayerStats
+	Rows        []Row
+	Games       map[string]analyzer.Game
+	Stats       map[string]analyzer.PlayerStats
+	TeamEPA     map[string]*analyzer.TeamDefenseProfile
+	PlayerUsage map[string]*analyzer.PlayerUsage
 }
 
 // GameRequest configures a scoped single-game board load that bypasses the
@@ -260,6 +272,87 @@ func (c *weekBoardCache) set(key weekCacheKey, version uint64, rows []Row) {
 	}
 }
 
+type weekSignalsEntry struct {
+	signalsVersion  uint64
+	cachedAt        time.Time
+	earliestKickoff time.Time
+	scoredRows      []Row
+	games           map[string]analyzer.Game
+	stats           map[string]analyzer.PlayerStats
+	teamEPA         map[string]*analyzer.TeamDefenseProfile
+	playerUsage     map[string]*analyzer.PlayerUsage
+}
+
+type weekSignalsCache struct {
+	mu      sync.RWMutex
+	version uint64
+	entries map[weekCacheKey]weekSignalsEntry
+	hits    atomic.Uint64
+	misses  atomic.Uint64
+}
+
+func (c *weekSignalsCache) get(key weekCacheKey, signalsVersion uint64, now time.Time) (weekSignalsEntry, bool) {
+	c.mu.RLock()
+	entry, ok := c.entries[key]
+	c.mu.RUnlock()
+	if !ok || entry.signalsVersion != signalsVersion {
+		c.misses.Add(1)
+		return weekSignalsEntry{}, false
+	}
+	if !now.IsZero() && (now.Before(entry.cachedAt) || now.Sub(entry.cachedAt) >= gameBoardCacheTTL) {
+		c.misses.Add(1)
+		return weekSignalsEntry{}, false
+	}
+	if !now.IsZero() && !entry.earliestKickoff.IsZero() && !now.Before(entry.earliestKickoff) {
+		c.misses.Add(1)
+		return weekSignalsEntry{}, false
+	}
+	c.hits.Add(1)
+	return entry, true
+}
+
+func (c *weekSignalsCache) set(key weekCacheKey, entry weekSignalsEntry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if entry.signalsVersion < c.version {
+		return
+	}
+	if c.entries == nil {
+		c.entries = make(map[weekCacheKey]weekSignalsEntry)
+	}
+	if c.version != entry.signalsVersion {
+		clear(c.entries)
+		c.version = entry.signalsVersion
+	}
+	c.entries[key] = entry
+}
+
+func earliestUpcomingGameKickoff(games []db.Game, now time.Time) time.Time {
+	var earliest time.Time
+	for _, g := range games {
+		if g.Kickoff.IsZero() || (!now.IsZero() && !g.Kickoff.After(now)) {
+			continue
+		}
+		if earliest.IsZero() || g.Kickoff.Before(earliest) {
+			earliest = g.Kickoff
+		}
+	}
+	return earliest
+}
+
+func filterAnalyzerGames(all map[string]analyzer.Game, allGames, games []db.Game) map[string]analyzer.Game {
+	if len(all) == 0 || len(games) >= len(allGames) {
+		return all
+	}
+	out := make(map[string]analyzer.Game, len(games))
+	for _, g := range games {
+		if ag, ok := all[g.ID]; ok {
+			out[g.ID] = ag
+		}
+	}
+	return out
+}
+
 type starterCacheKey struct {
 	weekID       int64
 	scopeKey     string // sorted eligible game IDs hash, or a single gameID
@@ -347,7 +440,7 @@ func (l *Loader) LoadStarterBases(req StarterRequest) []StarterBase {
 	if now.IsZero() {
 		now = time.Now()
 	}
-	version := l.store.OddsVersion()
+	version := l.store.SignalsVersion()
 	key := starterCacheKey{
 		weekID:       req.WeekID,
 		scopeKey:     starterScopeKey(req.Games, req.Rows),
@@ -361,7 +454,7 @@ func (l *Loader) LoadStarterBases(req StarterRequest) []StarterBase {
 		return slices.Clone(entry.bases)
 	}
 	bases := BuildStarterBases(req.Rows, req.Games, req.Options)
-	if l.store.OddsVersion() == version {
+	if l.store.SignalsVersion() == version {
 		l.starterCache.set(key, starterCacheEntry{
 			version:         version,
 			earliestKickoff: starterEarliestKickoff(req.Rows, req.Games, now),
@@ -517,18 +610,62 @@ func (l *Loader) LoadWeek(ctx context.Context, req WeekRequest) (WeekBoard, erro
 		}
 	}
 
+	if req.WithSignals {
+		cacheNow := req.Now
+		if cacheNow.IsZero() {
+			cacheNow = time.Now()
+		}
+		sigVersion := l.store.SignalsVersion()
+		if entry, hit := l.signalsCache.get(key, sigVersion, cacheNow); hit {
+			rows := filterWeekRows(entry.scoredRows, allGames, games, req.Now)
+			OverlayMine(rows, req.Mine)
+			return WeekBoard{
+				Rows:        rows,
+				Games:       filterAnalyzerGames(entry.games, allGames, games),
+				Stats:       entry.stats,
+				TeamEPA:     entry.teamEPA,
+				PlayerUsage: entry.playerUsage,
+			}, nil
+		}
+
+		// Score and cache allGames once so every scoped slip, dock, tray,
+		// slate, and signals view in this week shares one signal load.
+		scoredBase := slices.Clone(baseRows)
+		var sig analyzer.BoardSignals
+		if len(scoredBase) > 0 {
+			playerIDs := collectPlayerIDs(scoredBase, nil)
+			sig = analyzer.LoadBoardSignalsDetailed(
+				ctx, l.store, cacheNow, req.WeekID, allGames, playerIDs,
+				analyzer.BoardSignalsOptions{},
+			)
+			scoredBase = ScoreRowsWithStats(scoredBase, sig.Games, sig.Stats)
+		}
+		if l.store.SignalsVersion() == sigVersion {
+			l.signalsCache.set(key, weekSignalsEntry{
+				signalsVersion:  sigVersion,
+				cachedAt:        cacheNow,
+				earliestKickoff: earliestUpcomingGameKickoff(allGames, cacheNow),
+				scoredRows:      scoredBase,
+				games:           sig.Games,
+				stats:           sig.Stats,
+				teamEPA:         sig.TeamEPA,
+				playerUsage:     sig.PlayerUsage,
+			})
+		}
+		rows := filterWeekRows(scoredBase, allGames, games, req.Now)
+		OverlayMine(rows, req.Mine)
+		return WeekBoard{
+			Rows:        rows,
+			Games:       filterAnalyzerGames(sig.Games, allGames, games),
+			Stats:       sig.Stats,
+			TeamEPA:     sig.TeamEPA,
+			PlayerUsage: sig.PlayerUsage,
+		}, nil
+	}
+
 	rows := filterWeekRows(baseRows, allGames, games, req.Now)
 	OverlayMine(rows, req.Mine)
-
-	out := WeekBoard{Rows: rows}
-	if req.WithSignals && len(rows) > 0 {
-		playerIDs := collectPlayerIDs(rows, nil)
-		boardGames, boardStats := analyzer.LoadBoardSignals(ctx, l.store, req.Now, req.WeekID, games, playerIDs)
-		out.Rows = ScoreRowsWithStats(rows, boardGames, boardStats)
-		out.Games = boardGames
-		out.Stats = boardStats
-	}
-	return out, nil
+	return WeekBoard{Rows: rows}, nil
 }
 
 // LoadGame loads one game's odds, two-team roster, viewer-independent rows, and
@@ -548,6 +685,9 @@ func (l *Loader) LoadGame(ctx context.Context, req GameRequest) (GameBoard, erro
 	}
 
 	version := l.store.OddsVersion()
+	if req.WithSignals {
+		version = l.store.SignalsVersion()
+	}
 	key := gameCacheKey{
 		gameID:      game.ID,
 		homeBook:    req.HomeBook,
@@ -611,7 +751,11 @@ func (l *Loader) LoadGame(ctx context.Context, req GameRequest) (GameBoard, erro
 			entry.teamEPA = sig.TeamEPA
 			entry.usage = sig.PlayerUsage
 		}
-		if l.store.OddsVersion() == version {
+		currentVersion := l.store.OddsVersion()
+		if req.WithSignals {
+			currentVersion = l.store.SignalsVersion()
+		}
+		if currentVersion == version {
 			l.gameCache.set(key, entry)
 		}
 	}

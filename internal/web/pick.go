@@ -215,7 +215,8 @@ func (h *pickHandlers) pickResults(w http.ResponseWriter, r *http.Request) {
 		h.serverError(w, err)
 		return
 	}
-	data, err := h.pickPageData(r.Context(), slip, state)
+	boostSync := r.URL.Query().Get("boost_sync") == "1"
+	data, err := h.pickPageDataWithOptions(r.Context(), slip, state, boostSync)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -224,7 +225,7 @@ func (h *pickHandlers) pickResults(w http.ResponseWriter, r *http.Request) {
 	// full page URL rather than the partial URL the request used.
 	w.Header().Set("Hx-Push-Url", data.Body.State.PageURL(slip.ID))
 	h.renderPartialCtx(r.Context(), w, "pick-body", data.Body)
-	if r.URL.Query().Get("boost_sync") == "1" && data.Boost.Show {
+	if boostSync && data.Boost.Show {
 		data.Boost.OOB = true
 		data.Boost.Open = false
 		h.renderPartialCtx(r.Context(), w, "pick-boost-bar", data.Boost)
@@ -314,7 +315,7 @@ func (h *pickHandlers) pickRefresh(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	data, err := h.pickPageData(r.Context(), slip, state)
+	data, err := h.pickPageDataWithOptions(r.Context(), slip, state, false)
 	if err != nil {
 		h.serverError(w, err)
 		return
@@ -518,6 +519,15 @@ func (h *pickHandlers) pickPageData(
 	slip db.Slip,
 	state pickState,
 ) (PickPage, error) {
+	return h.pickPageDataWithOptions(ctx, slip, state, true)
+}
+
+func (h *pickHandlers) pickPageDataWithOptions(
+	ctx context.Context,
+	slip db.Slip,
+	state pickState,
+	includeDock bool,
+) (PickPage, error) {
 	user, homeBook, q := h.pickViewer(ctx, state.Query)
 	state.Query = q
 	now := q.Now
@@ -558,11 +568,14 @@ func (h *pickHandlers) pickPageData(
 	boardStats := loaded.Stats
 	AddBoardTiming(ctx, time.Since(boardStart))
 
-	dock, err := h.dockFrom(ctx, view, rows, homeBook, now)
-	if err != nil {
-		return PickPage{}, err
+	var dock PickDockView
+	if includeDock {
+		dock, err = h.dockFromWithSignals(ctx, view, rows, boardGames, boardStats, homeBook, now)
+		if err != nil {
+			return PickPage{}, err
+		}
+		attachDockBoost(&dock, state.Boost, view.Mine, rows)
 	}
-	attachDockBoost(&dock, state.Boost, view.Mine, rows)
 
 	slateStart := time.Now()
 	slateModel := board.BuildSlate(view.Games, rows, roster, state.ForSlate().Query)
@@ -599,9 +612,14 @@ func (h *pickHandlers) pickPageData(
 			gamesByID[game.ID] = game
 		}
 		game := gamesByID[slateModel.OpenGame.ID]
+		var preloadedSignals *board.BoardSignals
+		if slip.Status.IsEditable() {
+			sig := boardSignalsFromPreloaded(view.Visible, roster, loaded.TeamEPA, loaded.PlayerUsage)
+			preloadedSignals = &sig
+		}
 		detail := h.buildPickDetail(
 			ctx, slip, game, *slateModel.OpenGame, rows, view.Visible, view.Mine, state, now,
-			atLimit, remainingSlots, boardGames, boardStats, homeBook, nil,
+			atLimit, remainingSlots, boardGames, boardStats, homeBook, preloadedSignals,
 		)
 		body.Detail = &detail
 		body.State = detail.State
@@ -739,7 +757,7 @@ func (h *pickHandlers) pickDetailData(
 		Now:         now,
 		IncludeAlts: state.GroupBy != board.GroupByGrade,
 		WithSignals: slip.Status.IsEditable(),
-		SignalGames: picks.Games,
+		SignalGames: gamesReferencedByLegs(picks.Games, picks.Visible),
 		SlipLegs:    picks.Visible,
 	})
 	if err != nil {

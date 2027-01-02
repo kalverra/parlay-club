@@ -188,6 +188,7 @@ func (s *Store) UpsertGame(ctx context.Context, game Game) (Game, error) {
 	if err != nil {
 		return Game{}, fmt.Errorf("upsert game %s: %w", game.ID, err)
 	}
+	s.bumpSignalsVersion()
 	return s.GameByID(ctx, game.ID)
 }
 
@@ -521,6 +522,7 @@ func (s *Store) SetGameWeather(
 		return false, fmt.Errorf("set game %s weather: %w", gameID, err)
 	}
 	if affected > 0 {
+		s.bumpSignalsVersion()
 		return true, nil
 	}
 	if _, err := s.GameKickoff(ctx, gameID); err != nil {
@@ -569,6 +571,7 @@ func (s *Store) SetGameInjuries(ctx context.Context, gameID, injuriesJSON string
 		return false, fmt.Errorf("set game %s injuries: %w", gameID, err)
 	}
 	if affected > 0 {
+		s.bumpSignalsVersion()
 		return true, nil
 	}
 	if _, err := s.GameKickoff(ctx, gameID); err != nil {
@@ -610,6 +613,7 @@ func (s *Store) SetGameSummary(
 		return false, fmt.Errorf("set game %s summary: %w", gameID, err)
 	}
 	if affected > 0 {
+		s.bumpSignalsVersion()
 		return true, nil
 	}
 	if _, err := s.GameKickoff(ctx, gameID); err != nil {

@@ -776,3 +776,53 @@ func TestLoaderAttachesCachedFirstSeenOpeningQuotes(t *testing.T) {
 	gameAlt := findRow(gameBoard.Rows, "PASS_YDS", true)
 	assert.Zero(t, gameAlt.OpeningPrice)
 }
+
+func TestLoaderCachesWeekSignalsAndInvalidatesOnSignalWrites(t *testing.T) {
+	t.Parallel()
+	ctx := t.Context()
+	store, week, g1, _, now := seedLoaderFixture(t)
+	loader := board.NewLoader(store)
+
+	first, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:      week.ID,
+		HomeBook:    "draftkings",
+		Now:         now,
+		WithSignals: true,
+	})
+	require.NoError(t, err)
+	require.NotEmpty(t, first.Rows)
+	hits, misses := loader.WeekSignalsCacheStats()
+	assert.Equal(t, uint64(0), hits)
+	assert.Equal(t, uint64(1), misses)
+
+	// Second call at the same SignalsVersion hits the week-signals cache.
+	second, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:      week.ID,
+		HomeBook:    "draftkings",
+		Now:         now,
+		WithSignals: true,
+	})
+	require.NoError(t, err)
+	require.Len(t, second.Rows, len(first.Rows))
+	hits, misses = loader.WeekSignalsCacheStats()
+	assert.Equal(t, uint64(1), hits)
+	assert.Equal(t, uint64(1), misses)
+
+	// A weather update bumps SignalsVersion and invalidates the cached signals.
+	changed, err := store.SetGameWeather(ctx, g1.ID, 42, 22, 30, 0.1, now.Add(time.Minute))
+	require.NoError(t, err)
+	require.True(t, changed)
+
+	third, err := loader.LoadWeek(ctx, board.WeekRequest{
+		WeekID:      week.ID,
+		HomeBook:    "draftkings",
+		Now:         now,
+		WithSignals: true,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, third.Games[g1.ID].Weather)
+	assert.InDelta(t, 22.0, third.Games[g1.ID].Weather.WindMPH, 0.001)
+	hits, misses = loader.WeekSignalsCacheStats()
+	assert.Equal(t, uint64(1), hits)
+	assert.Equal(t, uint64(2), misses)
+}

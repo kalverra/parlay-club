@@ -25,7 +25,9 @@ type Store struct {
 	readPoolErr error
 	tx          *sql.Tx
 	txOddsInv   *txOddsInvalidation
+	txSigDirty  *atomic.Bool
 	oddsCache   *oddsCache
+	signalsVer  *atomic.Uint64
 	writeSem    chan struct{}
 	logger      zerolog.Logger
 }
@@ -170,6 +172,7 @@ func NewStore(database *sql.DB) *Store {
 		readDB:      readDB,
 		readPoolErr: readPoolErr,
 		oddsCache:   newOddsCache(),
+		signalsVer:  &atomic.Uint64{},
 		writeSem:    make(chan struct{}, 1),
 		logger:      zerolog.Nop(),
 	}
@@ -182,13 +185,15 @@ func (s *Store) WithLogger(logger zerolog.Logger) *Store {
 		logger.Warn().Err(s.readPoolErr).Msg("open sqlite read pool; falling back to writer handle")
 	}
 	return &Store{
-		db:        s.db,
-		readDB:    s.readDB,
-		tx:        s.tx,
-		txOddsInv: s.txOddsInv,
-		oddsCache: s.oddsCache,
-		writeSem:  s.writeSem,
-		logger:    logger,
+		db:         s.db,
+		readDB:     s.readDB,
+		tx:         s.tx,
+		txOddsInv:  s.txOddsInv,
+		txSigDirty: s.txSigDirty,
+		oddsCache:  s.oddsCache,
+		signalsVer: s.signalsVer,
+		writeSem:   s.writeSem,
+		logger:     logger,
 	}
 }
 
@@ -199,6 +204,27 @@ func (s *Store) OddsVersion() uint64 {
 		return 0
 	}
 	return s.oddsCache.version.Load()
+}
+
+// SignalsVersion returns a monotonic counter incremented whenever committed
+// writes touch any table that shapes analyzer board signals (odds, games,
+// weather, injuries, rosters, player game logs, nflverse stats, or sync state).
+func (s *Store) SignalsVersion() uint64 {
+	v := s.OddsVersion()
+	if s.signalsVer != nil {
+		v += s.signalsVer.Load()
+	}
+	return v
+}
+
+func (s *Store) bumpSignalsVersion() {
+	if s.tx != nil && s.txSigDirty != nil {
+		s.txSigDirty.Store(true)
+		return
+	}
+	if s.signalsVer != nil {
+		s.signalsVer.Add(1)
+	}
 }
 
 // Close closes the read pool when the store opened one separate from the
@@ -254,13 +280,15 @@ func (s *Store) TxNamed(ctx context.Context, op string, fn func(*Store) error) e
 
 	execStart := time.Now()
 	txStore := &Store{
-		db:        s.db,
-		readDB:    s.readDB,
-		tx:        tx,
-		txOddsInv: &txOddsInvalidation{},
-		oddsCache: s.oddsCache,
-		writeSem:  s.writeSem,
-		logger:    s.logger,
+		db:         s.db,
+		readDB:     s.readDB,
+		tx:         tx,
+		txOddsInv:  &txOddsInvalidation{},
+		txSigDirty: &atomic.Bool{},
+		oddsCache:  s.oddsCache,
+		signalsVer: s.signalsVer,
+		writeSem:   s.writeSem,
+		logger:     s.logger,
 	}
 	if err := fn(txStore); err != nil {
 		return err
@@ -271,6 +299,9 @@ func (s *Store) TxNamed(ctx context.Context, op string, fn func(*Store) error) e
 	execElapsed := time.Since(execStart)
 	if s.oddsCache != nil && txStore.txOddsInv != nil {
 		txStore.txOddsInv.apply(s.oddsCache)
+	}
+	if s.signalsVer != nil && txStore.txSigDirty != nil && txStore.txSigDirty.Load() {
+		s.signalsVer.Add(1)
 	}
 	if total := waitElapsed + execElapsed; total >= slowQueryThreshold {
 		s.logger.Warn().

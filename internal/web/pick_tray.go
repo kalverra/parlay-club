@@ -132,24 +132,31 @@ func (h *pickHandlers) pickDockDataWithBoost(
 		return PickDockView{}, err
 	}
 
-	var boardRows []board.Row
-	if slip.Status.IsEditable() && len(view.Mine) > 0 {
+	var (
+		boardRows  []board.Row
+		boardGames map[string]analyzer.Game
+		boardStats map[string]analyzer.PlayerStats
+	)
+	if slip.Status.IsEditable() && (len(view.Mine) > 0 || len(view.Visible) > 0) && h.deps.Board != nil {
 		boardStart := time.Now()
 		loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
-			WeekID:   slip.WeekID,
-			AllGames: view.WeekGames,
-			Games:    view.Games,
-			HomeBook: homeBook,
-			Mine:     view.Mine,
-			Now:      now,
+			WeekID:      slip.WeekID,
+			AllGames:    view.WeekGames,
+			Games:       view.Games,
+			HomeBook:    homeBook,
+			Mine:        view.Mine,
+			Now:         now,
+			WithSignals: true,
 		})
 		AddBoardTiming(ctx, time.Since(boardStart))
 		if err != nil {
 			return PickDockView{}, err
 		}
 		boardRows = loaded.Rows
+		boardGames = loaded.Games
+		boardStats = loaded.Stats
 	}
-	dock, err := h.dockFrom(ctx, view, boardRows, homeBook, now)
+	dock, err := h.dockFromWithSignals(ctx, view, boardRows, boardGames, boardStats, homeBook, now)
 	if err != nil {
 		return PickDockView{}, err
 	}
@@ -163,6 +170,18 @@ func (h *pickHandlers) dockFrom(
 	ctx context.Context,
 	view slips.View,
 	boardRows []board.Row,
+	homeBook string,
+	now time.Time,
+) (PickDockView, error) {
+	return h.dockFromWithSignals(ctx, view, boardRows, nil, nil, homeBook, now)
+}
+
+func (h *pickHandlers) dockFromWithSignals(
+	ctx context.Context,
+	view slips.View,
+	boardRows []board.Row,
+	boardGames map[string]analyzer.Game,
+	boardStats map[string]analyzer.PlayerStats,
 	homeBook string,
 	now time.Time,
 ) (PickDockView, error) {
@@ -226,9 +245,17 @@ func (h *pickHandlers) dockFrom(
 	// On unrevealed Versus slips, the view holds only the viewer's legs so
 	// opponent picks never leak through analyzer findings.
 	visibleLegs := view.Visible
-	sigStart := time.Now()
-	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, view.Games, visibleLegs, names)
-	AddDBTiming(ctx, time.Since(sigStart))
+	var reviewed analyzer.ReviewedSlip
+	switch {
+	case len(visibleLegs) == 0:
+		reviewed = analyzer.ReviewedSlip{Review: analyzer.ReviewSlip(nil, nil)}
+	case boardGames != nil && allLegGamesPresent(visibleLegs, boardGames):
+		reviewed = analyzer.ReviewSlipFromLoaded(visibleLegs, names, boardGames, boardStats)
+	default:
+		sigStart := time.Now()
+		reviewed = analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, slip.WeekID, view.Games, visibleLegs, names)
+		AddDBTiming(ctx, time.Since(sigStart))
+	}
 	media, err := h.legMedia(ctx, visibleLegs, view.WeekGames)
 	if err != nil {
 		return PickDockView{}, err
@@ -298,6 +325,40 @@ func (h *pickHandlers) dockFrom(
 		dock.ActionLabel = "Done"
 	}
 	return dock, nil
+}
+
+func allLegGamesPresent(legs []db.Leg, games map[string]analyzer.Game) bool {
+	for _, leg := range legs {
+		if leg.GameID == nil || *leg.GameID == "" {
+			continue
+		}
+		if _, ok := games[*leg.GameID]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func gamesReferencedByLegs(games []db.Game, legs []db.Leg) []db.Game {
+	if len(games) == 0 || len(legs) == 0 {
+		return nil
+	}
+	want := make(map[string]struct{}, len(legs))
+	for _, leg := range legs {
+		if leg.GameID != nil && *leg.GameID != "" {
+			want[*leg.GameID] = struct{}{}
+		}
+	}
+	if len(want) == 0 {
+		return nil
+	}
+	out := make([]db.Game, 0, len(want))
+	for _, g := range games {
+		if _, ok := want[g.ID]; ok {
+			out = append(out, g)
+		}
+	}
+	return out
 }
 
 // attachTrayBankroll fills the pick tray's suggested stake and soft limit note

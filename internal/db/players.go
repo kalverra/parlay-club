@@ -188,6 +188,7 @@ func (s *Store) UpsertRosterPlayers(ctx context.Context, players []RosterPlayer)
 				return fmt.Errorf("upsert roster player %s: %w", p.AthleteID, err)
 			}
 		}
+		tx.bumpSignalsVersion()
 		return nil
 	})
 }
@@ -393,6 +394,7 @@ func (s *Store) UpsertPlayerGameLog(ctx context.Context, log PlayerGameLog) erro
 	if err != nil {
 		return fmt.Errorf("upsert player gamelog %s: %w", log.AthleteID, err)
 	}
+	s.bumpSignalsVersion()
 	return nil
 }
 

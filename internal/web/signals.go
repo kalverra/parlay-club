@@ -581,14 +581,61 @@ func (h *pickHandlers) signalsPageData(
 	slip db.Slip,
 	state signalsState,
 ) (SignalsPage, error) {
-	body, err := h.signalsBody(ctx, slip, state)
+	user, homeBook, q := h.pickViewer(ctx, state.pick.Query)
+	state.pick.Query = q
+	now := q.Now
+	dbStart := time.Now()
+	view, err := slips.LoadView(ctx, h.deps.Store, slip, user.ID, now)
 	if err != nil {
 		return SignalsPage{}, err
 	}
-	dock, err := h.pickDockDataWithBoost(ctx, slip, state.pick.Boost)
+	roster, err := h.deps.Store.RosterForTeams(ctx, weekTeams(view.Games))
 	if err != nil {
 		return SignalsPage{}, err
 	}
+	AddDBTiming(ctx, time.Since(dbStart))
+
+	boardStart := time.Now()
+	loaded, err := h.deps.Board.LoadWeek(ctx, board.WeekRequest{
+		WeekID:      slip.WeekID,
+		AllGames:    view.WeekGames,
+		Games:       view.Games,
+		Roster:      roster,
+		HomeBook:    homeBook,
+		Mine:        view.Mine,
+		Now:         now,
+		WithSignals: slip.Status.IsEditable(),
+	})
+	if err != nil {
+		return SignalsPage{}, err
+	}
+	list := board.BuildSignalList(loaded.Rows, loaded.Games, loaded.Stats, board.SignalQuery{
+		Signal:   state.Signal,
+		Story:    state.Story,
+		Window:   state.pick.Window,
+		Category: state.Market,
+		GameID:   state.GameID,
+		Cue:      state.Cue,
+		Sort:     state.Sort,
+		Limit:    state.Limit,
+	})
+	AddBoardTiming(ctx, time.Since(boardStart))
+	if state.GameID != "" && list.Games[state.GameID] == 0 {
+		state.GameID = ""
+		state = state.normalized()
+	}
+	body := buildSignalsBody(slip, state, signalsLoaded{
+		picks: view.Picks,
+		rows:  loaded.Rows,
+		games: loaded.Games,
+		stats: loaded.Stats,
+		list:  list,
+	})
+	dock, err := h.dockFromWithSignals(ctx, view, loaded.Rows, loaded.Games, loaded.Stats, homeBook, now)
+	if err != nil {
+		return SignalsPage{}, err
+	}
+	attachDockBoost(&dock, state.pick.Boost, view.Mine, loaded.Rows)
 	isDraft := slip.Status == db.SlipDraft
 	slipName := slip.Name
 	if isDraft {

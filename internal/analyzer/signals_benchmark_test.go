@@ -15,8 +15,9 @@ import (
 )
 
 // BenchmarkLoadBoardSignals measures the public signal loader at production
-// scale: 14 games, 15,500 odds rows, 2,100 roster players, three recent player
-// weeks and one JSON game log per active athlete. Setup stays outside the
+// scale: 14 games, 15,500 odds rows, 2,100 roster players, 15 prior season
+// player-week rows per active athlete, OUT injuries on 6 teams for vacated-usage
+// enrichment, and one JSON game log per active athlete. Setup stays outside the
 // timed loop.
 func BenchmarkLoadBoardSignals(b *testing.B) {
 	const (
@@ -24,7 +25,7 @@ func BenchmarkLoadBoardSignals(b *testing.B) {
 		playersPerTeam = 75
 		totalOdds      = 15500
 		season         = 2026
-		weekNum        = 9
+		weekNum        = 16
 	)
 
 	ctx := b.Context()
@@ -54,13 +55,18 @@ func BenchmarkLoadBoardSignals(b *testing.B) {
 	for tIdx, team := range teams {
 		for p := range playersPerTeam {
 			fullName := fmt.Sprintf("Player %s %02d Jr.", team, p)
+			injuryStatus := ""
+			if tIdx < 6 && p == 2 {
+				injuryStatus = "Out"
+			}
 			roster = append(roster, db.RosterPlayer{
-				AthleteID: strconv.Itoa(tIdx*100 + p + 1),
-				Team:      team,
-				FullName:  fullName,
-				NormName:  db.NormalizePlayerName(fullName),
-				Position:  positions[p%len(positions)],
-				UpdatedAt: kickoff,
+				AthleteID:    strconv.Itoa(tIdx*100 + p + 1),
+				Team:         team,
+				FullName:     fullName,
+				NormName:     db.NormalizePlayerName(fullName),
+				Position:     positions[p%len(positions)],
+				InjuryStatus: injuryStatus,
+				UpdatedAt:    kickoff,
 			})
 		}
 	}
@@ -160,11 +166,12 @@ func BenchmarkLoadBoardSignals(b *testing.B) {
 			continue
 		}
 		playerIDs = append(playerIDs, p.AthleteID)
-		for w := weekNum - 3; w < weekNum; w++ {
+		for w := 1; w < weekNum; w++ {
 			playerWeeks = append(playerWeeks, db.NFLversePlayerWeek{
 				ESPNID: p.AthleteID, Season: season, SeasonType: nflverse.SeasonTypeRegular,
 				WeekNum: w, Team: p.Team, PlayerName: p.FullName, Position: p.Position,
-				OffensePct: 0.8, TargetShare: 0.22, AirYardsShare: 0.25, WOPR: 0.5, UpdatedAt: now,
+				OffenseSnaps: 50, OffensePct: 0.8, TargetShare: 0.22, CarryShare: 0.35,
+				Targets: 8, Carries: 10, AirYardsShare: 0.25, WOPR: 0.5, UpdatedAt: now,
 			})
 		}
 		require.NoError(b, store.UpsertPlayerGameLog(ctx, db.PlayerGameLog{

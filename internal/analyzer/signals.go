@@ -718,7 +718,24 @@ func ReviewSlipFromStore(
 	legs []db.Leg,
 	ownerNames map[int64]string,
 ) ReviewedSlip {
+	if len(legs) == 0 {
+		return ReviewedSlip{
+			Review: ReviewSlip(nil, nil),
+		}
+	}
 	gamesByID, stats := LoadSlipSignals(ctx, store, now, weekID, games, legs)
+	return ReviewSlipFromLoaded(legs, ownerNames, gamesByID, stats)
+}
+
+// ReviewSlipFromLoaded converts db.Leg values using ownerNames, fills roster
+// positions from already-loaded player stats, and runs ReviewSlip without
+// hitting SQLite again.
+func ReviewSlipFromLoaded(
+	legs []db.Leg,
+	ownerNames map[int64]string,
+	gamesByID map[string]Game,
+	stats map[string]PlayerStats,
+) ReviewedSlip {
 	analyzerLegs := make([]Leg, 0, len(legs))
 	for _, leg := range legs {
 		analyzerLegs = append(analyzerLegs, LegFromDB(leg, ownerNames[leg.UserID]))
@@ -796,23 +813,6 @@ func loadSignals(
 	var sepByPlayer map[string]sepStat
 	var formerTeamsByPlayer map[string]map[string]int
 
-	var teamPlayerWeeks []db.NFLversePlayerWeek
-	if week, err := store.WeekByID(ctx, weekID); err == nil {
-		if profiles, fresh := LoadFreshTeamProfiles(ctx, store, now, week); fresh {
-			teamEPA = profiles
-			usageByPlayer, ewmaByPlayer, sepByPlayer, formerTeamsByPlayer = loadNFLversePlayerSignals(
-				ctx, store, week, athleteIDs, posByID,
-			)
-			if teams := distinctGameTeams(games); len(teams) > 0 {
-				if loaded, err := store.NFLversePlayerWeeksForTeamsTypes(
-					ctx, teams, week.Season, NFLverseSeasonTypes(week.SeasonType)...,
-				); err == nil {
-					teamPlayerWeeks = loaded
-				}
-			}
-		}
-	}
-
 	var rosters []db.RosterPlayer
 	if opts.RosterGameID != "" && len(games) == 1 && games[0].ID == opts.RosterGameID {
 		rosters = opts.Roster
@@ -824,6 +824,27 @@ func loadSignals(
 	for _, p := range rosters {
 		if p.Position != "" {
 			posByID[p.AthleteID] = p.Position
+		}
+	}
+
+	// Merge upcoming game injuries first so vacated-usage queries only load
+	// compact season rows for teams that actually have injuries to evaluate.
+	injuriesByGame, injuredTeams := mergeUpcomingGameInjuries(games, rosters)
+
+	var vacatedByTeam map[string][]db.NFLverseVacatedRow
+	if week, err := store.WeekByID(ctx, weekID); err == nil {
+		if profiles, fresh := LoadFreshTeamProfiles(ctx, store, now, week); fresh {
+			teamEPA = profiles
+			usageByPlayer, ewmaByPlayer, sepByPlayer, formerTeamsByPlayer = loadNFLversePlayerSignals(
+				ctx, store, week, athleteIDs, posByID,
+			)
+			if len(injuredTeams) > 0 {
+				if loaded, err := store.NFLverseVacatedRowsForTeamsTypes(
+					ctx, injuredTeams, week.Season, NFLverseSeasonTypes(week.SeasonType)...,
+				); err == nil {
+					vacatedByTeam = GroupVacatedRowsByTeam(loaded)
+				}
+			}
 		}
 	}
 
@@ -844,9 +865,9 @@ func loadSignals(
 	for _, game := range games {
 		converted := GameFromDB(game, teamEPA)
 		if !converted.Started {
-			converted.Injuries = ToAnalyzerInjuries(MergeGameInjuries(game, rosters))
-			if len(teamPlayerWeeks) > 0 {
-				EnrichGameInjuriesAndVacated(&converted, teamPlayerWeeks, 0)
+			converted.Injuries = injuriesByGame[game.ID]
+			if len(vacatedByTeam) > 0 {
+				EnrichGameInjuriesFromVacatedRows(&converted, vacatedByTeam, 0)
 			}
 		}
 		converted.Sharp = sharpByGame[game.ID]
@@ -902,6 +923,35 @@ func loadSignals(
 type sepStat struct {
 	avg   float64
 	games int
+}
+
+func mergeUpcomingGameInjuries(
+	games []db.Game,
+	rosters []db.RosterPlayer,
+) (map[string]map[string][]Injury, []string) {
+	injuriesByGame := make(map[string]map[string][]Injury, len(games))
+	injuredTeamSet := make(map[string]struct{}, len(games)*2)
+	var injuredTeams []string
+	for _, game := range games {
+		if game.Status != "" && game.Status != db.GameScheduled {
+			continue
+		}
+		merged := ToAnalyzerInjuries(MergeGameInjuries(game, rosters))
+		if len(merged) == 0 {
+			continue
+		}
+		injuriesByGame[game.ID] = merged
+		for team, list := range merged {
+			if len(list) == 0 {
+				continue
+			}
+			if _, ok := injuredTeamSet[team]; !ok {
+				injuredTeamSet[team] = struct{}{}
+				injuredTeams = append(injuredTeams, team)
+			}
+		}
+	}
+	return injuriesByGame, injuredTeams
 }
 
 func loadNFLversePlayerSignals(

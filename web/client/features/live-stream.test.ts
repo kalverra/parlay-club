@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { kickoffWakeDelay, liveStatusText, parseLiveFrame, shouldArmLiveIdleTimer } from "./live-stream.ts";
+import {
+  kickoffWakeDelay,
+  liveStatusText,
+  parseLiveFrame,
+  shouldArmLiveIdleTimer,
+  shouldRefreshOnResume,
+} from "./live-stream.ts";
 
 void test("parseLiveFrame accepts typed SSE frames and falls back for malformed live-state", () => {
   assert.deepEqual(parseLiveFrame("live-state", '{"live":true,"deadlineSec":120}'), {
@@ -62,4 +68,11 @@ void test("kickoffWakeDelay arms only inside the wake window", () => {
   assert.equal(kickoffWakeDelay("not a date", kickoff), null);
   assert.equal(kickoffWakeDelay("", kickoff), null);
   assert.equal(kickoffWakeDelay(null, kickoff), null);
+});
+
+void test("shouldRefreshOnResume avoids refetch storm when stream is already open and active", () => {
+  assert.equal(shouldRefreshOnResume(true, false), false);
+  assert.equal(shouldRefreshOnResume(false, false), true);
+  assert.equal(shouldRefreshOnResume(true, true), true);
+  assert.equal(shouldRefreshOnResume(false, true), true);
 });
