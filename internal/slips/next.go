@@ -42,6 +42,7 @@ type Next struct {
 	Step      Step
 	Need      int        // legs still to pick
 	Draft     bool       // true when the slip is an uncommitted draft
+	Placed    bool       // true when the viewer has marked the slip placed
 	WaitingOn []string   // names who still owe legs, in member order
 	Deadline  *time.Time // first kickoff after now; nil when none is left
 	Result    parlay.Result
@@ -101,6 +102,7 @@ func NextStep(
 	}
 
 	if slip.Status == db.SlipLocked {
+		next.Placed = member.PlacedAt != nil
 		if legGamesStarted(legs, games, now) {
 			next.Step = StepLive
 		} else {
@@ -150,6 +152,9 @@ func (n Next) Label() string {
 	case StepReady:
 		return "Ready · Waiting for kickoff"
 	case StepExport:
+		if n.Placed {
+			return "Placed"
+		}
 		return "Ready to place"
 	case StepLive:
 		return "Live"

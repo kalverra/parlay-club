@@ -672,4 +672,51 @@ func TestBuildGroupOverviewPageStates(t *testing.T) {
 		assert.False(t, davePage.Spotlight[0].Live.Show)
 		assert.Equal(t, "Live", davePage.Spotlight[0].NextStep)
 	})
+
+	t.Run("spotlight card shows odds payout and placed state", func(t *testing.T) {
+		t.Parallel()
+
+		lockedAt := now.Add(-1 * time.Hour)
+		slip := db.Slip{
+			ID: 301, GroupID: 1, WeekID: 9, Name: "Hope",
+			SlateScope: db.SlateScopeSundayMain, LegsPerMember: 2, Status: db.SlipLocked,
+		}
+		legs := []db.Leg{
+			{ID: 1, SlipID: 301, UserID: ada.ID, Odds: 100},
+			{ID: 2, SlipID: 301, UserID: ada.ID, Odds: 100},
+		}
+		page := buildGroupOverviewPage(groupOverviewInput{
+			Page:       Page{Title: "This week"},
+			Group:      group,
+			ActiveWeek: &week9,
+			WeekGames:  []db.Game{{ID: "g1", Kickoff: sunKick, Status: db.GameScheduled}},
+			WeekSlips: []groupOverviewSlip{
+				{
+					View: overviewSlipView(
+						slip,
+						[]db.SlipMember{{User: ada, PlacedAt: &lockedAt}},
+						legs,
+						slips.Next{Step: slips.StepExport, Placed: true},
+					),
+					Week: week9,
+				},
+			},
+			WagersBySlip: map[int64][]db.Wager{
+				301: {{SlipID: 301, UserID: ada.ID, Stake: 10, Odds: 300}},
+			},
+			GroupMembers: []db.User{ada},
+			ViewerID:     ada.ID,
+			Now:          now,
+		})
+
+		require.Len(t, page.Spotlight, 1)
+		card := page.Spotlight[0]
+		assert.True(t, card.Placed)
+		assert.Equal(t, "Placed", card.NextStep)
+		assert.Equal(t, "Starts", card.TimeLabel)
+		assert.Equal(t, "+300", card.Money.PriceChance.Price)
+		assert.Equal(t, "25%", card.Money.PriceChance.Chance)
+		assert.Equal(t, "$10 → $40", card.Money.PayoutLabel)
+		assert.True(t, card.Money.HasWager)
+	})
 }

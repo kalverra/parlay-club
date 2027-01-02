@@ -1400,7 +1400,11 @@ func nextView(next slips.Next, slip db.Slip, viewerID int64, games []db.Game) Ne
 			view.Nudges = append(view.Nudges, nudge)
 		}
 	case slips.StepExport:
-		view.Detail = "Slip is finalized. Place your bet and mark it placed."
+		if next.Placed {
+			view.Detail = "You marked this slip placed. Waiting for kickoff."
+		} else {
+			view.Detail = "Slip is finalized. Place your bet and mark it placed."
+		}
 	case slips.StepDone:
 		view.Detail = "This slip is graded."
 	case slips.StepClosed:

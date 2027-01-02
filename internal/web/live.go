@@ -79,6 +79,7 @@ type LiveSlipCard struct {
 	StatusPillClass  string
 	LiveUpdatedISO   string
 	LiveUpdatedLabel string
+	Money            SlipCardMoney
 	Live             SlipLiveView
 	LiveGames        []LiveGameGroup
 	Versus           *VersusBoardView
@@ -97,10 +98,12 @@ type UpcomingSlipCard struct {
 	Mode         ModePresentation
 	IsVersus     bool
 	PreReveal    bool
+	Placed       bool
 	RulesSummary string
 	LegCount     int
 	ReadyCount   int
 	MemberCount  int
+	Money        SlipCardMoney
 	KickoffISO   string
 	KickoffLabel string
 }
@@ -245,6 +248,12 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 	if err != nil {
 		return LivePage{}, err
 	}
+	dbStart = time.Now()
+	wagersBySlip, err := h.deps.Store.WagersForSlips(ctx, slipIDs)
+	AddDBTiming(ctx, time.Since(dbStart))
+	if err != nil {
+		return LivePage{}, err
+	}
 
 	now := h.deps.now()
 	slipList := make([]db.Slip, len(rows))
@@ -303,6 +312,7 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 				snapshotsBySlip[slip.ID],
 				fairByWeek[slip.WeekID],
 				resolversByWeek[slip.WeekID],
+				viewerWagerForSlip(wagersBySlip, slip.ID, user.ID),
 				now,
 			)
 			if err != nil {
@@ -326,7 +336,12 @@ func (h *liveHandlers) buildLivePage(ctx context.Context, r *http.Request, user 
 			continue
 		}
 		if slip.Status == db.SlipLocked {
-			card, kickoff := buildUpcomingLockedCard(prep, now)
+			card, kickoff := buildUpcomingLockedCard(
+				prep,
+				resolversByWeek[slip.WeekID],
+				viewerWagerForSlip(wagersBySlip, slip.ID, user.ID),
+				now,
+			)
 			out.Upcoming = append(out.Upcoming, card)
 			earliestKickoff = earlierFutureKickoff(earliestKickoff, kickoff, now)
 		}
@@ -357,7 +372,8 @@ func (h *liveHandlers) progressByWeek(
 	resolvers := make(map[int64]*analyzer.FairProbResolver)
 	for _, prep := range preps {
 		weekID := prep.row.Slip.WeekID
-		if !prep.view.LiveMode || !prep.view.Revealed || weeks[weekID] != nil {
+		if (!prep.view.LiveMode && prep.row.Slip.Status != db.SlipLocked) || !prep.view.Revealed ||
+			weeks[weekID] != nil {
 			continue
 		}
 		dbStart := time.Now()
@@ -381,6 +397,7 @@ func (h *liveHandlers) buildLiveSlipCard(
 	snapshots []db.LiveProbSnapshot,
 	weekEval *progress.Week,
 	resolver *analyzer.FairProbResolver,
+	viewerWager *db.Wager,
 	now time.Time,
 ) (LiveSlipCard, float64, error) {
 	slip := prep.row.Slip
@@ -516,6 +533,12 @@ func (h *liveHandlers) buildLiveSlipCard(
 	if err != nil {
 		return LiveSlipCard{}, 0, err
 	}
+	card.Money = buildSlipCardMoney(visibleLegs, resolver, viewerWager)
+	if liveView.LiveChance != "" && card.Money.PriceChance.Price != "" {
+		card.Money.PriceChance.Chance = liveView.LiveChance
+		card.Money.PriceChance.Implied = false
+		card.Money.PriceChance.AriaLabel = card.Money.PriceChance.ariaLabel()
+	}
 	card.Live = liveView
 	card.LiveGames = liveGames
 	card.LiveUpdatedISO = updatedISO
@@ -560,13 +583,18 @@ func buildUpcomingVersusCard(prep liveSlipPrep, now time.Time) (UpcomingSlipCard
 	}, revealAt
 }
 
-func buildUpcomingLockedCard(prep liveSlipPrep, now time.Time) (UpcomingSlipCard, time.Time) {
+func buildUpcomingLockedCard(
+	prep liveSlipPrep,
+	resolver *analyzer.FairProbResolver,
+	viewerWager *db.Wager,
+	now time.Time,
+) (UpcomingSlipCard, time.Time) {
 	slip := prep.row.Slip
 	kickoff := earliestLegKickoff(prep.view.Visible, prep.view.WeekGames, now)
 	var kickoffISO, kickoffLabel string
 	if !kickoff.IsZero() {
 		kickoffISO = kickoff.UTC().Format(time.RFC3339)
-		kickoffLabel = kickoff.UTC().Format("Mon 3:04 PM") + " UTC"
+		kickoffLabel = kickoff.UTC().Format("Mon 3:04 PM")
 	}
 	return UpcomingSlipCard{
 		ID:           slip.ID,
@@ -577,7 +605,9 @@ func buildUpcomingLockedCard(prep liveSlipPrep, now time.Time) (UpcomingSlipCard
 		Mode:         modePresentation(prep.displayMode),
 		IsVersus:     false,
 		PreReveal:    false,
+		Placed:       prep.view.Next.Placed,
 		LegCount:     prep.view.LegCount,
+		Money:        buildSlipCardMoney(prep.view.Visible, resolver, viewerWager),
 		KickoffISO:   kickoffISO,
 		KickoffLabel: kickoffLabel,
 	}, kickoff

@@ -12,7 +12,7 @@
         {{if .BoostDraftHref}}
           <a
             href="{{.BoostDraftHref}}"
-            class="ui-btn ui-btn--secondary shrink-0"
+            class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
             data-boost-shortcut
           >
             + Use a profit boost
@@ -20,7 +20,7 @@
         {{end}}
         <a
           href="{{.DraftHref}}"
-          class="ui-btn ui-btn--secondary shrink-0"
+          class="ui-btn ui-btn--primary ui-btn--sm shrink-0"
         >
           + Build a slip
         </a>
@@ -87,11 +87,11 @@
   {{if .Spotlight}}
     <div class="space-y-2.5 sm:space-y-3">
       {{range .Spotlight}}
-        <article class="ui-ticket-stub ui-mode-rail" data-mode="{{.Mode.Key}}">
-          <div class="ui-ticket-stub-main min-w-0 space-y-2.5 sm:space-y-3">
+        <article class="ui-ticket-stub ui-mode-rail" data-mode="{{.Mode.Key}}"{{if .Placed}} data-slip-placed="true"{{end}}>
+          <a href="{{.ActionHref}}" class="ui-ticket-stub-main block min-w-0 space-y-1.5 transition hover:bg-surface-2 sm:space-y-2">
             <div class="min-w-0 space-y-1">
-              <div class="flex flex-wrap items-center gap-2">
-                <a href="/slips/{{.ID}}" class="ui-identity-wrap text-base font-semibold text-surface-ink hover:underline">{{.Name}}</a>
+              <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                <span class="ui-identity-wrap text-base font-semibold text-surface-ink">{{.Name}}</span>
                 {{if .Mode.Key}}{{template "mode-emblem" .Mode}}{{end}}
                 <span class="ui-badge shrink-0">
                   {{.ScopeBadge}}
@@ -102,7 +102,29 @@
                   </span>
                 {{end}}
               </div>
-              <p class="text-xs text-surface-ink-muted">{{.Progress}}</p>
+              {{if or .Money.PriceChance.Price .Money.PayoutLabel}}
+                <p class="flex flex-wrap items-center gap-x-1.5 text-xs font-medium tabular-nums text-surface-ink" data-spotlight-money>
+                  {{if .Money.PriceChance.Price}}
+                    {{template "price-chance" .Money.PriceChance}}
+                  {{end}}
+                  {{if and .Money.PriceChance.Price .Money.PayoutLabel}}
+                    <span class="text-surface-ink-muted" aria-hidden="true">&middot;</span>
+                  {{end}}
+                  {{if .Money.PayoutLabel}}
+                    <span class="font-mono {{if .Money.HasWager}}font-semibold text-surface-ink{{else}}text-surface-ink-muted{{end}}">{{.Money.PayoutLabel}}</span>
+                  {{end}}
+                </p>
+              {{end}}
+              <p class="text-xs text-surface-ink-muted">
+                <span>{{.Progress}}</span>
+                {{if .Deadline}}
+                  <span aria-hidden="true"> &middot; </span>
+                  <span>{{.TimeLabel}} <time datetime="{{.Deadline.ISO}}">{{.Deadline.Label}}</time></span>
+                {{else if .WeekLabel}}
+                  <span aria-hidden="true"> &middot; </span>
+                  <span>{{.WeekLabel}}</span>
+                {{end}}
+              </p>
             </div>
 
             {{if .Live.Show}}
@@ -134,27 +156,21 @@
               </div>
             {{end}}
 
-            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div class="text-xs text-surface-ink-muted">
-                {{if .Deadline}}
-                  Deadline: <time datetime="{{.Deadline.ISO}}">{{.Deadline.Label}}</time>
-                {{else if .WeekLabel}}
-                  {{.WeekLabel}}
-                {{end}}
+            {{if ne .ActionLabel "Open slip"}}
+              <div class="pt-0.5">
+                <span class="ui-btn ui-btn--primary ui-btn--sm inline-flex">
+                  {{.ActionLabel}}
+                </span>
               </div>
-              <a
-                href="{{.ActionHref}}"
-                class="ui-btn ui-btn--primary ui-btn--sm"
-              >
-                {{.ActionLabel}}
-              </a>
-            </div>
-          </div>
+            {{end}}
+          </a>
           {{/* When the next step is what the button already says (picking), the
                stub would repeat it; the button carries the copy alone. */}}
           {{if ne .NextStep .ActionLabel}}
-            <div class="ui-ticket-stub-stub w-20 flex-col gap-0.5 text-center sm:w-24">
-              <span class="text-2xs font-bold uppercase tracking-wide opacity-70">Next</span>
+            <div class="ui-ticket-stub-stub w-20 flex-col gap-0.5 text-center sm:w-24{{if .Placed}} bg-positive-soft text-positive-ink{{end}}">
+              {{if not .Placed}}
+                <span class="text-2xs font-bold uppercase tracking-wide opacity-70">Next</span>
+              {{end}}
               <span class="text-xs font-semibold leading-tight">{{.NextStep}}</span>
             </div>
           {{end}}

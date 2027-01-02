@@ -577,6 +577,20 @@
               {{end}}
             </div>
           </div>
+          {{if or .Money.PriceChance.Price .Money.PayoutLabel .Live.LiveChance}}
+            <div class="shrink-0 text-right leading-tight tabular-nums" data-live-slip-money>
+              {{if .Money.PriceChance.Price}}
+                <p class="font-mono text-2xs font-semibold text-surface-ink">
+                  {{template "price-chance" .Money.PriceChance}}
+                </p>
+              {{else if .Live.LiveChance}}
+                <p class="font-mono text-2xs font-semibold text-surface-ink">Live {{.Live.LiveChance}}</p>
+              {{end}}
+              {{if .Money.PayoutLabel}}
+                <p class="font-mono text-2xs {{if .Money.HasWager}}text-surface-ink{{else}}text-surface-ink-muted{{end}}">{{.Money.PayoutLabel}}</p>
+              {{end}}
+            </div>
+          {{end}}
           <span class="shrink-0 text-xs text-surface-ink-subtle" aria-hidden="true">&rsaquo;</span>
         </a>
       {{end}}
@@ -621,10 +635,26 @@
                 {{if .WeekLabel}}
                   <span class="shrink-0 text-2xs text-surface-ink-muted">{{.WeekLabel}}</span>
                 {{end}}
+                {{if .Placed}}
+                  <span class="shrink-0 rounded-full border border-positive bg-positive-soft px-1.5 py-0.5 text-2xs font-semibold text-positive-ink" data-upcoming-placed>Placed</span>
+                {{end}}
               </div>
               <div class="flex items-center justify-between gap-2 px-2.5 py-2 sm:gap-3 sm:px-3.5 sm:py-3">
-                <div class="min-w-0 space-y-1">
+                <div class="min-w-0 space-y-0.5">
                   <p class="ui-identity-wrap font-display text-base font-semibold leading-tight text-surface-ink">{{.Name}}</p>
+                  {{if or .Money.PriceChance.Price .Money.PayoutLabel}}
+                    <p class="flex flex-wrap items-center gap-x-1.5 text-xs font-medium tabular-nums text-surface-ink" data-upcoming-slip-money>
+                      {{if .Money.PriceChance.Price}}
+                        {{template "price-chance" .Money.PriceChance}}
+                      {{end}}
+                      {{if and .Money.PriceChance.Price .Money.PayoutLabel}}
+                        <span class="text-surface-ink-muted" aria-hidden="true">&middot;</span>
+                      {{end}}
+                      {{if .Money.PayoutLabel}}
+                        <span class="font-mono {{if .Money.HasWager}}font-semibold text-surface-ink{{else}}text-surface-ink-muted{{end}}">{{.Money.PayoutLabel}}</span>
+                      {{end}}
+                    </p>
+                  {{end}}
                   <p class="text-xs text-surface-ink-muted">
                     {{if .PreReveal}}
                       {{.ReadyCount}} of {{.MemberCount}} ready{{if .RulesSummary}} · {{.RulesSummary}}{{end}} · Picks revealed at kickoff

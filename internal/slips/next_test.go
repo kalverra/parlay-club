@@ -936,3 +936,59 @@ func TestNextStepVersus(t *testing.T) {
 		})
 	}
 }
+
+func TestNextStepLockedPlacedState(t *testing.T) {
+	t.Parallel()
+
+	ada := nextUser(1, "Ada")
+	sam := nextUser(2, "Sam")
+	placedAt := nextNow.Add(-10 * time.Minute)
+	locked := db.Slip{LegsPerMember: 1, Status: db.SlipLocked, Result: parlay.Pending}
+	upcoming := nextGame("401772010", nextNow.Add(2*time.Hour))
+
+	tests := []struct {
+		name       string
+		members    []db.SlipMember
+		viewerID   int64
+		wantPlaced bool
+		wantLabel  string
+	}{
+		{
+			name: "viewer placed shows Placed",
+			members: []db.SlipMember{
+				{User: ada, PlacedAt: &placedAt},
+				{User: sam},
+			},
+			viewerID:   ada.ID,
+			wantPlaced: true,
+			wantLabel:  "Placed",
+		},
+		{
+			name: "other member placed still asks viewer to place",
+			members: []db.SlipMember{
+				{User: ada},
+				{User: sam, PlacedAt: &placedAt},
+			},
+			viewerID:   ada.ID,
+			wantPlaced: false,
+			wantLabel:  "Ready to place",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := slips.NextStep(
+				locked,
+				tc.members,
+				[]db.Leg{nextLeg(ada.ID), nextLeg(sam.ID)},
+				[]db.Game{upcoming},
+				tc.viewerID,
+				nextNow,
+			)
+			assert.Equal(t, slips.StepExport, got.Step)
+			assert.Equal(t, tc.wantPlaced, got.Placed)
+			assert.Equal(t, tc.wantLabel, got.Label())
+		})
+	}
+}

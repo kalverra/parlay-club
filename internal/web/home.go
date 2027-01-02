@@ -107,12 +107,15 @@ type SpotlightSlipCard struct {
 	RulesSummary   string
 	NextStep       string
 	Step           slips.Step
+	Placed         bool
 	Deadline       *DeadlineView
+	TimeLabel      string
 	MemberCount    int
 	PicksCount     int
 	TotalPicks     int
 	PlacedCount    int
 	Progress       string
+	Money          SlipCardMoney
 	Live           SlipLiveView
 	ActionLabel    string
 	ActionHref     string
@@ -164,6 +167,7 @@ type groupOverviewInput struct {
 	WeekSlips    []groupOverviewSlip
 	WeekGames    []db.Game
 	WeekOdds     []db.Odds
+	WagersBySlip map[int64][]db.Wager
 	PickEmPicks  []db.PickEmPick
 	RecordSeason int
 	GradedSlips  []db.GradedSlip
@@ -182,6 +186,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 	}
 
 	weekEval := progress.NewWeek(in.WeekGames, in.WeekOdds)
+	resolver := analyzer.NewFairProbResolver(in.WeekOdds)
 	spotlightItems := make([]spotlightItem, 0, len(in.WeekSlips))
 	for _, ws := range in.WeekSlips {
 		next := ws.Next
@@ -191,6 +196,10 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 		var deadline *DeadlineView
 		if next.Deadline != nil {
 			deadline = newDeadlineView(in.WeekGames, *next.Deadline)
+		}
+		timeLabel := "Deadline:"
+		if ws.Slip.Status == db.SlipLocked {
+			timeLabel = "Starts"
 		}
 		displayMode := slips.EffectiveDisplayMode(ws.Slip, len(in.GroupMembers), len(ws.Members))
 		var rulesSummary string
@@ -205,6 +214,7 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 			evalLegs = legsForUser(ws.Visible, in.ViewerID)
 		}
 		slipEval := weekEval.Evaluate(evalLegs)
+		money := buildSlipCardMoney(evalLegs, resolver, viewerWagerForSlip(in.WagersBySlip, ws.Slip.ID, in.ViewerID))
 		actionLabel := "Open slip"
 		actionHref := fmt.Sprintf("/slips/%d", ws.Slip.ID)
 		switch next.Step {
@@ -227,12 +237,15 @@ func buildGroupOverviewPage(in groupOverviewInput) GroupOverviewPage {
 				RulesSummary:   rulesSummary,
 				NextStep:       next.Label(),
 				Step:           next.Step,
+				Placed:         next.Placed,
 				Deadline:       deadline,
+				TimeLabel:      timeLabel,
 				MemberCount:    len(ws.Members),
 				PicksCount:     ws.LegCount,
 				TotalPicks:     len(ws.Members) * ws.Slip.LegsPerMember,
 				PlacedCount:    placedCount,
 				Progress:       progressSummary,
+				Money:          money,
 				Live:           slipLiveView(slipEval.Slip, false),
 				ActionLabel:    actionLabel,
 				ActionHref:     actionHref,
@@ -697,10 +710,11 @@ func stepPriority(step slips.Step) int {
 }
 
 type groupWeekOverviewData struct {
-	weekGames   []db.Game
-	weekOdds    []db.Odds
-	pickEmPicks []db.PickEmPick
-	weekSlips   []groupOverviewSlip
+	weekGames    []db.Game
+	weekOdds     []db.Odds
+	wagersBySlip map[int64][]db.Wager
+	pickEmPicks  []db.PickEmPick
+	weekSlips    []groupOverviewSlip
 }
 
 // loadGroupWeekOverviews loads the active week's group slips, games, odds, and
@@ -752,16 +766,26 @@ func (h *homeHandlers) loadGroupWeekOverviews(
 		viewsByID[view.Slip.ID] = view
 	}
 	out.weekSlips = make([]groupOverviewSlip, 0, len(activeWeekSlips))
+	slipIDs := make([]int64, 0, len(activeWeekSlips))
 	hasLegs := false
 	for _, slip := range activeWeekSlips {
 		view := viewsByID[slip.ID]
 		if view.LegCount > 0 {
 			hasLegs = true
 		}
+		slipIDs = append(slipIDs, slip.ID)
 		out.weekSlips = append(out.weekSlips, groupOverviewSlip{
 			View: view,
 			Week: *activeWeek,
 		})
+	}
+	if len(slipIDs) > 0 {
+		dbStart := time.Now()
+		out.wagersBySlip, err = h.deps.Store.WagersForSlips(ctx, slipIDs)
+		if err != nil {
+			return groupWeekOverviewData{}, err
+		}
+		AddDBTiming(ctx, time.Since(dbStart))
 	}
 	if hasLegs {
 		dbStart := time.Now()
@@ -906,6 +930,7 @@ func (h *homeHandlers) groupWeek(w http.ResponseWriter, r *http.Request) {
 		WeekSlips:    data.weekSlips,
 		WeekGames:    data.weekGames,
 		WeekOdds:     data.weekOdds,
+		WagersBySlip: data.wagersBySlip,
 		PickEmPicks:  data.pickEmPicks,
 		RecordSeason: recordSeason,
 		GradedSlips:  gradedSlips,
