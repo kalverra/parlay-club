@@ -35,10 +35,26 @@ type LivePage struct {
 // LiveBoardCard is one game on the board: the game state any slip's group
 // carries, the viewer's legs on it across slips, and the last play that moved one.
 type LiveBoardCard struct {
-	Game     LiveGameGroup // header, quarters, and merged notable plays
-	Legs     []LiveBoardLeg
-	LastPlay NotablePlayView
-	HasPlay  bool
+	Game       LiveGameGroup // header, quarters, and merged notable plays
+	Legs       []LiveBoardLeg
+	SlipGroups []LiveBoardSlipGroup
+	LastPlay   NotablePlayView
+	HasPlay    bool
+}
+
+// LiveBoardSlipGroup groups a board card's legs under one slip when a game
+// carries legs from multiple slips.
+type LiveBoardSlipGroup struct {
+	SlipID          int64
+	SlipName        string
+	GroupName       string
+	State           string // "alive", "upcoming", "busted", "cashed", "settled"
+	IsActive        bool   // alive or upcoming
+	StatusPillLabel string
+	StatusPillClass string
+	SummaryLine     string
+	DefaultOpen     bool
+	Legs            []LiveBoardLeg
 }
 
 // LiveBoardLeg is one leg on a board card, tagged with the slip it belongs to.
@@ -884,6 +900,7 @@ func buildLiveBoard(cards []LiveSlipCard) []LiveBoardCard {
 	}
 	type mergedEntry struct {
 		card       LiveBoardCard
+		slipIdx    map[int64]int
 		playsByID  map[string]int
 		impactSeen map[string]map[string]bool
 	}
@@ -907,6 +924,7 @@ func buildLiveBoard(cards []LiveSlipCard) []LiveBoardCard {
 				header.NotablePlays = nil
 				entry = &mergedEntry{
 					card:       LiveBoardCard{Game: header},
+					slipIdx:    make(map[int64]int),
 					playsByID:  make(map[string]int),
 					impactSeen: make(map[string]map[string]bool),
 				}
@@ -914,14 +932,22 @@ func buildLiveBoard(cards []LiveSlipCard) []LiveBoardCard {
 				order = append(order, g.GameID)
 			}
 			for _, leg := range g.Legs {
-				entry.card.Legs = append(entry.card.Legs, LiveBoardLeg{
+				boardLeg := LiveBoardLeg{
 					Leg:       leg,
 					SlipID:    slipCard.ID,
 					SlipName:  slipCard.Name,
 					GroupName: slipCard.GroupName,
 					IsVersus:  slipCard.IsVersus,
 					IsActive:  isActive,
-				})
+				}
+				entry.card.Legs = append(entry.card.Legs, boardLeg)
+				entry.card.SlipGroups = appendLiveBoardSlipLeg(
+					entry.card.SlipGroups,
+					entry.slipIdx,
+					slipCard,
+					isActive,
+					boardLeg,
+				)
 			}
 			for _, p := range g.NotablePlays {
 				if p.ID == "" {
@@ -981,6 +1007,7 @@ func buildLiveBoard(cards []LiveSlipCard) []LiveBoardCard {
 				break
 			}
 		}
+		markDefaultOpenBoardSlip(entry.card.SlipGroups)
 		board = append(board, entry.card)
 	}
 
@@ -998,6 +1025,46 @@ func buildLiveBoard(cards []LiveSlipCard) []LiveBoardCard {
 		return strings.Compare(a.Game.GameID, b.Game.GameID)
 	})
 	return board
+}
+
+func appendLiveBoardSlipLeg(
+	groups []LiveBoardSlipGroup,
+	slipIdx map[int64]int,
+	slipCard LiveSlipCard,
+	isActive bool,
+	boardLeg LiveBoardLeg,
+) []LiveBoardSlipGroup {
+	idx, exists := slipIdx[slipCard.ID]
+	if !exists {
+		idx = len(groups)
+		slipIdx[slipCard.ID] = idx
+		groups = append(groups, LiveBoardSlipGroup{
+			SlipID:          slipCard.ID,
+			SlipName:        slipCard.Name,
+			GroupName:       slipCard.GroupName,
+			State:           slipCard.State,
+			IsActive:        isActive,
+			StatusPillLabel: slipCard.StatusPillLabel,
+			StatusPillClass: slipCard.StatusPillClass,
+			SummaryLine:     slipCard.SummaryLine,
+		})
+	}
+	groups[idx].Legs = append(groups[idx].Legs, boardLeg)
+	return groups
+}
+
+func markDefaultOpenBoardSlip(groups []LiveBoardSlipGroup) {
+	if len(groups) <= 1 {
+		return
+	}
+	openIdx := 0
+	for i, sg := range groups {
+		if sg.IsActive {
+			openIdx = i
+			break
+		}
+	}
+	groups[openIdx].DefaultOpen = true
 }
 
 func buildLiveBoardQuiet(

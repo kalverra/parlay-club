@@ -418,64 +418,105 @@
   {{end}}
 {{end}}
 
+{{define "live-board-leg-row"}}
+  {{$item := .Item}}
+  {{$leg := $item.Leg}}
+  {{$slipID := $item.SlipID}}
+  <li class="ui-ticket-row ui-row-item sm:px-4{{if and $item.IsActive (eq $leg.Result "WON")}} opacity-70{{end}}{{if and (ne $leg.Result "PENDING") (ne $leg.Result "NEEDS_GRADING")}} ui-settled-row{{end}}"{{if and (ne $leg.Result "PENDING") (ne $leg.Result "NEEDS_GRADING")}} data-leg-result="{{$leg.Result}}"{{end}} data-live-leg="{{$leg.ID}}" data-live-leg-slip="{{$slipID}}">
+    <div class="flex items-start justify-between gap-2">
+      <div class="flex min-w-0 flex-1 items-start gap-2">
+        {{template "leg-visual" $leg.Visual}}
+        <div class="min-w-0 flex-1">
+          <div class="flex items-start gap-1.5">
+            {{template "side-badge" $leg}}
+            {{$sel := trimSidePrefix $leg.SideBadge $leg.Selection}}
+            <a href="/slips/{{$slipID}}" class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium text-surface-ink hover:underline"{{if ne $sel $leg.Selection}} title="{{$leg.Selection}}" aria-label="{{$leg.Selection}}"{{end}}>{{$sel}}</a>
+            {{template "leg-lint-symbol" $leg.LintSymbol}}
+          </div>
+          <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
+            {{if not .HideSlipChip}}
+              <a href="/slips/{{$slipID}}" class="inline-flex max-w-full flex-wrap items-center gap-x-1 rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink hover:border-accent" data-live-leg-slip-chip>
+                <span class="ui-identity-wrap">{{$item.SlipName}}</span>
+                <span class="text-surface-2-ink-muted" aria-hidden="true">&middot;</span>
+                <span class="ui-identity-wrap text-surface-2-ink-muted">{{$item.GroupName}}</span>
+              </a>
+            {{end}}
+            {{template "price-chance" (explainChance $leg.PriceChance "live" "/live")}}
+            {{if eq $leg.Result "NEEDS_GRADING"}}
+              <span class="rounded-full border px-1.5 py-0.5 {{resultClass $leg.Result}}">
+                {{resultLabel $leg.Result $leg.GradedBy}}
+              </span>
+            {{else if ne $leg.Result "PENDING"}}
+              {{template "leg-outcome-mark" (dict "Result" $leg.Result "GradedBy" $leg.GradedBy "Compact" false)}}
+            {{end}}
+          </div>
+        </div>
+      </div>
+      {{if and (not $item.IsVersus) $leg.OwnerName}}
+        <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink" data-owner-badge>
+          {{if $leg.Owner.PictureURL}}
+            <img src="{{$leg.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-4 w-4 rounded-full object-cover">
+          {{else if $leg.Owner.Initials}}
+            <span class="flex h-4 w-4 items-center justify-center rounded-full text-2xs font-semibold text-zinc-950 {{$leg.Owner.AvatarClass}}">{{$leg.Owner.Initials}}</span>
+          {{end}}
+          <span>{{$leg.OwnerName}}</span>
+        </span>
+      {{end}}
+    </div>
+    {{with $leg.Live}}
+      {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $slipID "IsShare" false "HideClock" true)}}
+    {{end}}
+    {{if $leg.LiveResearchURL}}<div class="mt-1">{{template "live-leg-research-disclosure" $leg}}</div>{{end}}
+  </li>
+{{end}}
+
 {{define "live-board"}}
   <div class="space-y-2.5 sm:space-y-4" data-live-board>
     {{range .}}
-      <section class="ui-slip-card p-0" data-live-board-card data-live-game="{{.Game.GameID}}" data-live-game-status="{{.Game.Status}}">
+      {{$gameID := .Game.GameID}}
+      <section class="ui-slip-card p-0" data-live-board-card data-live-game="{{$gameID}}" data-live-game-status="{{.Game.Status}}">
         <div class="px-2.5 pt-2.5 pb-2 sm:px-4 sm:pt-4 sm:pb-3">
           {{template "live-game-header" (dict "Game" .Game "IsShare" false)}}
           {{template "live-game-progress-bar" (dict "Game" .Game "IsShare" false)}}
         </div>
-        <ul class="ui-ticket-rows">
-          {{range .Legs}}
-            {{$leg := .Leg}}
-            {{$slipID := .SlipID}}
-            <li class="ui-ticket-row ui-row-item sm:px-4{{if and .IsActive (eq .Leg.Result "WON")}} opacity-70{{end}}{{if and (ne .Leg.Result "PENDING") (ne .Leg.Result "NEEDS_GRADING")}} ui-settled-row{{end}}"{{if and (ne .Leg.Result "PENDING") (ne .Leg.Result "NEEDS_GRADING")}} data-leg-result="{{.Leg.Result}}"{{end}} data-live-leg="{{.Leg.ID}}" data-live-leg-slip="{{.SlipID}}">
-              <div class="flex items-start justify-between gap-2">
-                <div class="flex min-w-0 flex-1 items-start gap-2">
-                  {{template "leg-visual" .Leg.Visual}}
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-start gap-1.5">
-                      {{template "side-badge" .Leg}}
-                      {{$sel := trimSidePrefix .Leg.SideBadge .Leg.Selection}}
-                      <a href="/slips/{{.SlipID}}" class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium text-surface-ink hover:underline"{{if ne $sel .Leg.Selection}} title="{{.Leg.Selection}}" aria-label="{{.Leg.Selection}}"{{end}}>{{$sel}}</a>
-                      {{template "leg-lint-symbol" .Leg.LintSymbol}}
-                    </div>
-                    <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
-                      <a href="/slips/{{.SlipID}}" class="inline-flex max-w-full flex-wrap items-center gap-x-1 rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink hover:border-accent" data-live-leg-slip-chip>
-                        <span class="ui-identity-wrap">{{.SlipName}}</span>
-                        <span class="text-surface-2-ink-muted" aria-hidden="true">&middot;</span>
-                        <span class="ui-identity-wrap text-surface-2-ink-muted">{{.GroupName}}</span>
-                      </a>
-                      {{template "price-chance" (explainChance .Leg.PriceChance "live" "/live")}}
-                      {{if eq .Leg.Result "NEEDS_GRADING"}}
-                        <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Leg.Result}}">
-                          {{resultLabel .Leg.Result .Leg.GradedBy}}
-                        </span>
-                      {{else if ne .Leg.Result "PENDING"}}
-                        {{template "leg-outcome-mark" (dict "Result" .Leg.Result "GradedBy" .Leg.GradedBy "Compact" false)}}
-                      {{end}}
-                    </div>
-                  </div>
-                </div>
-                {{if and (not .IsVersus) .Leg.OwnerName}}
-                  <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink" data-owner-badge>
-                    {{if .Leg.Owner.PictureURL}}
-                      <img src="{{.Leg.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-4 w-4 rounded-full object-cover">
-                    {{else if .Leg.Owner.Initials}}
-                      <span class="flex h-4 w-4 items-center justify-center rounded-full text-2xs font-semibold text-zinc-950 {{.Leg.Owner.AvatarClass}}">{{.Leg.Owner.Initials}}</span>
+        {{if gt (len .SlipGroups) 1}}
+          <div class="border-t border-line" data-live-board-slip-groups>
+            {{range .SlipGroups}}
+              <details
+                class="group/board-slip border-t border-line first:border-t-0"
+                data-live-board-slip="{{$gameID}}:{{.SlipID}}"
+                data-live-slip-state="{{.State}}"
+                {{if .DefaultOpen}}open{{end}}
+              >
+                <summary class="flex cursor-pointer list-none items-center justify-between gap-2 bg-surface-2/40 px-2.5 py-2 text-xs hover:bg-surface-2 sm:px-4 [&::-webkit-details-marker]:hidden">
+                  <div class="flex min-w-0 items-center gap-1.5">
+                    {{if .StatusPillLabel}}
+                      <span class="shrink-0 rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.StatusPillClass}}">{{.StatusPillLabel}}</span>
                     {{end}}
-                    <span>{{.Leg.OwnerName}}</span>
-                  </span>
-                {{end}}
-              </div>
-              {{with .Leg.Live}}
-                {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $slipID "IsShare" false "HideClock" true)}}
-              {{end}}
-              {{if $leg.LiveResearchURL}}<div class="mt-1">{{template "live-leg-research-disclosure" $leg}}</div>{{end}}
-            </li>
-          {{end}}
-        </ul>
+                    <span class="ui-identity-wrap truncate font-semibold text-surface-ink">{{.SlipName}}</span>
+                    <span class="text-surface-ink-muted" aria-hidden="true">&middot;</span>
+                    <span class="truncate text-2xs text-surface-ink-muted">{{.GroupName}}</span>
+                  </div>
+                  <div class="flex shrink-0 items-center gap-1.5 text-2xs tabular-nums text-surface-ink-muted">
+                    <span>{{if .SummaryLine}}{{.SummaryLine}}{{else}}{{len .Legs}} leg{{if ne (len .Legs) 1}}s{{end}}{{end}}</span>
+                    <span class="ui-disclosure-chevron" aria-hidden="true">&#9662;</span>
+                  </div>
+                </summary>
+                <ul class="ui-ticket-rows border-t border-line">
+                  {{range .Legs}}
+                    {{template "live-board-leg-row" (dict "Item" . "HideSlipChip" true)}}
+                  {{end}}
+                </ul>
+              </details>
+            {{end}}
+          </div>
+        {{else}}
+          <ul class="ui-ticket-rows">
+            {{range .Legs}}
+              {{template "live-board-leg-row" (dict "Item" . "HideSlipChip" false)}}
+            {{end}}
+          </ul>
+        {{end}}
         {{if .HasPlay}}
           <div class="border-t border-line px-2.5 py-2 sm:px-4 sm:py-2.5" data-live-board-last-play>
             <ul class="space-y-1 text-2xs text-surface-ink-muted">

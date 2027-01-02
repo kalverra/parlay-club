@@ -1,5 +1,6 @@
 // Keep /live UI state across #live-panel HTMX/SSE swaps:
 // - "Alive only" filter toggle persisted in sessionStorage.
+// - Open/closed state of per-slip <details> groups inside multi-slip game cards.
 // - Open per-leg research <details> panels that are still rendered after swap.
 
 import type { ClientContext } from "../core/context.ts";
@@ -9,6 +10,7 @@ import type { StorageLike } from "../core/storage.ts";
 
 export interface LivePanelState {
   filterAlive: boolean;
+  keptBoardSlipOpen: Map<string, boolean>;
   keptLiveLegResearchIDs: Set<string>;
 }
 
@@ -25,6 +27,7 @@ export function writeLiveFilterAlive(value: boolean, storage?: StorageLike | nul
 export function createLivePanelState(filterAlive: boolean): LivePanelState {
   return {
     filterAlive,
+    keptBoardSlipOpen: new Map(),
     keptLiveLegResearchIDs: new Set(),
   };
 }
@@ -41,8 +44,17 @@ export function snapshotLivePanelState(
   panel: HTMLElement | null = document.getElementById("live-panel"),
 ): void {
   if (!panel || !target || (target.id !== "live-panel" && !target.contains(panel))) {
+    state.keptBoardSlipOpen = new Map();
     state.keptLiveLegResearchIDs = new Set();
     return;
+  }
+
+  state.keptBoardSlipOpen = new Map();
+  for (const details of panel.querySelectorAll<HTMLElement>("details[data-live-board-slip]")) {
+    const key = details.getAttribute("data-live-board-slip");
+    if (key) {
+      state.keptBoardSlipOpen.set(key, details.hasAttribute("open"));
+    }
   }
 
   state.keptLiveLegResearchIDs = new Set(
@@ -74,6 +86,12 @@ export function applyLiveFilterAlive(panelState: LivePanelState, panel: HTMLElem
     const isAlive = state === "alive" || state === "upcoming";
     card.hidden = liveFilterAlive && !isAlive;
   }
+
+  for (const group of panel.querySelectorAll<HTMLElement>("details[data-live-board-slip]")) {
+    const state = group.getAttribute("data-live-slip-state") || "";
+    const isAlive = state === "alive" || state === "upcoming";
+    group.hidden = liveFilterAlive && !isAlive;
+  }
 }
 
 export function restoreLivePanelState(
@@ -95,6 +113,21 @@ export function restoreLivePanelState(
   }
 
   applyLiveFilterAlive(panelState, panel);
+
+  const keptBoardSlipOpen = panelState.keptBoardSlipOpen;
+  if (keptBoardSlipOpen.size > 0) {
+    for (const details of panel.querySelectorAll<HTMLElement>("details[data-live-board-slip]")) {
+      const key = details.getAttribute("data-live-board-slip");
+      if (key && keptBoardSlipOpen.has(key)) {
+        if (keptBoardSlipOpen.get(key)) {
+          details.setAttribute("open", "");
+        } else {
+          details.removeAttribute("open");
+        }
+      }
+    }
+  }
+  panelState.keptBoardSlipOpen.clear();
 
   const keptLiveLegResearchIDs = panelState.keptLiveLegResearchIDs;
   if (keptLiveLegResearchIDs.size > 0) {

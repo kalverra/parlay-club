@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -1251,7 +1252,7 @@ func TestLiveBoardMergesGamesSortsFinalAndShowsPushedLeg(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 
-	// Shared live game merges into one board card carrying both slips' legs and slip chips.
+	// Shared live game merges into one board card carrying both slips grouped in collapsible <details>.
 	assert.Equal(t, 1, strings.Count(body, `data-live-game="g-board-live"`))
 	assert.Contains(t, body, "BUF -3.5")
 	assert.Contains(t, body, "KC &#43;3.5")
@@ -1259,6 +1260,26 @@ func TestLiveBoardMergesGamesSortsFinalAndShowsPushedLeg(t *testing.T) {
 	assert.Contains(t, body, "Beta Sunday")
 	assert.Contains(t, body, fmt.Sprintf(`data-live-key="leg-prob:%d"`, liveLegA.ID))
 	assert.Contains(t, body, fmt.Sprintf(`data-live-key="leg-prob:%d"`, liveLegB.ID))
+	slipADetails := fmt.Sprintf(`data-live-board-slip="g-board-live:%d"`, slipA.ID)
+	slipBDetails := fmt.Sprintf(`data-live-board-slip="g-board-live:%d"`, slipB.ID)
+	assert.Contains(t, body, slipADetails)
+	assert.Contains(t, body, slipBDetails)
+	assert.NotContains(
+		t,
+		body,
+		fmt.Sprintf(`data-live-board-slip="g-board-sched:%d"`, slipA.ID),
+		"single-slip game should not wrap legs in collapsible slip details",
+	)
+	assert.NotContains(
+		t,
+		body,
+		fmt.Sprintf(`data-live-board-slip="g-board-final:%d"`, slipB.ID),
+		"single-slip game should not wrap legs in collapsible slip details",
+	)
+	openRe := regexp.MustCompile(
+		fmt.Sprintf(`data-live-board-slip="g-board-live:(%d|%d)"[^>]*\bopen\b`, slipA.ID, slipB.ID),
+	)
+	assert.Len(t, openRe.FindAllString(body, -1), 1, "exactly one slip group should default open on a multi-slip game")
 
 	// Board order: LIVE -> SCHEDULED -> FINAL.
 	liveIdx := strings.Index(body, `data-live-game="g-board-live"`)

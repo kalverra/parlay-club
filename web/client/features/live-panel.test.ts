@@ -66,6 +66,7 @@ class FakePanel extends FakeControl {
   id = "";
   button = new FakeControl();
   cards: FakeControl[] = [];
+  boardSlips: FakeControl[] = [];
   research: FakeControl[] = [];
   querySelector(selector: string): FakeControl | null {
     return selector === "[data-live-filter-alive]" ? this.button : null;
@@ -73,6 +74,9 @@ class FakePanel extends FakeControl {
   querySelectorAll(selector: string): FakeControl[] {
     if (selector === "[data-live-slip-card]") {
       return this.cards;
+    }
+    if (selector === "details[data-live-board-slip]") {
+      return this.boardSlips;
     }
     if (selector === "details[data-live-leg-research][open]") {
       return this.research.filter((details) => details.hasAttribute("open"));
@@ -90,6 +94,16 @@ class FakePanel extends FakeControl {
 function card(slipID: string, state: string, open = false): FakeControl {
   const element = new FakeControl();
   element.setAttribute("data-live-slip-card", slipID);
+  element.setAttribute("data-live-slip-state", state);
+  if (open) {
+    element.setAttribute("open", "");
+  }
+  return element;
+}
+
+function boardSlip(key: string, state: string, open = false): FakeControl {
+  const element = new FakeControl();
+  element.setAttribute("data-live-board-slip", key);
   element.setAttribute("data-live-slip-state", state);
   if (open) {
     element.setAttribute("open", "");
@@ -172,6 +186,9 @@ void test("snapshot and restore live panel state keep filter and open research",
   const aliveCard = card("1", "alive");
   const bustedCard = card("2", "busted");
   newPanel.cards = [aliveCard, bustedCard];
+  const aliveBoardSlip = boardSlip("g1:1", "alive", true);
+  const bustedBoardSlip = boardSlip("g1:2", "busted", false);
+  newPanel.boardSlips = [aliveBoardSlip, bustedBoardSlip];
   const restoredResearch = research("10", false);
   const otherResearch = research("11", false);
   newPanel.research = [restoredResearch, otherResearch];
@@ -182,9 +199,40 @@ void test("snapshot and restore live panel state keep filter and open research",
 
   assert.equal(aliveCard.hidden, false);
   assert.equal(bustedCard.hidden, true);
+  assert.equal(aliveBoardSlip.hidden, false);
+  assert.equal(bustedBoardSlip.hidden, true);
   assert.equal(restoredResearch.hasAttribute("open"), true);
   assert.equal(otherResearch.hasAttribute("open"), false);
   assert.equal(state.keptLiveLegResearchIDs.size, 0);
+});
+
+void test("snapshot and restore live panel state preserve board slip open and closed choices", () => {
+  const oldPanel = new FakePanel();
+  const userClosed = boardSlip("g1:1", "alive", false);
+  const userOpened = boardSlip("g1:2", "alive", true);
+  oldPanel.boardSlips = [userClosed, userOpened];
+  const state = createLivePanelState(false);
+  const target = { id: "live-panel", contains: () => true } as unknown as Element;
+
+  snapshotLivePanelState(state, target, oldPanel as unknown as HTMLElement);
+  assert.equal(state.keptBoardSlipOpen.get("g1:1"), false);
+  assert.equal(state.keptBoardSlipOpen.get("g1:2"), true);
+
+  const newPanel = new FakePanel();
+  newPanel.id = "live-panel";
+  const swappedFirst = boardSlip("g1:1", "alive", true);
+  const swappedSecond = boardSlip("g1:2", "alive", false);
+  const newSlip = boardSlip("g2:3", "alive", true);
+  newPanel.boardSlips = [swappedFirst, swappedSecond, newSlip];
+
+  withGlobals({ Element: FakePanel, HTMLElement: FakePanel }, () => {
+    restoreLivePanelState(state, target, newPanel as unknown as Element, newPanel as unknown as HTMLElement);
+  });
+
+  assert.equal(swappedFirst.hasAttribute("open"), false);
+  assert.equal(swappedSecond.hasAttribute("open"), true);
+  assert.equal(newSlip.hasAttribute("open"), true);
+  assert.equal(state.keptBoardSlipOpen.size, 0);
 });
 
 void test("snapshotLivePanelState clears kept research when the swap misses the live panel", () => {
