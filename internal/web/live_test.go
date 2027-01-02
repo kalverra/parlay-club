@@ -1273,5 +1273,9 @@ func TestLiveBoardMergesGamesSortsFinalAndShowsPushedLeg(t *testing.T) {
 	// Final game with only a pushed leg still renders and shows PUSH.
 	assert.Contains(t, body, "MIA PK")
 	assert.Contains(t, body, "21 - 21")
-	assert.Contains(t, body, "PUSH · test")
+	assert.Contains(t, body, `data-leg-result="PUSH"`)
+	assert.Contains(t, body, `ui-settled-row`)
+	assert.Contains(t, body, `data-leg-outcome="PUSH"`)
+	assert.Contains(t, body, ">Push</span>")
+	assert.Contains(t, body, "&middot; test")
 }

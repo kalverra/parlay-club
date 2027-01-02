@@ -443,3 +443,54 @@ func TestVersusHubStarterBasesTicketBounds(t *testing.T) {
 	}
 	assert.Equal(t, 2, benLegs, "a ticket-rule Quick Pick adds into the viewer's Versus entry")
 }
+
+func TestHighlightsHidesLegCountBarWhenOneCoOpSlotRemains(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		legsPerCap int
+		wantToggle bool
+	}{
+		{name: "one remaining slot hides leg count bar", legsPerCap: 2, wantToggle: false},
+		{name: "two remaining slots keeps leg count bar", legsPerCap: 3, wantToggle: true},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fixture := newSlipFixture(t, tc.legsPerCap)
+			game := addGame(t, fixture, gameKickoff())
+			seedAGradeBoardForHubTest(t, fixture, game)
+
+			addResp := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/legs", fixture.slip.ID), url.Values{
+				"game_id":     {game.ID},
+				"market_type": {"PASS_YDS"},
+				"team":        {"BUF"},
+				"player_name": {"Josh Allen"},
+				"player_id":   {"p-allen"},
+				"side":        {"OVER"},
+				"line":        {"245.5"},
+				"odds":        {"-105"},
+			})
+			require.Equal(t, http.StatusOK, addResp.Code, addResp.Body.String())
+
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequestWithContext(
+				t.Context(),
+				http.MethodGet,
+				fmt.Sprintf("/slips/%d/highlights", fixture.slip.ID),
+				nil,
+			)
+			fixture.handler.ServeHTTP(rec, req)
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			body := rec.Body.String()
+			assert.Contains(t, body, "Best fits for this slip")
+			if tc.wantToggle {
+				assert.Contains(t, body, `data-legs-toggle`)
+			} else {
+				assert.NotContains(t, body, `data-legs-toggle`)
+			}
+		})
+	}
+}

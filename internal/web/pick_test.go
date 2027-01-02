@@ -467,10 +467,14 @@ func TestPickCoOpDockMarksTeammateTilesAndSheetScopesLadder(t *testing.T) {
 	require.Equal(t, http.StatusOK, tray.Code, tray.Body.String())
 	trayBody := html.UnescapeString(tray.Body.String())
 
-	assert.Contains(t, trayBody, `data-tray-ladder-scope>your own legs</span>`,
-		"the ladder marks that it covers the viewer's own legs on a shared slip")
-	assert.Regexp(t, `data-tray-ladder-summary>[^<]*52%[^<]*→[^<]*27%`, trayBody,
-		"the ladder sums the viewer's own legs, not the whole ticket")
+	assert.NotContains(t, trayBody, `data-tray-ladder-scope`,
+		"the ladder matches the full Co-Op ticket so it needs no viewer-only scope note")
+	assert.NotContains(t, trayBody, "your own legs",
+		"the Co-Op tray does not claim the ladder is scoped to only the viewer's legs")
+	assert.Regexp(t, `data-tray-ladder-summary>[^<]*52%[^<]*→[^<]*27%[^<]*→[^<]*14%`, trayBody,
+		"the ladder sums the whole Co-Op ticket to match the hero chance")
+	assert.Contains(t, trayBody, `data-tray-progress>2 of 3 yours · 3 total</p>`,
+		"the Co-Op tray progress shows both the viewer's count and total ticket legs")
 	assert.Equal(t, 2, strings.Count(trayBody, "data-leg-row"),
 		"the sheet lists only the viewer's own legs as rows")
 	assert.Contains(t, trayBody, `data-tray-crew-picks`,
@@ -516,6 +520,8 @@ func TestPickCoOpWithoutOwnLegsHidesEffectLine(t *testing.T) {
 	trayBody := html.UnescapeString(tray.Body.String())
 	assert.NotContains(t, trayBody, `data-tray-effect`,
 		"the sheet hides the without-yours line when the viewer has no legs")
+	assert.Contains(t, trayBody, `data-tray-progress>0 of 3 yours · 1 total</p>`,
+		"the Co-Op tray progress reports zero yours alongside the teammate's leg")
 }
 
 func TestPickBoardShowsChipsSortsAndDock(t *testing.T) {
@@ -6493,6 +6499,8 @@ func TestPickTrayRendersLadderDisclosureAndHeadsUpLegNotes(t *testing.T) {
 	assert.Contains(t, visibleText(body), "How chance adds up")
 	assert.NotContains(t, body, `data-tray-ladder-scope`,
 		"a solo slip's ladder needs no shared-ticket scope note")
+	assert.Contains(t, body, `data-tray-progress>3 of 4</p>`,
+		"a solo slip keeps the plain picked-of-limit progress label")
 	assert.Contains(t, body, `data-tray-ladder-summary`)
 	assert.Regexp(t, `data-tray-ladder-summary>[^<]*%[^<]*→[^<]*%`, body,
 		"the ladder disclosure sums up its percents")
@@ -6761,6 +6769,35 @@ func TestPickDockHasTwoActingControls(t *testing.T) {
 				"eight legs keep five tiles and hand the last cell to the overflow tile")
 			assert.Contains(t, inner, `data-dock-overflow="+3"`)
 			assert.Contains(t, inner, `class="ui-dock-stub"`)
+			stubStart := strings.Index(inner, `class="ui-dock-stub"`)
+			require.NotEqual(t, -1, stubStart)
+			stubOpenStart := strings.LastIndex(inner[:stubStart], "<span")
+			require.GreaterOrEqual(t, stubOpenStart, 0)
+			depth := 0
+			stubEnd := -1
+			for i := stubOpenStart; i < len(inner); {
+				nextOpen := strings.Index(inner[i:], "<span")
+				nextClose := strings.Index(inner[i:], "</span>")
+				if nextClose == -1 {
+					break
+				}
+				if nextOpen != -1 && nextOpen < nextClose {
+					depth++
+					i += nextOpen + len("<span")
+					continue
+				}
+				depth--
+				i += nextClose + len("</span>")
+				if depth == 0 {
+					stubEnd = i
+					break
+				}
+			}
+			require.Greater(t, stubEnd, stubOpenStart, "ui-dock-stub span closes cleanly")
+			stubHTML := inner[stubOpenStart:stubEnd]
+			assert.Contains(t, stubHTML, `class="ui-dock-open"`,
+				"the open cue folds into the right stub column instead of taking its own row")
+			assert.Contains(t, stubHTML, `class="ui-dock-open-pill"`)
 			assert.Contains(t, inner, `data-payout`)
 			assert.Contains(t, inner, `data-payout-profit`)
 			assert.Contains(t, inner, `data-payout-label`)

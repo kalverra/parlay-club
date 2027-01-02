@@ -377,6 +377,10 @@ func TestShareHandlerSettledSlip(t *testing.T) {
 	assert.Contains(t, body, "Week 6 Settled")
 	assert.Contains(t, body, `data-slip-status`)
 	assert.Contains(t, body, "WON")
+	assert.Contains(t, body, `ui-settled-row`)
+	assert.Contains(t, body, `data-leg-result="WON"`)
+	assert.Contains(t, body, `data-leg-outcome="WON"`)
+	assert.NotContains(t, body, `WON · Auto`)
 	assert.Contains(t, body, `data-process-outcome=`)
 	assert.Contains(t, body, `data-process-outcome-summary`)
 	assert.Contains(t, body, "BUF ML")
@@ -1065,5 +1069,193 @@ func TestSweatAutopsyOnSettledAndSharedSlips(t *testing.T) {
 		fixture.handler.ServeHTTP(rec, req)
 		require.Equal(t, http.StatusOK, rec.Code)
 		assert.NotContains(t, rec.Body.String(), `data-slip-autopsy`)
+	})
+}
+
+func TestSharePosterPolish(t *testing.T) {
+	t.Parallel()
+
+	t.Run("live_poster_brand_scope_no_movement_wrap_and_settled_mark", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, 10, 11, 18, 30, 0, 0, time.UTC)
+		fixture := newSlipFixtureAt(t, 2, func() time.Time { return now })
+		ctx := t.Context()
+
+		friend, err := fixture.store.CreateUserWithIdentity(ctx, "Sam", "sam@example.com", "google-sam", "")
+		require.NoError(t, err)
+		_, err = fixture.store.JoinByToken(ctx, friend.ID, fixture.group.InviteToken)
+		require.NoError(t, err)
+		require.NoError(t, fixture.store.AddSlipMember(ctx, fixture.slip.ID, friend.ID))
+
+		// Seed spread movement before kickoff so we prove live poster suppresses pre-game drift.
+		gameLive, err := fixture.store.UpsertGame(ctx, db.Game{
+			ID:        "2026-w6-buf-mia-live-polish",
+			WeekID:    fixture.week.ID,
+			HomeTeam:  "BUF",
+			AwayTeam:  "MIA",
+			Kickoff:   now.Add(-30 * time.Minute),
+			Status:    db.GameLive,
+			Period:    new(2),
+			Clock:     new("7:00"),
+			HomeScore: new(14),
+			AwayScore: new(10),
+		})
+		require.NoError(t, err)
+		seedMovementSpread(t, fixture.store, gameLive.ID, now.Add(-3*time.Hour), -1.5)
+		seedMovementSpread(t, fixture.store, gameLive.ID, now.Add(-2*time.Hour), -2.5)
+
+		_, err = fixture.store.CreateLeg(ctx, db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     fixture.user.ID,
+			GameID:     &gameLive.ID,
+			MarketType: "SPREAD",
+			Team:       new("BUF"),
+			Selection:  "Jonathon Brooks Over 16.5 Rush Yds",
+			Side:       new("TEAM"),
+			Line:       new(-2.5),
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+		seedMovementSpread(t, fixture.store, gameLive.ID, now.Add(-time.Hour), -3.5)
+
+		gameFinal, err := fixture.store.UpsertGame(ctx, db.Game{
+			ID:        "2026-w6-kc-bal-final-polish",
+			WeekID:    fixture.week.ID,
+			HomeTeam:  "KC",
+			AwayTeam:  "BAL",
+			Kickoff:   now.Add(-4 * time.Hour),
+			Status:    db.GameFinal,
+			HomeScore: new(24),
+			AwayScore: new(20),
+		})
+		require.NoError(t, err)
+		wonLeg, err := fixture.store.CreateLeg(ctx, db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     friend.ID,
+			GameID:     &gameFinal.ID,
+			MarketType: "ML",
+			Team:       new("KC"),
+			Selection:  "KC ML",
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+		require.NoError(t, fixture.store.SetLegResult(ctx, wonLeg.ID, parlay.Won, "auto"))
+		require.NoError(t, fixture.store.SetSlipStatus(ctx, fixture.slip.ID, db.SlipLocked))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			ctx, http.MethodGet, fmt.Sprintf("/slips/%d/share-card", fixture.slip.ID), nil,
+		)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		card := rec.Body.String()
+
+		// Brand eyebrow never truncates; ScopeBadge moves off top bar onto subtitle line.
+		assert.Contains(t, card, `PARLAY CLUB`)
+		assert.NotContains(
+			t,
+			card,
+			`truncate text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Sunday Parlay Club`,
+		)
+		headerStart := strings.Index(card, `<header`)
+		require.NotEqual(t, -1, headerStart)
+		topBar := card[:headerStart]
+		assert.NotContains(t, topBar, `Full Week`)
+		headerEnd := strings.Index(card[headerStart:], `</header>`)
+		require.NotEqual(t, -1, headerEnd)
+		assert.Contains(t, card[headerStart:headerStart+headerEnd], `Full Week`)
+		assert.Contains(t, card[headerStart:headerStart+headerEnd], `Snapshot`)
+
+		// Footer keeps subtle brand signature + snapshot without duplicating eyebrow copy.
+		assert.Contains(t, card, `data-share-footer`)
+		assert.Contains(t, card, `Sunday Parlay Club`)
+
+		// Live poster omits pre-game line movement noise.
+		assert.NotContains(t, card, `data-line-movement`)
+
+		// Long leg selections wrap cleanly instead of truncating mid-word.
+		assert.Contains(t, card, `Jonathon Brooks Over 16.5 Rush Yds`)
+		assert.Contains(t, card, `ui-identity-wrap text-xs font-medium leading-tight`)
+		assert.NotContains(t, card, `<span class="truncate text-xs font-medium text-surface-ink">Jonathon Brooks`)
+
+		// Decided leg uses compact outcome mark and settled row styling.
+		assert.Contains(t, card, `ui-settled-row`)
+		assert.Contains(t, card, `data-leg-result="WON"`)
+		assert.Contains(t, card, `data-leg-outcome="WON"`)
+		assert.NotContains(t, card, `WON · Auto`)
+
+		// Public /s/{token} live view also uses settled row + compact outcome mark.
+		token, err := fixture.store.EnsureSlipShareToken(ctx, fixture.slip.ID)
+		require.NoError(t, err)
+		renderer, err := sharedTestRenderer()
+		require.NoError(t, err)
+		pubMux := http.NewServeMux()
+		pubMux.Handle("GET /s/{token}", webui.NewShareHandler(webui.Dependencies{
+			Store:    fixture.store,
+			Renderer: renderer,
+			Now:      func() time.Time { return now },
+		}))
+		pubRec := httptest.NewRecorder()
+		pubMux.ServeHTTP(pubRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/s/"+token, nil))
+		require.Equal(t, http.StatusOK, pubRec.Code)
+		pubBody := pubRec.Body.String()
+		assert.Contains(t, pubBody, `ui-settled-row`)
+		assert.Contains(t, pubBody, `data-leg-result="WON"`)
+		assert.Contains(t, pubBody, `data-leg-outcome="WON"`)
+		assert.NotContains(t, pubBody, `WON · Auto`)
+	})
+
+	t.Run("settled_poster_omits_line_movement_and_uses_outcome_mark", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, 10, 12, 12, 0, 0, 0, time.UTC)
+		fixture := newSlipFixtureAt(t, 1, func() time.Time { return now })
+		ctx := t.Context()
+
+		game, err := fixture.store.UpsertGame(ctx, db.Game{
+			ID:        "2026-w6-buf-mia-settled-polish",
+			WeekID:    fixture.week.ID,
+			HomeTeam:  "BUF",
+			AwayTeam:  "MIA",
+			Kickoff:   now.Add(-18 * time.Hour),
+			Status:    db.GameFinal,
+			HomeScore: new(27),
+			AwayScore: new(20),
+		})
+		require.NoError(t, err)
+		seedMovementSpread(t, fixture.store, game.ID, now.Add(-21*time.Hour), -1.5)
+		seedMovementSpread(t, fixture.store, game.ID, now.Add(-20*time.Hour), -2.5)
+
+		leg, err := fixture.store.CreateLeg(ctx, db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     fixture.user.ID,
+			GameID:     &game.ID,
+			MarketType: "SPREAD",
+			Team:       new("BUF"),
+			Selection:  "BUF -2.5",
+			Side:       new("TEAM"),
+			Line:       new(-2.5),
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+		seedMovementSpread(t, fixture.store, game.ID, now.Add(-19*time.Hour), -3.5)
+		require.NoError(t, fixture.store.SetLegResult(ctx, leg.ID, parlay.Lost, "auto"))
+		require.NoError(t, fixture.store.SetSlipGrade(ctx, fixture.slip.ID, parlay.Lost, db.SlipGraded))
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			ctx, http.MethodGet, fmt.Sprintf("/slips/%d/share-card", fixture.slip.ID), nil,
+		)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		card := rec.Body.String()
+
+		assert.Contains(t, card, `PARLAY CLUB`)
+		assert.NotContains(t, card, `data-line-movement`)
+		assert.Contains(t, card, `ui-settled-row`)
+		assert.Contains(t, card, `data-leg-result="LOST"`)
+		assert.Contains(t, card, `data-leg-outcome="LOST"`)
+		assert.NotContains(t, card, `LOST · Auto`)
 	})
 }

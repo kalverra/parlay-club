@@ -105,6 +105,8 @@ func TestSlipUXOverhaulLiveHeaderHeroGamesAndLegs(t *testing.T) {
 	body := html.UnescapeString(rec.Body.String())
 
 	// 1. Sibling switcher sits ABOVE the live header card.
+	assert.Contains(t, body, `data-sibling-switcher`)
+	assert.Contains(t, body, `ui-strip--fade`)
 	switcherIdx := strings.Index(body, `data-sibling-switcher`)
 	headerIdx := strings.Index(body, `data-live-header`)
 	require.Positive(t, switcherIdx)
@@ -118,6 +120,55 @@ func TestSlipUXOverhaulLiveHeaderHeroGamesAndLegs(t *testing.T) {
 	assert.Contains(t, headerHTML, `<h1 class="ui-page-title ui-identity-wrap mt-1">`)
 	assert.Contains(t, headerHTML, `data-live-header-meta`)
 	assert.Contains(t, headerHTML, `data-wager-trigger`)
+	assert.Contains(t, headerHTML, `data-slip-combined-odds`)
+
+	// Chart leg filter chips carry full label in title/data-leg-label and compact display text.
+	assert.Contains(t, body, fmt.Sprintf(`data-chart-toggle-leg="%d"`, leg1.ID))
+	assert.Contains(t, body, `title="MIA@BUF Over 47.5"`)
+	assert.Contains(t, body, `MIA@BUF O47.5`)
+
+	// Live leg stat subline hides duplicate clock inside a game card header.
+	legStatKey := fmt.Sprintf(`data-live-key="leg-stat:%d"`, leg1.ID)
+	statStart := strings.Index(body, legStatKey)
+	require.Positive(t, statStart)
+	statEnd := strings.Index(body[statStart:], "</span>")
+	require.Positive(t, statEnd)
+	assert.NotContains(t, body[statStart:statStart+statEnd], "Q3 8:42")
+
+	// Live Research disclosure sits inline inside the leg meta strip (before live progress block).
+	legRowStart := strings.Index(body, fmt.Sprintf(`data-live-leg="%d"`, leg1.ID))
+	require.Positive(t, legRowStart)
+	researchIdx := strings.Index(body[legRowStart:], fmt.Sprintf(`data-live-leg-research="%d"`, leg1.ID))
+	progressIdx := strings.Index(body[legRowStart:], `data-leg-live-progress`)
+	if researchIdx >= 0 && progressIdx >= 0 {
+		assert.Less(t, researchIdx, progressIdx, "Research disclosure should be inline above live progress bar")
+	}
+
+	// Logging a wager drops duplicate combined odds in live header meta.
+	book := "FanDuel"
+	_, err = fixture.store.UpsertWager(ctx, db.Wager{
+		SlipID:      fixture.slip.ID,
+		UserID:      fixture.user.ID,
+		Stake:       10.00,
+		Odds:        320,
+		Book:        &book,
+		BoostPct:    0,
+		PriceSource: db.WagerPriceBook,
+	})
+	require.NoError(t, err)
+	wagerRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(wagerRec, httptest.NewRequestWithContext(
+		ctx, http.MethodGet, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID), nil,
+	))
+	require.Equal(t, http.StatusOK, wagerRec.Code)
+	wagerBody := html.UnescapeString(wagerRec.Body.String())
+	wHeaderStart := strings.Index(wagerBody, `data-live-header`)
+	require.Positive(t, wHeaderStart)
+	wHeaderEnd := strings.Index(wagerBody[wHeaderStart:], "</header>")
+	require.Positive(t, wHeaderEnd)
+	wHeaderHTML := wagerBody[wHeaderStart : wHeaderStart+wHeaderEnd]
+	assert.NotContains(t, wHeaderHTML, `data-slip-combined-odds`)
+	assert.Contains(t, wHeaderHTML, `data-wager-trigger`)
 
 	// 3. Unique gradient ID in #slip-panel (no duplicate slip-chart-grad IDs in the DOM).
 	gradID := fmt.Sprintf(`id="slip-chart-grad-%d"`, fixture.slip.ID)
@@ -297,9 +348,17 @@ func TestSlipUXOverhaulOpenOverflowMiddotAndResearch(t *testing.T) {
 	assert.Contains(t, body, `class="inline-flex items-center gap-1.5 whitespace-nowrap"`)
 
 	// Side badge stays inline beside selection (no flex-wrap pushing it onto its own line).
-	assert.Contains(t, body, `class="flex items-start gap-1.5"`)
+	assert.Contains(t, body, `class="flex min-w-0 flex-1 items-start gap-1.5"`)
 
 	// Standardized Research pill control matches Locked slips.
 	assert.Contains(t, body, `ui-tap-pill`)
 	assert.Contains(t, body, `<span>Research</span>`)
+
+	// Sibling switcher fades clipped chips and owner leg actions carry 44px tap helper class.
+	assert.Contains(t, body, `ui-strip--fade`)
+	assert.Contains(t, body, `ui-leg-action-link`)
+
+	// Side badge stays intact while redundant "Over " prefix is removed from visible text.
+	assert.Contains(t, body, `data-side-badge="OVER"`)
+	assert.Contains(t, body, `>BUF@MIA 47.5</p>`)
 }

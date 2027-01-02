@@ -531,7 +531,7 @@
         {{template "highlight-risk-btn" (dict "Value" "balanced" "Label" "Balanced" "Active" (eq $riskMode "balanced") "Href" (printf "%s?risk=balanced%s%s%s" $baseURL $gameQuery $legsQuery $boostQuery))}}
         {{template "highlight-risk-btn" (dict "Value" "longshot" "Label" "Longshot" "Active" (eq $riskMode "longshot") "Href" (printf "%s?risk=longshot%s%s%s" $baseURL $gameQuery $legsQuery $boostQuery))}}
       </div>
-      {{if not $fromBoard}}
+      {{if and (not $fromBoard) (not .HideLegCountBar)}}
         <div class="ui-segmented" role="group" aria-label="Target legs" data-legs-toggle>
           {{template "highlight-legs-btn" (dict "Value" 0 "Label" "Auto" "Active" (eq $targetLegs 0) "Href" (printf "%s?risk=%s%s" $baseURL $riskMode $boostQuery))}}
           {{template "highlight-legs-btn" (dict "Value" 2 "Label" "2" "Active" (eq $targetLegs 2) "Href" (printf "%s?risk=%s&legs=2%s" $baseURL $riskMode $boostQuery))}}

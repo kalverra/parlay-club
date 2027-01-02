@@ -37,9 +37,7 @@
   .ui-dock-bar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      "tiles stub"
-      "cues open";
+    grid-template-areas: "tiles stub";
     align-items: center;
     flex: 1 1 auto;
     column-gap: 0.5rem;
@@ -72,12 +70,30 @@
   .ui-dock-bar:has(.ui-dock-effect) {
     grid-template-areas:
       "effect effect"
-      "tiles stub"
-      "cues open";
+      "tiles stub";
   }
 
-  .ui-dock-bar:not(:has(.ui-dock-stub)):not(:has(.ui-dock-cues)) {
+  .ui-dock-bar:has(.ui-dock-cues) {
+    grid-template-areas:
+      "tiles stub"
+      "cues cues";
+  }
+
+  .ui-dock-bar:has(.ui-dock-effect):has(.ui-dock-cues) {
+    grid-template-areas:
+      "effect effect"
+      "tiles stub"
+      "cues cues";
+  }
+
+  .ui-dock-bar:not(:has(.ui-dock-stub)) {
     grid-template-areas: "tiles open";
+  }
+
+  .ui-dock-bar:not(:has(.ui-dock-stub)):has(.ui-dock-cues) {
+    grid-template-areas:
+      "tiles open"
+      "cues cues";
   }
 
   .ui-dock-grabber {
@@ -175,7 +191,7 @@
     display: inline-flex;
     align-items: center;
     gap: 0.125rem;
-    padding: 0.1875rem 0.5rem;
+    padding: 0.125rem 0.4375rem;
     border: 1px solid var(--chrome-border);
     border-radius: 9999px;
     background-color: color-mix(in srgb, var(--chrome-ink) 8%, transparent);
@@ -290,15 +306,25 @@
 
   .ui-dock-stub {
     grid-area: stub;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 0.0625rem;
+    display: grid;
+    grid-template-columns: auto auto;
+    grid-template-areas:
+      "chance open"
+      "profit profit";
+    align-items: center;
+    justify-items: end;
+    column-gap: 0.375rem;
+    row-gap: 0.125rem;
     min-width: 0;
     text-align: right;
   }
 
+  .ui-dock-stub:not(:has(.ui-dock-profit)) {
+    grid-template-areas: "chance open";
+  }
+
   .ui-dock-stub-chance {
+    grid-area: chance;
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
@@ -316,6 +342,7 @@
   }
 
   .ui-dock-profit {
+    grid-area: profit;
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;

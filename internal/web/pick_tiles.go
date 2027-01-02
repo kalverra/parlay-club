@@ -57,10 +57,14 @@ func legRowLabels(leg db.Leg) (name, line string) {
 	}
 	if sideWord != "" && marketType == market.Total {
 		if rest := trimLeadingSideWord(selection, sideWord); rest != selection && rest != "" {
-			return "Total", rest
+			return "Total " + rest, ""
 		}
 	}
 	return selection, ""
+}
+
+func isTotalMarket(leg db.Leg) bool {
+	return strings.ToUpper(strings.TrimSpace(leg.MarketType)) == market.Total
 }
 
 func legSideWord(side string) string {

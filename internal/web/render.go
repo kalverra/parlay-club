@@ -106,6 +106,7 @@ var partialFiles = map[string]string{
 	"record-member-history-pickem":  recordPartsFile,
 	"group-list":                    partialsSharedFile,
 	"mode-emblem":                   partialsSharedFile,
+	"leg-outcome-mark":              partialsSharedFile,
 	"slip-create-games":             partialsSlipFile,
 	"slip-panel":                    partialsSlipFile,
 	"highlights-strip":              partialsHighlightsFile,
@@ -293,6 +294,7 @@ func templateFuncs() template.FuncMap {
 		"inc":                     func(value int) int { return value + 1 },
 		"resultClass":             resultClass,
 		"resultLabel":             resultLabel,
+		"trimSidePrefix":          trimSidePrefix,
 		"pickRowKey":              pickRowKey,
 		"withoutChance":           func(v PriceChanceView) PriceChanceView { return v.withoutChance() },
 		"explainChance":           func(v PriceChanceView, kind, from string) PriceChanceView { return v.withChanceExplain(kind, from) },
@@ -321,6 +323,31 @@ func pickRowKey(row any) string {
 
 func pickRowKeyParts(gameID, market, team, player, side string) string {
 	return fmt.Sprintf("pick:%s:%s:%s:%s:%s", gameID, market, team, player, side)
+}
+
+// trimSidePrefix strips a redundant "Over " / "Under " word from a leg's
+// displayed selection when the matching O/U side badge is already shown.
+// Partial-word matches (like "Over-time") and mismatched sides are left alone.
+func trimSidePrefix(side, selection string) string {
+	var words []string
+	switch strings.ToUpper(strings.TrimSpace(side)) {
+	case "OVER":
+		words = []string{"Over", "OVER", "over"}
+	case "UNDER":
+		words = []string{"Under", "UNDER", "under"}
+	default:
+		return selection
+	}
+	trimmed := strings.TrimSpace(selection)
+	for _, word := range words {
+		if after, ok := strings.CutPrefix(trimmed, word+" "); ok && strings.TrimSpace(after) != "" {
+			return strings.TrimSpace(after)
+		}
+		if strings.Contains(trimmed, " "+word+" ") {
+			return strings.Replace(trimmed, " "+word+" ", " ", 1)
+		}
+	}
+	return selection
 }
 
 // SplitLineParts holds a split-line badge broken into an optional prefix

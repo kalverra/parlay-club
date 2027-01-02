@@ -1529,9 +1529,6 @@
           class="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs font-semibold text-surface-ink sm:px-4 sm:py-2.5 [&::-webkit-details-marker]:hidden"
         >
           <span class="shrink-0">How chance adds up</span>
-          {{if .Ticket.Shared}}
-            <span class="shrink-0 text-2xs font-medium text-surface-ink-muted" data-tray-ladder-scope>your own legs</span>
-          {{end}}
           <span class="min-w-0 truncate font-mono text-2xs font-medium text-surface-ink-muted tabular-nums" data-tray-ladder-summary>{{range $i, $bar := .Breakdown.Bars}}{{if $i}} &rarr; {{end}}{{$bar.Percent}}{{end}}</span>
           <span class="ui-disclosure-chevron ml-auto shrink-0 text-2xs leading-none text-surface-ink-muted" aria-hidden="true">&#9662;</span>
         </summary>
@@ -1548,7 +1545,7 @@
                 {{template "leg-visual" .Visual}}
                 <span class="ui-leg-main">
                   {{template "side-badge" .}}
-                  <span class="ui-leg-name">{{if .RowName}}{{.RowName}}{{else}}{{.Selection}}{{end}}</span>
+                  <span class="ui-leg-name{{if .RowNoWrap}} ui-leg-name--nowrap{{end}}">{{if .RowName}}{{.RowName}}{{else}}{{.Selection}}{{end}}</span>
                   {{template "leg-lint-symbol" .LintSymbol}}
                   {{if .RowLine}}<span class="ui-leg-line">{{.RowLine}}</span>{{end}}
                 </span>
@@ -1653,7 +1650,7 @@
               <span class="ui-leg-main">
                 {{if .OwnerName}}<span class="ui-badge shrink-0">{{.OwnerName}}</span>{{end}}
                 {{template "side-badge" .}}
-                <span class="ui-leg-name">{{if .RowName}}{{.RowName}}{{else}}{{.Selection}}{{end}}</span>
+                <span class="ui-leg-name{{if .RowNoWrap}} ui-leg-name--nowrap{{end}}">{{if .RowName}}{{.RowName}}{{else}}{{.Selection}}{{end}}</span>
                 {{template "leg-lint-symbol" .LintSymbol}}
                 {{if .RowLine}}<span class="ui-leg-line">{{.RowLine}}</span>{{end}}
               </span>
@@ -1671,7 +1668,7 @@
   </div>
 
   <div class="shrink-0 space-y-2 border-t border-line bg-surface px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-4 sm:pt-3">
-    <p class="text-xs text-surface-ink-muted tabular-nums" data-tray-progress>{{if .IsDraft}}{{.Picked}} {{if eq .Picked 1}}pick{{else}}picks{{end}}{{else}}{{.Picked}} of {{.Limit}}{{end}}</p>
+    <p class="text-xs text-surface-ink-muted tabular-nums" data-tray-progress>{{if .IsDraft}}{{.Picked}} {{if eq .Picked 1}}pick{{else}}picks{{end}}{{else if and .Ticket.Shared (ne (len .Ticket.Legs) .Picked)}}{{.Picked}} of {{.Limit}} yours &middot; {{len .Ticket.Legs}} total{{else}}{{.Picked}} of {{.Limit}}{{end}}</p>
     {{if .IsDraft}}
       {{if .Legs}}
         {{template "slip-review-tags" .Review}}
@@ -1840,13 +1837,17 @@
           {{end}}
         </span>
         {{if .Ticket.Profit}}
-          <span class="ui-dock-profit"><span data-payout-label>{{.Ticket.StakeLabel}}</span> profits <span data-payout-profit>{{.Ticket.Profit}}</span></span>
+          <span class="ui-dock-profit" title="{{.Ticket.StakeLabel}} profits {{.Ticket.Profit}}"><span data-payout-label>{{.Ticket.StakeLabel}}</span> profits <span data-payout-profit>{{.Ticket.Profit}}</span></span>
         {{end}}
+        <span class="ui-dock-open">
+          <span class="ui-dock-open-pill"><span class="hidden sm:inline">Open picks</span><span class="sm:hidden">Open</span><span aria-hidden="true"> &rsaquo;</span></span>
+        </span>
+      </span>
+    {{else}}
+      <span class="ui-dock-open">
+        <span class="ui-dock-open-pill"><span class="hidden sm:inline">Open picks</span><span class="sm:hidden">Open</span><span aria-hidden="true"> &rsaquo;</span></span>
       </span>
     {{end}}
-    <span class="ui-dock-open">
-      <span class="ui-dock-open-pill">Open picks<span aria-hidden="true"> &rsaquo;</span></span>
-    </span>
     {{if or .BoostStatus.Active .VersusTicket.Show}}
       <span class="ui-dock-cues">
         {{if .BoostStatus.Active}}

@@ -483,6 +483,8 @@ func TestDraftPickBoardTrayAndCommitFlow(t *testing.T) {
 	assert.Contains(t, trayBody, "ui-leg-row")
 	assert.Contains(t, trayBody, "data-tray-progress")
 	assert.Contains(t, trayBody, "6 picks")
+	assert.Contains(t, trayBody, `ui-leg-name--nowrap">Total 44.5</span>`,
+		"game total rows keep Total and the number together on one line")
 	assert.NotContains(t, trayBody, ">Your picks<")
 	assert.Contains(t, trayBody, `value="Week 9 #2"`)
 	assert.Contains(t, trayBody, `data-track="commit-draft-lock"`)

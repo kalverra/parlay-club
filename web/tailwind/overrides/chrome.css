@@ -124,10 +124,8 @@ body:has(.ui-tab-bar) .ui-pick-dock {
   }
 
   .ui-dock-bar {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      "tiles stub open"
-      "cues cues cues";
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "tiles stub";
     column-gap: 0.75rem;
     padding-inline: 1rem;
     padding-block: 0.5rem;
@@ -135,9 +133,42 @@ body:has(.ui-tab-bar) .ui-pick-dock {
 
   .ui-dock-bar:has(.ui-dock-effect) {
     grid-template-areas:
-      "effect effect effect"
-      "tiles stub open"
-      "cues cues cues";
+      "effect effect"
+      "tiles stub";
+  }
+
+  .ui-dock-bar:has(.ui-dock-cues) {
+    grid-template-areas:
+      "tiles stub"
+      "cues cues";
+  }
+
+  .ui-dock-bar:has(.ui-dock-effect):has(.ui-dock-cues) {
+    grid-template-areas:
+      "effect effect"
+      "tiles stub"
+      "cues cues";
+  }
+
+  .ui-dock-bar:not(:has(.ui-dock-stub)) {
+    grid-template-areas: "tiles open";
+  }
+
+  .ui-dock-bar:not(:has(.ui-dock-stub)):has(.ui-dock-cues) {
+    grid-template-areas:
+      "tiles open"
+      "cues cues";
+  }
+
+  .ui-dock-stub {
+    grid-template-areas:
+      "chance open"
+      "profit open";
+    column-gap: 0.75rem;
+  }
+
+  .ui-dock-stub:not(:has(.ui-dock-profit)) {
+    grid-template-areas: "chance open";
   }
 
   .ui-dock-tiles {

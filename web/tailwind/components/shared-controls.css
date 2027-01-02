@@ -127,7 +127,8 @@
   [data-value-pill] > summary,
   [data-leg-reasoning] button,
   [data-line-movement] > summary,
-  [data-slip-review] summary {
+  [data-slip-review] summary,
+  [data-leg-grade-menu] > summary {
     position: relative;
   }
 
@@ -142,12 +143,107 @@
     inset: -0.75rem 0;
   }
 
+  [data-leg-grade-menu] > summary::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem;
+  }
+
   details[open] > .ui-tap-pill::after,
   details[data-chance-pill][open] > summary::after,
   details[data-value-pill][open] > summary::after,
   details[data-line-movement][open] > summary::after,
-  [data-slip-review] details[open] > summary::after {
+  [data-slip-review] details[open] > summary::after,
+  details[data-leg-grade-menu][open] > summary::after {
     inset: -0.75rem 0 0;
+  }
+
+  /* Settled leg outcome styling: crisp left semantic rail on pure --surface
+     so text contrast stays WCAG AA across all five themes. */
+  .ui-settled-row[data-leg-result="WON"] {
+    border-left: 3px solid var(--positive);
+  }
+
+  .ui-settled-row[data-leg-result="LOST"] {
+    border-left: 3px solid var(--danger);
+  }
+
+  .ui-settled-row[data-leg-result="PUSH"] {
+    border-left: 3px solid var(--warning);
+  }
+
+  .ui-settled-row[data-leg-result="VOID"] {
+    border-left: 3px solid var(--line-strong);
+  }
+
+  .ui-leg-outcome {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: 0.25rem;
+    vertical-align: middle;
+  }
+
+  .ui-leg-outcome-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 1.25rem;
+    height: 1.25rem;
+    border: 1px solid var(--line-strong);
+    border-radius: 9999px;
+    background-color: var(--surface-2);
+    color: var(--surface-2-ink-muted);
+  }
+
+  .ui-leg-outcome--won .ui-leg-outcome-icon {
+    border-color: var(--positive);
+    background-color: var(--positive-soft);
+    color: var(--positive-ink);
+  }
+
+  .ui-leg-outcome--lost .ui-leg-outcome-icon {
+    border-color: var(--danger);
+    background-color: var(--danger-soft);
+    color: var(--danger-ink);
+  }
+
+  .ui-leg-outcome--push .ui-leg-outcome-icon {
+    border-color: var(--warning);
+    background-color: var(--warning-soft);
+    color: var(--warning-ink);
+  }
+
+  .ui-leg-outcome--void .ui-leg-outcome-icon {
+    border-color: var(--line-strong);
+    background-color: var(--surface-2);
+    color: var(--surface-2-ink-muted);
+  }
+
+  .ui-leg-outcome-tag {
+    font-family: var(--font-code);
+    font-size: 0.6875rem;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    line-height: 0.9375rem;
+    text-transform: uppercase;
+  }
+
+  .ui-leg-outcome-by {
+    font-size: 0.6875rem;
+    line-height: 0.9375rem;
+    color: var(--surface-ink-muted);
+  }
+
+  .ui-leg-action-link {
+    position: relative;
+  }
+
+  .ui-leg-action-link::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem -0.375rem;
   }
 
   /* Subtle trailing fade cue for horizontally scrollable strips. */

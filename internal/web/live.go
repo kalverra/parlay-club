@@ -479,8 +479,9 @@ func (h *liveHandlers) buildLiveSlipCard(
 	}
 
 	charts := progress.BuildSlipChartsFromSnapshots(visibleLegs, slipEval, snapshots)
+	applySlipOverlayFallback(&slipEval.Slip, slipEval.Legs, charts.Chart.LegOverlays)
 	liveView := slipLiveView(slipEval.Slip, true)
-	liveView.Chart = slipChartView(slipEval.Slip, charts.Chart)
+	liveView.Chart = slipChartView(slipEval.Slip, charts.Chart, visibleLegs)
 	legsByUser := legViews(
 		slip.ID,
 		visibleLegs,

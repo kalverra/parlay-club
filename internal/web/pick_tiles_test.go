@@ -237,8 +237,8 @@ func TestLegRowLabels(t *testing.T) {
 				Selection:  "Under 44.5",
 				Side:       new("UNDER"),
 			},
-			wantName: "Total",
-			wantLine: "44.5",
+			wantName: "Total 44.5",
+			wantLine: "",
 		},
 		{
 			name: "team spread",

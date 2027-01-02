@@ -1595,8 +1595,11 @@ func TestSlipPanelRendersGradedByAndNeedsGradingAmberChip(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	body := rec.Body.String()
 
-	assert.Contains(t, body, "WON · Auto")
-	assert.Contains(t, body, "LOST · "+fixture.user.Name)
+	assert.Contains(t, body, "Won · Auto")
+	assert.Contains(t, body, `data-leg-result="WON"`)
+	assert.Contains(t, body, `data-leg-result="LOST"`)
+	assert.Contains(t, body, `ui-settled-row`)
+	assert.Contains(t, body, "Lost · "+fixture.user.Name)
 	assert.Contains(t, body, "badge-push")
 	assert.Contains(t, body, "Needs grading")
 	for _, result := range []string{"PENDING", "WON", "LOST", "PUSH", "VOID"} {
@@ -1612,7 +1615,7 @@ func TestSlipPanelRendersGradedByAndNeedsGradingAmberChip(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, override.Code, override.Body.String())
 	overrideBody := override.Body.String()
-	assert.Contains(t, overrideBody, "WON · "+fixture.user.Name)
+	assert.Contains(t, overrideBody, "Won · "+fixture.user.Name)
 	assert.NotContains(t, overrideBody, "Needs grading")
 	assert.NotContains(t, overrideBody, "badge-push")
 }

@@ -703,6 +703,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		slip.Status,
 	)
 	applyLegOverlayFallback(legsByUser, legProgs, slipChart.LegOverlays)
+	applySlipOverlayFallback(&slipProg, legProgs, slipChart.LegOverlays)
 	attachLegSymbols(legsByUser, review)
 
 	placedCount, reopenConfirm, memberViews := buildSlipMemberViews(members, legsByUser, hasUser, viewerID)
@@ -771,7 +772,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 	)
 
 	liveView := slipLiveView(slipProg, liveMode)
-	liveView.Chart = slipChartView(slipProg, slipChart)
+	liveView.Chart = slipChartView(slipProg, slipChart, visibleLegs)
 	combinedPriceChance := slipCombinedPriceChance(
 		combinedAmerican,
 		hasCombinedOdds,

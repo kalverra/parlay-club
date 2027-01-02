@@ -436,6 +436,10 @@ func (h *pickHandlers) pickSwap(w http.ResponseWriter, r *http.Request) {
 	beforePercent := dock.Breakdown.CombinedPercent
 	beforeBand := dock.Breakdown.Band
 
+	allSwapLegs := make([]TrayLegView, 0, len(dock.Legs)+len(dock.CrewLegs))
+	allSwapLegs = append(allSwapLegs, dock.Legs...)
+	allSwapLegs = append(allSwapLegs, dock.CrewLegs...)
+
 	// Only unlocked legs can be swapped out. A kicked-off leg stays visible in
 	// the tray, but it is not a choice here.
 	legs := make([]TrayLegView, 0, len(dock.Legs))
@@ -443,7 +447,7 @@ func (h *pickHandlers) pickSwap(w http.ResponseWriter, r *http.Request) {
 		if !leg.Locked {
 			leg.SwapPreview = buildSwapChancePreview(
 				leg.ID,
-				dock.Legs,
+				allSwapLegs,
 				beforeProb,
 				beforePercent,
 				beforeBand,

@@ -556,6 +556,36 @@
 {{end}}
 {{end}}
 
+{{define "leg-outcome-mark"}}
+{{- if eq .Result "WON" -}}
+<span class="ui-leg-outcome ui-leg-outcome--won" data-leg-outcome="WON" title="Won{{if .GradedBy}} ({{.GradedBy}}){{end}}">
+  <span class="ui-leg-outcome-icon" aria-hidden="true"><svg class="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 8.5 6.5 11.5 12.5 4.5" /></svg></span>
+  <span class="sr-only">Won{{if .GradedBy}} · {{.GradedBy}}{{end}}</span>
+  {{- if not .Compact -}}{{- if .GradedBy -}}{{- if ne .GradedBy "Auto" -}}<span class="ui-leg-outcome-by text-2xs text-surface-ink-muted" aria-hidden="true">&middot; {{.GradedBy}}</span>{{- end -}}{{- end -}}{{- end -}}
+</span>
+{{- else if eq .Result "LOST" -}}
+<span class="ui-leg-outcome ui-leg-outcome--lost" data-leg-outcome="LOST" title="Lost{{if .GradedBy}} ({{.GradedBy}}){{end}}">
+  <span class="ui-leg-outcome-icon" aria-hidden="true"><svg class="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l8 8M12 4l-8 8" /></svg></span>
+  <span class="sr-only">Lost{{if .GradedBy}} · {{.GradedBy}}{{end}}</span>
+  {{- if not .Compact -}}{{- if .GradedBy -}}{{- if ne .GradedBy "Auto" -}}<span class="ui-leg-outcome-by text-2xs text-surface-ink-muted" aria-hidden="true">&middot; {{.GradedBy}}</span>{{- end -}}{{- end -}}{{- end -}}
+</span>
+{{- else if eq .Result "PUSH" -}}
+<span class="ui-leg-outcome ui-leg-outcome--push" data-leg-outcome="PUSH" title="Push{{if .GradedBy}} ({{.GradedBy}}){{end}}">
+  <span class="ui-leg-outcome-icon" aria-hidden="true"><svg class="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 6h8M4 10h8" /></svg></span>
+  <span class="ui-leg-outcome-tag text-warning-ink">Push</span>
+  {{- if .GradedBy -}}{{- if or .Compact (eq .GradedBy "Auto") -}}<span class="sr-only"> · {{.GradedBy}}</span>{{- end -}}{{- end -}}
+  {{- if not .Compact -}}{{- if .GradedBy -}}{{- if ne .GradedBy "Auto" -}}<span class="ui-leg-outcome-by text-2xs text-surface-ink-muted">&middot; {{.GradedBy}}</span>{{- end -}}{{- end -}}{{- end -}}
+</span>
+{{- else if eq .Result "VOID" -}}
+<span class="ui-leg-outcome ui-leg-outcome--void" data-leg-outcome="VOID" title="Void{{if .GradedBy}} ({{.GradedBy}}){{end}}">
+  <span class="ui-leg-outcome-icon" aria-hidden="true"><svg class="h-3 w-3" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 8h8" /></svg></span>
+  <span class="ui-leg-outcome-tag text-surface-ink-muted">Void</span>
+  {{- if .GradedBy -}}{{- if or .Compact (eq .GradedBy "Auto") -}}<span class="sr-only"> · {{.GradedBy}}</span>{{- end -}}{{- end -}}
+  {{- if not .Compact -}}{{- if .GradedBy -}}{{- if ne .GradedBy "Auto" -}}<span class="ui-leg-outcome-by text-2xs text-surface-ink-muted">&middot; {{.GradedBy}}</span>{{- end -}}{{- end -}}{{- end -}}
+</span>
+{{- end -}}
+{{end}}
+
 {{define "leg-link"}}
 <details
   class="ui-leg-link group {{if .Callout}}ui-leg-link--callout {{end}}w-full max-w-full open:basis-full"

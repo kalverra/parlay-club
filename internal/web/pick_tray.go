@@ -91,6 +91,7 @@ type TrayLegView struct {
 	Visual      LegVisual
 	RowName     string
 	RowLine     string
+	RowNoWrap   bool
 	TileTop     string
 	TileLine    string
 	OwnerName   string
@@ -252,10 +253,18 @@ func (h *pickHandlers) dockFrom(
 		dock.Legs[i].LintSymbol = symbols[legID]
 	}
 
-	breakdown := reviewed.ForViewer(view.Mine).ChanceBreakdown()
+	// Bankroll suggestions stay scoped to the viewer's own legs; the tray
+	// compounding ladder matches the ticket hero (full Co-Op ticket, viewer-only
+	// on Versus even after reveal).
+	ownBreakdown := reviewed.ForViewer(view.Mine).ChanceBreakdown()
+	ticketReview := reviewed
+	if slip.Mode.IsVersus() {
+		ticketReview = reviewed.ForViewer(view.Mine)
+	}
+	breakdown := ticketReview.ChanceBreakdown()
 	AddBoardTiming(ctx, time.Since(boardStart))
 	dock.Breakdown = newSlipCompoundingView(breakdown)
-	applyPlayerEstimateComparison(&dock.Breakdown, breakdown, view.Mine, viewerID)
+	applyPlayerEstimateComparison(&dock.Breakdown, breakdown, ticketLegs(slip, view), viewerID)
 
 	fairProbByID := make(map[int64]float64, len(breakdown.Steps))
 	for _, step := range breakdown.Steps {
@@ -268,9 +277,9 @@ func (h *pickHandlers) dockFrom(
 		slip, view, reviewed, names, legHits, previewStake, viewerID,
 	)
 	dock.CrewLegs = buildCrewTrayLegs(slip, view, names, visuals, legHits, review, symbols, viewerID)
-	conviction := convictionInputFromLegs(view.Mine, breakdown.Steps, viewerID)
+	conviction := convictionInputFromLegs(view.Mine, ownBreakdown.Steps, viewerID)
 	if err := h.attachTrayBankroll(
-		ctx, &dock, slip, viewerID, view.Mine, combined, breakdown.FairCombinedProb, conviction, now,
+		ctx, &dock, slip, viewerID, view.Mine, combined, ownBreakdown.FairCombinedProb, conviction, now,
 	); err != nil {
 		return PickDockView{}, err
 	}
@@ -491,6 +500,7 @@ func buildTrayLegs(
 			Visual:      trayLegVisual(leg, rowPtr, game, hasGame),
 			RowName:     rowName,
 			RowLine:     rowLine,
+			RowNoWrap:   isTotalMarket(leg),
 			TileTop:     tileTop,
 			TileLine:    tileLine,
 			Mine:        true,
@@ -563,6 +573,7 @@ func buildCrewTrayLegs(
 			Visual:      visuals[leg.ID],
 			RowName:     rowName,
 			RowLine:     rowLine,
+			RowNoWrap:   isTotalMarket(leg),
 			TileTop:     tileTop,
 			TileLine:    tileLine,
 			OwnerName:   names[leg.UserID],

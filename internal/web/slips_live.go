@@ -153,6 +153,7 @@ type ChartMarkerView struct {
 type LegOverlayView struct {
 	LegID           int64
 	Label           string
+	ShortLabel      string
 	Tone            string
 	StrokeClass     string
 	CurrentChance   string
@@ -356,15 +357,162 @@ func applyLegOverlayFallback(
 	}
 }
 
-func slipChartView(sp progress.SlipProgress, chart progress.SlipChart) SlipChartView {
+// applySlipOverlayFallback recomputes an active slip's combined LiveProb,
+// ProbDelta, and ProbTrend as the product of its counting legs' current
+// probabilities whenever at least one counting "Live · stats pending" leg uses
+// a chart-overlay snapshot fallback. Settled slips are left untouched.
+func applySlipOverlayFallback(
+	slipProg *progress.SlipProgress,
+	legProgs map[int64]progress.LegProgress,
+	overlays []progress.LegOverlay,
+) bool {
+	if slipProg == nil || len(overlays) == 0 || len(legProgs) == 0 {
+		return false
+	}
+	switch slipProg.State {
+	case progress.StateCashed, progress.StateBusted, progress.StatePush, progress.StateVoid:
+		return false
+	}
+	overlayByID := make(map[int64]float64, len(overlays))
+	for _, ov := range overlays {
+		if ov.CurrentProb > 0 && ov.CurrentProb < 1 {
+			overlayByID[ov.LegID] = ov.CurrentProb
+		}
+	}
+	if len(overlayByID) == 0 {
+		return false
+	}
+	usedFallback := false
+	product := 1.0
+	hasCounting := false
+	for legID, lp := range legProgs {
+		if !lp.Counts {
+			continue
+		}
+		hasCounting = true
+		var prob float64
+		switch lp.State {
+		case progress.StateCashed:
+			prob = 1.0
+		case progress.StateBusted:
+			prob = 0.0
+		case progress.StateLive:
+			if lp.StatLabel == "Live · stats pending" {
+				if ovProb, ok := overlayByID[legID]; ok {
+					prob = ovProb
+					usedFallback = true
+					break
+				}
+			}
+			prob = lp.LiveProb
+		default:
+			prob = lp.LiveProb
+		}
+		product *= prob
+	}
+	if !usedFallback || !hasCounting {
+		return false
+	}
+	slipProg.LiveProb = product
+	delta := product - slipProg.PreGameProb
+	trend := "flat"
+	if delta > 0.005 {
+		trend = "up"
+	} else if delta < -0.005 {
+		trend = "down"
+	}
+	slipProg.ProbDelta = delta
+	slipProg.ProbTrend = trend
+	return true
+}
+
+// shortChartLegLabel compacts a leg label for chart filter chips so multiple
+// legs fit on one phone-width row without mid-word truncation.
+func shortChartLegLabel(label string, leg db.Leg) string {
+	trimmed := strings.TrimSpace(label)
+	if player := strings.TrimSpace(db.StringValue(leg.PlayerName)); player != "" {
+		return playerShortName(player)
+	}
+	market := strings.ToUpper(strings.TrimSpace(leg.MarketType))
+	if market == "TOTAL" {
+		return compactTotalChartLabel(trimmed)
+	}
+	if market == "ML" || market == "SPREAD" || market == "TEAM_TOTAL" {
+		return trimmed
+	}
+	// Fallback when leg metadata isn't populated: infer player prop or total from text.
+	for _, sep := range []string{" Over ", " Under ", " OVER ", " UNDER ", " Anytime TD", " 2+ TD", " 3+ TD"} {
+		if before, _, ok := strings.Cut(trimmed, sep); ok {
+			before = strings.TrimSpace(before)
+			if before == "" || strings.Contains(before, "@") {
+				return compactTotalChartLabel(trimmed)
+			}
+			if fields := strings.Fields(before); len(fields) >= 2 {
+				return playerShortName(before)
+			}
+		}
+	}
+	if strings.HasPrefix(trimmed, "Over ") || strings.HasPrefix(trimmed, "Under ") {
+		return compactTotalChartLabel(trimmed)
+	}
+	return trimmed
+}
+
+func compactTotalChartLabel(label string) string {
+	s := strings.ReplaceAll(label, " @ ", "@")
+	s = strings.Replace(s, " Over ", " O", 1)
+	s = strings.Replace(s, " OVER ", " O", 1)
+	s = strings.Replace(s, " Under ", " U", 1)
+	s = strings.Replace(s, " UNDER ", " U", 1)
+	if after, ok := strings.CutPrefix(s, "Over "); ok {
+		s = "O" + strings.TrimSpace(after)
+	} else if after, ok := strings.CutPrefix(s, "OVER "); ok {
+		s = "O" + strings.TrimSpace(after)
+	} else if after, ok := strings.CutPrefix(s, "Under "); ok {
+		s = "U" + strings.TrimSpace(after)
+	} else if after, ok := strings.CutPrefix(s, "UNDER "); ok {
+		s = "U" + strings.TrimSpace(after)
+	}
+	return strings.TrimSpace(s)
+}
+
+func playerShortName(full string) string {
+	fields := strings.Fields(strings.TrimSpace(full))
+	for len(fields) > 1 {
+		last := strings.TrimRight(fields[len(fields)-1], ".")
+		switch strings.ToUpper(last) {
+		case "JR", "SR", "II", "III", "IV", "V":
+			fields = fields[:len(fields)-1]
+			continue
+		}
+		break
+	}
+	if len(fields) == 0 {
+		return strings.TrimSpace(full)
+	}
+	if len(fields) >= 2 {
+		prev := strings.TrimRight(fields[len(fields)-2], ".")
+		if strings.EqualFold(prev, "St") {
+			return fields[len(fields)-2] + " " + fields[len(fields)-1]
+		}
+	}
+	return fields[len(fields)-1]
+}
+
+func slipChartView(sp progress.SlipProgress, chart progress.SlipChart, legs []db.Leg) SlipChartView {
 	if !chart.Show {
 		return SlipChartView{}
+	}
+	legByID := make(map[int64]db.Leg, len(legs))
+	for _, leg := range legs {
+		legByID[leg.ID] = leg
 	}
 	overlays := make([]LegOverlayView, len(chart.LegOverlays))
 	for i, ov := range chart.LegOverlays {
 		overlays[i] = LegOverlayView{
 			LegID:           ov.LegID,
 			Label:           ov.Label,
+			ShortLabel:      shortChartLegLabel(ov.Label, legByID[ov.LegID]),
 			Tone:            ov.Tone,
 			StrokeClass:     progressStrokeClass(ov.Tone),
 			CurrentChance:   parlay.FormatChance(ov.CurrentProb),

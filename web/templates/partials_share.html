@@ -64,14 +64,7 @@
 {{define "slip-share-poster"}}
 <article class="space-y-2.5" data-share-slip="{{.Slip.ID}}">
   <div class="flex items-center justify-between gap-2">
-    <div class="flex min-w-0 items-center gap-1.5">
-      <span class="truncate text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Sunday Parlay Club</span>
-      {{if .Slip.ScopeBadge}}
-        <span class="shrink-0 rounded border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
-          {{.Slip.ScopeBadge}}
-        </span>
-      {{end}}
-    </div>
+    <span class="shrink-0 text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">PARLAY CLUB</span>
     <div class="flex shrink-0 items-center gap-1.5">
       {{if .Slip.Mode.Key}}{{template "mode-emblem" .Slip.Mode}}{{end}}
       {{if .Slip.LiveMode}}
@@ -97,9 +90,14 @@
   {{if .Slip.IsVersusLobby}}
     <div class="rounded-xl border border-line bg-surface-2 p-3" data-versus-share-lobby data-mode="{{.Slip.Mode.Key}}">
       <p class="font-display text-base font-bold leading-tight text-surface-ink">{{.Slip.Name}}</p>
-      {{if .Slip.RulesSummary}}
-        <p class="mt-1 text-2xs font-medium text-surface-ink-muted" data-versus-rules>
-          {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}
+      {{if or .Slip.ScopeBadge .Slip.RulesSummary}}
+        <p class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs font-medium text-surface-ink-muted" data-versus-rules>
+          {{if .Slip.ScopeBadge}}
+            <span class="shrink-0 rounded border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">{{.Slip.ScopeBadge}}</span>
+          {{end}}
+          {{if .Slip.RulesSummary}}
+            <span>{{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}</span>
+          {{end}}
         </p>
       {{end}}
       <p class="mt-2 text-xs text-surface-ink-muted">
@@ -117,8 +115,11 @@
     <div class="space-y-2" data-versus-share-revealed data-mode="{{.Slip.Mode.Key}}"{{if .Slip.LiveMode}} data-live-header{{end}}>
       <div>
         <p class="font-display text-base font-bold leading-tight text-surface-ink">{{.Slip.Name}}</p>
-        <p class="mt-0.5 text-2xs text-surface-ink-muted">
-          {{if .Slip.RulesSummary}}{{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}{{else}}{{.Slip.Versus.Headline}}{{end}}
+        <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-surface-ink-muted">
+          {{if .Slip.ScopeBadge}}
+            <span class="shrink-0 rounded border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">{{.Slip.ScopeBadge}}</span>
+          {{end}}
+          <span>{{if .Slip.RulesSummary}}{{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} &middot; {{.Slip.RulesSummary}}{{else}}{{.Slip.Versus.Headline}}{{end}}</span>
         </p>
       </div>
       <ul class="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface-2" data-versus-leaderboard>
@@ -159,7 +160,11 @@
           >{{.Slip.ProcessOutcome.Label}}</span>
         {{end}}
       </div>
-      <p class="text-2xs text-surface-ink-muted tabular-nums">
+      <p class="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-surface-ink-muted tabular-nums">
+        {{if .Slip.ScopeBadge}}
+          <span class="shrink-0 rounded border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">{{.Slip.ScopeBadge}}</span>
+        {{end}}
+        <span>
         {{if .Slip.LiveMode}}
           {{if .Slip.LiveUpdatedISO}}Snapshot &middot; <time datetime="{{.Slip.LiveUpdatedISO}}">{{.Slip.LiveUpdatedLabel}}</time>{{else}}Snapshot{{end}}
           {{if .Slip.Live.Summary}} &middot; {{.Slip.Live.Summary}}{{end}}
@@ -170,6 +175,7 @@
         {{else}}
           Placed {{.Slip.PlacedCount}} of {{.Slip.MemberCount}} &middot; {{.Slip.LegsPerMember}} leg{{if ne .Slip.LegsPerMember 1}}s{{end}} each
         {{end}}
+        </span>
       </p>
     </header>
 
@@ -364,19 +370,16 @@
 
 {{define "slip-share-poster-leg"}}
 {{$leg := .Leg}}
-<li class="flex items-center justify-between gap-2 px-2.5 py-1.5" data-share-leg="{{$leg.ID}}">
+{{$settled := and $leg.Result (ne $leg.Result "PENDING") (ne $leg.Result "NEEDS_GRADING")}}
+<li class="flex items-center justify-between gap-2 px-2.5 py-1.5{{if $settled}} ui-settled-row{{end}}" data-share-leg="{{$leg.ID}}"{{if $settled}} data-leg-result="{{$leg.Result}}"{{end}}>
   <div class="flex min-w-0 flex-1 items-center gap-2">
     {{if $leg.Visual.Show}}{{template "leg-visual" $leg.Visual}}{{end}}
     <div class="min-w-0 flex-1">
-      <div class="flex min-w-0 items-center gap-1.5">
-        <span class="truncate text-xs font-medium text-surface-ink">{{$leg.Selection}}</span>
-        {{if gt .MemberCount 1}}
-          <span class="shrink-0 text-2xs text-surface-ink-subtle">
-            {{if $leg.OwnerFirstName}}{{$leg.OwnerFirstName}}{{else}}{{$leg.OwnerName}}{{end}}
-          </span>
-        {{end}}
-      </div>
-      {{if and $leg.Movement $leg.Movement.Moved}}
+      <p class="ui-identity-wrap text-xs font-medium leading-tight text-surface-ink">
+        <span>{{$leg.Selection}}</span>
+        {{- if gt .MemberCount 1}} <span class="whitespace-nowrap text-2xs font-normal text-surface-ink-subtle">{{if $leg.OwnerFirstName}}{{$leg.OwnerFirstName}}{{else}}{{$leg.OwnerName}}{{end}}</span>{{end -}}
+      </p>
+      {{if and (not .LiveMode) (not .Graded) (not $settled) $leg.Movement $leg.Movement.Moved}}
         <p
           class="truncate text-2xs font-medium leading-tight {{$leg.Movement.PillClass}}"
           data-line-movement="{{$leg.Movement.Direction}}"
@@ -392,16 +395,15 @@
       {{else}}
         <span class="text-surface-ink-muted">{{template "price-chance" $leg.PriceChance}}</span>
       {{end}}
-      {{if and $leg.Result (ne $leg.Result "PENDING")}}
-        <span class="rounded-full border px-1.5 py-0.5 font-semibold {{resultClass $leg.Result}}">{{resultLabel $leg.Result $leg.GradedBy}}</span>
-      {{end}}
     {{else if .Graded}}
       <span class="text-surface-ink-muted">{{template "price-chance" $leg.PriceChance}}</span>
-      {{if and $leg.Result (ne $leg.Result "PENDING")}}
-        <span class="rounded-full border px-1.5 py-0.5 font-semibold {{resultClass $leg.Result}}">{{resultLabel $leg.Result $leg.GradedBy}}</span>
-      {{end}}
     {{else}}
       <span class="text-surface-ink">{{template "price-chance" $leg.PriceChance}}</span>
+    {{end}}
+    {{if $settled}}
+      {{template "leg-outcome-mark" (dict "Result" $leg.Result "GradedBy" $leg.GradedBy "Compact" true)}}
+    {{else if eq $leg.Result "NEEDS_GRADING"}}
+      <span class="rounded-full border px-1.5 py-0.5 font-semibold {{resultClass $leg.Result}}">{{resultLabel $leg.Result $leg.GradedBy}}</span>
     {{end}}
   </div>
 </li>
@@ -688,7 +690,8 @@
         <ul class="ui-ticket-rows">
           {{range .Legs}}
             {{$leg := .}}
-            <li class="ui-ticket-row px-2.5 py-2 sm:px-4" data-share-leg="{{.ID}}">
+            {{$settled := and .Result (ne .Result "PENDING") (ne .Result "NEEDS_GRADING")}}
+            <li class="ui-ticket-row{{if $settled}} ui-settled-row{{end}} px-2.5 py-2 sm:px-4" data-share-leg="{{.ID}}"{{if $settled}} data-leg-result="{{.Result}}"{{end}}>
               <div class="flex items-start justify-between gap-2">
                 <div class="flex min-w-0 flex-1 items-start gap-2">
                   {{template "leg-visual" .Visual}}
@@ -702,7 +705,9 @@
                       {{template "price-chance" (explainChance .PriceChance "live" $.From)}}
                       {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                       {{template "leg-live-review-pills" .Review}}
-                      {{if and .Result (ne .Result "PENDING")}}
+                      {{if $settled}}
+                        {{template "leg-outcome-mark" (dict "Result" .Result "GradedBy" .GradedBy "Compact" true)}}
+                      {{else if eq .Result "NEEDS_GRADING"}}
                         <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                           {{resultLabel .Result .GradedBy}}
                         </span>
@@ -870,7 +875,8 @@
         <ul class="ui-ticket-rows">
           {{range .Legs}}
             {{$leg := .}}
-            <li class="ui-ticket-row flex items-start justify-between gap-2.5 px-2.5 py-2 sm:gap-3 sm:px-4" data-share-leg="{{.ID}}">
+            {{$settled := and .Result (ne .Result "PENDING") (ne .Result "NEEDS_GRADING")}}
+            <li class="ui-ticket-row{{if $settled}} ui-settled-row{{end}} flex items-start justify-between gap-2.5 px-2.5 py-2 sm:gap-3 sm:px-4" data-share-leg="{{.ID}}"{{if $settled}} data-leg-result="{{.Result}}"{{end}}>
               <div class="flex min-w-0 flex-1 items-start gap-2.5">
                 {{template "leg-visual" .Visual}}
                 <div class="min-w-0 flex-1">
@@ -884,7 +890,9 @@
                     {{if $isLiveOrSettled}}{{if .Live}}{{template "price-chance" (explainChance .PriceChance "live" $.From)}}{{else}}{{template "price-chance" (explainChance .PriceChance "leg" $.From)}}{{end}}{{else}}{{template "price-chance" (withoutChance .PriceChance)}}{{end}}
                     {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                     {{if $isLiveOrSettled}}{{template "leg-live-review-pills" .Review}}{{else}}{{template "leg-review-pills" .Review}}{{end}}
-                    {{if and .Result (ne .Result "PENDING")}}
+                    {{if $settled}}
+                      {{template "leg-outcome-mark" (dict "Result" .Result "GradedBy" .GradedBy "Compact" true)}}
+                    {{else if eq .Result "NEEDS_GRADING"}}
                       <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                         {{resultLabel .Result .GradedBy}}
                       </span>

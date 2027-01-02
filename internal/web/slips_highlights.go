@@ -31,6 +31,7 @@ type HighlightsView struct {
 	HighlightsBaseURL string
 	RefreshURL        string
 	RemainingSlots    int
+	HideLegCountBar   bool
 	Starter           *StarterShelfView
 	Legs              []LegHighlightView
 	Parlays           []ParlayHighlightView
@@ -158,12 +159,14 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 	if len(boardRows) == 0 {
 		if gameID == "" {
 			h.renderPartialCtx(ctx, w, "highlights-strip", HighlightsView{
-				SlipID:       slip.ID,
-				RiskMode:     string(riskMode),
-				TargetLegs:   targetLegs,
-				BoostActive:  boost.Active(),
-				BoostSummary: formatBoostGoalSummary(boost),
-				BoostQuery:   boostQuerySuffix(boost),
+				SlipID:          slip.ID,
+				RiskMode:        string(riskMode),
+				TargetLegs:      targetLegs,
+				BoostActive:     boost.Active(),
+				BoostSummary:    formatBoostGoalSummary(boost),
+				BoostQuery:      boostQuerySuffix(boost),
+				RemainingSlots:  remainingSlots,
+				HideLegCountBar: remainingSlots == 1,
 			})
 			return
 		}
@@ -595,6 +598,7 @@ func highlightsView(
 			BoostQuery:        boostQuery,
 			HighlightsBaseURL: baseURL,
 			RemainingSlots:    remainingSlots,
+			HideLegCountBar:   remainingSlots == 1,
 		}
 	}
 	gameCards := gameCardsByID(games)
@@ -651,6 +655,7 @@ func highlightsView(
 		BoostQuery:        boostQuery,
 		HighlightsBaseURL: baseURL,
 		RemainingSlots:    remainingSlots,
+		HideLegCountBar:   remainingSlots == 1,
 		Legs:              legs,
 		Parlays:           parlays,
 	}

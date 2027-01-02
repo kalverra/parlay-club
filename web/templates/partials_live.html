@@ -177,9 +177,11 @@
               class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface px-2 py-0.5 text-2xs font-medium text-surface-ink-muted hover:text-surface-ink"
               data-chart-toggle-leg="{{.LegID}}"
               data-chart-slip="{{$.SlipID}}"
+              data-leg-label="{{.Label}}"
+              title="{{.Label}}"
               aria-pressed="false"
             >
-              <span class="max-w-[9rem] truncate">{{.Label}}</span>
+              <span class="max-w-[9rem] truncate">{{if .ShortLabel}}{{.ShortLabel}}{{else}}{{.Label}}{{end}}</span>
               <span class="tabular-nums {{.StrokeClass}}">{{.CurrentChance}}</span>
             </button>
           {{end}}
@@ -195,8 +197,8 @@
     <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-2xs text-surface-ink-muted">
       <span class="min-w-0 truncate" {{if not .IsShare}}data-live-key="leg-stat:{{.LegID}}"{{end}}>
         {{- .Live.StatLabel -}}
-        {{- if and .Live.StatLabel .Live.ClockLabel }} · {{end -}}
-        {{- .Live.ClockLabel -}}
+        {{- if and .Live.StatLabel .Live.ClockLabel (not .HideClock) }} · {{end -}}
+        {{- if not .HideClock }}{{.Live.ClockLabel}}{{end -}}
       </span>
       <div class="flex shrink-0 items-center gap-1.5 tabular-nums" {{if not .IsShare}}data-leg-chances{{end}}>
         {{if .Live.Sparkline.Show}}
@@ -395,7 +397,7 @@
 {{define "live-leg-research-disclosure"}}
   {{if .LiveResearchURL}}
     <details
-      class="group/leg-research mt-1"
+      class="group/leg-research max-w-full open:basis-full"
       data-live-leg-research="{{.ID}}"
       hx-get="{{.LiveResearchURL}}"
       hx-trigger="toggle once"
@@ -428,14 +430,15 @@
           {{range .Legs}}
             {{$leg := .Leg}}
             {{$slipID := .SlipID}}
-            <li class="ui-ticket-row ui-row-item sm:px-4{{if and .IsActive (eq .Leg.Result "WON")}} opacity-70{{end}}" data-live-leg="{{.Leg.ID}}" data-live-leg-slip="{{.SlipID}}">
+            <li class="ui-ticket-row ui-row-item sm:px-4{{if and .IsActive (eq .Leg.Result "WON")}} opacity-70{{end}}{{if and (ne .Leg.Result "PENDING") (ne .Leg.Result "NEEDS_GRADING")}} ui-settled-row{{end}}"{{if and (ne .Leg.Result "PENDING") (ne .Leg.Result "NEEDS_GRADING")}} data-leg-result="{{.Leg.Result}}"{{end}} data-live-leg="{{.Leg.ID}}" data-live-leg-slip="{{.SlipID}}">
               <div class="flex items-start justify-between gap-2">
                 <div class="flex min-w-0 flex-1 items-start gap-2">
                   {{template "leg-visual" .Leg.Visual}}
                   <div class="min-w-0 flex-1">
                     <div class="flex items-start gap-1.5">
                       {{template "side-badge" .Leg}}
-                      <a href="/slips/{{.SlipID}}" class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium text-surface-ink hover:underline">{{.Leg.Selection}}</a>
+                      {{$sel := trimSidePrefix .Leg.SideBadge .Leg.Selection}}
+                      <a href="/slips/{{.SlipID}}" class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium text-surface-ink hover:underline"{{if ne $sel .Leg.Selection}} title="{{.Leg.Selection}}" aria-label="{{.Leg.Selection}}"{{end}}>{{$sel}}</a>
                       {{template "leg-lint-symbol" .Leg.LintSymbol}}
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
@@ -445,10 +448,12 @@
                         <span class="ui-identity-wrap text-surface-2-ink-muted">{{.GroupName}}</span>
                       </a>
                       {{template "price-chance" (explainChance .Leg.PriceChance "live" "/live")}}
-                      {{if ne .Leg.Result "PENDING"}}
+                      {{if eq .Leg.Result "NEEDS_GRADING"}}
                         <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Leg.Result}}">
                           {{resultLabel .Leg.Result .Leg.GradedBy}}
                         </span>
+                      {{else if ne .Leg.Result "PENDING"}}
+                        {{template "leg-outcome-mark" (dict "Result" .Leg.Result "GradedBy" .Leg.GradedBy "Compact" false)}}
                       {{end}}
                     </div>
                   </div>
@@ -465,9 +470,9 @@
                 {{end}}
               </div>
               {{with .Leg.Live}}
-                {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $slipID "IsShare" false)}}
+                {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $slipID "IsShare" false "HideClock" true)}}
               {{end}}
-              {{template "live-leg-research-disclosure" $leg}}
+              {{if $leg.LiveResearchURL}}<div class="mt-1">{{template "live-leg-research-disclosure" $leg}}</div>{{end}}
             </li>
           {{end}}
         </ul>
