@@ -28,10 +28,10 @@
   data-boost-dialog-open
   aria-haspopup="dialog"
   aria-controls="pick-boost-dialog"
-  title="{{.Summary}}"
-  class="ui-chip ui-chip--compact max-w-[8.5rem] shrink-0 sm:max-w-[12rem] {{if .Active}}border-accent bg-accent-soft text-surface-ink{{else}}border-line-strong bg-surface-2 text-surface-2-ink hover:bg-surface{{end}}"
+  title="{{if .Active}}Edit profit boost{{else}}Add profit boost{{end}}"
+  class="ui-chip ui-chip--compact shrink-0 {{if .Active}}border-accent bg-accent-soft text-surface-ink{{else}}border-line-strong bg-surface-2 text-surface-2-ink hover:bg-surface{{end}}"
 >
-  <span class="truncate">{{if .Active}}{{.Summary}}{{else}}Boost{{end}}</span>
+  <span class="truncate">{{if .Active}}Edit boost{{else}}Boost{{end}}</span>
 </button>
 {{end}}
 {{end}}
@@ -222,9 +222,9 @@
 {{define "pick-tray-sheet"}}
 <dialog id="pick-tray-sheet" class="leg-sheet" aria-label="Your picks">
   <div
-    class="flex max-h-[85dvh] flex-col overflow-hidden rounded-t-2xl border border-line bg-surface text-surface-ink shadow-2xl"
+    class="flex max-h-[90dvh] flex-col overflow-hidden rounded-t-2xl border border-line bg-surface text-surface-ink shadow-2xl"
   >
-    <div class="relative shrink-0 border-b border-line bg-surface px-3 pb-2 pt-2.5 sm:px-4">
+    <div class="relative shrink-0 border-b border-line bg-surface px-3 py-2 sm:px-4">
       <div class="flex items-center justify-between gap-2">
         <div class="flex min-w-0 items-center gap-2">
           <h2 class="ui-card-title min-w-0 truncate" tabindex="-1" data-modal-focus>{{.SlipName}}</h2>
@@ -1488,15 +1488,15 @@
   <div class="min-h-0 flex-1 overflow-y-auto">
     {{if and .Ticket.Legs .Ticket.Profit}}
       <div
-        class="space-y-2 border-b border-line bg-surface-2/50 px-3 py-2.5 sm:px-4"
+        class="space-y-1.5 border-b border-line bg-surface-2/50 px-3 py-2 sm:px-4"
         data-payout
         data-decimal-odds="{{printf "%.6f" .Ticket.Decimal}}"
       >
-        <div class="min-w-0">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5">
           <div class="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono tabular-nums">
             {{template "price-chance" (explainChance .Ticket.HeroPriceChance "combined" (printf "/slips/%d" .SlipID))}}
           </div>
-          <p class="mt-0.5 font-mono text-sm font-semibold text-surface-ink tabular-nums"><span data-payout-label>{{.Ticket.StakeLabel}}</span> profits <span data-payout-profit>{{.Ticket.Profit}}</span></p>
+          <p class="font-mono text-xs font-semibold text-surface-ink tabular-nums"><span data-payout-label>{{.Ticket.StakeLabel}}</span> profits <span data-payout-profit>{{.Ticket.Profit}}</span></p>
         </div>
         <div class="ui-strip no-scrollbar flex items-center gap-1.5 overflow-x-auto" role="group" aria-label="Preview stake">
           {{if and .Bankroll.Configured .Bankroll.SuggestedAmount}}
@@ -1509,7 +1509,7 @@
               class="ui-chip ui-chip--compact shrink-0 font-mono tabular-nums{{if not .Bankroll.SuggestedActive}} text-surface-ink-muted{{end}}"
             >Suggested: {{.Bankroll.SuggestedUse}}</button>
           {{end}}
-          <div class="grid flex-1 grid-cols-4 gap-1.5 min-w-[13rem]">
+          <div class="grid flex-1 grid-cols-4 gap-1.5 min-w-[12rem]">
             <button
               type="button"
               data-payout-stake="5"
@@ -1561,51 +1561,56 @@
     {{end}}
 
     {{if .BoostStatus.Active}}
-      <div
-        class="space-y-2 border-b border-line bg-accent-soft/30 px-3 py-2 sm:px-4 sm:py-2.5"
+      <details
+        class="group border-b border-line bg-accent-soft/30"
         data-tray-boost-checklist
-        data-boost-eligible="{{if .BoostStatus.Eligible}}true{{else}}false{{end}}"
+        data-boost-eligible="{{if .BoostStatus.Eligible}}true{{else}}false{{end}}"{{if not .BoostStatus.Eligible}} open{{end}}
       >
-        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="font-semibold text-surface-ink">{{.BoostSummary}}</span>
-          <span class="rounded-full px-2 py-0.5 text-2xs font-semibold {{if .BoostStatus.Eligible}}bg-positive-soft text-positive-ink{{else}}bg-warning-soft text-warning-ink{{end}}">
-            {{if .BoostStatus.Eligible}}Eligible{{else}}In progress{{end}}
+        <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-1.5 text-xs sm:px-4 [&::-webkit-details-marker]:hidden">
+          <span class="flex min-w-0 items-center gap-1.5">
+            <span class="shrink-0 rounded-full px-1.5 py-0.5 text-2xs font-semibold {{if .BoostStatus.Eligible}}bg-positive-soft text-positive-ink{{else}}bg-warning-soft text-warning-ink{{end}}">
+              {{if .BoostStatus.Eligible}}Eligible{{else}}In progress{{end}}
+            </span>
+            <span class="min-w-0 truncate font-semibold text-surface-ink">{{.BoostSummary}}</span>
           </span>
-        </div>
-        {{if .BoostStatus.Rules}}
-          <div class="flex flex-wrap items-center gap-1.5" data-boost-rule-chips>
-            {{range .BoostStatus.Rules}}
-              <span
-                class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-semibold {{if .Passed}}border-positive bg-positive-soft text-positive-ink{{else}}border-warning bg-warning-soft text-warning-ink{{end}}"
-                data-boost-rule="{{.Key}}"
-                data-boost-rule-passed="{{if .Passed}}true{{else}}false{{end}}"
-                {{if .Detail}}title="{{.Detail}}"{{end}}
-              >
-                <span>{{.Label}}</span>
-                <span aria-hidden="true">{{if .Passed}}&#10003;{{else}}&middot;{{end}}</span>
-              </span>
+          <span class="flex shrink-0 items-center gap-1.5">
+            {{if .BoostPreview}}
+              <span class="font-mono text-2xs font-semibold text-surface-ink tabular-nums" data-tray-boost-preview>{{.BoostPreview}}</span>
             {{end}}
-          </div>
-        {{end}}
-        {{if .BoostStatus.BelowFloorLegs}}
-          <p class="text-2xs text-warning-ink" data-boost-below-floor>
-            Below leg odds floor: {{range $i, $leg := .BoostStatus.BelowFloorLegs}}{{if $i}}, {{end}}{{$leg}}{{end}}
-          </p>
-        {{end}}
-        {{if .BoostPreview}}
-          <p class="font-mono text-xs font-semibold text-surface-ink tabular-nums" data-tray-boost-preview>
-            {{.BoostPreview}}
-          </p>
-        {{end}}
-        {{if .BoostStatus.HasSGP}}
-          <p class="text-2xs text-surface-ink-muted" data-boost-sgp-note>{{.BoostStatus.SGPNote}}</p>
-        {{end}}
-      </div>
+            <span class="ui-disclosure-chevron text-2xs leading-none text-surface-ink-muted" aria-hidden="true">&#9662;</span>
+          </span>
+        </summary>
+        <div class="space-y-1.5 px-3 pb-2 pt-0.5 sm:px-4">
+          {{if .BoostStatus.Rules}}
+            <div class="flex flex-wrap items-center gap-1.5" data-boost-rule-chips>
+              {{range .BoostStatus.Rules}}
+                <span
+                  class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-semibold {{if .Passed}}border-positive bg-positive-soft text-positive-ink{{else}}border-warning bg-warning-soft text-warning-ink{{end}}"
+                  data-boost-rule="{{.Key}}"
+                  data-boost-rule-passed="{{if .Passed}}true{{else}}false{{end}}"
+                  {{if .Detail}}title="{{.Detail}}"{{end}}
+                >
+                  <span>{{.Label}}</span>
+                  <span aria-hidden="true">{{if .Passed}}&#10003;{{else}}&middot;{{end}}</span>
+                </span>
+              {{end}}
+            </div>
+          {{end}}
+          {{if .BoostStatus.BelowFloorLegs}}
+            <p class="text-2xs text-warning-ink" data-boost-below-floor>
+              Below leg odds floor: {{range $i, $leg := .BoostStatus.BelowFloorLegs}}{{if $i}}, {{end}}{{$leg}}{{end}}
+            </p>
+          {{end}}
+          {{if .BoostStatus.HasSGP}}
+            <p class="text-2xs text-surface-ink-muted" data-boost-sgp-note>{{.BoostStatus.SGPNote}}</p>
+          {{end}}
+        </div>
+      </details>
     {{end}}
 
     {{if .VersusTicket.Show}}
       <div
-        class="border-b border-line px-3 py-2 text-xs font-medium sm:px-4 {{if .VersusTicket.InBounds}}bg-positive-soft text-positive-ink{{else}}bg-warning-soft text-warning-ink{{end}}"
+        class="border-b border-line px-3 py-1.5 text-xs font-medium sm:px-4 {{if .VersusTicket.InBounds}}bg-positive-soft text-positive-ink{{else}}bg-warning-soft text-warning-ink{{end}}"
         data-versus-ticket-target
         data-in-bounds="{{if .VersusTicket.InBounds}}true{{else}}false{{end}}"
       >
@@ -1613,17 +1618,10 @@
       </div>
     {{end}}
 
-    {{if .Breakdown.Show}}
-      <details class="group border-b border-line" data-tray-ladder>
-        <summary
-          class="flex min-h-11 cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs font-semibold text-surface-ink sm:px-4 sm:py-2.5 [&::-webkit-details-marker]:hidden"
-        >
-          <span class="shrink-0">How chance adds up</span>
-          <span class="min-w-0 truncate font-mono text-2xs font-medium text-surface-ink-muted tabular-nums" data-tray-ladder-summary>{{range $i, $bar := .Breakdown.Bars}}{{if $i}} &rarr; {{end}}{{$bar.Percent}}{{end}}</span>
-          <span class="ui-disclosure-chevron ml-auto shrink-0 text-2xs leading-none text-surface-ink-muted" aria-hidden="true">&#9662;</span>
-        </summary>
-        {{template "slip-compounding-card" .Breakdown}}
-      </details>
+    {{if and (or (not .IsDraft) .Legs) .Review.HasAnything}}
+      <div class="border-b border-line px-3 py-1.5 sm:px-4">
+        {{template "slip-review-tags" .Review}}
+      </div>
     {{end}}
 
     <ul class="ui-ticket-rows"{{if .HasConstructionReview}} id="construction-review" data-construction-review{{end}}>
@@ -1634,18 +1632,24 @@
               <summary class="ui-leg-row">
                 {{template "leg-visual" .Visual}}
                 <span class="ui-leg-main">
-                  {{template "side-badge" .}}
-                  <span class="ui-leg-name{{if .RowNoWrap}} ui-leg-name--nowrap{{end}}">{{if .RowName}}{{.RowName}}{{else}}{{.Selection}}{{end}}</span>
-                  {{template "leg-lint-symbol" .LintSymbol}}
-                  {{if .RowLine}}<span class="ui-leg-line">{{.RowLine}}</span>{{end}}
+                  <span class="ui-leg-top">
+                    {{template "side-badge" .}}
+                    <span class="ui-leg-name{{if .RowNoWrap}} ui-leg-name--nowrap{{end}}">{{if .RowName}}{{.RowName}}{{else}}{{.Selection}}{{end}}</span>
+                    {{template "leg-lint-symbol" .LintSymbol}}
+                  </span>
+                  {{if or .RowLine .Review.Value.Badge}}
+                    <span class="ui-leg-sub">
+                      {{if .RowLine}}<span class="ui-leg-line">{{.RowLine}}</span>{{end}}
+                      {{if .Review.Value.Badge}}
+                        <span class="ui-badge ui-badge--pill ui-leg-price {{.Review.Value.Class}}">{{.Review.Value.Tag}}</span>
+                      {{end}}
+                    </span>
+                  {{end}}
                 </span>
                 <span class="ui-leg-meta">
                   <span class="ui-leg-odds">{{template "price-chance" .PriceChance}}</span>
                   {{if .Review.Hit.Has}}
                     <span class="ui-badge ui-badge--pill chance-{{.Review.Hit.Band}}">{{.Review.Hit.Percent}}{{if .Review.Hit.Implied}} implied{{end}}</span>
-                  {{end}}
-                  {{if .Review.Value.Badge}}
-                    <span class="ui-badge ui-badge--pill ui-leg-price {{.Review.Value.Class}}">{{.Review.Value.Tag}}</span>
                   {{end}}
                   <span class="ui-disclosure-chevron text-2xs leading-none text-surface-ink-muted" aria-hidden="true">&#9662;</span>
                 </span>
@@ -1685,7 +1689,7 @@
             </details>
             {{if not .Locked}}
               <form
-                class="shrink-0 pr-2 pt-1.5 sm:pr-3"
+                class="shrink-0 pr-2 pt-2 sm:pr-3"
                 hx-delete="/legs/{{.ID}}?from=tray"
                 hx-include="#pick-state"
                 hx-target="#pick-tray"
@@ -1714,7 +1718,7 @@
     {{if .CrewLegs}}
       <details class="group border-t border-line" data-tray-crew-picks>
         <summary
-          class="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-surface-ink sm:px-4 sm:py-2.5 [&::-webkit-details-marker]:hidden"
+          class="flex min-h-10 cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-semibold text-surface-ink sm:px-4 [&::-webkit-details-marker]:hidden"
         >
           <span>Crew picks ({{len .CrewLegs}})</span>
           <span class="ui-disclosure-chevron text-2xs leading-none text-surface-ink-muted" aria-hidden="true">&#9662;</span>
@@ -1724,11 +1728,17 @@
             <li class="ui-ticket-row ui-crew-leg-row" data-crew-leg-row>
               {{template "leg-visual" .Visual}}
               <span class="ui-leg-main">
-                {{if .OwnerName}}<span class="ui-badge shrink-0">{{.OwnerName}}</span>{{end}}
-                {{template "side-badge" .}}
-                <span class="ui-leg-name{{if .RowNoWrap}} ui-leg-name--nowrap{{end}}">{{if .RowName}}{{.RowName}}{{else}}{{.Selection}}{{end}}</span>
-                {{template "leg-lint-symbol" .LintSymbol}}
-                {{if .RowLine}}<span class="ui-leg-line">{{.RowLine}}</span>{{end}}
+                <span class="ui-leg-top">
+                  {{if .OwnerName}}<span class="ui-badge shrink-0">{{.OwnerName}}</span>{{end}}
+                  {{template "side-badge" .}}
+                  <span class="ui-leg-name{{if .RowNoWrap}} ui-leg-name--nowrap{{end}}">{{if .RowName}}{{.RowName}}{{else}}{{.Selection}}{{end}}</span>
+                  {{template "leg-lint-symbol" .LintSymbol}}
+                </span>
+                {{if .RowLine}}
+                  <span class="ui-leg-sub">
+                    <span class="ui-leg-line">{{.RowLine}}</span>
+                  </span>
+                {{end}}
               </span>
               <span class="ui-leg-meta">
                 <span class="ui-leg-odds">{{template "price-chance" .PriceChance}}</span>
@@ -1741,17 +1751,26 @@
         </ul>
       </details>
     {{end}}
+
+    {{if .Breakdown.Show}}
+      <details class="group border-t border-line" data-tray-ladder>
+        <summary
+          class="flex min-h-10 cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs font-semibold text-surface-ink sm:px-4 [&::-webkit-details-marker]:hidden"
+        >
+          <span class="shrink-0">How chance adds up</span>
+          <span class="min-w-0 truncate font-mono text-2xs font-medium text-surface-ink-muted tabular-nums" data-tray-ladder-summary>{{range $i, $bar := .Breakdown.Bars}}{{if $i}} &rarr; {{end}}{{$bar.Percent}}{{end}}</span>
+          <span class="ui-disclosure-chevron ml-auto shrink-0 text-2xs leading-none text-surface-ink-muted" aria-hidden="true">&#9662;</span>
+        </summary>
+        {{template "slip-compounding-card" .Breakdown}}
+      </details>
+    {{end}}
   </div>
 
-  <div class="shrink-0 space-y-2 border-t border-line bg-surface px-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] pt-2.5 sm:px-4 sm:pt-3">
-    <p class="text-xs text-surface-ink-muted tabular-nums" data-tray-progress>{{if .IsDraft}}{{.Picked}} {{if eq .Picked 1}}pick{{else}}picks{{end}}{{else if and .Ticket.Shared (ne (len .Ticket.Legs) .Picked)}}{{.Picked}} of {{.Limit}} yours &middot; {{len .Ticket.Legs}} total{{else}}{{.Picked}} of {{.Limit}}{{end}}</p>
+  <div class="shrink-0 space-y-1.5 border-t border-line bg-surface px-3 pb-[calc(0.625rem+env(safe-area-inset-bottom))] pt-2 sm:px-4">
     {{if .IsDraft}}
-      {{if .Legs}}
-        {{template "slip-review-tags" .Review}}
-      {{end}}
       {{if .DraftError}}
         <div
-          class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-xs font-medium text-danger-ink"
+          class="rounded-lg border border-danger bg-danger-soft px-3 py-1.5 text-xs font-medium text-danger-ink"
           role="alert"
           data-draft-error
         >{{.DraftError}}</div>
@@ -1762,45 +1781,52 @@
           hx-include="#pick-state"
           hx-target="#pick-tray"
           hx-swap="outerHTML"
-          class="space-y-2"
+          class="flex items-center gap-2"
           data-draft-commit-form
         >
-          <label class="block space-y-1">
-            <span class="text-xs font-medium text-surface-ink-muted">Slip name</span>
-            <input
-              type="text"
-              name="name"
-              value="{{if .DraftName}}{{.DraftName}}{{else}}{{.DefaultSlipName}}{{end}}"
-              placeholder="{{.DefaultSlipName}}"
-              class="w-full rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm text-surface-ink placeholder:text-surface-ink-subtle focus:border-accent focus:outline-none"
-            >
-          </label>
+          <input
+            type="text"
+            name="name"
+            aria-label="Slip name"
+            value="{{if .DraftName}}{{.DraftName}}{{else}}{{.DefaultSlipName}}{{end}}"
+            placeholder="{{.DefaultSlipName}}"
+            class="min-w-0 flex-1 rounded-lg border border-line-strong bg-surface px-2.5 py-2 text-sm text-surface-ink placeholder:text-surface-ink-subtle focus:border-accent focus:outline-none"
+          >
           <button
             type="submit"
             name="lock"
             value="1"
             data-track="commit-draft-lock"
-            class="ui-btn ui-btn--primary w-full"
+            class="ui-btn ui-btn--primary shrink-0"
           >Save slip</button>
-          <p class="text-xs text-surface-ink-muted">Saving locks the picks. You can reopen to edit later.</p>
         </form>
-        <form hx-post="/slips/{{.SlipID}}/discard" data-draft-discard-form>
-          <button
-            type="submit"
-            data-track="discard-draft"
-            class="ui-btn ui-btn--ghost w-full"
-          >Clear all selections</button>
-        </form>
+        <div class="flex items-center justify-between gap-2 text-2xs text-surface-ink-muted">
+          <div class="flex min-w-0 items-center gap-1.5">
+            <p class="shrink-0 tabular-nums" data-tray-progress>{{.Picked}} {{if eq .Picked 1}}pick{{else}}picks{{end}}</p>
+            <span aria-hidden="true">&middot;</span>
+            <span class="truncate">Saving locks the picks. You can reopen to edit later.</span>
+          </div>
+          <form hx-post="/slips/{{.SlipID}}/discard" data-draft-discard-form class="shrink-0">
+            <button
+              type="submit"
+              data-track="discard-draft"
+              class="font-medium text-surface-ink-muted underline decoration-line-strong underline-offset-2 hover:text-danger-ink"
+            >Clear all selections</button>
+          </form>
+        </div>
+      {{else}}
+        <p class="text-xs text-surface-ink-muted tabular-nums" data-tray-progress>{{.Picked}} {{if eq .Picked 1}}pick{{else}}picks{{end}}</p>
       {{end}}
     {{else}}
-      {{template "slip-review-tags" .Review}}
-
-      <a
-        href="{{.ActionHref}}"
-        class="ui-btn ui-btn--primary w-full"
-      >
-        {{.ActionLabel}}
-      </a>
+      <div class="flex items-center justify-between gap-3">
+        <p class="text-xs text-surface-ink-muted tabular-nums" data-tray-progress>{{if and .Ticket.Shared (ne (len .Ticket.Legs) .Picked)}}{{.Picked}} of {{.Limit}} yours &middot; {{len .Ticket.Legs}} total{{else}}{{.Picked}} of {{.Limit}}{{end}}</p>
+        <a
+          href="{{.ActionHref}}"
+          class="ui-btn ui-btn--primary shrink-0"
+        >
+          {{.ActionLabel}}
+        </a>
+      </div>
     {{end}}
   </div>
 </div>

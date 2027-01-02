@@ -320,3 +320,143 @@ func TestPickTrayLegRowsAreDisclosuresWithReceiptsInTheDetail(t *testing.T) {
 		"tray leg detail does not repeat the Remove link beside the × button",
 	)
 }
+
+func TestPickTrayLayoutPrioritizesPicksAndLintsWithoutDuplication(t *testing.T) {
+	t.Parallel()
+
+	setupDraft := func(t *testing.T, legCount int) (*slipFixture, db.Slip, db.Leg) {
+		t.Helper()
+		now := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+		fixture := newSlipFixtureAt(t, 4, func() time.Time { return now })
+		seedUpcomingDraftGames(t, fixture, now.Add(24*time.Hour))
+
+		draft, err := fixture.store.FindOrCreateDraftSlip(
+			t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID,
+		)
+		require.NoError(t, err)
+
+		games, err := fixture.store.GamesForWeek(t.Context(), fixture.week.ID)
+		require.NoError(t, err)
+		require.NotEmpty(t, games)
+		gameID := games[0].ID
+
+		specs := []struct {
+			market, player, side string
+			line                 float64
+		}{
+			{"PASS_YDS", "Josh Allen", "OVER", 245.5},
+			{"RUSH_YDS", "James Cook", "OVER", 65.5},
+			{"REC_YDS", "Khalil Shakir", "OVER", 55.5},
+		}
+		var firstLeg db.Leg
+		for i := range legCount {
+			s := specs[i]
+			leg, createErr := fixture.store.CreateLeg(t.Context(), db.Leg{
+				SlipID:     draft.ID,
+				UserID:     fixture.user.ID,
+				GameID:     &gameID,
+				MarketType: s.market,
+				Selection:  fmt.Sprintf("%s %s %.1f %s", s.player, s.side, s.line, s.market),
+				Team:       new("BUF"),
+				PlayerName: new(s.player),
+				Side:       new(s.side),
+				Line:       new(s.line),
+				Odds:       -110,
+			})
+			require.NoError(t, createErr)
+			if i == 0 {
+				firstLeg = leg
+			}
+		}
+		return fixture, draft, firstLeg
+	}
+
+	t.Run("ineligible boost stays expanded while lints sit above picks and ladder sits below", func(t *testing.T) {
+		t.Parallel()
+		fixture, draft, leg1 := setupDraft(t, 2)
+
+		query := "bb=fanduel&bp=30&bl=3&bo=300"
+		rec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray?%s", draft.ID, query), nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := html.UnescapeString(rec.Body.String())
+
+		payoutIdx := strings.Index(body, `data-payout`)
+		boostIdx := strings.Index(body, `data-tray-boost-checklist`)
+		lintsIdx := strings.Index(body, `data-slip-review-tags`)
+		picksIdx := strings.Index(body, `ui-ticket-rows`)
+		ladderIdx := strings.Index(body, `data-tray-ladder`)
+		progressIdx := strings.Index(body, `data-tray-progress`)
+
+		require.NotEqual(t, -1, payoutIdx)
+		require.NotEqual(t, -1, boostIdx)
+		require.NotEqual(t, -1, lintsIdx)
+		require.NotEqual(t, -1, picksIdx)
+		require.NotEqual(t, -1, ladderIdx)
+		require.NotEqual(t, -1, progressIdx)
+
+		assert.Less(t, payoutIdx, picksIdx, "odds and payout stay above picks")
+		assert.Less(t, boostIdx, picksIdx, "boost strip stays above picks")
+		assert.Less(t, lintsIdx, picksIdx, "pick lint flags sit above picks, not buried in the footer")
+		assert.Greater(t, ladderIdx, picksIdx, "How chance adds up moves below picks so picks start higher")
+		assert.Less(t, picksIdx, progressIdx, "footer progress stays below picks")
+
+		// Ineligible boost disclosure opens automatically so unmet rules are immediately visible.
+		assert.Regexp(t, `<details[^>]*data-tray-boost-checklist[^>]*\bopen\b`, body)
+
+		// Leg row uses compact two-line structure inside summary.
+		summary, _ := legRowParts(t, body, leg1.ID)
+		assert.Contains(t, summary, `ui-leg-top`)
+		assert.Contains(t, summary, `ui-leg-sub`)
+
+		// Draft footer keeps compact clear action instead of a full-width secondary button.
+		assert.Contains(t, body, `data-draft-commit-form`)
+		assert.Contains(t, body, `data-track="discard-draft"`)
+		assert.NotContains(t, body, `ui-btn--ghost w-full`, "clear action is compact, not a full-width footer row")
+	})
+
+	t.Run("eligible boost collapses to a single-line summary strip", func(t *testing.T) {
+		t.Parallel()
+		fixture, draft, _ := setupDraft(t, 3)
+
+		query := "bb=fanduel&bp=30&bl=3&bo=300"
+		rec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray?%s", draft.ID, query), nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := html.UnescapeString(rec.Body.String())
+
+		assert.Contains(t, body, `data-boost-eligible="true"`)
+		assert.Regexp(t, `<details[^>]*data-tray-boost-checklist`, body,
+			"boost strip uses a disclosure element")
+		assert.NotRegexp(t, `<details[^>]*data-tray-boost-checklist[^>]*\bopen\b`, body,
+			"eligible boost collapses its rule details and SGP note to keep picks above the fold")
+	})
+
+	t.Run("header boost trigger avoids repeating the full boost rule summary", func(t *testing.T) {
+		t.Parallel()
+		fixture, draft, _ := setupDraft(t, 2)
+
+		query := "bb=fanduel&bp=30&bl=3&bo=300"
+		rec := httptest.NewRecorder()
+		fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/pick?%s", draft.ID, query), nil))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := html.UnescapeString(rec.Body.String())
+
+		triggerStart := strings.Index(body, `id="pick-tray-boost-trigger"`)
+		require.NotEqual(t, -1, triggerStart)
+		triggerEnd := strings.Index(body[triggerStart:], `</button>`)
+		require.NotEqual(t, -1, triggerEnd)
+		triggerHTML := body[triggerStart : triggerStart+triggerEnd]
+
+		assert.Contains(t, triggerHTML, "Edit boost")
+		assert.NotContains(
+			t,
+			triggerHTML,
+			"+300 min",
+			"header trigger does not repeat boost rule criteria shown in the tray",
+		)
+	})
+}
