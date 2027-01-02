@@ -1300,3 +1300,46 @@ func TestLiveBoardMergesGamesSortsFinalAndShowsPushedLeg(t *testing.T) {
 	assert.Contains(t, body, ">Push</span>")
 	assert.Contains(t, body, "&middot; test")
 }
+
+func TestLiveBoardHidesOwnerBadgeForSinglePlayerAndInlinesResearch(t *testing.T) {
+	t.Parallel()
+
+	ctx := t.Context()
+	now := time.Date(2026, 9, 13, 19, 0, 0, 0, time.UTC)
+	env := newLiveTestEnv(t, now)
+
+	soloGroup, err := env.store.Create(ctx, env.user.ID, "Me")
+	require.NoError(t, err)
+	week, err := env.store.UpsertWeek(ctx, 2026, 2, 1)
+	require.NoError(t, err)
+	game := seedLiveGame(
+		t, env.store, week.ID, "g-board-solo", "WSH", "JAX",
+		db.GameLive, now.Add(-time.Hour), 7, 7, "Q2 10:00", "WSH 1st & 10",
+	)
+	soloSlip, err := env.store.CreateSlipWithOptions(
+		ctx, soloGroup.ID, week.ID, nil, "Reality", db.SlateScopeSundayMain, 1,
+		[]int64{env.user.ID}, db.SlipCreateOptions{Mode: db.SlipModeCoOp},
+	)
+	require.NoError(t, err)
+	leg, err := env.store.CreateLeg(ctx, db.Leg{
+		SlipID: soloSlip.ID, UserID: env.user.ID, GameID: new(game.ID),
+		Selection: "WSH +3.5", Odds: -110, MarketType: "SPREAD", Team: new("WSH"), Line: new(3.5),
+	})
+	require.NoError(t, err)
+	require.NoError(t, env.store.SetSlipStatus(ctx, soloSlip.ID, db.SlipLocked))
+
+	rec := httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/live", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+
+	assert.Contains(t, body, fmt.Sprintf(`data-live-leg="%d"`, leg.ID))
+	assert.NotContains(t, body, `data-owner-badge`, "single-player board rows should omit redundant owner badge")
+	assert.Contains(
+		t,
+		body,
+		`data-live-leg-research-row`,
+		"live board research disclosure should sit inline with the progress footer row",
+	)
+	assert.Contains(t, body, fmt.Sprintf(`data-live-leg-research="%d"`, leg.ID))
+}

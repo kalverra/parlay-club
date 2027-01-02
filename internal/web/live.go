@@ -59,12 +59,13 @@ type LiveBoardSlipGroup struct {
 
 // LiveBoardLeg is one leg on a board card, tagged with the slip it belongs to.
 type LiveBoardLeg struct {
-	Leg       LegView
-	SlipID    int64
-	SlipName  string
-	GroupName string
-	IsVersus  bool
-	IsActive  bool // the slip is still alive or upcoming
+	Leg            LegView
+	SlipID         int64
+	SlipName       string
+	GroupName      string
+	IsVersus       bool
+	IsSinglePlayer bool
+	IsActive       bool // the slip is still alive or upcoming
 }
 
 // LiveBoardQuiet is what the board shows when no game is live.
@@ -933,12 +934,13 @@ func buildLiveBoard(cards []LiveSlipCard) []LiveBoardCard {
 			}
 			for _, leg := range g.Legs {
 				boardLeg := LiveBoardLeg{
-					Leg:       leg,
-					SlipID:    slipCard.ID,
-					SlipName:  slipCard.Name,
-					GroupName: slipCard.GroupName,
-					IsVersus:  slipCard.IsVersus,
-					IsActive:  isActive,
+					Leg:            leg,
+					SlipID:         slipCard.ID,
+					SlipName:       slipCard.Name,
+					GroupName:      slipCard.GroupName,
+					IsVersus:       slipCard.IsVersus,
+					IsSinglePlayer: slipCard.IsSinglePlayer,
+					IsActive:       isActive,
 				}
 				entry.card.Legs = append(entry.card.Legs, boardLeg)
 				entry.card.SlipGroups = appendLiveBoardSlipLeg(

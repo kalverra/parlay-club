@@ -233,7 +233,14 @@
         {{end}}
       </div>
     </div>
-    {{if .Live.PlayerStatLine}}
+    {{if and .ResearchLeg .ResearchLeg.LiveResearchURL}}
+      <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1" data-live-leg-research-row>
+        {{if .Live.PlayerStatLine}}
+          <p class="min-w-0 text-2xs leading-snug tabular-nums text-surface-ink-subtle" {{if not .IsShare}}data-live-key="leg-player-stat:{{.LegID}}"{{end}}>{{.Live.PlayerStatLine}}</p>
+        {{end}}
+        {{template "live-leg-research-disclosure" .ResearchLeg}}
+      </div>
+    {{else if .Live.PlayerStatLine}}
       <p class="text-2xs leading-snug tabular-nums text-surface-ink-subtle" {{if not .IsShare}}data-live-key="leg-player-stat:{{.LegID}}"{{end}}>{{.Live.PlayerStatLine}}</p>
     {{end}}
   </div>
@@ -452,7 +459,7 @@
           </div>
         </div>
       </div>
-      {{if and (not $item.IsVersus) $leg.OwnerName}}
+      {{if and (not $item.IsVersus) (not $item.IsSinglePlayer) $leg.OwnerName}}
         <span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink" data-owner-badge>
           {{if $leg.Owner.PictureURL}}
             <img src="{{$leg.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-4 w-4 rounded-full object-cover">
@@ -463,10 +470,11 @@
         </span>
       {{end}}
     </div>
-    {{with $leg.Live}}
-      {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $slipID "IsShare" false "HideClock" true)}}
+    {{if $leg.Live}}
+      {{template "leg-live-progress-block" (dict "Live" $leg.Live "LegID" $leg.ID "SlipID" $slipID "IsShare" false "HideClock" true "ResearchLeg" $leg)}}
+    {{else if $leg.LiveResearchURL}}
+      <div class="mt-1">{{template "live-leg-research-disclosure" $leg}}</div>
     {{end}}
-    {{if $leg.LiveResearchURL}}<div class="mt-1">{{template "live-leg-research-disclosure" $leg}}</div>{{end}}
   </li>
 {{end}}
 
