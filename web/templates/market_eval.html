@@ -458,61 +458,137 @@
           </p>
         </div>
 
-        <div class="ui-card space-y-4 p-4">
-          <div class="space-y-2">
-            <h3 class="ui-card-title text-surface-ink">By cue agreement</h3>
-            <div class="space-y-2">
-              {{range .Promising.Tiers}}
-                <div class="space-y-1" data-promising-eval-tier="{{.Key}}">
-                  <div class="flex items-center justify-between gap-2 text-xs">
-                    <span class="font-medium text-surface-ink">{{.Label}}</span>
-                    {{if .Enough}}
-                      <span class="font-mono tabular-nums {{if .EdgePositive}}text-positive-ink{{else if .EdgeNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">
-                        {{.ActualHitPct}} vs {{.ExpectedHitPct}} ({{.HitEdgePct}})
-                        <span class="text-surface-ink-subtle">n={{.N}}</span>
-                      </span>
-                    {{else}}
-                      <span class="font-mono tabular-nums text-surface-ink-subtle">{{.SparseLabel}}</span>
-                    {{end}}
-                  </div>
-                  <div class="relative h-2 w-full overflow-hidden rounded-full bg-surface-2">
-                    <div class="h-full rounded-full bg-accent" style="width: {{.ActualBarPct}}%"></div>
-                    <div class="absolute inset-y-0 w-0.5 bg-surface-ink" style="left: {{.ExpectedBarPct}}%" title="Expected {{.ExpectedHitPct}}"></div>
-                  </div>
-                </div>
-              {{end}}
+        <div class="ui-card space-y-5 p-4">
+          <div class="rounded-lg border border-line bg-surface-2 p-3 space-y-2 text-xs">
+            <p class="font-semibold text-surface-ink">How a pick qualifies</p>
+            <p class="text-surface-2-ink">
+              A prop earns <strong>Promising</strong> when at least <strong>2 of the 4 qualifying cues</strong> agree
+              (Usage, Defense, Teammate out, or Red zone) &mdash; or it&apos;s a cold-L5 <strong>Bounce-back</strong>
+              paired with Usage or Defense. <strong>Rip Off</strong> prices and hot streaks (4/5 or 5/5) are always excluded.
+            </p>
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-0.5 text-2xs text-surface-ink-muted">
+              <span class="inline-flex items-center gap-1.5">
+                <span class="inline-block h-2 w-4 rounded-full bg-accent" aria-hidden="true"></span>
+                <span>Actual hit %</span>
+              </span>
+              <span class="inline-flex items-center gap-1.5">
+                <span class="inline-block h-3 w-0.5 bg-surface-ink" aria-hidden="true"></span>
+                <span>Vegas expected %</span>
+              </span>
+              <span>Consensus lines only (&ge;2 books)</span>
             </div>
           </div>
 
-          <div class="space-y-2 border-t border-line pt-3">
-            <h3 class="ui-card-title text-surface-ink">By individual cue</h3>
-            <div class="space-y-2">
-              {{range .Promising.Cues}}
-                <div class="space-y-1" data-promising-eval-cue="{{.Key}}">
-                  <div class="flex items-center justify-between gap-2 text-xs">
-                    <span class="font-medium text-surface-ink">{{.Label}}</span>
-                    {{if .Enough}}
-                      <span class="font-mono tabular-nums {{if .EdgePositive}}text-positive-ink{{else if .EdgeNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">
-                        {{.ActualHitPct}} vs {{.ExpectedHitPct}} ({{.HitEdgePct}})
-                        <span class="text-surface-ink-subtle">n={{.N}}</span>
-                      </span>
-                    {{else}}
-                      <span class="font-mono tabular-nums text-surface-ink-subtle">{{.SparseLabel}}</span>
-                    {{end}}
+          {{if .Promising.Stories}}
+            <div class="space-y-3">
+              <div class="space-y-0.5">
+                <h3 class="ui-card-title text-surface-ink">By story angle</h3>
+                <p class="text-2xs text-surface-ink-muted">
+                  The headline label shown on qualifying Promising Picks in the Signals screen.
+                </p>
+              </div>
+              <div class="space-y-3">
+                {{range .Promising.Stories}}
+                  <div class="space-y-1" data-promising-eval-story="{{.Key}}">
+                    {{template "market-eval-promising-row" .}}
                   </div>
-                  <div class="relative h-2 w-full overflow-hidden rounded-full bg-surface-2">
-                    <div class="h-full rounded-full bg-accent" style="width: {{.ActualBarPct}}%"></div>
-                    <div class="absolute inset-y-0 w-0.5 bg-surface-ink" style="left: {{.ExpectedBarPct}}%" title="Expected {{.ExpectedHitPct}}"></div>
-                  </div>
-                </div>
-              {{end}}
+                {{end}}
+              </div>
             </div>
-          </div>
+          {{end}}
+
+          {{if .Promising.Tiers}}
+            <div class="space-y-2.5 {{if .Promising.Stories}}border-t border-line pt-4{{end}}">
+              <div class="space-y-0.5">
+                <h3 class="ui-card-title text-surface-ink">By cue agreement</h3>
+                <p class="text-2xs text-surface-ink-muted">
+                  How picks perform as more qualifying cues line up on the same leg.
+                </p>
+              </div>
+              <div class="space-y-2.5">
+                {{range .Promising.Tiers}}
+                  <div class="space-y-1" data-promising-eval-tier="{{.Key}}">
+                    {{template "market-eval-promising-row" .}}
+                  </div>
+                {{end}}
+              </div>
+            </div>
+          {{end}}
+
+          {{if .Promising.QualifyingCues}}
+            <div class="space-y-3 border-t border-line pt-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="space-y-0.5">
+                  <h3 class="ui-card-title text-surface-ink">Qualifying cues</h3>
+                  <p class="text-2xs text-surface-ink-muted">
+                    Two or more of these unlock the Promising Picks badge.
+                  </p>
+                </div>
+                <span class="ui-badge ui-badge--pill border-line-strong bg-surface-2 text-surface-2-ink">Counts toward gate</span>
+              </div>
+              <div class="space-y-3">
+                {{range .Promising.QualifyingCues}}
+                  <div class="space-y-1" data-promising-eval-cue="{{.Key}}">
+                    {{template "market-eval-promising-row" .}}
+                  </div>
+                {{end}}
+              </div>
+            </div>
+          {{end}}
+
+          {{if .Promising.ContextCues}}
+            <div class="space-y-3 border-t border-line pt-4">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="space-y-0.5">
+                  <h3 class="ui-card-title text-surface-ink">Context &amp; flavor cues</h3>
+                  <p class="text-2xs text-surface-ink-muted">
+                    Shown as extra chips on qualifying picks for fun and context.
+                  </p>
+                </div>
+                <span class="ui-badge ui-badge--pill border-line bg-surface-2 text-surface-ink-muted">Not counted toward the gate</span>
+              </div>
+              <div class="space-y-3">
+                {{range .Promising.ContextCues}}
+                  <div class="space-y-1" data-promising-eval-cue="{{.Key}}">
+                    {{template "market-eval-promising-row" .}}
+                  </div>
+                {{end}}
+              </div>
+            </div>
+          {{end}}
         </div>
       </section>
     {{end}}
   {{end}}
 </section>
+{{end}}
+
+{{define "market-eval-promising-row"}}
+  <div class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
+    <span class="font-medium text-surface-ink">{{.Label}}</span>
+    {{if .Enough}}
+      <span class="font-mono tabular-nums {{if .EdgePositive}}text-positive-ink{{else if .EdgeNegative}}text-danger-ink{{else}}text-surface-ink-muted{{end}}">
+        {{.ActualHitPct}} vs {{.ExpectedHitPct}} ({{.HitEdgePct}})
+        <span class="text-surface-ink-subtle">n={{.N}}</span>
+      </span>
+    {{else}}
+      <span class="font-mono tabular-nums text-surface-ink-subtle">{{.SparseLabel}}</span>
+    {{end}}
+  </div>
+  {{if .Description}}
+    <p class="text-2xs text-surface-ink-muted">{{.Description}}</p>
+  {{end}}
+  <div class="relative h-2 w-full overflow-hidden rounded-full bg-surface-2">
+    <div class="h-full rounded-full bg-accent" style="width: {{.ActualBarPct}}%"></div>
+    <div class="absolute inset-y-0 w-0.5 bg-surface-ink" style="left: {{.ExpectedBarPct}}%" title="Vegas expected {{.ExpectedHitPct}}"></div>
+  </div>
+  {{if .Enough}}
+    <div class="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 font-mono text-2xs tabular-nums text-surface-ink-subtle">
+      {{if .LegsPerGame}}<span>{{.LegsPerGame}}</span>{{end}}
+      <span>ROI {{.ROIPct}}</span>
+      {{if .HitEdgeCI}}<span title="Game-clustered 95% confidence interval on hit edge">95% CI {{.HitEdgeCI}}</span>{{end}}
+    </div>
+  {{end}}
 {{end}}
 
 {{define "market-eval-policy-group"}}

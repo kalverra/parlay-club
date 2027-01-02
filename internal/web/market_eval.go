@@ -8,6 +8,7 @@ import (
 
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/eval"
+	"github.com/kalverra/parlay-club/internal/signals"
 )
 
 // MarketEvalPage is the view model for GET /docs/market-eval.
@@ -92,28 +93,35 @@ type MarketEvalFamilyView struct {
 type MarketEvalPromisingRowView struct {
 	Key            string
 	Label          string
+	Description    string
 	N              int
 	Games          int
+	LegsPerGame    string
 	ExpectedHitPct string
 	ActualHitPct   string
 	ActualBarPct   string
 	ExpectedBarPct string
 	HitEdgePct     string
+	HitEdgeCI      string
 	EdgePositive   bool
 	EdgeNegative   bool
 	ROIPct         string
 	BrierScore     string
 	Enough         bool
 	SparseLabel    string
+	Qualifying     bool
 }
 
-// MarketEvalPromisingView holds the Promising Picks tier and cue breakdowns.
+// MarketEvalPromisingView holds the Promising Picks tier, story, and cue breakdowns.
 type MarketEvalPromisingView struct {
-	Show       bool
-	MinSamples int
-	MinGames   int
-	Tiers      []MarketEvalPromisingRowView
-	Cues       []MarketEvalPromisingRowView
+	Show           bool
+	MinSamples     int
+	MinGames       int
+	Tiers          []MarketEvalPromisingRowView
+	Stories        []MarketEvalPromisingRowView
+	Cues           []MarketEvalPromisingRowView
+	QualifyingCues []MarketEvalPromisingRowView
+	ContextCues    []MarketEvalPromisingRowView
 }
 
 // MarketEvalPriceTagView summarizes payout efficiency for one PriceTag.
@@ -300,14 +308,55 @@ func buildMarketEvalPage(base MarketEvalPage, snap *eval.Snapshot) MarketEvalPag
 	return base
 }
 
+func promisingStoryDescription(key string) string {
+	switch signals.StoryKind(key) {
+	case signals.StoryBounceBack:
+		return "Cold over the last 3–5 games (0–1 hits), but usage or defense matchup says they're due."
+	case signals.StoryNextManUp:
+		return "A same-position teammate is ruled out, paired with a favorable defense or usage edge."
+	case signals.StoryDueVolume:
+		return "Expected output from recent usage beats actual production by 10%+, plus a favorable defense."
+	case signals.StoryRedZone:
+		return "At least 1.5 red-zone opportunities per game on a touchdown prop."
+	case signals.StoryEnvFunnel:
+		return "Fast pace, pass-heavy offense, or outdoor weather supporting the side."
+	default:
+		return ""
+	}
+}
+
+func promisingCueDescription(key string) string {
+	switch signals.CueKind(key) {
+	case signals.CueUsage:
+		return "Expected output from snaps and targets beats actual output by 10%+ (with a minimum yard, TD, or catch gap)."
+	case signals.CueDefense:
+		return "Opposing defense ranks bottom-12 in EPA allowed for Overs, or top-12 for Unders."
+	case signals.CueVacated:
+		return "A same-position teammate is ruled out, freeing up targets or carries (Overs only)."
+	case signals.CueRedZone:
+		return "Averages at least 1.5 red-zone opportunities per game on touchdown props."
+	case signals.CueLastFive:
+		return "Recent 3–5 game hit trend. Context only — books shade hot streaks (4/5 and 5/5 are vetoed)."
+	case signals.CueGameEnv:
+		return "Fast pace, pass-heavy offense, or windy/wet outdoor weather. Context only — pace Overs underperform."
+	case signals.CueSeparation:
+		return "WR/TE averages 3.2+ yards of Next Gen Stats separation over 3+ games (receiving Overs)."
+	case signals.CueRevenge:
+		return "Facing a former team the player logged 3+ games with over the last 3 seasons (Overs/Yes)."
+	default:
+		return ""
+	}
+}
+
 func buildPromisingEvalView(summary eval.PromisingSummary) MarketEvalPromisingView {
-	if len(summary.Tiers) == 0 && len(summary.Cues) == 0 {
+	if len(summary.Tiers) == 0 && len(summary.Stories) == 0 && len(summary.Cues) == 0 {
 		return MarketEvalPromisingView{}
 	}
-	mapRow := func(r eval.PromisingBucketRow) MarketEvalPromisingRowView {
+	mapRow := func(r eval.PromisingBucketRow, desc string, qualifying bool) MarketEvalPromisingRowView {
 		view := MarketEvalPromisingRowView{
 			Key:            r.Key,
 			Label:          r.Label,
+			Description:    desc,
 			N:              r.N,
 			Games:          r.Games,
 			ExpectedHitPct: fmt.Sprintf("%.1f%%", r.ExpectedHitPct),
@@ -320,8 +369,16 @@ func buildPromisingEvalView(summary eval.PromisingSummary) MarketEvalPromisingVi
 			ROIPct:         fmt.Sprintf("%+.1f%%", r.ROIPct),
 			BrierScore:     fmt.Sprintf("%.4f", r.BrierScore),
 			Enough:         r.Enough,
+			Qualifying:     qualifying,
 		}
-		if !r.Enough {
+		if r.LegsPerGame > 0 {
+			view.LegsPerGame = fmt.Sprintf("%.1f/game", r.LegsPerGame)
+		}
+		if r.Enough {
+			if r.HitEdgeLowPct != 0 || r.HitEdgeHighPct != 0 {
+				view.HitEdgeCI = fmt.Sprintf("[%+.1f%%, %+.1f%%]", r.HitEdgeLowPct, r.HitEdgeHighPct)
+			}
+		} else {
 			view.SparseLabel = fmt.Sprintf("Too few legs yet (n=%d)", r.N)
 		}
 		return view
@@ -331,13 +388,27 @@ func buildPromisingEvalView(summary eval.PromisingSummary) MarketEvalPromisingVi
 		MinSamples: summary.MinSamples,
 		MinGames:   summary.MinGames,
 		Tiers:      make([]MarketEvalPromisingRowView, 0, len(summary.Tiers)),
+		Stories:    make([]MarketEvalPromisingRowView, 0, len(summary.Stories)),
 		Cues:       make([]MarketEvalPromisingRowView, 0, len(summary.Cues)),
 	}
 	for _, r := range summary.Tiers {
-		view.Tiers = append(view.Tiers, mapRow(r))
+		view.Tiers = append(view.Tiers, mapRow(r, "", false))
+	}
+	for _, r := range summary.Stories {
+		if signals.StoryKind(r.Key) == signals.StoryEnvFunnel && r.N == 0 {
+			continue
+		}
+		view.Stories = append(view.Stories, mapRow(r, promisingStoryDescription(r.Key), true))
 	}
 	for _, r := range summary.Cues {
-		view.Cues = append(view.Cues, mapRow(r))
+		qualifying := signals.IsQualifyingCue(signals.CueKind(r.Key))
+		mapped := mapRow(r, promisingCueDescription(r.Key), qualifying)
+		view.Cues = append(view.Cues, mapped)
+		if qualifying {
+			view.QualifyingCues = append(view.QualifyingCues, mapped)
+		} else {
+			view.ContextCues = append(view.ContextCues, mapped)
+		}
 	}
 	return view
 }
