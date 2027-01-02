@@ -559,15 +559,15 @@
         >
           {{template "mode-emblem" .Mode}}
           <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="shrink-0 rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink" data-live-group>
+            <div class="flex items-center gap-1.5">
+              {{if .StatusPillLabel}}
+                <span class="shrink-0 rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.StatusPillClass}}" data-live-slip-status-pill>{{.StatusPillLabel}}</span>
+              {{end}}
+              <span class="min-w-0 truncate rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink" data-live-group>
                 {{.GroupName}}
               </span>
               {{if .WeekLabel}}
                 <span class="shrink-0 text-2xs text-surface-ink-muted">{{.WeekLabel}}</span>
-              {{end}}
-              {{if .StatusPillLabel}}
-                <span class="shrink-0 rounded-full border px-1.5 py-0.5 text-2xs font-semibold {{.StatusPillClass}}" data-live-slip-status-pill>{{.StatusPillLabel}}</span>
               {{end}}
             </div>
             <div class="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">

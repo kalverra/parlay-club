@@ -115,16 +115,23 @@
                   {{end}}
                 </p>
               {{end}}
-              <p class="text-xs text-surface-ink-muted">
-                <span>{{.Progress}}</span>
-                {{if .Deadline}}
-                  <span aria-hidden="true"> &middot; </span>
-                  <span>{{.TimeLabel}} <time datetime="{{.Deadline.ISO}}">{{.Deadline.Label}}</time></span>
-                {{else if .WeekLabel}}
-                  <span aria-hidden="true"> &middot; </span>
-                  <span>{{.WeekLabel}}</span>
+              <div class="flex items-center justify-between gap-2">
+                <p class="min-w-0 text-xs text-surface-ink-muted">
+                  <span>{{.Progress}}</span>
+                  {{if .Deadline}}
+                    <span aria-hidden="true"> &middot; </span>
+                    <span>{{.TimeLabel}} <time datetime="{{.Deadline.ISO}}">{{.Deadline.Label}}</time></span>
+                  {{else if .WeekLabel}}
+                    <span aria-hidden="true"> &middot; </span>
+                    <span>{{.WeekLabel}}</span>
+                  {{end}}
+                </p>
+                {{if ne .ActionLabel "Open slip"}}
+                  <span class="ui-btn ui-btn--primary ui-btn--sm shrink-0">
+                    {{.ActionLabel}}
+                  </span>
                 {{end}}
-              </p>
+              </div>
             </div>
 
             {{if .Live.Show}}
@@ -153,14 +160,6 @@
                     style="width: {{.Live.ProgressPct}}%"
                   ></div>
                 </div>
-              </div>
-            {{end}}
-
-            {{if ne .ActionLabel "Open slip"}}
-              <div class="pt-0.5">
-                <span class="ui-btn ui-btn--primary ui-btn--sm inline-flex">
-                  {{.ActionLabel}}
-                </span>
               </div>
             {{end}}
           </a>
