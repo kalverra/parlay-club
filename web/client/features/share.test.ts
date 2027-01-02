@@ -7,6 +7,7 @@ import { withGlobals } from "../core/test-globals.ts";
 import type { ShareHooks } from "./share.ts";
 import {
   downloadBlob,
+  prepareShareClone,
   resolveShareFeedback,
   resolveShareFilename,
   resolveShareTarget,
@@ -315,4 +316,92 @@ void test("downloadBlob clicks a temporary download link and revokes it", () => 
     },
   );
   assert.deepEqual(revoked, ["blob:slip"]);
+});
+
+void test("prepareShareClone hides closed details and freezes animations and pointer events", () => {
+  const doc = new FakeDocument();
+  const closedChild = new FakeElement("DIV");
+  const animated = new FakeElement("SPAN");
+  animated.setAttribute("id", "slip-share-card");
+  doc.querySelectorAll = (selector: string) => {
+    if (selector.includes("details:not([open])")) {
+      return [closedChild];
+    }
+    return [animated];
+  };
+  doc.getElementById = (id: string) => (id === "slip-share-card" ? animated : null);
+
+  prepareShareClone(doc as unknown as Document);
+
+  assert.equal(closedChild.style.display, "none");
+  assert.equal(animated.style.pointerEvents, "none");
+  assert.equal(animated.style.animation, "none");
+  assert.equal(animated.style.transition, "none");
+});
+
+void test("shareSlipCardImage captures at 2x with non-transparent background fallback and downloads PNG", async () => {
+  const { doc, feedback, card } = shareDoc();
+  const target = button({ "data-share-filename": "poster.png" }) as FakeElement & { disabled: boolean };
+  target.disabled = false;
+  let capturedTarget: Element | null = null;
+  const captured: { options: Record<string, unknown> | null } = { options: null };
+  const revoked: string[] = [];
+
+  const RealURL = globalThis.URL;
+  const fakeURL = Object.assign(
+    function FakeURL(input: string, base?: string) {
+      return new RealURL(input, base);
+    },
+    {
+      createObjectURL: () => "blob:poster",
+      revokeObjectURL: (url: string) => {
+        revoked.push(url);
+      },
+    },
+  );
+  await withGlobals(
+    {
+      window: { location: { origin: "https://app.test" } },
+      Element: FakeElement,
+      HTMLElement: FakeElement,
+      document: doc,
+      navigator: {},
+      getComputedStyle: (el: Element) =>
+        (el as unknown) === card ? { backgroundColor: "rgba(0, 0, 0, 0)" } : { backgroundColor: "rgb(17, 24, 39)" },
+      URL: fakeURL,
+      setTimeout: (cb: () => void) => {
+        cb();
+        return 1;
+      },
+    },
+    async () => {
+      await shareSlipCardImage(
+        target as unknown as HTMLElement & { disabled: boolean },
+        hooks({
+          loadHtml2Canvas: () =>
+            Promise.resolve(((el: Element, options: Record<string, unknown>) => {
+              capturedTarget = el;
+              captured.options = options;
+              return Promise.resolve({
+                toBlob(cb: (blob: Blob | null) => void) {
+                  cb(new Blob(["png"], { type: "image/png" }));
+                },
+              });
+            }) as unknown as Html2Canvas),
+        }),
+        doc as unknown as Document,
+      );
+    },
+  );
+
+  assert.equal(capturedTarget, card as unknown as Element);
+  assert.equal(captured.options?.scale, 2);
+  assert.equal(captured.options?.backgroundColor, "rgb(17, 24, 39)");
+  assert.equal(captured.options?.onclone, prepareShareClone);
+  const link = doc.created[0] as FakeElement & { download?: string };
+  assert.equal(link.download, "poster.png");
+  assert.equal(link.clicked, 1);
+  assert.deepEqual(revoked, ["blob:poster"]);
+  assert.equal(feedback.textContent, "Downloaded card PNG.");
+  assert.equal(target.disabled, false);
 });

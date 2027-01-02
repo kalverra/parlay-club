@@ -101,22 +101,12 @@
                 Share
               </button>
             {{end}}
-            <details class="relative" data-slip-overflow>
-              <summary
-                aria-label="More slip actions"
-                class="relative flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-md border border-line-strong bg-surface-2 text-xs font-semibold text-surface-2-ink after:absolute after:-inset-2 after:content-[''] hover:border-accent"
-              >
-                &#8943;
-              </summary>
-              <div class="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl">
-                <a
-                  href="/slips/{{.Slip.ID}}/manage"
-                  class="block px-3 py-2 text-xs font-medium text-surface-2-ink hover:bg-surface-2"
-                >
-                  Manage slip
-                </a>
-              </div>
-            </details>
+            <a
+              href="/slips/{{.Slip.ID}}/manage"
+              class="ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface-2 text-surface-2-ink hover:border-accent"
+            >
+              Manage
+            </a>
           </div>
         </div>
       </header>
@@ -137,49 +127,46 @@
       </div>
     </div>
   {{else if .Slip.LiveMode}}
+    {{if gt (len .Siblings) 1}}
+      <nav class="ui-strip flex items-center gap-2 overflow-x-auto" aria-label="Sibling slips" data-sibling-switcher>
+        {{range .Siblings}}
+          <a
+            href="/slips/{{.ID}}"
+            class="ui-chip ui-chip--compact shrink-0{{if .Current}} is-active{{else}} text-surface-ink-muted hover:text-surface-ink{{end}}"
+            {{if .Current}}aria-current="page"{{end}}
+          >
+            <span>{{.Name}}</span>
+            <span class="{{if .Current}}opacity-80{{else}}text-surface-ink-subtle{{end}}">({{.Summary}})</span>
+          </a>
+        {{end}}
+        <a
+          href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}"
+          class="ui-chip ui-chip--compact shrink-0 border-dashed text-surface-ink-muted hover:text-surface-ink"
+        >
+          + New slip
+        </a>
+      </nav>
+    {{end}}
+
     <header class="ui-slip-card ui-mode-rail ui-card-pad" data-live-header data-mode="{{.Slip.Mode.Key}}">
-      <div class="flex items-start justify-between gap-2.5">
-        <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-1.5">
-            <span
-              class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-positive-ink"
-              data-live-status
-              data-live-label="LIVE"
-              aria-live="polite"
-            >LIVE</span>
-            <button
-              data-track="live-resume"
-              type="button"
-              class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-surface-ink"
-              data-live-resume
-              hidden
-            >Paused &middot; Resume</button>
-            <h1 class="ui-page-title ui-identity-wrap">{{.Slip.Name}}</h1>
-            {{if .Slip.Mode.Key}}
-              {{template "mode-emblem" .Slip.Mode}}
-            {{end}}
-            {{if and .Slip.IsVersus .Slip.RulesSummary}}
-              <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
-                {{.Slip.RulesSummary}}
-              </span>
-            {{end}}
-            {{if .Slip.ScopeBadge}}
-              <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
-                {{.Slip.ScopeBadge}}
-              </span>
-            {{end}}
-          </div>
-          <p class="mt-1 text-xs text-surface-ink-muted">
-            {{if .Slip.LiveUpdatedISO}}
-              Updated <time datetime="{{.Slip.LiveUpdatedISO}}">{{.Slip.LiveUpdatedLabel}}</time>
-            {{else}}
-              Live updates
-            {{end}}
-            {{if .Slip.HasCombinedOdds}}
-              <span aria-hidden="true">&middot;</span>
-              <span class="font-medium text-surface-ink tabular-nums" data-slip-combined-odds>{{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" (printf "/slips/%d" .Slip.ID))}}</span>
-            {{end}}
-          </p>
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex min-w-0 flex-wrap items-center gap-1.5">
+          <span
+            class="inline-flex shrink-0 items-center gap-1 rounded-full border border-positive bg-positive-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-positive-ink"
+            data-live-status
+            data-live-label="LIVE"
+            aria-live="polite"
+          >LIVE</span>
+          <button
+            data-track="live-resume"
+            type="button"
+            class="hidden shrink-0 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-2xs font-semibold tracking-wide text-surface-ink"
+            data-live-resume
+            hidden
+          >Paused &middot; Resume</button>
+          {{if .Slip.Mode.Key}}
+            {{template "mode-emblem" .Slip.Mode}}
+          {{end}}
         </div>
         <div class="flex shrink-0 items-center gap-1.5">
           {{if .Slip.ShareURL}}
@@ -196,7 +183,6 @@
               Share
             </button>
           {{end}}
-          {{template "wager-trigger" (dict "SlipID" .Slip.ID "HasWager" .Slip.ViewerHasWager "Summary" .Slip.ViewerWagerSummary "ShowLog" true "Class" "ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface-2")}}
           <form
             class="shrink-0"
             hx-post="/slips/{{.Slip.ID}}/live/refresh"
@@ -213,26 +199,35 @@
           </form>
         </div>
       </div>
-      {{if gt (len .Siblings) 1}}
-        <nav class="ui-strip mt-3 flex items-center gap-2 overflow-x-auto border-t border-line pt-2.5" aria-label="Sibling slips" data-sibling-switcher>
-          {{range .Siblings}}
-            <a
-              href="/slips/{{.ID}}"
-              class="ui-chip ui-chip--compact shrink-0{{if .Current}} is-active{{else}} text-surface-ink-muted hover:text-surface-ink{{end}}"
-              {{if .Current}}aria-current="page"{{end}}
-            >
-              <span>{{.Name}}</span>
-              <span class="{{if .Current}}opacity-80{{else}}text-surface-ink-subtle{{end}}">({{.Summary}})</span>
-            </a>
+      <h1 class="ui-page-title ui-identity-wrap mt-1">{{.Slip.Name}}</h1>
+      <div class="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-xs text-surface-ink-muted" data-live-header-meta>
+        <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+          {{if and .Slip.IsVersus .Slip.RulesSummary}}
+            <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
+              {{.Slip.RulesSummary}}
+            </span>
           {{end}}
-          <a
-            href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}"
-            class="ui-chip ui-chip--compact shrink-0 border-dashed text-surface-ink-muted hover:text-surface-ink"
-          >
-            + New slip
-          </a>
-        </nav>
-      {{end}}
+          {{if .Slip.ScopeBadge}}
+            <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
+              {{.Slip.ScopeBadge}}
+            </span>
+          {{end}}
+          <span>
+            {{if .Slip.LiveUpdatedISO}}
+              Updated <time datetime="{{.Slip.LiveUpdatedISO}}">{{.Slip.LiveUpdatedLabel}}</time>
+            {{else}}
+              Live updates
+            {{end}}
+          </span>
+          {{if .Slip.HasCombinedOdds}}
+            <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+              <span aria-hidden="true">&middot;</span>
+              <span class="font-medium text-surface-ink tabular-nums" data-slip-combined-odds>{{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" (printf "/slips/%d" .Slip.ID))}}</span>
+            </span>
+          {{end}}
+        </div>
+        {{template "wager-trigger" (dict "SlipID" .Slip.ID "HasWager" .Slip.ViewerHasWager "Summary" .Slip.ViewerWagerSummary "ShowLog" true "Class" "ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface-2")}}
+      </div>
     </header>
 
     {{if .Slip.Live.Show}}
@@ -260,22 +255,22 @@
                 <div class="flex min-w-0 flex-1 items-start gap-2">
                   {{template "leg-visual" .Visual}}
                   <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center gap-1.5">
+                    <div class="flex items-start gap-1.5">
                       {{template "side-badge" .}}
-                      <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
-{{template "leg-lint-symbol" .LintSymbol}}
+                      <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium">{{.Selection}}</p>
+                      {{template "leg-lint-symbol" .LintSymbol}}
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
                       {{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $.Slip.ID))}}
                       {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                       {{template "leg-live-review-pills" .Review}}
                       {{if .CanGrade}}
-                        <details class="relative">
+                        <details class="relative" data-leg-grade-menu>
                           <summary
-                            class="cursor-pointer list-none rounded-full border px-1.5 py-0.5 {{resultClass .Result}}"
+                            class="cursor-pointer list-none rounded-full border px-1.5 py-0.5 {{if eq .Result "PENDING"}}border-line bg-surface-2 text-2xs text-surface-ink-muted hover:border-accent{{else}}{{resultClass .Result}}{{end}}"
                             title="Grade this leg"
                           >
-                            {{resultLabel .Result .GradedBy}}
+                            {{if eq .Result "PENDING"}}Grade &#9662;{{else}}{{resultLabel .Result .GradedBy}}{{end}}
                           </summary>
                           <ul class="absolute left-0 z-20 mt-1 w-32 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl">
                             {{range list "PENDING" "WON" "LOST" "PUSH" "VOID"}}
@@ -294,7 +289,7 @@
                             {{end}}
                           </ul>
                         </details>
-                      {{else}}
+                      {{else if ne .Result "PENDING"}}
                         <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
                           {{resultLabel .Result .GradedBy}}
                         </span>
@@ -410,46 +405,55 @@
                 Share
               </button>
             {{end}}
-            <details class="relative" data-slip-overflow>
-              <summary
-                aria-label="More slip actions"
-                class="relative flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-md border border-line-strong bg-surface-2 text-xs font-semibold text-surface-2-ink after:absolute after:-inset-2 after:content-[''] hover:border-accent"
+            {{if and (not .Slip.CanReopen) (gt (len .Siblings) 1)}}
+              <a
+                href="/slips/{{.Slip.ID}}/manage"
+                class="ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface-2 text-surface-2-ink hover:border-accent"
               >
-                &#8943;
-              </summary>
-              <div class="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl">
-                {{if .Slip.CanReopen}}
-                  <form
-                    hx-post="/slips/{{.Slip.ID}}/reopen"
-                    hx-target="#slip-panel"
-                    hx-swap="outerHTML"
-                    {{if .Slip.ReopenConfirm}}hx-confirm="{{.Slip.ReopenConfirm}}"{{end}}
-                  >
-                    <button
-                      data-track="reopen-slip"
-                      type="submit"
-                      class="block w-full px-3 py-2 text-left text-xs font-medium text-surface-2-ink hover:bg-surface-2"
+                Manage
+              </a>
+            {{else}}
+              <details class="relative" data-slip-overflow>
+                <summary
+                  aria-label="More slip actions"
+                  class="relative flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-md border border-line-strong bg-surface-2 text-xs font-semibold text-surface-2-ink after:absolute after:-inset-2 after:content-[''] hover:border-accent"
+                >
+                  &#8943;
+                </summary>
+                <div class="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl">
+                  {{if .Slip.CanReopen}}
+                    <form
+                      hx-post="/slips/{{.Slip.ID}}/reopen"
+                      hx-target="#slip-panel"
+                      hx-swap="outerHTML"
+                      {{if .Slip.ReopenConfirm}}hx-confirm="{{.Slip.ReopenConfirm}}"{{end}}
                     >
-                      Reopen to edit
-                    </button>
-                  </form>
-                {{end}}
-                {{if le (len .Siblings) 1}}
+                      <button
+                        data-track="reopen-slip"
+                        type="submit"
+                        class="block w-full px-3 py-2 text-left text-xs font-medium text-surface-2-ink hover:bg-surface-2"
+                      >
+                        Reopen to edit
+                      </button>
+                    </form>
+                  {{end}}
+                  {{if le (len .Siblings) 1}}
+                    <a
+                      href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}"
+                      class="block px-3 py-2 text-xs font-medium text-surface-2-ink hover:bg-surface-2"
+                    >
+                      + New slip
+                    </a>
+                  {{end}}
                   <a
-                    href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}"
+                    href="/slips/{{.Slip.ID}}/manage"
                     class="block px-3 py-2 text-xs font-medium text-surface-2-ink hover:bg-surface-2"
                   >
-                    + New slip
+                    Manage slip
                   </a>
-                {{end}}
-                <a
-                  href="/slips/{{.Slip.ID}}/manage"
-                  class="block px-3 py-2 text-xs font-medium text-surface-2-ink hover:bg-surface-2"
-                >
-                  Manage slip
-                </a>
-              </div>
-            </details>
+                </div>
+              </details>
+            {{end}}
           </div>
         </div>
       </header>
@@ -496,20 +500,24 @@
                   {{template "leg-visual" .Visual}}
                   <div class="min-w-0 flex-1">
                     <div class="flex items-start justify-between gap-2">
-                      <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+                      <div class="flex min-w-0 flex-1 items-start gap-1.5">
                         {{template "side-badge" .}}
-                        <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
-{{template "leg-lint-symbol" .LintSymbol}}
-                        {{template "price-chance" (withoutChance .PriceChance)}}
+                        <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium">{{.Selection}}</p>
+                        {{template "leg-lint-symbol" .LintSymbol}}
                       </div>
-                      <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-surface-ink-muted" data-owner-badge>
-                        {{if .Owner.PictureURL}}
-                          <img src="{{.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-5 w-5 rounded-full object-cover">
-                        {{else if .Owner.Initials}}
-                          <span class="flex h-5 w-5 items-center justify-center rounded-full text-2xs font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
+                      <div class="flex shrink-0 items-center gap-1.5">
+                        {{template "price-chance" (withoutChance .PriceChance)}}
+                        {{if gt $.Slip.MemberCount 1}}
+                          <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-surface-ink-muted" data-owner-badge>
+                            {{if .Owner.PictureURL}}
+                              <img src="{{.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-5 w-5 rounded-full object-cover">
+                            {{else if .Owner.Initials}}
+                              <span class="flex h-5 w-5 items-center justify-center rounded-full text-2xs font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
+                            {{end}}
+                            <span>{{.OwnerFirstName}}</span>
+                          </span>
                         {{end}}
-                        <span>{{.OwnerFirstName}}</span>
-                      </span>
+                      </div>
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
                       {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
@@ -526,7 +534,7 @@
                       {{template "leg-review-pills" .Review}}
                       {{if ne .Result "PENDING"}}
                         {{if .CanGrade}}
-                          <details class="relative">
+                          <details class="relative" data-leg-grade-menu>
                             <summary
                               class="cursor-pointer list-none rounded-full border px-1.5 py-0.5 {{resultClass .Result}}"
                               title="Grade this leg"
@@ -716,10 +724,10 @@
               <div class="flex min-w-0 flex-1 items-start gap-2.5">
                 {{template "leg-visual" .Visual}}
                 <div class="min-w-0 flex-1">
-                  <div class="flex flex-wrap items-center gap-1.5">
+                  <div class="flex items-start gap-1.5">
                     {{template "side-badge" .}}
-                    <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
-{{template "leg-lint-symbol" .LintSymbol}}
+                    <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium">{{.Selection}}</p>
+                    {{template "leg-lint-symbol" .LintSymbol}}
                   </div>
                   <div class="mt-1 flex flex-wrap items-center gap-2 text-xs text-surface-ink-muted">
                     {{template "price-chance" (explainChance .PriceChance "leg" (printf "/slips/%d" $.Slip.ID))}}
@@ -736,7 +744,7 @@
                     {{end}}
                     {{template "leg-live-review-pills" .Review}}
                     {{if .CanGrade}}
-                      <details class="relative">
+                      <details class="relative" data-leg-grade-menu>
                         <summary
                           class="cursor-pointer list-none rounded-full border px-1.5 py-0.5 {{resultClass .Result}}"
                           title="Grade this leg"
@@ -900,30 +908,37 @@
                 Share
               </button>
             {{end}}
-            <details class="relative" data-slip-overflow>
-              <summary
-                aria-label="More slip actions"
-                class="relative flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-md border border-line-strong bg-surface-2 text-xs font-semibold text-surface-2-ink after:absolute after:-inset-2 after:content-[''] hover:border-accent"
+            {{if gt (len .Siblings) 1}}
+              <a
+                href="/slips/{{.Slip.ID}}/manage"
+                class="ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface-2 text-surface-2-ink hover:border-accent"
               >
-                &#8943;
-              </summary>
-              <div class="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl">
-                {{if le (len .Siblings) 1}}
+                Manage
+              </a>
+            {{else}}
+              <details class="relative" data-slip-overflow>
+                <summary
+                  aria-label="More slip actions"
+                  class="relative flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-md border border-line-strong bg-surface-2 text-xs font-semibold text-surface-2-ink after:absolute after:-inset-2 after:content-[''] hover:border-accent"
+                >
+                  &#8943;
+                </summary>
+                <div class="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl">
                   <a
                     href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}"
                     class="block px-3 py-2 text-xs font-medium text-surface-2-ink hover:bg-surface-2"
                   >
                     + New slip
                   </a>
-                {{end}}
-                <a
-                  href="/slips/{{.Slip.ID}}/manage"
-                  class="block px-3 py-2 text-xs font-medium text-surface-2-ink hover:bg-surface-2"
-                >
-                  Manage slip
-                </a>
-              </div>
-            </details>
+                  <a
+                    href="/slips/{{.Slip.ID}}/manage"
+                    class="block px-3 py-2 text-xs font-medium text-surface-2-ink hover:bg-surface-2"
+                  >
+                    Manage slip
+                  </a>
+                </div>
+              </details>
+            {{end}}
           </div>
         </div>
       </header>
@@ -993,16 +1008,16 @@
                     <div class="flex min-w-0 flex-1 items-start gap-2.5">
                       {{template "leg-visual" .Visual}}
                       <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-1.5">
+                        <div class="flex items-start gap-1.5">
                           {{template "side-badge" .}}
-                          <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
-{{template "leg-lint-symbol" .LintSymbol}}
+                          <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium">{{.Selection}}</p>
+                          {{template "leg-lint-symbol" .LintSymbol}}
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
                           {{template "price-chance" (withoutChance .PriceChance)}}
                           {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
                           {{template "leg-review-pills" .Review}}
-                          {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
+                          {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
                         </div>
                         {{if .Movement}}
                           <div class="mt-1.5">{{template "line-movement" .Movement}}</div>
@@ -1156,12 +1171,18 @@
                   data-slip-combined-odds{{if .Slip.CombinedPriceChance.Implied}} data-slip-combined-implied{{end}}{{if .Slip.Breakdown.Show}} data-slip-hit-chance{{end}}
                 >{{template "price-chance" (explainChance .Slip.CombinedPriceChance "combined" (printf "/slips/%d" .Slip.ID))}}</span>
                 {{if .Slip.CombinedProfitPreview}}
-                  <span aria-hidden="true">&middot;</span>
-                  <span class="font-medium text-surface-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
+                  <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                    <span aria-hidden="true">&middot;</span>
+                    <span class="font-medium text-surface-ink tabular-nums" data-slip-profit-preview>{{.Slip.CombinedProfitPreview}}</span>
+                  </span>
                 {{end}}
-                <span aria-hidden="true">&middot;</span>
+                <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span aria-hidden="true">&middot;</span>
+                  <span>{{.Slip.PickedCount}}/{{.Slip.TotalPicks}} picks</span>
+                </span>
+              {{else}}
+                <span>{{.Slip.PickedCount}}/{{.Slip.TotalPicks}} picks</span>
               {{end}}
-              <span>{{.Slip.PickedCount}}/{{.Slip.TotalPicks}} picks</span>
             </p>
           </div>
           <div class="flex shrink-0 items-center gap-1.5">
@@ -1179,30 +1200,37 @@
                 Share
               </button>
             {{end}}
-            <details class="relative" data-slip-overflow>
-              <summary
-                aria-label="More slip actions"
-                class="relative flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-md border border-line-strong bg-surface-2 text-xs font-semibold text-surface-2-ink after:absolute after:-inset-2 after:content-[''] hover:border-accent"
+            {{if gt (len .Siblings) 1}}
+              <a
+                href="/slips/{{.Slip.ID}}/manage"
+                class="ui-chip ui-chip--compact shrink-0 border-line-strong bg-surface-2 text-surface-2-ink hover:border-accent"
               >
-                &#8943;
-              </summary>
-              <div class="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl">
-                {{if le (len .Siblings) 1}}
+                Manage
+              </a>
+            {{else}}
+              <details class="relative" data-slip-overflow>
+                <summary
+                  aria-label="More slip actions"
+                  class="relative flex h-8 w-8 cursor-pointer list-none items-center justify-center rounded-md border border-line-strong bg-surface-2 text-xs font-semibold text-surface-2-ink after:absolute after:-inset-2 after:content-[''] hover:border-accent"
+                >
+                  &#8943;
+                </summary>
+                <div class="absolute right-0 z-20 mt-1 w-44 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl">
                   <a
                     href="/slips/new{{if .Slip.WeekID}}?week={{.Slip.WeekID}}{{end}}"
                     class="block px-3 py-2 text-xs font-medium text-surface-2-ink hover:bg-surface-2"
                   >
                     + New slip
                   </a>
-                {{end}}
-                <a
-                  href="/slips/{{.Slip.ID}}/manage"
-                  class="block px-3 py-2 text-xs font-medium text-surface-2-ink hover:bg-surface-2"
-                >
-                  Manage slip
-                </a>
-              </div>
-            </details>
+                  <a
+                    href="/slips/{{.Slip.ID}}/manage"
+                    class="block px-3 py-2 text-xs font-medium text-surface-2-ink hover:bg-surface-2"
+                  >
+                    Manage slip
+                  </a>
+                </div>
+              </details>
+            {{end}}
           </div>
         </div>
         {{if .Slip.Review.HasAnything}}
@@ -1304,10 +1332,10 @@
                 <div class="flex min-w-0 flex-1 items-start gap-2.5">
                   {{template "leg-visual" .Visual}}
                   <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center gap-1.5">
+                    <div class="flex items-start gap-1.5">
                       {{template "side-badge" .}}
-                      <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
-{{template "leg-lint-symbol" .LintSymbol}}
+                      <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium">{{.Selection}}</p>
+                      {{template "leg-lint-symbol" .LintSymbol}}
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
                       {{if .Live}}{{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $.Slip.ID))}}{{else}}{{template "price-chance" (withoutChance .PriceChance)}}{{end}}
@@ -1370,7 +1398,7 @@
                       {{if .Live}}{{template "leg-live-review-pills" .Review}}{{else}}{{template "leg-review-pills" .Review}}{{end}}
                       {{if ne .Result "PENDING"}}
                         {{if .CanGrade}}
-                          <details class="relative">
+                          <details class="relative" data-leg-grade-menu>
                             <summary
                               class="cursor-pointer list-none rounded-full border px-1.5 py-0.5 {{resultClass .Result}}"
                               title="Grade this leg"
@@ -1406,7 +1434,7 @@
                           </span>
                         {{end}}
                       {{end}}
-                      {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" true)}}
+                      {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
                     </div>
                     {{if .Movement}}
                       <div class="mt-1.5">{{template "line-movement" .Movement}}</div>
@@ -1529,28 +1557,16 @@
         </div>
     {{end}}
 
-      {{if .Protection.Show}}
-        <div
-          class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs"
-          data-protection-advice="{{.Protection.Verdict}}"
-        >
-          <span class="inline-flex items-center gap-1.5 font-semibold text-surface-ink">
-            <span class="h-1.5 w-1.5 shrink-0 rounded-full {{.Protection.DotClass}}" aria-hidden="true"></span>
-            <span>{{.Protection.Headline}}</span>
-          </span>
-          <span class="text-surface-ink-muted">{{.Protection.Summary}}</span>
-        </div>
-      {{end}}
-
       {{if and .Inline .AllBooksCombined}}
-        <div class="space-y-1.5">
-          <div class="flex flex-wrap items-center gap-1.5">
+        <div class="space-y-2">
+          <div class="grid grid-cols-2 gap-2">
             {{range .Books}}
               <a
                 href="{{.OpenURL}}"
                 target="_blank"
                 rel="noopener"
-                class="ui-btn ui-btn--secondary ui-btn--sm min-w-0 flex-1 gap-1.5"
+                aria-label="Open in {{.Label}}"
+                class="ui-btn ui-btn--secondary ui-btn--sm min-w-0 justify-center gap-1.5"
               >
                 {{if .LogoAsset}}
                   <img
@@ -1561,25 +1577,27 @@
                     class="h-4 w-4 shrink-0 rounded-sm"
                   >
                 {{end}}
-                <span class="truncate">Open in {{.Label}}</span>
+                <span class="whitespace-nowrap">{{.Label}}</span>
                 <span aria-hidden="true" class="shrink-0 opacity-75">↗</span>
               </a>
             {{end}}
-            <label for="slip-export-text" class="sr-only">Slip as text</label>
-            <textarea id="slip-export-text" readonly class="sr-only">{{.CopyText}}</textarea>
-            <button
-              data-track="copy-slip-text"
-              type="button"
-              data-copy-target="#slip-export-text"
-              class="ui-btn ui-btn--secondary ui-btn--sm shrink-0"
-            >
-              Copy slip as text
-            </button>
           </div>
+          <label for="slip-export-text" class="sr-only">Slip as text</label>
+          <textarea id="slip-export-text" readonly class="sr-only">{{.CopyText}}</textarea>
+          <button
+            data-track="copy-slip-text"
+            type="button"
+            data-copy-target="#slip-export-text"
+            class="ui-btn ui-btn--secondary ui-btn--sm w-full"
+          >
+            Copy slip as text
+          </button>
           {{if gt .MovedLegCount 0}}
-            <p class="px-1 text-xs text-warning-ink" data-export-drift-summary>
-              {{.MovedLegCount}} line{{if ne .MovedLegCount 1}}s{{end}} moved since lock
-            </p>
+            <div>
+              <span class="inline-flex items-center gap-1 rounded-md border border-warning/40 bg-warning-soft px-2 py-1 text-2xs font-medium text-warning-ink" data-export-drift-summary>
+                {{.MovedLegCount}} line{{if ne .MovedLegCount 1}}s{{end}} moved since lock
+              </span>
+            </div>
           {{end}}
           {{range .Books}}
             {{if .Manual}}
@@ -1683,20 +1701,35 @@
 
       {{end}}
 
-      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5" data-placed-bar>
-        <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-          <p class="text-xs font-semibold text-surface-ink">
-            Placed {{.PlacedCount}} of {{.MemberCount}}
-          </p>
-          <div class="flex flex-wrap gap-1">
-            {{range .PlacedMembers}}
-              <span class="rounded-full border px-2 py-0.5 text-2xs {{if .Placed}}border-positive bg-positive-soft text-positive-ink{{else}}border-line bg-surface-2 text-surface-2-ink-muted{{end}}">
-                {{.Name}}{{if .Placed}} ✓{{end}}
-              </span>
-            {{end}}
-          </div>
+      {{if .Protection.Show}}
+        <div
+          class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs"
+          data-protection-advice="{{.Protection.Verdict}}"
+        >
+          <span class="inline-flex items-center gap-1.5 font-semibold text-surface-ink">
+            <span class="h-1.5 w-1.5 shrink-0 rounded-full {{.Protection.DotClass}}" aria-hidden="true"></span>
+            <span>{{.Protection.Headline}}</span>
+          </span>
+          <span class="text-surface-ink-muted">{{.Protection.Summary}}</span>
         </div>
-        <div class="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+      {{end}}
+
+      <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface px-2.5 py-1.5" data-placed-bar>
+        {{if gt .MemberCount 1}}
+          <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <p class="text-xs font-semibold text-surface-ink">
+              Placed {{.PlacedCount}} of {{.MemberCount}}
+            </p>
+            <div class="flex flex-wrap gap-1">
+              {{range .PlacedMembers}}
+                <span class="rounded-full border px-2 py-0.5 text-2xs {{if .Placed}}border-positive bg-positive-soft text-positive-ink{{else}}border-line bg-surface-2 text-surface-2-ink-muted{{end}}">
+                  {{.Name}}{{if .Placed}} ✓{{end}}
+                </span>
+              {{end}}
+            </div>
+          </div>
+        {{end}}
+        <div class="flex shrink-0 flex-wrap items-center {{if gt .MemberCount 1}}justify-end{{else}}w-full justify-between{{end}} gap-1.5">
           {{if not (and .Inline .AllBooksCombined)}}
             <label for="slip-export-text" class="sr-only">Slip as text</label>
             <textarea id="slip-export-text" readonly class="sr-only">{{.CopyText}}</textarea>
@@ -2144,11 +2177,26 @@
     {{end}}
 
     <div
-      class="{{if not .BelowVegas}}hidden {{end}}rounded-lg border border-warning bg-warning-soft px-3 py-2 text-xs text-warning-ink"
+      class="{{if not .BelowVegas}}hidden {{end}}flex flex-wrap items-center justify-between gap-2 rounded-lg border border-warning bg-warning-soft px-3 py-2 text-xs text-warning-ink"
       data-reasoning-warning
       role="status"
     >
-      <p data-reasoning-warning-text>{{.Warning}}</p>
+      <p class="min-w-0 flex-1" data-reasoning-warning-text>{{.Warning}}</p>
+      {{if .CanDrop}}
+        <button
+          {{if .FromTray}}data-track="remove-pick"{{else}}data-track="delete-leg"{{end}}
+          type="button"
+          class="shrink-0 rounded-md border border-danger bg-danger-soft px-2.5 py-1 text-xs font-semibold text-danger-ink hover:opacity-90"
+          hx-delete="{{.DropURL}}"
+          {{if .IncludeState}}hx-include="#pick-state"{{end}}
+          hx-target="{{.DropTarget}}"
+          hx-swap="outerHTML"
+          hx-disabled-elt="this"
+          data-leg-reasoning-drop
+        >
+          Drop this leg
+        </button>
+      {{end}}
     </div>
 
     <div class="space-y-1.5">
@@ -2214,21 +2262,6 @@
         value="clear"
         class="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-surface-2-ink hover:bg-surface-2"
       >Clear</button>
-      {{if .CanDrop}}
-        <button
-          {{if .FromTray}}data-track="remove-pick"{{else}}data-track="delete-leg"{{end}}
-          type="button"
-          class="rounded-lg border border-danger bg-danger-soft px-3 py-2 text-sm font-semibold text-danger-ink hover:opacity-90"
-          hx-delete="{{.DropURL}}"
-          {{if .IncludeState}}hx-include="#pick-state"{{end}}
-          hx-target="{{.DropTarget}}"
-          hx-swap="outerHTML"
-          hx-disabled-elt="this"
-          data-leg-reasoning-drop
-        >
-          Drop this leg
-        </button>
-      {{end}}
     </div>
   </form>
 </div>
@@ -2389,7 +2422,7 @@
         {{if .VigNote}}
           <span class="truncate font-mono text-2xs font-medium text-surface-ink tabular-nums" data-compounding-vig>{{.VigNote}}</span>
         {{else}}
-          <span class="font-mono text-xs font-semibold text-surface-ink tabular-nums" data-compounding-combined>{{.CombinedPercent}}</span>
+          <span class="font-mono text-2xs font-medium text-surface-ink tabular-nums" data-compounding-combined>Fair {{.CombinedPercent}}{{if and .ImpliedPercent (ne .ImpliedPercent .CombinedPercent)}} &middot; Book {{.ImpliedPercent}}{{end}}</span>
         {{end}}
       </div>
       {{if .Bars}}
@@ -2659,10 +2692,10 @@
                           <div class="flex min-w-0 items-start gap-2">
                             {{template "leg-visual" .Visual}}
                             <div class="min-w-0 flex-1">
-                              <div class="flex flex-wrap items-center gap-1.5">
+                              <div class="flex items-start gap-1.5">
                                 {{template "side-badge" .}}
-                                <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
-{{template "leg-lint-symbol" .LintSymbol}}
+                                <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium">{{.Selection}}</p>
+                                {{template "leg-lint-symbol" .LintSymbol}}
                               </div>
                               <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
                                 {{template "price-chance" (explainChance .PriceChance "live" $from)}}
@@ -2701,10 +2734,10 @@
                     <ul class="divide-y divide-line rounded-lg border border-line bg-surface">
                       {{range .Legs}}
                         <li class="px-3 py-2"{{if $isShare}} data-share-leg="{{.ID}}"{{end}}>
-                          <div class="flex flex-wrap items-center gap-1.5">
+                          <div class="flex items-start gap-1.5">
                             {{template "side-badge" .}}
-                            <span class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</span>
-{{template "leg-lint-symbol" .LintSymbol}}
+                            <span class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium">{{.Selection}}</span>
+                            {{template "leg-lint-symbol" .LintSymbol}}
                           </div>
                           <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
                             {{template "price-chance" (explainChance .PriceChance "leg" $from)}}
@@ -2730,10 +2763,10 @@
                     <div class="flex min-w-0 items-start gap-2">
                       {{template "leg-visual" .Visual}}
                       <div class="min-w-0 flex-1">
-                        <div class="flex flex-wrap items-center gap-1.5">
+                        <div class="flex items-start gap-1.5">
                           {{template "side-badge" .}}
-                          <p class="ui-identity-wrap min-w-0 text-sm font-medium">{{.Selection}}</p>
-{{template "leg-lint-symbol" .LintSymbol}}
+                          <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium">{{.Selection}}</p>
+                          {{template "leg-lint-symbol" .LintSymbol}}
                         </div>
                         <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
                           {{template "price-chance" (explainChance .PriceChance "leg" $from)}}

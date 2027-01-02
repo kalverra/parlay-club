@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
+import type { ClientContext } from "../../core/context.ts";
 import { FakeDocument, FakeElement } from "../../core/fake-dom.ts";
 import { withGlobals } from "../../core/test-globals.ts";
 import {
@@ -10,6 +11,7 @@ import {
   findNearestScrubPoint,
   formatScrubReadout,
   hideChartScrub,
+  initSlipCharts,
   parseScrubPoints,
   restoreSlipChartOverlays,
   showChartScrub,
@@ -257,5 +259,153 @@ void test("showChartScrub positions the scrub line and dot and hideChartScrub cl
     hideChartScrub(fixture.chart as unknown as Element);
     assert.equal(fixture.scrubGroup.hasAttribute("hidden"), true);
     assert.equal(fixture.readout.textContent, "");
+    assert.equal(fixture.readout.hasAttribute("data-scrub-empty"), true);
   });
+});
+
+void test("applySlipChartOverlay uses text-surface-ink classes and ignores share card previews", () => {
+  const state = createSlipChartState();
+  const main = makeChart("7");
+  const chip = new FakeElement("BUTTON");
+  chip.setAttribute("data-chart-toggle-leg", "leg-1");
+  chip.setAttribute("data-chart-slip", "7");
+  main.chart.appendChild(chip);
+
+  const shareCard = new FakeElement("DIV");
+  shareCard.setAttribute("data-share-card", "");
+  const share = makeChart("7");
+  const shareChip = new FakeElement("BUTTON");
+  shareChip.setAttribute("data-chart-toggle-leg", "leg-1");
+  shareChip.setAttribute("data-chart-slip", "7");
+  share.chart.appendChild(shareChip);
+  shareCard.appendChild(share.chart);
+
+  const fakeDocument = new FakeDocument();
+  fakeDocument.elements = [main.chart, shareCard];
+
+  withGlobals({ document: fakeDocument, HTMLElement: FakeElement }, () => {
+    toggleSlipChartOverlay(state, "7", "leg-1", fakeDocument as unknown as Document);
+    assert.equal(chip.classList.contains("text-surface-ink"), true);
+    assert.equal(chip.classList.contains("text-surface-ink-muted"), false);
+    assert.equal(chip.classList.contains("text-ink"), false);
+
+    assert.equal(share.autoGroup.hasAttribute("hidden"), false);
+    assert.equal(share.overlayGroup.hasAttribute("hidden"), false);
+    assert.equal(shareChip.getAttribute("aria-pressed"), null);
+
+    toggleSlipChartOverlay(state, "7", "leg-1", fakeDocument as unknown as Document);
+    assert.equal(chip.classList.contains("text-surface-ink-muted"), true);
+    assert.equal(chip.classList.contains("text-surface-ink"), false);
+    assert.equal(chip.classList.contains("text-ink-muted"), false);
+  });
+});
+
+void test("initSlipCharts pins touch scrubs until tap outside or tap again, ignores share cards, and scrolls out-of-view chart", () => {
+  const fakeDocument = new FakeDocument();
+  const main = makeChart("15");
+  main.overlayGroup.setAttribute("hidden", "");
+  main.chart.setAttribute(
+    "data-chart-points",
+    JSON.stringify([
+      { x: 40, fullY: 100, autoY: 70, probPct: 35 },
+      { x: 160, fullY: 80, autoY: 50, probPct: 52 },
+    ]),
+  );
+  main.chart.rect = { left: 0, right: 320, width: 320, top: -200, bottom: 0, height: 200 };
+  let scrolledArgs: ScrollIntoViewOptions | undefined;
+  (main.chart as FakeElement & { scrollIntoView: (opts?: ScrollIntoViewOptions) => void }).scrollIntoView = (opts) => {
+    scrolledArgs = opts;
+  };
+
+  const sparklineToggle = new FakeElement("BUTTON");
+  sparklineToggle.setAttribute("data-chart-toggle-leg", "leg-1");
+  sparklineToggle.setAttribute("data-chart-slip", "15");
+
+  const shareCard = new FakeElement("DIV");
+  shareCard.setAttribute("data-share-card", "");
+  const shareChart = makeChart("15");
+  const shareToggle = new FakeElement("BUTTON");
+  shareToggle.setAttribute("data-chart-toggle-leg", "leg-2");
+  shareToggle.setAttribute("data-chart-slip", "15");
+  shareCard.append(shareChart.chart, shareToggle);
+
+  const outside = new FakeElement("DIV");
+  fakeDocument.elements = [main.chart, sparklineToggle, shareCard, outside];
+
+  const ctx: ClientContext = { bus: { on: () => () => {} } };
+  withGlobals(
+    {
+      document: fakeDocument,
+      window: { innerHeight: 915 },
+      Element: FakeElement,
+      HTMLElement: FakeElement,
+      Node: FakeElement,
+    },
+    () => {
+      initSlipCharts(ctx);
+
+      // Touch scrub pins on pointerup.
+      fakeDocument.dispatch("pointerdown", {
+        target: main.svg,
+        pointerId: 1,
+        pointerType: "touch",
+        clientX: 160,
+      } as unknown as Event);
+      fakeDocument.dispatch("pointerup", {
+        target: main.svg,
+        pointerId: 1,
+        pointerType: "touch",
+        clientX: 160,
+      } as unknown as Event);
+      assert.equal(main.scrubGroup.hasAttribute("hidden"), false);
+      assert.equal(main.readout.textContent, "52%");
+
+      // Quick tap on the same pinned SVG unpins and clears.
+      fakeDocument.dispatch("pointerdown", {
+        target: main.svg,
+        pointerId: 2,
+        pointerType: "touch",
+        clientX: 160,
+      } as unknown as Event);
+      fakeDocument.dispatch("pointerup", {
+        target: main.svg,
+        pointerId: 2,
+        pointerType: "touch",
+        clientX: 160,
+      } as unknown as Event);
+      assert.equal(main.scrubGroup.hasAttribute("hidden"), true);
+      assert.equal(main.readout.hasAttribute("data-scrub-empty"), true);
+
+      // Re-pin then tap outside clears.
+      fakeDocument.dispatch("pointerdown", {
+        target: main.svg,
+        pointerId: 3,
+        pointerType: "touch",
+        clientX: 40,
+      } as unknown as Event);
+      fakeDocument.dispatch("pointerup", {
+        target: main.svg,
+        pointerId: 3,
+        pointerType: "touch",
+        clientX: 40,
+      } as unknown as Event);
+      assert.equal(main.scrubGroup.hasAttribute("hidden"), false);
+      fakeDocument.dispatch("pointerdown", {
+        target: outside,
+        pointerId: 4,
+        pointerType: "touch",
+        clientX: 10,
+      } as unknown as Event);
+      assert.equal(main.scrubGroup.hasAttribute("hidden"), true);
+
+      // Share card clicks never affect main chart.
+      fakeDocument.dispatch("click", { target: shareToggle } as unknown as Event);
+      assert.equal(main.overlayGroup.hasAttribute("hidden"), true);
+
+      // Sparkline toggle scrolls out-of-view main chart smoothly into view.
+      fakeDocument.dispatch("click", { target: sparklineToggle } as unknown as Event);
+      assert.deepEqual(scrolledArgs, { behavior: "smooth", block: "nearest" });
+      assert.equal(main.overlayGroup.hasAttribute("hidden"), false);
+    },
+  );
 });

@@ -367,6 +367,16 @@ func TestDraftPickBoardTrayAndCommitFlow(t *testing.T) {
 	assert.Contains(t, boardBody, "Tap a line to start")
 	assert.Contains(t, boardBody, fmt.Sprintf("/groups/%d/week", fixture.group.ID))
 
+	// Empty draft tray hides "Clear all selections".
+	recEmptyTray := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		recEmptyTray,
+		httptest.NewRequestWithContext(t.Context(), http.MethodGet, fmt.Sprintf("/slips/%d/tray", draft.ID), nil),
+	)
+	require.Equal(t, http.StatusOK, recEmptyTray.Code)
+	assert.NotContains(t, recEmptyTray.Body.String(), `data-track="discard-draft"`)
+	assert.NotContains(t, recEmptyTray.Body.String(), "Clear all selections")
+
 	// Committing an empty draft returns 422 with inline error in #pick-tray.
 	emptyForm := url.Values{"name": {"Empty Draft"}}
 	reqEmpty := httptest.NewRequestWithContext(
@@ -453,7 +463,7 @@ func TestDraftPickBoardTrayAndCommitFlow(t *testing.T) {
 	require.Equal(t, http.StatusOK, recDock.Code)
 	dockBody := recDock.Body.String()
 	assert.Equal(t, 6, strings.Count(dockBody, `data-dock-tile="`))
-	assert.Contains(t, dockBody, `class="ui-dock-tiles"`)
+	assert.Contains(t, dockBody, `class="ui-dock-tiles no-scrollbar"`)
 	assert.Contains(t, dockBody, `class="ui-dock-stub"`)
 	assert.NotContains(t, dockBody, `data-dock-overflow`)
 	assert.Contains(t, dockBody, "6 legs picked")

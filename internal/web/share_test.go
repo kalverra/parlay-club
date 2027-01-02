@@ -209,8 +209,16 @@ func TestShareHandlerOpenSlip(t *testing.T) {
 	assert.Contains(t, body, "OPEN")
 	assert.Contains(t, body, `data-leg-review`)
 	assert.Contains(t, body, `data-slip-review-tags`)
-	assert.Contains(t, body, `open:basis-full`)
+	assert.Contains(t, body, `data-mode-badge`)
 	assert.Contains(t, body, `data-book-cut=`)
+	reviewStart := strings.Index(body, `data-slip-review`)
+	require.NotEqual(t, -1, reviewStart)
+	reviewEnd := strings.Index(body[reviewStart:], `</section>`)
+	require.NotEqual(t, -1, reviewEnd)
+	reviewSection := body[reviewStart : reviewStart+reviewEnd]
+	assert.NotContains(t, reviewSection, `data-help-bubble`)
+	assert.NotContains(t, reviewSection, `ui-disclosure-chevron`)
+	assert.NotContains(t, body, `PENDING`)
 	assert.Contains(t, body, `ui-ticket-rows`)
 	assert.Contains(t, body, `ui-ticket-row`)
 	assert.Contains(t, body, `data-slip-combined-implied`)
@@ -292,6 +300,14 @@ func TestShareHandlerLiveSlip(t *testing.T) {
 	assert.Contains(t, body, `data-live-game="2026-w6-buf-kc-live"`)
 	assert.Contains(t, body, "10 - 14")
 	assert.Contains(t, body, "BUF ML")
+	assert.Contains(t, body, "Snapshot")
+	assert.NotContains(t, body, "Live updates")
+	assert.NotContains(t, body, `data-help-bubble`)
+	assert.NotContains(t, body, `data-slip-chart=`)
+	assert.NotContains(t, body, `data-chart-toggle-leg`)
+	assert.NotContains(t, body, `Slip only`)
+	assert.NotContains(t, body, `slip-chart-pulse`)
+	assert.NotContains(t, body, `PENDING`)
 	assert.NotContains(t, body, ">Refresh<")
 	assertPublicShareIsolation(t, body)
 }
@@ -366,6 +382,9 @@ func TestShareHandlerSettledSlip(t *testing.T) {
 	assert.Contains(t, body, "BUF ML")
 	assert.Contains(t, body, `data-slip-review`)
 	assert.Contains(t, body, `data-slip-review-tags`)
+	assert.Contains(t, body, `data-mode-badge`)
+	assert.NotContains(t, body, `data-help-bubble`)
+	assert.NotContains(t, body, `ui-disclosure-chevron`)
 	assertPublicShareIsolation(t, body)
 }
 
@@ -438,6 +457,15 @@ func TestAuthenticatedSlipShareUI(t *testing.T) {
 		assert.Contains(t, card, "BUF ML")
 		assert.Contains(t, card, "1/1 picks")
 		assert.Contains(t, card, "OPEN")
+		assert.Contains(t, card, `data-mode-badge`)
+		assert.Contains(t, card, `data-share-leg=`)
+		assert.Contains(t, card, `data-price-chance`)
+		assert.NotContains(t, card, `<details`)
+		assert.NotContains(t, card, `<button`)
+		assert.NotContains(t, card, `data-help-bubble`)
+		assert.NotContains(t, card, `PENDING`)
+		assert.NotContains(t, card, `Research`)
+		assert.NotContains(t, card, `Live updates`)
 
 		// Token remains stable across repeated renders.
 		recAgain := httptest.NewRecorder()
@@ -494,8 +522,133 @@ func TestAuthenticatedSlipShareUI(t *testing.T) {
 		card := assertSlipShareMarkup(t, body, shareURL)
 		assert.Contains(t, card, `data-live-header`)
 		assert.Contains(t, card, `data-live-status`)
+		assert.Contains(t, card, `data-mode-badge`)
+		assert.Contains(t, card, `data-share-leg=`)
 		assert.Contains(t, card, "10 - 14")
 		assert.Contains(t, card, "BUF ML")
+		assert.Contains(t, card, "Snapshot")
+		assert.NotContains(t, card, "Live updates")
+		assert.NotContains(t, card, `data-slip-chart=`)
+		assert.NotContains(t, card, `data-chart-toggle-leg`)
+		assert.NotContains(t, card, `Slip only`)
+		assert.NotContains(t, card, `data-game-progress`)
+		assert.NotContains(t, card, `data-notable-plays`)
+		assert.NotContains(t, card, `slip-chart-pulse`)
+		assert.NotContains(t, card, `data-help-bubble`)
+		assert.NotContains(t, card, `PENDING`)
+		assert.NotContains(t, card, `<details`)
+		assert.NotContains(t, card, `<button`)
+	})
+
+	t.Run("live_with_chart_uses_unique_static_svg", func(t *testing.T) {
+		t.Parallel()
+
+		now := time.Date(2026, 10, 11, 18, 30, 0, 0, time.UTC)
+		fixture := newSlipFixtureAt(t, 1, func() time.Time { return now })
+		ctx := t.Context()
+
+		game, err := fixture.store.UpsertGame(ctx, db.Game{
+			ID:        "2026-w6-buf-kc-live-chart",
+			WeekID:    fixture.week.ID,
+			HomeTeam:  "BUF",
+			AwayTeam:  "KC",
+			Kickoff:   now.Add(-45 * time.Minute),
+			Status:    db.GameLive,
+			Period:    new(2),
+			Clock:     new("5:00"),
+			HomeScore: new(17),
+			AwayScore: new(10),
+		})
+		require.NoError(t, err)
+
+		_, err = fixture.store.CreateLeg(ctx, db.Leg{
+			SlipID:     fixture.slip.ID,
+			UserID:     fixture.user.ID,
+			GameID:     &game.ID,
+			MarketType: "ML",
+			Selection:  "BUF ML",
+			Team:       new("BUF"),
+			Odds:       -110,
+		})
+		require.NoError(t, err)
+		require.NoError(t, fixture.store.SetSlipStatus(ctx, fixture.slip.ID, db.SlipLocked))
+		require.NoError(
+			t,
+			fixture.store.RecordLiveProbSnapshots(
+				ctx,
+				fixture.slip.ID,
+				now.Add(-30*time.Minute),
+				[]db.LiveProbSeriesSample{
+					{
+						PreGameProb: 0.52,
+						AnchorAt:    now.Add(-45 * time.Minute),
+						Prob:        0.58,
+						State:       "LIVE",
+						ClockLabel:  "Q1 3:00",
+					},
+				},
+			),
+		)
+		require.NoError(
+			t,
+			fixture.store.RecordLiveProbSnapshots(
+				ctx,
+				fixture.slip.ID,
+				now.Add(-10*time.Minute),
+				[]db.LiveProbSeriesSample{
+					{
+						PreGameProb: 0.52,
+						AnchorAt:    now.Add(-45 * time.Minute),
+						Prob:        0.72,
+						State:       "LIVE",
+						ClockLabel:  "Q2 5:00",
+					},
+				},
+			),
+		)
+
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequestWithContext(
+			ctx, http.MethodGet, fmt.Sprintf("/slips/%d/share-card", fixture.slip.ID), nil,
+		)
+		fixture.handler.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+		card := rec.Body.String()
+
+		assert.Contains(t, card, fmt.Sprintf(`id="slip-share-grad-%d"`, fixture.slip.ID))
+		assert.NotContains(t, card, fmt.Sprintf(`id="slip-chart-grad-%d"`, fixture.slip.ID))
+		assert.NotContains(t, card, `data-slip-chart=`)
+		assert.NotContains(t, card, `data-chart-toggle-leg`)
+		assert.NotContains(t, card, `Slip only`)
+		assert.NotContains(t, card, `slip-chart-pulse`)
+		assert.NotContains(t, card, `<button`)
+		assert.NotContains(t, card, `<details`)
+		assert.NotContains(t, card, "Live updates")
+		assert.Contains(t, card, "Snapshot")
+
+		token, err := fixture.store.EnsureSlipShareToken(ctx, fixture.slip.ID)
+		require.NoError(t, err)
+		pubRec := httptest.NewRecorder()
+		pubMux := http.NewServeMux()
+		renderer, err := sharedTestRenderer()
+		require.NoError(t, err)
+		pubMux.Handle("GET /s/{token}", webui.NewShareHandler(webui.Dependencies{
+			Store:    fixture.store,
+			Renderer: renderer,
+			Now:      func() time.Time { return now },
+		}))
+		pubMux.ServeHTTP(pubRec, httptest.NewRequestWithContext(ctx, http.MethodGet, "/s/"+token, nil))
+		require.Equal(t, http.StatusOK, pubRec.Code)
+		pubBody := pubRec.Body.String()
+		assert.Contains(t, pubBody, fmt.Sprintf(`id="slip-share-view-grad-%d"`, fixture.slip.ID))
+		assert.NotContains(t, pubBody, fmt.Sprintf(`id="slip-chart-grad-%d"`, fixture.slip.ID))
+		assert.NotContains(t, pubBody, `data-slip-chart=`)
+		assert.NotContains(t, pubBody, `data-chart-toggle-leg`)
+		assert.NotContains(t, pubBody, `Slip only`)
+		assert.NotContains(t, pubBody, `slip-chart-pulse`)
+		assert.NotContains(t, pubBody, `data-help-bubble`)
+		assert.NotContains(t, pubBody, "Live updates")
+		assert.Contains(t, pubBody, "Snapshot")
 	})
 
 	t.Run("settled", func(t *testing.T) {
@@ -540,10 +693,14 @@ func TestAuthenticatedSlipShareUI(t *testing.T) {
 		shareURL := "/s/" + token
 
 		card := assertSlipShareMarkup(t, rec.Body.String(), shareURL)
+		assert.Contains(t, card, `data-mode-badge`)
 		assert.Contains(t, card, "WON")
 		assert.Contains(t, card, `data-process-outcome=`)
 		assert.Contains(t, card, `data-slip-review`)
 		assert.Contains(t, card, "BUF ML")
+		assert.NotContains(t, card, `<details`)
+		assert.NotContains(t, card, `<button`)
+		assert.NotContains(t, card, `data-help-bubble`)
 	})
 }
 

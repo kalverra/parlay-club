@@ -26,7 +26,7 @@ func TestTileLabels(t *testing.T) {
 				Line:       new(51.5),
 			},
 			wantTop:  "DET",
-			wantLine: "O 51.5",
+			wantLine: "O 51.5 TT",
 		},
 		{
 			name: "player prop",
@@ -38,7 +38,31 @@ func TestTileLabels(t *testing.T) {
 				Line:       new(262.5),
 			},
 			wantTop:  "Mahomes",
-			wantLine: "O 262.5",
+			wantLine: "O 262.5 Pass",
+		},
+		{
+			name: "rushing prop",
+			leg: db.Leg{
+				MarketType: "RUSH_YDS",
+				Team:       new("TB"),
+				PlayerName: new("Baker Mayfield"),
+				Side:       new("OVER"),
+				Line:       new(14.5),
+			},
+			wantTop:  "Mayfield",
+			wantLine: "O 14.5 Rush",
+		},
+		{
+			name: "receiving prop",
+			leg: db.Leg{
+				MarketType: "REC_YDS",
+				Team:       new("CIN"),
+				PlayerName: new("Ja'Marr Chase"),
+				Side:       new("OVER"),
+				Line:       new(79.5),
+			},
+			wantTop:  "Chase",
+			wantLine: "O 79.5 Rec",
 		},
 		{
 			name: "spread",
@@ -93,7 +117,7 @@ func TestTileLabels(t *testing.T) {
 				IsAlt:      true,
 			},
 			wantTop:  "Allen",
-			wantLine: "O 199.5",
+			wantLine: "O 199.5 Pass",
 		},
 		{
 			name: "multi touchdown alt line",
@@ -115,7 +139,7 @@ func TestTileLabels(t *testing.T) {
 				Side:       new("UNDER"),
 				Line:       new(45.5),
 			},
-			wantTop:  "",
+			wantTop:  "Total",
 			wantLine: "U 45.5",
 		},
 		{
@@ -127,7 +151,7 @@ func TestTileLabels(t *testing.T) {
 				Line:       new(245.5),
 			},
 			wantTop:  "BUF",
-			wantLine: "O 245.5",
+			wantLine: "O 245.5 Pass",
 		},
 		{
 			name: "no line falls back to market short label",
@@ -150,7 +174,7 @@ func TestTileLabels(t *testing.T) {
 				Line:       new(250.5),
 			},
 			wantTop:  "Mahomes",
-			wantLine: "O 250.5",
+			wantLine: "O 250.5 Pass",
 		},
 	}
 
@@ -183,6 +207,38 @@ func TestLegRowLabels(t *testing.T) {
 			},
 			wantName: "Josh Allen",
 			wantLine: "Over 245.5 Pass Yds",
+		},
+		{
+			name: "player prop drops duplicate Over when OVER badge shown",
+			leg: db.Leg{
+				Selection:  "Josh Allen Over 245.5 Pass Yds",
+				Team:       new("BUF"),
+				PlayerName: new("Josh Allen"),
+				Side:       new("OVER"),
+			},
+			wantName: "Josh Allen",
+			wantLine: "245.5 Pass Yds",
+		},
+		{
+			name: "team total drops duplicate team and Over when OVER badge shown",
+			leg: db.Leg{
+				MarketType: "TEAM_TOTAL",
+				Selection:  "ARI Team Total Over 17.5",
+				Team:       new("ARI"),
+				Side:       new("OVER"),
+			},
+			wantName: "ARI",
+			wantLine: "Team Total 17.5",
+		},
+		{
+			name: "game total drops duplicate Under when UNDER badge shown",
+			leg: db.Leg{
+				MarketType: "TOTAL",
+				Selection:  "Under 44.5",
+				Side:       new("UNDER"),
+			},
+			wantName: "Total",
+			wantLine: "44.5",
 		},
 		{
 			name: "team spread",

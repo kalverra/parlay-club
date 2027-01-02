@@ -3071,8 +3071,8 @@ func TestSlipDedicatedLiveView(t *testing.T) {
 		assert.Less(t, liveIdx, schedIdx, "LIVE game should appear before SCHEDULED game")
 		assert.Less(t, schedIdx, finalIdx, "SCHEDULED game should appear before FINAL game")
 
-		// Game progress bars, leg progress bars, owner badges, and Before/Now % on every leg.
-		assert.Equal(t, 3, strings.Count(body, "data-game-progress"))
+		// Game progress bars (LIVE and FINAL only; hidden on SCHEDULED), leg progress bars, owner badges, and Before/Now % on every leg.
+		assert.Equal(t, 2, strings.Count(body, "data-game-progress"))
 		assert.Equal(t, 3, strings.Count(body, "data-leg-live-progress"))
 		assert.Equal(t, 3, strings.Count(body, "data-owner-badge"))
 		assert.Equal(t, 3, strings.Count(body, "data-leg-chances"))
@@ -4217,9 +4217,11 @@ func TestSlipLiveChartAndSparklines(t *testing.T) {
 		shareMux.ServeHTTP(shareRec, shareReq)
 		require.Equal(t, http.StatusOK, shareRec.Code)
 		shareBody := shareRec.Body.String()
-		assert.Contains(t, shareBody, fmt.Sprintf(`data-slip-chart="%d"`, fixture.slip.ID))
-		assert.Contains(t, shareBody, fmt.Sprintf(`data-overlay-leg="%d"`, legID))
-		assert.Contains(t, shareBody, `viewBox="0 0 56 18"`)
+		assert.Contains(t, shareBody, fmt.Sprintf(`id="slip-share-view-grad-%d"`, fixture.slip.ID))
+		assert.Contains(t, shareBody, `viewBox="0 0 320 112"`)
+		assert.NotContains(t, shareBody, fmt.Sprintf(`data-slip-chart="%d"`, fixture.slip.ID))
+		assert.NotContains(t, shareBody, fmt.Sprintf(`data-overlay-leg="%d"`, legID))
+		assert.NotContains(t, shareBody, `viewBox="0 0 56 18"`)
 	})
 
 	t.Run("settled slip renders frozen chart with snapshots and omits chart without snapshots", func(t *testing.T) {
@@ -4691,7 +4693,8 @@ func TestLockedSlipDirectionalDriftAndQuietFooter(t *testing.T) {
 	require.Equal(t, http.StatusOK, placedRec.Code)
 	placedBody := html.UnescapeString(placedRec.Body.String())
 	assert.Contains(t, placedBody, `id="slip-export"`)
-	assert.Contains(t, placedBody, "Placed 1 of 1")
+	assert.NotContains(t, placedBody, "Placed 1 of 1")
+	assert.Contains(t, placedBody, "Placed ✓")
 	assert.Contains(t, placedBody, "1 line moved since lock")
 	assert.NotContains(t, placedBody, "Book at ")
 }

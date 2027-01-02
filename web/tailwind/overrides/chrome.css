@@ -86,8 +86,13 @@ body:has(.ui-tab-bar) .ui-pick-dock {
     padding: 0.25rem 0.625rem 0.25rem 0.25rem;
   }
 
+  #pick-dock[data-dock-state="slim"] .ui-dock-toggle-chevron {
+    transform: rotate(180deg);
+  }
+
   #pick-dock[data-dock-state="slim"] .ui-dock-tiles,
   #pick-dock[data-dock-state="slim"] .ui-dock-stub,
+  #pick-dock[data-dock-state="slim"] .ui-dock-open,
   #pick-dock[data-dock-state="slim"] .ui-dock-cues,
   #pick-dock[data-dock-state="slim"] .ui-dock-effect,
   #pick-dock[data-dock-state="slim"] .ui-dock-empty {
@@ -96,6 +101,12 @@ body:has(.ui-tab-bar) .ui-pick-dock {
 
   #pick-dock[data-dock-state="slim"] .ui-dock-slim {
     display: flex;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-dock-toggle-chevron {
+    transition: none;
   }
 }
 
@@ -113,16 +124,25 @@ body:has(.ui-tab-bar) .ui-pick-dock {
   }
 
   .ui-dock-bar {
+    grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
-      "tiles stub"
-      "cues cues";
+      "tiles stub open"
+      "cues cues cues";
+    column-gap: 0.75rem;
+    padding-inline: 1rem;
+    padding-block: 0.5rem;
   }
 
   .ui-dock-bar:has(.ui-dock-effect) {
     grid-template-areas:
-      "effect effect"
-      "tiles stub"
-      "cues cues";
+      "effect effect effect"
+      "tiles stub open"
+      "cues cues cues";
+  }
+
+  .ui-dock-tiles {
+    flex: 1 1 auto;
+    max-width: none;
   }
 }
 

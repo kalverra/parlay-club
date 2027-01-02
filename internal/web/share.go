@@ -86,11 +86,16 @@ func NewShareHandler(deps Dependencies) http.Handler {
 			stripSlipReasoning(data.Slip)
 			if data.Slip.IsVersusLobby {
 				data.Slip.Members = nil
+				data.Slip.LockedGames = nil
+				data.Slip.LiveGames = nil
+				data.Slip.Live = SlipLiveView{}
+				data.Slip.Autopsy = SlipAutopsyView{}
 				data.Slip.Review = SlipReviewView{}
 				data.Slip.Breakdown = SlipCompoundingView{}
 				data.Slip.HasCombinedOdds = false
 				data.Slip.CombinedOdds = ""
 				data.Slip.CombinedDecimal = ""
+				data.Slip.CombinedPriceChance = PriceChanceView{}
 				data.Slip.CombinedProfitPreview = ""
 				data.Slip.Versus = nil
 			}

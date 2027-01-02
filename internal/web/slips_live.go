@@ -307,6 +307,55 @@ func legLiveView(lp progress.LegProgress, liveMode bool) *LegLiveView {
 	}
 }
 
+// applyLegOverlayFallback aligns a "Live · stats pending" leg row's Now chance
+// and delta pill with its chart overlay's latest snapshot probability so leg
+// rows never contradict the chart chips while box-score stats lag.
+func applyLegOverlayFallback(
+	legsByUser map[int64][]LegView,
+	legProgs map[int64]progress.LegProgress,
+	overlays []progress.LegOverlay,
+) {
+	if len(overlays) == 0 || len(legsByUser) == 0 {
+		return
+	}
+	overlayByID := make(map[int64]progress.LegOverlay, len(overlays))
+	for _, ov := range overlays {
+		if ov.CurrentProb > 0 && ov.CurrentProb < 1 {
+			overlayByID[ov.LegID] = ov
+		}
+	}
+	if len(overlayByID) == 0 {
+		return
+	}
+	for userID, userLegs := range legsByUser {
+		for i := range userLegs {
+			lv := userLegs[i].Live
+			if lv == nil {
+				continue
+			}
+			lp, ok := legProgs[userLegs[i].ID]
+			if !ok || lp.State != progress.StateLive || lp.StatLabel != "Live · stats pending" {
+				continue
+			}
+			ov, ok := overlayByID[userLegs[i].ID]
+			if !ok {
+				continue
+			}
+			lv.LiveChance = parlay.FormatChance(ov.CurrentProb)
+			delta := ov.CurrentProb - lp.PreGameProb
+			trend := "flat"
+			if delta >= 0.005 {
+				trend = "up"
+			} else if delta <= -0.005 {
+				trend = "down"
+			}
+			lv.ProbDelta = formatProbDelta(delta, trend)
+			lv.ProbTrend = trend
+		}
+		legsByUser[userID] = userLegs
+	}
+}
+
 func slipChartView(sp progress.SlipProgress, chart progress.SlipChart) SlipChartView {
 	if !chart.Show {
 		return SlipChartView{}

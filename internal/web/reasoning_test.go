@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -208,7 +209,15 @@ func TestLegReasoningBelowVegasWarningAndDrop(t *testing.T) {
 	require.Equal(t, http.StatusOK, sameSheet.Code, sameSheet.Body.String())
 	sameBody := html.UnescapeString(sameSheet.Body.String())
 	assert.NotContains(t, sameBody, warning)
-	assert.Contains(t, sameBody, "Drop this leg", "an open slip can still drop the leg")
+	warnStart := strings.Index(sameBody, `data-reasoning-warning`)
+	require.Positive(t, warnStart)
+	warnDivStart := strings.LastIndex(sameBody[:warnStart], "<div")
+	require.NotEqual(t, -1, warnDivStart)
+	warnDivEnd := strings.Index(sameBody[warnDivStart:], "</div>")
+	require.Positive(t, warnDivEnd)
+	warnBlock := sameBody[warnDivStart : warnDivStart+warnDivEnd]
+	assert.Contains(t, warnBlock, `hidden`, "warning container starts hidden when estimate matches Vegas")
+	assert.Contains(t, warnBlock, "Drop this leg", "drop button stays inside warning container so it toggles with it")
 
 	lessAgain := putForm(t, fixture.handler, sheetPath, url.Values{
 		"conviction_tier": {slips.ConvictionLess},

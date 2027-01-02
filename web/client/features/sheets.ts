@@ -215,6 +215,22 @@ export function handleSheetClick(target: Element): boolean {
     closeGradeDrawer(target);
     return true;
   }
+  if (target instanceof HTMLDialogElement && target.id === "pick-tray-sheet") {
+    closeDockSheet();
+    return true;
+  }
+  if (target instanceof HTMLDialogElement && target.id === "leg-sheet") {
+    closeLegSheet();
+    return true;
+  }
+  if (target instanceof HTMLDialogElement && target.id === "pick-swap") {
+    closeSwapSheet();
+    return true;
+  }
+  if (target instanceof HTMLDialogElement && target.id === "bet-add-dialog") {
+    closeBetAddDialog();
+    return true;
+  }
   if (target instanceof HTMLDialogElement && target.id === "wager-dialog") {
     closeWagerDialog();
     return true;
@@ -246,6 +262,41 @@ export function closeHelpPopovers(event: Event): void {
   for (const popover of document.querySelectorAll<HTMLDetailsElement>("details[data-help-popover][open]")) {
     if (!popover.contains(event.target as Node | null)) {
       popover.open = false;
+    }
+  }
+}
+
+// Closes any open slip overflow menu when a tap lands outside it.
+export function closeSlipOverflows(event: Event): void {
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>("details[data-slip-overflow][open]")) {
+    if (!menu.contains(event.target as Node | null)) {
+      menu.open = false;
+    }
+  }
+}
+
+// Closes any open leg grade dropdown when a tap lands outside it.
+export function closeLegGradeMenus(event: Event): void {
+  for (const menu of document.querySelectorAll<HTMLDetailsElement>("details[data-leg-grade-menu][open]")) {
+    if (!menu.contains(event.target as Node | null)) {
+      menu.open = false;
+    }
+  }
+}
+
+// Closes open chance/value receipt pills when tapping outside them or opening
+// another receipt pill, while leaving them open for clicks inside a floating
+// term tip popover.
+export function closeReceiptPills(event: Event): void {
+  const target = event.target instanceof Element ? event.target : null;
+  if (target?.closest("[data-term-tip-body]")) {
+    return;
+  }
+  for (const pill of document.querySelectorAll<HTMLDetailsElement>(
+    "details[data-chance-pill][open], details[data-value-pill][open]",
+  )) {
+    if (!pill.contains(target)) {
+      pill.open = false;
     }
   }
 }
@@ -339,6 +390,28 @@ export function initSheets(ctx: ClientContext, options: SheetsOptions = {}): voi
       rememberModalRequestTrigger(event, detail);
     },
     { target: "body" },
+  );
+
+  // Close sibling receipt pills when another opens via keyboard as well as tap.
+  document.addEventListener(
+    "toggle",
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLDetailsElement) || !target.open) {
+        return;
+      }
+      if (!target.matches("details[data-chance-pill], details[data-value-pill]")) {
+        return;
+      }
+      for (const pill of document.querySelectorAll<HTMLDetailsElement>(
+        "details[data-chance-pill][open], details[data-value-pill][open]",
+      )) {
+        if (pill !== target) {
+          pill.open = false;
+        }
+      }
+    },
+    true,
   );
 
   ctx.bus.on("htmx:beforeSwap", (_event, detail) => {

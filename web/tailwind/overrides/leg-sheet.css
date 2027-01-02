@@ -23,6 +23,11 @@ dialog.leg-sheet * {
   overscroll-behavior: contain;
 }
 
+/* Keep the focused slip tray opaque so the pick board never bleeds through. */
+dialog#pick-tray-sheet > div {
+  background-color: var(--surface);
+}
+
 dialog.leg-sheet[open] {
   opacity: 1;
   transform: translateY(0);

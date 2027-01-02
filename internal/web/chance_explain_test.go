@@ -247,7 +247,8 @@ func TestHitChanceReceiptAddsLeadAndCalibrationLinks(t *testing.T) {
 	noFromBody := string(noFromRaw)
 	assert.Contains(t, noFromBody, `data-chance-receipt`)
 	assert.Contains(t, noFromBody, `href="/docs/glossary#term-hit-chance"`)
-	assert.Contains(t, noFromBody, `href="/docs/market-eval">See how accurate these chances are</a>`)
+	assert.Contains(t, noFromBody, `href="/docs/market-eval"`)
+	assert.Contains(t, noFromBody, `>See how accurate these chances are</a>`)
 	assert.NotContains(t, noFromBody, "?from=")
 
 	emptyRaw, err := renderer.RenderPartial("leg-review-pills", LegReviewView{

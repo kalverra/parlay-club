@@ -117,4 +117,54 @@
   .ui-badge--pill {
     border-radius: 9999px;
   }
+
+  /* Invisible hit areas expand compact slip-row pills and disclosures to the
+     44px phone floor without changing their visual height. Disable the bottom
+     overhang while a disclosure is open so it cannot swallow taps on the
+     receipt body directly underneath. */
+  .ui-tap-pill,
+  [data-chance-pill] > summary,
+  [data-value-pill] > summary,
+  [data-leg-reasoning] button,
+  [data-line-movement] > summary,
+  [data-slip-review] summary {
+    position: relative;
+  }
+
+  .ui-tap-pill::after,
+  [data-chance-pill] > summary::after,
+  [data-value-pill] > summary::after,
+  [data-leg-reasoning] button::after,
+  [data-line-movement] > summary::after,
+  [data-slip-review] summary::after {
+    content: "";
+    position: absolute;
+    inset: -0.75rem 0;
+  }
+
+  details[open] > .ui-tap-pill::after,
+  details[data-chance-pill][open] > summary::after,
+  details[data-value-pill][open] > summary::after,
+  details[data-line-movement][open] > summary::after,
+  [data-slip-review] details[open] > summary::after {
+    inset: -0.75rem 0 0;
+  }
+
+  /* Subtle trailing fade cue for horizontally scrollable strips. */
+  .ui-strip--fade {
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      black 0.5rem,
+      black calc(100% - 0.75rem),
+      transparent 100%
+    );
+  }
+
+  /* Keep readout textContent empty when cleared while showing a touch hint. */
+  [data-chart-readout][data-scrub-empty]::before {
+    content: "Drag to scrub";
+    color: var(--surface-2-ink-muted);
+    font-weight: 500;
+  }
 }

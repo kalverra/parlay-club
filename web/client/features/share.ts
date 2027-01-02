@@ -130,6 +130,37 @@ export function downloadBlob(blob: Blob, filename: string, doc: Document = docum
   setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
 }
 
+export function prepareShareClone(clonedDoc: Document): void {
+  hideClosedDetailsInClone(clonedDoc);
+  const root = clonedDoc.getElementById("slip-share-card") || clonedDoc.body;
+  if (root) {
+    root.style.pointerEvents = "none";
+    root.style.animation = "none";
+    root.style.transition = "none";
+  }
+  for (const el of clonedDoc.querySelectorAll<HTMLElement>(
+    "#slip-share-card *, [data-share-card] *, .slip-chart-pulse",
+  )) {
+    el.style.pointerEvents = "none";
+    el.style.animation = "none";
+    el.style.transition = "none";
+  }
+}
+
+function isTransparentColor(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  return !normalized || normalized === "transparent" || normalized === "rgba(0, 0, 0, 0)";
+}
+
+function resolveCaptureBackground(card: Element, doc: Document): string | null {
+  const cardBg = getComputedStyle(card).backgroundColor || "";
+  if (!isTransparentColor(cardBg)) {
+    return cardBg;
+  }
+  const bodyBg = doc.body ? getComputedStyle(doc.body).backgroundColor || "" : "";
+  return isTransparentColor(bodyBg) ? null : bodyBg;
+}
+
 export async function shareSlipCardImage(
   button: HTMLElement & { disabled: boolean },
   hooks: ShareHooks | null = shareHooks,
@@ -151,13 +182,13 @@ export async function shareSlipCardImage(
       return;
     }
 
-    const backgroundColor = getComputedStyle(card).backgroundColor || null;
+    const backgroundColor = resolveCaptureBackground(card, doc);
     const canvas = await capture(card, {
       useCORS: true,
       logging: false,
       scale: 2,
       backgroundColor,
-      onclone: hideClosedDetailsInClone,
+      onclone: prepareShareClone,
     });
     const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     if (!blob) {
@@ -196,7 +227,7 @@ export async function shareSlipCardImage(
       }
     }
 
-    downloadBlob(blob, filename);
+    downloadBlob(blob, filename, doc);
     setShareFeedback("Downloaded card PNG.", feedback, doc);
   } catch {
     setShareFeedback("Could not render card image.", feedback, doc);

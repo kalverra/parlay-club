@@ -208,7 +208,7 @@ func (h *slipHandlers) highlights(w http.ResponseWriter, r *http.Request) {
 		)
 		return
 	}
-	singleLegOnly := len(loaded.Mine) == 0 && remainingSlots == 1
+	singleLegOnly := remainingSlots == 1 && targetLegs == 0
 	view := h.slipHighlightsWithBoost(
 		ctx,
 		slip,

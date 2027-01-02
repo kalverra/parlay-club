@@ -177,3 +177,88 @@ func TestBuildTicketViewWithoutYoursFigures(t *testing.T) {
 		})
 	}
 }
+
+func TestPickDockSlimLegCountLabel(t *testing.T) {
+	t.Parallel()
+
+	makeTicket := func(n int, shared bool) TicketView {
+		legs := make([]TicketLegView, n)
+		for i := range legs {
+			legs[i] = TicketLegView{ID: int64(i + 1)}
+		}
+		return TicketView{Legs: legs, Shared: shared}
+	}
+
+	tests := []struct {
+		name string
+		dock PickDockView
+		want string
+	}{
+		{
+			name: "solo one leg",
+			dock: PickDockView{Picked: 1, Ticket: makeTicket(1, false)},
+			want: "1 leg",
+		},
+		{
+			name: "solo multiple legs",
+			dock: PickDockView{Picked: 3, Ticket: makeTicket(3, false)},
+			want: "3 legs",
+		},
+		{
+			name: "coop ticket shows total and yours",
+			dock: PickDockView{Picked: 2, Ticket: makeTicket(6, true)},
+			want: "6 legs (2 yours)",
+		},
+		{
+			name: "coop with zero of yours",
+			dock: PickDockView{Picked: 0, Ticket: makeTicket(2, true)},
+			want: "2 legs (0 yours)",
+		},
+		{
+			name: "coop where all legs are yours",
+			dock: PickDockView{Picked: 2, Ticket: makeTicket(2, true)},
+			want: "2 legs",
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, tc.dock.SlimLegCountLabel())
+		})
+	}
+}
+
+func TestBuildCrewTrayLegsRespectsVersusPrivacy(t *testing.T) {
+	t.Parallel()
+
+	const (
+		viewerID  int64 = 7
+		partnerID int64 = 8
+	)
+	names := map[int64]string{viewerID: "Ada", partnerID: "Grace"}
+	own := db.Leg{ID: 1, UserID: viewerID, MarketType: "ML", Selection: "BUF ML", Team: new("BUF"), Odds: -110}
+	theirs := db.Leg{
+		ID:         2,
+		UserID:     partnerID,
+		MarketType: "TEAM_TOTAL",
+		Selection:  "ARI Team Total Over 17.5",
+		Team:       new("ARI"),
+		Side:       new("OVER"),
+		Odds:       -110,
+	}
+	view := slips.View{Visible: []db.Leg{own, theirs}, Mine: []db.Leg{own}, Revealed: true}
+
+	coop := db.Slip{Mode: db.SlipModeCoOp, Status: db.SlipOpen}
+	crew := buildCrewTrayLegs(coop, view, names, nil, nil, SlipReviewView{}, nil, viewerID)
+	assert.Len(t, crew, 1)
+	assert.Equal(t, "Grace", crew[0].OwnerName)
+	assert.False(t, crew[0].Mine)
+	assert.Equal(t, "ARI", crew[0].RowName)
+	assert.Equal(t, "Team Total 17.5", crew[0].RowLine)
+	assert.Equal(t, "OVER", crew[0].SideBadge)
+
+	versus := db.Slip{Mode: db.SlipModeVersus, Status: db.SlipOpen}
+	assert.Nil(t, buildCrewTrayLegs(versus, view, names, nil, nil, SlipReviewView{}, nil, viewerID),
+		"versus slips must never populate crew legs even after reveal")
+}

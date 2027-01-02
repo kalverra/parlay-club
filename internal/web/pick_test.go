@@ -458,6 +458,8 @@ func TestPickCoOpDockMarksTeammateTilesAndSheetScopesLadder(t *testing.T) {
 	assert.Contains(t, dock, `data-dock-tile-owner>Grace</span>`)
 	assert.Contains(t, dock, "Theirs 52% · -110 → with yours 14% · +596",
 		"the bar compares the whole ticket with the viewer's own legs")
+	assert.Contains(t, dock, `class="ui-dock-slim-count">3 legs (2 yours)</span>`,
+		"the slim dock reports total ticket legs alongside the viewer's count")
 
 	tray := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(tray, httptest.NewRequestWithContext(
@@ -471,6 +473,12 @@ func TestPickCoOpDockMarksTeammateTilesAndSheetScopesLadder(t *testing.T) {
 		"the ladder sums the viewer's own legs, not the whole ticket")
 	assert.Equal(t, 2, strings.Count(trayBody, "data-leg-row"),
 		"the sheet lists only the viewer's own legs as rows")
+	assert.Contains(t, trayBody, `data-tray-crew-picks`,
+		"the Co-Op tray includes a collapsible crew picks section")
+	assert.Contains(t, trayBody, "Crew picks (1)")
+	assert.Contains(t, trayBody, `data-crew-leg-row`)
+	assert.Contains(t, trayBody, "Grace")
+	assert.Contains(t, trayBody, "KC")
 }
 
 func TestPickCoOpWithoutOwnLegsHidesEffectLine(t *testing.T) {
@@ -6738,6 +6746,8 @@ func TestPickDockHasTwoActingControls(t *testing.T) {
 			assert.Equal(t, "button", strings.ToLower(matches[1][1]))
 			assert.Contains(t, inner, `class="ui-dock-grabber"`)
 			assert.Contains(t, inner, `data-dock-toggle`)
+			assert.Contains(t, inner, `ui-dock-toggle-chevron`)
+			assert.NotContains(t, inner, `ui-dock-grabber-pill`)
 			assert.Contains(t, inner, `aria-expanded="true"`)
 			assert.Contains(t, inner, `data-track="dock-toggle"`)
 			assert.Contains(t, inner, `hx-disinherit="*"`)
@@ -6745,6 +6755,7 @@ func TestPickDockHasTwoActingControls(t *testing.T) {
 			assert.Contains(t, inner, `data-track="open-tray"`)
 			assert.Contains(t, inner, `hx-get="/slips/1/tray"`)
 			assert.Contains(t, inner, `class="ui-dock-slim"`)
+			assert.Contains(t, inner, `ui-dock-open-pill`)
 			assert.Contains(t, inner, `Open picks`)
 			assert.Equal(t, 5, strings.Count(inner, `data-dock-tile="`),
 				"eight legs keep five tiles and hand the last cell to the overflow tile")

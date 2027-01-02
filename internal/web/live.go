@@ -503,6 +503,7 @@ func (h *liveHandlers) buildLiveSlipCard(
 		now,
 		slip.Status,
 	)
+	applyLegOverlayFallback(legsByUser, slipEval.Legs, charts.Chart.LegOverlays)
 	liveGames, updatedISO, updatedLabel, err := sh.slipLiveGames(
 		ctx,
 		visibleLegs,

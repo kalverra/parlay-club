@@ -363,9 +363,10 @@
       </summary>
       <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-chance-receipt>
         {{if $receipt.Show}}
-          <p class="font-medium text-surface-ink">
+          <p class="mb-1 text-2xs font-medium">
             <a
               href="{{$receipt.LeadHref}}"
+              class="text-accent-text underline decoration-line-strong underline-offset-2 hover:opacity-80"
               data-term-drill="{{$receipt.Slug}}"
               {{if $receipt.Context}}data-term-drill-context="{{$receipt.Context}}"{{end}}
               data-term-drill-link="{{$receipt.LinkLabel}}"
@@ -391,7 +392,7 @@
           </section>
         {{end}}
         {{if $receipt.Show}}
-          <p class="mt-1"><a href="{{$receipt.FurtherHref}}">{{$receipt.LinkLabel}}</a></p>
+          <p class="mt-1.5 border-t border-line pt-1.5"><a href="{{$receipt.FurtherHref}}" class="font-medium text-accent-text underline decoration-line-strong underline-offset-2 hover:opacity-80">{{$receipt.LinkLabel}}</a></p>
         {{end}}
       </div>
     </details>
@@ -480,7 +481,6 @@
 {{define "bet-research-control"}}
   {{- $previewURL := .PreviewURL -}}
   {{- $url := .URL -}}
-  {{- $pill := .Pill -}}
   {{if $previewURL}}
     <details class="group min-w-0 open:basis-full">
       <summary
@@ -489,15 +489,13 @@
         data-load-once
         hx-target="next [data-bet-preview-body]"
         hx-swap="innerHTML"
-        class="{{if $pill}}inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink transition-colors hover:border-accent hover:bg-accent-soft [&::-webkit-details-marker]:hidden{{else}}inline-flex cursor-pointer list-none items-center gap-1 text-2xs font-medium text-surface-2-ink-muted hover:text-surface-2-ink [&::-webkit-details-marker]:hidden{{end}}"
+        class="ui-tap-pill inline-flex cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink transition-colors hover:border-accent hover:bg-accent-soft [&::-webkit-details-marker]:hidden"
       >
-        {{if $pill}}
-          <svg class="h-3 w-3 text-surface-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-            <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
-          </svg>
-        {{end}}
-        <span{{if not $pill}} class="underline decoration-line-strong underline-offset-2"{{end}}><span>Research</span></span>
-        <span class="ui-disclosure-chevron text-surface-ink-muted" aria-hidden="true">&#9662;</span>
+        <svg class="h-3 w-3 shrink-0 text-surface-2-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
+        </svg>
+        <span>Research</span>
+        <span class="ui-disclosure-chevron text-surface-2-ink-muted" aria-hidden="true">&#9662;</span>
       </summary>
       <div class="ui-disclosure-body mt-2 rounded-lg border border-line bg-surface px-3 pb-2.5 shadow-sm" data-bet-preview-body>
         <p class="pt-2 text-xs text-surface-ink-muted">Loading line drivers&hellip;</p>
@@ -506,13 +504,11 @@
   {{else if $url}}
     <a
       href="{{$url}}"
-      class="{{if $pill}}inline-flex items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink transition-colors hover:border-accent hover:bg-accent-soft{{else}}shrink-0 text-2xs font-medium text-surface-2-ink-muted underline decoration-line-strong underline-offset-2 hover:text-surface-2-ink{{end}}"
+      class="ui-tap-pill inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink transition-colors hover:border-accent hover:bg-accent-soft"
     >
-      {{if $pill}}
-        <svg class="h-3 w-3 text-surface-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-          <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
-        </svg>
-      {{end}}
+      <svg class="h-3 w-3 shrink-0 text-surface-2-ink-muted" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <path d="M2.5 13.5h11M4.5 11V7.5M8 11V4.5M11.5 11V6" stroke-linecap="round" />
+      </svg>
       <span>Research</span>
       <span aria-hidden="true">&rarr;</span>
     </a>

@@ -702,6 +702,7 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		now,
 		slip.Status,
 	)
+	applyLegOverlayFallback(legsByUser, legProgs, slipChart.LegOverlays)
 	attachLegSymbols(legsByUser, review)
 
 	placedCount, reopenConfirm, memberViews := buildSlipMemberViews(members, legsByUser, hasUser, viewerID)

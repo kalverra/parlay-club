@@ -40,10 +40,29 @@ type PickDockView struct {
 	Breakdown             SlipCompoundingView
 	Ticket                TicketView
 	Legs                  []TrayLegView
+	CrewLegs              []TrayLegView
 	Review                SlipReviewView
 	HasConstructionReview bool // adds the #construction-review anchor target
 	ActionLabel           string
 	ActionHref            string
+}
+
+// SlimLegCountLabel returns the leg count the slim dock prints beside the
+// combined ticket chance and payout. Shared Co-Op tickets show the full
+// ticket count so it matches the odds beside it.
+func (d PickDockView) SlimLegCountLabel() string {
+	total := len(d.Ticket.Legs)
+	if total == 0 {
+		total = d.Picked
+	}
+	unit := "legs"
+	if total == 1 {
+		unit = "leg"
+	}
+	if d.Ticket.Shared && total != d.Picked {
+		return fmt.Sprintf("%d %s (%d yours)", total, unit, d.Picked)
+	}
+	return fmt.Sprintf("%d %s", total, unit)
 }
 
 // TrayBankrollView carries the private bankroll suggestion chip and soft limit
@@ -248,6 +267,7 @@ func (h *pickHandlers) dockFrom(
 	dock.Ticket = buildTicketView(
 		slip, view, reviewed, names, legHits, previewStake, viewerID,
 	)
+	dock.CrewLegs = buildCrewTrayLegs(slip, view, names, visuals, legHits, review, symbols, viewerID)
 	conviction := convictionInputFromLegs(view.Mine, breakdown.Steps, viewerID)
 	if err := h.attachTrayBankroll(
 		ctx, &dock, slip, viewerID, view.Mine, combined, breakdown.FairCombinedProb, conviction, now,
@@ -509,6 +529,53 @@ func buildTrayLegs(
 		})
 	}
 	return trayLegs, combinedLegs
+}
+
+func buildCrewTrayLegs(
+	slip db.Slip,
+	view slips.View,
+	names map[int64]string,
+	visuals map[int64]LegVisual,
+	legHits map[int64]analyzer.HitChance,
+	review SlipReviewView,
+	symbols map[int64]LintSymbolView,
+	viewerID int64,
+) []TrayLegView {
+	// Versus slips never show opponents' picks in the tray even after reveal.
+	if slip.Mode.IsVersus() {
+		return nil
+	}
+	var out []TrayLegView
+	for _, leg := range view.Visible {
+		if leg.UserID == viewerID {
+			continue
+		}
+		sideBadge, sideClass := legSideBadge(leg.Side)
+		rowName, rowLine := legRowLabels(leg)
+		tileTop, tileLine := tileLabels(leg)
+		priceChance := newPriceChanceView(leg.Odds, legHits[leg.ID])
+		priceChance.HideChance = true
+		priceChance.PriceClass = "ui-odds"
+		priceChance.AriaLabel = priceChance.ariaLabel()
+		out = append(out, TrayLegView{
+			ID:          leg.ID,
+			Selection:   leg.Selection,
+			Visual:      visuals[leg.ID],
+			RowName:     rowName,
+			RowLine:     rowLine,
+			TileTop:     tileTop,
+			TileLine:    tileLine,
+			OwnerName:   names[leg.UserID],
+			Mine:        false,
+			SideBadge:   sideBadge,
+			SideClass:   sideClass,
+			Odds:        formatOdds(leg.Odds),
+			PriceChance: priceChance,
+			Review:      review.Legs[leg.ID],
+			LintSymbol:  symbols[leg.ID],
+		})
+	}
+	return out
 }
 
 // viewerPreviewStake returns the viewer's most recently logged positive wager

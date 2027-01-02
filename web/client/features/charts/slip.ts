@@ -27,6 +27,10 @@ export interface SlipChartState {
   activeSlipChartOverlays: Map<string, string>;
   activeScrubChart: Element | null;
   activeScrubPointerId: number | null;
+  pinnedScrubChart: Element | null;
+  scrubStartX: number;
+  scrubMoved: boolean;
+  scrubWasPinned: boolean;
 }
 
 export function createSlipChartState(): SlipChartState {
@@ -34,17 +38,40 @@ export function createSlipChartState(): SlipChartState {
     activeSlipChartOverlays: new Map<string, string>(),
     activeScrubChart: null,
     activeScrubPointerId: null,
+    pinnedScrubChart: null,
+    scrubStartX: 0,
+    scrubMoved: false,
+    scrubWasPinned: false,
   };
+}
+
+function isInShareCard(el: Element | null): boolean {
+  return Boolean(el && el.closest("[data-share-card]"));
+}
+
+function chartHasScrubPoints(chart: Element): boolean {
+  if (isInShareCard(chart)) {
+    return false;
+  }
+  if (parseScrubPoints(chart.getAttribute("data-chart-points")).length > 0) {
+    return true;
+  }
+  for (const legGroup of chart.querySelectorAll("[data-overlay-leg][data-leg-points]")) {
+    if (!legGroup.hasAttribute("hidden") && parseScrubPoints(legGroup.getAttribute("data-leg-points")).length > 0) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function setToggleButtonClasses(button: Element, pressed: boolean, isChip: boolean): void {
   if (isChip) {
     button.classList.toggle("border-accent", pressed);
     button.classList.toggle("bg-accent-soft", pressed);
-    button.classList.toggle("text-ink", pressed);
+    button.classList.toggle("text-surface-ink", pressed);
     button.classList.toggle("border-line-strong", !pressed);
     button.classList.toggle("bg-surface", !pressed);
-    button.classList.toggle("text-ink-muted", !pressed);
+    button.classList.toggle("text-surface-ink-muted", !pressed);
     return;
   }
   button.classList.toggle("border-accent", pressed);
@@ -54,7 +81,7 @@ export function setToggleButtonClasses(button: Element, pressed: boolean, isChip
 }
 
 export function applySlipChartOverlay(state: SlipChartState, chart: Element | null, doc: Document = document): void {
-  if (!chart) {
+  if (!chart || isInShareCard(chart)) {
     return;
   }
   const slipID = chart.getAttribute("data-slip-chart");
@@ -115,10 +142,16 @@ export function applySlipChartOverlay(state: SlipChartState, chart: Element | nu
     }
   }
 
+  if (state.pinnedScrubChart === chart) {
+    state.pinnedScrubChart = null;
+  }
   hideChartScrub(chart);
 
   const buttons = doc.querySelectorAll(`[data-chart-toggle-leg][data-chart-slip="${escapeAttrValue(slipID)}"]`);
   for (const button of buttons) {
+    if (isInShareCard(button)) {
+      continue;
+    }
     const buttonLegID = button.getAttribute("data-chart-toggle-leg") || "";
     const pressed = buttonLegID === selectedLegID;
     button.setAttribute("aria-pressed", pressed ? "true" : "false");
@@ -201,7 +234,7 @@ export function formatScrubReadout(pt: ScrubPoint): string {
 }
 
 export function showChartScrub(state: SlipChartState, chart: Element | null, clientX: number): void {
-  if (!chart) {
+  if (!chart || isInShareCard(chart)) {
     return;
   }
   const svg = chart.querySelector("svg");
@@ -242,6 +275,7 @@ export function showChartScrub(state: SlipChartState, chart: Element | null, cli
 
   if (readout) {
     readout.textContent = formatScrubReadout(pt);
+    readout.removeAttribute("data-scrub-empty");
   }
 }
 
@@ -256,6 +290,7 @@ export function hideChartScrub(chart: Element | null): void {
   const readout = chart.querySelector("[data-chart-readout]");
   if (readout) {
     readout.textContent = "";
+    readout.toggleAttribute("data-scrub-empty", chartHasScrubPoints(chart));
   }
 }
 
@@ -266,6 +301,9 @@ export function restoreSlipChartOverlays(
 ): void {
   state.activeScrubChart = null;
   state.activeScrubPointerId = null;
+  state.pinnedScrubChart = null;
+  state.scrubWasPinned = false;
+  state.scrubMoved = false;
   const scope: ParentNode = root instanceof Element || root instanceof Document ? root : doc;
   if (scope instanceof Element && scope.matches("[data-slip-chart]")) {
     applySlipChartOverlay(state, scope, doc);
@@ -290,6 +328,9 @@ export function toggleSlipChartOverlay(
   }
 
   for (const chart of doc.querySelectorAll(`[data-slip-chart="${escapeAttrValue(slipID)}"]`)) {
+    if (isInShareCard(chart)) {
+      continue;
+    }
     applySlipChartOverlay(state, chart, doc);
   }
 }
@@ -299,8 +340,13 @@ function clearActiveScrub(state: SlipChartState, event: PointerEvent): void {
     return;
   }
   hideChartScrub(state.activeScrubChart);
+  if (state.pinnedScrubChart === state.activeScrubChart) {
+    state.pinnedScrubChart = null;
+  }
   state.activeScrubChart = null;
   state.activeScrubPointerId = null;
+  state.scrubWasPinned = false;
+  state.scrubMoved = false;
 }
 
 export function initSlipCharts(ctx: ClientContext): void {
@@ -309,13 +355,21 @@ export function initSlipCharts(ctx: ClientContext): void {
   document.addEventListener("pointerdown", (event) => {
     const pointerTarget = event.target instanceof Element ? event.target : null;
     const svg = pointerTarget ? pointerTarget.closest("[data-slip-chart] svg") : null;
-    if (!svg) {
+    const chart = svg ? svg.closest("[data-slip-chart]") : null;
+    if (!svg || !chart || isInShareCard(chart)) {
+      if (state.pinnedScrubChart && (!pointerTarget || !state.pinnedScrubChart.contains(pointerTarget))) {
+        hideChartScrub(state.pinnedScrubChart);
+        state.pinnedScrubChart = null;
+      }
       return;
     }
-    const chart = svg.closest("[data-slip-chart]");
-    if (!chart) {
-      return;
+    if (state.pinnedScrubChart && state.pinnedScrubChart !== chart) {
+      hideChartScrub(state.pinnedScrubChart);
+      state.pinnedScrubChart = null;
     }
+    state.scrubWasPinned = state.pinnedScrubChart === chart;
+    state.scrubStartX = event.clientX;
+    state.scrubMoved = false;
     state.activeScrubChart = chart;
     state.activeScrubPointerId = event.pointerId;
     showChartScrub(state, chart, event.clientX);
@@ -323,6 +377,9 @@ export function initSlipCharts(ctx: ClientContext): void {
 
   document.addEventListener("pointermove", (event) => {
     if (state.activeScrubChart && event.pointerId === state.activeScrubPointerId) {
+      if (Math.abs(event.clientX - state.scrubStartX) > 4) {
+        state.scrubMoved = true;
+      }
       showChartScrub(state, state.activeScrubChart, event.clientX);
       return;
     }
@@ -331,14 +388,34 @@ export function initSlipCharts(ctx: ClientContext): void {
       const svg = pointerTarget ? pointerTarget.closest("[data-slip-chart] svg") : null;
       if (svg) {
         const chart = svg.closest("[data-slip-chart]");
-        if (chart) {
+        if (chart && !isInShareCard(chart)) {
           showChartScrub(state, chart, event.clientX);
         }
       }
     }
   });
 
-  document.addEventListener("pointerup", (event) => clearActiveScrub(state, event));
+  document.addEventListener("pointerup", (event) => {
+    if (!state.activeScrubChart || event.pointerId !== state.activeScrubPointerId) {
+      return;
+    }
+    if (event.pointerType === "mouse") {
+      clearActiveScrub(state, event);
+      return;
+    }
+    const chart = state.activeScrubChart;
+    const unpin = state.scrubWasPinned && !state.scrubMoved;
+    state.activeScrubChart = null;
+    state.activeScrubPointerId = null;
+    state.scrubWasPinned = false;
+    state.scrubMoved = false;
+    if (unpin) {
+      hideChartScrub(chart);
+      state.pinnedScrubChart = null;
+    } else {
+      state.pinnedScrubChart = chart;
+    }
+  });
   document.addEventListener("pointercancel", (event) => clearActiveScrub(state, event));
 
   document.addEventListener("pointerout", (event) => {
@@ -354,7 +431,10 @@ export function initSlipCharts(ctx: ClientContext): void {
       return;
     }
     const chart = svg.closest("[data-slip-chart]");
-    if (chart) {
+    if (chart && !isInShareCard(chart)) {
+      if (state.pinnedScrubChart === chart) {
+        state.pinnedScrubChart = null;
+      }
       hideChartScrub(chart);
     }
   });
@@ -362,7 +442,7 @@ export function initSlipCharts(ctx: ClientContext): void {
   document.addEventListener("click", (event) => {
     const chartTarget = event.target instanceof Element ? event.target : null;
     const toggle = chartTarget ? chartTarget.closest("[data-chart-toggle-leg][data-chart-slip]") : null;
-    if (!toggle) {
+    if (!toggle || isInShareCard(toggle)) {
       return;
     }
 
@@ -372,6 +452,19 @@ export function initSlipCharts(ctx: ClientContext): void {
     }
     const legID = toggle.getAttribute("data-chart-toggle-leg") || "";
     toggleSlipChartOverlay(state, slipID, legID);
+
+    if (!toggle.closest("[data-slip-chart]")) {
+      for (const mainChart of document.querySelectorAll(`[data-slip-chart="${escapeAttrValue(slipID)}"]`)) {
+        if (isInShareCard(mainChart)) {
+          continue;
+        }
+        const rect = mainChart.getBoundingClientRect();
+        if ((rect.top < 48 || rect.bottom > window.innerHeight) && typeof mainChart.scrollIntoView === "function") {
+          mainChart.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        break;
+      }
+    }
   });
 
   ctx.bus.on("htmx:afterSwap", () => {

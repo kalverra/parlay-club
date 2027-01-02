@@ -73,6 +73,7 @@ func TestFormatOddsCallSitesAreListed(t *testing.T) {
 		"internal/web/market_eval.go:buildPriceTagViews":     "legacy AvgOdds string kept beside the rendered AvgOddsPriceChance pair",
 		"internal/web/modes.go:buildVersusBoardView":         "legacy CombinedOdds and HitOdds strings gate the rendered PriceChance pairs",
 		"internal/web/pick_tray.go:buildTicketView":          "combined price string feeds the rendered Ticket PriceChance pair",
+		"internal/web/pick_tray.go:buildCrewTrayLegs":        "legacy Crew TrayLegView Odds string kept beside the rendered PriceChance pair",
 		"internal/web/pick_tray.go:buildTrayLegs":            "legacy TrayLegView Odds string kept beside the rendered PriceChance pair",
 		"internal/web/pick_detail.go:pickRowView":            "legacy PickRowView Price string kept beside the rendered PriceChance pair",
 		"internal/web/pick_detail.go:pickRowFromLeg":         "legacy PickRowView Price string kept beside the rendered PriceChance pair",
@@ -172,6 +173,7 @@ func TestHideChanceIsListed(t *testing.T) {
 	allowed := map[string]string{
 		"internal/web/price_chance.go:withoutChance":           "shared helper for rows that already render a chance pill beside the price",
 		"internal/web/pick_detail.go:pickRowView":              "pick board cells already render leg-review-inline beside the price",
+		"internal/web/pick_tray.go:buildCrewTrayLegs":          "crew tray rows already render a chance pill beside the price",
 		"internal/web/pick_tray.go:buildTrayLegs":              "tray rows already render leg-review-pills beside the price",
 		"templates/partials_slip.html:slip-panel":              "slip leg rows render leg-review-pills beside the hidden-chance price pair",
 		"templates/partials_highlights.html:highlight-leg-row": "highlight rows render leg-review-pills beside the hidden-chance price pair",

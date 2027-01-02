@@ -12,6 +12,11 @@ import type { StorageLike } from "../core/storage.ts";
 
 const dockSeenStoragePrefix = "pc_dock_seen_";
 export const DOCK_QUIET_MS = 8000;
+export const DOCK_STRIP_DRAG_PX = 8;
+
+export function shouldSuppressDockStripClick(startX: number | null, endX: number): boolean {
+  return startX !== null && Math.abs(endX - startX) > DOCK_STRIP_DRAG_PX;
+}
 
 export type DockDisplayState = "full" | "slim";
 
@@ -268,19 +273,55 @@ export function syncPickDockPulse(state: DockState, root: Element | Document, do
 
 export function initDock(ctx: ClientContext): void {
   const state = createDockState();
+  let stripDragStartX: number | null = null;
+  let suppressNextDockClick = false;
 
   window.addEventListener("resize", () => {
     observeDockReserve(state);
   });
 
-  document.addEventListener("click", (event) => {
+  document.addEventListener("pointerdown", (event) => {
     const target = event.target instanceof Element ? event.target : null;
-    if (!target || !target.closest("[data-dock-toggle]")) {
-      return;
-    }
-    event.preventDefault();
-    toggleDockState(state);
+    stripDragStartX = target && target.closest(".ui-dock-tiles") ? event.clientX : null;
+    suppressNextDockClick = false;
   });
+
+  document.addEventListener("pointermove", (event) => {
+    if (stripDragStartX !== null && shouldSuppressDockStripClick(stripDragStartX, event.clientX)) {
+      suppressNextDockClick = true;
+    }
+  });
+
+  document.addEventListener("pointerup", (event) => {
+    if (shouldSuppressDockStripClick(stripDragStartX, event.clientX)) {
+      suppressNextDockClick = true;
+    }
+    stripDragStartX = null;
+  });
+
+  document.addEventListener("pointercancel", () => {
+    stripDragStartX = null;
+    suppressNextDockClick = false;
+  });
+
+  document.addEventListener(
+    "click",
+    (event) => {
+      const target = event.target instanceof Element ? event.target : null;
+      if (target && target.closest(".ui-dock-bar") && suppressNextDockClick) {
+        suppressNextDockClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (!target || !target.closest("[data-dock-toggle]")) {
+        return;
+      }
+      event.preventDefault();
+      toggleDockState(state);
+    },
+    true,
+  );
 
   const start = () => {
     syncPickDockPulse(state, document);

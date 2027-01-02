@@ -26,7 +26,15 @@ import { initScrollState } from "./features/scroll-state.ts";
 import { closeUniversalSearch, initSearch, modalTriggerOutsideSearch } from "./features/search.ts";
 import { initServiceWorker } from "./features/service-worker.ts";
 import { handleShareClick, initShare } from "./features/share.ts";
-import { closeGroupSwitcher, closeHelpPopovers, handleSheetClick, initSheets } from "./features/sheets.ts";
+import {
+  closeGroupSwitcher,
+  closeHelpPopovers,
+  closeLegGradeMenus,
+  closeReceiptPills,
+  closeSlipOverflows,
+  handleSheetClick,
+  initSheets,
+} from "./features/sheets.ts";
 import { initSlipCreate } from "./features/slip-create.ts";
 import { initStakePreview } from "./features/stake-preview.ts";
 import { initStrips } from "./features/strips.ts";
@@ -71,6 +79,9 @@ document.addEventListener("click", (event) => {
   }
   closeGroupSwitcher(event);
   closeHelpPopovers(event);
+  closeSlipOverflows(event);
+  closeLegGradeMenus(event);
+  closeReceiptPills(event);
 });
 initForms(ctx);
 initSandboxPhone(ctx);

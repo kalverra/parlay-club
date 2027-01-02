@@ -1,42 +1,72 @@
 {{define "slip-live-hero-body"}}
-  <div class="flex flex-wrap items-center justify-between gap-2">
-    <div class="flex min-w-0 items-center gap-2">
-      <span class="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold {{.Live.BadgeClass}}">
-        {{.Live.StatusLabel}}
-      </span>
-      <span class="truncate text-sm font-medium text-surface-ink">{{.Live.Summary}}</span>
+  {{if .IsShare}}
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div class="flex min-w-0 items-center gap-2">
+        <span class="shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold {{.Live.BadgeClass}}">
+          {{.Live.StatusLabel}}
+        </span>
+        <span class="truncate text-sm font-medium text-surface-ink">{{.Live.Summary}}</span>
+      </div>
     </div>
-    {{if not .IsShare}}
-      {{template "help-bubble" (dict "Href" (printf "/docs?from=/slips/%d#sys-live" .SlipID) "Label" "How live hit chance works")}}
-    {{end}}
-  </div>
 
-  <div class="mt-3 grid grid-cols-2 gap-2">
-    <div class="rounded-lg border border-line bg-surface-2 px-3 py-2">
-      <p class="text-2xs font-medium uppercase tracking-wide text-surface-ink-muted">Before</p>
-      <p class="mt-0.5 text-base font-semibold tabular-nums text-surface-ink">
-        {{if .Live.PreGameChance}}{{.Live.PreGameChance}}{{else}}&mdash;{{end}}
-      </p>
+    <div class="mt-3 grid grid-cols-2 gap-2">
+      <div class="rounded-lg border border-line bg-surface-2 px-3 py-2">
+        <p class="text-2xs font-medium uppercase tracking-wide text-surface-ink-muted">Before</p>
+        <p class="mt-0.5 text-base font-semibold tabular-nums text-surface-ink">
+          {{if .Live.PreGameChance}}{{.Live.PreGameChance}}{{else}}&mdash;{{end}}
+        </p>
+      </div>
+      <div class="rounded-lg border border-line bg-surface-2 px-3 py-2">
+        <p class="text-2xs font-medium uppercase tracking-wide text-surface-ink-muted">Now</p>
+        <div class="mt-0.5 flex flex-wrap items-baseline gap-1.5">
+          <span class="text-base font-semibold tabular-nums text-surface-ink">
+            {{if .Live.LiveChance}}{{.Live.LiveChance}}{{else}}&mdash;{{end}}
+          </span>
+          {{if .Live.ProbDelta}}
+            <span class="rounded px-1.5 py-0.5 text-2xs font-semibold tabular-nums {{if eq .Live.ProbTrend "up"}}bg-positive-soft text-positive-ink{{else if eq .Live.ProbTrend "down"}}bg-danger-soft text-danger-ink{{else}}bg-surface text-surface-ink-muted{{end}}">
+              {{.Live.ProbDelta}}
+            </span>
+          {{end}}
+        </div>
+      </div>
     </div>
-    <div class="rounded-lg border border-line bg-surface-2 px-3 py-2">
-      <p class="text-2xs font-medium uppercase tracking-wide text-surface-ink-muted">Now</p>
-      <div class="mt-0.5 flex flex-wrap items-baseline gap-1.5">
-        <span class="text-base font-semibold tabular-nums text-surface-ink" {{if not .IsShare}}data-live-key="parlay-prob:{{.SlipID}}"{{end}}>
+
+    {{template "segmented-bar" (dict "Class" "mt-3" "Height" "h-2" "Gap" "gap-1" "Label" "Live parlay progress" "ProgressPct" .Live.ProgressPct "BarClass" .Live.BarClass "Segments" .Live.Segments "DataAttr" "parlay")}}
+  {{else}}
+    <div class="flex items-center justify-between gap-2">
+      <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
+        <span class="text-2xs font-medium uppercase tracking-wide text-surface-ink-muted">Now</span>
+        <span class="text-xl font-bold leading-none tabular-nums text-surface-ink" data-live-key="parlay-prob:{{.SlipID}}">
           {{if .Live.LiveChance}}{{.Live.LiveChance}}{{else}}&mdash;{{end}}
         </span>
         {{if .Live.ProbDelta}}
-          <span class="rounded px-1.5 py-0.5 text-2xs font-semibold tabular-nums {{if eq .Live.ProbTrend "up"}}bg-positive-soft text-positive-ink{{else if eq .Live.ProbTrend "down"}}bg-danger-soft text-danger-ink{{else}}bg-surface text-surface-ink-muted{{end}}">
+          <span class="rounded px-1.5 py-0.5 text-2xs font-semibold tabular-nums {{if eq .Live.ProbTrend "up"}}bg-positive-soft text-positive-ink{{else if eq .Live.ProbTrend "down"}}bg-danger-soft text-danger-ink{{else}}bg-surface-2 text-surface-ink-muted{{end}}">
             {{.Live.ProbDelta}}
           </span>
         {{end}}
+        <span class="text-xs tabular-nums text-surface-ink-muted">
+          Before {{if .Live.PreGameChance}}{{.Live.PreGameChance}}{{else}}&mdash;{{end}}
+        </span>
+      </div>
+      <div class="flex shrink-0 items-center gap-1.5">
+        {{if ne .Live.State "LIVE"}}
+          <span class="shrink-0 rounded-full border px-2 py-0.5 text-2xs font-semibold {{.Live.BadgeClass}}">
+            {{.Live.StatusLabel}}
+          </span>
+        {{end}}
+        {{template "help-bubble" (dict "Href" (printf "/docs?from=/slips/%d#sys-live" .SlipID) "Label" "How live hit chance works")}}
       </div>
     </div>
-  </div>
 
-  {{template "segmented-bar" (dict "Class" "mt-3" "Height" "h-2" "Gap" "gap-1" "Label" "Live parlay progress" "ProgressPct" .Live.ProgressPct "BarClass" .Live.BarClass "Segments" .Live.Segments "DataAttr" "parlay")}}
+    <div class="mt-1.5 flex items-center justify-between gap-2">
+      <span class="truncate text-xs font-medium text-surface-ink">{{.Live.Summary}}</span>
+    </div>
+
+    {{template "segmented-bar" (dict "Class" "mt-1.5" "Height" "h-1.5" "Gap" "gap-1" "Label" "Live parlay progress" "ProgressPct" .Live.ProgressPct "BarClass" .Live.BarClass "Segments" .Live.Segments "DataAttr" "parlay")}}
+  {{end}}
 
   {{if .Live.Chart.Show}}
-    <div class="mt-3 rounded-lg border border-line bg-surface-2 p-2.5" data-slip-chart="{{.SlipID}}" data-auto-max="{{.Live.Chart.AutoMaxPct}}"{{if .Live.Chart.ScrubPointsJSON}} data-chart-points="{{.Live.Chart.ScrubPointsJSON}}"{{end}}>
+    <div class="{{if .IsShare}}mt-3{{else}}mt-2{{end}} rounded-lg border border-line bg-surface-2 p-2" data-slip-chart="{{.SlipID}}" data-auto-max="{{.Live.Chart.AutoMaxPct}}"{{if .Live.Chart.ScrubPointsJSON}} data-chart-points="{{.Live.Chart.ScrubPointsJSON}}"{{end}}>
       <div class="mb-0.5 flex items-center justify-between gap-2 text-2xs font-medium text-surface-ink-muted">
         <div class="flex min-w-0 items-center gap-2">
           <span class="shrink-0">Hit chance</span>
@@ -53,10 +83,10 @@
         </div>
         <span class="shrink-0 tabular-nums" data-chart-ymax>0&ndash;{{.Live.Chart.AutoMaxPct}}%</span>
       </div>
-      <div class="mb-1 h-4 truncate text-2xs font-medium tabular-nums text-surface-ink-muted" data-chart-readout aria-live="polite"></div>
-      <svg viewBox="0 0 320 112" class="block h-28 w-full touch-pan-y select-none overflow-visible" role="img" aria-label="Live hit chance chart">
+      <div class="mb-0.5 h-4 truncate text-2xs font-medium tabular-nums text-surface-ink-muted" data-chart-readout aria-live="polite"></div>
+      <svg viewBox="0 0 320 112" class="block {{if .IsShare}}h-28{{else}}h-24{{end}} w-full touch-pan-y select-none overflow-visible" role="img" aria-label="Live hit chance chart">
         <defs>
-          <linearGradient id="slip-chart-grad-{{.SlipID}}" x1="0" y1="0" x2="0" y2="1" class="{{.Live.Chart.StrokeClass}}">
+          <linearGradient id="slip-chart-grad-{{if .IsShare}}share-{{end}}{{.SlipID}}" x1="0" y1="0" x2="0" y2="1" class="{{.Live.Chart.StrokeClass}}">
             <stop offset="0%" stop-color="currentColor" stop-opacity="0.22" />
             <stop offset="100%" stop-color="currentColor" stop-opacity="0" />
           </linearGradient>
@@ -78,7 +108,7 @@
             <text x="10" y="{{printf "%.1f" .Live.Chart.PreGameAutoLabelY}}" text-anchor="start" fill="currentColor" class="text-xs font-medium tabular-nums text-surface-ink-subtle">{{.Live.Chart.PreGameLabel}}</text>
           {{end}}
           {{if .Live.Chart.SlipAreaAuto}}
-            <path d="{{.Live.Chart.SlipAreaAuto}}" fill="url(#slip-chart-grad-{{.SlipID}})" class="{{.Live.Chart.StrokeClass}}" />
+            <path d="{{.Live.Chart.SlipAreaAuto}}" fill="url(#slip-chart-grad-{{if .IsShare}}share-{{end}}{{.SlipID}})" class="{{.Live.Chart.StrokeClass}}" />
           {{end}}
           <path d="{{.Live.Chart.SlipPathAuto}}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="{{.Live.Chart.StrokeClass}}" />
           {{range .Live.Chart.Markers}}
@@ -160,7 +190,7 @@
 {{end}}
 
 {{define "leg-live-progress-block"}}
-  <div class="mt-2 space-y-1.5" {{if not .IsShare}}data-leg-live-progress {{end}}data-live-state="{{.Live.State}}">
+  <div class="mt-1.5 space-y-1" {{if not .IsShare}}data-leg-live-progress {{end}}data-live-state="{{.Live.State}}">
     {{template "segmented-bar" (dict "Class" "" "Height" "h-1.5" "Gap" "gap-0.5" "Label" "Leg live progress" "ProgressPct" .Live.ProgressPct "BarClass" .Live.BarClass "Segments" .Live.Segments "DataAttr" "leg")}}
     <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-2xs text-surface-ink-muted">
       <span class="min-w-0 truncate" {{if not .IsShare}}data-live-key="leg-stat:{{.LegID}}"{{end}}>
@@ -252,7 +282,7 @@
 {{end}}
 
 {{define "live-game-progress-bar"}}
-  {{if ne .Game.Status "UNLINKED"}}
+  {{if and (ne .Game.Status "UNLINKED") (ne .Game.Status "SCHEDULED")}}
     <div
       class="mt-2.5"
       role="progressbar"
@@ -365,7 +395,7 @@
 {{define "live-leg-research-disclosure"}}
   {{if .LiveResearchURL}}
     <details
-      class="group/leg-research mt-1.5"
+      class="group/leg-research mt-1"
       data-live-leg-research="{{.ID}}"
       hx-get="{{.LiveResearchURL}}"
       hx-trigger="toggle once"
@@ -403,9 +433,9 @@
                 <div class="flex min-w-0 flex-1 items-start gap-2">
                   {{template "leg-visual" .Leg.Visual}}
                   <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-center gap-1.5">
+                    <div class="flex items-start gap-1.5">
                       {{template "side-badge" .Leg}}
-                      <a href="/slips/{{.SlipID}}" class="ui-identity-wrap min-w-0 text-sm font-medium text-surface-ink hover:underline">{{.Leg.Selection}}</a>
+                      <a href="/slips/{{.SlipID}}" class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium text-surface-ink hover:underline">{{.Leg.Selection}}</a>
                       {{template "leg-lint-symbol" .Leg.LintSymbol}}
                     </div>
                     <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
@@ -415,9 +445,11 @@
                         <span class="ui-identity-wrap text-surface-2-ink-muted">{{.GroupName}}</span>
                       </a>
                       {{template "price-chance" (explainChance .Leg.PriceChance "live" "/live")}}
-                      <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Leg.Result}}">
-                        {{resultLabel .Leg.Result .Leg.GradedBy}}
-                      </span>
+                      {{if ne .Leg.Result "PENDING"}}
+                        <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Leg.Result}}">
+                          {{resultLabel .Leg.Result .Leg.GradedBy}}
+                        </span>
+                      {{end}}
                     </div>
                   </div>
                 </div>

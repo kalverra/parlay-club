@@ -5,6 +5,7 @@ import type { StorageLike } from "../core/storage.ts";
 import { withGlobals } from "../core/test-globals.ts";
 import {
   DOCK_QUIET_MS,
+  DOCK_STRIP_DRAG_PX,
   applyDockState,
   clearDockQuietTimer,
   createDockState,
@@ -14,6 +15,7 @@ import {
   measureDockReserve,
   observeDockReserve,
   readDockSeen,
+  shouldSuppressDockStripClick,
   syncPickDockPulse,
   toggleDockState,
   writeDockSeen,
@@ -264,6 +266,14 @@ void test("applyDockState starts full on first load (including empty slip) and s
   clearDockQuietTimer(state);
 });
 
+void test("shouldSuppressDockStripClick suppresses clicks only after horizontal drag past threshold", () => {
+  assert.equal(shouldSuppressDockStripClick(null, 20), false);
+  assert.equal(shouldSuppressDockStripClick(100, 100), false);
+  assert.equal(shouldSuppressDockStripClick(100, 100 + DOCK_STRIP_DRAG_PX), false);
+  assert.equal(shouldSuppressDockStripClick(100, 100 + DOCK_STRIP_DRAG_PX + 1), true);
+  assert.equal(shouldSuppressDockStripClick(100, 100 - DOCK_STRIP_DRAG_PX - 1), true);
+});
+
 void test("markDockSeen slims the dock and toggleDockState switches both ways", () => {
   const storage = new FakeStorage();
   const state = createDockState();
@@ -290,6 +300,14 @@ void test("markDockSeen slims the dock and toggleDockState switches both ways", 
     assert.equal(readDockSeen("9", storage), "1::100");
   });
   clearDockQuietTimer(state);
+});
+
+void test("shouldSuppressDockStripClick suppresses clicks only after horizontal drag past threshold", () => {
+  assert.equal(shouldSuppressDockStripClick(null, 20), false);
+  assert.equal(shouldSuppressDockStripClick(100, 100), false);
+  assert.equal(shouldSuppressDockStripClick(100, 100 + DOCK_STRIP_DRAG_PX), false);
+  assert.equal(shouldSuppressDockStripClick(100, 100 + DOCK_STRIP_DRAG_PX + 1), true);
+  assert.equal(shouldSuppressDockStripClick(100, 100 - DOCK_STRIP_DRAG_PX - 1), true);
 });
 
 void test("quiet timer slims the dock after DOCK_QUIET_MS without resetting on identical swaps", () => {
@@ -331,4 +349,12 @@ void test("quiet timer slims the dock after DOCK_QUIET_MS without resetting on i
     },
   );
   clearDockQuietTimer(state);
+});
+
+void test("shouldSuppressDockStripClick suppresses clicks only after horizontal drag past threshold", () => {
+  assert.equal(shouldSuppressDockStripClick(null, 20), false);
+  assert.equal(shouldSuppressDockStripClick(100, 100), false);
+  assert.equal(shouldSuppressDockStripClick(100, 100 + DOCK_STRIP_DRAG_PX), false);
+  assert.equal(shouldSuppressDockStripClick(100, 100 + DOCK_STRIP_DRAG_PX + 1), true);
+  assert.equal(shouldSuppressDockStripClick(100, 100 - DOCK_STRIP_DRAG_PX - 1), true);
 });

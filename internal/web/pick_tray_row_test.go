@@ -245,14 +245,20 @@ func TestPickTrayLegRowsAreDisclosuresWithReceiptsInTheDetail(t *testing.T) {
 		assert.Equal(t, "span", strings.ToLower(match[1]), "the summary holds only spans")
 	}
 	for _, want := range []string{
+		`data-side-badge="OVER"`,
 		"Josh Allen",
-		"Over 245.5 Pass Yds",
+		"245.5 Pass Yds",
 		"-110",
 		"chance-",
+		"ui-disclosure-chevron",
 	} {
 		assert.Contains(t, propSummary, want)
 	}
+	assert.NotContains(t, propSummary, "Over 245.5", "summary does not repeat Over beside the OVER badge")
 	assert.NotContains(t, propSummary, "ui-leg-price", "a Fair Price leg wears no badge on the closed row")
+	// Quick one-tap remove button sits outside <details> so tapping × removes without opening the accordion.
+	assert.Contains(t, body, `aria-label="Remove Josh Allen Over 245.5 Pass Yds"`)
+	assert.Contains(t, body, `ui-leg-remove-btn`)
 	for _, want := range []string{
 		`data-chance-receipt`,
 		`data-value-receipt`,
