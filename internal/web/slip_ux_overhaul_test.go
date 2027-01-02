@@ -293,9 +293,10 @@ func TestSlipUXOverhaulLocked1PExportAndOverflow(t *testing.T) {
 		assert.Greater(t, protIdx, dkIdx, "protection advice should appear below sportsbook links")
 	}
 
-	// Standardized Research pill control matches Open slips.
-	assert.Contains(t, body, `ui-tap-pill`)
-	assert.Contains(t, body, `<span>Research</span>`)
+	// Leg rows collapse into accordions that auto-load inline research previews on tap.
+	assert.Contains(t, body, `data-leg-accordion`)
+	assert.Contains(t, body, `data-load-once`)
+	assert.Contains(t, body, `data-bet-preview-body`)
 
 	// Leg grade menu on decided leg carries data-leg-grade-menu.
 	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
@@ -350,9 +351,10 @@ func TestSlipUXOverhaulOpenOverflowMiddotAndResearch(t *testing.T) {
 	// Side badge stays inline beside selection (no flex-wrap pushing it onto its own line).
 	assert.Contains(t, body, `class="flex min-w-0 flex-1 items-start gap-1.5"`)
 
-	// Standardized Research pill control matches Locked slips.
-	assert.Contains(t, body, `ui-tap-pill`)
-	assert.Contains(t, body, `<span>Research</span>`)
+	// Leg rows collapse into accordions that auto-load inline research previews on tap.
+	assert.Contains(t, body, `data-leg-accordion`)
+	assert.Contains(t, body, `data-load-once`)
+	assert.Contains(t, body, `data-bet-preview-body`)
 
 	// Sibling switcher fades clipped chips and owner leg actions carry 44px tap helper class.
 	assert.Contains(t, body, `ui-strip--fade`)

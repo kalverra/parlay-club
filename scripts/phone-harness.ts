@@ -7,7 +7,7 @@
 
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { constants as fsConstants } from "node:fs";
-import { access, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
@@ -474,6 +474,50 @@ export async function stopAll(): Promise<void> {
   }
 }
 
+export async function playwrightChromeCandidates(dirs?: string[]): Promise<string[]> {
+  const roots = dirs ?? [
+    process.env.PLAYWRIGHT_BROWSERS_PATH ?? "",
+    path.join(os.homedir(), ".cache", "ms-playwright"),
+    path.join(os.homedir(), "Library", "Caches", "ms-playwright"),
+  ];
+  const seen = new Set<string>();
+  const candidates: string[] = [];
+  for (const root of roots) {
+    if (!root || seen.has(root)) {
+      continue;
+    }
+    seen.add(root);
+    let entries: string[];
+    try {
+      entries = await readdir(root);
+    } catch {
+      continue;
+    }
+    const chromiumDirs = entries
+      .filter((entry) => /^chromium-\d+$/.test(entry))
+      .sort(
+        (a, b) => Number.parseInt(b.slice("chromium-".length), 10) - Number.parseInt(a.slice("chromium-".length), 10),
+      );
+    for (const rev of chromiumDirs) {
+      candidates.push(
+        path.join(root, rev, "chrome-linux64", "chrome"),
+        path.join(root, rev, "chrome-linux", "chrome"),
+        path.join(
+          root,
+          rev,
+          "chrome-mac-arm64",
+          "Google Chrome for Testing.app",
+          "Contents",
+          "MacOS",
+          "Google Chrome for Testing",
+        ),
+        path.join(root, rev, "chrome-mac", "Chromium.app", "Contents", "MacOS", "Chromium"),
+      );
+    }
+  }
+  return candidates;
+}
+
 export async function findChrome(): Promise<string> {
   const candidates: string[] = [];
   if (process.env.CHROME_BIN) {
@@ -490,6 +534,7 @@ export async function findChrome(): Promise<string> {
       candidates.push(found.stdout.trim());
     }
   }
+  candidates.push(...(await playwrightChromeCandidates()));
   for (const candidate of candidates) {
     try {
       await access(candidate, fsConstants.X_OK);

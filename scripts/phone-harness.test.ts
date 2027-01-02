@@ -2,7 +2,10 @@
 // DevTools message dispatch.
 
 import assert from "node:assert/strict";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import os from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import {
   CDP,
@@ -12,6 +15,7 @@ import {
   parseAction,
   parsePageMeasurement,
   parseSandboxInfo,
+  playwrightChromeCandidates,
   resolveLayoutWidth,
   screenshot,
   selectState,
@@ -1220,5 +1224,28 @@ void test("selectState rejects incomplete targets and unknown group scopes", asy
     assert.equal(sandbox.calls.length, 0);
   } finally {
     await sandbox.close();
+  }
+});
+
+void test("playwrightChromeCandidates finds cached Playwright Chromium revisions newest-first", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "parlay-pw-chrome-"));
+  try {
+    const older = path.join(dir, "chromium-1100", "chrome-linux", "chrome");
+    const newer = path.join(dir, "chromium-1208", "chrome-linux64", "chrome");
+    await mkdir(path.dirname(older), { recursive: true });
+    await mkdir(path.dirname(newer), { recursive: true });
+    await writeFile(older, "#!/bin/sh\n");
+    await writeFile(newer, "#!/bin/sh\n");
+    await chmod(older, 0o755);
+    await chmod(newer, 0o755);
+
+    const candidates = await playwrightChromeCandidates([dir]);
+    const newerIdx = candidates.indexOf(newer);
+    const olderIdx = candidates.indexOf(older);
+    assert.notEqual(newerIdx, -1, "includes chrome-linux64 binary");
+    assert.notEqual(olderIdx, -1, "includes chrome-linux binary");
+    assert.ok(newerIdx < olderIdx, "prefers newer Chromium revision first");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
   }
 });

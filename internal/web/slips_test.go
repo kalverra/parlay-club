@@ -4538,7 +4538,8 @@ func TestLockedSlipGroupsByGameInKickoffOrder(t *testing.T) {
 		// Compact picker attribution uses first name only, and member-header Placed ✓ / 2/2 are omitted.
 		lockedLegsAndAfter := body[idxEarly:]
 		legListHTML, _, _ := strings.Cut(lockedLegsAndAfter, `id="slip-export"`)
-		assert.Contains(t, legListHTML, "<span>Bob</span>")
+		assert.Contains(t, legListHTML, `<span class="sr-only">Bob</span>`)
+		assert.Contains(t, legListHTML, "Picked by Bob")
 		assert.NotContains(t, legListHTML, "Bob Vance")
 		assert.NotContains(t, legListHTML, "Placed &#10003;")
 		assert.NotContains(t, legListHTML, "&middot; 2/2")

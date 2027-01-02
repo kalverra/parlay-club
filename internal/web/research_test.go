@@ -946,7 +946,7 @@ func TestResearchLinksOnSlipLegs(t *testing.T) {
 			10,
 		)+"&amp;line=60.5&amp;market=RUSH_YDS",
 	)
-	assert.Contains(t, body, "<span>Research</span>")
+	assert.Contains(t, body, "Research &rarr;")
 }
 
 func TestResearchGameRendersLogosAndPortraits(t *testing.T) {

@@ -521,7 +521,7 @@
                         </div>
                         <div class="flex shrink-0 items-center gap-1.5 pt-0.5 text-xs">
                           <span class="inline-flex items-baseline gap-1 font-mono tabular-nums" data-leg-summary-price>
-                            <span class="text-surface-ink-muted">{{if .PriceChance.Price}}{{.PriceChance.Price}}{{else}}&mdash;{{end}}</span>
+                            <span class="text-surface-ink-muted">{{template "price-chance" (withoutChance .PriceChance)}}</span>
                             {{if .Review.Hit.Has}}
                               <span class="font-semibold text-surface-ink" data-leg-summary-chance>{{.Review.Hit.Percent}}</span>
                             {{else if and .PriceChance.Chance (not .PriceChance.HideChance)}}
@@ -1439,7 +1439,7 @@
                         </div>
                         <div class="flex shrink-0 items-center gap-1.5 pt-0.5 text-xs">
                           <span class="inline-flex items-baseline gap-1 font-mono tabular-nums" data-leg-summary-price>
-                            <span class="text-surface-ink-muted">{{if .PriceChance.Price}}{{.PriceChance.Price}}{{else}}&mdash;{{end}}</span>
+                            <span class="text-surface-ink-muted">{{template "price-chance" (withoutChance .PriceChance)}}</span>
                             {{if .Live}}
                               {{if and .PriceChance.Chance (not .PriceChance.HideChance)}}
                                 <span class="font-semibold text-surface-ink" data-leg-summary-chance>{{.PriceChance.Chance}}</span>
