@@ -793,31 +793,15 @@ func loadSignals(
 	var usageByPlayer map[string]*PlayerUsage
 	var ewmaByPlayer map[string]*PlayerEWMAUsage
 	posByID := make(map[string]string, len(athleteIDs))
+	var sepByPlayer map[string]sepStat
+	var formerTeamsByPlayer map[string]map[string]int
 
 	if week, err := store.WeekByID(ctx, weekID); err == nil {
 		if profiles, fresh := LoadFreshTeamProfiles(ctx, store, now, week); fresh {
 			teamEPA = profiles
-			if len(athleteIDs) > 0 {
-				seasonTypes := NFLverseSeasonTypes(week.SeasonType)
-				if byPlayer, err := store.NFLversePlayerWeeksForPlayersTypes(
-					ctx, athleteIDs, week.Season, seasonTypes...,
-				); err == nil && len(byPlayer) > 0 {
-					usageByPlayer = make(map[string]*PlayerUsage, len(athleteIDs))
-					ewmaByPlayer = make(map[string]*PlayerEWMAUsage, len(athleteIDs))
-					for _, id := range athleteIDs {
-						ordered := sortPlayerWeeksDesc(byPlayer[id])
-						if usage := BuildPlayerUsage(ordered); usage != nil {
-							usageByPlayer[id] = usage
-						}
-						if ewma := BuildPlayerEWMAUsage(ordered); ewma != nil {
-							ewmaByPlayer[id] = ewma
-						}
-						if pos := latestNormalizedPosition(ordered); pos != "" {
-							posByID[id] = pos
-						}
-					}
-				}
-			}
+			usageByPlayer, ewmaByPlayer, sepByPlayer, formerTeamsByPlayer = loadNFLversePlayerSignals(
+				ctx, store, week, athleteIDs, posByID,
+			)
 		}
 	}
 
@@ -881,14 +865,19 @@ func loadSignals(
 		usage := usageByPlayer[id]
 		ewma := ewmaByPlayer[id]
 		pos := posByID[id]
-		if len(markets) == 0 && usage == nil && ewma == nil && pos == "" {
+		sep := sepByPlayer[id]
+		former := formerTeamsByPlayer[id]
+		if len(markets) == 0 && usage == nil && ewma == nil && pos == "" && sep.games == 0 && len(former) == 0 {
 			continue
 		}
 		stats[id] = PlayerStats{
-			Position: pos,
-			Games:    markets,
-			Usage:    usage,
-			EWMA:     ewma,
+			Position:        pos,
+			Games:           markets,
+			Usage:           usage,
+			EWMA:            ewma,
+			AvgSeparation:   sep.avg,
+			SeparationGames: sep.games,
+			FormerTeams:     former,
 		}
 	}
 	return BoardSignals{
@@ -897,6 +886,72 @@ func loadSignals(
 		TeamEPA:     teamEPA,
 		PlayerUsage: usageByPlayer,
 	}
+}
+
+type sepStat struct {
+	avg   float64
+	games int
+}
+
+func loadNFLversePlayerSignals(
+	ctx context.Context,
+	store *db.Store,
+	week db.Week,
+	athleteIDs []string,
+	posByID map[string]string,
+) (
+	usageByPlayer map[string]*PlayerUsage,
+	ewmaByPlayer map[string]*PlayerEWMAUsage,
+	sepByPlayer map[string]sepStat,
+	formerTeamsByPlayer map[string]map[string]int,
+) {
+	if len(athleteIDs) == 0 {
+		return nil, nil, nil, nil
+	}
+	seasonTypes := NFLverseSeasonTypes(week.SeasonType)
+	if byPlayer, err := store.NFLversePlayerWeeksForPlayersTypes(
+		ctx, athleteIDs, week.Season, seasonTypes...,
+	); err == nil && len(byPlayer) > 0 {
+		usageByPlayer = make(map[string]*PlayerUsage, len(athleteIDs))
+		ewmaByPlayer = make(map[string]*PlayerEWMAUsage, len(athleteIDs))
+		sepByPlayer = make(map[string]sepStat, len(athleteIDs))
+		for _, id := range athleteIDs {
+			ordered := sortPlayerWeeksDesc(byPlayer[id])
+			if usage := BuildPlayerUsage(ordered); usage != nil {
+				usageByPlayer[id] = usage
+			}
+			if ewma := BuildPlayerEWMAUsage(ordered); ewma != nil {
+				ewmaByPlayer[id] = ewma
+			}
+			if pos := latestNormalizedPosition(ordered); pos != "" {
+				posByID[id] = pos
+			}
+			if avg, n := meanSeparation(ordered); n > 0 {
+				sepByPlayer[id] = sepStat{avg: avg, games: n}
+			}
+		}
+	}
+	if loaded, err := store.NFLversePlayerFormerTeams(
+		ctx, athleteIDs, week.Season-3, week.Season,
+	); err == nil && len(loaded) > 0 {
+		formerTeamsByPlayer = loaded
+	}
+	return usageByPlayer, ewmaByPlayer, sepByPlayer, formerTeamsByPlayer
+}
+
+func meanSeparation(rows []db.NFLversePlayerWeek) (float64, int) {
+	var sum float64
+	var count int
+	for _, r := range rows {
+		if r.NGSAvgSeparation != nil {
+			sum += *r.NGSAvgSeparation
+			count++
+		}
+	}
+	if count == 0 {
+		return 0, 0
+	}
+	return sum / float64(count), count
 }
 
 func loadGamesOddsWithPreloaded(

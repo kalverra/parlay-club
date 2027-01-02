@@ -357,6 +357,24 @@ func TestSignalReasonWording(t *testing.T) {
 			want: "MIA #28 vs pass",
 		},
 		{
+			name: "separation",
+			row:  over,
+			cue: board.StatsCue{
+				Kind:       board.StatsCueSeparation,
+				Separation: signals.SeparationSignal{AvgYards: 3.4, Games: 5},
+			},
+			want: "3.4 yds avg separation",
+		},
+		{
+			name: "revenge",
+			row:  over,
+			cue: board.StatsCue{
+				Kind:    board.StatsCueRevenge,
+				Revenge: signals.RevengeSignal{Opponent: "MIA", PriorGames: 12},
+			},
+			want: "Revenge game vs former team MIA",
+		},
+		{
 			name: "teammate out",
 			row:  over,
 			cue: board.StatsCue{

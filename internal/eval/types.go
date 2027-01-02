@@ -75,6 +75,7 @@ type EvaluatedLeg struct {
 	BookCount   int // distinct named books quoting this canonical line
 	StatsCues   []string
 	CueCount    int
+	StoryKind   string
 	IsPromising bool
 }
 
@@ -332,23 +333,27 @@ type PromisingBucketRow struct {
 	Label          string  `json:"label"`
 	N              int     `json:"n"`
 	Games          int     `json:"games"`
+	LegsPerGame    float64 `json:"legs_per_game"`
 	Won            int     `json:"won"`
 	Lost           int     `json:"lost"`
 	ExpectedHitPct float64 `json:"expected_hit_pct"`
 	ActualHitPct   float64 `json:"actual_hit_pct"`
 	HitEdgePct     float64 `json:"hit_edge_pct"`
+	HitEdgeLowPct  float64 `json:"hit_edge_low_pct"`
+	HitEdgeHighPct float64 `json:"hit_edge_high_pct"`
 	UnitsPL        float64 `json:"units_pl"`
 	ROIPct         float64 `json:"roi_pct"`
 	BrierScore     float64 `json:"brier_score"`
 	Enough         bool    `json:"enough"`
 }
 
-// PromisingSummary summarizes Promising Picks performance by cue-count tier
-// and by individual deterministic cue.
+// PromisingSummary summarizes Promising Picks performance by cue-count tier,
+// narrative story angle, and individual deterministic cue.
 type PromisingSummary struct {
 	MinSamples int                  `json:"min_samples"`
 	MinGames   int                  `json:"min_games"`
 	Tiers      []PromisingBucketRow `json:"tiers"`
+	Stories    []PromisingBucketRow `json:"stories"`
 	Cues       []PromisingBucketRow `json:"cues"`
 }
 

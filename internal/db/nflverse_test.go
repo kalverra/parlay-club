@@ -620,3 +620,31 @@ func TestUpsertNFLversePlayerAliasesIdempotentAndQuery(t *testing.T) {
 		{ESPNID: "4362628", NormName: "jamarr chase", UpdatedAt: first},
 	}, got)
 }
+
+func TestNFLversePlayerFormerTeams(t *testing.T) {
+	t.Parallel()
+
+	store, _ := openTestStore(t)
+	now := time.Date(2026, time.November, 8, 12, 0, 0, 0, time.UTC)
+
+	rows := []db.NFLversePlayerWeek{
+		{ESPNID: "p1", Season: 2022, SeasonType: 2, WeekNum: 1, Team: "TEN", UpdatedAt: now},
+		{ESPNID: "p1", Season: 2024, SeasonType: 2, WeekNum: 1, Team: "MIA", UpdatedAt: now},
+		{ESPNID: "p1", Season: 2024, SeasonType: 2, WeekNum: 2, Team: "MIA", UpdatedAt: now},
+		{ESPNID: "p1", Season: 2025, SeasonType: 2, WeekNum: 1, Team: "MIA", UpdatedAt: now},
+		{ESPNID: "p1", Season: 2026, SeasonType: 2, WeekNum: 1, Team: "BUF", UpdatedAt: now},
+		{ESPNID: "p2", Season: 2025, SeasonType: 2, WeekNum: 1, Team: "NYJ", UpdatedAt: now},
+	}
+	_, err := store.UpsertNFLversePlayerWeeks(t.Context(), rows)
+	require.NoError(t, err)
+
+	got, err := store.NFLversePlayerFormerTeams(t.Context(), []string{"p1", "p2", "missing"}, 2023, 2026)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]int{"MIA": 3, "BUF": 1}, got["p1"], "2022 TEN row outside minSeason must be excluded")
+	assert.Equal(t, map[string]int{"NYJ": 1}, got["p2"])
+	assert.Empty(t, got["missing"])
+
+	empty, err := store.NFLversePlayerFormerTeams(t.Context(), nil, 2023, 2026)
+	require.NoError(t, err)
+	assert.Empty(t, empty)
+}

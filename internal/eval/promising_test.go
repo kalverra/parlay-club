@@ -114,7 +114,7 @@ func TestEvaluateSlatePromisingSummary(t *testing.T) {
 	}
 	report := eval.EvaluateSlate(slate)
 	require.Len(t, report.Promising.Tiers, 4)
-	require.Len(t, report.Promising.Cues, 6)
+	require.Len(t, report.Promising.Cues, 8)
 
 	tierByKey := make(map[string]eval.PromisingBucketRow, 4)
 	for _, row := range report.Promising.Tiers {
@@ -194,4 +194,149 @@ func TestEvaluateSlatePromisingSummaryExcludesSingleBookLegs(t *testing.T) {
 	assert.Equal(t, 0, cueByKey["last_five"].N, "single-book cue must be excluded")
 	assert.Equal(t, 1, cueByKey["usage"].N)
 	assert.Equal(t, 1, cueByKey["defense"].N)
+}
+
+func TestEvaluateSlatePromisingSummaryStories(t *testing.T) {
+	t.Parallel()
+
+	legs := []eval.EvaluatedLeg{
+		// Promising Bounce-back (1 cue exception): counted in bounce_back story.
+		{
+			GameID:      "g1",
+			Season:      2026,
+			WeekNum:     5,
+			Result:      parlay.Won,
+			DecimalOdds: 1.91,
+			BookCount:   2,
+			Report:      analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+			StatsCues:   []string{"usage"},
+			CueCount:    1,
+			StoryKind:   "bounce_back",
+			IsPromising: true,
+		},
+		// Second Bounce-back in same game: N=2, Games=1 => LegsPerGame=2.0.
+		{
+			GameID:      "g1",
+			Season:      2026,
+			WeekNum:     5,
+			Result:      parlay.Lost,
+			DecimalOdds: 1.91,
+			BookCount:   2,
+			Report:      analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+			StatsCues:   []string{"defense"},
+			CueCount:    1,
+			StoryKind:   "bounce_back",
+			IsPromising: true,
+		},
+		// Promising Due for volume in g2.
+		{
+			GameID:      "g2",
+			Season:      2026,
+			WeekNum:     5,
+			Result:      parlay.Won,
+			DecimalOdds: 1.91,
+			BookCount:   3,
+			Report:      analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+			StatsCues:   []string{"usage", "defense"},
+			CueCount:    2,
+			StoryKind:   "due_volume",
+			IsPromising: true,
+		},
+		// Non-promising leg with a story tag (e.g. Rip Off): must NOT count in Stories.
+		{
+			GameID:      "g2",
+			Season:      2026,
+			WeekNum:     5,
+			Result:      parlay.Lost,
+			DecimalOdds: 1.91,
+			BookCount:   2,
+			Report:      analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+			StatsCues:   []string{"usage", "defense"},
+			CueCount:    2,
+			StoryKind:   "due_volume",
+			IsPromising: false,
+		},
+		// Single-book promising leg: must NOT count in Stories.
+		{
+			GameID:      "g3",
+			Season:      2026,
+			WeekNum:     5,
+			Result:      parlay.Won,
+			DecimalOdds: 1.91,
+			BookCount:   1,
+			Report:      analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+			StatsCues:   []string{"red_zone", "defense"},
+			CueCount:    2,
+			StoryKind:   "red_zone",
+			IsPromising: true,
+		},
+	}
+
+	report := eval.EvaluateSlate(eval.MarketSlate{
+		Games: []eval.EvaluatedGame{{Season: 2026, WeekNum: 5, Legs: legs}},
+	})
+
+	require.Len(t, report.Promising.Stories, 5)
+	storyByKey := make(map[string]eval.PromisingBucketRow, 5)
+	for _, row := range report.Promising.Stories {
+		storyByKey[row.Key] = row
+	}
+	assert.Equal(t, 2, storyByKey["bounce_back"].N)
+	assert.Equal(t, 1, storyByKey["bounce_back"].Games)
+	assert.InDelta(t, 2.0, storyByKey["bounce_back"].LegsPerGame, 0.01)
+	assert.InDelta(t, 50.0, storyByKey["bounce_back"].ActualHitPct, 0.01)
+	assert.Equal(t, 1, storyByKey["due_volume"].N)
+	assert.InDelta(t, 100.0, storyByKey["due_volume"].ActualHitPct, 0.01)
+	assert.Equal(t, 0, storyByKey["red_zone"].N)
+	assert.Equal(t, 0, storyByKey["next_man_up"].N)
+	assert.Equal(t, 0, storyByKey["env_funnel"].N)
+}
+
+func TestEvaluateSlatePromisingSummaryClusteredCI(t *testing.T) {
+	t.Parallel()
+
+	// 20 distinct games, 3 legs per game = 60 legs (>= 50 samples, >= 15 games).
+	// Vary win counts across games (1, 2, or 3 wins) so jackknife SE > 0.
+	legs := make([]eval.EvaluatedLeg, 0, 60)
+	for g := range 20 {
+		gameID := string(rune('a'+g)) + "-game"
+		winsInGame := 1 + (g % 3) // 1, 2, 3, 1, 2, 3...
+		for i := range 3 {
+			res := parlay.Lost
+			if i < winsInGame {
+				res = parlay.Won
+			}
+			legs = append(legs, eval.EvaluatedLeg{
+				GameID:      gameID,
+				Season:      2026,
+				WeekNum:     5 + (g / 4),
+				Result:      res,
+				DecimalOdds: 1.91,
+				BookCount:   2,
+				Report:      analyzer.LegReport{Hit: analyzer.HitChance{Prob: 0.50}},
+				StatsCues:   []string{"usage", "defense"},
+				CueCount:    2,
+				StoryKind:   "due_volume",
+				IsPromising: true,
+			})
+		}
+	}
+
+	report := eval.EvaluateSlate(eval.MarketSlate{
+		Games: []eval.EvaluatedGame{{Season: 2026, WeekNum: 5, Legs: legs}},
+	})
+
+	var due eval.PromisingBucketRow
+	for _, row := range report.Promising.Stories {
+		if row.Key == "due_volume" {
+			due = row
+			break
+		}
+	}
+	require.True(t, due.Enough)
+	assert.Equal(t, 60, due.N)
+	assert.Equal(t, 20, due.Games)
+	assert.InDelta(t, 3.0, due.LegsPerGame, 0.01)
+	assert.Less(t, due.HitEdgeLowPct, due.HitEdgePct, "CI low should be strictly below point estimate")
+	assert.Greater(t, due.HitEdgeHighPct, due.HitEdgePct, "CI high should be strictly above point estimate")
 }

@@ -464,7 +464,7 @@ var glossaryEntries = []GlossaryEntry{
 		Slug:     "promising-picks",
 		Term:     "Promising Picks",
 		Category: "Usage & efficiency",
-		Summary:  "A leg backed by at least two of six football stats cues (last five, usage with at least a 10% and minimum absolute gap between expected and actual output, defense EPA matchup, vacated usage, game environment like pace, pass rate, or outdoor weather, or red-zone role) — or a cold-L5 Bounce-back paired with favorable usage or defense — not priced as a Rip Off, and not on a 4/5 or 5/5 hot streak (books already price recent hot streaks into the line).",
+		Summary:  "A leg backed by at least two of four qualifying football stats cues (usage with at least a 10% and minimum absolute gap between expected and actual output, defense EPA matchup, vacated usage, or red-zone role) — or a cold-L5 Bounce-back paired with favorable usage or defense — not priced as a Rip Off, and not on a 4/5 or 5/5 hot streak (books already price recent hot streaks into the line). Context chips like Last 5, game environment, NGS separation, and Revenge game add flavor on qualifying picks without widening the gate.",
 		Example:  "A receiver facing a weak pass defense with an injured teammate freeing up targets — at a Fair or Good price — qualifies.",
 	},
 	{

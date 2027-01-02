@@ -65,6 +65,10 @@ func ParseStatsCueKind(raw string) StatsCueKind {
 		return StatsCueGameEnv
 	case StatsCueRedZone:
 		return StatsCueRedZone
+	case StatsCueSeparation:
+		return StatsCueSeparation
+	case StatsCueRevenge:
+		return StatsCueRevenge
 	default:
 		return ""
 	}

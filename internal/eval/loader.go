@@ -221,6 +221,7 @@ func evaluateFinalGame(
 			BookCount:   cl.bookCount,
 			StatsCues:   cues,
 			CueCount:    len(cues),
+			StoryKind:   string(ev.Story.Kind),
 			IsPromising: ev.Promising,
 		})
 	}

@@ -946,6 +946,52 @@ func (s *Store) NFLversePlayerWeeksForPlayersTypes(
 	return grouped, nil
 }
 
+// NFLversePlayerFormerTeams returns game counts per ESPN team abbreviation for
+// each requested ESPN athlete ID across seasons in [minSeason, maxSeason].
+func (s *Store) NFLversePlayerFormerTeams(
+	ctx context.Context,
+	espnIDs []string,
+	minSeason, maxSeason int,
+) (map[string]map[string]int, error) {
+	if len(espnIDs) == 0 || minSeason > maxSeason {
+		return map[string]map[string]int{}, nil
+	}
+	idPlaceholders := strings.Repeat("?,", len(espnIDs))
+	idPlaceholders = idPlaceholders[:len(idPlaceholders)-1]
+	args := make([]any, 0, len(espnIDs)+2)
+	for _, id := range espnIDs {
+		args = append(args, id)
+	}
+	args = append(args, minSeason, maxSeason)
+
+	rows, err := s.readConn().QueryContext(ctx, `
+		SELECT espn_id, team, COUNT(*)
+		FROM nflverse_player_weeks
+		WHERE espn_id IN (`+idPlaceholders+`) AND season >= ? AND season <= ? AND team != ''
+		GROUP BY espn_id, team`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("nflverse player former teams %d..%d: %w", minSeason, maxSeason, err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	out := make(map[string]map[string]int, len(espnIDs))
+	for rows.Next() {
+		var espnID, team string
+		var games int
+		if err := rows.Scan(&espnID, &team, &games); err != nil {
+			return nil, fmt.Errorf("scan nflverse player former teams: %w", err)
+		}
+		if out[espnID] == nil {
+			out[espnID] = make(map[string]int)
+		}
+		out[espnID][team] = games
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate nflverse player former teams: %w", err)
+	}
+	return out, nil
+}
+
 // NFLversePlayerWeeksForSeason returns all stored player-week rows for a
 // season and season type, ordered most recent week first then ESPN ID.
 func (s *Store) NFLversePlayerWeeksForSeason(

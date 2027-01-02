@@ -391,3 +391,173 @@ func TestEvaluatePromisingSinglePassAndOrder(t *testing.T) {
 	assert.Len(t, hot.Cues, 2)
 	assert.False(t, hot.Promising)
 }
+
+func TestIsQualifyingCue(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		kind signals.CueKind
+		want bool
+	}{
+		{signals.CueUsage, true},
+		{signals.CueDefense, true},
+		{signals.CueVacated, true},
+		{signals.CueRedZone, true},
+		{signals.CueLastFive, false},
+		{signals.CueGameEnv, false},
+		{signals.CueSeparation, false},
+		{signals.CueRevenge, false},
+	}
+
+	for _, tc := range tests {
+		t.Run(string(tc.kind), func(t *testing.T) {
+			t.Parallel()
+			assert.Equal(t, tc.want, signals.IsQualifyingCue(tc.kind))
+		})
+	}
+}
+
+func TestSeparation(t *testing.T) {
+	t.Parallel()
+
+	highSep := analyzer.PlayerStats{AvgSeparation: 3.4, SeparationGames: 4}
+	lowSep := analyzer.PlayerStats{AvgSeparation: 2.9, SeparationGames: 4}
+	thinSep := analyzer.PlayerStats{AvgSeparation: 3.8, SeparationGames: 2}
+
+	tests := []struct {
+		name   string
+		market string
+		side   string
+		stats  analyzer.PlayerStats
+		wantOK bool
+	}{
+		{
+			name:   "rec yds over clears threshold",
+			market: market.RecYds,
+			side:   "OVER",
+			stats:  highSep,
+			wantOK: true,
+		},
+		{
+			name:   "receptions over clears threshold",
+			market: market.Receptions,
+			side:   "OVER",
+			stats:  highSep,
+			wantOK: true,
+		},
+		{
+			name:   "rec tds over clears threshold",
+			market: market.RecTDs,
+			side:   "OVER",
+			stats:  highSep,
+			wantOK: true,
+		},
+		{name: "under never qualifies", market: market.RecYds, side: "UNDER", stats: highSep, wantOK: false},
+		{name: "below 3.2 threshold", market: market.RecYds, side: "OVER", stats: lowSep, wantOK: false},
+		{name: "fewer than 3 games", market: market.RecYds, side: "OVER", stats: thinSep, wantOK: false},
+		{name: "non-receiving market", market: market.RushYds, side: "OVER", stats: highSep, wantOK: false},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := signals.Separation(tc.market, tc.side, tc.stats)
+			assert.Equal(t, tc.wantOK, ok)
+			if ok {
+				assert.InDelta(t, tc.stats.AvgSeparation, got.AvgYards, 0.001)
+			}
+		})
+	}
+}
+
+func TestRevenge(t *testing.T) {
+	t.Parallel()
+
+	game := analyzer.Game{Home: "BUF", Away: "MIA"}
+	stats := analyzer.PlayerStats{
+		FormerTeams: map[string]int{"MIA": 12, "NYJ": 2, "BUF": 8},
+	}
+
+	tests := []struct {
+		name   string
+		market string
+		team   string
+		side   string
+		wantOK bool
+	}{
+		{name: "rec yds over vs former team", market: market.RecYds, team: "BUF", side: "OVER", wantOK: true},
+		{name: "anytime td yes vs former team", market: market.AnytimeTD, team: "BUF", side: "YES", wantOK: true},
+		{name: "under never qualifies", market: market.RecYds, team: "BUF", side: "UNDER", wantOK: false},
+		{name: "team market ignored", market: market.Spread, team: "BUF", side: "TEAM", wantOK: false},
+		{name: "too few games with opponent", market: market.RecYds, team: "BUF", side: "OVER", wantOK: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, ok := signals.Revenge(tc.market, tc.team, tc.side, game, stats)
+			assert.Equal(t, tc.wantOK, ok)
+			if ok {
+				assert.Equal(t, "MIA", got.Opponent)
+				assert.Equal(t, 12, got.PriorGames)
+			}
+		})
+	}
+
+	// Fewer than 3 prior games against opponent does not qualify.
+	nyjGame := analyzer.Game{Home: "BUF", Away: "NYJ"}
+	_, ok := signals.Revenge(market.RecYds, "BUF", "OVER", nyjGame, stats)
+	assert.False(t, ok)
+}
+
+func TestEvaluatePromisingQualifyingGateAndFlavorCues(t *testing.T) {
+	t.Parallel()
+
+	game := analyzer.Game{
+		ID:      "g1",
+		Home:    "BUF",
+		Away:    "MIA",
+		HomeEPA: &analyzer.TeamDefenseProfile{PassRateRank: 4, PlaysPerGameRank: 5},
+		AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 28},
+	}
+	in := signals.LegInput{
+		Market:     market.RecYds,
+		Team:       "BUF",
+		Side:       "OVER",
+		Position:   "WR",
+		PlayerName: "Khalil Shakir",
+		Line:       new(50.5),
+	}
+
+	// L5 + GameEnv + Defense + Separation + Revenge = 5 cues, but only 1 qualifying cue (Defense):
+	// must NOT qualify for Promising Picks.
+	oneQualStats := analyzer.PlayerStats{
+		Games:           map[string][]float64{market.RecYds: {60, 55, 52, 40, 38}}, // 3/5 favorable L5
+		AvgSeparation:   3.5,
+		SeparationGames: 4,
+		FormerTeams:     map[string]int{"MIA": 10},
+	}
+	ev := signals.EvaluatePromising(in, game, oneQualStats, false)
+	assert.False(
+		t,
+		ev.Promising,
+		"context-only cues (L5, GameEnv, Separation, Revenge) must not satisfy the 2-cue gate",
+	)
+	var kinds []signals.CueKind
+	for _, c := range ev.Cues {
+		kinds = append(kinds, c.Kind)
+	}
+	assert.Contains(t, kinds, signals.CueSeparation)
+	assert.Contains(t, kinds, signals.CueRevenge)
+
+	// Adding Usage gives 2 qualifying cues (Usage + Defense): now qualifies and carries flavor chips.
+	twoQualStats := oneQualStats
+	twoQualStats.EWMA = &analyzer.PlayerEWMAUsage{
+		GamesPlayed: 5,
+		RecYds:      48,
+		ExpRecYds:   64,
+	}
+	ev2 := signals.EvaluatePromising(in, game, twoQualStats, false)
+	assert.True(t, ev2.Promising)
+	assert.Equal(t, signals.StoryDueVolume, ev2.Story.Kind)
+}

@@ -364,10 +364,10 @@ func TestBuildSignalListSortOrder(t *testing.T) {
 	statsList := board.BuildSignalList(statsRows, statsGames, stats, board.SignalQuery{
 		Signal: board.SignalStats,
 	})
-	assert.Equal(t, []string{"s3", "s2", "s4", "s1"}, legTexts(statsList.Legs))
+	assert.Equal(t, []string{"s3", "s4", "s2", "s1"}, legTexts(statsList.Legs))
 	assert.Len(t, statsList.Legs[0].Reason.Cues, 4)
-	assert.Len(t, statsList.Legs[1].Reason.Cues, 3)
-	assert.Len(t, statsList.Legs[2].Reason.Cues, 2)
+	assert.Len(t, statsList.Legs[1].Reason.Cues, 2)
+	assert.Len(t, statsList.Legs[2].Reason.Cues, 3)
 	assert.Len(t, statsList.Legs[3].Reason.Cues, 2)
 
 	// Shuffled input gives the same order for every sort and signal.

@@ -27,12 +27,14 @@ type StatsCueKind = signals.CueKind
 
 // The favorable stats cues in the order RowStatsCues returns them.
 const (
-	StatsCueLastFive = signals.CueLastFive
-	StatsCueUsage    = signals.CueUsage
-	StatsCueDefense  = signals.CueDefense
-	StatsCueVacated  = signals.CueVacated
-	StatsCueGameEnv  = signals.CueGameEnv
-	StatsCueRedZone  = signals.CueRedZone
+	StatsCueLastFive   = signals.CueLastFive
+	StatsCueUsage      = signals.CueUsage
+	StatsCueDefense    = signals.CueDefense
+	StatsCueVacated    = signals.CueVacated
+	StatsCueGameEnv    = signals.CueGameEnv
+	StatsCueRedZone    = signals.CueRedZone
+	StatsCueSeparation = signals.CueSeparation
+	StatsCueRevenge    = signals.CueRevenge
 )
 
 // StatsCue is one favorable research cue behind a Promising Picks row. The
@@ -67,7 +69,11 @@ func RowStatsCues(row Row, game analyzer.Game, stats analyzer.PlayerStats) []Sta
 func RowStory(row Row, stats analyzer.PlayerStats, cues []StatsCue) signals.Story {
 	l5, l5OK := signals.L5(row.Market, row.Side, row.Line, stats)
 	var hasOpp, hasDef, hasVacated, hasEnv, hasRZ bool
+	qualifyingCount := 0
 	for _, cue := range cues {
+		if signals.IsQualifyingCue(cue.Kind) {
+			qualifyingCount++
+		}
 		switch cue.Kind {
 		case StatsCueUsage:
 			hasOpp = true
@@ -79,10 +85,10 @@ func RowStory(row Row, stats analyzer.PlayerStats, cues []StatsCue) signals.Stor
 			hasEnv = true
 		case StatsCueRedZone:
 			hasRZ = true
-		case StatsCueLastFive:
+		case StatsCueLastFive, StatsCueSeparation, StatsCueRevenge:
 		}
 	}
-	return signals.ClassifyStory(len(cues), l5, l5OK, hasOpp, hasDef, hasVacated, hasEnv, hasRZ)
+	return signals.ClassifyStory(qualifyingCount, l5, l5OK, hasOpp, hasDef, hasVacated, hasEnv, hasRZ)
 }
 
 // RowHasStatsEdge reports whether a board row qualifies for Promising Picks:

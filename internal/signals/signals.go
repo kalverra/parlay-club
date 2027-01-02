@@ -315,6 +315,14 @@ const (
 	// MinRedZoneOpps is the EWMA red-zone opportunities per game required for
 	// the touchdown red-zone role cue.
 	MinRedZoneOpps = 1.5
+	// MinNGSSeparation is the minimum average NGS separation (yards) required
+	// for the receiving separation context cue.
+	MinNGSSeparation = 3.2
+	// MinSeparationGames is the minimum games with NGS separation data.
+	MinSeparationGames = 3
+	// MinRevengeGames is the minimum prior games played for the opposing team
+	// required for the Revenge Game context cue.
+	MinRevengeGames = 3
 )
 
 // GameEnvSignal describes cached pace, pass-rate, or outdoor weather context
@@ -427,6 +435,60 @@ func RedZoneRole(marketName, side string, stats analyzer.PlayerStats) (RedZoneSi
 	return RedZoneSignal{RZOpps: stats.EWMA.RZOpps}, true
 }
 
+// SeparationSignal reports a pass-catcher's NGS average separation.
+type SeparationSignal struct {
+	AvgYards float64
+	Games    int
+}
+
+// Separation reports whether a pass-catcher averages at least MinNGSSeparation
+// yards of separation over at least MinSeparationGames for receiving OVER props.
+func Separation(marketName, side string, stats analyzer.PlayerStats) (SeparationSignal, bool) {
+	if strings.EqualFold(side, "UNDER") ||
+		stats.SeparationGames < MinSeparationGames ||
+		stats.AvgSeparation < MinNGSSeparation {
+		return SeparationSignal{}, false
+	}
+	switch strings.ToUpper(strings.TrimSpace(marketName)) {
+	case market.RecYds, market.Receptions, market.RecTDs:
+		return SeparationSignal{AvgYards: stats.AvgSeparation, Games: stats.SeparationGames}, true
+	default:
+		return SeparationSignal{}, false
+	}
+}
+
+// RevengeSignal reports a player facing a former team they played meaningful
+// games for in prior seasons.
+type RevengeSignal struct {
+	Opponent   string
+	PriorGames int
+}
+
+// Revenge reports whether a player prop OVER/YES faces an opponent the player
+// appeared in at least MinRevengeGames for.
+func Revenge(marketName, team, side string, game analyzer.Game, stats analyzer.PlayerStats) (RevengeSignal, bool) {
+	if !db.IsPlayerMarket(marketName) || team == "" || strings.EqualFold(side, "UNDER") || len(stats.FormerTeams) == 0 {
+		return RevengeSignal{}, false
+	}
+	opponent := ""
+	switch team {
+	case game.Home:
+		opponent = game.Away
+	case game.Away:
+		opponent = game.Home
+	default:
+		return RevengeSignal{}, false
+	}
+	if opponent == "" || opponent == team {
+		return RevengeSignal{}, false
+	}
+	priorGames := stats.FormerTeams[opponent]
+	if priorGames < MinRevengeGames {
+		return RevengeSignal{}, false
+	}
+	return RevengeSignal{Opponent: opponent, PriorGames: priorGames}, true
+}
+
 // StoryKind names the lead narrative angle for a Promising Picks row.
 type StoryKind string
 
@@ -453,13 +515,27 @@ type CueKind string
 
 // The favorable stats cues in the order EvaluatePromising returns them.
 const (
-	CueLastFive CueKind = "last_five"
-	CueUsage    CueKind = "usage"
-	CueDefense  CueKind = "defense"
-	CueVacated  CueKind = "vacated"
-	CueGameEnv  CueKind = "game_env"
-	CueRedZone  CueKind = "red_zone"
+	CueLastFive   CueKind = "last_five"
+	CueUsage      CueKind = "usage"
+	CueDefense    CueKind = "defense"
+	CueVacated    CueKind = "vacated"
+	CueGameEnv    CueKind = "game_env"
+	CueRedZone    CueKind = "red_zone"
+	CueSeparation CueKind = "separation"
+	CueRevenge    CueKind = "revenge"
 )
+
+// IsQualifyingCue reports whether kind counts toward the two-cue Promising
+// Picks gate. Last 5, Game script, NGS separation, and Revenge game are
+// context-only cues: they display on qualifying rows without widening the gate.
+func IsQualifyingCue(kind CueKind) bool {
+	switch kind {
+	case CueUsage, CueDefense, CueVacated, CueRedZone:
+		return true
+	default:
+		return false
+	}
+}
 
 // Cue is one favorable research cue behind a Promising Picks evaluation. The
 // matching signal field is populated for the cue's kind.
@@ -471,6 +547,8 @@ type Cue struct {
 	Out         []string
 	Env         GameEnvSignal
 	RedZone     RedZoneSignal
+	Separation  SeparationSignal
+	Revenge     RevengeSignal
 }
 
 // LegInput holds the leg fields required to evaluate Promising Picks cues,
@@ -538,8 +616,20 @@ func EvaluatePromising(in LegInput, game analyzer.Game, stats analyzer.PlayerSta
 		hasRZ = true
 		cues = append(cues, Cue{Kind: CueRedZone, RedZone: rz})
 	}
-	story := ClassifyStory(len(cues), l5, l5OK, hasOpp, hasDef, hasVacated, hasEnv, hasRZ)
-	promising := !ripOff && (IsPromisingGate(len(cues), false, l5, l5OK) || story.Kind == StoryBounceBack)
+	if sep, ok := Separation(in.Market, in.Side, stats); ok {
+		cues = append(cues, Cue{Kind: CueSeparation, Separation: sep})
+	}
+	if rev, ok := Revenge(in.Market, in.Team, in.Side, game, stats); ok {
+		cues = append(cues, Cue{Kind: CueRevenge, Revenge: rev})
+	}
+	qualifyingCount := 0
+	for _, cue := range cues {
+		if IsQualifyingCue(cue.Kind) {
+			qualifyingCount++
+		}
+	}
+	story := ClassifyStory(qualifyingCount, l5, l5OK, hasOpp, hasDef, hasVacated, hasEnv, hasRZ)
+	promising := !ripOff && (IsPromisingGate(qualifyingCount, false, l5, l5OK) || story.Kind == StoryBounceBack)
 	return PromisingEval{
 		L5:        l5,
 		L5OK:      l5OK,

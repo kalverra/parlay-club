@@ -452,3 +452,63 @@ func TestRunFlagValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestWritePromisingSummary(t *testing.T) {
+	t.Parallel()
+
+	summary := eval.PromisingSummary{
+		MinSamples: 50,
+		MinGames:   15,
+		Tiers: []eval.PromisingBucketRow{{
+			Key:            "2",
+			Label:          "2 cues agree",
+			N:              120,
+			Games:          30,
+			LegsPerGame:    4.0,
+			ExpectedHitPct: 50.0,
+			ActualHitPct:   53.3,
+			HitEdgePct:     3.3,
+			HitEdgeLowPct:  -1.2,
+			HitEdgeHighPct: 7.8,
+			ROIPct:         1.8,
+			Enough:         true,
+		}},
+		Stories: []eval.PromisingBucketRow{{
+			Key:            "bounce_back",
+			Label:          "Bounce-back",
+			N:              12,
+			Games:          6,
+			LegsPerGame:    2.0,
+			ExpectedHitPct: 50.0,
+			ActualHitPct:   58.3,
+			HitEdgePct:     8.3,
+			ROIPct:         11.4,
+			Enough:         false,
+		}},
+		Cues: []eval.PromisingBucketRow{{
+			Key:            "usage",
+			Label:          "Usage",
+			N:              90,
+			Games:          25,
+			LegsPerGame:    3.6,
+			ExpectedHitPct: 48.0,
+			ActualHitPct:   51.1,
+			HitEdgePct:     3.1,
+			HitEdgeLowPct:  -0.9,
+			HitEdgeHighPct: 7.1,
+			ROIPct:         -2.1,
+			Enough:         true,
+		}},
+	}
+
+	var buf bytes.Buffer
+	writePromisingSummary(&buf, summary)
+	out := buf.String()
+
+	assert.Contains(t, out, "PROMISING PICKS")
+	assert.Contains(t, out, "2 cues agree")
+	assert.Contains(t, out, "[-1.2%, +7.8%]")
+	assert.Contains(t, out, "Bounce-back")
+	assert.Contains(t, out, "too few")
+	assert.Contains(t, out, "Usage")
+}

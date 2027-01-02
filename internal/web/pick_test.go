@@ -212,6 +212,43 @@ func seedSignalBoard(t *testing.T, fixture *slipFixture) (db.Game, db.Game) {
 		StatsJSON:   `{"REC_YDS":[70,65,60,55]}`,
 		UpdatedAt:   now,
 	}))
+	require.NoError(t, fixture.store.RecordSync(t.Context(), analyzer.NFLverseSource(fixture.week.Season), now, nil))
+	_, usageErr := fixture.store.UpsertNFLversePlayerWeeks(t.Context(), []db.NFLversePlayerWeek{
+		{
+			ESPNID:     "wr-shakir",
+			Season:     fixture.week.Season,
+			SeasonType: fixture.week.SeasonType,
+			WeekNum:    1,
+			Team:       "BUF",
+			Position:   "WR",
+			RecYds:     48,
+			ExpRecYds:  64,
+			UpdatedAt:  now,
+		},
+		{
+			ESPNID:     "wr-shakir",
+			Season:     fixture.week.Season,
+			SeasonType: fixture.week.SeasonType,
+			WeekNum:    2,
+			Team:       "BUF",
+			Position:   "WR",
+			RecYds:     48,
+			ExpRecYds:  64,
+			UpdatedAt:  now,
+		},
+		{
+			ESPNID:     "wr-shakir",
+			Season:     fixture.week.Season,
+			SeasonType: fixture.week.SeasonType,
+			WeekNum:    3,
+			Team:       "BUF",
+			Position:   "WR",
+			RecYds:     48,
+			ExpRecYds:  64,
+			UpdatedAt:  now,
+		},
+	})
+	require.NoError(t, usageErr)
 
 	row := func(gameID, book, market, team, player, side string, line *float64, price int) db.Odds {
 		return db.Odds{

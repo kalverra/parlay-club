@@ -65,10 +65,10 @@ _Avoid:_ edge score, value grade
 
 One of three Signals screen tabs: `+EV` (price at least 0.5% over a real fair reference), `Good Price` (a Price tag
 earned by a positive measured row and clearing the measured bar with no material measured problem), and
-`Promising Picks` (at least two of six favorable stats cues — last five, usage with at least a 10% and minimum absolute
-gap, defense EPA matchup, vacated usage, game environment, or red-zone role — or a cold-L5 Bounce-back with favorable
-usage or defense, not on a 4/5 or 5/5 hot streak, and not Rip Off). A signal is a hint, not a prediction; every pick
-stays allowed.
+`Promising Picks` (at least two of four qualifying stats cues — usage with at least a 10% and minimum absolute gap,
+defense EPA matchup, vacated usage, or red-zone role — or a cold-L5 Bounce-back with favorable usage or defense, not on
+a 4/5 or 5/5 hot streak, and not Rip Off; Last 5, game environment, NGS separation, and Revenge game appear as context
+chips without widening the gate). A signal is a hint, not a prediction; every pick stays allowed.
 
 _Avoid:_ lock, guaranteed pick, sure thing
 

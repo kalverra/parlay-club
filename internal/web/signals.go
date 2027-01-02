@@ -800,6 +800,8 @@ var signalCueOptions = []struct {
 	{board.StatsCueVacated, "Teammate out"},
 	{board.StatsCueGameEnv, "Game script"},
 	{board.StatsCueRedZone, "Red zone"},
+	{board.StatsCueSeparation, "Separation"},
+	{board.StatsCueRevenge, "Revenge"},
 }
 
 func signalsCueChips(state signalsState, slipID int64, list board.SignalList) []PickChip {
@@ -1367,6 +1369,20 @@ func statsCueChip(row board.Row, cue board.StatsCue) (SignalCueChip, bool) {
 			Label: fmt.Sprintf("%.1f/g", cue.RedZone.RZOpps),
 			Title: title,
 		}, true
+	case board.StatsCueSeparation:
+		return SignalCueChip{
+			Kind:  string(cue.Kind),
+			Short: "Sep",
+			Label: fmt.Sprintf("%.1fyd", cue.Separation.AvgYards),
+			Title: title,
+		}, true
+	case board.StatsCueRevenge:
+		return SignalCueChip{
+			Kind:  string(cue.Kind),
+			Short: "Revenge",
+			Label: "vs " + cue.Revenge.Opponent,
+			Title: title,
+		}, true
 	default:
 		return SignalCueChip{}, false
 	}
@@ -1424,6 +1440,10 @@ func statsCueLine(row board.Row, cue board.StatsCue) string {
 		return cue.Env.Line
 	case board.StatsCueRedZone:
 		return fmt.Sprintf("%.1f red-zone opps/g", cue.RedZone.RZOpps)
+	case board.StatsCueSeparation:
+		return fmt.Sprintf("%.1f yds avg separation", cue.Separation.AvgYards)
+	case board.StatsCueRevenge:
+		return "Revenge game vs former team " + cue.Revenge.Opponent
 	default:
 		return ""
 	}

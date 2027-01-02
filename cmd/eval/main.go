@@ -191,6 +191,7 @@ func writeTextReport(w io.Writer, report eval.Report) error {
 	writeCoverage(w, report.Coverage)
 	writeCalibration(w, report.OverallCalibration, report.FamilyCalibrations)
 	writePriceTagEfficiency(w, report.PriceTagEfficiency)
+	writePromisingSummary(w, report.Promising)
 	writeLinterCorrelations(w, report.LinterCorrelations)
 	writePairDiscovery(w, report.PairDiscovery)
 	writePolicyBacktests(w, report.PolicyBacktests)
@@ -285,6 +286,37 @@ func writePriceTagEfficiency(w io.Writer, rows []eval.PriceTagEfficiencyRow) {
 	}
 	_ = tw.Flush()
 	_, _ = fmt.Fprintln(w)
+}
+
+func writePromisingSummary(w io.Writer, summary eval.PromisingSummary) {
+	if len(summary.Tiers) == 0 && len(summary.Stories) == 0 && len(summary.Cues) == 0 {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "PROMISING PICKS (min_samples=%d, min_games=%d, consensus>=2 books)\n",
+		summary.MinSamples, summary.MinGames)
+	writePromisingBucketGroup(w, "Tiers", summary.Tiers)
+	writePromisingBucketGroup(w, "Stories", summary.Stories)
+	writePromisingBucketGroup(w, "Cues", summary.Cues)
+	_, _ = fmt.Fprintln(w)
+}
+
+func writePromisingBucketGroup(w io.Writer, heading string, rows []eval.PromisingBucketRow) {
+	if len(rows) == 0 {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "  %s:\n", heading)
+	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "    Bucket\tN\tGames\tLegs/G\tExp%\tAct%\tEdge%\t95% CI\tROI%")
+	for _, r := range rows {
+		ci := "too few"
+		if r.Enough {
+			ci = fmt.Sprintf("[%+.1f%%, %+.1f%%]", r.HitEdgeLowPct, r.HitEdgeHighPct)
+		}
+		_, _ = fmt.Fprintf(tw, "    %s\t%d\t%d\t%.1f\t%.1f%%\t%.1f%%\t%+.1f%%\t%s\t%+.1f%%\n",
+			r.Label, r.N, r.Games, r.LegsPerGame,
+			r.ExpectedHitPct, r.ActualHitPct, r.HitEdgePct, ci, r.ROIPct)
+	}
+	_ = tw.Flush()
 }
 
 func writeLinterCorrelations(w io.Writer, rows []eval.LinterCorrelationRow) {

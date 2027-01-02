@@ -266,8 +266,11 @@ func (u *PlayerUsage) AverageCarries() float64 {
 // PlayerStats holds a matched player's position and recent games per market,
 // most recent game first, this season only, plus optional nflverse usage.
 type PlayerStats struct {
-	Position string // ESPN position abbreviation (e.g. "TE", "WR", "RB")
-	Games    map[string][]float64
-	Usage    *PlayerUsage
-	EWMA     *PlayerEWMAUsage
+	Position        string // ESPN position abbreviation (e.g. "TE", "WR", "RB")
+	Games           map[string][]float64
+	Usage           *PlayerUsage
+	EWMA            *PlayerEWMAUsage
+	AvgSeparation   float64        // mean NGS average separation (yards) across SeparationGames
+	SeparationGames int            // count of games with NGS separation data
+	FormerTeams     map[string]int // prior games played per ESPN team abbreviation (multi-season)
 }

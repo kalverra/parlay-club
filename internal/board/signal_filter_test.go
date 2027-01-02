@@ -156,9 +156,10 @@ func TestScoreRowsWithStatsTagsSignalFlags(t *testing.T) {
 
 	games := map[string]analyzer.Game{
 		"g1": {
-			ID:   "g1",
-			Home: "BUF",
-			Away: "MIA",
+			ID:      "g1",
+			Home:    "BUF",
+			Away:    "MIA",
+			AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 25},
 			Sharp: map[analyzer.SharpKey]analyzer.SharpQuote{
 				{MarketType: "SPREAD", Team: "BUF", Side: "TEAM"}: {
 					Line: new(-3.0), FairProb: 0.60, PowerFairProb: 0.60, Source: "Pinnacle", Tier: 1,
@@ -248,9 +249,19 @@ func TestRowHasStatsEdgeRequiresTwoSignalsAndSkipsRipOff(t *testing.T) {
 		},
 	}, emptyStats), "vacated usage alone is not enough")
 
-	// Two independent signals agreeing trigger Stats Edge.
+	// Two independent qualifying signals agreeing trigger Stats Edge.
 	assert.True(t, board.RowHasStatsEdge(base, game, emptyStats), "defense + vacated usage qualifies")
-	assert.True(t, board.RowHasStatsEdge(base, plainGame, l5AndOppStats), "L5 + opportunity qualifies")
+	assert.False(
+		t,
+		board.RowHasStatsEdge(base, plainGame, l5AndOppStats),
+		"L5 is context-only so L5 + opportunity is only 1 qualifying cue",
+	)
+	assert.True(t, board.RowHasStatsEdge(base, analyzer.Game{
+		ID:      "g1",
+		Home:    "BUF",
+		Away:    "MIA",
+		AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 25},
+	}, oppStats), "defense + opportunity qualifies")
 
 	// Rip Off prices are excluded even when multiple signals agree.
 	ripOff := base
@@ -307,19 +318,28 @@ func TestRowHasStatsEdgeHotStreakVetoAndUsageGap(t *testing.T) {
 		want  bool
 	}{
 		{
-			name:  "3 of 5 plus defense qualifies",
-			stats: analyzer.PlayerStats{Games: map[string][]float64{"REC_YDS": {60, 55, 52, 40, 38}}},
-			want:  true,
+			name: "3 of 5 plus defense and usage qualifies",
+			stats: analyzer.PlayerStats{
+				Games: map[string][]float64{"REC_YDS": {60, 55, 52, 40, 38}},
+				EWMA:  &analyzer.PlayerEWMAUsage{GamesPlayed: 5, RecYds: 40, ExpRecYds: 60},
+			},
+			want: true,
 		},
 		{
-			name:  "4 of 5 hot streak vetoes promising",
-			stats: analyzer.PlayerStats{Games: map[string][]float64{"REC_YDS": {60, 55, 52, 51, 38}}},
-			want:  false,
+			name: "4 of 5 hot streak vetoes promising",
+			stats: analyzer.PlayerStats{
+				Games: map[string][]float64{"REC_YDS": {60, 55, 52, 51, 38}},
+				EWMA:  &analyzer.PlayerEWMAUsage{GamesPlayed: 5, RecYds: 40, ExpRecYds: 60},
+			},
+			want: false,
 		},
 		{
-			name:  "5 of 5 hot streak vetoes promising",
-			stats: analyzer.PlayerStats{Games: map[string][]float64{"REC_YDS": {60, 55, 52, 51, 62}}},
-			want:  false,
+			name: "5 of 5 hot streak vetoes promising",
+			stats: analyzer.PlayerStats{
+				Games: map[string][]float64{"REC_YDS": {60, 55, 52, 51, 62}},
+				EWMA:  &analyzer.PlayerEWMAUsage{GamesPlayed: 5, RecYds: 40, ExpRecYds: 60},
+			},
+			want: false,
 		},
 		{
 			name: "usage gap under 10 percent does not count",
