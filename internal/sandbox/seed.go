@@ -406,16 +406,23 @@ func seedPromisingSignals(ctx context.Context, store *db.Store, week db.Week) er
 	}
 	// Usage gap for Higgins (Bounce-back) and Iosivas (+ vacated WR out => Next man up).
 	// Use weeks 7-9 so EWMA reflects the gap over any earlier CSV rows.
-	playerWeeks := make([]db.NFLversePlayerWeek, 0, 6)
+	playerWeeks := make([]db.NFLversePlayerWeek, 0, 9)
 	for wk := 7; wk <= 9; wk++ {
 		playerWeeks = append(playerWeeks,
 			db.NFLversePlayerWeek{
 				ESPNID: "4239993", Season: week.Season, SeasonType: week.SeasonType, WeekNum: wk,
-				Team: "CIN", Position: "WR", RecYds: 46, ExpRecYds: 72, UpdatedAt: now,
+				Team: "CIN", Position: "WR", OffenseSnaps: 54, OffensePct: 0.85, TargetShare: 0.22,
+				RecYds: 46, ExpRecYds: 72, UpdatedAt: now,
 			},
 			db.NFLversePlayerWeek{
 				ESPNID: "4368003", Season: week.Season, SeasonType: week.SeasonType, WeekNum: wk,
-				Team: "CIN", Position: "WR", RecYds: 30, ExpRecYds: 48, UpdatedAt: now,
+				Team: "CIN", Position: "WR", OffenseSnaps: 42, OffensePct: 0.68, TargetShare: 0.16,
+				RecYds: 36, ExpRecYds: 48, UpdatedAt: now,
+			},
+			db.NFLversePlayerWeek{
+				ESPNID: "sb-cin-wr-out", Season: week.Season, SeasonType: week.SeasonType, WeekNum: wk,
+				Team: "CIN", PlayerName: "Trenton Irwin", Position: "WR",
+				OffenseSnaps: 48, OffensePct: 0.76, TargetShare: 0.20, UpdatedAt: now,
 			},
 		)
 	}

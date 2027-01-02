@@ -84,7 +84,15 @@ func LoadMarketSlate(ctx context.Context, store *db.Store, filter Filter) (Marke
 			slate.Coverage.FinalGames++
 
 			cov, evalGame := evaluateFinalGame(
-				ctx, store, week, g, matchGames, archiveCache, weekTeamEPA, weekPlayerStats,
+				ctx,
+				store,
+				week,
+				g,
+				matchGames,
+				archiveCache,
+				weekTeamEPA,
+				weekPlayerStats,
+				seasonPlayerWeeks[week.Season],
 			)
 			slate.Coverage.addGame(cov)
 			if evalGame != nil {
@@ -112,6 +120,7 @@ func evaluateFinalGame(
 	archiveCache *replay.ArchiveCache,
 	teamEPA map[string]*analyzer.TeamDefenseProfile,
 	playerStats map[string]analyzer.PlayerStats,
+	seasonPlayerWeeks []db.NFLversePlayerWeek,
 ) (gameCoverage, *EvaluatedGame) {
 	cov := gameCoverage{
 		SettledByMarket: make(map[string]int),
@@ -145,6 +154,15 @@ func evaluateFinalGame(
 	if len(teamEPA) > 0 {
 		converted.HomeEPA = teamEPA[g.HomeTeam]
 		converted.AwayEPA = teamEPA[g.AwayTeam]
+	}
+	if len(rosterPlayers) > 0 {
+		// Reconstruct leak-free pre-kickoff injuries strictly from archived
+		// pre-kickoff rosters (never g.InjuriesJSON, which may be post-game).
+		preKickoffMeta := db.Game{HomeTeam: g.HomeTeam, AwayTeam: g.AwayTeam}
+		converted.Injuries = analyzer.ToAnalyzerInjuries(analyzer.MergeGameInjuries(preKickoffMeta, rosterPlayers))
+		if len(seasonPlayerWeeks) > 0 {
+			analyzer.EnrichGameInjuriesAndVacated(&converted, seasonPlayerWeeks, week.WeekNum)
+		}
 	}
 
 	score := grader.GameScore{

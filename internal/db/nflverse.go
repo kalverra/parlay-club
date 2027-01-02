@@ -1028,6 +1028,39 @@ func (s *Store) NFLversePlayerWeeksForSeasonTypes(
 	return scanNFLversePlayerWeeks(rows)
 }
 
+// NFLversePlayerWeeksForTeamsTypes returns stored player-week rows for the
+// given teams in season across seasonTypes, ordered most recent season type
+// and week first.
+func (s *Store) NFLversePlayerWeeksForTeamsTypes(
+	ctx context.Context,
+	teams []string,
+	season int,
+	seasonTypes ...int,
+) ([]NFLversePlayerWeek, error) {
+	if len(teams) == 0 || len(seasonTypes) == 0 {
+		return nil, nil
+	}
+	teamMarks := make([]string, len(teams))
+	args := make([]any, 0, len(teams)+1+len(seasonTypes))
+	for i, team := range teams {
+		teamMarks[i] = "?"
+		args = append(args, team)
+	}
+	typeMarks, typeArgs := seasonTypePlaceholders(seasonTypes)
+	args = append(args, season)
+	args = append(args, typeArgs...)
+
+	rows, err := s.readConn().QueryContext(ctx, "SELECT"+nflversePlayerWeekColumns+`
+		FROM nflverse_player_weeks
+		WHERE team IN (`+strings.Join(teamMarks, ",")+`) AND season = ? AND season_type IN (`+typeMarks+`)
+		ORDER BY season_type DESC, week_num DESC, espn_id ASC`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("nflverse player weeks teams %v/%d: %w", teams, season, err)
+	}
+	defer func() { _ = rows.Close() }()
+	return scanNFLversePlayerWeeks(rows)
+}
+
 // NFLversePlayerWeeksAgainstOpponent returns weekly nflverse rows for all
 // players at position who faced opponent in season across seasonTypes, ordered
 // most recent season type and week first.

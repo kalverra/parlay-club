@@ -42,12 +42,33 @@ type Leg struct {
 	Odds       int // American
 }
 
-// Injury is one player's injury status on a game's team injury list.
+// Injury is one player's injury status on a game's team injury list,
+// optionally enriched with prior nflverse usage and recency history.
 type Injury struct {
-	AthleteID string
-	FullName  string
-	Position  string
-	Status    string
+	AthleteID         string
+	FullName          string
+	Position          string
+	Status            string
+	GamesPlayed       int     // prior games played with >= 5 offensive snaps
+	AvgSnapPct        float64 // prior mean offense_pct (0..1)
+	AvgTargetShare    float64 // prior mean target_share (0..1)
+	AvgCarryShare     float64 // prior mean carry_share (0..1)
+	ConsecMissedGames int     // consecutive prior team games missed before this week
+	HasUsageHistory   bool    // true when team nflverse history was loaded
+}
+
+// VacatedImpact summarizes a teammate's expected volume opportunity from
+// freshly absent meaningful teammates on the same offense.
+type VacatedImpact struct {
+	Receiving       bool
+	Rushing         bool
+	ReceivingOut    []string
+	RushingOut      []string
+	VacatedTgtShr   float64
+	VacatedCarShr   float64
+	EmpTargetDelta  float64
+	EmpCarryDelta   float64
+	EmpWithoutGames int
 }
 
 // Game is the slice of a game the analyzer needs: the two teams, kickoff, whether
@@ -55,19 +76,21 @@ type Injury struct {
 // profiles, team injury lists, optional sharp-book fair benchmarks, market
 // quotes, and cached market-script anchors.
 type Game struct {
-	ID          string
-	Home        string
-	Away        string
-	Kickoff     time.Time // zero when unknown
-	Started     bool      // true once game status leaves scheduled
-	Indoor      bool
-	Weather     *Weather                     // nil when unknown
-	HomeEPA     *TeamDefenseProfile          // nil when unknown or stale (> 7 days)
-	AwayEPA     *TeamDefenseProfile          // nil when unknown or stale (> 7 days)
-	Injuries    map[string][]Injury          // keyed by team abbreviation (e.g. "BUF")
-	Sharp       map[SharpKey]SharpQuote      `json:"-"` // nil when no sharp benchmarks are available
-	SharpByLine map[SharpLineKey]SharpQuote  `json:"-"` // nil when no line-keyed benchmarks are available
-	Quotes      map[SharpLineKey]MarketQuote `json:"-"` // nil when no market quotes are available
+	ID                string
+	Home              string
+	Away              string
+	Kickoff           time.Time // zero when unknown
+	Started           bool      // true once game status leaves scheduled
+	Indoor            bool
+	Weather           *Weather                            // nil when unknown
+	HomeEPA           *TeamDefenseProfile                 // nil when unknown or stale (> 7 days)
+	AwayEPA           *TeamDefenseProfile                 // nil when unknown or stale (> 7 days)
+	Injuries          map[string][]Injury                 // keyed by team abbreviation (e.g. "BUF")
+	VacatedImpact     map[string]map[string]VacatedImpact `json:"-"` // team -> playerID/normName -> impact
+	HasVacatedHistory map[string]bool                     `json:"-"` // true for teams with nflverse history loaded
+	Sharp             map[SharpKey]SharpQuote             `json:"-"` // nil when no sharp benchmarks are available
+	SharpByLine       map[SharpLineKey]SharpQuote         `json:"-"` // nil when no line-keyed benchmarks are available
+	Quotes            map[SharpLineKey]MarketQuote        `json:"-"` // nil when no market quotes are available
 }
 
 // TeamDefenseProfile holds one team's season-to-date and last-4-week

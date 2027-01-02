@@ -304,13 +304,15 @@ func LoadArchivedGameRoster(
 				positions[p.ID] = p.Position
 			}
 			rosterPlayers = append(rosterPlayers, db.RosterPlayer{
-				AthleteID:   p.ID,
-				Team:        tc.abbr,
-				ESPNTeamID:  tc.espnID,
-				FullName:    p.FullName,
-				NormName:    db.NormalizePlayerName(p.FullName),
-				Position:    p.Position,
-				HeadshotURL: p.HeadshotURL,
+				AthleteID:    p.ID,
+				Team:         tc.abbr,
+				ESPNTeamID:   tc.espnID,
+				FullName:     p.FullName,
+				NormName:     db.NormalizePlayerName(p.FullName),
+				Position:     p.Position,
+				HeadshotURL:  p.HeadshotURL,
+				InjuryStatus: p.InjuryStatus,
+				InjuryDate:   p.InjuryDate,
 			})
 		}
 	}

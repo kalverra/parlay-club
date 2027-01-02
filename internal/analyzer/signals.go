@@ -796,12 +796,20 @@ func loadSignals(
 	var sepByPlayer map[string]sepStat
 	var formerTeamsByPlayer map[string]map[string]int
 
+	var teamPlayerWeeks []db.NFLversePlayerWeek
 	if week, err := store.WeekByID(ctx, weekID); err == nil {
 		if profiles, fresh := LoadFreshTeamProfiles(ctx, store, now, week); fresh {
 			teamEPA = profiles
 			usageByPlayer, ewmaByPlayer, sepByPlayer, formerTeamsByPlayer = loadNFLversePlayerSignals(
 				ctx, store, week, athleteIDs, posByID,
 			)
+			if teams := distinctGameTeams(games); len(teams) > 0 {
+				if loaded, err := store.NFLversePlayerWeeksForTeamsTypes(
+					ctx, teams, week.Season, NFLverseSeasonTypes(week.SeasonType)...,
+				); err == nil {
+					teamPlayerWeeks = loaded
+				}
+			}
 		}
 	}
 
@@ -836,7 +844,10 @@ func loadSignals(
 	for _, game := range games {
 		converted := GameFromDB(game, teamEPA)
 		if !converted.Started {
-			converted.Injuries = toAnalyzerInjuries(MergeGameInjuries(game, rosters))
+			converted.Injuries = ToAnalyzerInjuries(MergeGameInjuries(game, rosters))
+			if len(teamPlayerWeeks) > 0 {
+				EnrichGameInjuriesAndVacated(&converted, teamPlayerWeeks, 0)
+			}
 		}
 		converted.Sharp = sharpByGame[game.ID]
 		converted.SharpByLine = sharpLineByGame[game.ID]
@@ -1701,6 +1712,11 @@ func distinctGameTeams(games []db.Game) []string {
 		}
 	}
 	return teams
+}
+
+// ToAnalyzerInjuries converts per-team ESPN injuries into analyzer.Injury slices.
+func ToAnalyzerInjuries(byTeam map[string][]espn.Injury) map[string][]Injury {
+	return toAnalyzerInjuries(byTeam)
 }
 
 func toAnalyzerInjuries(byTeam map[string][]espn.Injury) map[string][]Injury {

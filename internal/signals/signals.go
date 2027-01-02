@@ -29,6 +29,9 @@ const (
 	// MinOpportunityRecGap is the minimum absolute receptions gap (rec/g)
 	// required for Opportunity to mark a leg favorable.
 	MinOpportunityRecGap = 0.4
+	// MaxVacatedLineBumpRatio caps how far above a player's EWMA baseline a
+	// prop line may already be bumped and still qualify for CueVacated.
+	MaxVacatedLineBumpRatio = 1.10
 )
 
 // L5Signal is a player's recent form against a line.
@@ -209,7 +212,9 @@ func DefenseMatchup(marketName, team, side string, game analyzer.Game) (DefenseS
 }
 
 // OutSamePosTeammates lists up to two same-position teammates on team who are
-// listed out, excluding the player themself.
+// listed out, excluding the player themself. When team nflverse usage history
+// is attached to injuries, practice-squad, low-usage depth, and stale
+// multi-week IR entries are filtered out.
 func OutSamePosTeammates(game analyzer.Game, team, pos, playerID, playerName string) []string {
 	if team == "" || pos == "" {
 		return nil
@@ -217,6 +222,9 @@ func OutSamePosTeammates(game analyzer.Game, team, pos, playerID, playerName str
 	var names []string
 	for _, inj := range game.Injuries[team] {
 		if !IsOutInjuryStatus(inj.Status) {
+			continue
+		}
+		if !analyzer.IsInjuryMeaningfulAndFresh(inj) {
 			continue
 		}
 		if db.NormalizePosition(inj.Position) != pos {
@@ -242,11 +250,20 @@ func OutSamePosTeammates(game analyzer.Game, team, pos, playerID, playerName str
 	return names
 }
 
-// VacatedUsage reports same-position teammates ruled out for a player prop,
-// with the normalized position used to match them. Under bets and non-player
-// markets never qualify.
+// VacatedUsage reports teammates ruled out who vacate meaningful volume for a
+// player prop, with the normalized position used to match them. Under bets and
+// non-player markets never qualify.
 func VacatedUsage(
 	marketName, team, side, position, playerID, playerName string,
+	game analyzer.Game,
+	stats analyzer.PlayerStats,
+) (string, []string) {
+	return vacatedUsageWithLine(marketName, team, side, position, playerID, playerName, nil, game, stats)
+}
+
+func vacatedUsageWithLine(
+	marketName, team, side, position, playerID, playerName string,
+	line *float64,
 	game analyzer.Game,
 	stats analyzer.PlayerStats,
 ) (string, []string) {
@@ -257,8 +274,77 @@ func VacatedUsage(
 	if pos == "" {
 		pos = db.NormalizePosition(stats.Position)
 	}
+	if game.HasVacatedHistory[team] {
+		imp, ok := game.LookupVacatedImpact(team, playerID, playerName)
+		if !ok {
+			return pos, nil
+		}
+		names := vacatedOutForMarket(marketName, pos, imp)
+		if len(names) == 0 {
+			return pos, nil
+		}
+		if lineAlreadyBumped(marketName, line, stats) {
+			return pos, nil
+		}
+		return pos, names
+	}
 	names := OutSamePosTeammates(game, team, pos, playerID, playerName)
 	return pos, names
+}
+
+func vacatedOutForMarket(marketName, pos string, imp analyzer.VacatedImpact) []string {
+	switch strings.ToUpper(strings.TrimSpace(marketName)) {
+	case market.RecYds, market.Receptions:
+		if imp.Receiving {
+			return imp.ReceivingOut
+		}
+	case market.RushYds, market.RushAtt:
+		if imp.Rushing {
+			return imp.RushingOut
+		}
+	case market.RushRecYds:
+		if pos == "RB" {
+			if imp.Rushing {
+				return imp.RushingOut
+			}
+			if imp.Receiving {
+				return imp.ReceivingOut
+			}
+		} else {
+			if imp.Receiving {
+				return imp.ReceivingOut
+			}
+			if imp.Rushing {
+				return imp.RushingOut
+			}
+		}
+	}
+	return nil
+}
+
+func lineAlreadyBumped(marketName string, line *float64, stats analyzer.PlayerStats) bool {
+	if line == nil || stats.EWMA == nil || stats.EWMA.GamesPlayed < 2 {
+		return false
+	}
+	var base float64
+	switch strings.ToUpper(strings.TrimSpace(marketName)) {
+	case market.RecYds:
+		base = stats.EWMA.RecYds
+	case market.Receptions:
+		base = stats.EWMA.Receptions
+	case market.RushYds:
+		base = stats.EWMA.RushYds
+	case market.RushAtt:
+		base = stats.EWMA.Carries
+	case market.RushRecYds:
+		base = stats.EWMA.RushYds + stats.EWMA.RecYds
+	default:
+		return false
+	}
+	if base <= 0 {
+		return false
+	}
+	return *line > base*MaxVacatedLineBumpRatio
 }
 
 // LookupPlayerStats finds a row's cached player stats by athlete ID, falling
@@ -644,13 +730,14 @@ func EvaluatePromising(in LegInput, game analyzer.Game, stats analyzer.PlayerSta
 		hasDef = true
 		cues = append(cues, Cue{Kind: CueDefense, Defense: def})
 	}
-	if _, names := VacatedUsage(
+	if _, names := vacatedUsageWithLine(
 		in.Market,
 		in.Team,
 		in.Side,
 		in.Position,
 		in.PlayerID,
 		in.PlayerName,
+		in.Line,
 		game,
 		stats,
 	); len(names) > 0 {
