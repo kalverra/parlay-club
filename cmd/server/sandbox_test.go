@@ -850,7 +850,7 @@ func TestSandboxControlsPageShowsScenarioAtPhoneWidth(t *testing.T) {
 		"Send reminders now",
 		`hx-post="/dev/sandbox/reminders"`,
 		"Open shared invite",
-		`<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`,
+		`<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">`,
 		"grid-cols-1",
 		"sm:grid-cols-2",
 		"sm:flex-row",
@@ -862,9 +862,13 @@ func TestSandboxControlsPageShowsScenarioAtPhoneWidth(t *testing.T) {
 	for _, path := range []string{"/"} {
 		page := app.request(t, client, http.MethodGet, path, nil, false)
 		require.Equal(t, http.StatusOK, page.status, path)
-		assert.Contains(t, page.body,
-			`<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">`,
-			"%s keeps the phone viewport", path)
+		assert.Contains(
+			t,
+			page.body,
+			`<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">`,
+			"%s keeps the phone viewport",
+			path,
+		)
 	}
 
 	// Games is a redirect now; the pick board owns the week.

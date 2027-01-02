@@ -2280,7 +2280,7 @@
   >
     <div class="flex items-start justify-between gap-3">
       <div class="min-w-0">
-        <h2 class="ui-card-title truncate">{{.Selection}}</h2>
+        <h2 class="ui-card-title truncate" tabindex="-1" data-modal-focus>{{.Selection}}</h2>
         {{if .HasAnchor}}<p class="mt-0.5 text-xs text-surface-ink-muted" data-reasoning-anchor-text>{{.AnchorText}}</p>{{end}}
       </div>
       <button

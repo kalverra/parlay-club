@@ -252,6 +252,17 @@ func TestLayoutUniversalSearchChrome(t *testing.T) {
 	}
 }
 
+func TestLayoutViewportResizesForMobileKeyboard(t *testing.T) {
+	t.Parallel()
+
+	out := renderPage(t, "slip", webui.Page{Title: "Manage slip"})
+	assert.Contains(
+		t,
+		out,
+		`name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content"`,
+	)
+}
+
 func TestLayoutBackArrowReplacesHome(t *testing.T) {
 	t.Parallel()
 

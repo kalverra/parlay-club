@@ -50,6 +50,7 @@ func TestLegReasoningSheetSavesAndShowsOnSlipAndTray(t *testing.T) {
 	require.Equal(t, http.StatusOK, sheet.Code, sheet.Body.String())
 	sheetBody := html.UnescapeString(sheet.Body.String())
 	for _, want := range []string{
+		`tabindex="-1" data-modal-focus>BUF ML</h2>`,
 		"One-line take",
 		`maxlength="140"`,
 		"data-reasoning-take-count",
