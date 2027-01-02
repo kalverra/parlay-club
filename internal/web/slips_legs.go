@@ -379,6 +379,9 @@ func (h *slipHandlers) deleteLeg(w http.ResponseWriter, r *http.Request) {
 	case "detail":
 		h.renderPickDetailSwap(w, r, slip, db.StringValue(leg.GameID))
 		return
+	case "signals":
+		h.pick().renderSignalsRemovedLeg(w, r, slip, leg)
+		return
 	}
 	h.renderPanel(w, r, slip)
 }

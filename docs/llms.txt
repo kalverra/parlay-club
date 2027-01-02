@@ -25,6 +25,7 @@
 - [Pick-Em](concepts/pick-em.md): How straight-up weekly game picks work alongside shared parlay slips, with per-game kickoff locks, post-kickoff reveals, and zero-API auto-grading.
 - [Record Book](concepts/record-book.md): How a group's Record Book builds all-time or single-season Co-Op, Versus, and Pick-Em standings, profiles, highlights, patterns, pick conviction, charts, and lazy history from SQLite without replaying on the main page.
 - [Slips](concepts/slips.md): Shared parlay slips from slate to grading — scopes, deadlines, hub, per-leg pills, line movement, pick reasoning, construction review, live progress, Quick Picks, highlights, pick board, votes, wagers, and editing rules.
+- [User stories](concepts/user-stories.md): Enshrined Sunday user journeys with tap, time, and phone-first budgets used to audit and tighten UX and UI flows.
 
 ## Decision
 

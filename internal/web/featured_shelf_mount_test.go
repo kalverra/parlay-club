@@ -74,11 +74,22 @@ func TestPickBoardMountsGameShelfAtTopOfDetail(t *testing.T) {
 	detailIdx := strings.Index(body, `id="pick-detail"`)
 	shelfIdx := strings.Index(body, `data-featured-shelf="game_best_fits"`)
 	marketsIdx := strings.Index(body, `aria-label="Markets"`)
+	sectionIdx := strings.Index(body, `data-section=`)
 	require.Greater(t, detailIdx, -1)
 	require.Greater(t, shelfIdx, -1)
 	require.Greater(t, marketsIdx, -1)
 	assert.Less(t, detailIdx, shelfIdx, "game shelf must mount inside #pick-detail")
-	assert.Less(t, shelfIdx, marketsIdx, "game shelf must sit above the category chips")
+	assert.Less(t, marketsIdx, shelfIdx, "game shelf sits below the sticky header and market tabs")
+	if sectionIdx != -1 {
+		assert.Less(t, shelfIdx, sectionIdx, "game shelf sits above the first market section")
+	}
+	assert.NotContains(t, body, `class="hidden sm:block"`)
+	shelfTagIdx := strings.Index(body[shelfIdx:], "<details")
+	require.Greater(t, shelfTagIdx, -1)
+	shelfDetailsEnd := strings.Index(body[shelfIdx+shelfTagIdx:], ">")
+	require.Greater(t, shelfDetailsEnd, -1)
+	shelfDetailsOpen := body[shelfIdx+shelfTagIdx : shelfIdx+shelfTagIdx+shelfDetailsEnd+1]
+	assert.NotContains(t, shelfDetailsOpen, " open", "game shelf starts collapsed on phones")
 }
 
 func TestPickBoardWeekShelfShowsFinishAndBestFitsForSlipWithLegs(t *testing.T) {

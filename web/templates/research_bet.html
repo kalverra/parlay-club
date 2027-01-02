@@ -53,6 +53,49 @@
         </div>
       </div>
 
+      {{with .View.SlipContext}}
+        <div class="flex flex-wrap items-center gap-1.5 border-t border-line pt-2.5 text-xs sm:pt-3" data-bet-slip-context>
+          {{if .OnSlip}}
+            <span class="inline-flex items-center gap-1 rounded-full border border-accent bg-accent-soft px-2 py-0.5 text-2xs font-semibold text-surface-ink" data-bet-on-slip>
+              On {{.SlipName}}{{if .Locked}} &middot; Locked{{end}}
+            </span>
+            {{if not .Locked}}
+              <form
+                hx-delete="/legs/{{.PickedLegID}}?from=research&return={{urlquery $.View.ReturnURL}}"
+                hx-swap="none"
+                hx-disabled-elt="find button"
+                hx-on::after-request="if (event.detail.successful) window.location.reload()"
+                class="inline-flex"
+              >
+                <button
+                  data-track="delete-leg"
+                  type="submit"
+                  class="ui-btn ui-btn--secondary ui-btn--sm"
+                >
+                  Remove
+                </button>
+              </form>
+            {{end}}
+          {{end}}
+          {{if eq .FitKind "conflict"}}
+            <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border border-danger bg-danger-soft px-2 py-1 text-2xs text-danger-ink" data-bet-fit="conflict">
+              <span class="font-semibold">{{.FitLabel}}</span>
+              {{if .FitDetail}}<span class="ui-identity-wrap min-w-0">{{.FitDetail}}</span>{{end}}
+            </div>
+          {{else if eq .FitKind "stack"}}
+            <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border border-positive bg-positive-soft px-2 py-1 text-2xs text-positive-ink" data-bet-fit="stack">
+              <span class="font-semibold">{{.FitLabel}}</span>
+              {{if .FitDetail}}<span class="ui-identity-wrap min-w-0">{{.FitDetail}}</span>{{end}}
+            </div>
+          {{end}}
+          {{if .BelowBoostFloor}}
+            <span class="inline-flex items-center rounded-full border border-warning bg-warning-soft px-2 py-0.5 text-2xs font-semibold text-warning-ink" data-bet-boost-floor>
+              {{.BoostFloorLabel}}
+            </span>
+          {{end}}
+        </div>
+      {{end}}
+
       {{if .View.AddTargets}}
         <div class="border-t border-line pt-2.5 sm:pt-3">
           <p class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Add to slip</p>

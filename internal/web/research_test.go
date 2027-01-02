@@ -3497,15 +3497,16 @@ func TestResearchBetPreviewPlayerProp(t *testing.T) {
 
 	body := rec.Body.String()
 	assert.Contains(t, body, "data-bet-preview")
-	assert.Contains(t, body, "data-bet-preview-thesis")
-	assert.Contains(t, body, "265 L5 median")
 	assert.Contains(t, body, "data-preview-player-chart")
 	assert.Contains(t, body, "O/U")
 	assert.Contains(t, body, "265.5")
-	assert.Contains(t, body, `data-preview-driver="Role &amp; usage"`)
-	assert.Contains(t, body, "Mitchell Trubisky")
-	assert.Contains(t, body, `data-preview-driver="Matchup rank"`)
-	assert.Contains(t, body, `data-preview-driver="Weather"`)
+	assert.NotContains(
+		t,
+		body,
+		"data-bet-preview-thesis",
+		"visual-first preview omits raw thesis text when charts exist",
+	)
+	assert.NotContains(t, body, "data-bet-preview-drivers", "visual-first preview omits text driver clutter")
 	assert.NotContains(
 		t,
 		body,
@@ -3621,7 +3622,6 @@ func TestResearchBetPreviewGameLine(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 
 	body := rec.Body.String()
-	assert.Contains(t, body, "data-bet-preview-thesis")
 	assert.Contains(t, body, "data-preview-epa-matchup")
 	assert.Contains(t, body, `data-preview-epa-row="away_off_pass_vs_home_def_pass"`)
 	assert.Contains(t, body, `data-preview-epa-row="away_off_rush_vs_home_def_rush"`)
@@ -3630,20 +3630,20 @@ func TestResearchBetPreviewGameLine(t *testing.T) {
 	assert.NotContains(
 		t,
 		body,
-		`data-preview-driver="Team offense"`,
-		"EPA matchup bars replace the redundant text tile",
+		"data-bet-preview-thesis",
+		"visual-first preview omits raw thesis text when charts exist",
 	)
-	assert.Contains(t, body, `data-preview-driver="Matchup rank"`)
-	assert.Contains(t, body, "MIA defense #2")
-	assert.Contains(t, body, "data-preview-injuries")
-	assert.Contains(t, body, "Josh Allen (Questionable)")
-	assert.Contains(t, body, "Gabe Davis (Out)")
-	assert.NotContains(t, body, "Jaylen Waddle", "injury pills cap at the first two key designations")
 	assert.NotContains(
 		t,
 		body,
-		`data-preview-driver="Injury"`,
-		"injury pills replace the redundant text tile",
+		"data-bet-preview-drivers",
+		"visual-first preview omits text driver clutter",
+	)
+	assert.NotContains(
+		t,
+		body,
+		"data-preview-injuries",
+		"injuries stay on the full bet breakdown instead of raw preview text",
 	)
 	assert.NotContains(
 		t,
@@ -3653,6 +3653,55 @@ func TestResearchBetPreviewGameLine(t *testing.T) {
 	)
 	assert.NotContains(t, body, "data-preview-hit", "preview must not repeat the tapped row's own price")
 	assert.Contains(t, body, "Full breakdown &amp; charts")
+}
+
+func TestResearchBetPreviewOmitsCalmWeatherAndRedundantMatchup(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	now := time.Now().UTC()
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID:     game.ID,
+			Book:       "fanduel",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.0),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+		{
+			GameID:     game.ID,
+			Book:       "draftkings",
+			MarketType: "SPREAD",
+			Team:       "BUF",
+			Side:       "TEAM",
+			Line:       new(-3.0),
+			Price:      -110,
+			FetchedAt:  now,
+		},
+	})
+	require.NoError(t, err)
+	// Calm 66F, 6 mph wind, 16 mph gusts, 0 rain should stay out of the compact preview.
+	_, err = fixture.store.SetGameWeather(t.Context(), game.ID, 66, 6, 16, 0, now)
+	require.NoError(t, err)
+	handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+	values := url.Values{
+		"game_id": {game.ID},
+		"market":  {"SPREAD"},
+		"side":    {"TEAM"},
+		"team":    {"BUF"},
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+		t.Context(), http.MethodGet, "/build/bet/preview?"+values.Encode(), nil,
+	))
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	assert.NotContains(t, body, `data-preview-driver="Weather"`, "calm weather should not clutter inline preview")
+	assert.NotContains(t, body, `data-bet-preview-drivers`, "calm weather with no other drivers omits the driver strip")
 }
 
 func TestResearchBetPreviewChartDrawsLineAndBarsOnOneScale(t *testing.T) {
@@ -4577,12 +4626,10 @@ func TestResearchBetAndPreviewSignalVsNoise(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, prevRec.Code)
 	prevBody := prevRec.Body.String()
-	assert.Contains(t, prevBody, `data-preview-driver="Signal vs. noise"`)
-	assert.Contains(t, prevBody, "285 vs 235 exp yds/g")
-	assert.Contains(t, prevBody, "&#43;4.2% CPOE")
-	assert.Contains(t, prevBody, `data-preview-driver="Matchup rank"`)
-	assert.Contains(t, prevBody, `data-preview-driver="Weather"`)
-	assert.NotContains(t, prevBody, `data-preview-driver="Injury"`)
+	assert.Contains(t, prevBody, "data-preview-player-chart")
+	assert.Contains(t, prevBody, "data-preview-fair")
+	assert.NotContains(t, prevBody, "data-bet-preview-drivers", "preview stays visual-only without raw driver text")
+	assert.NotContains(t, prevBody, "data-bet-preview-thesis", "preview omits thesis text when chart renders")
 
 	betRec := httptest.NewRecorder()
 	handler.ServeHTTP(
@@ -4603,4 +4650,424 @@ func TestResearchBetAndPreviewSignalVsNoise(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, exploreRec.Code)
 	assert.NotContains(t, exploreRec.Body.String(), "Signal vs. noise")
+}
+
+func TestResearchBetSlipContextOnSlipAndRemove(t *testing.T) {
+	t.Parallel()
+
+	t.Run("open slip shows badge and 1-tap remove button", func(t *testing.T) {
+		t.Parallel()
+		fixture := newSlipFixture(t, 2)
+		game := addGame(t, fixture, gameKickoff())
+		seedBetResearchPlayer(t, fixture, game)
+		leg := addStoredLeg(t, fixture, db.Leg{
+			UserID:     fixture.user.ID,
+			GameID:     new(game.ID),
+			MarketType: "PASS_YDS",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			PlayerID:   new("3918298"),
+			Side:       new("OVER"),
+			Line:       new(265.5),
+			Odds:       -105,
+			Selection:  "Josh Allen Over 265.5 Pass Yds",
+		})
+		handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+		values := url.Values{
+			"game_id":   {game.ID},
+			"market":    {"PASS_YDS"},
+			"side":      {"OVER"},
+			"team":      {"BUF"},
+			"player_id": {"3918298"},
+			"slip_id":   {strconv.FormatInt(fixture.slip.ID, 10)},
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, "/build/bet?"+values.Encode(), nil,
+		))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := html.UnescapeString(rec.Body.String())
+
+		assert.Contains(t, body, "data-bet-slip-context")
+		assert.Contains(t, body, "data-bet-on-slip")
+		assert.Contains(t, body, "On Week 9")
+		assert.Contains(t, body, fmt.Sprintf(`hx-delete="/legs/%d?from=research`, leg.ID))
+		assert.Contains(t, body, "Remove")
+		assert.NotContains(t, body, "ui-btn--primary")
+
+		// Also verify the bar-value label pill fix on the player chart.
+		assert.Contains(t, body, "ui-bar-value")
+		assert.Contains(t, body, "z-20")
+		assert.Contains(t, body, "bg-surface/90")
+
+		// Confirm DELETE /legs/{id} succeeds via HTMX and removes the leg.
+		delReq := httptest.NewRequestWithContext(
+			t.Context(),
+			http.MethodDelete,
+			fmt.Sprintf("/legs/%d?from=research", leg.ID),
+			nil,
+		)
+		delReq.Header.Set("Hx-Request", "true")
+		delRec := httptest.NewRecorder()
+		handler.ServeHTTP(delRec, delReq)
+		require.Equal(t, http.StatusOK, delRec.Code, delRec.Body.String())
+		legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+		require.NoError(t, err)
+		assert.Empty(t, legs)
+	})
+
+	t.Run("locked slip hides remove button", func(t *testing.T) {
+		t.Parallel()
+		fixture := newSlipFixture(t, 2)
+		game := addGame(t, fixture, gameKickoff())
+		seedBetResearchPlayer(t, fixture, game)
+		addStoredLeg(t, fixture, db.Leg{
+			UserID:     fixture.user.ID,
+			GameID:     new(game.ID),
+			MarketType: "PASS_YDS",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			PlayerID:   new("3918298"),
+			Side:       new("OVER"),
+			Line:       new(265.5),
+			Odds:       -105,
+			Selection:  "Josh Allen Over 265.5 Pass Yds",
+		})
+		require.NoError(t, fixture.store.SetSlipStatus(t.Context(), fixture.slip.ID, db.SlipLocked))
+		handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+		values := url.Values{
+			"game_id":   {game.ID},
+			"market":    {"PASS_YDS"},
+			"side":      {"OVER"},
+			"team":      {"BUF"},
+			"player_id": {"3918298"},
+			"slip_id":   {strconv.FormatInt(fixture.slip.ID, 10)},
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, "/build/bet?"+values.Encode(), nil,
+		))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := html.UnescapeString(rec.Body.String())
+
+		assert.Contains(t, body, "data-bet-on-slip")
+		assert.Contains(t, body, "On Week 9")
+		assert.Contains(t, body, "Locked")
+		assert.NotContains(t, body, "hx-delete=")
+	})
+
+	t.Run("draft slip shows friendly Draft name", func(t *testing.T) {
+		t.Parallel()
+		fixture := newSlipFixture(t, 2)
+		game := addGame(t, fixture, gameKickoff())
+		seedBetResearchPlayer(t, fixture, game)
+		draft, err := fixture.store.FindOrCreateDraftSlip(
+			t.Context(), fixture.group.ID, fixture.week.ID, fixture.user.ID,
+		)
+		require.NoError(t, err)
+		_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     draft.ID,
+			UserID:     fixture.user.ID,
+			GameID:     new(game.ID),
+			MarketType: "PASS_YDS",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			PlayerID:   new("3918298"),
+			Side:       new("OVER"),
+			Line:       new(265.5),
+			Odds:       -105,
+			Selection:  "Josh Allen Over 265.5 Pass Yds",
+		})
+		require.NoError(t, err)
+		handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+		values := url.Values{
+			"game_id":   {game.ID},
+			"market":    {"PASS_YDS"},
+			"side":      {"OVER"},
+			"team":      {"BUF"},
+			"player_id": {"3918298"},
+			"slip_id":   {strconv.FormatInt(draft.ID, 10)},
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, "/build/bet?"+values.Encode(), nil,
+		))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := html.UnescapeString(rec.Body.String())
+
+		assert.Contains(t, body, "On Draft")
+		assert.NotContains(t, body, draft.Name)
+	})
+}
+
+func TestResearchBetSlipContextConflictAndStack(t *testing.T) {
+	t.Parallel()
+
+	t.Run("red conflict warns without blocking add", func(t *testing.T) {
+		t.Parallel()
+		fixture := newSlipFixture(t, 2)
+		game := addGame(t, fixture, gameKickoff())
+		fetched := time.Now().UTC()
+		_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+			{
+				GameID: game.ID, Book: "draftkings", MarketType: "TOTAL",
+				Side: "UNDER", Line: new(47.5), Price: -110, FetchedAt: fetched,
+			},
+			{
+				GameID: game.ID, Book: "fanduel", MarketType: "TOTAL",
+				Side: "UNDER", Line: new(47.5), Price: -110, FetchedAt: fetched,
+			},
+		})
+		require.NoError(t, err)
+		addStoredLeg(t, fixture, db.Leg{
+			UserID:     fixture.user.ID,
+			GameID:     new(game.ID),
+			MarketType: "SPREAD",
+			Team:       new("BUF"),
+			Side:       new("TEAM"),
+			Line:       new(-7.5),
+			Odds:       -110,
+			Selection:  "BUF -7.5",
+		})
+		handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+		values := url.Values{
+			"game_id": {game.ID},
+			"market":  {"TOTAL"},
+			"side":    {"UNDER"},
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, "/build/bet?"+values.Encode(), nil,
+		))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := html.UnescapeString(rec.Body.String())
+
+		assert.Contains(t, body, "data-bet-slip-context")
+		assert.Contains(t, body, `data-bet-fit="conflict"`)
+		assert.Contains(t, body, "Add to slip", "conflict warns and never blocks adding")
+		assert.NotContains(t, body, "ui-btn--primary")
+	})
+
+	t.Run("green stack surfaces same-team pass and receiving stack", func(t *testing.T) {
+		t.Parallel()
+		fixture := newSlipFixture(t, 2)
+		game := addGame(t, fixture, gameKickoff())
+		seedBetResearchPlayer(t, fixture, game)
+		fetched := time.Now().UTC()
+		_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+			{
+				GameID: game.ID, Book: "draftkings", MarketType: "REC_YDS",
+				Team: "BUF", PlayerName: "Khalil Shakir", Side: "OVER",
+				Line: new(55.5), Price: -110, FetchedAt: fetched,
+			},
+			{
+				GameID: game.ID, Book: "fanduel", MarketType: "REC_YDS",
+				Team: "BUF", PlayerName: "Khalil Shakir", Side: "OVER",
+				Line: new(55.5), Price: -110, FetchedAt: fetched,
+			},
+		})
+		require.NoError(t, err)
+		addStoredLeg(t, fixture, db.Leg{
+			UserID:     fixture.user.ID,
+			GameID:     new(game.ID),
+			MarketType: "PASS_YDS",
+			Team:       new("BUF"),
+			PlayerName: new("Josh Allen"),
+			PlayerID:   new("3918298"),
+			Side:       new("OVER"),
+			Line:       new(265.5),
+			Odds:       -105,
+			Selection:  "Josh Allen Over 265.5 Pass Yds",
+		})
+		handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+		values := url.Values{
+			"game_id":     {game.ID},
+			"market":      {"REC_YDS"},
+			"side":        {"OVER"},
+			"team":        {"BUF"},
+			"player_name": {"Khalil Shakir"},
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, "/build/bet?"+values.Encode(), nil,
+		))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := html.UnescapeString(rec.Body.String())
+
+		assert.Contains(t, body, "data-bet-slip-context")
+		assert.Contains(t, body, `data-bet-fit="stack"`)
+	})
+
+	t.Run("versus slip hides opponent picks from conflict check", func(t *testing.T) {
+		t.Parallel()
+		fixture := newSlipFixture(t, 2)
+		other, err := fixture.store.CreateUserWithIdentity(
+			t.Context(), "Opponent", "opponent@example.com", "google-opponent-research", "",
+		)
+		require.NoError(t, err)
+		game := addGame(t, fixture, gameKickoff())
+		fetched := time.Now().UTC()
+		_, err = fixture.store.UpsertOdds(t.Context(), []db.Odds{
+			{
+				GameID: game.ID, Book: "draftkings", MarketType: "TOTAL",
+				Side: "UNDER", Line: new(47.5), Price: -110, FetchedAt: fetched,
+			},
+			{
+				GameID: game.ID, Book: "fanduel", MarketType: "TOTAL",
+				Side: "UNDER", Line: new(47.5), Price: -110, FetchedAt: fetched,
+			},
+		})
+		require.NoError(t, err)
+		versus, err := fixture.store.CreateSlipWithOptions(
+			t.Context(), fixture.group.ID, fixture.week.ID, nil,
+			"Versus Clash", db.SlateScopeFullWeek, 2,
+			[]int64{fixture.user.ID, other.ID},
+			db.SlipCreateOptions{Mode: db.SlipModeVersus},
+		)
+		require.NoError(t, err)
+		_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+			SlipID:     versus.ID,
+			UserID:     other.ID,
+			GameID:     new(game.ID),
+			MarketType: "SPREAD",
+			Team:       new("BUF"),
+			Side:       new("TEAM"),
+			Line:       new(-7.5),
+			Odds:       -110,
+			Selection:  "BUF -7.5",
+		})
+		require.NoError(t, err)
+		handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+		values := url.Values{
+			"game_id": {game.ID},
+			"market":  {"TOTAL"},
+			"side":    {"UNDER"},
+			"slip_id": {strconv.FormatInt(versus.ID, 10)},
+		}
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+			t.Context(), http.MethodGet, "/build/bet?"+values.Encode(), nil,
+		))
+		require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		body := html.UnescapeString(rec.Body.String())
+
+		assert.NotContains(
+			t, body, `data-bet-fit="conflict"`,
+			"opponent Versus picks must never leak into conflict hints",
+		)
+	})
+}
+
+func TestResearchBetSlipContextBoostFloorAndReturnParams(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name        string
+		buildQuery  func(gameID string, slipID int64) url.Values
+		wantWarning bool
+		wantLabel   string
+		wantReturn  []string
+	}{
+		{
+			name: "direct boost params below floor show warning",
+			buildQuery: func(gameID string, slipID int64) url.Values {
+				return url.Values{
+					"game_id":   {gameID},
+					"market":    {"PASS_YDS"},
+					"side":      {"OVER"},
+					"team":      {"BUF"},
+					"player_id": {"3918298"},
+					"slip_id":   {strconv.FormatInt(slipID, 10)},
+					"bb":        {"draftkings"},
+					"bp":        {"30"},
+					"bt":        {"sgp"},
+					"bl":        {"3"},
+					"bo":        {"300"},
+					"blo":       {"-100"},
+					"bg":        {gameID},
+				}
+			},
+			wantWarning: true,
+			wantLabel:   "Below -100 boost leg floor",
+			wantReturn:  []string{"bb=draftkings", "bp=30", "bt=sgp", "bl=3", "bo=300", "blo=-100", "bg="},
+		},
+		{
+			name: "nested boost params inside from URL show warning and preserve return params",
+			buildQuery: func(gameID string, slipID int64) url.Values {
+				from := fmt.Sprintf(
+					"/slips/%d/pick?bb=draftkings&bp=25&bt=sgp_plus&bl=3&bo=300&blo=-100&bg=%s",
+					slipID, gameID,
+				)
+				return url.Values{
+					"game_id":   {gameID},
+					"market":    {"PASS_YDS"},
+					"side":      {"OVER"},
+					"team":      {"BUF"},
+					"player_id": {"3918298"},
+					"from":      {from},
+				}
+			},
+			wantWarning: true,
+			wantLabel:   "Below -100 boost leg floor",
+			wantReturn:  []string{"bb=draftkings", "bp=25", "bt=sgp_plus", "bl=3", "bo=300", "blo=-100", "bg="},
+		},
+		{
+			name: "meeting boost leg floor hides warning",
+			buildQuery: func(gameID string, _ int64) url.Values {
+				return url.Values{
+					"game_id":   {gameID},
+					"market":    {"PASS_YDS"},
+					"side":      {"OVER"},
+					"team":      {"BUF"},
+					"player_id": {"3918298"},
+					"bb":        {"draftkings"},
+					"blo":       {"-200"},
+				}
+			},
+			wantWarning: false,
+			wantReturn:  []string{"bb=draftkings", "blo=-200"},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fixture := newSlipFixture(t, 2)
+			game := addGame(t, fixture, gameKickoff())
+			seedBetResearchPlayer(t, fixture, game)
+			handler := researchHandlerWithRefresher(t, fixture, fixture.user, &researchTestRefresher{})
+
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, httptest.NewRequestWithContext(
+				t.Context(), http.MethodGet, "/build/bet?"+tc.buildQuery(game.ID, fixture.slip.ID).Encode(), nil,
+			))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+			body := html.UnescapeString(rec.Body.String())
+
+			if tc.wantWarning {
+				assert.Contains(t, body, "data-bet-boost-floor")
+				assert.Contains(t, body, tc.wantLabel)
+				assert.Contains(t, body, "Add to slip", "boost floor warning never blocks adding")
+			} else {
+				assert.NotContains(t, body, "data-bet-boost-floor")
+			}
+
+			// Check hidden return input preserves boost query params.
+			idx := strings.Index(body, `name="return" value="`)
+			require.Greater(t, idx, -1)
+			rest := body[idx+len(`name="return" value="`):]
+			end := strings.IndexByte(rest, '"')
+			require.Greater(t, end, -1)
+			returnVal := html.UnescapeString(rest[:end])
+			for _, want := range tc.wantReturn {
+				assert.Contains(t, returnVal, want)
+			}
+		})
+	}
 }

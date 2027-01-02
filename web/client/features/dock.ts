@@ -73,10 +73,29 @@ export function dockReservePixels(dockHeight: number, tabHeight: number, rootFon
   return Math.ceil(dockHeight + tabHeight + rootFontSize);
 }
 
+export function syncDockTilesOverflow(doc: Document = document): void {
+  const dock = doc.getElementById("pick-dock");
+  if (!dock || typeof dock.querySelector !== "function") {
+    return;
+  }
+  const tiles = dock.querySelector(".ui-dock-tiles");
+  if (!tiles) {
+    return;
+  }
+  if (typeof tiles.scrollWidth === "number" && typeof tiles.clientWidth === "number") {
+    if (tiles.scrollWidth > tiles.clientWidth + 1) {
+      tiles.setAttribute("data-dock-tiles-overflow", "1");
+    } else if (typeof tiles.removeAttribute === "function") {
+      tiles.removeAttribute("data-dock-tiles-overflow");
+    }
+  }
+}
+
 export function measureDockReserve(
   doc: Document = document,
   readRootFontSize: RootFontSizeReader = (element) => getComputedStyle(element).fontSize,
 ): void {
+  syncDockTilesOverflow(doc);
   const dock = doc.querySelector(".ui-pick-dock");
   if (!dock) {
     doc.documentElement.style.removeProperty("--dock-reserve");

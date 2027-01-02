@@ -84,6 +84,7 @@ type BetResearchView struct {
 	Reason          string
 	Review          LegReviewView
 	Pricing         BetPricingView
+	SlipContext     *BetSlipContextView
 	Player          *PlayerResearchView
 	TeamContext     *TeamBetContextView
 	AddTargets      []BetAddTargetView
@@ -125,23 +126,24 @@ type BetLineStory struct {
 // BetPreviewView is the inline research-bet-preview partial rendered inside an
 // explorer card's disclosure.
 type BetPreviewView struct {
-	From           string
-	Selection      string
-	Matchup        string
-	Thesis         string
-	Movement       *LineMovementView
-	PropBar        *BetPreviewPropBarView
-	PlayerChart    *BarChartView
-	FormChart      *TeamFormChartView
-	EPAMatchups    []EPAMatchupRowView
-	InjuryPills    []PreviewInjuryView
-	Drivers        []LineContextView
-	TileDrivers    []LineContextView
-	Pricing        BetPricingView
-	DetailHref     string
-	AddHref        string
-	Missing        bool
-	MissingMessage string
+	From             string
+	Selection        string
+	Matchup          string
+	Thesis           string
+	Movement         *LineMovementView
+	PropBar          *BetPreviewPropBarView
+	PlayerChartTitle string
+	PlayerChart      *BarChartView
+	OppDefenseTitle  string
+	OppDefenseChart  *BarChartView
+	UsageTiles       []UsageTileView
+	FormChart        *TeamFormChartView
+	EPAMatchups      []EPAMatchupRowView
+	Pricing          BetPricingView
+	DetailHref       string
+	AddHref          string
+	Missing          bool
+	MissingMessage   string
 }
 
 // LegResearchPreviewView is the live-safe inline preview rendered inside a
@@ -205,6 +207,22 @@ type BetBookView struct {
 	PriceChance PriceChanceView
 	Home        bool
 	Best        bool
+}
+
+// BetSlipContextView surfaces how this bet relates to the viewer's target slip
+// (already picked, Red conflict or Green stack with visible legs) and any
+// active Boost goal's per-leg odds floor. All cues warn and never block.
+type BetSlipContextView struct {
+	SlipID          int64
+	SlipName        string
+	OnSlip          bool
+	PickedLegID     int64
+	Locked          bool
+	FitKind         string // "conflict" | "stack" | ""
+	FitLabel        string
+	FitDetail       string
+	BelowBoostFloor bool
+	BoostFloorLabel string
 }
 
 // BetAddTargetView is one ordered add target on the chooser or research page:
@@ -820,28 +838,14 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 	bet := report.Bet
 	story := mapBetLineStory(report.Story)
 	propBar := mapBetPreviewPropBarView(report.PropBar)
-	playerChart := mapPreviewPlayerChart(report.Player)
+	playerChartTitle, playerChart := mapPreviewPlayerChart(report.Player)
+	oppDefenseTitle, oppDefenseChart := mapPreviewOppDefenseChart(report.Player)
+	var usageTiles []UsageTileView
+	if oppDefenseChart == nil {
+		usageTiles = mapPreviewUsageTiles(report.Player)
+	}
 	formChart := mapPreviewTeamFormChart(report.TeamContext)
 	epaMatchups := mapPreviewEPAMatchups(report.TeamContext)
-	injuryPills := mapPreviewInjuryPills(report.TeamContext)
-	filterLastFive := propBar != nil || playerChart != nil
-	tileDrivers := story.Drivers
-	if filterLastFive || formChart != nil || len(epaMatchups) > 0 || len(injuryPills) > 0 {
-		filtered := make([]LineContextView, 0, len(story.Drivers))
-		for _, d := range story.Drivers {
-			if filterLastFive && d.Key == string(research.DriverKeyLastFiveMedian) {
-				continue
-			}
-			if (formChart != nil || len(epaMatchups) > 0) && d.Key == string(research.DriverKeyTeamOffense) {
-				continue
-			}
-			if len(injuryPills) > 0 && d.Key == string(research.DriverKeyInjuryReport) {
-				continue
-			}
-			filtered = append(filtered, d)
-		}
-		tileDrivers = filtered
-	}
 	sel := betRowSelection(bet)
 	pricing := mapBetPricingView(report.Pricing)
 	pricing.From = from
@@ -850,21 +854,22 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 		movement.From = from
 	}
 	return BetPreviewView{
-		From:        from,
-		Selection:   bet.Text,
-		Matchup:     report.Game.AwayTeam + " @ " + report.Game.HomeTeam,
-		Thesis:      story.Thesis,
-		Movement:    movement,
-		PropBar:     propBar,
-		PlayerChart: playerChart,
-		FormChart:   formChart,
-		EPAMatchups: epaMatchups,
-		InjuryPills: injuryPills,
-		Drivers:     story.Drivers,
-		TileDrivers: tileDrivers,
-		Pricing:     pricing,
-		DetailHref:  betResearchHrefWithLine(sel, from, slipID, bet.Line, bet.IsAlt),
-		AddHref:     betAddSheetHref(sel, researchLineText(bet.Line), bet.Odds, from, bet.IsAlt),
+		From:             from,
+		Selection:        bet.Text,
+		Matchup:          report.Game.AwayTeam + " @ " + report.Game.HomeTeam,
+		Thesis:           story.Thesis,
+		Movement:         movement,
+		PropBar:          propBar,
+		PlayerChartTitle: playerChartTitle,
+		PlayerChart:      playerChart,
+		OppDefenseTitle:  oppDefenseTitle,
+		OppDefenseChart:  oppDefenseChart,
+		UsageTiles:       usageTiles,
+		FormChart:        formChart,
+		EPAMatchups:      epaMatchups,
+		Pricing:          pricing,
+		DetailHref:       betResearchHrefWithLine(sel, from, slipID, bet.Line, bet.IsAlt),
+		AddHref:          betAddSheetHref(sel, researchLineText(bet.Line), bet.Odds, from, bet.IsAlt),
 	}
 }
 
@@ -873,6 +878,8 @@ func (h *researchHandlers) buildBetPreview(ctx context.Context, r *http.Request)
 func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request) BetResearchView {
 	query := r.URL.Query()
 	selection := selectionFromQuery(query)
+	boostGoal, boostVals := researchBoostParams(query)
+	returnURL := researchReturnURL(r.URL.RequestURI(), query, boostVals)
 	view := BetResearchView{
 		GameID:         selection.GameID,
 		MarketType:     selection.MarketType,
@@ -882,7 +889,7 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 		PlayerID:       selection.PlayerID,
 		PlayerName:     selection.PlayerName,
 		BackHref:       safeReturnPath(query.Get("from")),
-		ReturnURL:      r.URL.RequestURI(),
+		ReturnURL:      returnURL,
 		Missing:        true,
 		MissingMessage: "We couldn't match that bet to this week's lines.",
 	}
@@ -960,8 +967,10 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 	if parsed, err := strconv.ParseInt(strings.TrimSpace(query.Get("slip_id")), 10, 64); err == nil && parsed > 0 {
 		requestedSlipID = parsed
 	}
+	now := h.deps.now()
 	targetsRow := report.Bet
 	targetsRow.Report.Hit = report.Report.Hit
+	var loadedTargets []slips.AddTarget
 	if h.deps.Store != nil && h.deps.UserFrom != nil && h.deps.GroupFrom != nil {
 		if user, ok := h.deps.UserFrom(ctx); ok {
 			if group, ok := h.deps.GroupFrom(ctx); ok {
@@ -971,7 +980,7 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 					GroupID:         group.ID,
 					Game:            game,
 					RequestedSlipID: requestedSlipID,
-					Now:             h.deps.now(),
+					Now:             now,
 					Leg:             addTargetsLegForRow(targetsRow),
 				})
 				AddDBTiming(ctx, time.Since(dbStart))
@@ -979,13 +988,282 @@ func (h *researchHandlers) buildBetResearch(ctx context.Context, r *http.Request
 					h.deps.Logger.Error().Err(err).Str("game_id", game.ID).Msg("load add targets for bet research")
 					view.AddTargetsError = true
 				} else {
+					loadedTargets = targets.Targets
 					view.AddTargets = betAddTargetViews(targets.Targets)
 					view.AddReasonText = betAddReasonText(targets.Reason)
+				}
+				view.SlipContext = h.buildBetSlipContext(
+					ctx, user, group, game, bet, requestedSlipID, loadedTargets, boostGoal, now,
+				)
+				return view
+			}
+		}
+	}
+	view.SlipContext = buildBetBoostContext(nil, game, bet, boostGoal)
+	return view
+}
+
+// researchCandidateLegID identifies the unpicked candidate leg when running the
+// construction linter against existing visible slip legs.
+const researchCandidateLegID int64 = -1
+
+// researchBoostParams collects active boost goal params from the request query
+// first, falling back to any boost params nested in return or from URLs when no
+// boost book is present on the top-level query.
+func researchBoostParams(query url.Values) (board.BoostGoal, url.Values) {
+	merged := searchBoostValues(query)
+	if merged.Get("bb") == "" {
+		for _, key := range []string{"return", "from"} {
+			nested := safeReturnPath(query.Get(key))
+			if nested == "" {
+				continue
+			}
+			parsed, err := url.Parse(nested)
+			if err != nil {
+				continue
+			}
+			nestedBoost := searchBoostValues(parsed.Query())
+			if nestedBoost.Get("bb") == "" {
+				continue
+			}
+			merged = nestedBoost
+			break
+		}
+	}
+	var state pickState
+	for _, f := range pickFields {
+		if !isBoostField(f.field) {
+			continue
+		}
+		f.set(&state, merged.Get(f.param))
+	}
+	return state.Boost, merged
+}
+
+// researchReturnURL keeps boost query params on /build/bet return URLs so
+// post-add redirects and downstream links preserve the active Boost goal.
+func researchReturnURL(rawURI string, query, boostVals url.Values) string {
+	if len(boostVals) == 0 {
+		return rawURI
+	}
+	pairs := make([]string, 0, len(pickFields)*2)
+	for _, f := range pickFields {
+		if !isBoostField(f.field) {
+			continue
+		}
+		if query.Get(f.param) != "" {
+			continue
+		}
+		if val := boostVals.Get(f.param); val != "" {
+			pairs = append(pairs, f.param, val)
+		}
+	}
+	if len(pairs) == 0 {
+		return rawURI
+	}
+	return appendOrderedQuery(rawURI, pairs...)
+}
+
+func (h *researchHandlers) buildBetSlipContext(
+	ctx context.Context,
+	user db.User,
+	group db.Group,
+	game db.Game,
+	bet board.Row,
+	requestedSlipID int64,
+	targets []slips.AddTarget,
+	boostGoal board.BoostGoal,
+	now time.Time,
+) *BetSlipContextView {
+	var sc BetSlipContextView
+	targetSlip, hasSlip := h.resolveBetContextSlip(ctx, user, group, requestedSlipID, targets)
+	if hasSlip {
+		dbStart := time.Now()
+		slipView, err := slips.LoadView(ctx, h.deps.Store, targetSlip, user.ID, now)
+		AddDBTiming(ctx, time.Since(dbStart))
+		if err != nil {
+			h.deps.Logger.Warn().Err(err).Int64("slip_id", targetSlip.ID).Msg("load slip context for bet research")
+		} else {
+			sc.SlipID = targetSlip.ID
+			if targetSlip.Status == db.SlipDraft {
+				sc.SlipName = "Draft"
+			} else {
+				sc.SlipName = targetSlip.Name
+			}
+			sc.Locked = (targetSlip.Status != db.SlipOpen && targetSlip.Status != db.SlipDraft) ||
+				!now.Before(game.Kickoff) ||
+				slipView.Next.Step != slips.StepPick
+
+			candidateSel := betRowSelection(bet)
+			for _, leg := range slipView.Mine {
+				if db.SameSelection(candidateSel, db.LegSelection(leg)) {
+					sc.OnSlip = true
+					sc.PickedLegID = leg.ID
+					break
+				}
+			}
+
+			if !sc.OnSlip && targetSlip.WeekID == game.WeekID {
+				existing := slipView.Visible
+				if targetSlip.Mode.IsVersus() {
+					existing = slipView.Mine
+				}
+				if len(existing) > 0 {
+					h.fillBetFitContext(ctx, targetSlip, game, bet, user.ID, slipView.Games, existing, now, &sc)
 				}
 			}
 		}
 	}
-	return view
+	return buildBetBoostContext(&sc, game, bet, boostGoal)
+}
+
+func (h *researchHandlers) resolveBetContextSlip(
+	ctx context.Context,
+	user db.User,
+	group db.Group,
+	requestedSlipID int64,
+	targets []slips.AddTarget,
+) (db.Slip, bool) {
+	if h.deps.Store == nil {
+		return db.Slip{}, false
+	}
+	if requestedSlipID > 0 {
+		dbStart := time.Now()
+		slip, err := h.deps.Store.SlipByID(ctx, requestedSlipID)
+		AddDBTiming(ctx, time.Since(dbStart))
+		if err == nil && slip.GroupID == group.ID {
+			if slip.Status != db.SlipDraft || slip.Name == db.DraftSlipName(user.ID) {
+				dbStart = time.Now()
+				member, mErr := h.deps.Store.IsMember(ctx, slip.GroupID, user.ID)
+				AddDBTiming(ctx, time.Since(dbStart))
+				if mErr == nil && member {
+					return slip, true
+				}
+			}
+		}
+	}
+	for _, target := range targets {
+		if target.SlipID <= 0 {
+			continue
+		}
+		dbStart := time.Now()
+		slip, err := h.deps.Store.SlipByID(ctx, target.SlipID)
+		AddDBTiming(ctx, time.Since(dbStart))
+		if err == nil {
+			return slip, true
+		}
+	}
+	return db.Slip{}, false
+}
+
+func (h *researchHandlers) fillBetFitContext(
+	ctx context.Context,
+	targetSlip db.Slip,
+	game db.Game,
+	bet board.Row,
+	userID int64,
+	slipGames []db.Game,
+	existing []db.Leg,
+	now time.Time,
+	sc *BetSlipContextView,
+) {
+	games := slices.Clone(slipGames)
+	hasGame := false
+	for _, g := range games {
+		if g.ID == game.ID {
+			hasGame = true
+			break
+		}
+	}
+	if !hasGame {
+		games = append(games, game)
+	}
+	gameID := game.ID
+	candidate := db.Leg{
+		ID:         researchCandidateLegID,
+		SlipID:     targetSlip.ID,
+		UserID:     userID,
+		GameID:     &gameID,
+		MarketType: bet.Market,
+		Team:       db.OptionalString(bet.Team),
+		PlayerName: db.OptionalString(bet.PlayerName),
+		PlayerID:   db.OptionalString(bet.PlayerID),
+		Side:       db.OptionalString(bet.Side),
+		Line:       bet.Line,
+		Odds:       bet.Odds,
+		IsAlt:      bet.IsAlt,
+		Selection:  bet.Text,
+	}
+	legs := make([]db.Leg, 0, len(existing)+1)
+	legs = append(legs, existing...)
+	legs = append(legs, candidate)
+
+	dbStart := time.Now()
+	reviewed := analyzer.ReviewSlipFromStore(ctx, h.deps.Store, now, targetSlip.WeekID, games, legs, nil)
+	AddDBTiming(ctx, time.Since(dbStart))
+
+	var bestStack *analyzer.LintFinding
+	for i := range reviewed.Review.Lints {
+		lint := &reviewed.Review.Lints[i]
+		if !slices.Contains(lint.LegIDs, researchCandidateLegID) {
+			continue
+		}
+		if lint.Severity == analyzer.LintRed {
+			sc.FitKind = "conflict"
+			sc.FitLabel = lint.Short
+			if sc.FitLabel == "" {
+				sc.FitLabel = lint.Title
+			}
+			sc.FitDetail = lint.Detail
+			return
+		}
+		if lint.Severity == analyzer.LintGreen && bestStack == nil {
+			bestStack = lint
+		}
+	}
+	if bestStack != nil {
+		sc.FitKind = "stack"
+		sc.FitLabel = bestStack.Short
+		if sc.FitLabel == "" {
+			sc.FitLabel = bestStack.Title
+		}
+		sc.FitDetail = bestStack.Detail
+	}
+}
+
+func buildBetBoostContext(
+	sc *BetSlipContextView,
+	game db.Game,
+	bet board.Row,
+	boostGoal board.BoostGoal,
+) *BetSlipContextView {
+	if sc == nil {
+		sc = &BetSlipContextView{}
+	}
+	if boostGoal.Active() && boostGoal.MinLegOdd != 0 {
+		var dkOdds, fdOdds int
+		if bet.DK != nil {
+			dkOdds = bet.DK.Odds
+		}
+		if bet.FD != nil {
+			fdOdds = bet.FD.Odds
+		}
+		status := board.EvaluateBoostGoal(boostGoal, []board.BoostLeg{{
+			GameID: game.ID,
+			Label:  bet.Text,
+			Odds:   bet.Odds,
+			DKOdds: dkOdds,
+			FDOdds: fdOdds,
+		}})
+		if !status.MinLegOddPassed {
+			sc.BelowBoostFloor = true
+			sc.BoostFloorLabel = fmt.Sprintf("Below %s boost leg floor", formatBoostAmericanInput(boostGoal.MinLegOdd))
+		}
+	}
+	if !sc.OnSlip && sc.FitKind == "" && !sc.BelowBoostFloor {
+		return nil
+	}
+	return sc
 }
 
 // renderBet writes the per-bet research page, answering 404 when the selection
@@ -1076,6 +1354,8 @@ func mapBetLineStory(s research.BetStory) BetLineStory {
 	}
 }
 
+const previewUsageTileMax = 3
+
 func mapBetPreviewPropBarView(b *research.PropBar) *BetPreviewPropBarView {
 	if b == nil {
 		return nil
@@ -1090,12 +1370,48 @@ func mapBetPreviewPropBarView(b *research.PropBar) *BetPreviewPropBarView {
 
 // mapPreviewPlayerChart maps a player's L5 game-log bars for an inline
 // preview, returning nil when there are no bars to draw.
-func mapPreviewPlayerChart(p *research.PlayerReport) *BarChartView {
+func mapPreviewPlayerChart(p *research.PlayerReport) (string, *BarChartView) {
 	if p == nil || len(p.PlayerChart.Bars) == 0 {
-		return nil
+		return "", nil
 	}
 	chart := mapBarChartView(p.PlayerChart)
-	return &chart
+	title := "Last 5"
+	if name := strings.TrimSpace(p.ActiveMarketName); name != "" {
+		title = "Last 5 · " + name
+	}
+	return title, &chart
+}
+
+// mapPreviewOppDefenseChart maps the opposing defense's recent position-allowed
+// bars as the second visual for player prop previews.
+func mapPreviewOppDefenseChart(p *research.PlayerReport) (string, *BarChartView) {
+	if p == nil || p.OppDefenseChart == nil || len(p.OppDefenseChart.Bars) == 0 {
+		return "", nil
+	}
+	chart := mapBarChartView(*p.OppDefenseChart)
+	title := strings.TrimSpace(p.OppDefenseTitle)
+	if title == "" {
+		title = "Opponent defense allowed"
+	}
+	return title, &chart
+}
+
+// mapPreviewUsageTiles maps up to 3 compact sparkline usage tiles when a player
+// prop preview has no opposing-defense bar chart.
+func mapPreviewUsageTiles(p *research.PlayerReport) []UsageTileView {
+	if p == nil || len(p.UsageTiles) == 0 {
+		return nil
+	}
+	limit := min(len(p.UsageTiles), previewUsageTileMax)
+	tiles := make([]UsageTileView, 0, limit)
+	for _, tile := range p.UsageTiles[:limit] {
+		tiles = append(tiles, UsageTileView{
+			Label:           tile.Label,
+			Value:           tile.Value,
+			SparklinePoints: sparklinePoints(tile.Sparkline),
+		})
+	}
+	return tiles
 }
 
 // mapPreviewTeamFormChart maps the recent-form bars shown in an inline team

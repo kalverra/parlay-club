@@ -16,6 +16,7 @@ import {
   observeDockReserve,
   readDockSeen,
   shouldSuppressDockStripClick,
+  syncDockTilesOverflow,
   syncPickDockPulse,
   toggleDockState,
   writeDockSeen,
@@ -357,4 +358,25 @@ void test("shouldSuppressDockStripClick suppresses clicks only after horizontal 
   assert.equal(shouldSuppressDockStripClick(100, 100 + DOCK_STRIP_DRAG_PX), false);
   assert.equal(shouldSuppressDockStripClick(100, 100 + DOCK_STRIP_DRAG_PX + 1), true);
   assert.equal(shouldSuppressDockStripClick(100, 100 - DOCK_STRIP_DRAG_PX - 1), true);
+});
+
+void test("syncDockTilesOverflow marks overflowing dock tile strips and clears when they fit", () => {
+  const tiles = new FakeDock(40);
+  const attrs = new Map<string, string>();
+  const tilesEl = Object.assign(tiles, {
+    scrollWidth: 280,
+    clientWidth: 200,
+    setAttribute: (name: string, value: string) => attrs.set(name, value),
+    removeAttribute: (name: string) => attrs.delete(name),
+  });
+  const dock = new FakeDock(80);
+  dock.querySelector = (selector: string) => (selector === ".ui-dock-tiles" ? tilesEl : null);
+  const doc = makeDoc({ dock });
+
+  syncDockTilesOverflow(doc as unknown as Document);
+  assert.equal(attrs.get("data-dock-tiles-overflow"), "1");
+
+  tilesEl.scrollWidth = 180;
+  syncDockTilesOverflow(doc as unknown as Document);
+  assert.equal(attrs.has("data-dock-tiles-overflow"), false);
 });

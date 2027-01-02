@@ -226,7 +226,10 @@ func (h *pickHandlers) pickResults(w http.ResponseWriter, r *http.Request) {
 	h.renderPartialCtx(r.Context(), w, "pick-body", data.Body)
 	if r.URL.Query().Get("boost_sync") == "1" && data.Boost.Show {
 		data.Boost.OOB = true
+		data.Boost.Open = false
 		h.renderPartialCtx(r.Context(), w, "pick-boost-bar", data.Boost)
+		h.renderPartialCtx(r.Context(), w, "pick-tray-boost-trigger", data.Boost)
+		h.renderPartialCtx(r.Context(), w, "pick-boost-dialog", data.Boost)
 		data.Dock.OOB = true
 		h.renderPartialCtx(r.Context(), w, "pick-dock", data.Dock)
 	}
@@ -605,6 +608,8 @@ func (h *pickHandlers) pickPageData(
 		body.Slate.StateFields = detail.StateFields
 	}
 	body.Slate.Detail = body.Detail != nil
+	boost := buildPickBoostBar(slip, body.State, view.Games, false, false)
+	body.Slate.Boost = boost
 	isDraft := slip.Status == db.SlipDraft
 	slipName := slip.Name
 	if isDraft {
@@ -619,7 +624,7 @@ func (h *pickHandlers) pickPageData(
 		LegsPerMember: pickLegLimit(slip),
 		RulesSummary:  slips.VersusRuleSummary(slip.Rules),
 		ChanceRule:    string(slip.Rules.ChanceRule),
-		Boost:         buildPickBoostBar(slip, body.State, view.Games, false, false),
+		Boost:         boost,
 		Body:          body,
 		Dock:          dock,
 	}, nil
@@ -670,6 +675,9 @@ func (h *pickHandlers) pickSlateData(
 		homeBook,
 		state,
 	)
+	boostState := state
+	boostState.GameID = slateModel.ResolvedGameID
+	slate.Boost = buildPickBoostBar(slip, boostState, picks.Games, false, false)
 	remainingSlots := max(pickLegLimit(slip)-len(picks.Mine), 0)
 	if slateModel.ResolvedGameID == "" {
 		shelfState := state

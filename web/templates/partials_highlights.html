@@ -87,10 +87,13 @@
 {{define "featured-shelf"}}
 {{with .}}{{if .Kind}}
 <section class="space-y-1.5" data-featured-shelf="{{.Kind}}" aria-label="{{.Title}}">
-  <details class="group" open data-featured-shelf-toggle>
-    <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-0.5 [&::-webkit-details-marker]:hidden"><h2 class="ui-section-label text-page-muted">{{.Title}}</h2><span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink-muted hover:text-surface-2-ink"><span class="group-open:hidden">Show</span><span class="hidden group-open:inline">Hide</span></span></summary>
+  <details class="group"{{if ne .Kind "game_best_fits"}} open{{end}} data-featured-shelf-toggle>
+    <summary class="flex cursor-pointer list-none items-center justify-between gap-2 px-0.5 [&::-webkit-details-marker]:hidden"><span class="flex min-w-0 items-center gap-1.5"><h2 class="ui-section-label text-page-muted">{{.Title}}</h2>{{if and (eq .Kind "game_best_fits") .ItemCount}}<span class="font-mono text-2xs tabular-nums text-page-muted">{{.ItemCount}}</span>{{end}}{{if and (eq .Kind "game_best_fits") .Stack}}<span class="rounded-full border border-accent/50 bg-accent-soft px-1.5 py-0.5 text-2xs font-semibold leading-none text-surface-ink">+ Stack</span>{{end}}</span><span class="inline-flex shrink-0 items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink-muted hover:text-surface-2-ink"><span class="group-open:hidden">Show</span><span class="hidden group-open:inline">Hide</span></span></summary>
     <div class="ui-disclosure-body mt-2 space-y-2">
       {{$shelf := .}}
+      {{if .EmptyNote}}
+        <p class="ui-card border-dashed px-3 py-2 text-xs text-surface-ink-muted" data-featured-empty-note>{{.EmptyNote}}</p>
+      {{end}}
       {{if or .QuickPicks .Finish .Stack}}
       <div class="ui-strip flex snap-x items-stretch gap-2.5 overflow-x-auto pb-2 pr-1" data-featured-shelf-strip>
       {{range .QuickPicks}}

@@ -123,28 +123,87 @@ void test("transferBoostPrefillOnCommit moves the goal to the committed slip", (
   assert.deepEqual(readBoostGoalPrefill("8", storage), { book: "draftkings", boostPct: "25" });
 });
 
-void test("the tray auto-opens when the boost checklist starts open", () => {
+void test("boost dialog auto-opens on data-boost-open and closes on button or OOB swap", () => {
   const doc = new FakeDocument();
-  const tray = new FakeElement("DIALOG");
-  tray.setAttribute("id", "pick-tray-sheet");
-  const bar = new FakeElement("DIV");
-  bar.setAttribute("id", "pick-boost-bar");
-  const checklist = new FakeElement("DETAILS");
-  checklist.setAttribute("open", "");
-  bar.appendChild(checklist);
-  tray.appendChild(bar);
-  const dock = new FakeElement("DIV");
-  dock.setAttribute("id", "pick-dock");
-  const trigger = new FakeElement("BUTTON");
-  trigger.setAttribute("data-track", "open-tray");
-  dock.appendChild(trigger);
-  doc.body.append(tray, dock);
+  const dialog = new FakeElement("DIALOG") as FakeElement & {
+    open: boolean;
+    shown: number;
+    closed: number;
+    showModal: () => void;
+    close: () => void;
+  };
+  dialog.open = false;
+  dialog.shown = 0;
+  dialog.closed = 0;
+  dialog.showModal = () => {
+    dialog.open = true;
+    dialog.shown += 1;
+  };
+  dialog.close = () => {
+    dialog.open = false;
+    dialog.closed += 1;
+  };
+  dialog.id = "pick-boost-dialog";
+  dialog.setAttribute("id", "pick-boost-dialog");
+  dialog.setAttribute("data-boost-open", "1");
 
-  const bus = createLifecycleBus({
-    document: doc as unknown as EventTarget,
-    body: doc.body as unknown as EventTarget,
-  });
-  initBoost({ bus }, doc as unknown as Document);
-  doc.dispatch("DOMContentLoaded", { type: "DOMContentLoaded" } as unknown as Event);
-  assert.equal(trigger.clicked, 1);
+  const tray = new FakeElement("DIALOG") as FakeElement & {
+    open: boolean;
+    closed: number;
+    close: () => void;
+  };
+  tray.open = true;
+  tray.closed = 0;
+  tray.close = () => {
+    tray.open = false;
+    tray.closed += 1;
+  };
+  tray.id = "pick-tray-sheet";
+  tray.setAttribute("id", "pick-tray-sheet");
+
+  const openBtn = new FakeElement("BUTTON");
+  openBtn.setAttribute("data-boost-dialog-open", "");
+  const closeBtn = new FakeElement("BUTTON");
+  closeBtn.setAttribute("data-close-boost-dialog", "");
+  dialog.appendChild(closeBtn);
+  tray.appendChild(openBtn);
+  doc.body.append(tray, dialog);
+
+  const origElement = globalThis.Element;
+  (globalThis as unknown as { Element: unknown }).Element = FakeElement;
+  try {
+    const bus = createLifecycleBus({
+      document: doc as unknown as EventTarget,
+      body: doc.body as unknown as EventTarget,
+    });
+    initBoost({ bus }, doc as unknown as Document);
+    doc.dispatch("DOMContentLoaded", { type: "DOMContentLoaded" } as unknown as Event);
+    assert.equal(dialog.shown, 1);
+    assert.equal(dialog.open, true);
+    assert.equal(tray.closed, 1);
+
+    doc.dispatch("click", {
+      type: "click",
+      target: closeBtn,
+      preventDefault: () => {},
+    } as unknown as Event);
+    assert.equal(dialog.closed, 1);
+    assert.equal(dialog.open, false);
+
+    doc.dispatch("click", {
+      type: "click",
+      target: openBtn,
+      preventDefault: () => {},
+    } as unknown as Event);
+    assert.equal(dialog.shown, 2);
+    assert.equal(dialog.open, true);
+
+    doc.dispatch("htmx:oobBeforeSwap", {
+      type: "htmx:oobBeforeSwap",
+      detail: { target: dialog as unknown as Element },
+    } as unknown as Event);
+    assert.equal(dialog.open, false);
+  } finally {
+    (globalThis as unknown as { Element: unknown }).Element = origElement;
+  }
 });

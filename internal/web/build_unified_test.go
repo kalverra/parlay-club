@@ -306,10 +306,11 @@ func TestBuildRouteMakesZeroCreditCallsAndRendersBoostGoals(t *testing.T) {
 	assert.Contains(t, reload.Body.String(), `data-boost-active="1"`)
 	assert.Contains(t, reload.Body.String(), `value="draftkings" selected`)
 
-	// boost_open=1 expands the boost form on the unified Build page.
+	// boost_open=1 opens the boost dialog on the unified Build page.
 	openRec := buildPage(t, handler, fmt.Sprintf("slip_id=%d&boost_open=1", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, openRec.Code, openRec.Body.String())
-	assert.Contains(t, openRec.Body.String(), `<details class="group" open>`)
+	assert.Contains(t, openRec.Body.String(), `id="pick-boost-dialog"`)
+	assert.Contains(t, openRec.Body.String(), `data-boost-open="1"`)
 	assert.Equal(t, 0, refresher.totalCalls(), "full-page Build reads never kick paid syncs")
 }
 

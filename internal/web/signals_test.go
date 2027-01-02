@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/kalverra/parlay-club/internal/db"
+	webui "github.com/kalverra/parlay-club/internal/web"
 )
 
 func signalsGet(t *testing.T, handler http.Handler, slipID int64, suffix, query string) *httptest.ResponseRecorder {
@@ -573,6 +574,12 @@ func TestSignalsAddLegSwapsOneRowAndFiresTriggers(t *testing.T) {
 	assert.Equal(t, 1, strings.Count(body, "data-signal-row"))
 	assert.Contains(t, body, `data-signal-added`)
 	assert.Contains(t, body, "Added")
+	assert.Contains(t, body, `data-track="remove-pick"`)
+	assert.Contains(t, body, `hx-delete="/legs/`)
+	assert.Contains(t, body, `?from=signals"`)
+	assert.Contains(t, body, `hx-include="#signals-state"`)
+	assert.Contains(t, body, `hx-target="closest li"`)
+	assert.Contains(t, body, `hx-swap="outerHTML"`)
 	assert.Contains(t, body, `data-signal-reason`)
 	assert.Contains(t, body, `data-price-chance`)
 	assert.Contains(t, body, "Pays ")
@@ -582,6 +589,198 @@ func TestSignalsAddLegSwapsOneRowAndFiresTriggers(t *testing.T) {
 	legs, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
 	require.NoError(t, err)
 	require.Len(t, legs, 1)
+
+	// 1-tap undo removes the leg and swaps the row back to + Add.
+	stateQuery := signalsStateForm(t, page)
+	undoTarget := fmt.Sprintf("/legs/%d?from=signals&%s", legs[0].ID, stateQuery.Encode())
+	undoRec := httptest.NewRecorder()
+	fixture.handler.ServeHTTP(
+		undoRec,
+		httptest.NewRequestWithContext(t.Context(), http.MethodDelete, undoTarget, nil),
+	)
+	require.Equal(t, http.StatusOK, undoRec.Code, undoRec.Body.String())
+	assert.Contains(t, undoRec.Header().Get("Hx-Trigger"), "tray-updated")
+	assert.Contains(t, undoRec.Header().Get("Hx-Trigger"), "slip-updated")
+	assert.Empty(t, undoRec.Header().Get("Hx-Retarget"))
+	undoBody := html.UnescapeString(undoRec.Body.String())
+	assert.Equal(t, 1, strings.Count(undoBody, "data-signal-row"))
+	assert.NotContains(t, undoBody, `data-signal-added`)
+	assert.Contains(t, undoBody, `name="from" value="signals"`)
+	assert.Contains(t, undoBody, "+ Add")
+
+	legsAfterUndo, err := fixture.store.LegsForSlip(t.Context(), fixture.slip.ID)
+	require.NoError(t, err)
+	assert.Empty(t, legsAfterUndo)
+}
+
+func TestSignalsDeleteUnmatchedLegRetargetsBody(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game, _ := seedSignalBoard(t, fixture)
+	line := 99.5
+	leg, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "TOTAL",
+		Side:       new("OVER"),
+		Line:       &line,
+		Selection:  "Over 99.5",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+
+	rec := httptest.NewRecorder()
+	target := fmt.Sprintf("/legs/%d?from=signals&sig=ev", leg.ID)
+	fixture.handler.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodDelete, target, nil))
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	assert.Equal(t, "#signals-body", rec.Header().Get("Hx-Retarget"))
+	assert.Contains(t, rec.Header().Get("Hx-Trigger"), "tray-updated")
+	assert.Contains(t, rec.Header().Get("Hx-Trigger"), "slip-updated")
+	assert.Contains(t, rec.Body.String(), `id="signals-body"`)
+}
+
+func TestSignalsInlineResearchDrawerAndWrapping(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	seedSignalBoard(t, fixture)
+
+	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price")
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	body := html.UnescapeString(rec.Body.String())
+
+	// Note caveat stays single-line within the 128px first-row phone budget.
+	noteAttr := strings.Index(body, `data-signal-note`)
+	require.NotEqual(t, -1, noteAttr)
+	noteStart := strings.LastIndex(body[:noteAttr], `<div`)
+	require.NotEqual(t, -1, noteStart)
+	noteBlock := body[noteStart:]
+	listStart := strings.Index(noteBlock, `<ul`)
+	require.NotEqual(t, -1, listStart)
+	noteBlock = noteBlock[:listStart]
+	assert.Contains(t, noteBlock, "truncate")
+
+	// Row uses ui-ticket-row for drawer toggling, keeps compact 1-line reason within 64px budget, and includes preview drawer.
+	row := signalRowBlockRE.FindString(body)
+	require.NotEmpty(t, row)
+	assert.Contains(t, row, "ui-ticket-row")
+	assert.Contains(t, row, `data-ticket-research-toggle`)
+	assert.Contains(t, row, `hx-get="/build/bet/preview?`)
+	assert.Contains(t, row, `hx-target="next [data-bet-preview-body]"`)
+	assert.Contains(t, row, `data-load-once`)
+	assert.Contains(t, row, `data-bet-preview-drawer hidden`)
+	assert.Contains(t, row, `data-bet-preview-body`)
+	assert.Contains(t, row, `truncate`)
+	assert.Contains(t, row, `data-signal-leg`)
+}
+
+func TestSignalsBoostAndSlipFitBadges(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 4)
+	game, _ := seedSignalBoard(t, fixture)
+
+	// Boost goal with high MinLegOdd and RequiredGameID surfaces non-blocking cues.
+	boostBody := html.UnescapeString(signalsGet(
+		t, fixture.handler, fixture.slip.ID, "",
+		"sig=good_price&bb=draftkings&bp=25&blo=500&bg="+game.ID,
+	).Body.String())
+	assert.Contains(t, boostBody, `data-signal-boost-floor`)
+	assert.Contains(t, boostBody, `Below +500`)
+	assert.Contains(t, boostBody, `name="from" value="signals"`, "boost warning never blocks adding")
+
+	// Required game badge shows when odds clear the floor.
+	gameBody := html.UnescapeString(signalsGet(
+		t, fixture.handler, fixture.slip.ID, "",
+		"sig=good_price&bb=draftkings&bp=25&bg="+game.ID,
+	).Body.String())
+	assert.Contains(t, gameBody, `data-signal-boost-game`)
+	assert.Contains(t, gameBody, `Boost game`)
+
+	// Same-game opposing ML on the slip surfaces an inline Conflicts badge on BUF ML.
+	_, err := fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "ML",
+		Team:       new("MIA"),
+		Side:       new("TEAM"),
+		Selection:  "MIA ML",
+		Odds:       130,
+	})
+	require.NoError(t, err)
+	conflictBody := html.UnescapeString(signalsGet(
+		t, fixture.handler, fixture.slip.ID, "", "sig=good_price",
+	).Body.String())
+	assert.Contains(t, conflictBody, `data-signal-slip-fit="conflict"`)
+	assert.Contains(t, conflictBody, `Conflicts`)
+
+	// Same-team QB pass yards Over on the slip surfaces a Stacks badge on Khalil Shakir Rec Yds Over.
+	passLine := 245.5
+	_, err = fixture.store.CreateLeg(t.Context(), db.Leg{
+		SlipID:     fixture.slip.ID,
+		UserID:     fixture.user.ID,
+		GameID:     new(game.ID),
+		MarketType: "PASS_YDS",
+		Team:       new("BUF"),
+		PlayerName: new("Josh Allen"),
+		PlayerID:   new("qb-allen"),
+		Side:       new("OVER"),
+		Line:       &passLine,
+		Selection:  "Josh Allen Over 245.5 Passing Yards",
+		Odds:       -110,
+	})
+	require.NoError(t, err)
+	stackBody := html.UnescapeString(signalsGet(
+		t, fixture.handler, fixture.slip.ID, "", "sig=good_price",
+	).Body.String())
+	assert.Contains(t, stackBody, `data-signal-slip-fit="stack"`)
+	assert.Contains(t, stackBody, `Stacks`)
+}
+
+func TestMatchupLogosFallbackSizingPreventsOverlap(t *testing.T) {
+	t.Parallel()
+
+	renderer, err := sharedTestRenderer()
+	require.NoError(t, err)
+
+	rendered, err := renderer.RenderPartial("leg-visual", webui.LegVisual{
+		Show:     true,
+		AwayTeam: "HOU",
+		HomeTeam: "LAC",
+		AwayLogo: "https://a.espncdn.com/hou.png",
+		HomeLogo: "https://a.espncdn.com/lac.png",
+	})
+	require.NoError(t, err)
+	out := string(rendered)
+	assert.Contains(t, out, `gap-1`)
+	assert.Contains(t, out, `h-5 min-w-5 w-auto px-1`)
+	assert.Contains(t, out, `overflow-hidden whitespace-nowrap`)
+	assert.Contains(t, out, `leading-none`)
+	assert.Contains(t, out, `>HOU</span>`)
+	assert.Contains(t, out, `>LAC</span>`)
+
+	compact, err := renderer.RenderPartial("leg-visual", webui.LegVisual{
+		Show:     true,
+		Compact:  true,
+		AwayTeam: "HOU",
+		HomeTeam: "LAC",
+		AwayLogo: "https://a.espncdn.com/hou.png",
+		HomeLogo: "https://a.espncdn.com/lac.png",
+	})
+	require.NoError(t, err)
+	compactOut := string(compact)
+	assert.Contains(t, compactOut, `h-4 min-w-4 w-auto px-1`)
+	assert.Contains(t, compactOut, `overflow-hidden whitespace-nowrap`)
+
+	single, err := renderer.RenderPartial("team-logo", map[string]string{
+		"Fallback": "HOU",
+		"Size":     "h-5 w-5",
+	})
+	require.NoError(t, err)
+	assert.Contains(t, string(single), `h-5 min-w-5 w-auto px-1`)
 }
 
 func TestSignalsAddLegPromisingStoryBadgeGroupedVsUngrouped(t *testing.T) {

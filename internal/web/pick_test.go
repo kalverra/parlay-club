@@ -1117,10 +1117,10 @@ func TestPickResultsNamesAPropGameThatIsNotLoaded(t *testing.T) {
 	body := html.UnescapeString(recorder.Body.String())
 
 	assert.Contains(t, body, "CIN @ CLE")
-	assert.Contains(t, body, "Props not loaded yet",
+	assert.Contains(t, body, "Props not loaded",
 		"the prompt sits on the game that matches the roster")
 	assert.Contains(t, body, fmt.Sprintf(`hx-get="/games/%s/props?slip=%d"`, other.ID, fixture.slip.ID))
-	assert.Contains(t, body, "Load them")
+	assert.Contains(t, body, "+ Load props")
 }
 
 func TestPickBoardNeverSyncsPropsOnItsOwn(t *testing.T) {
@@ -1175,18 +1175,20 @@ func TestPickLoadPropsPromptSitsOnTheCardAndTheDetail(t *testing.T) {
 	loadHref := fmt.Sprintf(`hx-get="/games/%s/props?slip=%d"`, game.ID, fixture.slip.ID)
 
 	slate := html.UnescapeString(pickBoard(t, fixture, "").Body.String())
-	assert.Contains(t, slate, "Props not loaded yet",
+	assert.Contains(t, slate, "Props not loaded",
 		"the prompt lives on the game card")
 	assert.Contains(t, slate, loadHref)
-	assert.Contains(t, slate, "Load them")
+	assert.Contains(t, slate, "+ Load props")
 	assert.Contains(t, slate, `hx-swap="outerHTML"`)
 	assert.Contains(t, slate, `hx-disabled-elt="this"`)
 
 	detail := html.UnescapeString(pickBoard(t, fixture, "game="+game.ID).Body.String())
 	assert.Contains(t, detail, "Props for this game aren’t loaded yet.",
 		"the open detail offers the same prompt")
-	assert.Equal(t, 2, strings.Count(detail, "Load them"),
-		"the card and the detail each carry one button")
+	assert.Equal(t, 1, strings.Count(detail, "+ Load props"),
+		"the slate card carries a compact prop prompt")
+	assert.Equal(t, 1, strings.Count(detail, "Load them"),
+		"the open detail carries one Load them button")
 	assert.Equal(t, 2, strings.Count(detail, loadHref))
 	slateParts := strings.Split(slate, loadHref)
 	require.Len(t, slateParts, 2)

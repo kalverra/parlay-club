@@ -35,13 +35,13 @@ func featuredTestGames(now time.Time) ([]db.Game, map[string]analyzer.Game) {
 	return games, boardGames
 }
 
-func featuredTestSlip(legsPerMember int) db.Slip {
+func featuredTestSlip() db.Slip {
 	return db.Slip{
 		ID:            1,
 		WeekID:        7,
 		Status:        db.SlipOpen,
 		Mode:          db.SlipModeCoOp,
-		LegsPerMember: legsPerMember,
+		LegsPerMember: 4,
 	}
 }
 
@@ -82,7 +82,7 @@ func TestBuildFeaturedWeekShelfQuickPicks(t *testing.T) {
 			Kickoff: kickoff.Add(2 * time.Hour),
 		},
 	}
-	slip := featuredTestSlip(4)
+	slip := featuredTestSlip()
 	view := &slips.View{Slip: slip, Games: games, Next: slips.Next{Step: slips.StepPick}}
 	shelf := buildFeaturedWeekShelf(featuredShelfInput{
 		Slip:           slip,
@@ -160,7 +160,7 @@ func TestBuildFeaturedWeekShelfFinishAndBestFits(t *testing.T) {
 			Kickoff: kickoff.Add(2 * time.Hour),
 		},
 	}
-	slip := featuredTestSlip(4)
+	slip := featuredTestSlip()
 	existing := db.Leg{
 		ID:         9,
 		SlipID:     slip.ID,
@@ -266,7 +266,7 @@ func TestBuildFeaturedGameShelfBestFitsAndStack(t *testing.T) {
 			Text: "CIN -2.5", Kickoff: kickoff,
 		},
 	}
-	slip := featuredTestSlip(4)
+	slip := featuredTestSlip()
 	view := &slips.View{Slip: slip, Games: games, Next: slips.Next{Step: slips.StepPick}}
 	input := featuredShelfInput{
 		Slip:           slip,
@@ -283,6 +283,7 @@ func TestBuildFeaturedGameShelfBestFitsAndStack(t *testing.T) {
 	require.NotNil(t, shelf)
 	assert.Equal(t, featuredShelfGameFits, shelf.Kind)
 	assert.Equal(t, "Best fits in this game", shelf.Title)
+	assert.Equal(t, len(shelf.BestFits)+1, shelf.ItemCount)
 	require.NotEmpty(t, shelf.BestFits)
 	for _, card := range shelf.BestFits {
 		assert.Equal(t, "g1", card.GameID)
@@ -345,4 +346,72 @@ func TestFeaturedQuickPickViewsUseDisplayedLegsOnly(t *testing.T) {
 	assert.Equal(t, "ui-badge ui-badge--pill chance-3", card.CombinedPriceChance.ChanceClass)
 	assert.Equal(t, "$10 profits $29.05", card.ProfitPreview)
 	assert.Equal(t, "ui-badge ui-badge--pill chance-2", card.Legs[0].PriceChance.ChanceClass)
+}
+
+func TestBuildFeaturedWeekShelfBoostEmptyNote(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, 11, 8, 12, 0, 0, 0, time.UTC)
+	games, boardGames := featuredTestGames(now)
+	slip := featuredTestSlip()
+	view := &slips.View{Slip: slip, Games: games, Next: slips.Next{Step: slips.StepPick}}
+
+	boost := board.BoostGoal{
+		Book:           "draftkings",
+		BoostPct:       25,
+		Type:           board.BoostSGPPlus,
+		MinLegs:        3,
+		MinCombinedOdd: 300,
+	}
+	shelf := buildFeaturedWeekShelf(featuredShelfInput{
+		Slip:           slip,
+		View:           view,
+		Games:          games,
+		Rows:           nil,
+		BoardGames:     boardGames,
+		Now:            now,
+		RemainingSlots: 4,
+		RiskMode:       board.RiskBalanced,
+		Boost:          boost,
+	}, featuredTestLoader{})
+
+	require.NotNil(t, shelf)
+	assert.Equal(t, featuredShelfQuickPicks, shelf.Kind)
+	assert.Equal(t, "Quick Picks this week", shelf.Title)
+	assert.Empty(t, shelf.QuickPicks)
+	assert.Contains(t, shelf.EmptyNote, "No Quick Picks match")
+	assert.Contains(t, shelf.EmptyNote, "DK +25% SGP+")
+
+	// Without an active boost goal, zero Quick Picks still hides the shelf.
+	empty := buildFeaturedWeekShelf(featuredShelfInput{
+		Slip:           slip,
+		View:           view,
+		Games:          games,
+		Rows:           nil,
+		BoardGames:     boardGames,
+		Now:            now,
+		RemainingSlots: 4,
+		RiskMode:       board.RiskBalanced,
+	}, featuredTestLoader{})
+	assert.Nil(t, empty)
+}
+
+func TestPickDockSlimBoostLabel(t *testing.T) {
+	t.Parallel()
+
+	assert.Empty(t, (PickDockView{}).SlimBoostLabel())
+	assert.Equal(t, "Boost \u2713", (PickDockView{
+		BoostStatus: board.BoostStatus{Active: true, Eligible: true},
+	}).SlimBoostLabel())
+	assert.Equal(t, "2/3 legs", (PickDockView{
+		BoostStatus: board.BoostStatus{
+			Active:   true,
+			Eligible: false,
+			Rules: []board.BoostRule{
+				{Key: "book", Label: "DK", Passed: true},
+				{Key: "legs", Label: "2/3 legs", Passed: false},
+				{Key: "odds", Label: "+300 min", Passed: false},
+			},
+		},
+	}).SlimBoostLabel())
 }

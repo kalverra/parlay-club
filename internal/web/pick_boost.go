@@ -316,3 +316,23 @@ func attachDockBoost(dock *PickDockView, goal board.BoostGoal, mine []db.Leg, bo
 		)
 	}
 }
+
+// SlimBoostLabel returns a compact single-line boost status label for the slim
+// dock badge ("Boost ✓" when eligible, otherwise the first unmet rule label).
+func (d PickDockView) SlimBoostLabel() string {
+	if !d.BoostStatus.Active {
+		return ""
+	}
+	if d.BoostStatus.Eligible {
+		return "Boost \u2713"
+	}
+	for _, rule := range d.BoostStatus.Rules {
+		if !rule.Passed && strings.TrimSpace(rule.Label) != "" {
+			return rule.Label
+		}
+	}
+	if s := strings.TrimSpace(d.BoostSummary); s != "" {
+		return s
+	}
+	return "Boost"
+}

@@ -496,3 +496,178 @@ func TestSignalsGroupedHelper(t *testing.T) {
 	assert.False(t, signalsGrouped(signalsState{Signal: board.SignalStats, Sort: board.SignalSortKickoff}))
 	assert.False(t, signalsGrouped(signalsState{Signal: board.SignalEV, Sort: board.SignalSortStrength}))
 }
+
+func TestApplySignalBoostCues(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name          string
+		goal          board.BoostGoal
+		row           board.Row
+		wantBelow     bool
+		wantFloorText string
+		wantGameMatch bool
+	}{
+		{
+			name: "inactive boost sets nothing",
+			goal: board.BoostGoal{},
+			row:  board.Row{GameID: "g1", Odds: -300},
+		},
+		{
+			name:          "required game match highlighted",
+			goal:          board.BoostGoal{Book: "draftkings", BoostPct: 25, RequiredGameID: "g1"},
+			row:           board.Row{GameID: "g1", Odds: -110},
+			wantGameMatch: true,
+		},
+		{
+			name: "required game mismatch not highlighted",
+			goal: board.BoostGoal{Book: "draftkings", BoostPct: 25, RequiredGameID: "g2"},
+			row:  board.Row{GameID: "g1", Odds: -110},
+		},
+		{
+			name:          "book-specific odds below MinLegOdd warns",
+			goal:          board.BoostGoal{Book: "draftkings", BoostPct: 25, MinLegOdd: -200},
+			row:           board.Row{GameID: "g1", Odds: -150, DK: &board.BookQuote{Book: "draftkings", Odds: -250}},
+			wantBelow:     true,
+			wantFloorText: "Below -200",
+		},
+		{
+			name: "book-specific odds meeting MinLegOdd passes",
+			goal: board.BoostGoal{Book: "draftkings", BoostPct: 25, MinLegOdd: -200},
+			row:  board.Row{GameID: "g1", Odds: -250, DK: &board.BookQuote{Book: "draftkings", Odds: -180}},
+		},
+		{
+			name: "plus-money odds meet negative MinLegOdd",
+			goal: board.BoostGoal{Book: "fanduel", BoostPct: 30, MinLegOdd: -200},
+			row:  board.Row{GameID: "g1", Odds: 120, FD: &board.BookQuote{Book: "fanduel", Odds: 120}},
+		},
+		{
+			name:          "missing quote falls back to row odds",
+			goal:          board.BoostGoal{Book: "fanduel", BoostPct: 30, MinLegOdd: -150},
+			row:           board.Row{GameID: "g1", Odds: -220},
+			wantBelow:     true,
+			wantFloorText: "Below -150",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var view SignalRowView
+			applySignalBoostCues(&view, tc.goal, tc.row)
+			assert.Equal(t, tc.wantBelow, view.BelowBoostFloor)
+			assert.Equal(t, tc.wantFloorText, view.BoostFloorLabel)
+			assert.Equal(t, tc.wantGameMatch, view.BoostGameMatch)
+		})
+	}
+}
+
+func TestSignalRowSlipFit(t *testing.T) {
+	t.Parallel()
+
+	favLine := -7.5
+	totalLine := 44.5
+	passLine := 245.5
+	recLine := 68.5
+	games := map[string]analyzer.Game{
+		"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
+	}
+
+	cases := []struct {
+		name      string
+		row       board.Row
+		legs      []analyzer.Leg
+		wantKind  string
+		wantLabel string
+	}{
+		{
+			name: "picked row skips slip fit",
+			row:  board.Row{GameID: "g1", Picked: 42, ComboWarning: "nope"},
+			legs: []analyzer.Leg{{ID: 1, GameID: "g1", Market: "TOTAL", Side: "UNDER", Line: &totalLine}},
+		},
+		{
+			name:      "existing combo warning reports conflict",
+			row:       board.Row{GameID: "g1", ComboWarning: "Same-game conflict"},
+			wantKind:  "conflict",
+			wantLabel: "Conflicts",
+		},
+		{
+			name: "favorite spread vs game under reports conflict",
+			row:  board.Row{GameID: "g1", Market: "TOTAL", Side: "UNDER", Line: &totalLine},
+			legs: []analyzer.Leg{
+				{ID: 1, GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: &favLine},
+			},
+			wantKind:  "conflict",
+			wantLabel: "Conflicts",
+		},
+		{
+			name: "same-team pass and receiving over reports stack",
+			row: board.Row{
+				GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerName: "Khalil Shakir",
+				Side: "OVER", Line: &recLine,
+			},
+			legs: []analyzer.Leg{
+				{
+					ID: 1, GameID: "g1", Market: "PASS_YDS", Team: "BUF", PlayerName: "Josh Allen",
+					Side: "OVER", Line: &passLine,
+				},
+			},
+			wantKind:  "stack",
+			wantLabel: "Stacks",
+		},
+		{
+			name: "different game has no cue",
+			row:  board.Row{GameID: "g2", Market: "TOTAL", Side: "UNDER", Line: &totalLine},
+			legs: []analyzer.Leg{
+				{ID: 1, GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: &favLine},
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			kind, label, _ := signalRowSlipFit(tc.row, tc.legs, games)
+			assert.Equal(t, tc.wantKind, kind)
+			assert.Equal(t, tc.wantLabel, label)
+		})
+	}
+}
+
+func TestSignalRowForLeg(t *testing.T) {
+	t.Parallel()
+
+	line := 40.5
+	otherLine := 41.5
+	rows := []board.Row{
+		{GameID: "g1", Market: "TOTAL", Side: "UNDER", Line: &line, IsAlt: false},
+		{GameID: "g1", Market: "TOTAL", Side: "UNDER", Line: &otherLine, IsAlt: true},
+	}
+
+	got, ok := signalRowForLeg(rows, db.Leg{
+		GameID:     new("g1"),
+		MarketType: "TOTAL",
+		Side:       new("UNDER"),
+		Line:       &line,
+		IsAlt:      false,
+	})
+	require.True(t, ok)
+	assert.InDelta(t, 40.5, *got.Line, 1e-9)
+
+	alt, ok := signalRowForLeg(rows, db.Leg{
+		GameID:     new("g1"),
+		MarketType: "TOTAL",
+		Side:       new("UNDER"),
+		Line:       &otherLine,
+		IsAlt:      true,
+	})
+	require.True(t, ok)
+	assert.True(t, alt.IsAlt)
+
+	_, ok = signalRowForLeg(rows, db.Leg{
+		GameID:     new("g1"),
+		MarketType: "TOTAL",
+		Side:       new("UNDER"),
+		Line:       &otherLine,
+		IsAlt:      false,
+	})
+	assert.False(t, ok)
+}

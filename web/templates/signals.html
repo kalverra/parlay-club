@@ -16,7 +16,7 @@
 {{define "signals-body"}}
 <div
   id="signals-body"
-  class="space-y-1.5"
+  class="space-y-1"
   data-signal-screen
   hx-get="{{.RefreshURL}}"
   hx-trigger="board-updated from:body"
@@ -207,22 +207,59 @@
 {{end}}
 
 {{define "signal-row"}}
-<li class="ui-row-item" data-signal-row>
-  <div class="flex items-center justify-between gap-2">
+<li class="ui-row-item ui-ticket-row p-0 first:border-t-0" data-signal-row>
+  <div class="flex items-center justify-between gap-2 px-2.5 py-1.5">
     {{template "leg-visual" .Visual}}
     <div class="min-w-0 flex-1">
-      {{if .ResearchURL}}
-        <a
-          href="{{.ResearchURL}}"
-          class="ui-identity-wrap block text-xs font-semibold leading-tight text-surface-ink hover:underline"
-          data-signal-leg
-        >{{.Text}}</a>
-      {{else}}
-        <span class="ui-identity-wrap block text-xs font-semibold leading-tight text-surface-ink">{{.Text}}</span>
-      {{end}}
+      <div class="flex min-w-0 items-center gap-1.5">
+        {{if .ResearchURL}}
+          <a
+            href="{{.ResearchURL}}"
+            class="ui-identity-wrap min-w-0 text-xs font-semibold leading-tight text-surface-ink hover:underline"
+            data-signal-leg
+          >{{.Text}}</a>
+        {{else}}
+          <span class="ui-identity-wrap min-w-0 text-xs font-semibold leading-tight text-surface-ink">{{.Text}}</span>
+        {{end}}
+        {{if .SlipFitKind}}
+          <span
+            class="inline-flex shrink-0 items-center rounded border px-1 py-px text-2xs font-semibold leading-none {{if eq .SlipFitKind "conflict"}}border-danger bg-danger-soft text-danger-ink{{else}}border-positive bg-positive-soft text-positive-ink{{end}}"
+            data-signal-slip-fit="{{.SlipFitKind}}"
+            {{if .SlipFitTitle}}title="{{.SlipFitTitle}}"{{end}}
+          >{{.SlipFitLabel}}</span>
+        {{end}}
+        {{if .BelowBoostFloor}}
+          <span
+            class="inline-flex shrink-0 items-center rounded border border-warning bg-warning-soft px-1 py-px text-2xs font-semibold leading-none text-warning-ink"
+            data-signal-boost-floor
+          >{{.BoostFloorLabel}}</span>
+        {{else if .BoostGameMatch}}
+          <span
+            class="inline-flex shrink-0 items-center rounded border border-accent/50 bg-accent-soft px-1 py-px text-2xs font-semibold leading-none text-surface-ink"
+            data-signal-boost-game
+          >Boost game</span>
+        {{end}}
+      </div>
       <div class="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-2xs leading-tight text-surface-ink-muted">
         {{template "price-chance" (explainChance .PriceChance "leg" .From)}}
         <span class="ui-identity-wrap">{{.Matchup}}</span>
+        {{if .ResearchPreviewURL}}
+          <button
+            data-track="toggle-research"
+            type="button"
+            data-ticket-research-toggle
+            aria-expanded="false"
+            hx-get="{{.ResearchPreviewURL}}"
+            hx-trigger="click"
+            data-load-once
+            hx-target="next [data-bet-preview-body]"
+            hx-swap="innerHTML"
+            class="group relative inline-flex shrink-0 cursor-pointer items-center gap-0.5 whitespace-nowrap text-2xs font-medium leading-none text-surface-ink-muted hover:text-surface-ink"
+          >
+            <span class="underline decoration-line-strong underline-offset-2">Research</span>
+            <span class="ui-disclosure-chevron text-surface-ink-muted" aria-hidden="true">&#9662;</span>
+          </button>
+        {{end}}
       </div>
       {{if .Cues}}
         <div class="no-scrollbar mt-0.5 flex flex-nowrap items-center gap-1 overflow-x-auto" data-signal-reason>
@@ -244,12 +281,26 @@
           {{end}}
         </div>
       {{else}}
-        <p class="mt-0.5 text-2xs leading-snug text-surface-ink-muted min-[412px]:truncate" title="{{.Reason}}" data-signal-reason>{{.Reason}}</p>
+        <p class="mt-0.5 truncate text-2xs leading-snug text-surface-ink-muted" title="{{.Reason}}" data-signal-reason>{{.Reason}}</p>
       {{end}}
     </div>
     <div class="flex shrink-0 items-center gap-1">
       {{if .Added}}
-        <span class="ui-badge ui-badge--pill shrink-0 border-positive bg-positive-soft text-positive-ink" data-signal-added>Added</span>
+        {{if .PickID}}
+          <button
+            type="button"
+            data-signal-added
+            data-track="remove-pick"
+            hx-delete="/legs/{{.PickID}}?from=signals"
+            hx-include="#signals-state"
+            hx-target="closest li"
+            hx-swap="outerHTML"
+            aria-label="Remove {{.Text}}"
+            class="ui-btn ui-btn--sm shrink-0 border-positive bg-positive-soft text-positive-ink hover:opacity-90"
+          >Added &times;</button>
+        {{else}}
+          <span class="ui-badge ui-badge--pill shrink-0 border-positive bg-positive-soft text-positive-ink" data-signal-added>Added</span>
+        {{end}}
       {{else if .CanAdd}}
         <form
           hx-post="/slips/{{.SlipID}}/legs"
@@ -286,5 +337,12 @@
       {{end}}
     </div>
   </div>
+  {{if .ResearchPreviewURL}}
+    <div class="border-t border-line bg-surface-2 px-3 pb-2.5" data-bet-preview-drawer hidden>
+      <div data-bet-preview-body>
+        <p class="pt-2 text-xs text-surface-ink-muted">Loading line drivers&hellip;</p>
+      </div>
+    </div>
+  {{end}}
 </li>
 {{end}}

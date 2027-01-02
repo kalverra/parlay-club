@@ -1,5 +1,16 @@
 {{- define "team-logo" -}}
 {{- if or .URL .Fallback -}}
+{{- $fallbackSize := .FallbackSize -}}
+{{- if not $fallbackSize -}}
+  {{- if eq .Size "h-3.5 w-3.5" -}}{{- $fallbackSize = "h-3.5 min-w-3.5 w-auto px-1" -}}
+  {{- else if eq .Size "h-4 w-4" -}}{{- $fallbackSize = "h-4 min-w-4 w-auto px-1" -}}
+  {{- else if eq .Size "h-6 w-6" -}}{{- $fallbackSize = "h-6 min-w-6 w-auto px-1" -}}
+  {{- else if eq .Size "h-7 w-7" -}}{{- $fallbackSize = "h-7 min-w-7 w-auto px-1.5" -}}
+  {{- else if eq .Size "h-9 w-9" -}}{{- $fallbackSize = "h-9 min-w-9 w-auto px-1.5" -}}
+  {{- else if or (not .Size) (eq .Size "h-5 w-5") -}}{{- $fallbackSize = "h-5 min-w-5 w-auto px-1" -}}
+  {{- else -}}{{- $fallbackSize = .Size -}}
+  {{- end -}}
+{{- end -}}
 <span data-media class="inline-flex shrink-0 items-center justify-center">
   {{- if .URL -}}
   <img
@@ -14,7 +25,7 @@
   {{- if .Fallback -}}
   <span
     data-fallback-badge
-    class="{{if .URL}}hidden{{else}}flex{{end}} {{if .FallbackSize}}{{.FallbackSize}}{{else if .Size}}{{.Size}}{{else}}h-5 w-5{{end}} shrink-0 items-center justify-center rounded bg-surface-2 text-2xs font-semibold uppercase tracking-tight text-surface-2-ink-muted ring-1 ring-line"
+    class="{{if .URL}}hidden{{else}}flex{{end}} {{$fallbackSize}} shrink-0 items-center justify-center overflow-hidden whitespace-nowrap rounded bg-surface-2 text-2xs font-semibold uppercase leading-none tracking-tight text-surface-2-ink-muted ring-1 ring-line"
   >{{.Fallback}}</span>
   {{- end -}}
 </span>
@@ -68,9 +79,9 @@
   </span>
   {{- else if or .AwayLogo .HomeLogo -}}
     {{- if .Compact -}}
-    {{- template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "AwayFallback" .AwayTeam "HomeFallback" .HomeTeam "Size" "h-4 w-4") -}}
+    {{- template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "AwayFallback" .AwayTeam "HomeFallback" .HomeTeam "Size" "h-4 w-4" "FallbackSize" "h-4 min-w-4 w-auto px-1") -}}
     {{- else -}}
-    {{- template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "AwayFallback" .AwayTeam "HomeFallback" .HomeTeam "Size" "h-5 w-5") -}}
+    {{- template "matchup-logos" (dict "AwayURL" .AwayLogo "HomeURL" .HomeLogo "AwayFallback" .AwayTeam "HomeFallback" .HomeTeam "Size" "h-5 w-5" "FallbackSize" "h-5 min-w-5 w-auto px-1") -}}
     {{- end -}}
   {{- end -}}
 </span>
@@ -109,10 +120,10 @@
 {{- if or .AwayURL .HomeURL .AwayFallback .HomeFallback -}}
 <span class="inline-flex shrink-0 items-center gap-1">
   {{- if or .AwayURL .AwayFallback -}}
-    {{- template "team-logo" (dict "URL" .AwayURL "Fallback" .AwayFallback "Size" .Size) -}}
+    {{- template "team-logo" (dict "URL" .AwayURL "Fallback" .AwayFallback "Size" .Size "FallbackSize" .FallbackSize) -}}
   {{- end -}}
   {{- if or .HomeURL .HomeFallback -}}
-    {{- template "team-logo" (dict "URL" .HomeURL "Fallback" .HomeFallback "Size" .Size) -}}
+    {{- template "team-logo" (dict "URL" .HomeURL "Fallback" .HomeFallback "Size" .Size "FallbackSize" .FallbackSize) -}}
   {{- end -}}
 </span>
 {{- end -}}

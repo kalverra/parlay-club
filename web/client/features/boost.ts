@@ -3,6 +3,7 @@
 // committed, and passes ?book=&boost= when opening My wager.
 
 import type { ClientContext } from "../core/context.ts";
+import { htmxEventDetail } from "../core/htmx.ts";
 import type { HtmxEventDetail } from "../core/htmx.ts";
 import { isRecord, parseJSON, readSessionString, removeSessionString, writeSessionString } from "../core/storage.ts";
 import type { StorageLike } from "../core/storage.ts";
@@ -128,20 +129,73 @@ export function transferBoostPrefillOnCommit(detail: HtmxEventDetail | null, sto
   }
 }
 
+function openBoostDialog(doc: Document): void {
+  const dialog = doc.getElementById("pick-boost-dialog");
+  if (!dialog) {
+    return;
+  }
+  const tray = doc.getElementById("pick-tray-sheet") as HTMLDialogElement | null;
+  if (tray && tray.open && typeof tray.close === "function") {
+    tray.close();
+  }
+  const sheet = dialog as HTMLDialogElement;
+  if (!sheet.open && typeof sheet.showModal === "function") {
+    sheet.showModal();
+  }
+}
+
+function closeBoostDialog(doc: Document): void {
+  const dialog = doc.getElementById("pick-boost-dialog") as HTMLDialogElement | null;
+  if (dialog && dialog.open && typeof dialog.close === "function") {
+    dialog.close();
+  }
+}
+
 export function initBoost(ctx: ClientContext, doc: Document = document, storage?: StorageLike | null): void {
   doc.addEventListener("DOMContentLoaded", () => syncBoostGoalPrefillFromDOM(doc, storage));
   ctx.bus.on("htmx:afterSwap", () => syncBoostGoalPrefillFromDOM(doc, storage));
   ctx.bus.on("htmx:oobAfterSwap", () => syncBoostGoalPrefillFromDOM(doc, storage));
+  ctx.bus.on("htmx:beforeSwap", (_event, detail) => {
+    const target = detail && detail.target;
+    if (target instanceof Element && target.id === "pick-boost-dialog") {
+      closeBoostDialog(doc);
+    }
+  });
+  doc.addEventListener("htmx:oobBeforeSwap", (event) => {
+    const target = htmxEventDetail(event).target;
+    if (target instanceof Element && target.id === "pick-boost-dialog") {
+      closeBoostDialog(doc);
+    }
+  });
 
   ctx.bus.on("htmx:configRequest", (_event, detail) => applyBoostPrefillToRequest(detail, storage));
   ctx.bus.on("htmx:beforeOnLoad", (_event, detail) => transferBoostPrefillOnCommit(detail, storage));
 
+  doc.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) {
+      return;
+    }
+    if (target.closest("[data-boost-dialog-open]")) {
+      event.preventDefault();
+      openBoostDialog(doc);
+      return;
+    }
+    if (target.closest("[data-close-boost-dialog]")) {
+      event.preventDefault();
+      closeBoostDialog(doc);
+      return;
+    }
+    const dialog = doc.getElementById("pick-boost-dialog");
+    if (dialog && target === dialog) {
+      closeBoostDialog(doc);
+    }
+  });
+
   doc.addEventListener("DOMContentLoaded", () => {
-    if (doc.querySelector("#pick-tray-sheet #pick-boost-bar details[open]")) {
-      const trigger = doc.querySelector<HTMLElement>('#pick-dock [data-track="open-tray"]');
-      if (trigger) {
-        trigger.click();
-      }
+    const dialog = doc.getElementById("pick-boost-dialog");
+    if (dialog && dialog.hasAttribute("data-boost-open")) {
+      openBoostDialog(doc);
     }
   });
 }

@@ -38,6 +38,8 @@ type FeaturedShelfView struct {
 	Finish      *FeaturedFinishView
 	BestFits    []FeaturedFitCardView
 	Stack       *FeaturedStackCardView
+	EmptyNote   string
+	ItemCount   int
 	BatchURL    string
 	AddLegURL   string
 	Include     string
@@ -275,6 +277,15 @@ func buildFeaturedWeekShelf(input featuredShelfInput, loader featuredStarterLoad
 		})
 		cards := featuredQuickPickViews(bases, input.Games, input.RemainingSlots)
 		if len(cards) == 0 {
+			if input.Boost.Active() {
+				shelf.Kind = featuredShelfQuickPicks
+				shelf.Title = "Quick Picks this week"
+				shelf.EmptyNote = fmt.Sprintf(
+					"No Quick Picks match %s right now — check Signals or pick legs below.",
+					formatBoostGoalSummary(input.Boost),
+				)
+				return shelf
+			}
 			return nil
 		}
 		shelf.Kind = featuredShelfQuickPicks
@@ -315,6 +326,10 @@ func buildFeaturedGameShelf(input featuredShelfInput, loader featuredStarterLoad
 	}
 	if len(shelf.BestFits) == 0 && shelf.Stack == nil {
 		return nil
+	}
+	shelf.ItemCount = len(shelf.BestFits)
+	if shelf.Stack != nil {
+		shelf.ItemCount++
 	}
 	return shelf
 }

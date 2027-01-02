@@ -46,7 +46,8 @@ func TestSoloWeekBoostShortcutAndDraftRedirect(t *testing.T) {
 	require.True(t, found)
 	assert.Equal(t, fmt.Sprintf("/slips/%d/pick?boost_open=1", draft.ID), draftRec.Header().Get("Location"))
 
-	// Landing on the draft pick board with boost_open=1 renders the bar expanded.
+	// Landing on the draft pick board with boost_open=1 renders the trigger bar
+	// and marks the dedicated boost dialog to auto-open.
 	pickRec := httptest.NewRecorder()
 	fixture.handler.ServeHTTP(
 		pickRec,
@@ -55,8 +56,11 @@ func TestSoloWeekBoostShortcutAndDraftRedirect(t *testing.T) {
 	require.Equal(t, http.StatusOK, pickRec.Code)
 	pickBody := pickRec.Body.String()
 	assert.Contains(t, pickBody, `id="pick-boost-bar"`)
+	assert.Contains(t, pickBody, `id="pick-tray-boost-trigger"`)
+	assert.Contains(t, pickBody, `id="pick-boost-dialog"`)
 	assert.Contains(t, pickBody, `data-track="boost-goal-toggle"`)
-	assert.Contains(t, pickBody, `<details class="group" open>`)
+	assert.Contains(t, pickBody, `data-boost-dialog-open`)
+	assert.Contains(t, pickBody, `data-boost-open="1"`)
 	assert.Contains(t, pickBody, "DK 25% SGP&#43;")
 	assert.Contains(t, pickBody, "FD 30% 3&#43; Leg")
 	assert.Contains(t, pickBody, "50% SGP")
@@ -90,6 +94,9 @@ func TestPickBoostBarApplyAndClearViaResults(t *testing.T) {
 
 	applyBody := applyRec.Body.String()
 	assert.Contains(t, applyBody, `id="pick-boost-bar" hx-swap-oob="true"`)
+	assert.Contains(t, applyBody, `id="pick-tray-boost-trigger" hx-swap-oob="true"`)
+	assert.Contains(t, applyBody, `id="pick-boost-dialog" hx-swap-oob="true"`)
+	assert.NotContains(t, applyBody, `data-boost-open="1"`)
 	assert.Contains(t, applyBody, `data-boost-active="1"`)
 	assert.Contains(t, applyBody, "DK &#43;25% SGP&#43;")
 	assert.Contains(t, applyBody, `name="bb" value="draftkings"`)
@@ -103,6 +110,7 @@ func TestPickBoostBarApplyAndClearViaResults(t *testing.T) {
 	assert.Equal(t, fmt.Sprintf("/slips/%d/pick", draft.ID), clearRec.Header().Get("Hx-Push-Url"))
 	clearBody := clearRec.Body.String()
 	assert.Contains(t, clearBody, `id="pick-boost-bar" hx-swap-oob="true"`)
+	assert.Contains(t, clearBody, `id="pick-boost-dialog" hx-swap-oob="true"`)
 	assert.NotContains(t, clearBody, `data-boost-active="1"`)
 }
 
@@ -126,6 +134,8 @@ func TestPickBoostBarHiddenOnLockedSlip(t *testing.T) {
 	)
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.NotContains(t, rec.Body.String(), `id="pick-boost-bar"`)
+	assert.NotContains(t, rec.Body.String(), `id="pick-boost-dialog"`)
+	assert.NotContains(t, rec.Body.String(), `id="pick-tray-boost-trigger"`)
 }
 
 func TestPickDockAndTrayRenderBoostChecklistAndOOBUpdate(t *testing.T) {
@@ -204,6 +214,8 @@ func TestPickDockAndTrayRenderBoostChecklistAndOOBUpdate(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(dockBody, `data-dock-tile="`))
 	assert.Contains(t, dockBody, `class="ui-dock-stub"`)
 	assert.Contains(t, dockBody, `class="ui-dock-cues"`)
+	assert.Contains(t, dockBody, `data-dock-slim-boost`)
+	assert.Contains(t, dockBody, `class="ui-dock-slim-boost`)
 	assert.Contains(t, dockBody, `2/3 legs`)
 	assert.Contains(t, dockBody, `SGP&#43;`)
 	assert.Contains(t, dockBody, `w/ &#43;25%`)

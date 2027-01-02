@@ -14,6 +14,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/parlay"
 	"github.com/kalverra/parlay-club/internal/signals"
 	"github.com/kalverra/parlay-club/internal/slips"
 )
@@ -94,32 +95,40 @@ type SignalRowGroup struct {
 // matchup, reason line, and add control.
 type SignalRowView struct {
 	SlipID int64
+	PickID int64
 	// Visual is the leg's identity picture.
-	Visual            LegVisual
-	GameID            string
-	Market            string
-	Team              string
-	PlayerName        string
-	PlayerID          string
-	Side              string
-	Line              string
-	Odds              int
-	IsAlt             bool
-	Text              string
-	Matchup           string
-	Reason            string
-	StoryKind         signals.StoryKind
-	StoryLabel        string
-	CueCount          int
-	Cues              []SignalCueChip
-	ResearchURL       string
-	AddSheetURL       string
-	PriceChance       PriceChanceView
-	From              string
-	CanAdd            bool
-	Added             bool
-	OutsideRules      bool
-	OutsideRulesLabel string
+	Visual             LegVisual
+	GameID             string
+	Market             string
+	Team               string
+	PlayerName         string
+	PlayerID           string
+	Side               string
+	Line               string
+	Odds               int
+	IsAlt              bool
+	Text               string
+	Matchup            string
+	Reason             string
+	StoryKind          signals.StoryKind
+	StoryLabel         string
+	CueCount           int
+	Cues               []SignalCueChip
+	ResearchURL        string
+	ResearchPreviewURL string
+	AddSheetURL        string
+	PriceChance        PriceChanceView
+	From               string
+	CanAdd             bool
+	Added              bool
+	OutsideRules       bool
+	OutsideRulesLabel  string
+	BelowBoostFloor    bool
+	BoostFloorLabel    string
+	BoostGameMatch     bool
+	SlipFitKind        string
+	SlipFitLabel       string
+	SlipFitTitle       string
 }
 
 // signalsState wraps a pickState for the board state the Signals screen keeps
@@ -438,6 +447,7 @@ func (h *pickHandlers) renderSignalsAddedLeg(
 	}
 	matchups := featuredMatchups(loaded.picks.Games)
 	reason := board.SignalReasonFor(state.Signal, row, loaded.games, loaded.stats)
+	slipLegsByGame := signalsSlipLegsByGame(loaded.picks.Visible)
 	view := signalRowView(
 		state,
 		slip,
@@ -447,13 +457,94 @@ func (h *pickHandlers) renderSignalsAddedLeg(
 		signalsGamesByID(loaded.picks.Games),
 		state.PageURL(slip.ID),
 		remainingSlots,
+		slipLegsByGame[row.GameID],
+		loaded.games,
 	)
 	if signalsGrouped(state) {
 		// Group header names the story once; clear row badge to avoid a duplicate pill.
 		view.StoryLabel = ""
 	}
+	view.PickID = created.ID
 	view.Added = true
 	h.renderPartialCtx(r.Context(), w, "signal-row", view)
+}
+
+// renderSignalsRemovedLeg answers a from=signals delete with that row restored
+// to its unpicked + Add state. When the leg no longer maps to a row on the
+// current board, it retargets and refreshes #signals-body.
+func (h *pickHandlers) renderSignalsRemovedLeg(
+	w http.ResponseWriter,
+	r *http.Request,
+	slip db.Slip,
+	removed db.Leg,
+) {
+	state := parseSignalsState(r, slip, h.deps.now())
+	state, loaded, err := h.loadSignals(r.Context(), slip, state)
+	if err != nil {
+		h.serverError(w, err)
+		return
+	}
+	w.Header().Set("Hx-Trigger", "tray-updated, slip-updated")
+	row, found := signalRowForLeg(loaded.rows, removed)
+	if !found {
+		w.Header().Set("Hx-Retarget", "#signals-body")
+		h.renderPartialCtx(r.Context(), w, "signals-body", buildSignalsBody(slip, state, loaded))
+		return
+	}
+	remainingSlots := max(pickLegLimit(slip)-len(loaded.picks.Mine), 0)
+	matchups := featuredMatchups(loaded.picks.Games)
+	reason := board.SignalReasonFor(state.Signal, row, loaded.games, loaded.stats)
+	slipLegsByGame := signalsSlipLegsByGame(loaded.picks.Visible)
+	view := signalRowView(
+		state,
+		slip,
+		row,
+		reason,
+		matchups,
+		signalsGamesByID(loaded.picks.Games),
+		state.PageURL(slip.ID),
+		remainingSlots,
+		slipLegsByGame[row.GameID],
+		loaded.games,
+	)
+	if signalsGrouped(state) {
+		view.StoryLabel = ""
+	}
+	view.Added = false
+	view.PickID = 0
+	h.renderPartialCtx(r.Context(), w, "signal-row", view)
+}
+
+func signalRowForLeg(rows []board.Row, leg db.Leg) (board.Row, bool) {
+	key := db.SelectionKey{
+		GameID:     db.StringValue(leg.GameID),
+		MarketType: leg.MarketType,
+		Team:       db.StringValue(leg.Team),
+		PlayerName: db.StringValue(leg.PlayerName),
+		PlayerID:   db.StringValue(leg.PlayerID),
+		Side:       db.StringValue(leg.Side),
+	}
+	for _, row := range rows {
+		rowKey := db.SelectionKey{
+			GameID:     row.GameID,
+			MarketType: row.Market,
+			Team:       row.Team,
+			PlayerName: row.PlayerName,
+			PlayerID:   row.PlayerID,
+			Side:       row.Side,
+		}
+		if !db.SameSelection(key, rowKey) || row.IsAlt != leg.IsAlt {
+			continue
+		}
+		if (row.Line == nil) != (leg.Line == nil) {
+			continue
+		}
+		if row.Line != nil && leg.Line != nil && math.Abs(*row.Line-*leg.Line) > 1e-6 {
+			continue
+		}
+		return row, true
+	}
+	return board.Row{}, false
 }
 
 func signalPickedRow(rows []board.Row, legID int64) (board.Row, bool) {
@@ -578,7 +669,15 @@ func buildSignalsBody(slip db.Slip, state signalsState, loaded signalsLoaded) Si
 	pageURL := state.PageURL(slip.ID)
 
 	rows := signalsRows(
-		state, slip, list, matchups, signalsGamesByID(loaded.picks.Games), pageURL, remainingSlots,
+		state,
+		slip,
+		list,
+		matchups,
+		signalsGamesByID(loaded.picks.Games),
+		pageURL,
+		remainingSlots,
+		signalsSlipLegsByGame(loaded.picks.Visible),
+		loaded.games,
 	)
 	body := SignalsBodyView{
 		State:       state,
@@ -884,6 +983,21 @@ func signalCueLabel(kind board.StatsCueKind) string {
 	return string(kind)
 }
 
+func signalsSlipLegsByGame(legs []db.Leg) map[string][]analyzer.Leg {
+	if len(legs) == 0 {
+		return nil
+	}
+	byGame := make(map[string][]analyzer.Leg, len(legs))
+	for _, leg := range legs {
+		gameID := db.StringValue(leg.GameID)
+		if gameID == "" {
+			continue
+		}
+		byGame[gameID] = append(byGame[gameID], analyzer.LegFromDB(leg, ""))
+	}
+	return byGame
+}
+
 func signalsRows(
 	state signalsState,
 	slip db.Slip,
@@ -892,12 +1006,25 @@ func signalsRows(
 	games map[string]db.Game,
 	pageURL string,
 	remainingSlots int,
+	slipLegsByGame map[string][]analyzer.Leg,
+	analyzerGames map[string]analyzer.Game,
 ) []SignalRowView {
 	rows := make([]SignalRowView, 0, len(list.Legs))
 	for _, leg := range list.Legs {
 		rows = append(
 			rows,
-			signalRowView(state, slip, leg.Row, leg.Reason, matchups, games, pageURL, remainingSlots),
+			signalRowView(
+				state,
+				slip,
+				leg.Row,
+				leg.Reason,
+				matchups,
+				games,
+				pageURL,
+				remainingSlots,
+				slipLegsByGame[leg.Row.GameID],
+				analyzerGames,
+			),
 		)
 	}
 	return rows
@@ -912,6 +1039,8 @@ func signalRowView(
 	games map[string]db.Game,
 	pageURL string,
 	remainingSlots int,
+	slipLegs []analyzer.Leg,
+	analyzerGames map[string]analyzer.Game,
 ) SignalRowView {
 	hit := row.Report.Hit
 	if hit.Percent == "" {
@@ -935,35 +1064,113 @@ func signalRowView(
 		matchup = row.GameID
 	}
 	view := SignalRowView{
-		SlipID:       slip.ID,
-		Visual:       signalRowVisual(row, games),
-		GameID:       row.GameID,
-		Market:       row.Market,
-		Team:         row.Team,
-		PlayerName:   row.PlayerName,
-		PlayerID:     row.PlayerID,
-		Side:         row.Side,
-		Line:         line,
-		Odds:         row.Odds,
-		IsAlt:        row.IsAlt,
-		Text:         row.Text,
-		Matchup:      matchup,
-		Reason:       signalReasonLine(state.Signal, row, reason),
-		StoryKind:    reason.Story.Kind,
-		StoryLabel:   reason.Story.Label,
-		CueCount:     len(reason.Cues),
-		Cues:         signalCueChipsForRow(state.Signal, row, reason),
-		ResearchURL:  betResearchHrefWithLine(selection, pageURL, slip.ID, row.Line, row.IsAlt),
-		AddSheetURL:  betAddSheetHref(selection, line, row.Odds, pageURL, row.IsAlt),
-		PriceChance:  newPriceChanceView(row.Odds, hit),
-		From:         pageURL,
-		CanAdd:       remainingSlots > 0 && !outside,
-		OutsideRules: outside,
+		SlipID:             slip.ID,
+		PickID:             row.Picked,
+		Visual:             signalRowVisual(row, games),
+		GameID:             row.GameID,
+		Market:             row.Market,
+		Team:               row.Team,
+		PlayerName:         row.PlayerName,
+		PlayerID:           row.PlayerID,
+		Side:               row.Side,
+		Line:               line,
+		Odds:               row.Odds,
+		IsAlt:              row.IsAlt,
+		Text:               row.Text,
+		Matchup:            matchup,
+		Reason:             signalReasonLine(state.Signal, row, reason),
+		StoryKind:          reason.Story.Kind,
+		StoryLabel:         reason.Story.Label,
+		CueCount:           len(reason.Cues),
+		Cues:               signalCueChipsForRow(state.Signal, row, reason),
+		ResearchURL:        betResearchHrefWithLine(selection, pageURL, slip.ID, row.Line, row.IsAlt),
+		ResearchPreviewURL: betPreviewHrefWithLine(selection, pageURL, slip.ID, row.Line, row.IsAlt),
+		AddSheetURL:        betAddSheetHref(selection, line, row.Odds, pageURL, row.IsAlt),
+		PriceChance:        newPriceChanceView(row.Odds, hit),
+		From:               pageURL,
+		CanAdd:             remainingSlots > 0 && !outside,
+		OutsideRules:       outside,
 	}
 	if outside {
 		view.OutsideRulesLabel = "Outside rules"
 	}
+	applySignalBoostCues(&view, state.pick.Boost, row)
+	view.SlipFitKind, view.SlipFitLabel, view.SlipFitTitle = signalRowSlipFit(row, slipLegs, analyzerGames)
 	return view
+}
+
+func applySignalBoostCues(view *SignalRowView, goal board.BoostGoal, row board.Row) {
+	if !goal.Active() {
+		return
+	}
+	if reqGame := strings.TrimSpace(goal.RequiredGameID); reqGame != "" && reqGame == row.GameID {
+		view.BoostGameMatch = true
+	}
+	if goal.MinLegOdd == 0 {
+		return
+	}
+	floorDec := parlay.AmericanToDecimal(goal.MinLegOdd)
+	if floorDec <= 1 {
+		return
+	}
+	odds := board.RowToBoostLeg(row).BookOdds(goal.NormalizedBook())
+	dec := parlay.AmericanToDecimal(odds)
+	if dec <= 1 || dec+1e-9 < floorDec {
+		view.BelowBoostFloor = true
+		view.BoostFloorLabel = "Below " + formatBoostAmericanInput(goal.MinLegOdd)
+	}
+}
+
+func signalRowSlipFit(
+	row board.Row,
+	sameGameLegs []analyzer.Leg,
+	games map[string]analyzer.Game,
+) (kind, label, title string) {
+	if row.Picked != 0 {
+		return "", "", ""
+	}
+	if msg := strings.TrimSpace(row.ComboWarning); msg != "" {
+		return "conflict", "Conflicts", msg
+	}
+	if len(sameGameLegs) == 0 || row.GameID == "" {
+		return "", "", ""
+	}
+	candidate := board.RowToAnalyzerLeg(row)
+	candidate.ID = -1
+	if w, ok := analyzer.CheckComboConflict(candidate, sameGameLegs); ok {
+		return "conflict", "Conflicts", w.Message
+	}
+	if len(games) == 0 {
+		return "", "", ""
+	}
+	combined := make([]analyzer.Leg, 0, len(sameGameLegs)+1)
+	combined = append(combined, sameGameLegs...)
+	combined = append(combined, candidate)
+	var stackFinding *analyzer.LintFinding
+	for _, f := range analyzer.Lint(combined, games) {
+		if !slices.Contains(f.LegIDs, candidate.ID) {
+			continue
+		}
+		if f.Severity == analyzer.LintRed {
+			title := strings.TrimSpace(f.Detail)
+			if title == "" {
+				title = f.Short
+			}
+			return "conflict", "Conflicts", title
+		}
+		if f.Severity == analyzer.LintGreen && stackFinding == nil {
+			copyFinding := f
+			stackFinding = &copyFinding
+		}
+	}
+	if stackFinding != nil {
+		title := strings.TrimSpace(stackFinding.Detail)
+		if title == "" {
+			title = stackFinding.Short
+		}
+		return "stack", "Stacks", title
+	}
+	return "", "", ""
 }
 
 func fillSignalsEmptyState(body *SignalsBodyView, state signalsState, totalRows, shownRows int, hasUpcoming bool) {

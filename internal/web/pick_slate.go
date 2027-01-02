@@ -19,6 +19,7 @@ type PickSlateView struct {
 	RefreshURL  string
 	CanRefresh  bool
 	Detail      bool
+	Boost       PickBoostBarView
 	WeekShelf   *FeaturedShelfView
 	Signals     []PickChip
 	WindowLabel string
