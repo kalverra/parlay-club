@@ -375,29 +375,23 @@
 >
   <div class="space-y-2 sm:space-y-3">
     {{$slate := .}}
-    {{if or .Signals .Boost.Show}}
-      <div class="flex min-w-0 items-center gap-1.5" data-signal-section>
-        {{if .Signals}}
-          <div
-            class="ui-strip no-scrollbar -mx-1 min-w-0 flex-1 overflow-x-auto"
-            role="group" aria-label="Signals" data-signal-filters
-          >
-            <div class="flex w-max shrink-0 items-center gap-1 px-1">
-              <span class="mr-0.5 text-2xs font-semibold uppercase tracking-wide text-page-muted">Signals</span>
-              {{range .Signals}}
-                <a
-                  href="{{.PushURL}}"
-                  data-signal-chip="{{.Value}}"
-                  class="ui-chip ui-chip--compact border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2{{if not .Count}} text-surface-2-ink-muted{{end}}"
-                  >{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a
-                >
-              {{end}}
-            </div>
+    {{if .Signals}}
+      <div class="flex min-w-0 items-center" data-signal-section>
+        <div
+          class="ui-strip no-scrollbar -mx-1 min-w-0 flex-1 overflow-x-auto"
+          role="group" aria-label="Signals" data-signal-filters
+        >
+          <div class="flex w-max shrink-0 items-center gap-1 px-1">
+            {{range .Signals}}
+              <a
+                href="{{.PushURL}}"
+                data-signal-chip="{{.Value}}"
+                class="ui-chip ui-chip--compact {{if .Active}}border-accent bg-accent-soft text-surface-ink{{else}}border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2{{end}}"
+                >{{if eq .Value "promising"}}<span aria-hidden="true" class="text-accent-text">&#10022;</span>{{end}}{{.Label}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span></a
+              >
+            {{end}}
           </div>
-        {{end}}
-        {{if .Boost.Show}}
-          {{template "pick-boost-bar" .Boost}}
-        {{end}}
+        </div>
       </div>
     {{end}}
     {{if .WeekShelf}}
@@ -406,28 +400,37 @@
       </div>
     {{end}}
     {{template "pick-state" (dict "Fields" .StateFields "OOB" false)}}
-    {{if gt (len .Windows) 2}}
-      <div
-        class="ui-strip no-scrollbar -mx-1 min-w-0 overflow-x-auto"
-        role="group"
-        aria-label="Kickoff window"
-        data-window-filters
-      >
-        <div class="flex w-max shrink-0 items-center gap-1 px-1">
-          {{range .Windows}}
-            <a
-              href="{{.PushURL}}"
-              hx-get="{{.Href}}"
-              hx-target="#pick-body"
-              hx-indicator="#pick-body"
-              hx-swap="outerHTML"
-              hx-push-url="{{.PushURL}}"
-              {{if .Active}}aria-current="true"{{end}}
-              class="ui-chip ui-chip--compact {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2{{end}}"
-              >{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
-            >
-          {{end}}
-        </div>
+    {{if or (gt (len .Windows) 2) .Boost.Show}}
+      <div class="flex min-w-0 items-center gap-1.5">
+        {{if gt (len .Windows) 2}}
+          <div
+            class="ui-strip no-scrollbar -mx-1 min-w-0 flex-1 overflow-x-auto"
+            role="group"
+            aria-label="Kickoff window"
+            data-window-filters
+          >
+            <div class="flex w-max shrink-0 items-center gap-1 px-1">
+              {{range .Windows}}
+                <a
+                  href="{{.PushURL}}"
+                  hx-get="{{.Href}}"
+                  hx-target="#pick-body"
+                  hx-indicator="#pick-body"
+                  hx-swap="outerHTML"
+                  hx-push-url="{{.PushURL}}"
+                  {{if .Active}}aria-current="true"{{end}}
+                  class="ui-chip ui-chip--compact {{if .Active}}border-line bg-accent text-accent-ink{{else}}border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2{{end}}"
+                  >{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
+                >
+              {{end}}
+            </div>
+          </div>
+        {{else}}
+          <div class="flex-1"></div>
+        {{end}}
+        {{if .Boost.Show}}
+          {{template "pick-boost-bar" .Boost}}
+        {{end}}
       </div>
     {{end}}
 

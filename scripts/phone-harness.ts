@@ -1346,9 +1346,11 @@ export async function setTheme(cdp: CDP, theme: string): Promise<void> {
 
 const SIGNALS_BLOCK = `
       const signalRows = [...document.querySelectorAll("[data-signal-row]")].filter(visible);
+      const firstGroup = [...document.querySelectorAll("[data-promising-story-group]")].filter(visible)[0];
+      const firstSignalItem = firstGroup || signalRows[0] || null;
       result.signals = {
-        firstRowTop: signalRows.length > 0
-          ? signalRows[0].getBoundingClientRect().top + window.scrollY
+        firstRowTop: firstSignalItem
+          ? firstSignalItem.getBoundingClientRect().top + window.scrollY
           : null,
         rows: signalRows.map((row) => ({
           height: row.getBoundingClientRect().height,
@@ -2470,7 +2472,7 @@ export function validate({ route, viewport, theme, measurement, failures }: Vali
     const board = measurement.signals;
     const limit = rowLimit(viewport.width);
     if (!board || board.rows.length === 0) {
-      failures.push(`${where}: no visible signal rows found on the Good Price tab`);
+      failures.push(`${where}: no visible signal rows found on the Signals screen`);
     } else {
       if (board.firstRowTop != null && board.firstRowTop > MAX_SIGNAL_FIRST_ROW_TOP) {
         failures.push(

@@ -276,8 +276,8 @@ func TestEvaluateSlatePromisingSummaryStories(t *testing.T) {
 		Games: []eval.EvaluatedGame{{Season: 2026, WeekNum: 5, Legs: legs}},
 	})
 
-	require.Len(t, report.Promising.Stories, 5)
-	storyByKey := make(map[string]eval.PromisingBucketRow, 5)
+	require.Len(t, report.Promising.Stories, 7)
+	storyByKey := make(map[string]eval.PromisingBucketRow, 7)
 	for _, row := range report.Promising.Stories {
 		storyByKey[row.Key] = row
 	}

@@ -57,8 +57,22 @@
         {{if .FiltersActive}}<span class="inline-block h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" data-filters-dot></span>{{end}}
         <span class="ui-disclosure-chevron" aria-hidden="true">&#9662;</span>
       </summary>
-      <div class="absolute right-0 top-full z-30 mt-1 max-h-[60vh] w-72 max-w-[calc(100vw-2rem)] space-y-2 overflow-y-auto rounded-lg border border-line bg-surface p-2 text-surface-ink shadow-xl">
-        {{if .FiltersSummary}}<p class="px-1 text-2xs font-medium text-surface-ink-muted" data-signal-filters-summary>{{.FiltersSummary}}</p>{{end}}
+      <div class="absolute right-0 top-full z-30 mt-1 max-h-[60vh] w-[min(22rem,calc(100vw-1.5rem))] space-y-2 overflow-y-auto rounded-lg border border-line bg-surface p-2.5 text-surface-ink shadow-xl">
+        {{if .FiltersActive}}
+          <div class="flex items-center justify-between gap-2 border-b border-line/70 pb-1.5">
+            <p class="min-w-0 truncate text-2xs font-medium text-surface-ink-muted" data-signal-filters-summary>{{.FiltersSummary}}</p>
+            <a
+              href="{{.ClearPushURL}}"
+              hx-get="{{.ClearHref}}"
+              hx-target="#signals-body"
+              hx-indicator="#signals-body"
+              hx-swap="outerHTML"
+              hx-push-url="{{.ClearPushURL}}"
+              class="shrink-0 text-2xs font-semibold text-accent-text underline decoration-line-strong underline-offset-2"
+              data-signal-clear-filters
+            >Clear</a>
+          </div>
+        {{end}}
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1" role="group" aria-label="Market">
           <span class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Market</span>
           {{range .Markets}}
@@ -112,23 +126,25 @@
             {{end}}
           </div>
         {{end}}
-        <div class="flex flex-wrap items-center gap-x-2 gap-y-1" role="group" aria-label="Window">
-          <span class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Window</span>
-          {{range .Windows}}
-            <a
-              href="{{.PushURL}}"
-              hx-get="{{.Href}}"
-              hx-target="#signals-body"
-              hx-indicator="#signals-body"
-              hx-swap="outerHTML"
-              hx-push-url="{{.PushURL}}"
-              data-signal-window="{{.Value}}"
-              {{if .Active}}aria-current="true"{{end}}
-              class="ui-chip ui-chip--compact {{if .Active}}border-accent bg-accent-soft text-surface-2-ink{{else}}border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2{{end}}"
-              >{{.Label}}</a
-            >
-          {{end}}
-        </div>
+        {{if .Windows}}
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1" role="group" aria-label="Window">
+            <span class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Window</span>
+            {{range .Windows}}
+              <a
+                href="{{.PushURL}}"
+                hx-get="{{.Href}}"
+                hx-target="#signals-body"
+                hx-indicator="#signals-body"
+                hx-swap="outerHTML"
+                hx-push-url="{{.PushURL}}"
+                data-signal-window="{{.Value}}"
+                {{if .Active}}aria-current="true"{{end}}
+                class="ui-chip ui-chip--compact {{if .Active}}border-accent bg-accent-soft text-surface-2-ink{{else}}border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2{{end}}"
+                >{{.Label}}{{if .Count}}<span class="font-mono text-2xs tabular-nums opacity-75">{{.Count}}</span>{{end}}</a
+              >
+            {{end}}
+          </div>
+        {{end}}
         <div class="flex flex-wrap items-center gap-x-2 gap-y-1" role="group" aria-label="Sort">
           <span class="text-2xs font-semibold uppercase tracking-wide text-surface-ink-muted">Sort</span>
           {{range .Sorts}}
@@ -149,8 +165,13 @@
       </div>
     </details>
   </div>
-  <div class="flex min-w-0 items-baseline gap-x-1 text-2xs leading-tight text-page-muted" data-signal-note>
-    <div class="shrink-0 whitespace-nowrap">{{template "term-tip" .Note.Tip}}</div><span class="min-w-0 truncate" title="{{.Note.Caveat}}">{{.Note.Caveat}}</span>
+  <div class="flex min-w-0 items-center justify-between gap-2 text-2xs leading-tight text-page-muted" data-signal-note>
+    <div class="flex min-w-0 items-baseline gap-x-1">
+      <div class="shrink-0 whitespace-nowrap">{{template "term-tip" .Note.Tip}}</div><span class="min-w-0 truncate" title="{{.Note.Caveat}}">{{.Note.Caveat}}</span>
+    </div>
+    {{if .Note.SlipFull}}
+      <span class="ui-badge ui-badge--pill shrink-0 border-warning bg-warning-soft text-warning-ink" data-signal-slip-full>Slip full</span>
+    {{end}}
   </div>
   {{if .NoLines}}
     <p class="ui-card border-dashed p-4 text-sm text-surface-ink-muted" data-signal-empty="no-lines">{{.EmptyLine}}</p>
@@ -271,11 +292,12 @@
           {{end}}
           {{range .Cues}}
             <span
-              class="inline-flex shrink-0 items-center gap-0.5 rounded border border-line-strong bg-surface-2 px-1 py-px text-2xs leading-none text-surface-2-ink"
+              class="inline-flex shrink-0 items-center gap-0.5 rounded border px-1 py-px text-2xs leading-none {{if .Qualifying}}border-accent/50 bg-accent-soft text-surface-ink{{else}}border-line-strong bg-surface-2 text-surface-2-ink{{end}}"
               data-promising-cue="{{.Kind}}"
+              {{if .Qualifying}}data-qualifying-cue="1"{{end}}
               title="{{.Title}}"
             >
-              {{if .Short}}<span class="font-semibold uppercase tracking-wide text-surface-ink-muted">{{.Short}}</span>{{end}}
+              {{if .Short}}<span class="font-semibold uppercase tracking-wide {{if .Qualifying}}text-surface-ink/80{{else}}text-surface-ink-muted{{end}}">{{.Short}}</span>{{end}}
               <span class="font-mono tabular-nums">{{.Label}}</span>
             </span>
           {{end}}

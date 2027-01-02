@@ -38,8 +38,10 @@ var promisingStoryDefs = []struct {
 	label string
 }{
 	{string(signals.StoryBounceBack), "Bounce-back"},
+	{string(signals.StoryCoolOff), "Cool-off"},
 	{string(signals.StoryNextManUp), "Next man up"},
 	{string(signals.StoryDueVolume), "Due for volume"},
+	{string(signals.StoryToughSpot), "Tough spot"},
 	{string(signals.StoryRedZone), "Red-zone role"},
 	{string(signals.StoryEnvFunnel), "Game script"},
 }

@@ -210,7 +210,7 @@ func TestResolveScenariosBuildsPathsFromSeedAndStore(t *testing.T) {
 	pickDetail := requireScenario(t, resolved, "pick-detail")
 	assert.Equal(t, currentSlip+"/pick?game="+sandbox.FeaturedGameID, pickDetail.Path)
 	signals := requireScenario(t, resolved, "signals")
-	assert.Equal(t, currentSlip+"/pick/signals?sig=good_price", signals.Path)
+	assert.Equal(t, currentSlip+"/pick/signals", signals.Path)
 	pickTray := requireScenario(t, resolved, "pick-tray")
 	assert.Equal(t, currentSlip+"/pick", pickTray.Path, "the tray is reviewed inside the pick page")
 	assert.Equal(t, []string{"click:.ui-dock-bar", "wait:1000"}, pickTray.Actions)

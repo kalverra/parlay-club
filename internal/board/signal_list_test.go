@@ -1,7 +1,6 @@
 package board_test
 
 import (
-	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,7 +9,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
-	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/signals"
 )
 
 func TestRowStatsCuesFixedOrderAndUnder(t *testing.T) {
@@ -97,27 +96,26 @@ func TestBuildSignalListCountsFiltersAndLimit(t *testing.T) {
 		game("g4", thu),
 	}
 	now := at(t, 4, 12, 0)
-	good := analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood}}
 	rows := []board.Row{
 		{
 			GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-3.0),
 			Kickoff: early, Window: board.WindowSundayEarly, Category: board.CategoryLines,
-			Text: "r1", HasEV: true, Report: good,
+			Text: "r1", HasEV: true, HasStatsEdge: true,
 		},
 		{
 			GameID: "g1", Market: "TOTAL", Side: "OVER", Line: new(47.5),
 			Kickoff: early, Window: board.WindowSundayEarly, Category: board.CategoryLines,
-			Text: "r2", Report: good,
+			Text: "r2", HasStatsEdge: true,
 		},
 		{
 			GameID: "g2", Market: "ML", Team: "BUF", Side: "TEAM",
 			Kickoff: early, Window: board.WindowSundayEarly, Category: board.CategoryLines,
-			Text: "r3", Picked: 5, HasEV: true, Report: good,
+			Text: "r3", Picked: 5, HasEV: true, HasStatsEdge: true,
 		},
 		{
 			GameID: "g2", Market: "REC_YDS", Team: "BUF", PlayerName: "Khalil Shakir", Side: "OVER", Line: new(52.5),
 			Kickoff: early, Window: board.WindowSundayEarly, Category: board.CategoryReceiving,
-			Text: "r4", HasStatsEdge: true, Report: good,
+			Text: "r4", HasStatsEdge: true,
 		},
 		{
 			GameID: "g3", Market: "TOTAL", Side: "UNDER", Line: new(45.5),
@@ -127,7 +125,7 @@ func TestBuildSignalListCountsFiltersAndLimit(t *testing.T) {
 		{
 			GameID: "g4", Market: "TEAM_TOTAL", Team: "BUF", Side: "OVER", Line: new(24.5),
 			Kickoff: thu, Window: board.WindowThursday, Category: board.CategoryTeamTotals,
-			Text: "r6", Report: good,
+			Text: "r6", HasStatsEdge: true,
 		},
 	}
 
@@ -143,72 +141,71 @@ func TestBuildSignalListCountsFiltersAndLimit(t *testing.T) {
 		}
 	}
 
-	goodEarly := board.BuildSignalList(rows, nil, nil, board.SignalQuery{
-		Signal: board.SignalGoodPrice,
+	statsEarly := board.BuildSignalList(rows, nil, nil, board.SignalQuery{
+		Signal: board.SignalStats,
 		Window: board.WindowSundayEarly,
 		Limit:  1000,
 	})
 	assert.Equal(t, map[board.SignalFilter]int{
-		board.SignalEV:        1,
-		board.SignalGoodPrice: 3,
-		board.SignalStats:     1,
-	}, goodEarly.Counts)
-	assert.Equal(t, 3, goodEarly.Total)
-	require.Len(t, goodEarly.Legs, 3)
-	for _, leg := range goodEarly.Legs {
+		board.SignalEV:    1,
+		board.SignalStats: 3,
+	}, statsEarly.Counts)
+	assert.Equal(t, 3, statsEarly.Total)
+	require.Len(t, statsEarly.Legs, 3)
+	for _, leg := range statsEarly.Legs {
 		assert.NotEqual(t, int64(5), leg.Row.Picked, "picked rows never list")
 		assert.NotEqual(t, "r3", leg.Row.Text)
 	}
 
-	allGood := board.BuildSignalList(rows, nil, nil, board.SignalQuery{
-		Signal: board.SignalGoodPrice,
+	allStats := board.BuildSignalList(rows, nil, nil, board.SignalQuery{
+		Signal: board.SignalStats,
 		Limit:  1000,
 	})
 	assert.Equal(t, map[board.Category]int{
 		board.CategoryLines:     3, // r1, r2, and r6's folded team total
 		board.CategoryReceiving: 1,
-	}, allGood.Categories)
-	assert.Equal(t, map[string]int{"g1": 2, "g2": 1, "g4": 1}, allGood.Games)
+	}, allStats.Categories)
+	assert.Equal(t, map[string]int{"g1": 2, "g2": 1, "g4": 1}, allStats.Games)
 
 	receivingG2 := board.BuildSignalList(rows, nil, nil, board.SignalQuery{
-		Signal:   board.SignalGoodPrice,
+		Signal:   board.SignalStats,
 		Category: board.CategoryReceiving,
 		GameID:   "g2",
 	})
 	assert.Equal(t, 1, receivingG2.Total)
 	require.Len(t, receivingG2.Legs, 1)
 	assert.Equal(t, "r4", receivingG2.Legs[0].Row.Text)
-	assert.Equal(t, allGood.Categories, receivingG2.Categories, "category counts ignore market and game filters")
-	assert.Equal(t, allGood.Games, receivingG2.Games, "game counts ignore market and game filters")
+	assert.Equal(t, allStats.Categories, receivingG2.Categories, "category counts ignore market and game filters")
+	assert.Equal(t, allStats.Games, receivingG2.Games, "game counts ignore market and game filters")
 
 	// A game outside this signal's scope means all games.
 	outOfScopeGame := board.BuildSignalList(rows, nil, nil, board.SignalQuery{
-		Signal: board.SignalGoodPrice,
+		Signal: board.SignalStats,
 		GameID: "g3",
 	})
-	assert.Equal(t, allGood.Total, outOfScopeGame.Total)
+	assert.Equal(t, allStats.Total, outOfScopeGame.Total)
 
 	// A known category with no matches is an empty list, while an unknown
 	// category means all.
 	emptyCategory := board.BuildSignalList(rows, nil, nil, board.SignalQuery{
-		Signal:   board.SignalGoodPrice,
+		Signal:   board.SignalStats,
 		Category: board.CategoryDefense,
 	})
 	assert.Zero(t, emptyCategory.Total)
 	unknownCategory := board.BuildSignalList(rows, nil, nil, board.SignalQuery{
-		Signal:   board.SignalGoodPrice,
+		Signal:   board.SignalStats,
 		Category: board.Category("bogus"),
 	})
-	assert.Equal(t, allGood.Total, unknownCategory.Total)
+	assert.Equal(t, allStats.Total, unknownCategory.Total)
 
 	folded := board.BuildSignalList(rows, nil, nil, board.SignalQuery{
-		Signal:   board.SignalGoodPrice,
+		Signal:   board.SignalStats,
 		Category: board.CategoryTeamTotals,
 	})
 	assert.Equal(t, 3, folded.Total, "team totals fold into lines")
 
 	limited := board.BuildSignalList(rows, nil, nil, board.SignalQuery{
-		Signal: board.SignalGoodPrice,
+		Signal: board.SignalStats,
 		Limit:  2,
 	})
 	assert.Equal(t, 4, limited.Total)
@@ -216,14 +213,14 @@ func TestBuildSignalListCountsFiltersAndLimit(t *testing.T) {
 	assert.Equal(t, "r6", limited.Legs[0].Row.Text)
 	assert.Equal(t, "r1", limited.Legs[1].Row.Text)
 
-	// A missing or unknown signal opens +EV.
+	// A missing or unknown signal opens Promising Picks.
 	for _, signal := range []board.SignalFilter{board.SignalNone, board.SignalFilter("bogus")} {
 		list := board.BuildSignalList(rows, nil, nil, board.SignalQuery{Signal: signal})
 		var texts []string
 		for _, leg := range list.Legs {
 			texts = append(texts, leg.Row.Text)
 		}
-		assert.ElementsMatch(t, []string{"r1", "r5"}, texts)
+		assert.ElementsMatch(t, []string{"r1", "r2", "r4", "r6"}, texts)
 	}
 }
 
@@ -275,53 +272,6 @@ func TestBuildSignalListSortOrder(t *testing.T) {
 	assert.Equal(t, board.SignalSortChance, board.ParseSignalSort(" chance "))
 	assert.Equal(t, board.SignalSortKickoff, board.ParseSignalSort("kickoff"))
 	assert.Equal(t, board.SignalSortStrength, board.ParseSignalSort("bogus"))
-
-	line := 265.5
-	implied := parlay.ImpliedProb(-110)
-	quotes := make(map[analyzer.SharpLineKey]analyzer.MarketQuote)
-	goodRow := func(player, text string, score int, points, hit float64, kickoff string) board.Row {
-		gameID := "gGood"
-		kickoffTime := early
-		if kickoff == "late" {
-			kickoffTime = later
-		}
-		quotes[analyzer.SharpLineKey{
-			MarketType: "PASS_YDS", Team: "BUF",
-			PlayerName: db.NormalizePlayerName(player), Side: "OVER",
-			HasLine:    true,
-			LineScaled: int64(math.Round(line * 1e6)),
-		}] = analyzer.MarketQuote{
-			MedianImplied: implied + points/100,
-			HoldPct:       0.045,
-			BookCount:     4,
-		}
-		return board.Row{
-			GameID: gameID, Market: "PASS_YDS", Team: "BUF", PlayerName: player,
-			Side: "OVER", Line: new(line), Odds: -110,
-			Kickoff: kickoffTime, Window: board.WindowSundayEarly,
-			Category: board.CategoryPassing, Text: text,
-			Report: analyzer.LegReport{
-				Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood, Score: score},
-				Hit:   analyzer.HitChance{Prob: hit},
-			},
-		}
-	}
-	goodRows := []board.Row{
-		goodRow("P1", "p1", 92, 0, 0.5, "early"),
-		goodRow("P2", "p2", 92, 3, 0.4, "early"),
-		goodRow("P3", "p3", 90, 5, 0.9, "early"),
-		goodRow("P4", "p4", 90, 5, 0.9, "late"),
-	}
-	goodGames := map[string]analyzer.Game{
-		"gGood": {ID: "gGood", Quotes: quotes},
-	}
-	goodList := board.BuildSignalList(goodRows, goodGames, nil, board.SignalQuery{
-		Signal: board.SignalGoodPrice,
-	})
-	assert.Equal(t, []string{"p2", "p1", "p3", "p4"}, legTexts(goodList.Legs))
-	assert.InDelta(t, 3, goodList.Legs[0].Reason.Market.PointsBetter, 1e-9)
-	assert.True(t, goodList.Legs[0].Reason.Market.Compared)
-	assert.False(t, goodList.Legs[0].Reason.KeyNumber)
 
 	statsGame := analyzer.Game{
 		ID:      "gStats",
@@ -379,7 +329,6 @@ func TestBuildSignalListSortOrder(t *testing.T) {
 		sig   board.SignalFilter
 	}{
 		{"ev", evRows, nil, nil, board.SignalEV},
-		{"good price", goodRows, goodGames, nil, board.SignalGoodPrice},
 		{"promising", statsRows, statsGames, stats, board.SignalStats},
 	}
 	for _, fixture := range fixtures {
@@ -429,18 +378,6 @@ func TestBuildSignalListReasons(t *testing.T) {
 	require.Len(t, ev.Legs, 1)
 	assert.InDelta(t, 4.2, ev.Legs[0].Reason.EV.EVPct, 1e-9)
 	assert.Equal(t, "Pinnacle", ev.Legs[0].Reason.EV.FairLabel)
-
-	spreadRow := board.Row{
-		GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-2.5),
-		Category: board.CategoryLines,
-		Report:   analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood, Score: 93}},
-	}
-	good := board.BuildSignalList([]board.Row{spreadRow}, map[string]analyzer.Game{"g1": game}, nil, board.SignalQuery{
-		Signal: board.SignalGoodPrice,
-	})
-	require.Len(t, good.Legs, 1)
-	assert.True(t, good.Legs[0].Reason.KeyNumber)
-	assert.False(t, good.Legs[0].Reason.Market.Compared, "no quote means no market read")
 
 	statsGame := analyzer.Game{
 		ID:      "g1",
@@ -515,6 +452,68 @@ func TestBuildSignalListFiltersByCueKind(t *testing.T) {
 	require.Len(t, filtered.Legs, 1)
 	assert.Equal(t, "WR One Over 50.5", filtered.Legs[0].Row.Text)
 	assert.Equal(t, 1, filtered.Total)
+}
+
+func TestBuildSignalListDefaultsToPromisingAndFiltersStoryAndWindows(t *testing.T) {
+	t.Parallel()
+
+	early := at(t, 8, 13, 0)
+	late := at(t, 8, 16, 25)
+	g1 := analyzer.Game{
+		ID:      "g1",
+		Home:    "BUF",
+		Away:    "MIA",
+		Kickoff: early,
+		AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 25},
+	}
+	g2 := analyzer.Game{
+		ID:      "g2",
+		Home:    "KC",
+		Away:    "LV",
+		Kickoff: late,
+		AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 28},
+	}
+	stats := map[string]analyzer.PlayerStats{
+		"wr-bounce": {
+			Games: map[string][]float64{"REC_YDS": {60, 40, 35, 30, 25}},
+		},
+		"wr-due": {
+			EWMA: &analyzer.PlayerEWMAUsage{GamesPlayed: 4, RecYds: 40, ExpRecYds: 60},
+		},
+	}
+	bounceRow := board.Row{
+		GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerID: "wr-bounce", PlayerName: "Bounce WR",
+		Position: "WR", Side: "OVER", Line: new(50.5), Kickoff: early, Window: board.WindowSundayEarly,
+		Category: board.CategoryReceiving, Text: "Bounce WR Over 50.5", HasStatsEdge: true,
+		PromisingStory: signals.StoryBounceBack,
+	}
+	dueRow := board.Row{
+		GameID: "g2", Market: "REC_YDS", Team: "KC", PlayerID: "wr-due", PlayerName: "Due WR",
+		Position: "WR", Side: "OVER", Line: new(50.5), Kickoff: late, Window: board.WindowSundayLate,
+		Category: board.CategoryReceiving, Text: "Due WR Over 50.5", HasStatsEdge: true,
+		PromisingStory: signals.StoryDueVolume,
+	}
+	games := map[string]analyzer.Game{"g1": g1, "g2": g2}
+	rows := []board.Row{bounceRow, dueRow}
+
+	// Empty signal defaults to Promising Picks, exposes StoryCounts and Windows.
+	all := board.BuildSignalList(rows, games, stats, board.SignalQuery{})
+	assert.Equal(t, 2, all.Total)
+	assert.Equal(t, 1, all.StoryCounts[signals.StoryBounceBack])
+	assert.Equal(t, 1, all.StoryCounts[signals.StoryDueVolume])
+	assert.Equal(t, 1, all.Windows[board.WindowSundayEarly])
+	assert.Equal(t, 1, all.Windows[board.WindowSundayLate])
+	assert.Zero(t, all.Windows[board.WindowThursday])
+
+	// Story filter narrows rows while keeping full StoryCounts for the tab bar.
+	onlyBounce := board.BuildSignalList(rows, games, stats, board.SignalQuery{
+		Signal: board.SignalStats,
+		Story:  signals.StoryBounceBack,
+	})
+	require.Len(t, onlyBounce.Legs, 1)
+	assert.Equal(t, "Bounce WR Over 50.5", onlyBounce.Legs[0].Row.Text)
+	assert.Equal(t, 1, onlyBounce.StoryCounts[signals.StoryBounceBack])
+	assert.Equal(t, 1, onlyBounce.StoryCounts[signals.StoryDueVolume])
 }
 
 func legTexts(legs []board.SignalLeg) []string {

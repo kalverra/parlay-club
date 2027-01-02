@@ -658,13 +658,10 @@ func TestPickSignalChipsLinkToSignalsScreen(t *testing.T) {
 	assert.NotContains(t, evChip, "hx-get", "signal chips are plain links to the Signals screen")
 	assert.NotContains(t, evChip, `aria-current="true"`)
 
-	goodChip := anchorContaining(t, naturalBody, `data-signal-chip="good_price"`)
-	assert.Equal(t, "Good Price 3", visibleText(goodChip))
-	assert.Contains(t, goodChip, fmt.Sprintf(`href="/slips/%d/pick/signals?sig=good_price"`, fixture.slip.ID))
-	assert.NotContains(t, goodChip, "hx-get")
+	assert.NotContains(t, naturalBody, `data-signal-chip="good_price"`, "Good Price is retired from signals")
 
 	statsChip := anchorContaining(t, naturalBody, `data-signal-chip="promising"`)
-	assert.Equal(t, "Promising Picks 1", visibleText(statsChip))
+	assert.Contains(t, visibleText(statsChip), "Promising Picks 1")
 	assert.Contains(t, statsChip, "sig=promising")
 
 	// Chip links carry the board's kept state without its open game.
@@ -673,8 +670,8 @@ func TestPickSignalChipsLinkToSignalsScreen(t *testing.T) {
 		fixture,
 		fmt.Sprintf("win=%s&risk=longshot&game=%s", signalsTestWindow(game.Kickoff), game.ID),
 	).Body.String())
-	stateChip := anchorContaining(t, stateBoard, `data-signal-chip="good_price"`)
-	assert.Contains(t, stateChip, "sig=good_price")
+	stateChip := anchorContaining(t, stateBoard, `data-signal-chip="promising"`)
+	assert.Contains(t, stateChip, "sig=promising")
 	assert.Contains(t, stateChip, "win="+signalsTestWindow(game.Kickoff))
 	assert.Contains(t, stateChip, "risk=longshot")
 	assert.NotContains(t, stateChip, "game=", "the Signals link drops the open game")
@@ -746,17 +743,30 @@ func TestPickSignalChipCountsMatchSignalsTabs(t *testing.T) {
 				win.Set("win", parsed.Get("win"))
 			}
 		}
-		for _, signal := range []string{"ev", "good_price", "promising"} {
-			chipText := visibleText(anchorContaining(t, pick, `data-signal-chip="`+signal+`"`))
+		for _, signal := range []string{"ev", "promising"} {
+			chipMarker := `data-signal-chip="` + signal + `"`
+			if !strings.Contains(pick, chipMarker) {
+				// Zero-count signals are hidden on both the pick board and Signals tabs.
+				params := url.Values{"sig": {signal}, "n": {"1000"}}
+				maps.Copy(params, win)
+				signalsBody := html.UnescapeString(signalsGet(
+					t, fixture.handler, fixture.slip.ID, "", params.Encode(),
+				).Body.String())
+				assert.NotContains(t, signalsBody, `data-signal-tab="`+signal+`"`)
+				assert.Equal(t, 0, strings.Count(signalsBody, "data-signal-row"))
+				continue
+			}
+			chipText := visibleText(anchorContaining(t, pick, chipMarker))
+			chipCount := chipText[strings.LastIndex(chipText, " ")+1:]
 			params := url.Values{"sig": {signal}, "n": {"1000"}}
 			maps.Copy(params, win)
 			signalsBody := html.UnescapeString(signalsGet(
 				t, fixture.handler, fixture.slip.ID, "", params.Encode(),
 			).Body.String())
 			tabText := visibleText(anchorContaining(t, signalsBody, `data-signal-tab="`+signal+`"`))
-			assert.Equal(t, tabText, chipText, "board chip equals Signals tab for %s %q", signal, query)
-			rows := strings.Count(signalsBody, "data-signal-row")
 			tabCount := tabText[strings.LastIndex(tabText, " ")+1:]
+			assert.Equal(t, chipCount, tabCount, "board chip count equals Signals tab for %s %q", signal, query)
+			rows := strings.Count(signalsBody, "data-signal-row")
 			assert.Equal(t, tabCount, strconv.Itoa(rows),
 				"large n reaches every leg the chip counts for %s %q", signal, query)
 		}
@@ -2414,8 +2424,8 @@ func TestPickControlsMeetTheTouchTarget(t *testing.T) {
 	assert.Contains(
 		t,
 		body,
-		"ui-chip ui-chip--compact border-line-strong bg-surface text-surface-2-ink hover:bg-surface-2",
-		"the signal and window chips use the compact hit-area primitive",
+		"ui-chip ui-chip--compact",
+		"the board chips use the compact hit-area primitive",
 	)
 	assert.Contains(t, body, `class="ui-dock-bar"`,
 		"the whole dock bar is one button")

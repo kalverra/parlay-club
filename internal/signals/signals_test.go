@@ -243,6 +243,69 @@ func TestClassifyStoryPriorityAndScore(t *testing.T) {
 	assert.Greater(t, rich.Score, due.Score, "more cues boost score")
 }
 
+func TestClassifyStoryForSideUsesUnderLabels(t *testing.T) {
+	t.Parallel()
+
+	cold := signals.L5Signal{Total: 5, Hits: 1}
+	neutral := signals.L5Signal{Total: 5, Hits: 3}
+
+	cases := []struct {
+		name      string
+		side      string
+		l5        signals.L5Signal
+		hasOpp    bool
+		hasDef    bool
+		wantKind  signals.StoryKind
+		wantLabel string
+	}{
+		{
+			name: "over cold L5 with opp is Bounce-back", side: "OVER",
+			l5: cold, hasOpp: true, wantKind: signals.StoryBounceBack, wantLabel: "Bounce-back",
+		},
+		{
+			name: "under cold L5 with opp is Cool-off", side: "UNDER",
+			l5: cold, hasOpp: true, wantKind: signals.StoryCoolOff, wantLabel: "Cool-off",
+		},
+		{
+			name: "over opp+def is Due for volume", side: "OVER",
+			l5: neutral, hasOpp: true, hasDef: true, wantKind: signals.StoryDueVolume, wantLabel: "Due for volume",
+		},
+		{
+			name: "under opp+def is Tough spot", side: "UNDER",
+			l5: neutral, hasOpp: true, hasDef: true, wantKind: signals.StoryToughSpot, wantLabel: "Tough spot",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := signals.ClassifyStoryForSide(tc.side, 2, tc.l5, true, tc.hasOpp, tc.hasDef, false, false, false)
+			assert.Equal(t, tc.wantKind, got.Kind)
+			assert.Equal(t, tc.wantLabel, got.Label)
+			assert.Equal(t, tc.wantKind, signals.ParseStoryKind(string(tc.wantKind)))
+			assert.Equal(t, tc.wantLabel, signals.StoryLabel(tc.wantKind))
+		})
+	}
+
+	// EvaluatePromising qualifies an UNDER Cool-off leg (1 cue + cold L5) with Cool-off story.
+	toughDefGame := analyzer.Game{
+		ID:      "g1",
+		Home:    "BUF",
+		Away:    "MIA",
+		AwayEPA: &analyzer.TeamDefenseProfile{DefPassEPAAllowedRank: 5},
+	}
+	hotOverStats := analyzer.PlayerStats{
+		Games: map[string][]float64{"REC_YDS": {80, 75, 70, 65, 35}}, // 1/5 UNDER hits (ran hot OVER 4/5)
+	}
+	ev := signals.EvaluatePromising(signals.LegInput{
+		Market: "REC_YDS", Team: "BUF", Side: "UNDER", Position: "WR",
+		PlayerName: "Khalil Shakir", Line: new(50.5),
+	}, toughDefGame, hotOverStats, false)
+	assert.True(t, ev.Promising, "Cool-off qualifies on 1 cue + cold UNDER L5")
+	assert.Equal(t, signals.StoryCoolOff, ev.Story.Kind)
+	assert.Equal(t, "Cool-off", ev.Story.Label)
+}
+
 func TestOpportunityMinAbsGaps(t *testing.T) {
 	t.Parallel()
 
@@ -291,8 +354,10 @@ func TestEvaluatePromisingSinglePassAndOrder(t *testing.T) {
 
 	assert.Equal(t, []signals.StoryKind{
 		signals.StoryBounceBack,
+		signals.StoryCoolOff,
 		signals.StoryNextManUp,
 		signals.StoryDueVolume,
+		signals.StoryToughSpot,
 		signals.StoryRedZone,
 		signals.StoryEnvFunnel,
 	}, signals.StoryOrder)

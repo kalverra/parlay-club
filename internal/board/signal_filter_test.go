@@ -10,6 +10,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/signals"
 )
 
 func TestSignalFilterParseAndLabel(t *testing.T) {
@@ -17,12 +18,12 @@ func TestSignalFilterParseAndLabel(t *testing.T) {
 
 	assert.Equal(t, board.SignalNone, board.ParseSignalFilter(""))
 	assert.Equal(t, board.SignalEV, board.ParseSignalFilter(" EV "))
-	assert.Equal(t, board.SignalGoodPrice, board.ParseSignalFilter("good_price"))
+	assert.Equal(t, board.SignalNone, board.ParseSignalFilter("good_price"))
 	assert.Equal(t, board.SignalStats, board.ParseSignalFilter("promising"))
 	assert.Equal(t, board.SignalNone, board.ParseSignalFilter("bogus"))
 
+	assert.Equal(t, []board.SignalFilter{board.SignalStats, board.SignalEV}, board.SignalFilters)
 	assert.Equal(t, "+EV", board.SignalEV.Label())
-	assert.Equal(t, "Good Price", board.SignalGoodPrice.Label())
 	assert.Equal(t, "Promising Picks", board.SignalStats.Label())
 	assert.Empty(t, board.SignalNone.Label())
 }
@@ -35,12 +36,14 @@ func TestBuildSlateComputesSignalCounts(t *testing.T) {
 	g2 := game("g2", at(t, 8, 16, 0))
 	games := []db.Game{g1, g2}
 
-	good := analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood}}
 	rows := []board.Row{
-		{GameID: "g1", Market: "ML", Text: "g1 EV + good", HasEV: true, Report: good},
-		{GameID: "g1", Market: "TOTAL", Text: "g1 stats", HasStatsEdge: true},
-		{GameID: "g2", Market: "ML", Text: "g2 picked EV", Picked: 9, HasEV: true, Report: good},
-		{GameID: "g2", Market: "TOTAL", Text: "g2 good", Report: good},
+		{GameID: "g1", Market: "ML", Text: "g1 EV", HasEV: true},
+		{GameID: "g1", Market: "TOTAL", Text: "g1 stats", HasStatsEdge: true, PromisingStory: signals.StoryBounceBack},
+		{GameID: "g2", Market: "ML", Text: "g2 picked EV", Picked: 9, HasEV: true},
+		{
+			GameID: "g2", Market: "REC_YDS", Text: "g2 picked stats",
+			Picked: 10, HasStatsEdge: true, PromisingStory: signals.StoryDueVolume,
+		},
 	}
 
 	slate := board.BuildSlate(games, rows, nil, board.Query{Now: now})
@@ -50,14 +53,13 @@ func TestBuildSlateComputesSignalCounts(t *testing.T) {
 		byID[card.ID] = card
 	}
 	assert.Equal(t, 1, byID["g1"].EVCount)
-	assert.Equal(t, 1, byID["g1"].GoodPriceCount)
 	assert.Equal(t, 1, byID["g1"].StatsCount)
 	assert.Equal(t, 0, byID["g2"].EVCount, "picked rows never count toward a signal chip")
-	assert.Equal(t, 1, byID["g2"].GoodPriceCount, "only the unpicked good-price row counts")
 	assert.Equal(t, 0, byID["g2"].StatsCount)
 	assert.Equal(t, 1, slate.SignalCounts[board.SignalEV])
-	assert.Equal(t, 2, slate.SignalCounts[board.SignalGoodPrice])
 	assert.Equal(t, 1, slate.SignalCounts[board.SignalStats])
+	assert.Equal(t, 1, slate.StoryCounts[signals.StoryBounceBack])
+	assert.Zero(t, slate.StoryCounts[signals.StoryDueVolume], "picked rows never count toward story chips")
 
 	// Counts follow the window while the slate still resolves the open game.
 	windowed := board.BuildSlate(games, rows, nil, board.Query{
@@ -69,35 +71,8 @@ func TestBuildSlateComputesSignalCounts(t *testing.T) {
 	require.NotNil(t, windowed.OpenGame)
 	assert.Equal(t, "g1", windowed.ResolvedGameID)
 	assert.Equal(t, 1, windowed.SignalCounts[board.SignalEV])
-	assert.Equal(t, 1, windowed.SignalCounts[board.SignalGoodPrice])
 	assert.Equal(t, 1, windowed.SignalCounts[board.SignalStats])
-}
-
-func TestSignalGoodPriceReadsTagNotScore(t *testing.T) {
-	t.Parallel()
-
-	fairHighScore := board.Row{
-		Text:   "fair high score",
-		Report: analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagFair, Score: 90}},
-	}
-	good := board.Row{
-		Text:   "good",
-		Report: analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagGood, Score: 88}},
-	}
-	ripOffHighScore := board.Row{
-		Text:   "rip off high score",
-		Report: analyzer.LegReport{Value: analyzer.ValueGrade{Tag: analyzer.PriceTagRipOff, Score: 95}},
-	}
-	rows := []board.Row{fairHighScore, good, ripOffHighScore}
-
-	assert.False(t, fairHighScore.MatchesSignal(board.SignalGoodPrice))
-	assert.True(t, good.MatchesSignal(board.SignalGoodPrice))
-	assert.False(t, ripOffHighScore.MatchesSignal(board.SignalGoodPrice))
-
-	list := board.BuildSignalList(rows, nil, nil, board.SignalQuery{Signal: board.SignalGoodPrice})
-	assert.Equal(t, 1, list.Total)
-	require.Len(t, list.Legs, 1)
-	assert.Equal(t, "good", list.Legs[0].Row.Text)
+	assert.Equal(t, 1, windowed.StoryCounts[signals.StoryBounceBack])
 }
 
 func TestDetailReturnsEveryRowForCategory(t *testing.T) {

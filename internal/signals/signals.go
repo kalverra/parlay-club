@@ -495,8 +495,10 @@ type StoryKind string
 // Named story angles ordered by narrative strength.
 const (
 	StoryBounceBack StoryKind = "bounce_back"
+	StoryCoolOff    StoryKind = "cool_off"
 	StoryNextManUp  StoryKind = "next_man_up"
 	StoryDueVolume  StoryKind = "due_volume"
+	StoryToughSpot  StoryKind = "tough_spot"
 	StoryRedZone    StoryKind = "red_zone"
 	StoryEnvFunnel  StoryKind = "env_funnel"
 )
@@ -504,10 +506,57 @@ const (
 // StoryOrder lists the named story angles in canonical display order.
 var StoryOrder = []StoryKind{
 	StoryBounceBack,
+	StoryCoolOff,
 	StoryNextManUp,
 	StoryDueVolume,
+	StoryToughSpot,
 	StoryRedZone,
 	StoryEnvFunnel,
+}
+
+// ParseStoryKind normalizes a raw story filter string, returning empty when
+// unrecognized.
+func ParseStoryKind(raw string) StoryKind {
+	switch StoryKind(strings.ToLower(strings.TrimSpace(raw))) {
+	case StoryBounceBack:
+		return StoryBounceBack
+	case StoryCoolOff:
+		return StoryCoolOff
+	case StoryNextManUp:
+		return StoryNextManUp
+	case StoryDueVolume:
+		return StoryDueVolume
+	case StoryToughSpot:
+		return StoryToughSpot
+	case StoryRedZone:
+		return StoryRedZone
+	case StoryEnvFunnel:
+		return StoryEnvFunnel
+	default:
+		return ""
+	}
+}
+
+// StoryLabel returns the display label for a named story angle.
+func StoryLabel(kind StoryKind) string {
+	switch kind {
+	case StoryBounceBack:
+		return "Bounce-back"
+	case StoryCoolOff:
+		return "Cool-off"
+	case StoryNextManUp:
+		return "Next man up"
+	case StoryDueVolume:
+		return "Due for volume"
+	case StoryToughSpot:
+		return "Tough spot"
+	case StoryRedZone:
+		return "Red-zone role"
+	case StoryEnvFunnel:
+		return "Game script"
+	default:
+		return ""
+	}
 }
 
 // CueKind names one favorable deterministic research cue.
@@ -628,8 +677,9 @@ func EvaluatePromising(in LegInput, game analyzer.Game, stats analyzer.PlayerSta
 			qualifyingCount++
 		}
 	}
-	story := ClassifyStory(qualifyingCount, l5, l5OK, hasOpp, hasDef, hasVacated, hasEnv, hasRZ)
-	promising := !ripOff && (IsPromisingGate(qualifyingCount, false, l5, l5OK) || story.Kind == StoryBounceBack)
+	story := ClassifyStoryForSide(in.Side, qualifyingCount, l5, l5OK, hasOpp, hasDef, hasVacated, hasEnv, hasRZ)
+	promising := !ripOff && (IsPromisingGate(qualifyingCount, false, l5, l5OK) ||
+		story.Kind == StoryBounceBack || story.Kind == StoryCoolOff)
 	return PromisingEval{
 		L5:        l5,
 		L5OK:      l5OK,
@@ -646,7 +696,7 @@ type Story struct {
 	Score int
 }
 
-// ClassifyStory picks the strongest readable story label and score for a
+// ClassifyStory picks the strongest readable story label and score for an OVER
 // Promising Picks leg from its already-computed deterministic signals.
 func ClassifyStory(
 	cueCount int,
@@ -654,14 +704,35 @@ func ClassifyStory(
 	l5OK bool,
 	hasOpp, hasDef, hasVacated, hasEnv, hasRZ bool,
 ) Story {
+	return ClassifyStoryForSide("OVER", cueCount, l5, l5OK, hasOpp, hasDef, hasVacated, hasEnv, hasRZ)
+}
+
+// ClassifyStoryForSide picks the strongest readable story label and score for a
+// Promising Picks leg, choosing side-appropriate labels for UNDER regressions.
+func ClassifyStoryForSide(
+	side string,
+	cueCount int,
+	l5 L5Signal,
+	l5OK bool,
+	hasOpp, hasDef, hasVacated, hasEnv, hasRZ bool,
+) Story {
+	isUnder := strings.EqualFold(strings.TrimSpace(side), "UNDER")
 	var story Story
 	switch {
 	case l5OK && IsColdL5(l5) && (hasOpp || hasDef):
-		story = Story{Kind: StoryBounceBack, Label: "Bounce-back", Score: 40}
+		if isUnder {
+			story = Story{Kind: StoryCoolOff, Label: "Cool-off", Score: 40}
+		} else {
+			story = Story{Kind: StoryBounceBack, Label: "Bounce-back", Score: 40}
+		}
 	case hasVacated && (hasDef || hasOpp):
 		story = Story{Kind: StoryNextManUp, Label: "Next man up", Score: 35}
 	case hasOpp && hasDef:
-		story = Story{Kind: StoryDueVolume, Label: "Due for volume", Score: 30}
+		if isUnder {
+			story = Story{Kind: StoryToughSpot, Label: "Tough spot", Score: 30}
+		} else {
+			story = Story{Kind: StoryDueVolume, Label: "Due for volume", Score: 30}
+		}
 	case hasRZ:
 		story = Story{Kind: StoryRedZone, Label: "Red-zone role", Score: 25}
 	case hasEnv:

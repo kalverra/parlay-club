@@ -36,11 +36,9 @@ func ParseSignalSort(raw string) SignalSort {
 
 // SignalReason explains why a leg matched the signal being listed.
 type SignalReason struct {
-	EV        analyzer.ExpectedValue // +EV
-	Market    analyzer.MarketRead    // Good Price
-	KeyNumber bool                   // Good Price: on the good side of a key number
-	Cues      []StatsCue             // Promising Picks
-	Story     signals.Story          // Promising Picks lead story tag + score
+	EV    analyzer.ExpectedValue // +EV
+	Cues  []StatsCue             // Promising Picks
+	Story signals.Story          // Promising Picks lead story tag + score
 }
 
 // SignalLeg is one listed leg paired with the reason it matched.
@@ -77,6 +75,7 @@ func ParseStatsCueKind(raw string) StatsCueKind {
 // SignalQuery filters, orders, and limits a signal list.
 type SignalQuery struct {
 	Signal   SignalFilter
+	Story    signals.StoryKind // Promising Picks only
 	Window   Window
 	Category Category
 	GameID   string
@@ -88,12 +87,14 @@ type SignalQuery struct {
 // SignalList is one signal's scoped legs and the counts the screen's tabs and
 // filters show.
 type SignalList struct {
-	Legs       []SignalLeg
-	Total      int                  // matches after every filter
-	Counts     map[SignalFilter]int // window only: equals the board's chips
-	Categories map[Category]int     // this signal and window, before market and game filters
-	Games      map[string]int       // same scope as Categories
-	CueCounts  map[StatsCueKind]int // Promising Picks only, same scope as Categories
+	Legs        []SignalLeg
+	Total       int                       // matches after every filter
+	Counts      map[SignalFilter]int      // window only: equals the board's chips
+	StoryCounts map[signals.StoryKind]int // Promising Picks only, window only
+	Windows     map[Window]int            // this signal across all windows
+	Categories  map[Category]int          // this signal and window, before market and game filters
+	Games       map[string]int            // same scope as Categories
+	CueCounts   map[StatsCueKind]int      // Promising Picks only, same scope as Categories
 }
 
 type signalMatch struct {
@@ -122,8 +123,12 @@ func BuildSignalList(
 		mode = SignalSortStrength
 	}
 
+	windowCounts := make(map[Window]int)
 	windowRows := make([]Row, 0, len(rows))
 	for _, row := range rows {
+		if row.Picked == 0 && row.MatchesSignal(signal) && row.Window != "" {
+			windowCounts[row.Window]++
+		}
 		if q.Window != "" && row.Window != q.Window {
 			continue
 		}
@@ -134,6 +139,7 @@ func BuildSignalList(
 	categories := make(map[Category]int)
 	gameCounts := make(map[string]int)
 	cueCounts := make(map[StatsCueKind]int)
+	storyCounts := make(map[signals.StoryKind]int)
 	matches := make([]signalMatch, 0)
 	for _, row := range windowRows {
 		if row.Picked != 0 || !row.MatchesSignal(signal) {
@@ -143,6 +149,9 @@ func BuildSignalList(
 		gameCounts[row.GameID]++
 		match := newSignalMatch(row, signal, games, stats)
 		if signal == SignalStats {
+			if match.story.Kind != "" {
+				storyCounts[match.story.Kind]++
+			}
 			for _, cue := range match.cues {
 				cueCounts[cue.Kind]++
 			}
@@ -150,29 +159,7 @@ func BuildSignalList(
 		matches = append(matches, match)
 	}
 
-	wantCategory, filterCategory := narrowCategory(q.Category)
-	gameFilter := ""
-	if q.GameID != "" && gameCounts[q.GameID] > 0 {
-		gameFilter = q.GameID
-	}
-	cueFilter := ParseStatsCueKind(string(q.Cue))
-	if signal != SignalStats {
-		cueFilter = ""
-	}
-	filtered := matches[:0]
-	for _, match := range matches {
-		if filterCategory && foldCategory(match.row.Category) != wantCategory {
-			continue
-		}
-		if gameFilter != "" && match.row.GameID != gameFilter {
-			continue
-		}
-		if cueFilter != "" && !hasCueKind(match.cues, cueFilter) {
-			continue
-		}
-		filtered = append(filtered, match)
-	}
-	matches = filtered
+	matches = filterSignalMatches(matches, q, signal, gameCounts)
 
 	slices.SortStableFunc(matches, func(left, right signalMatch) int {
 		return compareSignalMatches(left, right, mode)
@@ -198,13 +185,51 @@ func BuildSignalList(
 		})
 	}
 	return SignalList{
-		Legs:       legs,
-		Total:      total,
-		Counts:     counts,
-		Categories: categories,
-		Games:      gameCounts,
-		CueCounts:  cueCounts,
+		Legs:        legs,
+		Total:       total,
+		Counts:      counts,
+		StoryCounts: storyCounts,
+		Windows:     windowCounts,
+		Categories:  categories,
+		Games:       gameCounts,
+		CueCounts:   cueCounts,
 	}
+}
+
+func filterSignalMatches(
+	matches []signalMatch,
+	q SignalQuery,
+	signal SignalFilter,
+	gameCounts map[string]int,
+) []signalMatch {
+	wantCategory, filterCategory := narrowCategory(q.Category)
+	gameFilter := ""
+	if q.GameID != "" && gameCounts[q.GameID] > 0 {
+		gameFilter = q.GameID
+	}
+	cueFilter := ParseStatsCueKind(string(q.Cue))
+	storyFilter := signals.ParseStoryKind(string(q.Story))
+	if signal != SignalStats {
+		cueFilter = ""
+		storyFilter = ""
+	}
+	filtered := matches[:0]
+	for _, match := range matches {
+		if filterCategory && foldCategory(match.row.Category) != wantCategory {
+			continue
+		}
+		if gameFilter != "" && match.row.GameID != gameFilter {
+			continue
+		}
+		if storyFilter != "" && match.story.Kind != storyFilter {
+			continue
+		}
+		if cueFilter != "" && !hasCueKind(match.cues, cueFilter) {
+			continue
+		}
+		filtered = append(filtered, match)
+	}
+	return filtered
 }
 
 func hasCueKind(cues []StatsCue, kind StatsCueKind) bool {
@@ -218,10 +243,10 @@ func hasCueKind(cues []StatsCue, kind StatsCueKind) bool {
 
 func normalizeListSignal(signal SignalFilter) SignalFilter {
 	switch signal {
-	case SignalEV, SignalGoodPrice, SignalStats:
+	case SignalEV, SignalStats:
 		return signal
 	default:
-		return SignalEV
+		return SignalStats
 	}
 }
 
@@ -242,14 +267,17 @@ func newSignalMatch(
 		match.kickoff = game.Kickoff
 	}
 	switch signal {
-	case SignalGoodPrice:
-		match.strength = float64(row.Report.Value.Score)
-		match.pointsBetter = analyzer.ReadMarket(RowToAnalyzerLeg(row), game).PointsBetter
 	case SignalStats:
 		playerStats := signals.LookupPlayerStats(row.PlayerID, row.PlayerName, stats)
 		ev := signals.EvaluatePromising(rowLegInput(row), game, playerStats, rowIsRipOff(row))
 		match.cues = ev.Cues
 		match.story = ev.Story
+		if match.story.Kind == "" && row.PromisingStory != "" {
+			match.story = signals.Story{
+				Kind:  row.PromisingStory,
+				Label: signals.StoryLabel(row.PromisingStory),
+			}
+		}
 		match.strength = float64(match.story.Score)
 	default:
 		match.strength = row.Report.EV.EVPct
@@ -315,11 +343,6 @@ func buildSignalReason(
 	stats map[string]analyzer.PlayerStats,
 ) SignalReason {
 	switch signal {
-	case SignalGoodPrice:
-		return SignalReason{
-			Market:    analyzer.ReadMarket(RowToAnalyzerLeg(row), game),
-			KeyNumber: isStarterKeyNumber(row),
-		}
 	case SignalStats:
 		playerStats := signals.LookupPlayerStats(row.PlayerID, row.PlayerName, stats)
 		ev := signals.EvaluatePromising(rowLegInput(row), game, playerStats, rowIsRipOff(row))

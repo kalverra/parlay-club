@@ -1078,7 +1078,7 @@ func TestSandboxInfoRouteResolvesEveryScenarioForEveryStage(t *testing.T) {
 						scenario.Path, scenario.ID)
 				case "signals":
 					assert.Equal(t,
-						fmt.Sprintf("/slips/%d/pick/signals?sig=good_price", seed.Slip.ID),
+						fmt.Sprintf("/slips/%d/pick/signals", seed.Slip.ID),
 						scenario.Path, scenario.ID)
 				case "share":
 					assert.True(t, strings.HasPrefix(scenario.Path, "/s/"), scenario.Path)

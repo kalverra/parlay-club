@@ -88,7 +88,7 @@ func RowStory(row Row, stats analyzer.PlayerStats, cues []StatsCue) signals.Stor
 		case StatsCueLastFive, StatsCueSeparation, StatsCueRevenge:
 		}
 	}
-	return signals.ClassifyStory(qualifyingCount, l5, l5OK, hasOpp, hasDef, hasVacated, hasEnv, hasRZ)
+	return signals.ClassifyStoryForSide(row.Side, qualifyingCount, l5, l5OK, hasOpp, hasDef, hasVacated, hasEnv, hasRZ)
 }
 
 // RowHasStatsEdge reports whether a board row qualifies for Promising Picks:

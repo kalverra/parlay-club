@@ -49,54 +49,44 @@ func TestSignalsScreenTabsCountsFiltersAndReasons(t *testing.T) {
 	assert.Contains(t, body, `id="pick-tray-sheet"`)
 	assert.NotContains(t, body, "data-live-url", "the Signals screen opens no live stream")
 
-	evTab := anchorContaining(t, body, `data-signal-tab="ev"`)
-	assert.Contains(t, evTab, `aria-current="true"`)
-	assert.Equal(t, "+EV 1", visibleText(evTab))
-	goodTab := anchorContaining(t, body, `data-signal-tab="good_price"`)
-	assert.Equal(t, "Good Price 3", visibleText(goodTab))
 	promisingTab := anchorContaining(t, body, `data-signal-tab="promising"`)
-	assert.Equal(t, "Promising Picks 1", visibleText(promisingTab))
-	assert.Contains(t, body, `data-term-tip="ev"`)
-	assert.Contains(t, body, "Worth a closer look. +EV still loses often.")
+	assert.Contains(t, promisingTab, `aria-current="true"`)
+	assert.Equal(t, "All 1", visibleText(promisingTab))
+	evTab := anchorContaining(t, body, `data-signal-tab="ev"`)
+	assert.Equal(t, "+EV 1", visibleText(evTab))
+	assert.NotContains(t, body, `data-signal-tab="good_price"`, "Good Price is retired from signals")
+	assert.Contains(t, body, `data-term-tip="promising-picks"`)
+	assert.Contains(t, body, "Hints, not locks.")
 	assert.Equal(t, 1, strings.Count(body, "data-signal-row"))
 	assert.Contains(t, body, `data-signal-reason`)
-	assert.Contains(t, body, "Pays ")
-	assert.Contains(t, body, "over fair · Pinnacle")
+	assert.Contains(t, body, "Over in 4 of last 4")
+	assert.Contains(t, body, "Other Receiver out")
+	assert.Contains(t, body, `data-promising-cue="last_five"`)
+	assert.Contains(t, body, `data-promising-cue="vacated"`)
+	assert.Contains(t, body, `data-promising-story-group=`)
+	assert.NotContains(t, body, `data-promising-tier`)
+	assert.Contains(t, body, `data-signal-cue="last_five"`)
+	assert.Contains(t, body, `data-signal-cue="vacated"`)
+	assert.Contains(t, body, `href="/docs/market-eval#promising"`)
+	assert.Contains(t, body, "See eval results")
 	assert.Contains(t, body, `name="from" value="signals"`, "rows post adds back to the Signals flow")
 	assert.Contains(t, body, `hx-include="#signals-state"`)
 
-	// The Good Price tab says how the price actually compared with the median.
-	goodRec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price")
-	require.Equal(t, http.StatusOK, goodRec.Code, goodRec.Body.String())
-	goodBody := html.UnescapeString(goodRec.Body.String())
-	assert.Equal(t, 3, strings.Count(goodBody, "data-signal-row"))
-	assert.Contains(t, anchorContaining(t, goodBody, `data-signal-tab="good_price"`), `aria-current="true"`)
-	assert.Contains(t, goodBody, `data-term-tip="good-price"`)
-	assert.Contains(t, goodBody, "Worth a closer look. Good prices still lose often.")
-	assert.Contains(t, goodBody, "median of")
-	assert.NotContains(t, goodBody, "Better price than the market median")
-
-	promisingRec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=promising")
-	require.Equal(t, http.StatusOK, promisingRec.Code, promisingRec.Body.String())
-	promisingBody := html.UnescapeString(promisingRec.Body.String())
-	assert.Equal(t, 1, strings.Count(promisingBody, "data-signal-row"))
-	assert.Contains(t, promisingBody, `data-term-tip="promising-picks"`)
-	assert.Contains(t, promisingBody, "Small samples lie. These are hints.")
-	assert.Contains(t, promisingBody, "Over in 4 of last 4")
-	assert.Contains(t, promisingBody, "Other Receiver out")
-	assert.Contains(t, promisingBody, `data-promising-cue="last_five"`)
-	assert.Contains(t, promisingBody, `data-promising-cue="vacated"`)
-	assert.Contains(t, promisingBody, `data-promising-story-group=`)
-	assert.NotContains(t, promisingBody, `data-promising-tier`)
-	assert.Contains(t, promisingBody, `data-signal-cue="last_five"`)
-	assert.Contains(t, promisingBody, `data-signal-cue="vacated"`)
-	assert.Contains(t, promisingBody, `href="/docs/market-eval#promising"`)
-	assert.Contains(t, promisingBody, "See eval results")
+	// The +EV tab says how far the price beats fair odds.
+	evRec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=ev")
+	require.Equal(t, http.StatusOK, evRec.Code, evRec.Body.String())
+	evBody := html.UnescapeString(evRec.Body.String())
+	assert.Equal(t, 1, strings.Count(evBody, "data-signal-row"))
+	assert.Contains(t, anchorContaining(t, evBody, `data-signal-tab="ev"`), `aria-current="true"`)
+	assert.Contains(t, evBody, `data-term-tip="ev"`)
+	assert.Contains(t, evBody, "Worth a look; still loses often.")
+	assert.Contains(t, evBody, "Pays ")
+	assert.Contains(t, evBody, "over fair · Pinnacle")
 
 	// Only markets and games with matches get filter chips.
-	assert.NotContains(t, goodBody, `data-signal-market="kicking"`)
-	assert.Contains(t, goodBody, `data-signal-game="`+game.ID+`"`)
-	assert.NotContains(t, goodBody, `data-signal-game="`+other.ID+`"`)
+	assert.NotContains(t, evBody, `data-signal-market="kicking"`)
+	assert.Contains(t, evBody, `data-signal-game="`+game.ID+`"`)
+	assert.NotContains(t, evBody, `data-signal-game="`+other.ID+`"`)
 
 	// Tabs keep the window and game, drop the market, and reset the count.
 	filteredRec := signalsGet(
@@ -104,7 +94,7 @@ func TestSignalsScreenTabsCountsFiltersAndReasons(t *testing.T) {
 		fixture.handler,
 		fixture.slip.ID,
 		"",
-		"sig=good_price&mk=lines&gm="+game.ID+"&by=chance&n=50",
+		"sig=ev&mk=lines&gm="+game.ID+"&by=chance&n=50",
 	)
 	require.Equal(t, http.StatusOK, filteredRec.Code, filteredRec.Body.String())
 	filtered := html.UnescapeString(filteredRec.Body.String())
@@ -136,7 +126,7 @@ func TestSignalsScreenTabsCountsFiltersAndReasons(t *testing.T) {
 	assert.NotContains(t, kickedOffBody, `data-signal-empty="no-lines"`)
 	assert.NotContains(t, kickedOffBody, "No lines yet.")
 	assert.Contains(t, kickedOffBody, `data-signal-empty="signal"`)
-	assert.Contains(t, kickedOffBody, "No +EV legs right now. That's normal.")
+	assert.Contains(t, kickedOffBody, "No Promising Picks legs right now. That's normal.")
 
 	emptySignalSlip, err := fixture.store.CreateSlipWithOptions(
 		t.Context(),
@@ -170,7 +160,7 @@ func TestSignalsListPartialAndRoundTrip(t *testing.T) {
 	fixture := newSlipFixture(t, 4)
 	game, _ := seedSignalBoard(t, fixture)
 
-	query := "sig=good_price&mk=lines&gm=" + game.ID + "&by=chance&n=50"
+	query := "sig=ev&mk=lines&gm=" + game.ID + "&by=chance&n=50"
 	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "/list", query)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := html.UnescapeString(rec.Body.String())
@@ -182,17 +172,17 @@ func TestSignalsListPartialAndRoundTrip(t *testing.T) {
 	)
 	push, err := url.Parse(rec.Header().Get("Hx-Push-Url"))
 	require.NoError(t, err)
-	assert.Equal(t, "good_price", push.Query().Get("sig"))
+	assert.Equal(t, "ev", push.Query().Get("sig"))
 	assert.Equal(t, "lines", push.Query().Get("mk"))
 	assert.Equal(t, game.ID, push.Query().Get("gm"))
 	assert.Equal(t, "chance", push.Query().Get("by"))
 	assert.Equal(t, "50", push.Query().Get("n"))
 
-	// Unknown enum values open the default tab, all markets, and strength.
+	// Unknown enum values open the default tab (Promising Picks), all markets, and strength.
 	defaultRec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=bogus&mk=bogus&by=bogus&n=0")
 	require.Equal(t, http.StatusOK, defaultRec.Code, defaultRec.Body.String())
 	defaultBody := html.UnescapeString(defaultRec.Body.String())
-	assert.Contains(t, anchorContaining(t, defaultBody, `data-signal-tab="ev"`), `aria-current="true"`)
+	assert.Contains(t, anchorContaining(t, defaultBody, `data-signal-tab="promising"`), `aria-current="true"`)
 	assert.Contains(t, anchorContaining(t, defaultBody, `data-signal-market=""`), `aria-current="true"`)
 	assert.Contains(t, anchorContaining(t, defaultBody, `data-signal-sort="strength"`), `aria-current="true"`)
 }
@@ -215,14 +205,40 @@ func TestSignalsShowMoreLoadsNextBatch(t *testing.T) {
 			UpdatedAt: time.Now().UTC(),
 		})
 		require.NoError(t, err)
-		addGoodPriceSpreadOdds(t, fixture.store, game.ID, "BUF")
+		_, err = fixture.store.UpsertOdds(t.Context(), []db.Odds{
+			{
+				GameID: game.ID, Book: "draftkings", MarketType: "ML", Team: "BUF",
+				Side: "TEAM", Price: -150, FetchedAt: time.Now().UTC(),
+			},
+			{
+				GameID: game.ID, Book: "draftkings", MarketType: "ML", Team: "MIA",
+				Side: "TEAM", Price: 130, FetchedAt: time.Now().UTC(),
+			},
+			{
+				GameID: game.ID, Book: "pinnacle", MarketType: "ML", Team: "BUF",
+				Side: "TEAM", Price: -160, FetchedAt: time.Now().UTC(),
+			},
+			{
+				GameID: game.ID, Book: "pinnacle", MarketType: "ML", Team: "MIA",
+				Side: "TEAM", Price: 140, FetchedAt: time.Now().UTC(),
+			},
+			{
+				GameID: game.ID, Book: "fanduel", MarketType: "ML", Team: "BUF",
+				Side: "TEAM", Price: 120, FetchedAt: time.Now().UTC(),
+			},
+			{
+				GameID: game.ID, Book: "fanduel", MarketType: "ML", Team: "MIA",
+				Side: "TEAM", Price: -140, FetchedAt: time.Now().UTC(),
+			},
+		})
+		require.NoError(t, err)
 	}
 
-	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price")
+	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=ev")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := html.UnescapeString(rec.Body.String())
 	assert.Equal(t, 25, strings.Count(body, "data-signal-row"))
-	assert.Equal(t, "Good Price 26", visibleText(anchorContaining(t, body, `data-signal-tab="good_price"`)))
+	assert.Equal(t, "+EV 26", visibleText(anchorContaining(t, body, `data-signal-tab="ev"`)))
 	more := anchorContaining(t, body, "data-signal-more")
 	assert.Contains(t, more, "Show 25 more")
 	assert.Contains(t, more, "n=50")
@@ -244,7 +260,7 @@ func TestSignalsResearchLinkRoundTripAndBuildBack(t *testing.T) {
 	fixture := newSlipFixture(t, 4)
 	game, _ := seedSignalBoard(t, fixture)
 	window := signalsTestWindow(game.Kickoff)
-	query := fmt.Sprintf("sig=good_price&mk=lines&gm=%s&win=%s&by=chance&n=50", game.ID, window)
+	query := fmt.Sprintf("sig=ev&mk=lines&gm=%s&win=%s&by=chance&n=50", game.ID, window)
 
 	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "", query)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -261,7 +277,7 @@ func TestSignalsResearchLinkRoundTripAndBuildBack(t *testing.T) {
 	pageURL, err := url.Parse(from)
 	require.NoError(t, err)
 	assert.Equal(t, fmt.Sprintf("/slips/%d/pick/signals", fixture.slip.ID), pageURL.Path)
-	assert.Equal(t, "good_price", pageURL.Query().Get("sig"))
+	assert.Equal(t, "ev", pageURL.Query().Get("sig"))
 	assert.Equal(t, "lines", pageURL.Query().Get("mk"))
 	assert.Equal(t, game.ID, pageURL.Query().Get("gm"))
 	assert.Equal(t, window, pageURL.Query().Get("win"))
@@ -348,7 +364,7 @@ func TestSignalsVersusRowsMarkOutsideRules(t *testing.T) {
 	)
 	require.NoError(t, err)
 	strictBody := html.UnescapeString(signalsGet(
-		t, fixture.handler, strict.ID, "", "sig=good_price",
+		t, fixture.handler, strict.ID, "", "sig=ev",
 	).Body.String())
 	assert.Contains(t, strictBody, "Outside rules")
 	assert.Contains(t, strictBody, `data-outside-rules`)
@@ -357,7 +373,7 @@ func TestSignalsVersusRowsMarkOutsideRules(t *testing.T) {
 	assert.Contains(t, strictBody, `data-track="add-leg"`)
 	assert.NotContains(t, strictBody, `name="from" value="signals"`,
 		"an out-of-range row opens the chooser instead of posting a direct add")
-	assert.Equal(t, 3, strings.Count(strictBody, "data-signal-row"),
+	assert.Equal(t, 1, strings.Count(strictBody, "data-signal-row"),
 		"out-of-range legs still list so counts hold")
 
 	sheetMatch := regexp.MustCompile(`hx-get="(/bets/add-sheet\?[^"]+)"`).
@@ -402,7 +418,7 @@ func TestSignalsVersusRowsMarkOutsideRules(t *testing.T) {
 	)
 	require.NoError(t, err)
 	looseBody := html.UnescapeString(signalsGet(
-		t, fixture.handler, loose.ID, "", "sig=good_price",
+		t, fixture.handler, loose.ID, "", "sig=ev",
 	).Body.String())
 	assert.NotContains(t, looseBody, `data-outside-rules`)
 	assert.Contains(t, looseBody, `name="from" value="signals"`)
@@ -432,8 +448,8 @@ func TestSignalsPrivacyHoldsForHiddenVersusLeg(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, fixture.store.AddSlipMember(t.Context(), slip.ID, opponent.ID))
 
-	before := html.UnescapeString(signalsGet(t, fixture.handler, slip.ID, "", "sig=good_price").Body.String())
-	beforeTab := visibleText(anchorContaining(t, before, `data-signal-tab="good_price"`))
+	before := html.UnescapeString(signalsGet(t, fixture.handler, slip.ID, "", "sig=ev").Body.String())
+	beforeTab := visibleText(anchorContaining(t, before, `data-signal-tab="ev"`))
 	beforeRows := strings.Count(before, "data-signal-row")
 
 	secretSelection := "Secret Opponent Pick"
@@ -451,8 +467,8 @@ func TestSignalsPrivacyHoldsForHiddenVersusLeg(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	after := html.UnescapeString(signalsGet(t, fixture.handler, slip.ID, "", "sig=good_price").Body.String())
-	assert.Equal(t, beforeTab, visibleText(anchorContaining(t, after, `data-signal-tab="good_price"`)),
+	after := html.UnescapeString(signalsGet(t, fixture.handler, slip.ID, "", "sig=ev").Body.String())
+	assert.Equal(t, beforeTab, visibleText(anchorContaining(t, after, `data-signal-tab="ev"`)),
 		"an opponent's hidden leg changes no count")
 	assert.Equal(t, beforeRows, strings.Count(after, "data-signal-row"),
 		"an opponent's hidden leg marks no row")
@@ -461,8 +477,8 @@ func TestSignalsPrivacyHoldsForHiddenVersusLeg(t *testing.T) {
 	assert.NotContains(t, after, "espn-secret-signals")
 	assert.NotContains(t, after, `data-signal-added`)
 
-	listed := html.UnescapeString(signalsGet(t, fixture.handler, slip.ID, "/list", "sig=good_price").Body.String())
-	assert.Equal(t, beforeTab, visibleText(anchorContaining(t, listed, `data-signal-tab="good_price"`)))
+	listed := html.UnescapeString(signalsGet(t, fixture.handler, slip.ID, "/list", "sig=ev").Body.String())
+	assert.Equal(t, beforeTab, visibleText(anchorContaining(t, listed, `data-signal-tab="ev"`)))
 	assert.NotContains(t, listed, secretSelection)
 	assert.NotContains(t, listed, "Secret Player")
 }
@@ -647,7 +663,7 @@ func TestSignalsInlineResearchDrawerAndWrapping(t *testing.T) {
 	fixture := newSlipFixture(t, 4)
 	seedSignalBoard(t, fixture)
 
-	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price")
+	rec := signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=ev")
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := html.UnescapeString(rec.Body.String())
 
@@ -685,7 +701,7 @@ func TestSignalsBoostAndSlipFitBadges(t *testing.T) {
 	// Boost goal with high MinLegOdd and RequiredGameID surfaces non-blocking cues.
 	boostBody := html.UnescapeString(signalsGet(
 		t, fixture.handler, fixture.slip.ID, "",
-		"sig=good_price&bb=draftkings&bp=25&blo=500&bg="+game.ID,
+		"sig=ev&bb=draftkings&bp=25&blo=500&bg="+game.ID,
 	).Body.String())
 	assert.Contains(t, boostBody, `data-signal-boost-floor`)
 	assert.Contains(t, boostBody, `Below +500`)
@@ -694,7 +710,7 @@ func TestSignalsBoostAndSlipFitBadges(t *testing.T) {
 	// Required game badge shows when odds clear the floor.
 	gameBody := html.UnescapeString(signalsGet(
 		t, fixture.handler, fixture.slip.ID, "",
-		"sig=good_price&bb=draftkings&bp=25&bg="+game.ID,
+		"sig=ev&bb=draftkings&bp=25&bg="+game.ID,
 	).Body.String())
 	assert.Contains(t, gameBody, `data-signal-boost-game`)
 	assert.Contains(t, gameBody, `Boost game`)
@@ -712,7 +728,7 @@ func TestSignalsBoostAndSlipFitBadges(t *testing.T) {
 	})
 	require.NoError(t, err)
 	conflictBody := html.UnescapeString(signalsGet(
-		t, fixture.handler, fixture.slip.ID, "", "sig=good_price",
+		t, fixture.handler, fixture.slip.ID, "", "sig=ev",
 	).Body.String())
 	assert.Contains(t, conflictBody, `data-signal-slip-fit="conflict"`)
 	assert.Contains(t, conflictBody, `Conflicts`)
@@ -734,7 +750,7 @@ func TestSignalsBoostAndSlipFitBadges(t *testing.T) {
 	})
 	require.NoError(t, err)
 	stackBody := html.UnescapeString(signalsGet(
-		t, fixture.handler, fixture.slip.ID, "", "sig=good_price",
+		t, fixture.handler, fixture.slip.ID, "", "sig=promising",
 	).Body.String())
 	assert.Contains(t, stackBody, `data-signal-slip-fit="stack"`)
 	assert.Contains(t, stackBody, `Stacks`)
@@ -873,9 +889,37 @@ func TestSignalsAddLegLastSlotRetargetsBody(t *testing.T) {
 	t.Parallel()
 
 	fixture := newSlipFixture(t, 1)
-	seedSignalBoard(t, fixture)
+	_, other := seedSignalBoard(t, fixture)
+	// Add a second +EV leg on the other game so one row remains after filling the slip.
+	_, err := fixture.store.UpsertOdds(t.Context(), []db.Odds{
+		{
+			GameID: other.ID, Book: "draftkings", MarketType: "ML", Team: "CIN",
+			Side: "TEAM", Price: -150, FetchedAt: time.Now().UTC(),
+		},
+		{
+			GameID: other.ID, Book: "draftkings", MarketType: "ML", Team: "CLE",
+			Side: "TEAM", Price: 130, FetchedAt: time.Now().UTC(),
+		},
+		{
+			GameID: other.ID, Book: "pinnacle", MarketType: "ML", Team: "CIN",
+			Side: "TEAM", Price: -160, FetchedAt: time.Now().UTC(),
+		},
+		{
+			GameID: other.ID, Book: "pinnacle", MarketType: "ML", Team: "CLE",
+			Side: "TEAM", Price: 140, FetchedAt: time.Now().UTC(),
+		},
+		{
+			GameID: other.ID, Book: "fanduel", MarketType: "ML", Team: "CIN",
+			Side: "TEAM", Price: 120, FetchedAt: time.Now().UTC(),
+		},
+		{
+			GameID: other.ID, Book: "fanduel", MarketType: "ML", Team: "CLE",
+			Side: "TEAM", Price: -140, FetchedAt: time.Now().UTC(),
+		},
+	})
+	require.NoError(t, err)
 
-	page := html.UnescapeString(signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price").Body.String())
+	page := html.UnescapeString(signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=ev").Body.String())
 	forms := signalsRowForms(t, page)
 	require.GreaterOrEqual(t, len(forms), 2)
 
@@ -886,7 +930,8 @@ func TestSignalsAddLegLastSlotRetargetsBody(t *testing.T) {
 	assert.Contains(t, rec.Header().Get("Hx-Trigger"), "slip-updated")
 	body := html.UnescapeString(rec.Body.String())
 	assert.Contains(t, body, `id="signals-body"`)
-	assert.Contains(t, body, "Your slip is full.")
+	assert.Contains(t, body, `data-signal-slip-full`)
+	assert.Contains(t, body, "Slip full")
 	assert.NotContains(t, body, `name="from" value="signals"`, "direct adds are gone on a full slip")
 	assert.NotContains(t, body, `disabled`, "no full-slip signal row is left without an add path")
 	assert.Contains(t, body, `hx-get="/bets/add-sheet?`, "full-slip rows open the chooser")
@@ -955,7 +1000,7 @@ func TestSignalsAddLegRefusalsAnswer422(t *testing.T) {
 
 		fixture := newSlipFixture(t, 1)
 		seedSignalBoard(t, fixture)
-		page := html.UnescapeString(signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=good_price").Body.String())
+		page := html.UnescapeString(signalsGet(t, fixture.handler, fixture.slip.ID, "", "sig=ev").Body.String())
 		forms := signalsRowForms(t, page)
 
 		first := addLeg(t, fixture.handler, fixture.slip.ID, "BUF ML")

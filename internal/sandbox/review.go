@@ -361,7 +361,7 @@ func resolveReviewTarget(
 		if err != nil {
 			return "", err
 		}
-		return fmt.Sprintf("/slips/%d/pick/signals?sig=good_price", slip.ID), nil
+		return fmt.Sprintf("/slips/%d/pick/signals", slip.ID), nil
 	case "live", "record", "recap", "pickem", "bankroll", "groups", "build", "login":
 		return "/" + target, nil
 	case "profile":

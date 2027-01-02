@@ -421,9 +421,7 @@ func TestBuildShelfResearchLinksReturnToBuildWithoutRetiredParams(t *testing.T) 
 	assert.NotContains(t, body, "%3Fsig%3D", "retired signal text is not carried into shelf links")
 
 	natural := html.UnescapeString(body)
-	chip := anchorContaining(t, natural, `data-signal-chip="good_price"`)
-	assert.Contains(t, chip, fmt.Sprintf(`href="/slips/%d/pick/signals?build=1&sig=good_price"`, fixture.slip.ID))
-	assert.NotContains(t, chip, "hx-get")
+	assert.NotContains(t, natural, `data-signal-chip="good_price"`, "Good Price is retired from signals")
 }
 
 func TestRetiredSlipBuilderRoutesAndTemplatesAreGone(t *testing.T) {

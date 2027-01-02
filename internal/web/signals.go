@@ -69,18 +69,21 @@ type SignalsBodyView struct {
 	EmptyLine       string
 }
 
-// SignalsNoteView is the one-line term tip and caveat above the leg list.
+// SignalsNoteView is the one-line term tip, short caveat, and optional slip-full
+// badge above the leg list.
 type SignalsNoteView struct {
-	Tip    TermTipView
-	Caveat string
+	Tip      TermTipView
+	Caveat   string
+	SlipFull bool
 }
 
 // SignalCueChip is one scannable cue pill behind a Promising Picks row.
 type SignalCueChip struct {
-	Kind  string
-	Short string
-	Label string
-	Title string
+	Kind       string
+	Short      string
+	Label      string
+	Title      string
+	Qualifying bool
 }
 
 // SignalRowGroup clusters Promising Picks rows by their lead story angle.
@@ -137,6 +140,7 @@ type SignalRowView struct {
 type signalsState struct {
 	pick   pickState
 	Signal board.SignalFilter
+	Story  signals.StoryKind
 	Market board.Category
 	GameID string
 	Cue    board.StatsCueKind
@@ -149,6 +153,7 @@ func parseSignalsState(r *http.Request, slip db.Slip, now time.Time) signalsStat
 	return signalsState{
 		pick:   base,
 		Signal: signalsSignal(signalsParam(r, "sig")),
+		Story:  signals.ParseStoryKind(signalsParam(r, "story")),
 		Market: signalsMarket(signalsParam(r, "mk")),
 		GameID: strings.TrimSpace(signalsParam(r, "gm")),
 		Cue:    board.ParseStatsCueKind(signalsParam(r, "cue")),
@@ -181,10 +186,10 @@ func signalsBoardPickState(base pickState) pickState {
 
 func signalsSignal(raw string) board.SignalFilter {
 	switch signal := board.ParseSignalFilter(raw); signal {
-	case board.SignalEV, board.SignalGoodPrice, board.SignalStats:
+	case board.SignalEV, board.SignalStats:
 		return signal
 	default:
-		return board.SignalEV
+		return board.SignalStats
 	}
 }
 
@@ -225,8 +230,10 @@ func (s signalsState) normalized() signalsState {
 	s.Signal = signalsSignal(string(s.Signal))
 	s.Market = signalsMarket(string(s.Market))
 	if s.Signal == board.SignalStats {
+		s.Story = signals.ParseStoryKind(string(s.Story))
 		s.Cue = board.ParseStatsCueKind(string(s.Cue))
 	} else {
+		s.Story = ""
 		s.Cue = ""
 	}
 	s.Sort = board.ParseSignalSort(string(s.Sort))
@@ -237,8 +244,16 @@ func (s signalsState) normalized() signalsState {
 
 func (s signalsState) WithSignal(signal board.SignalFilter) signalsState {
 	s.Signal = signalsSignal(string(signal))
+	s.Story = ""
 	s.Market = ""
 	s.Cue = ""
+	s.Limit = signalsDefaultLimit
+	return s.normalized()
+}
+
+func (s signalsState) WithStory(story signals.StoryKind) signalsState {
+	s.Signal = board.SignalStats
+	s.Story = signals.ParseStoryKind(string(story))
 	s.Limit = signalsDefaultLimit
 	return s.normalized()
 }
@@ -279,6 +294,7 @@ func (s signalsState) WithMore() signalsState {
 }
 
 func (s signalsState) WithClearFilters() signalsState {
+	s.Story = ""
 	s.Market = ""
 	s.GameID = ""
 	s.Cue = ""
@@ -320,6 +336,9 @@ func (s signalsState) values() url.Values {
 		}
 	}
 	values.Set("sig", string(s.Signal))
+	if s.Story != "" {
+		values.Set("story", string(s.Story))
+	}
 	if s.Market != "" {
 		values.Set("mk", string(s.Market))
 	}
@@ -356,6 +375,7 @@ func (s signalsState) HiddenFields() []PickHiddenField {
 	}
 	fields = append(fields,
 		PickHiddenField{Name: "sig", Value: string(s.Signal)},
+		PickHiddenField{Name: "story", Value: string(s.Story)},
 		PickHiddenField{Name: "mk", Value: string(s.Market)},
 		PickHiddenField{Name: "gm", Value: s.GameID},
 		PickHiddenField{Name: "cue", Value: string(s.Cue)},
@@ -628,6 +648,7 @@ func (h *pickHandlers) loadSignals(
 	}
 	list := board.BuildSignalList(loaded.Rows, loaded.Games, loaded.Stats, board.SignalQuery{
 		Signal:   state.Signal,
+		Story:    state.Story,
 		Window:   state.pick.Window,
 		Category: state.Market,
 		GameID:   state.GameID,
@@ -687,7 +708,7 @@ func buildSignalsBody(slip db.Slip, state signalsState, loaded signalsLoaded) Si
 		Markets:     signalsMarketChips(state, slip.ID, list),
 		Games:       signalsGameChips(state, slip.ID, gameLabels),
 		Cues:        signalsCueChips(state, slip.ID, list),
-		Windows:     signalsWindowChips(state, slip.ID),
+		Windows:     signalsWindowChips(state, slip.ID, list),
 		Sorts:       signalsSortChips(state, slip.ID),
 		Note:        signalNoteView(state.Signal, pageURL, remainingSlots == 0),
 		Rows:        rows,
@@ -713,13 +734,50 @@ func signalsRefreshURL(slipID int64) string {
 }
 
 func signalsTabs(state signalsState, slipID int64, list board.SignalList) []PickChip {
-	tabs := make([]PickChip, 0, len(board.SignalFilters))
-	for _, signal := range board.SignalFilters {
-		next := state.WithSignal(signal)
-		tabs = append(
-			tabs,
-			signalsChip(next, slipID, string(signal), signal.Label(), list.Counts[signal], state.Signal == signal),
-		)
+	promisingCount := list.Counts[board.SignalStats]
+	evCount := list.Counts[board.SignalEV]
+	tabs := make([]PickChip, 0, len(signals.StoryOrder)+2)
+	if promisingCount > 0 {
+		if state.Signal == board.SignalStats {
+			allState := state.WithStory("")
+			tabs = append(
+				tabs,
+				signalsChip(allState, slipID, string(board.SignalStats), "All", promisingCount, state.Story == ""),
+			)
+			for _, kind := range signals.StoryOrder {
+				n := list.StoryCounts[kind]
+				if n == 0 && state.Story != kind {
+					continue
+				}
+				tabs = append(tabs, signalsChip(
+					state.WithStory(kind),
+					slipID,
+					"story:"+string(kind),
+					signals.StoryLabel(kind),
+					n,
+					state.Story == kind,
+				))
+			}
+		} else {
+			tabs = append(tabs, signalsChip(
+				state.WithSignal(board.SignalStats),
+				slipID,
+				string(board.SignalStats),
+				board.SignalStats.Label(),
+				promisingCount,
+				false,
+			))
+		}
+	}
+	if evCount > 0 {
+		tabs = append(tabs, signalsChip(
+			state.WithSignal(board.SignalEV),
+			slipID,
+			string(board.SignalEV),
+			board.SignalEV.Label(),
+			evCount,
+			state.Signal == board.SignalEV,
+		))
 	}
 	return tabs
 }
@@ -824,7 +882,7 @@ func signalsCueChips(state signalsState, slipID int64, list board.SignalList) []
 }
 
 func signalsGrouped(state signalsState) bool {
-	return state.Signal == board.SignalStats && state.Sort == board.SignalSortStrength
+	return state.Signal == board.SignalStats && state.Story == "" && state.Sort == board.SignalSortStrength
 }
 
 func signalsRowGroups(state signalsState, rows []SignalRowView) []SignalRowGroup {
@@ -892,13 +950,26 @@ func signalsRowGroups(state signalsState, rows []SignalRowView) []SignalRowGroup
 	return groups
 }
 
-func signalsWindowChips(state signalsState, slipID int64) []PickChip {
-	chips := []PickChip{
-		signalsChip(state.WithWindow(""), slipID, "", "Any time", 0, state.pick.Window == ""),
-	}
+func signalsWindowChips(state signalsState, slipID int64, list board.SignalList) []PickChip {
+	populated := make([]board.Window, 0, len(board.Windows))
 	for _, window := range board.Windows {
+		if list.Windows[window] > 0 || state.pick.Window == window {
+			populated = append(populated, window)
+		}
+	}
+	if len(populated) <= 1 && state.pick.Window == "" {
+		return nil
+	}
+	chips := make([]PickChip, 0, len(populated)+1)
+	chips = append(chips, signalsChip(state.WithWindow(""), slipID, "", "Any time", 0, state.pick.Window == ""))
+	for _, window := range populated {
 		chips = append(chips, signalsChip(
-			state.WithWindow(window), slipID, string(window), window.Label(), 0, state.pick.Window == window,
+			state.WithWindow(window),
+			slipID,
+			string(window),
+			window.Label(),
+			list.Windows[window],
+			state.pick.Window == window,
 		))
 	}
 	return chips
@@ -1194,14 +1265,11 @@ func fillSignalsEmptyState(body *SignalsBodyView, state signalsState, totalRows,
 }
 
 func signalsHasHidingFilters(state signalsState) bool {
-	return state.Market != "" || state.GameID != "" || state.Cue != "" || state.pick.Window != ""
+	return state.Story != "" || state.Market != "" || state.GameID != "" || state.Cue != "" || state.pick.Window != ""
 }
 
 func signalNoteView(signal board.SignalFilter, from string, slipFull bool) SignalsNoteView {
 	slug, label, caveat := signalNoteCopy(signal)
-	if slipFull {
-		caveat += " Your slip is full."
-	}
 	tip := termTip(slug, label, from)
 	if signal == board.SignalStats {
 		tip.Links = append(tip.Links, TermTipLink{
@@ -1209,24 +1277,20 @@ func signalNoteView(signal board.SignalFilter, from string, slipFull bool) Signa
 			Href:  "/docs/market-eval#promising",
 		})
 	}
-	return SignalsNoteView{Tip: tip, Caveat: caveat}
+	return SignalsNoteView{Tip: tip, Caveat: caveat, SlipFull: slipFull}
 }
 
 func signalNoteCopy(signal board.SignalFilter) (slug, label, caveat string) {
 	switch signal {
-	case board.SignalGoodPrice:
-		return "good-price", signal.Label(), "Worth a closer look. Good prices still lose often."
-	case board.SignalStats:
-		return "promising-picks", signal.Label(), "Small samples lie. These are hints."
+	case board.SignalEV:
+		return "ev", signal.Label(), "Worth a look; still loses often."
 	default:
-		return "ev", signal.Label(), "Worth a closer look. +EV still loses often."
+		return "promising-picks", board.SignalStats.Label(), "Hints, not locks."
 	}
 }
 
 func signalReasonLine(signal board.SignalFilter, row board.Row, reason board.SignalReason) string {
 	switch signal {
-	case board.SignalGoodPrice:
-		return goodPriceReason(reason)
 	case board.SignalStats:
 		return promisingReason(row, reason)
 	default:
@@ -1242,62 +1306,6 @@ func evReason(reason board.SignalReason) string {
 	return line
 }
 
-func goodPriceReason(reason board.SignalReason) string {
-	read := reason.Market
-	var line string
-	switch {
-	case !read.Compared:
-		line = noMarketReadReason(read.Books)
-	case read.PointsBetter >= 0.5-1e-9:
-		line = fmt.Sprintf(
-			"%s points better than the median of %d books",
-			formatSignalNumber(read.PointsBetter),
-			read.Books,
-		) + holdReasonSuffix(read.HoldPct)
-	case read.PointsBetter <= -0.5+1e-9:
-		line = fmt.Sprintf(
-			"%s points worse than the median of %d books",
-			formatSignalNumber(-read.PointsBetter),
-			read.Books,
-		) + worsePriceHoldSuffix(read.HoldPct)
-	default:
-		line = fmt.Sprintf("Matches the median of %d books", read.Books) + holdReasonSuffix(read.HoldPct)
-	}
-	if reason.KeyNumber {
-		line += " · good side of a key number"
-	}
-	return line
-}
-
-func holdReasonSuffix(hold float64) string {
-	if hold <= 0 {
-		return ""
-	}
-	return fmt.Sprintf(" · %.1f%% hold", hold)
-}
-
-func worsePriceHoldSuffix(hold float64) string {
-	switch {
-	case hold <= 0:
-		return ""
-	case hold <= 5+1e-9:
-		return ", low hold"
-	default:
-		return fmt.Sprintf(" · %.1f%% hold", hold)
-	}
-}
-
-func noMarketReadReason(books int) string {
-	switch {
-	case books <= 0:
-		return "No book priced it, so no market read"
-	case books == 1:
-		return "Only 1 book priced it, so no market read"
-	default:
-		return fmt.Sprintf("Only %d books priced it, so no market read", books)
-	}
-}
-
 func signalCueChipsForRow(signal board.SignalFilter, row board.Row, reason board.SignalReason) []SignalCueChip {
 	if signal != board.SignalStats {
 		return nil
@@ -1310,6 +1318,7 @@ func promisingCueChips(row board.Row, cues []board.StatsCue) []SignalCueChip {
 	for _, cue := range cues {
 		chip, ok := statsCueChip(row, cue)
 		if ok {
+			chip.Qualifying = signals.IsQualifyingCue(cue.Kind)
 			chips = append(chips, chip)
 		}
 	}

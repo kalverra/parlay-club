@@ -9,6 +9,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/signals"
 )
 
 // PickSlateView is the game list: kickoff-window chips and one card per
@@ -82,7 +83,7 @@ func buildPickSlate(
 		Detail:      model.ResolvedGameID != "",
 	}
 	if slip.Status.IsEditable() && len(rows) > 0 && !model.NoGames && !model.NoLines && !model.AllStarted {
-		slate.Signals = signalChips(slip.ID, model.SignalCounts, state)
+		slate.Signals = signalChips(slip.ID, model.SignalCounts, model.StoryCounts, state)
 	}
 	if state.Window != "" {
 		slate.WindowLabel = state.Window.Label()
@@ -323,19 +324,52 @@ func kickoffFallback(kickoff time.Time) string {
 	return kickoff.In(eastern).Format("Mon 3:04 PM") + " ET"
 }
 
-// signalChips builds plain links to the Signals screen from the pre-filter
-// counts, carrying the board's kept state without its open game.
-func signalChips(slipID int64, counts map[board.SignalFilter]int, state pickState) []PickChip {
-	chips := make([]PickChip, 0, len(board.SignalFilters))
-	for _, signal := range board.SignalFilters {
-		next := signalsState{pick: state, Signal: signal}.normalized()
+// signalChips builds plain links to the Signals screen from non-zero signal
+// and Promising Picks story counts, carrying the board's kept state without
+// its open game. Zero-count signals are omitted.
+func signalChips(
+	slipID int64,
+	counts map[board.SignalFilter]int,
+	storyCounts map[signals.StoryKind]int,
+	state pickState,
+) []PickChip {
+	chips := make([]PickChip, 0, len(signals.StoryOrder)+2)
+	if n := counts[board.SignalStats]; n > 0 {
+		next := signalsState{pick: state, Signal: board.SignalStats}.normalized()
 		target := next.PageURL(slipID)
 		chips = append(chips, PickChip{
-			Value:   string(signal),
-			Label:   signal.Label(),
+			Value:   string(board.SignalStats),
+			Label:   board.SignalStats.Label(),
 			Href:    target,
 			PushURL: target,
-			Count:   counts[signal],
+			Count:   n,
+			Active:  true,
+		})
+		for _, kind := range signals.StoryOrder {
+			sn := storyCounts[kind]
+			if sn == 0 {
+				continue
+			}
+			storyState := signalsState{pick: state, Signal: board.SignalStats, Story: kind}.normalized()
+			storyURL := storyState.PageURL(slipID)
+			chips = append(chips, PickChip{
+				Value:   "story:" + string(kind),
+				Label:   signals.StoryLabel(kind),
+				Href:    storyURL,
+				PushURL: storyURL,
+				Count:   sn,
+			})
+		}
+	}
+	if n := counts[board.SignalEV]; n > 0 {
+		next := signalsState{pick: state, Signal: board.SignalEV}.normalized()
+		target := next.PageURL(slipID)
+		chips = append(chips, PickChip{
+			Value:   string(board.SignalEV),
+			Label:   board.SignalEV.Label(),
+			Href:    target,
+			PushURL: target,
+			Count:   n,
 		})
 	}
 	return chips

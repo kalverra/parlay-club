@@ -38,7 +38,8 @@ func TestSignalsStateRoundTrip(t *testing.T) {
 				RequiredGameID: "2026-wk9-buf-kc",
 			},
 		},
-		Signal: board.SignalGoodPrice,
+		Signal: board.SignalStats,
+		Story:  signals.StoryBounceBack,
 		Market: board.CategoryReceiving,
 		GameID: "2026-wk9-buf-kc",
 		Sort:   board.SignalSortChance,
@@ -50,14 +51,15 @@ func TestSignalsStateRoundTrip(t *testing.T) {
 	assert.Contains(t, pageURL, "/slips/42/pick/signals?")
 	for _, wantPart := range []string{
 		"win=sun_early", "risk=longshot", "build=1", "bb=draftkings", "bp=25", "bt=sgp_plus",
-		"bl=3", "bo=300", "blo=-200", "bg=2026-wk9-buf-kc", "sig=good_price", "mk=receiving",
+		"bl=3", "bo=300", "blo=-200", "bg=2026-wk9-buf-kc", "sig=promising", "story=bounce_back", "mk=receiving",
 		"gm=2026-wk9-buf-kc", "by=chance", "n=50",
 	} {
 		assert.Contains(t, pageURL, wantPart)
 	}
 	listURL := want.ListURL(42)
 	assert.Contains(t, listURL, "/slips/42/pick/signals/list?")
-	assert.Contains(t, listURL, "sig=good_price")
+	assert.Contains(t, listURL, "sig=promising")
+	assert.Contains(t, listURL, "story=bounce_back")
 
 	// URL -> state round trip.
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, pageURL, nil)
@@ -118,7 +120,8 @@ func TestSignalsStateRoundTrip(t *testing.T) {
 	assert.Empty(t, cleared.pick.Window)
 	assert.Equal(t, board.SignalSortStrength, cleared.Sort)
 	assert.Equal(t, signalsDefaultLimit, cleared.Limit)
-	assert.Equal(t, board.SignalGoodPrice, cleared.Signal)
+	assert.Equal(t, board.SignalStats, cleared.Signal)
+	assert.Empty(t, cleared.Story)
 	assert.Equal(t, "longshot", cleared.values().Get("risk"))
 }
 
@@ -133,27 +136,32 @@ func TestSignalsStateDefaultsAndBounds(t *testing.T) {
 		slip,
 		now,
 	)
-	assert.Equal(t, board.SignalEV, defaults.Signal)
+	assert.Equal(t, board.SignalStats, defaults.Signal)
+	assert.Empty(t, defaults.Story)
 	assert.Empty(t, defaults.Market)
 	assert.Empty(t, defaults.GameID)
 	assert.Equal(t, board.SignalSortStrength, defaults.Sort)
 	assert.Equal(t, signalsDefaultLimit, defaults.Limit)
-	assert.Contains(t, defaults.PageURL(42), "sig=ev")
+	assert.Contains(t, defaults.PageURL(42), "sig=promising")
 	assert.NotContains(t, defaults.PageURL(42), "by=")
 	assert.NotContains(t, defaults.PageURL(42), "n=")
 
-	bad := parseSignalsState(
-		httptest.NewRequestWithContext(
-			t.Context(), http.MethodGet,
-			"/slips/42/pick/signals?sig=bogus&mk=bogus&by=bogus&n=-1", nil,
-		),
-		slip,
-		now,
-	)
-	assert.Equal(t, board.SignalEV, bad.Signal)
-	assert.Empty(t, bad.Market)
-	assert.Equal(t, board.SignalSortStrength, bad.Sort)
-	assert.Equal(t, signalsDefaultLimit, bad.Limit)
+	// Retired good_price and bogus signal params fall back to Promising Picks.
+	for _, rawSig := range []string{"good_price", "bogus"} {
+		bad := parseSignalsState(
+			httptest.NewRequestWithContext(
+				t.Context(), http.MethodGet,
+				"/slips/42/pick/signals?sig="+rawSig+"&story=bogus&mk=bogus&by=bogus&n=-1", nil,
+			),
+			slip,
+			now,
+		)
+		assert.Equal(t, board.SignalStats, bad.Signal, "sig=%s", rawSig)
+		assert.Empty(t, bad.Story)
+		assert.Empty(t, bad.Market)
+		assert.Equal(t, board.SignalSortStrength, bad.Sort)
+		assert.Equal(t, signalsDefaultLimit, bad.Limit)
+	}
 
 	for _, test := range []struct {
 		raw  string
@@ -212,94 +220,6 @@ func TestSignalReasonWording(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 			assert.Equal(t, test.want, evReason(test.reason))
-		})
-	}
-
-	goodCases := []struct {
-		name   string
-		reason board.SignalReason
-		want   string
-	}{
-		{
-			name: "better",
-			reason: board.SignalReason{
-				Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: 3, HoldPct: 4.5},
-			},
-			want: "3 points better than the median of 5 books · 4.5% hold",
-		},
-		{
-			name: "matches median",
-			reason: board.SignalReason{
-				Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: 0.2, HoldPct: 4.5},
-			},
-			want: "Matches the median of 5 books · 4.5% hold",
-		},
-		{
-			name: "worse with low hold",
-			reason: board.SignalReason{
-				Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: -1.4, HoldPct: 4.5},
-			},
-			want: "1.4 points worse than the median of 5 books, low hold",
-		},
-		{
-			name: "worse with high hold",
-			reason: board.SignalReason{
-				Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: -1.4, HoldPct: 6.2},
-			},
-			want: "1.4 points worse than the median of 5 books · 6.2% hold",
-		},
-		{
-			name:   "worse with unknown hold",
-			reason: board.SignalReason{Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: -1.4}},
-			want:   "1.4 points worse than the median of 5 books",
-		},
-		{
-			name:   "better with unknown hold",
-			reason: board.SignalReason{Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: 3}},
-			want:   "3 points better than the median of 5 books",
-		},
-		{
-			name:   "no market read two books",
-			reason: board.SignalReason{Market: analyzer.MarketRead{Books: 2, HoldPct: 4.5}},
-			want:   "Only 2 books priced it, so no market read",
-		},
-		{
-			name:   "no market read one book",
-			reason: board.SignalReason{Market: analyzer.MarketRead{Books: 1}},
-			want:   "Only 1 book priced it, so no market read",
-		},
-		{
-			name:   "no market read no books",
-			reason: board.SignalReason{Market: analyzer.MarketRead{}},
-			want:   "No book priced it, so no market read",
-		},
-		{
-			name: "key number suffix",
-			reason: board.SignalReason{
-				Market:    analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: 3, HoldPct: 4.5},
-				KeyNumber: true,
-			},
-			want: "3 points better than the median of 5 books · 4.5% hold · good side of a key number",
-		},
-		{
-			name: "half point better threshold",
-			reason: board.SignalReason{
-				Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: 0.5, HoldPct: 4.5},
-			},
-			want: "0.5 points better than the median of 5 books · 4.5% hold",
-		},
-		{
-			name: "half point worse threshold",
-			reason: board.SignalReason{
-				Market: analyzer.MarketRead{Books: 5, Compared: true, PointsBetter: -0.5, HoldPct: 4.5},
-			},
-			want: "0.5 points worse than the median of 5 books, low hold",
-		},
-	}
-	for _, test := range goodCases {
-		t.Run("good price "+test.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, test.want, goodPriceReason(test.reason))
 		})
 	}
 
@@ -688,4 +608,172 @@ func TestSignalRowForLeg(t *testing.T) {
 		IsAlt:      false,
 	})
 	assert.False(t, ok)
+}
+
+func TestSignalsTabsHideZeroCountsAndShowStoryCategories(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name       string
+		state      signalsState
+		list       board.SignalList
+		wantLabels []string
+		wantValues []string
+	}{
+		{
+			name:  "promising with categories and zero EV hides EV",
+			state: signalsState{Signal: board.SignalStats},
+			list: board.SignalList{
+				Counts: map[board.SignalFilter]int{
+					board.SignalStats: 3,
+					board.SignalEV:    0,
+				},
+				StoryCounts: map[signals.StoryKind]int{
+					signals.StoryBounceBack: 1,
+					signals.StoryDueVolume:  2,
+				},
+			},
+			wantLabels: []string{"All", "Bounce-back", "Due for volume"},
+			wantValues: []string{"promising", "story:bounce_back", "story:due_volume"},
+		},
+		{
+			name:  "promising with categories and non-zero EV appends EV",
+			state: signalsState{Signal: board.SignalStats, Story: signals.StoryBounceBack},
+			list: board.SignalList{
+				Counts: map[board.SignalFilter]int{
+					board.SignalStats: 3,
+					board.SignalEV:    2,
+				},
+				StoryCounts: map[signals.StoryKind]int{
+					signals.StoryBounceBack: 1,
+					signals.StoryDueVolume:  2,
+				},
+			},
+			wantLabels: []string{"All", "Bounce-back", "Due for volume", "+EV"},
+			wantValues: []string{"promising", "story:bounce_back", "story:due_volume", "ev"},
+		},
+		{
+			name:  "zero promising and non-zero EV shows only EV",
+			state: signalsState{Signal: board.SignalEV},
+			list: board.SignalList{
+				Counts: map[board.SignalFilter]int{
+					board.SignalStats: 0,
+					board.SignalEV:    2,
+				},
+			},
+			wantLabels: []string{"+EV"},
+			wantValues: []string{"ev"},
+		},
+		{
+			name:  "all zero returns no tabs",
+			state: signalsState{Signal: board.SignalStats},
+			list: board.SignalList{
+				Counts: map[board.SignalFilter]int{
+					board.SignalStats: 0,
+					board.SignalEV:    0,
+				},
+			},
+			wantLabels: []string{},
+			wantValues: []string{},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tabs := signalsTabs(tc.state, 42, tc.list)
+			gotLabels := make([]string, len(tabs))
+			gotValues := make([]string, len(tabs))
+			for i, tab := range tabs {
+				gotLabels[i] = tab.Label
+				gotValues[i] = tab.Value
+			}
+			assert.Equal(t, tc.wantLabels, gotLabels)
+			assert.Equal(t, tc.wantValues, gotValues)
+		})
+	}
+}
+
+func TestPickBoardSignalChipsHideZerosAndIncludeStoryCategories(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name        string
+		counts      map[board.SignalFilter]int
+		storyCounts map[signals.StoryKind]int
+		wantValues  []string
+	}{
+		{
+			name: "promising with stories and zero EV",
+			counts: map[board.SignalFilter]int{
+				board.SignalStats: 3,
+				board.SignalEV:    0,
+			},
+			storyCounts: map[signals.StoryKind]int{
+				signals.StoryBounceBack: 1,
+				signals.StoryDueVolume:  2,
+			},
+			wantValues: []string{"promising", "story:bounce_back", "story:due_volume"},
+		},
+		{
+			name: "promising with stories and non-zero EV",
+			counts: map[board.SignalFilter]int{
+				board.SignalStats: 2,
+				board.SignalEV:    1,
+			},
+			storyCounts: map[signals.StoryKind]int{
+				signals.StoryRedZone: 2,
+			},
+			wantValues: []string{"promising", "story:red_zone", "ev"},
+		},
+		{
+			name: "all zero hides strip",
+			counts: map[board.SignalFilter]int{
+				board.SignalStats: 0,
+				board.SignalEV:    0,
+			},
+			wantValues: []string{},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			chips := signalChips(42, tc.counts, tc.storyCounts, pickState{})
+			gotValues := make([]string, len(chips))
+			for i, chip := range chips {
+				gotValues[i] = chip.Value
+			}
+			assert.Equal(t, tc.wantValues, gotValues)
+		})
+	}
+}
+
+func TestSignalsWindowChipsPruneEmptyWindows(t *testing.T) {
+	t.Parallel()
+
+	single := signalsWindowChips(signalsState{Signal: board.SignalStats}, 42, board.SignalList{
+		Windows: map[board.Window]int{board.WindowSundayNight: 4},
+	})
+	assert.Empty(t, single, "single populated window hides redundant window filter")
+
+	multi := signalsWindowChips(signalsState{Signal: board.SignalStats}, 42, board.SignalList{
+		Windows: map[board.Window]int{
+			board.WindowSundayEarly: 3,
+			board.WindowSundayLate:  2,
+		},
+	})
+	got := make([]string, len(multi))
+	for i, chip := range multi {
+		got[i] = chip.Value
+	}
+	assert.Equal(t, []string{"", string(board.WindowSundayEarly), string(board.WindowSundayLate)}, got)
+}
+
+func TestSignalNoteSeparatesSlipFullBadge(t *testing.T) {
+	t.Parallel()
+
+	note := signalNoteView(board.SignalStats, "/slips/42/pick/signals", true)
+	assert.True(t, note.SlipFull)
+	assert.NotContains(t, note.Caveat, "Your slip is full", "slip full renders as separate badge, not truncated prose")
 }

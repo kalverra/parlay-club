@@ -232,33 +232,34 @@ type Row struct {
 	Report         analyzer.LegReport
 	HasEV          bool
 	HasStatsEdge   bool
+	PromisingStory signals.StoryKind
 }
 
 // GameCard is one game on the slate: the matchup, its kickoff, the game lines
 // at a glance, and how many props it carries.
 type GameCard struct {
-	ID             string
-	Matchup        string
-	Venue          string
-	Indoor         bool
-	TempF          *float64
-	WindMPH        *float64
-	WindGustMPH    *float64
-	PrecipIN       *float64
-	Away           string
-	Home           string
-	AwayLogo       string
-	HomeLogo       string
-	AwayColor      string
-	HomeColor      string
-	Kickoff        time.Time
-	Lines          GameLines
-	Props          int
-	HasProps       bool
-	Unloaded       bool
-	EVCount        int
-	GoodPriceCount int
-	StatsCount     int
+	ID          string
+	Matchup     string
+	Venue       string
+	Indoor      bool
+	TempF       *float64
+	WindMPH     *float64
+	WindGustMPH *float64
+	PrecipIN    *float64
+	Away        string
+	Home        string
+	AwayLogo    string
+	HomeLogo    string
+	AwayColor   string
+	HomeColor   string
+	Kickoff     time.Time
+	Lines       GameLines
+	Props       int
+	HasProps    bool
+	Unloaded    bool
+	EVCount     int
+	StatsCount  int
+	StoryCounts map[signals.StoryKind]int
 }
 
 // Slate is the pick board's game-card view for one week's games, along with
@@ -270,6 +271,7 @@ type Slate struct {
 	ResolvedGameID string
 	WindowCounts   map[Window]int
 	SignalCounts   map[SignalFilter]int
+	StoryCounts    map[signals.StoryKind]int
 	Started        int
 	NoGames        bool
 	AllStarted     bool
@@ -368,14 +370,13 @@ type SignalFilter string
 
 // The deterministic signals named by the Signals screen tabs and the board's chips.
 const (
-	SignalNone      SignalFilter = ""
-	SignalEV        SignalFilter = "ev"
-	SignalGoodPrice SignalFilter = "good_price"
-	SignalStats     SignalFilter = "promising"
+	SignalNone  SignalFilter = ""
+	SignalEV    SignalFilter = "ev"
+	SignalStats SignalFilter = "promising"
 )
 
 // SignalFilters lists the signal filter chips in display order.
-var SignalFilters = []SignalFilter{SignalEV, SignalGoodPrice, SignalStats}
+var SignalFilters = []SignalFilter{SignalStats, SignalEV}
 
 // ParseSignalFilter normalizes a raw signal filter string, falling back to
 // SignalNone when empty or unrecognized.
@@ -383,8 +384,6 @@ func ParseSignalFilter(raw string) SignalFilter {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
 	case string(SignalEV):
 		return SignalEV
-	case string(SignalGoodPrice), "good-price", "goodprice":
-		return SignalGoodPrice
 	case string(SignalStats):
 		return SignalStats
 	default:
@@ -397,8 +396,6 @@ func (f SignalFilter) Label() string {
 	switch f {
 	case SignalEV:
 		return "+EV"
-	case SignalGoodPrice:
-		return "Good Price"
 	case SignalStats:
 		return "Promising Picks"
 	default:
@@ -411,8 +408,6 @@ func (r Row) MatchesSignal(filter SignalFilter) bool {
 	switch filter {
 	case SignalEV:
 		return r.HasEV
-	case SignalGoodPrice:
-		return r.Report.Value.Tag == analyzer.PriceTagGood
 	case SignalStats:
 		return r.HasStatsEdge
 	default:
@@ -1176,31 +1171,43 @@ func Slates(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) []Ga
 // cardFor shapes one game and its built rows into a slate card.
 func cardFor(game db.Game, rows []Row) GameCard {
 	signalCounts := countSignals(rows)
+	storyCounts := countStories(rows)
 	card := GameCard{
-		ID:             game.ID,
-		Matchup:        game.AwayTeam + " @ " + game.HomeTeam,
-		Venue:          db.StringValue(game.VenueName),
-		Indoor:         game.Indoor,
-		TempF:          game.TempF,
-		WindMPH:        game.WindMPH,
-		WindGustMPH:    game.WindGustMPH,
-		PrecipIN:       game.PrecipIN,
-		Away:           game.AwayTeam,
-		Home:           game.HomeTeam,
-		AwayLogo:       db.StringValue(game.AwayLogo),
-		HomeLogo:       db.StringValue(game.HomeLogo),
-		AwayColor:      db.StringValue(game.AwayColor),
-		HomeColor:      db.StringValue(game.HomeColor),
-		Kickoff:        game.Kickoff,
-		Lines:          gameLines(game, rows),
-		Props:          propCount(rows),
-		EVCount:        signalCounts[SignalEV],
-		GoodPriceCount: signalCounts[SignalGoodPrice],
-		StatsCount:     signalCounts[SignalStats],
+		ID:          game.ID,
+		Matchup:     game.AwayTeam + " @ " + game.HomeTeam,
+		Venue:       db.StringValue(game.VenueName),
+		Indoor:      game.Indoor,
+		TempF:       game.TempF,
+		WindMPH:     game.WindMPH,
+		WindGustMPH: game.WindGustMPH,
+		PrecipIN:    game.PrecipIN,
+		Away:        game.AwayTeam,
+		Home:        game.HomeTeam,
+		AwayLogo:    db.StringValue(game.AwayLogo),
+		HomeLogo:    db.StringValue(game.HomeLogo),
+		AwayColor:   db.StringValue(game.AwayColor),
+		HomeColor:   db.StringValue(game.HomeColor),
+		Kickoff:     game.Kickoff,
+		Lines:       gameLines(game, rows),
+		Props:       propCount(rows),
+		EVCount:     signalCounts[SignalEV],
+		StatsCount:  signalCounts[SignalStats],
+		StoryCounts: storyCounts,
 	}
 	card.HasProps = card.Props > 0
 	card.Unloaded = !card.HasProps && len(rows) > 0
 	return card
+}
+
+func countStories(rows []Row) map[signals.StoryKind]int {
+	counts := make(map[signals.StoryKind]int)
+	for _, row := range rows {
+		if row.Picked != 0 || !row.HasStatsEdge || row.PromisingStory == "" {
+			continue
+		}
+		counts[row.PromisingStory]++
+	}
+	return counts
 }
 
 // BuildSlate assembles the slate cards, resolved open game, kickoff-window
@@ -1224,10 +1231,13 @@ func BuildSlate(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) 
 	// Signal counts cover the visible search/window list so the chips can show
 	// what is available.
 	slateCounts := make(map[SignalFilter]int, len(SignalFilters))
+	slateStories := make(map[signals.StoryKind]int)
 	for _, card := range cards {
 		slateCounts[SignalEV] += card.EVCount
-		slateCounts[SignalGoodPrice] += card.GoodPriceCount
 		slateCounts[SignalStats] += card.StatsCount
+		for kind, n := range card.StoryCounts {
+			slateStories[kind] += n
+		}
 	}
 
 	var openGame *GameCard
@@ -1259,6 +1269,7 @@ func BuildSlate(games []db.Game, rows []Row, roster []db.RosterPlayer, q Query) 
 		ResolvedGameID: resolvedGameID,
 		WindowCounts:   windowCounts,
 		SignalCounts:   slateCounts,
+		StoryCounts:    slateStories,
 		Started:        started,
 		NoGames:        noGames,
 		AllStarted:     allStarted,
@@ -1296,11 +1307,16 @@ func ScoreRowsWithStats(
 		}
 		out[i].Report = analyzer.GradeLeg(RowToAnalyzerLeg(out[i]), game, true)
 		out[i].HasEV = out[i].Report.EV.Positive
-		out[i].HasStatsEdge = RowHasStatsEdge(
-			out[i],
+		ev := signals.EvaluatePromising(
+			rowLegInput(out[i]),
 			game,
 			signals.LookupPlayerStats(out[i].PlayerID, out[i].PlayerName, stats),
+			rowIsRipOff(out[i]),
 		)
+		out[i].HasStatsEdge = ev.Promising
+		if ev.Promising {
+			out[i].PromisingStory = ev.Story.Kind
+		}
 	}
 	return out
 }

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/kalverra/parlay-club/internal/auth"
 	"github.com/kalverra/parlay-club/internal/db"
@@ -326,6 +327,10 @@ func SeedScenario(
 		legs[definition.ID] = created.ID
 	}
 
+	if err := seedPromisingSignals(ctx, store, week); err != nil {
+		return Seed{}, fmt.Errorf("seed promising signals: %w", err)
+	}
+
 	return Seed{
 		Week:          week,
 		SharedGroup:   shared,
@@ -334,6 +339,90 @@ func SeedScenario(
 		People:        people,
 		Legs:          legs,
 	}, nil
+}
+
+// seedPromisingSignals ensures the synthetic Morning stage has deterministic
+// Promising Picks across multiple story angles (Bounce-back, Next man up) on
+// the featured game (CIN @ ATL) so phone-review and phone-audit inspect
+// populated signal UI without adding props to uncaptured games.
+func seedPromisingSignals(ctx context.Context, store *db.Store, week db.Week) error {
+	game, err := store.GameByID(ctx, FeaturedGameID)
+	if err != nil {
+		return nil //nolint:nilerr // Stage without featured game skips cleanly.
+	}
+	now := time.Now().UTC()
+	// Add a CIN WR Out injury so vacated usage qualifies alongside EWMA usage.
+	injuries := `[{"team":{"abbreviation":"CIN"},"injuries":[{"athlete":{"id":"sb-cin-wr-out","displayName":"Trenton Irwin","position":{"abbreviation":"WR"}},"status":"Out","details":{"type":"Hamstring"}}]}]`
+	game.InjuriesJSON = &injuries
+	if _, err := store.UpsertGame(ctx, game); err != nil {
+		return err
+	}
+	if err := store.UpsertRosterPlayers(ctx, []db.RosterPlayer{
+		{AthleteID: "4239993", FullName: "Tee Higgins", Team: "CIN", Position: "WR", UpdatedAt: now},
+		{AthleteID: "4368003", FullName: "Andrei Iosivas", Team: "CIN", Position: "WR", UpdatedAt: now},
+		{
+			AthleteID: "sb-cin-wr-out", FullName: "Trenton Irwin", Team: "CIN", Position: "WR",
+			InjuryStatus: "Out", InjuryDate: now.Format(time.RFC3339), UpdatedAt: now,
+		},
+	}); err != nil {
+		return err
+	}
+	if _, err := store.UpsertOdds(ctx, []db.Odds{
+		{
+			GameID: FeaturedGameID, Book: "draftkings", MarketType: "REC_YDS", Team: "CIN",
+			PlayerName: "Tee Higgins", Side: "OVER", Line: new(55.5), Price: -115, FetchedAt: now,
+		},
+		{
+			GameID: FeaturedGameID, Book: "fanduel", MarketType: "REC_YDS", Team: "CIN",
+			PlayerName: "Tee Higgins", Side: "OVER", Line: new(55.5), Price: -112, FetchedAt: now,
+		},
+		{
+			GameID: FeaturedGameID, Book: "draftkings", MarketType: "REC_YDS", Team: "CIN",
+			PlayerName: "Tee Higgins", Side: "UNDER", Line: new(55.5), Price: -105, FetchedAt: now,
+		},
+		{
+			GameID: FeaturedGameID, Book: "draftkings", MarketType: "REC_YDS", Team: "CIN",
+			PlayerName: "Andrei Iosivas", Side: "OVER", Line: new(38.5), Price: -110, FetchedAt: now,
+		},
+		{
+			GameID: FeaturedGameID, Book: "fanduel", MarketType: "REC_YDS", Team: "CIN",
+			PlayerName: "Andrei Iosivas", Side: "OVER", Line: new(38.5), Price: -110, FetchedAt: now,
+		},
+		{
+			GameID: FeaturedGameID, Book: "draftkings", MarketType: "REC_YDS", Team: "CIN",
+			PlayerName: "Andrei Iosivas", Side: "UNDER", Line: new(38.5), Price: -110, FetchedAt: now,
+		},
+	}); err != nil {
+		return err
+	}
+	// Cold L5 (1/5) + usage gap on Tee Higgins REC_YDS (55.5) => Bounce-back.
+	if err := store.UpsertPlayerGameLog(ctx, db.PlayerGameLog{
+		AthleteID:   "4239993",
+		GamesPlayed: 5,
+		StatsJSON:   `{"REC_YDS":[75,42,38,35,30]}`,
+		UpdatedAt:   now,
+	}); err != nil {
+		return err
+	}
+	// Usage gap for Higgins (Bounce-back) and Iosivas (+ vacated WR out => Next man up).
+	// Use weeks 7-9 so EWMA reflects the gap over any earlier CSV rows.
+	playerWeeks := make([]db.NFLversePlayerWeek, 0, 6)
+	for wk := 7; wk <= 9; wk++ {
+		playerWeeks = append(playerWeeks,
+			db.NFLversePlayerWeek{
+				ESPNID: "4239993", Season: week.Season, SeasonType: week.SeasonType, WeekNum: wk,
+				Team: "CIN", Position: "WR", RecYds: 46, ExpRecYds: 72, UpdatedAt: now,
+			},
+			db.NFLversePlayerWeek{
+				ESPNID: "4368003", Season: week.Season, SeasonType: week.SeasonType, WeekNum: wk,
+				Team: "CIN", Position: "WR", RecYds: 30, ExpRecYds: 48, UpdatedAt: now,
+			},
+		)
+	}
+	if _, err := store.UpsertNFLversePlayerWeeks(ctx, playerWeeks); err != nil {
+		return err
+	}
+	return nil
 }
 
 // onlyGroup returns the single group auth.SignIn created for persona. A fresh

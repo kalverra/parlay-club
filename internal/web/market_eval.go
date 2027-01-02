@@ -311,11 +311,15 @@ func buildMarketEvalPage(base MarketEvalPage, snap *eval.Snapshot) MarketEvalPag
 func promisingStoryDescription(key string) string {
 	switch signals.StoryKind(key) {
 	case signals.StoryBounceBack:
-		return "Cold over the last 3–5 games (0–1 hits), but usage or defense matchup says they're due."
+		return "Cold over the last 3–5 games (0–1 Overs), but usage or weak defense says they're due to rebound."
+	case signals.StoryCoolOff:
+		return "Ran hot over the last 3–5 games (4–5 Overs), while usage or a top defense points to regression on the Under."
 	case signals.StoryNextManUp:
 		return "A same-position teammate is ruled out, paired with a favorable defense or usage edge."
 	case signals.StoryDueVolume:
 		return "Expected output from recent usage beats actual production by 10%+, plus a favorable defense."
+	case signals.StoryToughSpot:
+		return "Recent production outpaced expected usage by 10%+, paired with a top-12 defense on the Under."
 	case signals.StoryRedZone:
 		return "At least 1.5 red-zone opportunities per game on a touchdown prop."
 	case signals.StoryEnvFunnel:
