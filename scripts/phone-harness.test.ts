@@ -10,6 +10,8 @@ import { test } from "node:test";
 import {
   CDP,
   CookieClient,
+  bundledChromeCandidates,
+  chromeLaunchArgs,
   clipRect,
   openPage,
   parseAction,
@@ -1248,4 +1250,45 @@ void test("playwrightChromeCandidates finds cached Playwright Chromium revisions
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+void test("bundledChromeCandidates finds repo-local chrome-headless-shell newest-first", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "parlay-bundled-chrome-"));
+  try {
+    const older = path.join(
+      dir,
+      "chrome-headless-shell",
+      "linux-158.0.0.1",
+      "chrome-headless-shell-linux64",
+      "chrome-headless-shell",
+    );
+    const newer = path.join(
+      dir,
+      "chrome-headless-shell",
+      "linux-159.0.8154.112",
+      "chrome-headless-shell-linux64",
+      "chrome-headless-shell",
+    );
+    await mkdir(path.dirname(older), { recursive: true });
+    await mkdir(path.dirname(newer), { recursive: true });
+    await writeFile(older, "#!/bin/sh\n");
+    await writeFile(newer, "#!/bin/sh\n");
+    await chmod(older, 0o755);
+    await chmod(newer, 0o755);
+
+    const candidates = await bundledChromeCandidates(dir);
+    assert.equal(candidates[0], newer);
+    assert.equal(candidates[1], older);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+void test("chromeLaunchArgs omits --headless=new for chrome-headless-shell", () => {
+  const shellArgs = chromeLaunchArgs("/tmp/chrome-headless-shell", "/tmp/profile");
+  assert.ok(!shellArgs.includes("--headless=new"));
+  assert.ok(shellArgs.includes("--remote-debugging-port=0"));
+
+  const chromeArgs = chromeLaunchArgs("/usr/bin/google-chrome", "/tmp/profile");
+  assert.ok(chromeArgs.includes("--headless=new"));
 });

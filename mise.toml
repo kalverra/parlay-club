@@ -17,6 +17,8 @@ lefthook = "2.3.3"
 
 # Hot-reload runner for `mise run dev`; see .air.toml.
 air = "1.68.0"
+# Lightweight headless browser installer (Google Chrome for Testing).
+"npm:@puppeteer/browsers" = "3.3.3"
 
 [env]
 _.file = ".env"
@@ -54,11 +56,16 @@ description = "Generate data/market-eval.json from the newest verified prod back
 run = "./scripts/eval-report.sh"
 
 [tasks.setup]
-description = "Install the git hooks and Node tooling dependencies in this clone"
+description = "Install the git hooks, Node tooling dependencies, and local headless browser in this clone"
 run = """
 lefthook install
 npm ci
+browsers install chrome-headless-shell@159.0.8154.112 --path .cache/browsers
 """
+
+[tasks.browser-install]
+description = "Install pinned chrome-headless-shell into .cache/browsers for phone reviews and client tests"
+run = "browsers install chrome-headless-shell@159.0.8154.112 --path .cache/browsers"
 
 [tasks.tooling-install]
 description = "Install the Node tooling dependencies from package-lock.json"

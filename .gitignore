@@ -2,6 +2,9 @@
 .good-vibes/
 good-vibes.local.toml
 
+# Local headless browser cache from `mise run browser-install`
+.cache/
+
 # Node tooling dependencies
 node_modules/
 

@@ -474,6 +474,55 @@ export async function stopAll(): Promise<void> {
   }
 }
 
+export async function bundledChromeCandidates(
+  cacheRoot: string = path.join(repoRoot, ".cache", "browsers"),
+): Promise<string[]> {
+  const shellRoot = path.join(cacheRoot, "chrome-headless-shell");
+  let entries: string[];
+  try {
+    entries = await readdir(shellRoot);
+  } catch {
+    return [];
+  }
+  const sorted = [...entries].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  const candidates: string[] = [];
+  for (const buildDir of sorted) {
+    for (const archDir of [
+      "chrome-headless-shell-linux64",
+      "chrome-headless-shell-mac-arm64",
+      "chrome-headless-shell-mac-x64",
+    ]) {
+      const bin = path.join(shellRoot, buildDir, archDir, "chrome-headless-shell");
+      try {
+        await access(bin, fsConstants.X_OK);
+        candidates.push(bin);
+      } catch {
+        // Skip builds for other platforms.
+      }
+    }
+  }
+  return candidates;
+}
+
+export function chromeLaunchArgs(chromePath: string, userDataDir: string): string[] {
+  const args: string[] = [];
+  if (!path.basename(chromePath).startsWith("chrome-headless-shell")) {
+    args.push("--headless=new");
+  }
+  args.push(
+    "--disable-gpu",
+    "--no-sandbox",
+    "--hide-scrollbars",
+    "--disable-extensions",
+    "--no-first-run",
+    "--no-default-browser-check",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${userDataDir}`,
+    "about:blank",
+  );
+  return args;
+}
+
 export async function playwrightChromeCandidates(dirs?: string[]): Promise<string[]> {
   const roots = dirs ?? [
     process.env.PLAYWRIGHT_BROWSERS_PATH ?? "",
@@ -523,6 +572,7 @@ export async function findChrome(): Promise<string> {
   if (process.env.CHROME_BIN) {
     candidates.push(process.env.CHROME_BIN);
   }
+  candidates.push(...(await bundledChromeCandidates()));
   candidates.push(
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/Applications/Chromium.app/Contents/MacOS/Chromium",
@@ -543,7 +593,7 @@ export async function findChrome(): Promise<string> {
       // Try the next browser path.
     }
   }
-  throw new Error("Chrome not found; set CHROME_BIN to a Chrome or Chromium binary");
+  throw new Error('Chrome not found; run "mise run browser-install" or set CHROME_BIN');
 }
 
 function freePort(): Promise<number> {
@@ -1149,22 +1199,7 @@ export async function launchChrome(chromePath: string): Promise<ChromeHandle> {
   };
   registerResource(handle);
   try {
-    proc = spawn(
-      chromePath,
-      [
-        "--headless=new",
-        "--disable-gpu",
-        "--no-sandbox",
-        "--hide-scrollbars",
-        "--disable-extensions",
-        "--no-first-run",
-        "--no-default-browser-check",
-        "--remote-debugging-port=0",
-        `--user-data-dir=${userDataDir}`,
-        "about:blank",
-      ],
-      { stdio: "ignore" },
-    );
+    proc = spawn(chromePath, chromeLaunchArgs(chromePath, userDataDir), { stdio: "ignore" });
 
     let target: DevToolsTarget | undefined;
     const deadline = Date.now() + 15000;
