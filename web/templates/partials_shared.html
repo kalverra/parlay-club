@@ -402,6 +402,60 @@
 {{end}}
 {{end}}
 
+{{define "leg-drawer-review"}}
+{{if or .Hit.Has .Value.Badge}}
+<div class="flex max-w-full flex-wrap items-center gap-2" data-leg-review>
+  {{if .Hit.Has}}
+    {{$receipt := explainHitChanceReceipt .Hit .From}}
+    <details class="relative max-w-full" data-chance-pill="{{.Hit.Band}}">
+      <summary
+        class="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-surface-ink-muted hover:text-surface-ink [&::-webkit-details-marker]:hidden"
+        title="Chance to hit {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}"
+      >
+        <span class="underline decoration-line-strong underline-offset-2">Odds breakdown</span>
+        <span class="ui-disclosure-chevron text-2xs leading-none" aria-hidden="true">&#9662;</span>
+      </summary>
+      <div class="mt-1.5 w-full max-w-sm rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-chance-receipt>
+        {{if $receipt.Show}}
+          <p class="mb-1 text-2xs font-medium">
+            <a
+              href="{{$receipt.LeadHref}}"
+              class="text-accent-text underline decoration-line-strong underline-offset-2 hover:opacity-80"
+              data-term-drill="{{$receipt.Slug}}"
+              {{if $receipt.Context}}data-term-drill-context="{{$receipt.Context}}"{{end}}
+              data-term-drill-link="{{$receipt.LinkLabel}}"
+              data-term-drill-href="{{$receipt.LinkHref}}"
+            >{{$receipt.LeadLabel}}</a>
+          </p>
+        {{end}}
+        <p class="flex items-center gap-1 font-semibold text-surface-ink">
+          Chance to hit {{.Hit.Percent}}{{if .Hit.Implied}} implied{{end}}
+          {{template "help-bubble" (dict "Href" "/docs/grading#hit-chance" "Label" "How hit chance works")}}
+        </p>
+        {{if .Hit.SourceLabel}}<p class="mt-0.5 text-surface-ink-muted">{{.Hit.SourceLabel}}</p>{{end}}
+        {{if .Hit.Summary}}<p class="mt-1 text-surface-ink-muted">{{annotateTermsDrill .Hit.Summary .From}}</p>{{end}}
+        {{if .Hit.PayoutShareText}}<p class="mt-1 text-surface-ink-muted" data-payout-share>{{.Hit.PayoutShareText}}</p>{{end}}
+        {{if .Hit.PayoutMultText}}<p class="mt-0.5 text-surface-ink-muted" data-payout-mult>{{.Hit.PayoutMultText}}</p>{{end}}
+        {{if and .Value.Has (not .Value.Badge)}}
+          <section class="mt-1.5 border-t border-line pt-1.5" data-value-receipt data-price-part>
+            <p class="flex items-center gap-1 font-semibold text-surface-ink">
+              Price
+              {{template "help-bubble" (dict "Href" "/docs/grading#value-grade" "Label" "How price tags work")}}
+            </p>
+            {{template "value-receipt-body" (dict "Value" .Value "From" .From)}}
+          </section>
+        {{end}}
+        {{if $receipt.Show}}
+          <p class="mt-1.5 border-t border-line pt-1.5"><a href="{{$receipt.FurtherHref}}" class="font-medium text-accent-text underline decoration-line-strong underline-offset-2 hover:opacity-80">{{$receipt.LinkLabel}}</a></p>
+        {{end}}
+      </div>
+    </details>
+  {{end}}
+  {{template "leg-value-pill" .}}
+</div>
+{{end}}
+{{end}}
+
 {{define "leg-reasoning-action"}}
 {{if .CanEdit}}
   <button
@@ -641,10 +695,10 @@
   {{if .Cut.Has}}
     <details class="group max-w-full open:basis-full" data-book-cut="{{.Cut.Dollars}}">
       <summary
-        class="inline-flex max-w-full cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-xs font-medium text-surface-2-ink transition-colors hover:border-accent [&::-webkit-details-marker]:hidden"
+        class="inline-flex max-w-full cursor-pointer list-none items-center gap-1 text-xs font-medium text-surface-ink-muted transition-colors hover:text-surface-ink [&::-webkit-details-marker]:hidden"
         title="Book's cut"
       >
-        <span class="truncate" data-book-cut-short>{{.Cut.Short}}</span>
+        <span class="truncate underline decoration-line-strong underline-offset-2" data-book-cut-short>{{.Cut.Short}}</span>
         <span class="ui-disclosure-chevron shrink-0 text-2xs leading-none text-surface-ink-muted" aria-hidden="true">&#9662;</span>
       </summary>
       <div class="ui-disclosure-body mt-1.5 w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-xs" data-book-cut-receipt>
@@ -682,7 +736,7 @@
   {{end}}
   {{range .Notes}}
     <span
-      class="inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium {{.Class}}"
+      class="inline-flex shrink-0 items-center gap-1 border-0 bg-transparent px-0 py-0 text-2xs font-medium text-surface-ink-muted {{.Class}}"
       data-note-chip="{{.Code}}"
       data-lint="{{.Code}}"
       data-lint-severity="{{.SeverityKey}}"
@@ -703,7 +757,7 @@
 {{if .HasAnything}}
 <div
   {{if or .Lints .Notes .Rows .MoreRows}}id="construction-review" data-construction-review{{end}}
-  class="flex max-w-full flex-wrap items-start gap-1.5"
+  class="flex max-w-full flex-wrap items-center gap-x-2.5 gap-y-1.5"
   data-slip-review-tags
 >
   {{template "ticket-check" .}}
@@ -712,7 +766,7 @@
     {{if .Pacing.Note}}
       <details class="group max-w-full open:basis-full" data-pacing>
         <summary
-          class="inline-flex max-w-full cursor-pointer list-none items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-xs font-medium text-surface-2-ink transition-colors hover:border-accent [&::-webkit-details-marker]:hidden"
+          class="inline-flex max-w-full cursor-pointer list-none items-center gap-1 text-2xs font-medium text-surface-ink-muted transition-colors hover:text-surface-ink [&::-webkit-details-marker]:hidden"
           title="Sweat pacing"
         >
           <span class="truncate" data-pacing-line>{{.Pacing.Line}}</span>
@@ -727,7 +781,7 @@
       </details>
     {{else}}
       <div
-        class="inline-flex max-w-full items-center gap-1 rounded-full border border-line-strong bg-surface-2 px-2 py-0.5 text-xs font-medium text-surface-2-ink"
+        class="inline-flex max-w-full items-center gap-1 text-2xs font-medium text-surface-ink-muted"
         data-pacing
       >
         <span class="truncate" data-pacing-line>{{.Pacing.Line}}</span>

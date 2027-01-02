@@ -244,7 +244,7 @@ void describe("template component and interaction contracts", () => {
     assert.ok(!partials.includes('id="bug-report-form"'));
     assert.ok(readTemplate("partials_shared.html").includes('id="header-bankroll-link"'));
     assert.ok(!partials.includes('hx-trigger="click once"'));
-    assert.equal(partials.split("data-load-once").length - 1, 6);
+    assert.equal(partials.split("data-load-once").length - 1, 8);
 
     const recordParts = readTemplate("record_parts.html");
     assert.ok(recordParts.includes("data-record-lazy data-own-error data-record-section="));

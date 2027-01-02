@@ -388,19 +388,9 @@
               {{if .Slip.Mode.Key}}
                 {{template "mode-emblem" .Slip.Mode}}
               {{end}}
-              {{if and .Slip.IsVersus .Slip.RulesSummary}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
-                  {{.Slip.RulesSummary}}
-                </span>
-              {{end}}
-              {{if .Slip.ScopeBadge}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
-                  {{.Slip.ScopeBadge}}
-                </span>
-              {{end}}
             </div>
-            <p class="mt-1 text-xs text-surface-ink-muted">
-              {{.Slip.LegCount}} leg{{if ne .Slip.LegCount 1}}s{{end}}{{if gt .Slip.MemberCount 1}} &middot; {{.Slip.MemberCount}} members{{end}}
+            <p class="mt-0.5 text-xs text-surface-ink-muted">
+              {{.Slip.LegCount}} leg{{if ne .Slip.LegCount 1}}s{{end}}{{if gt .Slip.MemberCount 1}} &middot; {{.Slip.MemberCount}} members{{end}}{{if and .Slip.IsVersus .Slip.RulesSummary}} &middot; {{.Slip.RulesSummary}}{{end}}{{if .Slip.ScopeBadge}} &middot; {{.Slip.ScopeBadge}}{{end}}
             </p>
           </div>
           <div class="flex shrink-0 items-center gap-1.5">
@@ -508,98 +498,164 @@
           <ul class="ui-ticket-rows">
             {{range .Legs}}
               {{$leg := .}}
-              <li id="slip-leg-{{.ID}}" class="ui-ticket-row px-2.5 py-2 sm:px-4{{if and (ne .Result "PENDING") (ne .Result "NEEDS_GRADING")}} ui-settled-row{{end}}"{{if and (ne .Result "PENDING") (ne .Result "NEEDS_GRADING")}} data-leg-result="{{.Result}}"{{end}}>
-                <div class="flex min-w-0 items-start gap-2.5">
-                  {{template "leg-visual" .Visual}}
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-start justify-between gap-2">
-                      <div class="flex min-w-0 flex-1 items-start gap-1.5">
-                        {{template "side-badge" .}}
-                        {{$sel := trimSidePrefix .SideBadge .Selection}}
-                        <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium"{{if ne $sel .Selection}} title="{{.Selection}}" aria-label="{{.Selection}}"{{end}}>{{$sel}}</p>
-                        {{template "leg-lint-symbol" .LintSymbol}}
-                      </div>
-                      <div class="flex shrink-0 items-center gap-1.5">
-                        {{template "price-chance" (withoutChance .PriceChance)}}
-                        {{if gt $.Slip.MemberCount 1}}
-                          <span class="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-surface-ink-muted" data-owner-badge>
-                            {{if .Owner.PictureURL}}
-                              <img src="{{.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-5 w-5 rounded-full object-cover">
-                            {{else if .Owner.Initials}}
-                              <span class="flex h-5 w-5 items-center justify-center rounded-full text-2xs font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
+              <li id="slip-leg-{{.ID}}" class="ui-ticket-row{{if and (ne .Result "PENDING") (ne .Result "NEEDS_GRADING")}} ui-settled-row{{end}}"{{if and (ne .Result "PENDING") (ne .Result "NEEDS_GRADING")}} data-leg-result="{{.Result}}"{{end}}>
+                <details class="group" data-leg-accordion>
+                  <summary
+                    class="flex cursor-pointer list-none items-start gap-2.5 px-2.5 py-2 sm:px-4 [&::-webkit-details-marker]:hidden"
+                    {{if .ResearchPreviewURL}}
+                      hx-get="{{.ResearchPreviewURL}}"
+                      hx-trigger="click"
+                      data-load-once
+                      hx-target="next [data-bet-preview-body]"
+                      hx-swap="innerHTML"
+                    {{end}}
+                  >
+                    {{template "leg-visual" .Visual}}
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="flex min-w-0 flex-1 items-start gap-1.5">
+                          {{template "side-badge" .}}
+                          {{$sel := trimSidePrefix .SideBadge .Selection}}
+                          <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium text-surface-ink"{{if ne $sel .Selection}} title="{{.Selection}}" aria-label="{{.Selection}}"{{end}}>{{$sel}}</p>
+                          {{template "leg-lint-symbol" .LintSymbol}}
+                        </div>
+                        <div class="flex shrink-0 items-center gap-1.5 pt-0.5 text-xs">
+                          <span class="inline-flex items-baseline gap-1 font-mono tabular-nums" data-leg-summary-price>
+                            <span class="text-surface-ink-muted">{{if .PriceChance.Price}}{{.PriceChance.Price}}{{else}}&mdash;{{end}}</span>
+                            {{if .Review.Hit.Has}}
+                              <span class="font-semibold text-surface-ink" data-leg-summary-chance>{{.Review.Hit.Percent}}</span>
+                            {{else if and .PriceChance.Chance (not .PriceChance.HideChance)}}
+                              <span class="font-semibold text-surface-ink" data-leg-summary-chance>{{.PriceChance.Chance}}</span>
                             {{end}}
-                            <span>{{.OwnerFirstName}}</span>
                           </span>
-                        {{end}}
-                      </div>
-                    </div>
-                    <div class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-surface-ink-muted">
-                      {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
-                      {{if .Votes.Has}}
-                        <span class="flex items-center gap-1" data-votes>
-                          <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-surface-2-ink-muted">
-                            &uarr; {{.Votes.Up}}
-                          </span>
-                          <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-surface-2-ink-muted">
-                            &darr; {{.Votes.Down}}
-                          </span>
-                        </span>
-                      {{end}}
-                      {{template "leg-review-pills" .Review}}
-                      {{if ne .Result "PENDING"}}
-                        {{if .CanGrade}}
-                          <details class="relative" data-leg-grade-menu>
-                            {{if eq .Result "NEEDS_GRADING"}}
-                              <summary
-                                class="cursor-pointer list-none rounded-full border px-1.5 py-0.5 {{resultClass .Result}}"
-                                title="Change grade"
-                              >{{resultLabel .Result .GradedBy}}</summary>
-                            {{else}}
-                              <summary
-                                class="inline-flex cursor-pointer list-none items-center rounded-full [&::-webkit-details-marker]:hidden"
-                                title="Change grade"
-                              >{{template "leg-outcome-mark" (dict "Result" .Result "GradedBy" .GradedBy "Compact" false)}}</summary>
-                            {{end}}
-                            <ul
-                              class="absolute left-0 z-20 mt-1 w-32 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl"
-                            >
-                              {{range list "PENDING" "WON" "LOST" "PUSH" "VOID"}}
-                                <li>
-                                  <form
-                                    hx-put="/legs/{{$leg.ID}}/result"
-                                    hx-target="#slip-panel"
-                                    hx-swap="outerHTML"
-                                  >
-                                    <input type="hidden" name="result" value="{{.}}">
-                                    <button
-                                      data-track="grade-leg"
-                                      type="submit"
-                                      class="block w-full px-3 py-1.5 text-left text-xs {{if eq . $leg.Result}}bg-accent-soft font-semibold text-surface-2-ink{{else}}text-surface-2-ink{{end}} hover:bg-surface-2"
-                                    >
-                                      {{.}}
-                                    </button>
-                                  </form>
-                                </li>
+                          {{if gt $.Slip.MemberCount 1}}
+                            <span class="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-surface-ink-muted" data-owner-badge>
+                              {{if .Owner.PictureURL}}
+                                <img src="{{.Owner.PictureURL}}" alt="" referrerpolicy="no-referrer" class="h-4 w-4 rounded-full object-cover">
+                              {{else if .Owner.Initials}}
+                                <span class="flex h-4 w-4 items-center justify-center rounded-full text-2xs font-semibold text-zinc-950 {{.Owner.AvatarClass}}">{{.Owner.Initials}}</span>
                               {{end}}
-                            </ul>
-                          </details>
-                        {{else if eq .Result "NEEDS_GRADING"}}
-                          <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
-                            {{resultLabel .Result .GradedBy}}
-                          </span>
-                        {{else}}
-                          {{template "leg-outcome-mark" (dict "Result" .Result "GradedBy" .GradedBy "Compact" false)}}
-                        {{end}}
+                              <span class="sr-only">{{.OwnerFirstName}}</span>
+                            </span>
+                          {{end}}
+                          <span class="ui-disclosure-chevron text-2xs leading-none text-surface-ink-muted" aria-hidden="true">&#9662;</span>
+                        </div>
+                      </div>
+                      {{if or .Review.Value.Badge (and .Movement .Movement.Moved) .SplitLine (ne .Result "PENDING") .Reasoning.HasContent}}
+                        <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-surface-ink-muted group-open:hidden" data-leg-summary-signals>
+                          {{if .Review.Value.Badge}}
+                            <span class="inline-flex items-center gap-1 font-semibold {{if eq .Review.Value.Slug "good"}}text-grade-clean-ink{{else if eq .Review.Value.Slug "rip_off"}}text-danger-ink{{else}}text-surface-ink-muted{{end}}" data-leg-signal="value">
+                              <span aria-hidden="true">&bull;</span>{{.Review.Value.Tag}}
+                            </span>
+                          {{end}}
+                          {{if and .Movement .Movement.Moved}}
+                            <span class="font-medium {{if eq .Movement.Direction "favorable"}}text-positive-ink{{else if eq .Movement.Direction "unfavorable"}}text-warning-ink{{else}}text-surface-ink-muted{{end}}" data-leg-signal="movement">
+                              {{.Movement.Pill}}
+                            </span>
+                          {{end}}
+                          {{if .SplitLine}}
+                            <span class="text-surface-ink-subtle" data-leg-signal="split">Split line</span>
+                          {{end}}
+                          {{if .Reasoning.HasContent}}
+                            <span class="truncate text-surface-ink-subtle" data-leg-signal="take">{{if .Reasoning.Take}}&ldquo;{{.Reasoning.Take}}&rdquo;{{else}}Take added{{end}}</span>
+                          {{end}}
+                          {{if ne .Result "PENDING"}}
+                            {{if eq .Result "NEEDS_GRADING"}}
+                              <span class="font-semibold text-warning-ink">{{resultLabel .Result .GradedBy}}</span>
+                            {{else}}
+                              {{template "leg-outcome-mark" (dict "Result" .Result "GradedBy" .GradedBy "Compact" true)}}
+                            {{end}}
+                          {{end}}
+                        </div>
                       {{end}}
-                      {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
-                      {{if and .Reasoning.Show (not .Reasoning.HasContent)}}{{template "leg-reasoning-action" .Reasoning}}{{end}}
                     </div>
+                  </summary>
+                  <div class="ui-disclosure-body space-y-2 border-t border-line/70 bg-surface-2/40 px-2.5 py-2 text-xs text-surface-ink-muted sm:px-4" data-leg-drawer>
+                    {{if or .Review.Hit.Has .Review.Value.Badge .SplitLine .Votes.Has (ne .Result "PENDING")}}
+                      <div class="flex flex-wrap items-center gap-2">
+                        {{template "leg-drawer-review" .Review}}
+                        {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
+                        {{if .Votes.Has}}
+                          <span class="flex items-center gap-1" data-votes>
+                            <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-surface-2-ink-muted">
+                              &uarr; {{.Votes.Up}}
+                            </span>
+                            <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-surface-2-ink-muted">
+                              &darr; {{.Votes.Down}}
+                            </span>
+                          </span>
+                        {{end}}
+                        {{if ne .Result "PENDING"}}
+                          {{if .CanGrade}}
+                            <details class="relative" data-leg-grade-menu>
+                              {{if eq .Result "NEEDS_GRADING"}}
+                                <summary
+                                  class="cursor-pointer list-none rounded-full border px-1.5 py-0.5 {{resultClass .Result}}"
+                                  title="Change grade"
+                                >{{resultLabel .Result .GradedBy}}</summary>
+                              {{else}}
+                                <summary
+                                  class="inline-flex cursor-pointer list-none items-center rounded-full [&::-webkit-details-marker]:hidden"
+                                  title="Change grade"
+                                >{{template "leg-outcome-mark" (dict "Result" .Result "GradedBy" .GradedBy "Compact" false)}}</summary>
+                              {{end}}
+                              <ul
+                                class="absolute left-0 z-20 mt-1 w-32 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl"
+                              >
+                                {{range list "PENDING" "WON" "LOST" "PUSH" "VOID"}}
+                                  <li>
+                                    <form
+                                      hx-put="/legs/{{$leg.ID}}/result"
+                                      hx-target="#slip-panel"
+                                      hx-swap="outerHTML"
+                                    >
+                                      <input type="hidden" name="result" value="{{.}}">
+                                      <button
+                                        data-track="grade-leg"
+                                        type="submit"
+                                        class="block w-full px-3 py-1.5 text-left text-xs {{if eq . $leg.Result}}bg-accent-soft font-semibold text-surface-2-ink{{else}}text-surface-2-ink{{end}} hover:bg-surface-2"
+                                      >
+                                        {{.}}
+                                      </button>
+                                    </form>
+                                  </li>
+                                {{end}}
+                              </ul>
+                            </details>
+                          {{else if eq .Result "NEEDS_GRADING"}}
+                            <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
+                              {{resultLabel .Result .GradedBy}}
+                            </span>
+                          {{else}}
+                            {{template "leg-outcome-mark" (dict "Result" .Result "GradedBy" .GradedBy "Compact" false)}}
+                          {{end}}
+                        {{end}}
+                      </div>
+                    {{end}}
                     {{if .Movement}}
-                      <div class="mt-1.5">{{template "line-movement" .Movement}}</div>
+                      <div>{{template "line-movement" .Movement}}</div>
+                    {{end}}
+                    {{if .ResearchPreviewURL}}
+                      <div class="rounded-lg border border-line bg-surface px-3 pb-2.5 shadow-sm" data-bet-preview-body>
+                        <p class="pt-2 text-xs text-surface-ink-muted">Loading line drivers&hellip;</p>
+                      </div>
                     {{end}}
                     {{if .Reasoning.HasContent}}{{template "leg-reasoning-summary" .Reasoning}}{{end}}
+                    {{if or (and (not .ResearchPreviewURL) .ResearchURL) (and .Reasoning.Show (not .Reasoning.HasContent)) (gt $.Slip.MemberCount 1)}}
+                      <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-1.5">
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          {{if and (not .ResearchPreviewURL) .ResearchURL}}
+                            <a href="{{.ResearchURL}}" class="font-medium text-surface-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research &rarr;</a>
+                          {{end}}
+                          {{if and .Reasoning.Show (not .Reasoning.HasContent)}}{{template "leg-reasoning-action" .Reasoning}}{{end}}
+                        </div>
+                        {{if gt $.Slip.MemberCount 1}}
+                          <span class="text-2xs text-surface-ink-subtle">Picked by {{.OwnerFirstName}}</span>
+                        {{end}}
+                      </div>
+                    {{end}}
                   </div>
-                </div>
+                </details>
               </li>
             {{end}}
           </ul>
@@ -1183,16 +1239,6 @@
               {{if .Slip.Mode.Key}}
                 {{template "mode-emblem" .Slip.Mode}}
               {{end}}
-              {{if and .Slip.IsVersus .Slip.RulesSummary}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
-                  {{.Slip.RulesSummary}}
-                </span>
-              {{end}}
-              {{if .Slip.ScopeBadge}}
-                <span class="shrink-0 rounded-md border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">
-                  {{.Slip.ScopeBadge}}
-                </span>
-              {{end}}
             </div>
             <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-surface-ink-muted">
               {{if .Slip.HasCombinedOdds}}
@@ -1212,6 +1258,18 @@
                 </span>
               {{else}}
                 <span>{{.Slip.PickedCount}}/{{.Slip.TotalPicks}} picks</span>
+              {{end}}
+              {{if and .Slip.IsVersus .Slip.RulesSummary}}
+                <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span aria-hidden="true">&middot;</span>
+                  <span>{{.Slip.RulesSummary}}</span>
+                </span>
+              {{end}}
+              {{if .Slip.ScopeBadge}}
+                <span class="inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <span aria-hidden="true">&middot;</span>
+                  <span>{{.Slip.ScopeBadge}}</span>
+                </span>
               {{end}}
             </p>
           </div>
@@ -1358,19 +1416,195 @@
           <ul class="ui-ticket-rows">
             {{range .Legs}}
               {{$leg := .}}
-              <li id="slip-leg-{{.ID}}" class="ui-ticket-row px-2.5 py-2 sm:px-4{{if and (ne .Result "PENDING") (ne .Result "NEEDS_GRADING")}} ui-settled-row{{end}}"{{if and (ne .Result "PENDING") (ne .Result "NEEDS_GRADING")}} data-leg-result="{{.Result}}"{{end}}>
-                <div class="flex min-w-0 items-start gap-2.5">
-                  {{template "leg-visual" .Visual}}
-                  <div class="min-w-0 flex-1">
-                    <div class="flex items-start justify-between gap-2">
-                      <div class="flex min-w-0 flex-1 items-start gap-1.5">
-                        {{template "side-badge" .}}
-                        {{$sel := trimSidePrefix .SideBadge .Selection}}
-                        <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium"{{if ne $sel .Selection}} title="{{.Selection}}" aria-label="{{.Selection}}"{{end}}>{{$sel}}</p>
-                        {{template "leg-lint-symbol" .LintSymbol}}
+              <li id="slip-leg-{{.ID}}" class="ui-ticket-row{{if and (ne .Result "PENDING") (ne .Result "NEEDS_GRADING")}} ui-settled-row{{end}}"{{if and (ne .Result "PENDING") (ne .Result "NEEDS_GRADING")}} data-leg-result="{{.Result}}"{{end}}>
+                <details class="group" data-leg-accordion>
+                  <summary
+                    class="flex cursor-pointer list-none items-start gap-2.5 px-2.5 py-2 sm:px-4 [&::-webkit-details-marker]:hidden"
+                    {{if .ResearchPreviewURL}}
+                      hx-get="{{.ResearchPreviewURL}}"
+                      hx-trigger="click"
+                      data-load-once
+                      hx-target="next [data-bet-preview-body]"
+                      hx-swap="innerHTML"
+                    {{end}}
+                  >
+                    {{template "leg-visual" .Visual}}
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-start justify-between gap-2">
+                        <div class="flex min-w-0 flex-1 items-start gap-1.5">
+                          {{template "side-badge" .}}
+                          {{$sel := trimSidePrefix .SideBadge .Selection}}
+                          <p class="ui-identity-wrap min-w-0 flex-1 text-sm font-medium text-surface-ink"{{if ne $sel .Selection}} title="{{.Selection}}" aria-label="{{.Selection}}"{{end}}>{{$sel}}</p>
+                          {{template "leg-lint-symbol" .LintSymbol}}
+                        </div>
+                        <div class="flex shrink-0 items-center gap-1.5 pt-0.5 text-xs">
+                          <span class="inline-flex items-baseline gap-1 font-mono tabular-nums" data-leg-summary-price>
+                            <span class="text-surface-ink-muted">{{if .PriceChance.Price}}{{.PriceChance.Price}}{{else}}&mdash;{{end}}</span>
+                            {{if .Live}}
+                              {{if and .PriceChance.Chance (not .PriceChance.HideChance)}}
+                                <span class="font-semibold text-surface-ink" data-leg-summary-chance>{{.PriceChance.Chance}}</span>
+                              {{end}}
+                            {{else if .Review.Hit.Has}}
+                              <span class="font-semibold text-surface-ink" data-leg-summary-chance>{{.Review.Hit.Percent}}</span>
+                            {{else if and .PriceChance.Chance (not .PriceChance.HideChance)}}
+                              <span class="font-semibold text-surface-ink" data-leg-summary-chance>{{.PriceChance.Chance}}</span>
+                            {{end}}
+                          </span>
+                          <span class="ui-disclosure-chevron text-2xs leading-none text-surface-ink-muted" aria-hidden="true">&#9662;</span>
+                        </div>
+                      </div>
+                      {{if or .Review.Value.Badge (and .Movement .Movement.Moved) .SplitLine (ne .Result "PENDING") .Reasoning.HasContent}}
+                        <div class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-2xs text-surface-ink-muted group-open:hidden" data-leg-summary-signals>
+                          {{if .Review.Value.Badge}}
+                            <span class="inline-flex items-center gap-1 font-semibold {{if eq .Review.Value.Slug "good"}}text-grade-clean-ink{{else if eq .Review.Value.Slug "rip_off"}}text-danger-ink{{else}}text-surface-ink-muted{{end}}" data-leg-signal="value">
+                              <span aria-hidden="true">&bull;</span>{{.Review.Value.Tag}}
+                            </span>
+                          {{end}}
+                          {{if and .Movement .Movement.Moved}}
+                            <span class="font-medium {{if eq .Movement.Direction "favorable"}}text-positive-ink{{else if eq .Movement.Direction "unfavorable"}}text-warning-ink{{else}}text-surface-ink-muted{{end}}" data-leg-signal="movement">
+                              {{.Movement.Pill}}
+                            </span>
+                          {{end}}
+                          {{if .SplitLine}}
+                            <span class="text-surface-ink-subtle" data-leg-signal="split">Split line</span>
+                          {{end}}
+                          {{if .Reasoning.HasContent}}
+                            <span class="truncate text-surface-ink-subtle" data-leg-signal="take">{{if .Reasoning.Take}}&ldquo;{{.Reasoning.Take}}&rdquo;{{else}}Take added{{end}}</span>
+                          {{end}}
+                          {{if ne .Result "PENDING"}}
+                            {{if eq .Result "NEEDS_GRADING"}}
+                              <span class="font-semibold text-warning-ink">{{resultLabel .Result .GradedBy}}</span>
+                            {{else}}
+                              {{template "leg-outcome-mark" (dict "Result" .Result "GradedBy" .GradedBy "Compact" true)}}
+                            {{end}}
+                          {{end}}
+                        </div>
+                      {{end}}
+                    </div>
+                  </summary>
+                  <div class="ui-disclosure-body space-y-2 border-t border-line/70 bg-surface-2/40 px-2.5 py-2 text-xs text-surface-ink-muted sm:px-4" data-leg-drawer>
+                    {{if or .Review.Hit.Has .Review.Value.Badge .SplitLine .Movement (ne .Result "PENDING")}}
+                      <div class="flex flex-wrap items-center gap-2">
+                        {{if .Live}}{{template "leg-live-review-pills" .Review}}{{else}}{{template "leg-drawer-review" .Review}}{{end}}
+                        {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
+                        {{if .Movement}}{{template "line-movement" .Movement}}{{end}}
+                        {{if ne .Result "PENDING"}}
+                          {{if .CanGrade}}
+                            <details class="relative" data-leg-grade-menu>
+                              {{if eq .Result "NEEDS_GRADING"}}
+                                <summary
+                                  class="cursor-pointer list-none rounded-full border px-1.5 py-0.5 {{resultClass .Result}}"
+                                  title="Change grade"
+                                >{{resultLabel .Result .GradedBy}}</summary>
+                              {{else}}
+                                <summary
+                                  class="inline-flex cursor-pointer list-none items-center rounded-full [&::-webkit-details-marker]:hidden"
+                                  title="Change grade"
+                                >{{template "leg-outcome-mark" (dict "Result" .Result "GradedBy" .GradedBy "Compact" false)}}</summary>
+                              {{end}}
+                              <ul
+                                class="absolute left-0 z-20 mt-1 w-32 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl"
+                              >
+                                {{range list "PENDING" "WON" "LOST" "PUSH" "VOID"}}
+                                  <li>
+                                    <form
+                                      hx-put="/legs/{{$leg.ID}}/result"
+                                      hx-target="#slip-panel"
+                                      hx-swap="outerHTML"
+                                    >
+                                      <input type="hidden" name="result" value="{{.}}">
+                                      <button
+                                        data-track="grade-leg"
+                                        type="submit"
+                                        class="block w-full px-3 py-1.5 text-left text-xs {{if eq . $leg.Result}}bg-accent-soft font-semibold text-surface-2-ink{{else}}text-surface-2-ink{{end}} hover:bg-surface-2"
+                                      >
+                                        {{.}}
+                                      </button>
+                                    </form>
+                                  </li>
+                                {{end}}
+                              </ul>
+                            </details>
+                          {{else if eq .Result "NEEDS_GRADING"}}
+                            <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
+                              {{resultLabel .Result .GradedBy}}
+                            </span>
+                          {{else}}
+                            {{template "leg-outcome-mark" (dict "Result" .Result "GradedBy" .GradedBy "Compact" false)}}
+                          {{end}}
+                        {{end}}
+                      </div>
+                    {{end}}
+                    {{if .ResearchPreviewURL}}
+                      <div class="rounded-lg border border-line bg-surface px-3 pb-2.5 shadow-sm" data-bet-preview-body>
+                        <p class="pt-2 text-xs text-surface-ink-muted">Loading line drivers&hellip;</p>
+                      </div>
+                    {{end}}
+                    {{if .Reasoning.HasContent}}{{template "leg-reasoning-summary" .Reasoning}}{{end}}
+                    <div class="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-1.5">
+                      <div class="flex flex-wrap items-center gap-1.5">
+                        {{if and (not .ResearchPreviewURL) .ResearchURL}}
+                          <a href="{{.ResearchURL}}" class="font-medium text-surface-ink underline decoration-line-strong underline-offset-2 hover:opacity-75">Research &rarr;</a>
+                        {{end}}
+                        {{if and .Reasoning.Show (not .Reasoning.HasContent)}}{{template "leg-reasoning-action" .Reasoning}}{{end}}
+                        {{if .Votes.Has}}
+                          <span class="flex items-center gap-1" data-votes>
+                            {{if .Votes.CanVote}}
+                              <form
+                                hx-post="/legs/{{$leg.ID}}/vote"
+                                hx-target="#slip-panel"
+                                hx-swap="outerHTML"
+                              >
+                                <input type="hidden" name="value" value="{{.Votes.UpValue}}">
+                                <button
+                                  data-track="vote-up"
+                                  type="submit"
+                                  class="rounded-full border px-1.5 py-0.5 {{if eq .Votes.Mine 1}}border-accent bg-accent-soft text-surface-2-ink{{else}}border-line-strong bg-surface-2 text-surface-2-ink-muted{{end}}"
+                                  title="{{if eq .Votes.Mine 1}}Clear your up vote{{else}}Up vote{{end}}"
+                                >
+                                  &uarr; {{.Votes.Up}}
+                                </button>
+                              </form>
+                              <form
+                                hx-post="/legs/{{$leg.ID}}/vote"
+                                hx-target="#slip-panel"
+                                hx-swap="outerHTML"
+                              >
+                                <input type="hidden" name="value" value="{{.Votes.DownValue}}">
+                                <button
+                                  data-track="vote-down"
+                                  type="submit"
+                                  class="rounded-full border px-1.5 py-0.5 {{if eq .Votes.Mine -1}}border-danger bg-danger-soft text-danger-ink{{else}}border-line-strong bg-surface-2 text-surface-2-ink-muted{{end}}"
+                                  title="{{if eq .Votes.Mine -1}}Clear your down vote{{else}}Down vote{{end}}"
+                                >
+                                  &darr; {{.Votes.Down}}
+                                </button>
+                              </form>
+                            {{else}}
+                              <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-surface-2-ink-muted">
+                                &uarr; {{.Votes.Up}}
+                              </span>
+                              <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-surface-2-ink-muted">
+                                &darr; {{.Votes.Down}}
+                              </span>
+                            {{end}}
+                          </span>
+                        {{end}}
+                        {{if .AddURL}}
+                          <button
+                            data-track="add-bet"
+                            type="button"
+                            hx-get="{{.AddURL}}"
+                            hx-target="#bet-add-dialog-body"
+                            hx-swap="innerHTML"
+                            class="rounded border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink hover:border-accent"
+                          >
+                            + Add
+                          </button>
+                        {{end}}
                       </div>
                       {{if .CanEdit}}
-                        <span class="flex shrink-0 items-center gap-2 text-xs">
+                        <span class="flex shrink-0 items-center gap-2.5 text-xs">
                           <button
                             data-track="edit-leg"
                             type="button"
@@ -1394,127 +1628,16 @@
                             </button>
                           </form>
                         </span>
-                      {{else if not .Live}}
-                        <span class="shrink-0 text-xs text-surface-ink-muted">{{template "price-chance" (withoutChance .PriceChance)}}</span>
                       {{end}}
                     </div>
-                    <div class="mt-1 flex flex-wrap items-center gap-1 text-xs text-surface-ink-muted">
-                      {{if or .CanEdit .Live}}
-                        {{if .Live}}{{template "price-chance" (explainChance .PriceChance "live" (printf "/slips/%d" $.Slip.ID))}}{{else}}{{template "price-chance" (withoutChance .PriceChance)}}{{end}}
-                      {{end}}
-                      {{if .Live}}{{template "leg-live-review-pills" .Review}}{{else}}{{template "leg-review-pills" .Review}}{{end}}
-                      {{if .SplitLine}}{{template "split-line-badge" .SplitLine}}{{end}}
-                      {{if .Movement}}{{template "line-movement" .Movement}}{{end}}
-                      {{if .Votes.Has}}
-                        <span class="flex items-center gap-1" data-votes>
-                          {{if .Votes.CanVote}}
-                            <form
-                              hx-post="/legs/{{$leg.ID}}/vote"
-                              hx-target="#slip-panel"
-                              hx-swap="outerHTML"
-                            >
-                              <input type="hidden" name="value" value="{{.Votes.UpValue}}">
-                              <button
-                                data-track="vote-up"
-                                type="submit"
-                                class="rounded-full border px-1.5 py-0.5 {{if eq .Votes.Mine 1}}border-accent bg-accent-soft text-surface-2-ink{{else}}border-line-strong bg-surface-2 text-surface-2-ink-muted{{end}}"
-                                title="{{if eq .Votes.Mine 1}}Clear your up vote{{else}}Up vote{{end}}"
-                              >
-                                &uarr; {{.Votes.Up}}
-                              </button>
-                            </form>
-                            <form
-                              hx-post="/legs/{{$leg.ID}}/vote"
-                              hx-target="#slip-panel"
-                              hx-swap="outerHTML"
-                            >
-                              <input type="hidden" name="value" value="{{.Votes.DownValue}}">
-                              <button
-                                data-track="vote-down"
-                                type="submit"
-                                class="rounded-full border px-1.5 py-0.5 {{if eq .Votes.Mine -1}}border-danger bg-danger-soft text-danger-ink{{else}}border-line-strong bg-surface-2 text-surface-2-ink-muted{{end}}"
-                                title="{{if eq .Votes.Mine -1}}Clear your down vote{{else}}Down vote{{end}}"
-                              >
-                                &darr; {{.Votes.Down}}
-                              </button>
-                            </form>
-                          {{else}}
-                            <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-surface-2-ink-muted">
-                              &uarr; {{.Votes.Up}}
-                            </span>
-                            <span class="rounded-full border border-line-strong bg-surface-2 px-1.5 py-0.5 text-surface-2-ink-muted">
-                              &darr; {{.Votes.Down}}
-                            </span>
-                          {{end}}
-                        </span>
-                      {{end}}
-                      {{if .AddURL}}
-                        <button
-                          data-track="add-bet"
-                          type="button"
-                          hx-get="{{.AddURL}}"
-                          hx-target="#bet-add-dialog-body"
-                          hx-swap="innerHTML"
-                          class="rounded border border-line-strong bg-surface-2 px-2 py-0.5 text-2xs font-medium text-surface-2-ink hover:border-accent"
-                        >
-                          + Add
-                        </button>
-                      {{end}}
-                      {{if ne .Result "PENDING"}}
-                        {{if .CanGrade}}
-                          <details class="relative" data-leg-grade-menu>
-                            {{if eq .Result "NEEDS_GRADING"}}
-                              <summary
-                                class="cursor-pointer list-none rounded-full border px-1.5 py-0.5 {{resultClass .Result}}"
-                                title="Change grade"
-                              >{{resultLabel .Result .GradedBy}}</summary>
-                            {{else}}
-                              <summary
-                                class="inline-flex cursor-pointer list-none items-center rounded-full [&::-webkit-details-marker]:hidden"
-                                title="Change grade"
-                              >{{template "leg-outcome-mark" (dict "Result" .Result "GradedBy" .GradedBy "Compact" false)}}</summary>
-                            {{end}}
-                            <ul
-                              class="absolute left-0 z-20 mt-1 w-32 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-xl"
-                            >
-                              {{range list "PENDING" "WON" "LOST" "PUSH" "VOID"}}
-                                <li>
-                                  <form
-                                    hx-put="/legs/{{$leg.ID}}/result"
-                                    hx-target="#slip-panel"
-                                    hx-swap="outerHTML"
-                                  >
-                                    <input type="hidden" name="result" value="{{.}}">
-                                    <button
-                                      data-track="grade-leg"
-                                      type="submit"
-                                      class="block w-full px-3 py-1.5 text-left text-xs {{if eq . $leg.Result}}bg-accent-soft font-semibold text-surface-2-ink{{else}}text-surface-2-ink{{end}} hover:bg-surface-2"
-                                    >
-                                      {{.}}
-                                    </button>
-                                  </form>
-                                </li>
-                              {{end}}
-                            </ul>
-                          </details>
-                        {{else if eq .Result "NEEDS_GRADING"}}
-                          <span class="rounded-full border px-1.5 py-0.5 {{resultClass .Result}}">
-                            {{resultLabel .Result .GradedBy}}
-                          </span>
-                        {{else}}
-                          {{template "leg-outcome-mark" (dict "Result" .Result "GradedBy" .GradedBy "Compact" false)}}
-                        {{end}}
-                      {{end}}
-                      {{template "bet-research-control" (dict "PreviewURL" .ResearchPreviewURL "URL" .ResearchURL "Pill" false)}}
-                      {{if and .Reasoning.Show (not .Reasoning.HasContent)}}{{template "leg-reasoning-action" .Reasoning}}{{end}}
-                    </div>
-                    {{if .Reasoning.HasContent}}{{template "leg-reasoning-summary" .Reasoning}}{{end}}
-                    {{with .Live}}
-                      {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $.Slip.ID "IsShare" false)}}
-                      {{if $leg.LiveResearchURL}}<div class="mt-1">{{template "live-leg-research-disclosure" $leg}}</div>{{end}}
-                    {{end}}
                   </div>
-                </div>
+                </details>
+                {{with .Live}}
+                  <div class="px-2.5 pb-2 sm:px-4">
+                    {{template "leg-live-progress-block" (dict "Live" . "LegID" $leg.ID "SlipID" $.Slip.ID "IsShare" false)}}
+                    {{if $leg.LiveResearchURL}}<div class="mt-1">{{template "live-leg-research-disclosure" $leg}}</div>{{end}}
+                  </div>
+                {{end}}
               </li>
             {{else}}
               <li class="ui-ticket-row px-2.5 py-2 text-sm text-surface-ink-subtle sm:px-4">No legs yet.</li>
@@ -2459,8 +2582,8 @@
 
 {{define "slip-compounding-card"}}
   {{if .Show}}
-    <div class="bg-surface-2/50 px-2.5 py-2 sm:px-4" data-slip-compounding>
-      <div class="mb-2 flex items-center justify-between gap-2 text-2xs font-medium text-surface-ink-muted">
+    <div class="bg-surface-2/50 px-2.5 py-2 sm:px-4" data-slip-compounding data-compounding-compact>
+      <div class="mb-1.5 flex items-center justify-between gap-2 text-2xs font-medium text-surface-ink-muted">
         <span>Hit chance by legs</span>
         {{if .VigNote}}
           <span class="truncate font-mono text-2xs font-medium text-surface-ink tabular-nums" data-compounding-vig>{{.VigNote}}</span>
@@ -2469,26 +2592,26 @@
         {{end}}
       </div>
       {{if .Bars}}
-        <div class="space-y-1" data-compounding-staircase>
+        <div class="flex items-end gap-1.5" data-compounding-staircase>
           {{range .Bars}}
-            <div class="flex items-center gap-2"{{if .Current}} data-compounding-current{{end}}>
-              <span class="w-12 shrink-0 text-2xs tabular-nums {{if .Current}}font-semibold text-surface-ink{{else}}text-surface-ink-muted{{end}}">{{.Label}}</span>
-              <div class="flex min-w-0 flex-1 items-center gap-1.5">
+            <div class="flex min-w-0 flex-1 flex-col items-center gap-0.5"{{if .Current}} data-compounding-current{{end}}>
+              <span class="font-mono text-2xs leading-none tabular-nums {{if .Current}}font-bold text-surface-ink{{else}}text-surface-ink-muted{{end}}">{{.Percent}}</span>
+              <div class="flex h-7 w-full items-end justify-center rounded-sm bg-line/35 px-1 pt-0.5">
                 <div
-                  class="h-2.5 min-w-[4px] rounded-full {{if not .Current}}bg-line-strong/60{{end}}"
-                  style="width: {{printf "%.1f" .WidthPct}}%;{{if .Current}} background-color: var(--chance-{{.Band}}-border);{{end}}"
+                  class="w-full min-h-[3px] rounded-t-sm {{if not .Current}}bg-line-strong/75{{end}}"
+                  style="height: {{printf "%.1f" .WidthPct}}%;{{if .Current}} background-color: var(--chance-{{.Band}}-border);{{end}}"
                 ></div>
-                <span class="shrink-0 font-mono text-xs tabular-nums {{if .Current}}font-bold text-surface-ink{{else}}text-surface-ink-muted{{end}}">{{.Percent}}{{if .Current}} <span class="font-sans text-2xs font-medium text-surface-ink-muted">&larr; now</span>{{end}}</span>
               </div>
+              <span class="truncate text-2xs leading-none tabular-nums {{if .Current}}font-semibold text-surface-ink{{else}}text-surface-ink-muted{{end}}">{{.Label}}</span>
             </div>
           {{end}}
         </div>
       {{end}}
       {{if .PlayerCompare}}
-        <p class="mt-2 text-2xs font-medium leading-snug text-surface-ink" data-compounding-player-estimate>{{.PlayerCompareLine}}</p>
+        <p class="mt-1.5 text-2xs font-medium leading-snug text-surface-ink" data-compounding-player-estimate>{{.PlayerCompareLine}}</p>
       {{end}}
       {{if .Takeaway}}
-        <p class="mt-2 text-2xs leading-snug text-surface-ink-muted" data-compounding-takeaway>{{.Takeaway}}</p>
+        <p class="mt-1.5 text-2xs leading-snug text-surface-ink-muted" data-compounding-takeaway>{{.Takeaway}}</p>
       {{end}}
     </div>
   {{end}}
