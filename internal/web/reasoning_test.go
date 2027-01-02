@@ -50,23 +50,30 @@ func TestLegReasoningSheetSavesAndShowsOnSlipAndTray(t *testing.T) {
 	require.Equal(t, http.StatusOK, sheet.Code, sheet.Body.String())
 	sheetBody := html.UnescapeString(sheet.Body.String())
 	for _, want := range []string{
-		"What chance do you give it?",
-		"Vegas Hit chance:",
-		"Pure vibes",
-		"Less likely -5% (",
-		"Same as Vegas (",
-		"Slight +5% (",
-		"Strong +10% (",
-		"Custom %",
-		"Why?",
-		"Biggest risk?",
 		"One-line take",
 		`maxlength="140"`,
+		"data-reasoning-take-count",
+		"Your read",
+		"Vegas Hit chance:",
+		"Vibes",
+		"-5%",
+		"+5%",
+		"+10%",
+		"Custom",
+		"Why?",
+		"data-reasoning-tag-count",
+		"Biggest risk?",
 		"Save",
-		"Clear",
 	} {
 		assert.Contains(t, sheetBody, want)
 	}
+	assert.NotContains(t, sheetBody, `name="action"`, "empty take hides Clear button")
+	assert.NotContains(
+		t,
+		sheetBody,
+		`value="vibes" class="sr-only" data-reasoning-tag`,
+		"Why? omits duplicate Vibes tag",
+	)
 	assert.Contains(t, sheetBody, fmt.Sprintf(`hx-put="/legs/%d/reasoning"`, leg.ID))
 
 	saved := putForm(t, fixture.handler, sheetPath, url.Values{
@@ -155,7 +162,7 @@ func TestLegReasoningSheetEditsOnPreKickoffLockedSlip(t *testing.T) {
 	panel := getPath(t, fixture.handler, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID))
 	require.Equal(t, http.StatusOK, panel.Code, panel.Body.String())
 	panelBody := html.UnescapeString(panel.Body.String())
-	assert.Contains(t, panelBody, "Pure vibes")
+	assert.Contains(t, panelBody, "Vibes")
 	assert.Contains(t, panelBody, "Locked but still taking notes.")
 	assert.Contains(t, panelBody, "Edit take")
 	assert.Contains(t, panelBody, fmt.Sprintf(`hx-get="/legs/%d/reasoning"`, leg.ID))
@@ -271,7 +278,7 @@ func TestLegReasoningCustomBelowVegasWarnsAndClampsLowAnchor(t *testing.T) {
 	assert.Equal(t, 1, *stored.EstHitPct, "Less likely floors at 1%")
 	reopened := getPath(t, fixture.handler, sheetPath)
 	require.Equal(t, http.StatusOK, reopened.Code, reopened.Body.String())
-	assert.Contains(t, html.UnescapeString(reopened.Body.String()), "Less likely -5% (1%)")
+	assert.Contains(t, html.UnescapeString(reopened.Body.String()), "Less -5% (1%)")
 }
 
 func TestLegReasoningWarningIsOwnerOnly(t *testing.T) {
@@ -480,4 +487,89 @@ func TestSlipPanelMarksAddTakeForOwnPreKickoffLeg(t *testing.T) {
 	body := html.UnescapeString(panel.Body.String())
 	assert.Contains(t, body, "Add take")
 	assert.Contains(t, body, fmt.Sprintf(`hx-get="/legs/%d/reasoning"`, leg.ID))
+}
+
+func TestLegReasoningSheetDefaultsToVibesAndSupportsSaveNextAndCompactSignals(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 2)
+	game := addGame(t, fixture, gameKickoff())
+	addGameOdds(t, fixture.store, game.ID)
+	leg1 := addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     &game.ID,
+		MarketType: "ML",
+		Selection:  "BUF ML",
+		Team:       new("BUF"),
+		Side:       new("TEAM"),
+		Odds:       -110,
+	})
+	leg2 := addStoredLeg(t, fixture, db.Leg{
+		UserID:     fixture.user.ID,
+		GameID:     &game.ID,
+		MarketType: "TOTAL",
+		Selection:  "Over 47.5",
+		Side:       new("OVER"),
+		Odds:       -110,
+	})
+
+	sheet1 := getPath(t, fixture.handler, fmt.Sprintf("/legs/%d/reasoning", leg1.ID))
+	require.Equal(t, http.StatusOK, sheet1.Code, sheet1.Body.String())
+	body1 := html.UnescapeString(sheet1.Body.String())
+	assert.Contains(t, body1, `data-reasoning-tier="vibes"`)
+	assert.Contains(t, body1, fmt.Sprintf(`data-reasoning-next-url="/legs/%d/reasoning"`, leg2.ID))
+	assert.Contains(t, body1, "Save & next")
+	assert.Contains(t, body1, "data-reasoning-ticket-prob=")
+	assert.Contains(t, body1, "data-reasoning-leg-prob=")
+
+	// Save a below-Vegas read on leg1 without prose take: negative delta shows on card,
+	// Clear now appears in sheet, and collapsed locked row shows compact signal instead of "Take added".
+	saved := putForm(t, fixture.handler, fmt.Sprintf("/legs/%d/reasoning", leg1.ID), url.Values{
+		"conviction_tier": {slips.ConvictionLess},
+		"reason_tags":     {slips.ReasonMatchup},
+	})
+	require.Equal(t, http.StatusOK, saved.Code, saved.Body.String())
+
+	sheet1After := getPath(t, fixture.handler, fmt.Sprintf("/legs/%d/reasoning", leg1.ID))
+	require.Equal(t, http.StatusOK, sheet1After.Code, sheet1After.Body.String())
+	assert.Contains(t, html.UnescapeString(sheet1After.Body.String()), `value="clear"`)
+
+	panelOpen := getPath(t, fixture.handler, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID))
+	require.Equal(t, http.StatusOK, panelOpen.Code, panelOpen.Body.String())
+	assert.Contains(t, html.UnescapeString(panelOpen.Body.String()), "-5 pts vs Vegas")
+
+	locked := postForm(t, fixture.handler, fmt.Sprintf("/slips/%d/finalize", fixture.slip.ID), url.Values{})
+	require.Equal(t, http.StatusOK, locked.Code, locked.Body.String())
+
+	panelLocked := getPath(t, fixture.handler, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID))
+	require.Equal(t, http.StatusOK, panelLocked.Code, panelLocked.Body.String())
+	lockedBody := html.UnescapeString(panelLocked.Body.String())
+	assert.NotContains(t, lockedBody, "Take added")
+	assert.Contains(t, lockedBody, "Matchup")
+}
+
+func TestSlipPitchSavesAndRendersOnPanelAndShare(t *testing.T) {
+	t.Parallel()
+
+	fixture := newSlipFixture(t, 1)
+	pitchPath := fmt.Sprintf("/slips/%d/pitch", fixture.slip.ID)
+
+	tooLong := putForm(t, fixture.handler, pitchPath, url.Values{
+		"pitch": {strings.Repeat("a", slips.MaxReasoningTakeRunes+1)},
+	})
+	assert.Equal(t, http.StatusUnprocessableEntity, tooLong.Code)
+
+	saved := putForm(t, fixture.handler, pitchPath, url.Values{
+		"pitch": {"  All-dome shootout stack.  "},
+	})
+	require.Equal(t, http.StatusOK, saved.Code, saved.Body.String())
+	assert.Equal(t, "slip-updated", saved.Header().Get("Hx-Trigger"))
+
+	panel := getPath(t, fixture.handler, fmt.Sprintf("/slips/%d/panel", fixture.slip.ID))
+	require.Equal(t, http.StatusOK, panel.Code, panel.Body.String())
+	assert.Contains(t, html.UnescapeString(panel.Body.String()), "All-dome shootout stack.")
+
+	share := getPath(t, fixture.handler, fmt.Sprintf("/slips/%d/share-card", fixture.slip.ID))
+	require.Equal(t, http.StatusOK, share.Code, share.Body.String())
+	assert.Contains(t, html.UnescapeString(share.Body.String()), "All-dome shootout stack.")
 }

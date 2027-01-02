@@ -499,7 +499,7 @@ func TestSuggestKellyConvictionBounds(t *testing.T) {
 		assert.Equal(t, "$5 · market $6, nudged for your read", got.Label)
 	})
 
-	t.Run("pure vibes trims to seventy five percent and notes both amounts", func(t *testing.T) {
+	t.Run("vibes matches market baseline without discount", func(t *testing.T) {
 		t.Parallel()
 		in := bankroll.KellyInput{
 			Available:   200,
@@ -518,27 +518,8 @@ func TestSuggestKellyConvictionBounds(t *testing.T) {
 			DecimalOdds: parlay.AmericanToDecimal(264),
 		})
 		got := bankroll.SuggestKelly(in)
-		assert.InDelta(t, market.Scale*0.75, got.Scale, 1e-9)
-		assert.InDelta(t, 4.5, got.Amount, 1e-9)
-		assert.Equal(t, "$4.50 · 0.45u", got.Label)
-		assert.Equal(t, "Vibes pick — kept light at $4.50 (market-scaled $6).", got.Note)
-	})
-
-	t.Run("pure vibes scale floors at fifteen percent", func(t *testing.T) {
-		t.Parallel()
-		got := bankroll.SuggestKelly(bankroll.KellyInput{
-			Available:   200,
-			BaseUnitPct: 5,
-			FairProb:    1.0 / 26.0,
-			DecimalOdds: 27,
-			Conviction: bankroll.ConvictionInput{
-				VibesCount: 1,
-				TotalCount: 1,
-			},
-		})
-		assert.InDelta(t, 0.15, got.Scale, 1e-9)
-		assert.InDelta(t, 1.5, got.Amount, 1e-9)
-		assert.Equal(t, "Vibes pick — kept light at $1.50 (market-scaled $2).", got.Note)
+		assert.Equal(t, market, got)
+		assert.Empty(t, got.Note)
 	})
 
 	t.Run("rated leg takes precedence over a vibes teammate", func(t *testing.T) {
@@ -596,7 +577,7 @@ func TestSuggestHorizonConvictionBounds(t *testing.T) {
 		assert.Equal(t, market, got)
 	})
 
-	t.Run("pure vibes trims the per-bet stake only", func(t *testing.T) {
+	t.Run("vibes matches horizon market pace without discount", func(t *testing.T) {
 		t.Parallel()
 		in := base
 		in.Conviction = bankroll.ConvictionInput{
@@ -604,10 +585,8 @@ func TestSuggestHorizonConvictionBounds(t *testing.T) {
 			TotalCount: 1,
 		}
 		got := bankroll.SuggestHorizon(in)
-		assert.InDelta(t, 75, got.Amount, 1e-9)
-		assert.InDelta(t, 200, got.WeeklyBudget, 1e-9)
-		assert.Equal(t, "$75/bet · $200/wk to last 1 wk", got.Label)
-		assert.Equal(t, "Vibes pick — kept light at $75 (market-scaled $100).", got.Note)
+		assert.Equal(t, market, got)
+		assert.Empty(t, got.Note)
 	})
 
 	t.Run("rated leg with a vibes teammate stays on market pace", func(t *testing.T) {

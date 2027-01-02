@@ -51,6 +51,7 @@ func (h *slipHandlers) Routes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /slips/{id}/members", h.addMember)
 	mux.HandleFunc("DELETE /slips/{id}/members/{userID}", h.removeMember)
 	mux.HandleFunc("PATCH /slips/{id}", h.updateSlip)
+	mux.HandleFunc("PUT /slips/{id}/pitch", h.setSlipPitch)
 	mux.HandleFunc("POST /slips/{id}/legs", h.addLeg)
 	mux.HandleFunc("POST /slips/{id}/legs/batch", h.addLegsBatch)
 	mux.HandleFunc("GET /legs/{id}/edit", h.editLegForm)

@@ -22,7 +22,6 @@ const (
 	convictionPlayerWeight = 0.25
 	minConvictionRatio     = 0.75
 	maxConvictionRatio     = 1.25
-	vibesTrim              = 0.75
 )
 
 // ConvictionInput summarizes a pick ticket's player estimates for a bounded
@@ -73,8 +72,8 @@ type Suggestion struct {
 // SuggestKelly scales the player's base unit down smoothly as the hit chance
 // drops, instead of cutting straight to zero on vigged parlays. A profit boost
 // nudges the scale up, capped at 1.25 units. Player conviction shrinks toward
-// the market chance and can shift the scale by at most 25%, while pure-vibes
-// tickets are trimmed to 75% of the market-scaled stake.
+// the market chance and can shift the scale by at most 25%, while vibes-only
+// tickets match the market-scaled stake.
 func SuggestKelly(in KellyInput) Suggestion {
 	baseUnitPct := in.BaseUnitPct
 	if !(baseUnitPct > 0) || math.IsNaN(baseUnitPct) || math.IsInf(baseUnitPct, 0) {
@@ -109,18 +108,6 @@ func SuggestKelly(in KellyInput) Suggestion {
 	}
 	if amount <= 0 {
 		suggestion.Label = FormatDollars(0)
-		return suggestion
-	}
-	pureVibes := in.Conviction.VibesCount > 0 && in.Conviction.RatedCount == 0
-	if pureVibes {
-		if amount != marketAmount {
-			suggestion.Note = fmt.Sprintf(
-				"Vibes pick — kept light at %s (market-scaled %s).",
-				FormatDollars(amount),
-				FormatDollars(marketAmount),
-			)
-		}
-		suggestion.Label = formatKellyLabel(amount, suggestion.Units)
 		return suggestion
 	}
 	if amount != marketAmount {
@@ -159,9 +146,6 @@ func convictionAdjustedScale(
 		ratio := clampFloat(blendedScale/marketScale, minConvictionRatio, maxConvictionRatio)
 		return marketScale * ratio
 	}
-	if conviction.VibesCount > 0 && conviction.RatedCount == 0 {
-		return math.Max(marketScale*vibesTrim, minKellyScale)
-	}
 	return marketScale
 }
 
@@ -174,8 +158,7 @@ func formatKellyLabel(amount, units float64) string {
 
 // SuggestHorizon spreads the remaining available bankroll across the horizon's
 // remaining weeks and bets, returning a per-bet stake and a headline budget.
-// High conviction never raises the horizon budget, while pure-vibes tickets
-// trim the per-bet amount to 75% of the paced stake.
+// Conviction never shifts the horizon budget.
 func SuggestHorizon(in HorizonInput) Suggestion {
 	period := in.Period
 	if !period.Valid() {
@@ -196,22 +179,7 @@ func SuggestHorizon(in HorizonInput) Suggestion {
 		available = 0
 	}
 	weeklyBudget := available / float64(weeksLeft)
-	marketAmount := RoundFriendly(math.Min(available/float64(remainingBets), available), available)
-	amount := marketAmount
-	note := ""
-	if in.Conviction.VibesCount > 0 && in.Conviction.RatedCount == 0 {
-		amount = RoundFriendly(
-			math.Min(available/float64(remainingBets)*vibesTrim, available),
-			available,
-		)
-		if amount != marketAmount {
-			note = fmt.Sprintf(
-				"Vibes pick — kept light at %s (market-scaled %s).",
-				FormatDollars(amount),
-				FormatDollars(marketAmount),
-			)
-		}
-	}
+	amount := RoundFriendly(math.Min(available/float64(remainingBets), available), available)
 
 	return Suggestion{
 		Mode:          db.SizingModeHorizon,
@@ -226,7 +194,6 @@ func SuggestHorizon(in HorizonInput) Suggestion {
 			weeksLeft,
 			weeksWord(weeksLeft),
 		),
-		Note: note,
 	}
 }
 

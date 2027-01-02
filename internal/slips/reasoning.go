@@ -78,6 +78,15 @@ var reasonTagOrder = []string{
 	ReasonWeather,
 	ReasonScript,
 	ReasonLineValue,
+}
+
+var allReasonTagOrder = []string{
+	ReasonMatchup,
+	ReasonVolume,
+	ReasonInjury,
+	ReasonWeather,
+	ReasonScript,
+	ReasonLineValue,
 	ReasonVibes,
 }
 
@@ -114,7 +123,7 @@ type ReasoningInput struct {
 func ConvictionTierLabel(tier string) string {
 	switch tier {
 	case ConvictionVibes:
-		return "Pure vibes / Homer"
+		return "Vibes"
 	case ConvictionLess:
 		return "Less likely"
 	case ConvictionSame:
@@ -234,6 +243,32 @@ func (s *Service) SetLegReasoning(
 	return updated, nil
 }
 
+// SetSlipPitch replaces a slip's optional one-line pitch. Any slip member may
+// set or clear it on DRAFT, OPEN, or LOCKED slips; GRADED slips refuse edits.
+func (s *Service) SetSlipPitch(ctx context.Context, actorID, slipID int64, rawPitch string) (db.Slip, error) {
+	pitch := strings.Join(strings.Fields(rawPitch), " ")
+	if utf8.RuneCountInString(pitch) > MaxReasoningTakeRunes {
+		return db.Slip{}, ErrReasoningTakeTooLong
+	}
+	var updated db.Slip
+	err := s.store.Tx(ctx, func(tx *db.Store) error {
+		slip, _, _, err := loadSlip(ctx, tx, slipID, actorID)
+		if err != nil {
+			return err
+		}
+		if slip.Status == db.SlipGraded {
+			return ErrSlipGraded
+		}
+		updated, err = tx.UpdateSlipPitch(ctx, slipID, pitch)
+		return err
+	})
+	if err != nil {
+		return db.Slip{}, fmt.Errorf("set pitch on slip %d: %w", slipID, err)
+	}
+	s.notify(slipID)
+	return updated, nil
+}
+
 func checkReasoningKickoff(
 	ctx context.Context,
 	tx *db.Store,
@@ -302,7 +337,7 @@ func normalizeReasonTags(raw []string) ([]string, error) {
 		}
 	}
 	tags := make([]string, 0, len(seen))
-	for _, code := range reasonTagOrder {
+	for _, code := range allReasonTagOrder {
 		if seen[code] {
 			tags = append(tags, code)
 		}

@@ -82,10 +82,10 @@ export function syncReasoningChipStyles(form: HTMLFormElement): void {
     const active = Boolean(input && input.checked);
     label.classList.toggle("border-accent", active);
     label.classList.toggle("bg-accent-soft", active);
-    label.classList.toggle("text-ink", active);
+    label.classList.toggle("text-surface-2-ink", active);
     label.classList.toggle("border-line-strong", !active);
     label.classList.toggle("bg-surface-2", !active);
-    label.classList.toggle("text-ink-muted", !active);
+    label.classList.toggle("text-surface-2-ink-muted", !active);
   }
 }
 
@@ -96,6 +96,72 @@ export function syncReasoningTagLimit(form: HTMLFormElement): void {
   for (const box of boxes) {
     box.disabled = !box.checked && checked >= limit;
   }
+  const count = form.querySelector("[data-reasoning-tag-count]");
+  if (count) {
+    count.textContent = `${checked}/${limit}`;
+  }
+}
+
+export function syncReasoningTakeCount(form: HTMLFormElement): void {
+  const input = form.querySelector<HTMLInputElement>("[data-reasoning-take]");
+  const count = form.querySelector("[data-reasoning-take-count]");
+  if (!input || !count) {
+    return;
+  }
+  const max = Number(form.dataset.reasoningMaxTake || "140");
+  const length = Array.from(input.value || "").length;
+  count.textContent = `${length}/${max}`;
+}
+
+export function syncReasoningImpact(form: HTMLFormElement): void {
+  const impact = form.querySelector("[data-reasoning-impact]");
+  if (!impact) {
+    return;
+  }
+  const anchor = Number(form.dataset.reasoningAnchor || "");
+  if (!Number.isFinite(anchor) || anchor <= 0) {
+    return;
+  }
+  const tier = reasoningSelectedTier(form);
+  let estimate = NaN;
+  if (tier === "custom") {
+    const input = form.querySelector<HTMLInputElement>("[data-reasoning-est]");
+    estimate = input ? Number(input.value) : NaN;
+  } else if (tier && tier !== "vibes") {
+    const chip = form.querySelector<HTMLInputElement>('input[name="conviction_tier"]:checked');
+    estimate = chip && chip.dataset.percent ? Number(chip.dataset.percent) : NaN;
+  }
+
+  const ticketProb = Number(form.dataset.reasoningTicketProb || "");
+  const legProb = Number(form.dataset.reasoningLegProb || "");
+  const hasTicket =
+    Number.isFinite(ticketProb) &&
+    ticketProb > 0 &&
+    ticketProb < 1 &&
+    Number.isFinite(legProb) &&
+    legProb > 0 &&
+    legProb < 1;
+
+  if (!Number.isFinite(estimate) || estimate <= 0 || tier === "vibes" || tier === "") {
+    let text = `Matches Vegas (${Math.round(anchor)}%)`;
+    if (hasTicket) {
+      text += ` · Ticket: ${Math.round(ticketProb * 100)}%`;
+    }
+    impact.textContent = text;
+    return;
+  }
+
+  const rounded = Math.round(estimate);
+  const delta = rounded - Math.round(anchor);
+  const deltaStr = delta > 0 ? `+${delta} pts vs Vegas` : delta < 0 ? `${delta} pts vs Vegas` : "same as Vegas";
+  let text = `Your read: ${rounded}% (${deltaStr})`;
+  if (hasTicket) {
+    const basePct = Math.round(ticketProb * 100);
+    const nextProb = Math.min(Math.max((ticketProb / legProb) * (rounded / 100), 0.01), 0.99);
+    const nextPct = Math.round(nextProb * 100);
+    text += ` · Ticket: ${basePct}% → ${nextPct}%`;
+  }
+  impact.textContent = text;
 }
 
 export function syncReasoningCustom(form: HTMLFormElement): void {
@@ -173,7 +239,9 @@ export function initReasoningForm(form: HTMLFormElement | null): void {
   }
   syncReasoningChipStyles(form);
   syncReasoningTagLimit(form);
+  syncReasoningTakeCount(form);
   syncReasoningCustom(form);
+  syncReasoningImpact(form);
   updateReasoningWarning(form);
 }
 
@@ -244,6 +312,7 @@ export function initForms(ctx: ClientContext, doc: Document = document, win: Win
       updateReasoningEstForTier(form, (target as HTMLInputElement).value, target as HTMLElement);
       syncReasoningChipStyles(form);
       syncReasoningCustom(form);
+      syncReasoningImpact(form);
       updateReasoningWarning(form);
       return;
     }
@@ -252,13 +321,82 @@ export function initForms(ctx: ClientContext, doc: Document = document, win: Win
     }
   });
 
-  doc.addEventListener("input", (event) => {
+  doc.addEventListener("click", (event) => {
     const target = event.target instanceof Element ? event.target : null;
-    if (!target || !target.matches("[data-reasoning-slider], [data-reasoning-est]")) {
+    if (!target) {
       return;
     }
     const form = reasoningFormFor(target);
     if (!form) {
+      return;
+    }
+    const stepBtn = target.closest<HTMLElement>("[data-reasoning-step]");
+    if (stepBtn) {
+      const delta = Number(stepBtn.dataset.reasoningStep || "0");
+      const input = form.querySelector<HTMLInputElement>("[data-reasoning-est]");
+      const slider = form.querySelector<HTMLInputElement>("[data-reasoning-slider]");
+      if (input && Number.isFinite(delta) && delta !== 0) {
+        const cur = Number(input.value || form.dataset.reasoningAnchor || "50");
+        const next = Math.min(99, Math.max(1, (Number.isFinite(cur) ? Math.round(cur) : 50) + delta));
+        input.value = String(next);
+        if (slider) {
+          slider.value = String(next);
+        }
+        syncReasoningImpact(form);
+        updateReasoningWarning(form);
+      }
+      return;
+    }
+    const saveNextBtn = target.closest<HTMLElement>("[data-reasoning-save-next]");
+    if (saveNextBtn) {
+      form.dataset.reasoningAdvanceNext = "1";
+      return;
+    }
+    const submitBtn = target.closest<HTMLButtonElement>('button[type="submit"]');
+    if (submitBtn) {
+      delete form.dataset.reasoningAdvanceNext;
+      if (submitBtn.value === "clear") {
+        form.dataset.reasoningClearing = "1";
+      } else {
+        delete form.dataset.reasoningClearing;
+      }
+    }
+  });
+
+  // Tap-again-to-clear for Biggest risk? radio chips.
+  doc.addEventListener("pointerdown", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const label = target?.closest("label");
+    const risk = label?.querySelector<HTMLInputElement>("[data-reasoning-risk]");
+    if (risk) {
+      risk.dataset.wasChecked = risk.checked ? "1" : "";
+    }
+  });
+  doc.addEventListener("click", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    const label = target?.closest("label");
+    const risk = label?.querySelector<HTMLInputElement>("[data-reasoning-risk]");
+    if (risk && risk.dataset.wasChecked === "1") {
+      event.preventDefault();
+      risk.checked = false;
+      delete risk.dataset.wasChecked;
+    }
+  });
+
+  doc.addEventListener("input", (event) => {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target) {
+      return;
+    }
+    const form = reasoningFormFor(target);
+    if (!form) {
+      return;
+    }
+    if (target.matches("[data-reasoning-take]")) {
+      syncReasoningTakeCount(form);
+      return;
+    }
+    if (!target.matches("[data-reasoning-slider], [data-reasoning-est]")) {
       return;
     }
     const input = form.querySelector<HTMLInputElement>("[data-reasoning-est]");
@@ -273,6 +411,7 @@ export function initForms(ctx: ClientContext, doc: Document = document, win: Win
     if (value) {
       value.textContent = `${targetInput.value || "0"}%`;
     }
+    syncReasoningImpact(form);
     updateReasoningWarning(form);
   });
 

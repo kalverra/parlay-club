@@ -274,6 +274,7 @@ type Slip struct {
 	WeekID        int64
 	ScheduleID    *int64
 	Name          string
+	Pitch         string
 	SlateScope    SlateScope
 	GameIDs       []string // populated when SlateScope == SlateScopeCustom
 	LegsPerMember int
@@ -302,7 +303,7 @@ type SlipMember struct {
 
 // slipColumns is the column list every slip query scans, in scanSlip order.
 const slipColumns = `
-	id, group_id, week_id, schedule_id, name, slate_scope, legs_per_member,
+	id, group_id, week_id, schedule_id, name, pitch, slate_scope, legs_per_member,
 	mode, chance_rule, chance_min_pct, chance_max_pct, status, result, created_at`
 
 // CreateSlip adds a slip and its members in one transaction. The name is
@@ -1015,6 +1016,7 @@ func scanUserSlipRow(row rowScanner) (UserSlipRow, error) {
 		&out.Slip.WeekID,
 		&scheduleID,
 		&out.Slip.Name,
+		&out.Slip.Pitch,
 		&slateScope,
 		&out.Slip.LegsPerMember,
 		&mode,
@@ -1373,6 +1375,25 @@ func (s *Store) UpdateSlipName(ctx context.Context, slipID int64, name string) (
 	return s.SlipByID(ctx, slipID)
 }
 
+// UpdateSlipPitch replaces a slip's optional one-line pitch. A missing slip
+// wraps ErrSlipNotFound.
+func (s *Store) UpdateSlipPitch(ctx context.Context, slipID int64, pitch string) (Slip, error) {
+	result, err := s.conn().ExecContext(ctx, `
+		UPDATE slips SET pitch = ?
+		WHERE id = ?`, pitch, slipID)
+	if err != nil {
+		return Slip{}, fmt.Errorf("update slip pitch %d: %w", slipID, err)
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return Slip{}, fmt.Errorf("update slip pitch %d: %w", slipID, err)
+	}
+	if affected == 0 {
+		return Slip{}, fmt.Errorf("update slip pitch %d: %w", slipID, ErrSlipNotFound)
+	}
+	return s.SlipByID(ctx, slipID)
+}
+
 // UpdateSlipScope updates a slip's slate scope and, for SlateScopeCustom,
 // replaces its eligible games in one transaction. Switching away from
 // SlateScopeCustom clears any existing slip_games rows.
@@ -1538,6 +1559,7 @@ func scanSlip(row rowScanner) (Slip, error) {
 		&slip.WeekID,
 		&scheduleID,
 		&slip.Name,
+		&slip.Pitch,
 		&slateScope,
 		&slip.LegsPerMember,
 		&mode,

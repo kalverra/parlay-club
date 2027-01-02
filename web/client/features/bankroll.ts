@@ -146,20 +146,13 @@ export function bankrollKelly(
     const blendedScale = bankrollKellyScale(blendedProb, boost);
     const ratio = Math.min(Math.max(blendedScale / marketScale, 0.75), 1.25);
     scale = marketScale * ratio;
-  } else if (conviction.vibes > 0 && conviction.rated === 0) {
-    scale = Math.max(marketScale * 0.75, 0.15);
   }
   const marketAmount = bankrollRoundFriendly(Math.min(baseUnit * marketScale, available), available);
   const amount = bankrollRoundFriendly(Math.min(baseUnit * scale, available), available);
   const units = baseUnit > 0 ? bankrollFormatUnits(amount / baseUnit) : "";
   let label = units ? `${bankrollFormatDollars(amount)} · ${units}` : bankrollFormatDollars(amount);
-  let note = "";
-  const pureVibes = conviction.vibes > 0 && conviction.rated === 0;
-  if (pureVibes) {
-    if (amount !== marketAmount) {
-      note = `Vibes pick — kept light at ${bankrollFormatDollars(amount)} (market-scaled ${bankrollFormatDollars(marketAmount)}).`;
-    }
-  } else if (amount !== marketAmount) {
+  const note = "";
+  if (amount !== marketAmount) {
     label = `${bankrollFormatDollars(amount)} · market ${bankrollFormatDollars(marketAmount)}, nudged for your read`;
   }
   return { amount, baseUnit, scale, units, label, note };
@@ -178,16 +171,9 @@ export function bankrollHorizon(
   const safeAvailable = available > 0 && Number.isFinite(available) ? available : 0;
   const remainingBets = Math.max((weeks - 1) * perWeek + Math.max(perWeek - already, 1), 1);
   const weeklyBudget = safeAvailable / weeks;
-  const marketAmount = bankrollRoundFriendly(Math.min(safeAvailable / remainingBets, safeAvailable), safeAvailable);
-  const conviction = bankrollConviction(convictionInput);
-  let amount = marketAmount;
-  let note = "";
-  if (conviction.vibes > 0 && conviction.rated === 0) {
-    amount = bankrollRoundFriendly(Math.min((safeAvailable / remainingBets) * 0.75, safeAvailable), safeAvailable);
-    if (amount !== marketAmount) {
-      note = `Vibes pick — kept light at ${bankrollFormatDollars(amount)} (market-scaled ${bankrollFormatDollars(marketAmount)}).`;
-    }
-  }
+  const amount = bankrollRoundFriendly(Math.min(safeAvailable / remainingBets, safeAvailable), safeAvailable);
+  const note = "";
+  void convictionInput;
   const label = `${bankrollFormatDollars(amount)}/bet · ${bankrollFormatDollars(weeklyBudget)}/wk to last ${weeks} ${weeks === 1 ? "wk" : "wks"}`;
   return { amount, weeklyBudget, weeksLeft: weeks, remainingBets, label, note };
 }

@@ -406,6 +406,7 @@ func scanGradedSlip(row rowScanner) (GradedSlip, error) {
 		&gs.Slip.WeekID,
 		&scheduleID,
 		&gs.Slip.Name,
+		&gs.Slip.Pitch,
 		&slateScope,
 		&gs.Slip.LegsPerMember,
 		&mode,

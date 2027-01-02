@@ -72,11 +72,11 @@ func TestWagerBankrollSuggestionUsesConviction(t *testing.T) {
 		"conviction_tier": {slips.ConvictionVibes},
 	})
 	require.Equal(t, http.StatusOK, vibes.Code, vibes.Body.String())
-	trimmed := getWager()
-	assert.Contains(t, trimmed, `Suggested: $3.50 · 0.35u`)
-	assert.Contains(t, trimmed, `Vibes pick — kept light at $3.50 (market-scaled $4.50).`)
-	assert.Contains(t, trimmed, `data-conviction-vibes="1"`)
-	assert.NotContains(t, trimmed, `nudged for your read`)
+	vibesWager := getWager()
+	assert.Contains(t, vibesWager, `Suggested: $4.50 · 0.45u`)
+	assert.NotContains(t, vibesWager, `Vibes pick`)
+	assert.Contains(t, vibesWager, `data-conviction-vibes="1"`)
+	assert.NotContains(t, vibesWager, `nudged for your read`)
 }
 
 func TestCoOpWagerSuggestionIgnoresTeammateConviction(t *testing.T) {
@@ -184,11 +184,10 @@ func TestTrayBankrollSuggestionUsesConvictionAndHorizonTrim(t *testing.T) {
 		"conviction_tier": {slips.ConvictionVibes},
 	})
 	require.Equal(t, http.StatusOK, vibes.Code, vibes.Body.String())
-	trimmed := getTray()
-	assert.Contains(t, trimmed, `Suggested: $4.50`)
-	assert.Contains(t, trimmed, `title="Suggested: $4.50 · 0.45u"`)
-	assert.Contains(t, trimmed, `data-tray-suggestion-note`)
-	assert.Contains(t, trimmed, `Vibes pick — kept light at $4.50 (market-scaled $6).`)
+	vibesTray := getTray()
+	assert.Contains(t, vibesTray, `Suggested: $6`)
+	assert.Contains(t, vibesTray, `title="Suggested: $6 · 0.6u"`)
+	assert.NotContains(t, vibesTray, `Vibes pick`)
 
 	rec = putForm(t, fixture.handler, "/bankroll/settings", url.Values{
 		"sizing_mode":    {"horizon"},
@@ -201,9 +200,9 @@ func TestTrayBankrollSuggestionUsesConvictionAndHorizonTrim(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 
 	horizonVibes := getTray()
-	assert.Contains(t, horizonVibes, `Suggested: $75`)
-	assert.Contains(t, horizonVibes, `title="Suggested: $75/bet · $200/wk to last 1 wk"`)
-	assert.Contains(t, horizonVibes, `Vibes pick — kept light at $75 (market-scaled $100).`)
+	assert.Contains(t, horizonVibes, `Suggested: $100`)
+	assert.Contains(t, horizonVibes, `title="Suggested: $100/bet · $200/wk to last 1 wk"`)
+	assert.NotContains(t, horizonVibes, `Vibes pick`)
 
 	custom := putForm(t, fixture.handler, reasoningPath, url.Values{
 		"conviction_tier": {slips.ConvictionCustom},

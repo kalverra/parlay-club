@@ -452,3 +452,38 @@ func TestUpdateLegClearsReasoningWhenPickChanges(t *testing.T) {
 			"drift on the same canonical selection keeps reasoning")
 	})
 }
+
+func TestReasonTagCodesOmitsVibesButKeepsLegacyLabel(t *testing.T) {
+	t.Parallel()
+
+	codes := slips.ReasonTagCodes()
+	assert.NotContains(t, codes, slips.ReasonVibes)
+	assert.Equal(t, "Vibes", slips.ReasonTagLabel(slips.ReasonVibes))
+}
+
+func TestSetSlipPitch(t *testing.T) {
+	t.Parallel()
+
+	f := newFixture(t)
+	outsider, err := f.store.CreateUserWithIdentity(t.Context(), "Eve", "eve@example.com", "google-eve", "")
+	require.NoError(t, err)
+
+	updated, err := f.service.SetSlipPitch(t.Context(), f.ada.ID, f.slip.ID, "  Dome games   and overs  ")
+	require.NoError(t, err)
+	assert.Equal(t, "Dome games and overs", updated.Pitch)
+
+	cleared, err := f.service.SetSlipPitch(t.Context(), f.ada.ID, f.slip.ID, "   ")
+	require.NoError(t, err)
+	assert.Empty(t, cleared.Pitch)
+
+	tooLongPitch := strings.Repeat("x", slips.MaxReasoningTakeRunes+1)
+	_, err = f.service.SetSlipPitch(t.Context(), f.ada.ID, f.slip.ID, tooLongPitch)
+	require.ErrorIs(t, err, slips.ErrReasoningTakeTooLong)
+
+	_, err = f.service.SetSlipPitch(t.Context(), outsider.ID, f.slip.ID, "Sneaky pitch")
+	require.Error(t, err)
+
+	require.NoError(t, f.store.SetSlipGrade(t.Context(), f.slip.ID, parlay.Won, db.SlipGraded))
+	_, err = f.service.SetSlipPitch(t.Context(), f.ada.ID, f.slip.ID, "Too late")
+	require.ErrorIs(t, err, slips.ErrSlipGraded)
+}

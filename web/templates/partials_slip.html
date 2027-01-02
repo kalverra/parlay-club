@@ -85,6 +85,7 @@
                 Updated <time datetime="{{.Slip.LiveUpdatedISO}}">{{.Slip.LiveUpdatedLabel}}</time>
               </p>
             {{end}}
+            {{template "slip-pitch" .Slip}}
           </div>
           <div class="flex shrink-0 items-center gap-1.5">
             {{if .Slip.ShareURL}}
@@ -200,6 +201,7 @@
         </div>
       </div>
       <h1 class="ui-page-title ui-identity-wrap mt-1">{{.Slip.Name}}</h1>
+      {{template "slip-pitch" .Slip}}
       <div class="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 text-xs text-surface-ink-muted" data-live-header-meta>
         <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
           {{if and .Slip.IsVersus .Slip.RulesSummary}}
@@ -392,6 +394,7 @@
             <p class="mt-0.5 text-xs text-surface-ink-muted">
               {{.Slip.LegCount}} leg{{if ne .Slip.LegCount 1}}s{{end}}{{if gt .Slip.MemberCount 1}} &middot; {{.Slip.MemberCount}} members{{end}}{{if and .Slip.IsVersus .Slip.RulesSummary}} &middot; {{.Slip.RulesSummary}}{{end}}{{if .Slip.ScopeBadge}} &middot; {{.Slip.ScopeBadge}}{{end}}
             </p>
+            {{template "slip-pitch" .Slip}}
           </div>
           <div class="flex shrink-0 items-center gap-1.5">
             {{if .Slip.ShareURL}}
@@ -557,7 +560,7 @@
                             <span class="text-surface-ink-subtle" data-leg-signal="split">Split line</span>
                           {{end}}
                           {{if .Reasoning.HasContent}}
-                            <span class="truncate text-surface-ink-subtle" data-leg-signal="take">{{if .Reasoning.Take}}&ldquo;{{.Reasoning.Take}}&rdquo;{{else}}Take added{{end}}</span>
+                            <span class="truncate text-surface-ink-subtle" data-leg-signal="take">{{if .Reasoning.Take}}&ldquo;{{.Reasoning.Take}}&rdquo;{{else}}{{.Reasoning.CompactSignal}}{{end}}</span>
                           {{end}}
                           {{if ne .Result "PENDING"}}
                             {{if eq .Result "NEEDS_GRADING"}}
@@ -709,6 +712,7 @@
           {{if .Slip.ProcessOutcome.Has}}
             <p class="mt-1 text-xs text-surface-ink-muted" data-process-outcome-summary>{{.Slip.ProcessOutcome.Summary}}</p>
           {{end}}
+          {{template "slip-pitch" .Slip}}
         </div>
         <div class="flex flex-wrap items-center gap-1.5 sm:justify-end">
           {{if .Slip.ShareURL}}
@@ -977,6 +981,7 @@
                 Picks stay hidden until kickoff.
               {{end}}
             </p>
+            {{template "slip-pitch" .Slip}}
           </div>
           <div class="flex shrink-0 items-center gap-1.5">
             {{if .Slip.ShareURL}}
@@ -1272,6 +1277,7 @@
                 </span>
               {{end}}
             </p>
+            {{template "slip-pitch" .Slip}}
           </div>
           <div class="flex shrink-0 items-center gap-1.5">
             {{if .Slip.ShareURL}}
@@ -1469,7 +1475,7 @@
                             <span class="text-surface-ink-subtle" data-leg-signal="split">Split line</span>
                           {{end}}
                           {{if .Reasoning.HasContent}}
-                            <span class="truncate text-surface-ink-subtle" data-leg-signal="take">{{if .Reasoning.Take}}&ldquo;{{.Reasoning.Take}}&rdquo;{{else}}Take added{{end}}</span>
+                            <span class="truncate text-surface-ink-subtle" data-leg-signal="take">{{if .Reasoning.Take}}&ldquo;{{.Reasoning.Take}}&rdquo;{{else}}{{.Reasoning.CompactSignal}}{{end}}</span>
                           {{end}}
                           {{if ne .Result "PENDING"}}
                             {{if eq .Result "NEEDS_GRADING"}}
@@ -2252,7 +2258,7 @@
 <dialog id="leg-sheet" class="leg-sheet" aria-label="Add or edit a leg">
   <div
     id="leg-sheet-body"
-    class="rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-surface-ink shadow-2xl"
+    class="max-h-[85dvh] overflow-y-auto rounded-t-2xl border border-line bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] text-surface-ink shadow-2xl sm:rounded-2xl"
   ></div>
 </dialog>
 {{end}}
@@ -2265,6 +2271,10 @@
     data-reasoning-anchor="{{if .HasAnchor}}{{.AnchorPct}}{{end}}"
     data-reasoning-tier="{{.SelectedTier}}"
     data-reasoning-max-tags="{{.MaxTags}}"
+    data-reasoning-max-take="{{.MaxTake}}"
+    {{if .NextLegURL}}data-reasoning-next-url="{{.NextLegURL}}"{{end}}
+    {{if gt .TicketProb 0.0}}data-reasoning-ticket-prob="{{printf "%.6f" .TicketProb}}"{{end}}
+    {{if gt .LegProb 0.0}}data-reasoning-leg-prob="{{printf "%.6f" .LegProb}}"{{end}}
     hx-put="{{.Action}}"
     hx-swap="none"
   >
@@ -2288,13 +2298,40 @@
       role="alert"
     ></p>
 
+    <div class="space-y-1">
+      <div class="flex items-center justify-between gap-2">
+        <label for="reasoning-take-{{.LegID}}" class="text-sm font-medium text-surface-ink">One-line take</label>
+        <span class="font-mono text-2xs tabular-nums text-surface-ink-subtle" data-reasoning-take-count>{{.TakeLen}}/{{.MaxTake}}</span>
+      </div>
+      <input
+        id="reasoning-take-{{.LegID}}"
+        type="text"
+        name="take"
+        maxlength="{{.MaxTake}}"
+        value="{{.Take}}"
+        placeholder="Drop your take for the group..."
+        data-reasoning-take
+        class="w-full rounded-lg border border-line-strong bg-surface-2 px-3 py-2 text-sm font-normal text-surface-2-ink placeholder:text-surface-2-ink-subtle focus:border-accent focus:outline-none"
+      >
+    </div>
+
     <div class="space-y-1.5">
-      <p class="text-sm font-medium text-surface-ink">What chance do you give it?</p>
-      <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="What chance do you give it?">
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-sm font-medium text-surface-ink">Your read</p>
+        {{if .HasAnchor}}
+          <span class="text-2xs tabular-nums text-surface-ink-muted">Vegas {{.AnchorPct}}%</span>
+        {{end}}
+      </div>
+      <div
+        class="{{if .HasAnchor}}grid grid-cols-5 gap-1{{else}}flex flex-wrap gap-1.5{{end}}"
+        role="radiogroup"
+        aria-label="Your read"
+      >
         {{range .Chips}}
           <label
             data-reasoning-chip-label
-            class="inline-flex cursor-pointer items-center rounded-full border px-2.5 py-1 text-xs font-medium transition {{if .Selected}}border-accent bg-accent-soft text-surface-2-ink{{else}}border-line-strong bg-surface-2 text-surface-2-ink-muted hover:border-accent hover:text-surface-2-ink{{end}}"
+            class="flex cursor-pointer flex-col items-center justify-center rounded-lg border px-1.5 py-1.5 text-center transition {{if .Selected}}border-accent bg-accent-soft text-surface-2-ink{{else}}border-line-strong bg-surface-2 text-surface-2-ink-muted hover:border-accent hover:text-surface-2-ink{{end}}"
+            title="{{.Label}}"
           >
             <input
               type="radio"
@@ -2307,17 +2344,48 @@
               {{if .IsCustom}}data-custom="1"{{end}}
               {{if .Selected}}checked{{end}}
             >
-            <span>{{.Label}}</span>
+            <span class="text-xs font-semibold leading-tight">{{.ShortLabel}}</span>
+            <span class="mt-0.5 font-mono text-2xs leading-none tabular-nums opacity-80">{{.SubLabel}}</span>
           </label>
         {{end}}
       </div>
+      {{if .HasAnchor}}
+        <p class="text-2xs tabular-nums text-surface-ink-muted" data-reasoning-impact>Matches Vegas ({{.AnchorPct}}%)</p>
+      {{end}}
     </div>
 
     {{if .HasAnchor}}
-      <div class="{{if not .ShowCustom}}hidden{{end}} space-y-1.5 rounded-lg border border-line bg-surface-2/50 p-2.5" data-reasoning-custom>
-        <div class="flex items-center justify-between gap-2 text-xs text-surface-ink-muted">
-          <label for="reasoning-custom-pct">Your chance</label>
-          <span class="font-mono font-semibold text-surface-ink tabular-nums" data-reasoning-custom-value>{{.CustomPct}}%</span>
+      <div class="{{if not .ShowCustom}}hidden{{end}} space-y-2 rounded-lg border border-line bg-surface-2/50 p-2.5" data-reasoning-custom>
+        <div class="flex items-center justify-between gap-2">
+          <label for="reasoning-custom-pct" class="text-xs font-medium text-surface-ink-muted">Custom chance</label>
+          <div class="flex items-center gap-1">
+            <button
+              data-track="reasoning-step"
+              type="button"
+              class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line-strong bg-surface text-sm font-semibold text-surface-ink hover:border-accent"
+              data-reasoning-step="-1"
+              aria-label="Decrease chance"
+            >&minus;</button>
+            <input
+              type="number"
+              name="est_hit_pct"
+              min="1"
+              max="99"
+              inputmode="numeric"
+              value="{{.CustomPct}}"
+              aria-label="Custom chance percent"
+              class="w-14 rounded-md border border-line-strong bg-surface px-1.5 py-1 text-center font-mono text-sm font-semibold text-surface-ink tabular-nums"
+              data-reasoning-est
+            >
+            <span class="text-xs font-semibold text-surface-ink-muted">%</span>
+            <button
+              data-track="reasoning-step"
+              type="button"
+              class="inline-flex h-7 w-7 items-center justify-center rounded-md border border-line-strong bg-surface text-sm font-semibold text-surface-ink hover:border-accent"
+              data-reasoning-step="1"
+              aria-label="Increase chance"
+            >+</button>
+          </div>
         </div>
         <input
           id="reasoning-custom-pct"
@@ -2328,16 +2396,6 @@
           value="{{.CustomPct}}"
           class="w-full accent-[var(--accent)]"
           data-reasoning-slider
-        >
-        <input
-          type="number"
-          name="est_hit_pct"
-          min="1"
-          max="99"
-          inputmode="numeric"
-          value="{{.CustomPct}}"
-          class="w-full rounded-md border border-line-strong bg-surface px-2 py-1 text-sm text-surface-ink tabular-nums"
-          data-reasoning-est
         >
       </div>
     {{end}}
@@ -2366,7 +2424,10 @@
     </div>
 
     <div class="space-y-1.5">
-      <p class="text-sm font-medium text-surface-ink">Why?</p>
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-sm font-medium text-surface-ink">Why?</p>
+        <span class="font-mono text-2xs tabular-nums text-surface-ink-subtle" data-reasoning-tag-count>{{.SelectedTagCount}}/{{.MaxTags}}</span>
+      </div>
       <div class="flex flex-wrap gap-1.5" role="group" aria-label="Why? (up to {{.MaxTags}})">
         {{range .ReasonOpts}}
           <label class="inline-flex cursor-pointer items-center rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-surface-2-ink-muted hover:border-accent hover:text-surface-2-ink has-[:checked]:border-accent has-[:checked]:bg-accent-soft has-[:checked]:text-surface-2-ink has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-50">
@@ -2385,7 +2446,10 @@
     </div>
 
     <div class="space-y-1.5">
-      <p class="text-sm font-medium text-surface-ink">Biggest risk?</p>
+      <div class="flex items-center justify-between gap-2">
+        <p class="text-sm font-medium text-surface-ink">Biggest risk?</p>
+        <span class="text-2xs text-surface-ink-subtle">Tap again to clear</span>
+      </div>
       <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Biggest risk?">
         {{range .RiskOpts}}
           <label class="inline-flex cursor-pointer items-center rounded-full border border-line-strong bg-surface-2 px-2.5 py-1 text-xs font-medium text-surface-2-ink-muted hover:border-accent hover:text-surface-2-ink has-[:checked]:border-warning has-[:checked]:bg-warning-soft has-[:checked]:text-warning-ink">
@@ -2403,31 +2467,30 @@
       </div>
     </div>
 
-    <label class="block space-y-1 text-xs font-medium text-surface-ink">
-      One-line take
-      <input
-        type="text"
-        name="take"
-        maxlength="{{.MaxTake}}"
-        value="{{.Take}}"
-        placeholder="Why you like it, in one line"
-        class="w-full rounded-md border border-line-strong bg-surface-2 px-3 py-2 text-sm font-normal text-surface-2-ink placeholder:text-surface-2-ink-subtle focus:border-accent focus:outline-none"
-      >
-    </label>
-
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="sticky bottom-0 -mx-4 -mb-4 flex flex-wrap items-center gap-2 border-t border-line bg-surface px-4 py-3">
       <button
         data-track="save-reasoning"
         type="submit"
         class="ui-btn ui-btn--primary min-w-0 flex-1"
       >Save</button>
-      <button
-        data-track="clear-reasoning"
-        type="submit"
-        name="action"
-        value="clear"
-        class="rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-semibold text-surface-2-ink hover:bg-surface-2"
-      >Clear</button>
+      {{if .NextLegURL}}
+        <button
+          data-track="save-reasoning"
+          type="submit"
+          class="ui-btn ui-btn--secondary shrink-0"
+          data-reasoning-save-next
+          title="Save and jump to {{.NextLegSelection}}"
+        >Save &amp; next &rarr;</button>
+      {{end}}
+      {{if .HasContent}}
+        <button
+          data-track="clear-reasoning"
+          type="submit"
+          name="action"
+          value="clear"
+          class="ui-btn ui-btn--ghost shrink-0 text-xs"
+        >Clear</button>
+      {{end}}
     </div>
   </form>
 </div>

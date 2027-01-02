@@ -10,7 +10,10 @@ import {
   handleFailedTap,
   hasOwnError,
   showFormError,
+  syncReasoningChipStyles,
+  syncReasoningImpact,
   syncReasoningTagLimit,
+  syncReasoningTakeCount,
   updateReasoningEstForTier,
   updateReasoningWarning,
 } from "./forms.ts";
@@ -164,4 +167,53 @@ void test("reasoning controls update tags, custom estimate, and under-Vegas warn
   });
   assert.equal(warning.classList.contains("hidden"), false);
   assert.match(warningText.textContent, /you give this 40%.*Vegas says 60%/);
+});
+
+void test("reasoning chip styles use surface-2-ink tokens, take count, tag count, and live impact", () => {
+  const form = element("FORM");
+  form.dataset.reasoningMaxTags = "3";
+  form.dataset.reasoningAnchor = "52";
+  form.dataset.reasoningTicketProb = "0.26";
+  form.dataset.reasoningLegProb = "0.52";
+
+  const labelActive = element("LABEL", { "data-reasoning-chip-label": "" });
+  const radioActive = element("INPUT", { name: "conviction_tier", "data-reasoning-chip": "" });
+  radioActive.checked = true;
+  radioActive.value = "slight";
+  radioActive.dataset.percent = "57";
+  labelActive.appendChild(radioActive);
+
+  const labelIdle = element("LABEL", { "data-reasoning-chip-label": "" });
+  const radioIdle = element("INPUT", { name: "conviction_tier", "data-reasoning-chip": "" });
+  radioIdle.checked = false;
+  radioIdle.value = "vibes";
+  labelIdle.appendChild(radioIdle);
+
+  const tag1 = element("INPUT", { name: "reason_tags" });
+  tag1.checked = true;
+  const tagCount = element("SPAN", { "data-reasoning-tag-count": "" });
+
+  const takeInput = element("INPUT", { name: "take", "data-reasoning-take": "" });
+  takeInput.value = "Bills by a million";
+  const takeCount = element("SPAN", { "data-reasoning-take-count": "" });
+
+  const impact = element("P", { "data-reasoning-impact": "" });
+
+  form.append(labelActive, labelIdle, tag1, tagCount, takeInput, takeCount, impact);
+
+  syncReasoningChipStyles(form as unknown as HTMLFormElement);
+  assert.equal(labelActive.classList.contains("text-surface-2-ink"), true);
+  assert.equal(labelActive.classList.contains("text-ink"), false);
+  assert.equal(labelIdle.classList.contains("text-surface-2-ink-muted"), true);
+  assert.equal(labelIdle.classList.contains("text-ink-muted"), false);
+
+  syncReasoningTagLimit(form as unknown as HTMLFormElement);
+  assert.equal(tagCount.textContent, "1/3");
+
+  syncReasoningTakeCount(form as unknown as HTMLFormElement);
+  assert.equal(takeCount.textContent, "18/140");
+
+  syncReasoningImpact(form as unknown as HTMLFormElement);
+  assert.match(impact.textContent, /57% \(\+5 pts vs Vegas\)/);
+  assert.match(impact.textContent, /Ticket: 26% → 28%/);
 });

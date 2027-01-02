@@ -102,6 +102,8 @@ type SlipView struct {
 	ID                    int64
 	WeekID                int64
 	Name                  string
+	Pitch                 string
+	CanEditPitch          bool
 	ScopeBadge            string
 	DisplayMode           string
 	Mode                  ModePresentation
@@ -787,6 +789,8 @@ func (h *slipHandlers) buildSlipPage(ctx context.Context, slip db.Slip, opts sli
 		ID:                    slip.ID,
 		WeekID:                slip.WeekID,
 		Name:                  slip.Name,
+		Pitch:                 slip.Pitch,
+		CanEditPitch:          canEditSlipPitch(viewerIsMember, slip.Status),
 		ScopeBadge:            scopeBadge(slip),
 		DisplayMode:           string(displayMode),
 		Mode:                  modePresentation(displayMode),

@@ -90,6 +90,7 @@
   {{if .Slip.IsVersusLobby}}
     <div class="rounded-xl border border-line bg-surface-2 p-3" data-versus-share-lobby data-mode="{{.Slip.Mode.Key}}">
       <p class="font-display text-base font-bold leading-tight text-surface-ink">{{.Slip.Name}}</p>
+      {{if .Slip.Pitch}}<p class="mt-1 border-l-2 border-accent/60 pl-2 text-xs font-medium text-surface-ink" data-slip-pitch>&ldquo;{{.Slip.Pitch}}&rdquo;</p>{{end}}
       {{if or .Slip.ScopeBadge .Slip.RulesSummary}}
         <p class="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs font-medium text-surface-ink-muted" data-versus-rules>
           {{if .Slip.ScopeBadge}}
@@ -115,6 +116,7 @@
     <div class="space-y-2" data-versus-share-revealed data-mode="{{.Slip.Mode.Key}}"{{if .Slip.LiveMode}} data-live-header{{end}}>
       <div>
         <p class="font-display text-base font-bold leading-tight text-surface-ink">{{.Slip.Name}}</p>
+      {{if .Slip.Pitch}}<p class="mt-1 border-l-2 border-accent/60 pl-2 text-xs font-medium text-surface-ink" data-slip-pitch>&ldquo;{{.Slip.Pitch}}&rdquo;</p>{{end}}
         <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-2xs text-surface-ink-muted">
           {{if .Slip.ScopeBadge}}
             <span class="shrink-0 rounded border border-line bg-surface-2 px-1.5 py-0.5 text-2xs font-medium text-surface-2-ink-muted">{{.Slip.ScopeBadge}}</span>
@@ -153,6 +155,7 @@
     <header class="space-y-1"{{if .Slip.LiveMode}} data-live-header{{end}}>
       <div class="flex items-start justify-between gap-2">
         <p class="ui-identity-wrap font-display text-base font-bold leading-tight text-surface-ink">{{.Slip.Name}}</p>
+        {{if .Slip.Pitch}}<p class="mt-1 border-l-2 border-accent/60 pl-2 text-xs font-medium text-surface-ink" data-slip-pitch>&ldquo;{{.Slip.Pitch}}&rdquo;</p>{{end}}
         {{if .Slip.ProcessOutcome.Has}}
           <span
             class="ui-stamp shrink-0 text-2xs {{.Slip.ProcessOutcome.Class}}"

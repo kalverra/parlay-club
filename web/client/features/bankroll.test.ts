@@ -71,16 +71,16 @@ void test("bankrollKelly and bankrollHorizon apply boosts, conviction, and limit
   assert.equal(boosted.amount, 6, "boost lifts the suggestion and rounds friendly");
 
   const vibes = bankrollKelly(100, 5, 100, 0.5, 0, { vibes: 1 });
-  assert.equal(vibes.amount, 4);
-  assert.match(vibes.note, /Vibes pick/);
+  assert.equal(vibes.amount, base.amount);
+  assert.equal(vibes.note, "");
 
   const horizon = bankrollHorizon(100, 4, 2, 0);
   assert.equal(horizon.remainingBets, 8);
   assert.equal(horizon.weeklyBudget, 25);
   assert.match(horizon.label, /\$13\/bet/);
   const horizonVibes = bankrollHorizon(100, 4, 2, 0, { vibes: 1 });
-  assert.equal(horizonVibes.amount, 9);
-  assert.match(horizonVibes.note, /kept light/);
+  assert.equal(horizonVibes.amount, horizon.amount);
+  assert.equal(horizonVibes.note, "");
 });
 
 void test("bankrollLimit computes status, width, and copy", () => {

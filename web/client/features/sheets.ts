@@ -12,6 +12,7 @@ import {
   openModalSheet,
   rememberModalRequestTrigger,
 } from "../core/modal.ts";
+import { showToast } from "../core/toast.ts";
 
 export interface SheetsOptions {
   resolveSheetTrigger?: (trigger: Element | null) => Element | null;
@@ -454,8 +455,22 @@ export function initSheets(ctx: ClientContext, options: SheetsOptions = {}): voi
       if (!source) {
         return;
       }
-      if (source.matches("[data-leg-reasoning-form]") || source.closest("[data-leg-reasoning-form]")) {
-        closeLegSheet();
+      const reasoningForm = source.matches("[data-leg-reasoning-form]")
+        ? source
+        : source.closest("[data-leg-reasoning-form]");
+      if (reasoningForm instanceof HTMLFormElement) {
+        const nextUrl =
+          reasoningForm.dataset.reasoningAdvanceNext === "1" ? reasoningForm.dataset.reasoningNextUrl : "";
+        const clearing = reasoningForm.dataset.reasoningClearing === "1";
+        delete reasoningForm.dataset.reasoningAdvanceNext;
+        delete reasoningForm.dataset.reasoningClearing;
+        if (nextUrl && legSheetBody && window.htmx) {
+          showToast("Saved — next leg", "success");
+          window.htmx.ajax("GET", nextUrl, { target: legSheetBody, swap: "innerHTML" });
+        } else {
+          showToast(clearing ? "Take cleared" : "Take saved", "success");
+          closeLegSheet();
+        }
       }
     },
     { target: "body" },
