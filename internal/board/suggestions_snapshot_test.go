@@ -154,8 +154,8 @@ optimizer-2:longshot:3=g0:ANYTIME_TD:H0:p_long_0:OVER:0.5:220,g1:ANYTIME_TD:H1:p
 optimizer-2:longshot:4=g0:ANYTIME_TD:H0:p_long_0:OVER:0.5:220,g1:ANYTIME_TD:H1:p_long_1:OVER:0.5:220,g2:ANYTIME_TD:H2:p_long_2:OVER:0.5:220,g3:ANYTIME_TD:H3:p_long_3:OVER:0.5:220;g0:ANYTIME_TD:H0:p_long_0:OVER:0.5:220,g1:ANYTIME_TD:H1:p_long_1:OVER:0.5:220,g4:ANYTIME_TD:H4:p_long_4:OVER:0.5:220,g5:ANYTIME_TD:H5:p_long_5:OVER:0.5:220
 optimizer-2:longshot:5=g0:ANYTIME_TD:H0:p_long_0:OVER:0.5:220,g1:ANYTIME_TD:H1:p_long_1:OVER:0.5:220,g2:ANYTIME_TD:H2:p_long_2:OVER:0.5:220,g3:ANYTIME_TD:H3:p_long_3:OVER:0.5:220,g4:ANYTIME_TD:H4:p_long_4:OVER:0.5:220
 optimizer-2:longshot:6=g0:ANYTIME_TD:H0:p_long_0:OVER:0.5:220,g1:ANYTIME_TD:H1:p_long_1:OVER:0.5:220,g2:ANYTIME_TD:H2:p_long_2:OVER:0.5:220,g3:ANYTIME_TD:H3:p_long_3:OVER:0.5:220,g4:ANYTIME_TD:H4:p_long_4:OVER:0.5:220,g5:ANYTIME_TD:H5:p_long_5:OVER:0.5:220
-starter:full=clean_lines:g00:SPREAD:H00::TEAM:-2.5:-110,g01:SPREAD:H01::TEAM:-2.5:-110;price_shopper:g01:SPREAD:H01::TEAM:-2.5:-110,g00:PASS_TDS:H00:g00_p00:OVER:55.5:-110;game_script_stack:g00:PASS_TDS:H00:g00_p00:OVER:55.5:-110,g00:RECEPTIONS:H00:g00_p02:OVER:55.5:-110;honest_longshot:g00:ML:A00::TEAM::130,g01:ML:A01::TEAM::130,g02:ML:A02::TEAM::130
-starter:loader=clean_lines:g1:SPREAD:BUF::TEAM:-2.5:-110,g2:TOTAL:::OVER:45.5:-110;all_day_sweat:g1:SPREAD:BUF::TEAM:-2.5:-110,g3:ML:PHI::TEAM::-150`
+starter:full=clean_lines:g00:SPREAD:H00::TEAM:-2.5:-110,g01:SPREAD:H01::TEAM:-2.5:-110;honest_longshot:g00:ML:A00::TEAM::130,g01:ML:A01::TEAM::130,g02:ML:A02::TEAM::130
+starter:loader=clean_lines:g1:SPREAD:BUF::TEAM:-2.5:-110,g2:TOTAL:::OVER:45.5:-110`
 
 func TestSuggestionOutputSnapshot(t *testing.T) {
 	t.Parallel()

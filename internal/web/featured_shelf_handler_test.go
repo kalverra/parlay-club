@@ -293,6 +293,7 @@ func TestPickShelfHandlerRendersGameFitsStackAndSingleAdd(t *testing.T) {
 		},
 	})
 	require.NoError(t, err)
+	seedPromisingStackStats(t, fixture, game, "p-allen", "QB", "p-shakir", "WR")
 	rec := featuredShelfResponse(t, fixture, fixture.slip.ID, "game="+game.ID)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
 	body := rec.Body.String()

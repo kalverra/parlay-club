@@ -9,29 +9,28 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/db"
 	"github.com/kalverra/parlay-club/internal/parlay"
+	"github.com/kalverra/parlay-club/internal/signals"
 )
 
 // StarterStyle names one deterministic starter-parlay shelf style.
 type StarterStyle string
 
-// The five starter base styles in stable shelf order.
+// The starter base styles in stable shelf order.
 const (
-	StyleCleanLines      StarterStyle = "clean_lines"
-	StylePriceShopper    StarterStyle = "price_shopper"
+	StylePromisingPicks  StarterStyle = "promising_picks"
 	StyleGameScriptStack StarterStyle = "game_script_stack"
-	StyleAllDaySweat     StarterStyle = "all_day_sweat"
+	StyleCleanLines      StarterStyle = "clean_lines"
 	StyleHonestLongshot  StarterStyle = "honest_longshot"
 )
 
 const (
 	defaultStarterMaxBases  = 4
 	maxStarterLegs          = 6
+	maxStarterPromisingPool = 16   // Promising Picks pool cap across games.
+	maxStarterPromisingGame = 2    // Promising legs allowed from one game in the cross-game pool.
 	maxStarterLinesPool     = 12   // Baseline market pool cap; keeps line search bounded.
-	maxStarterValuePool     = 16   // Best-value pool cap across all markets.
 	maxStarterByGamePool    = 10   // Per-game pool cap for same-game scripts.
-	maxStarterByWindowPool  = 4    // Per-kickoff-window pool cap for All-Day Sweat.
 	maxStarterSwingPool     = 12   // Longshot-band pool cap.
-	maxStarterValuePerGame  = 3    // Values allowed from one game in the value pool.
 	maxStarterComboEvals    = 2500 // Per-style leaf evaluation cap.
 	starterSGPTaxNote       = "Same-game legs pay less than straight math after the book's SGP tax."
 	starterLongshotBandMax  = 45 // Honest Longshot Hit-chance ceiling.
@@ -40,15 +39,10 @@ const (
 )
 
 var starterStyleOrder = []StarterStyle{
-	StyleCleanLines,
-	StylePriceShopper,
+	StylePromisingPicks,
 	StyleGameScriptStack,
-	StyleAllDaySweat,
+	StyleCleanLines,
 	StyleHonestLongshot,
-}
-
-var starterWindowPreference = []string{
-	"Early", "Late", "SNF", "MNF", "TNF", "Sat", "Intl",
 }
 
 // StarterBaseOptions configures BuildStarterBases.
@@ -84,14 +78,12 @@ type StarterBase struct {
 // StarterBaseName returns the display name for style.
 func StarterBaseName(style StarterStyle) string {
 	switch style {
-	case StyleCleanLines:
-		return "Clean Lines"
-	case StylePriceShopper:
-		return "Price Shopper"
+	case StylePromisingPicks:
+		return "Promising Picks"
 	case StyleGameScriptStack:
 		return "Game-Script Stack"
-	case StyleAllDaySweat:
-		return "All-Day Sweat"
+	case StyleCleanLines:
+		return "Clean Lines"
 	case StyleHonestLongshot:
 		return "Honest Longshot"
 	default:
@@ -101,14 +93,12 @@ func StarterBaseName(style StarterStyle) string {
 
 func starterStyleTagline(style StarterStyle) string {
 	switch style {
+	case StylePromisingPicks:
+		return "Stats-backed props across different games — hints, not locks."
+	case StyleGameScriptStack:
+		return "Same-game Promising Picks that move together on one script."
 	case StyleCleanLines:
 		return "Game lines and moneylines with low hold and clean numbers."
-	case StylePriceShopper:
-		return "Best-priced legs across the board, with no heavy taxes."
-	case StyleGameScriptStack:
-		return "Same-game legs that move together on one script."
-	case StyleAllDaySweat:
-		return "One leg per kickoff window so the sweat lasts all day."
 	case StyleHonestLongshot:
 		return "Longer payouts that still clear a fair price."
 	default:
@@ -137,7 +127,6 @@ type starterCandidate struct {
 	fairFactor   float64
 	fairOK       bool
 	keyNumber    bool
-	window       string
 	evPositive   bool
 	evPct        float64
 	boostLeg     BoostLeg
@@ -166,6 +155,8 @@ type starterSlipState struct {
 
 type starterCombo struct {
 	style           StarterStyle
+	name            string
+	tagline         string
 	legs            []starterCandidate
 	score           int
 	hold            float64
@@ -205,24 +196,23 @@ func BuildStarterBases(
 	pools := newStarterPools(candidates, slip)
 
 	order := starterStyleOrderFor(slip)
-	combos := make([]*starterCombo, 0, len(order))
+	combos := make([]*starterCombo, 0, len(order)+len(signals.StoryOrder))
 	for _, style := range order {
 		switch style {
-		case StyleCleanLines:
-			combos = append(combos, buildCleanLinesCombo(pools, slip, opts, games))
-		case StylePriceShopper:
-			combos = append(combos, buildPriceShopperCombo(pools, slip, opts, games))
+		case StylePromisingPicks:
+			combos = append(combos, buildPromisingPicksCombo(pools, slip, opts, games))
+			combos = append(combos, buildPromisingStoryCombos(pools, slip, opts, games)...)
 		case StyleGameScriptStack:
 			combos = append(combos, buildGameScriptStackCombo(pools, slip, opts, games))
-		case StyleAllDaySweat:
-			combos = append(combos, buildAllDaySweatCombo(pools, slip, opts))
+		case StyleCleanLines:
+			combos = append(combos, buildCleanLinesCombo(pools, slip, opts, games))
 		case StyleHonestLongshot:
 			combos = append(combos, buildHonestLongshotCombo(pools, slip, opts, games))
 		}
 	}
 
-	kept := make([]StarterBase, 0, min(maxBases, len(order)))
-	keptCombos := make([]*starterCombo, 0, min(maxBases, len(starterStyleOrder)))
+	kept := make([]StarterBase, 0, maxBases)
+	keptCombos := make([]*starterCombo, 0, maxBases)
 	for _, combo := range combos {
 		if combo == nil || len(combo.legs) == 0 {
 			continue
@@ -476,19 +466,18 @@ func scoreStarterRows(
 func newStarterCandidate(
 	row Row,
 	report analyzer.LegReport,
-	game analyzer.Game,
+	_ analyzer.Game,
 	games map[string]analyzer.Game,
 ) starterCandidate {
 	leg := RowToAnalyzerLeg(row)
 	cand := starterCandidate{
 		Row:          row,
 		Report:       report,
-		Reason:       valueReason(report),
+		Reason:       starterCandidateReason(row, report),
 		tag:          report.Value.Tag,
 		valueScore:   report.Value.Score,
 		decimal:      parlay.AmericanToDecimal(row.Odds),
 		keyNumber:    isStarterKeyNumber(row),
-		window:       starterWindowLabel(game, row),
 		evPositive:   report.EV.Positive,
 		evPct:        report.EV.EVPct,
 		boostLeg:     RowToBoostLeg(row),
@@ -518,31 +507,54 @@ func isStarterKeyNumber(row Row) bool {
 	return false
 }
 
-func starterWindowLabel(game analyzer.Game, row Row) string {
-	kickoff := game.Kickoff
-	if kickoff.IsZero() {
-		kickoff = row.Kickoff
+func starterCandidateReason(row Row, report analyzer.LegReport) string {
+	if row.HasStatsEdge && row.PromisingStory != "" {
+		if label := signals.StoryLabel(row.PromisingStory); label != "" {
+			return label
+		}
 	}
-	if kickoff.IsZero() {
-		return ""
-	}
-	return analyzer.PacingLabel(kickoff)
+	return valueReason(report)
 }
 
 type starterPools struct {
-	lines   []starterCandidate
-	value   []starterCandidate
-	swing   []starterCandidate
-	byGame  map[string][]starterCandidate
-	gameIDs []string
-	byWin   map[string][]starterCandidate
-	windows []string
+	promising []starterCandidate
+	byStory   map[signals.StoryKind][]starterCandidate
+	lines     []starterCandidate
+	swing     []starterCandidate
+	byGame    map[string][]starterCandidate
+	gameIDs   []string
 }
 
 func newStarterPools(candidates []starterCandidate, slip *starterSlipState) starterPools {
 	pools := starterPools{
-		byGame: make(map[string][]starterCandidate),
-		byWin:  make(map[string][]starterCandidate),
+		byStory: make(map[signals.StoryKind][]starterCandidate),
+		byGame:  make(map[string][]starterCandidate),
+	}
+
+	pools.promising = buildStarterPool(
+		candidates,
+		func(c starterCandidate) bool { return c.Row.HasStatsEdge },
+		compareStarterValueCandidate,
+		maxStarterPromisingPool,
+		maxStarterPromisingGame,
+		slip.lengthMin,
+	)
+
+	for _, kind := range signals.StoryOrder {
+		storyKind := kind
+		pool := buildStarterPool(
+			candidates,
+			func(c starterCandidate) bool {
+				return c.Row.HasStatsEdge && c.Row.PromisingStory == storyKind
+			},
+			compareStarterValueCandidate,
+			maxStarterPromisingPool,
+			1,
+			slip.lengthMin,
+		)
+		if len(pool) >= slip.lengthMin {
+			pools.byStory[storyKind] = pool
+		}
 	}
 
 	pools.lines = buildStarterPool(
@@ -561,20 +573,6 @@ func newStarterPools(candidates []starterCandidate, slip *starterSlipState) star
 		slip.lengthMin,
 	)
 
-	pools.value = buildStarterPool(
-		candidates,
-		func(c starterCandidate) bool {
-			if c.Row.Market == "ANYTIME_TD" && c.tag != analyzer.PriceTagGood {
-				return false
-			}
-			return true
-		},
-		compareStarterValueCandidate,
-		maxStarterValuePool,
-		maxStarterValuePerGame,
-		slip.lengthMin,
-	)
-
 	pools.swing = buildSwingPool(candidates, starterLongshotBandMax, slip.lengthMin)
 	if len(pools.swing) < slip.lengthMin {
 		pools.swing = buildSwingPool(candidates, starterLongshotWidenMax, slip.lengthMin)
@@ -582,6 +580,7 @@ func newStarterPools(candidates []starterCandidate, slip *starterSlipState) star
 
 	if slip.boost.active && slip.boost.reqGame != "" && !slip.sameGameOnly {
 		reqGame := slip.boost.reqGame
+		promisingMatch := func(c starterCandidate) bool { return c.Row.HasStatsEdge }
 		lineMatch := func(c starterCandidate) bool {
 			switch c.Row.Market {
 			case "SPREAD", "TOTAL", "ML":
@@ -590,21 +589,18 @@ func newStarterPools(candidates []starterCandidate, slip *starterSlipState) star
 				return false
 			}
 		}
-		valueMatch := func(c starterCandidate) bool {
-			return c.Row.Market != "ANYTIME_TD" || c.tag == analyzer.PriceTagGood
-		}
 		swingMatch := func(c starterCandidate) bool {
 			return c.hitPctOK &&
 				c.hitPct >= starterLongshotBandMin &&
 				c.hitPct <= starterLongshotWidenMax
 		}
+		pools.promising = seedStarterRequiredGamePool(
+			pools.promising, candidates, reqGame, promisingMatch, compareStarterValueCandidate,
+			maxStarterPromisingPool, maxStarterPromisingGame,
+		)
 		pools.lines = seedStarterRequiredGamePool(
 			pools.lines, candidates, reqGame, lineMatch, compareStarterLineCandidate,
 			maxStarterLinesPool, 0,
-		)
-		pools.value = seedStarterRequiredGamePool(
-			pools.value, candidates, reqGame, valueMatch, compareStarterValueCandidate,
-			maxStarterValuePool, maxStarterValuePerGame,
 		)
 		pools.swing = seedStarterRequiredGamePool(
 			pools.swing, candidates, reqGame, swingMatch, compareStarterSwingCandidate,
@@ -612,8 +608,12 @@ func newStarterPools(candidates []starterCandidate, slip *starterSlipState) star
 		)
 	}
 
+	// Same-game script stacks draw exclusively from Promising Picks.
 	groupedByGame := make(map[string][]starterCandidate)
 	for _, cand := range candidates {
+		if !cand.Row.HasStatsEdge {
+			continue
+		}
 		groupedByGame[cand.Row.GameID] = append(groupedByGame[cand.Row.GameID], cand)
 	}
 	for gid, group := range groupedByGame {
@@ -632,30 +632,6 @@ func newStarterPools(candidates []starterCandidate, slip *starterSlipState) star
 		pools.gameIDs = append(pools.gameIDs, gid)
 	}
 	slices.Sort(pools.gameIDs)
-
-	groupedByWindow := make(map[string][]starterCandidate)
-	for _, cand := range candidates {
-		if cand.window == "" {
-			continue
-		}
-		groupedByWindow[cand.window] = append(groupedByWindow[cand.window], cand)
-	}
-	for label, group := range groupedByWindow {
-		pool := buildStarterPool(
-			group,
-			func(starterCandidate) bool { return true },
-			compareStarterValueCandidate,
-			maxStarterByWindowPool,
-			0,
-			1,
-		)
-		if len(pool) == 0 {
-			continue
-		}
-		pools.byWin[label] = pool
-		pools.windows = append(pools.windows, label)
-	}
-	slices.SortFunc(pools.windows, compareStarterWindowLabel)
 	return pools
 }
 
@@ -861,28 +837,73 @@ func compareStarterSwingCandidate(a, b starterCandidate) int {
 	return compareStarterDeterministic(a, b)
 }
 
-func compareStarterWindowLabel(a, b string) int {
-	ai, aOK := starterWindowRank(a)
-	bi, bOK := starterWindowRank(b)
-	if aOK != bOK {
-		if aOK {
-			return -1
+func buildPromisingPicksCombo(
+	pools starterPools,
+	slip *starterSlipState,
+	opts StarterBaseOptions,
+	games map[string]analyzer.Game,
+) *starterCombo {
+	if len(pools.promising) < slip.lengthMin {
+		return nil
+	}
+	// When multiple story categories have cross-game legs, sample across
+	// distinct stories first so the lead Promising Picks card stays diverse
+	// and does not shadow individual story-category cards.
+	if !slip.sameGameOnly && slip.lockedGameID == "" && len(pools.byStory) >= 2 {
+		mixed := make([]starterCandidate, 0, len(pools.byStory))
+		seenGames := make(map[string]bool, len(pools.byStory))
+		for _, kind := range signals.StoryOrder {
+			for _, cand := range pools.byStory[kind] {
+				if seenGames[cand.Row.GameID] {
+					continue
+				}
+				mixed = append(mixed, cand)
+				seenGames[cand.Row.GameID] = true
+				break
+			}
 		}
-		return 1
+		if len(mixed) >= slip.lengthMin {
+			if combo := searchStarterCombos(
+				StylePromisingPicks, mixed, slip.lengthMin, slip.lengthMax, opts, slip, games,
+			); combo != nil {
+				return combo
+			}
+		}
 	}
-	if ai != bi {
-		return cmp.Compare(ai, bi)
-	}
-	return cmp.Compare(a, b)
+	return searchStarterCombos(
+		StylePromisingPicks, pools.promising, slip.lengthMin, slip.lengthMax,
+		opts, slip, games,
+	)
 }
 
-func starterWindowRank(label string) (int, bool) {
-	for i, want := range starterWindowPreference {
-		if label == want {
-			return i, true
-		}
+func buildPromisingStoryCombos(
+	pools starterPools,
+	slip *starterSlipState,
+	opts StarterBaseOptions,
+	games map[string]analyzer.Game,
+) []*starterCombo {
+	if slip.sameGameOnly || slip.lockedGameID != "" || len(pools.byStory) == 0 {
+		return nil
 	}
-	return len(starterWindowPreference), false
+	combos := make([]*starterCombo, 0, len(pools.byStory))
+	for _, kind := range signals.StoryOrder {
+		pool := pools.byStory[kind]
+		if len(pool) < slip.lengthMin {
+			continue
+		}
+		combo := searchStarterCombos(
+			StylePromisingPicks, pool, slip.lengthMin, slip.lengthMax,
+			opts, slip, games,
+		)
+		if combo == nil {
+			continue
+		}
+		label := signals.StoryLabel(kind)
+		combo.name = label
+		combo.tagline = label + " picks across different games — hints, not locks."
+		combos = append(combos, combo)
+	}
+	return combos
 }
 
 func buildCleanLinesCombo(
@@ -896,21 +917,6 @@ func buildCleanLinesCombo(
 	}
 	return searchStarterCombos(
 		StyleCleanLines, pools.lines, slip.lengthMin, slip.lengthMax,
-		opts, slip, games,
-	)
-}
-
-func buildPriceShopperCombo(
-	pools starterPools,
-	slip *starterSlipState,
-	opts StarterBaseOptions,
-	games map[string]analyzer.Game,
-) *starterCombo {
-	if len(pools.value) < slip.lengthMin {
-		return nil
-	}
-	return searchStarterCombos(
-		StylePriceShopper, pools.value, slip.lengthMin, slip.lengthMax,
 		opts, slip, games,
 	)
 }
@@ -1257,7 +1263,7 @@ func betterStarterCombo(cand, best *starterCombo) bool {
 			return cand.hold < best.hold
 		}
 		return compareStarterComboLegs(cand, best) < 0
-	case StylePriceShopper:
+	case StylePromisingPicks:
 		if cand.score != best.score {
 			return cand.score > best.score
 		}
@@ -1403,76 +1409,6 @@ func buildGameScriptStackCombo(
 	return best
 }
 
-func buildAllDaySweatCombo(
-	pools starterPools,
-	slip *starterSlipState,
-	opts StarterBaseOptions,
-) *starterCombo {
-	if slip.sameGameOnly || len(pools.windows) < 2 {
-		return nil
-	}
-	target := min(len(pools.windows), max(min(3, slip.lengthMax), slip.lengthMin))
-	if target < slip.lengthMin || target < 2 {
-		return nil
-	}
-
-	ordered := append([]string(nil), pools.windows...)
-	slices.SortFunc(ordered, compareStarterWindowLabel)
-	if len(ordered) > target {
-		ordered = ordered[:target]
-	}
-
-	var best *starterCombo
-	evals := 0
-	chosen := make([]starterCandidate, 0, target)
-
-	var walk func(windowIdx int)
-	walk = func(windowIdx int) {
-		if windowIdx == len(ordered) {
-			evals++
-			if evals > maxStarterComboEvals {
-				return
-			}
-			if slip.boost.active {
-				if !starterBoostStatus(slip, chosen) {
-					return
-				}
-			}
-			metrics := computeStarterMetrics(slip, chosen)
-			if !starterTicketInBounds(metrics.ticketPct, metrics.ticketPctOK, opts) {
-				return
-			}
-			combo := &starterCombo{
-				style:           StyleAllDaySweat,
-				legs:            slices.Clone(chosen),
-				score:           metrics.score,
-				hold:            metrics.hold,
-				combinedDecimal: metrics.combinedDecimal,
-				evCount:         metrics.evCount,
-				evPctSum:        metrics.evPctSum,
-			}
-			if betterStarterCombo(combo, best) {
-				best = combo
-			}
-			return
-		}
-		window := ordered[windowIdx]
-		for _, cand := range pools.byWin[window] {
-			if evals >= maxStarterComboEvals {
-				return
-			}
-			if starterConflictsWith(cand, chosen) {
-				continue
-			}
-			chosen = append(chosen, cand)
-			walk(windowIdx + 1)
-			chosen = chosen[:len(chosen)-1]
-		}
-	}
-	walk(0)
-	return best
-}
-
 func starterSharesMoreThanHalf(legs []starterCandidate, kept []*starterCombo) bool {
 	for _, existing := range kept {
 		shared := 0
@@ -1543,10 +1479,18 @@ func buildStarterBase(combo *starterCombo, slip *starterSlipState, games map[str
 	if starterTicketSharesGame(ticketLegs) {
 		sgpNote = starterSGPTaxNote
 	}
+	name := combo.name
+	if name == "" {
+		name = StarterBaseName(combo.style)
+	}
+	tagline := combo.tagline
+	if tagline == "" {
+		tagline = starterStyleTagline(combo.style)
+	}
 	return StarterBase{
 		Style:          combo.style,
-		Name:           StarterBaseName(combo.style),
-		Tagline:        starterStyleTagline(combo.style),
+		Name:           name,
+		Tagline:        tagline,
 		Legs:           legs,
 		Build:          review.Build,
 		Cut:            review.Cut,

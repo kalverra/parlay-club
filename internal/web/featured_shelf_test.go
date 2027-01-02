@@ -256,10 +256,12 @@ func TestBuildFeaturedGameShelfBestFitsAndStack(t *testing.T) {
 		{
 			GameID: "g1", Market: "PASS_YDS", Team: "CIN", PlayerID: "qb1", PlayerName: "Joe Burrow",
 			Side: "OVER", Line: new(245.5), Odds: -110, Text: "Joe Burrow Over 245.5 Pass Yds", Kickoff: kickoff,
+			HasStatsEdge: true,
 		},
 		{
 			GameID: "g1", Market: "REC_YDS", Team: "CIN", PlayerID: "wr1", PlayerName: "Ja'Marr Chase",
 			Side: "OVER", Line: new(42.5), Odds: -110, Text: "Ja'Marr Chase Over 42.5 Rec Yds", Kickoff: kickoff,
+			HasStatsEdge: true,
 		},
 		{
 			GameID: "g1", Market: "SPREAD", Team: "CIN", Side: "TEAM", Line: new(-2.5), Odds: -110,

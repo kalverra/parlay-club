@@ -12,6 +12,7 @@ import (
 	"github.com/kalverra/parlay-club/internal/analyzer"
 	"github.com/kalverra/parlay-club/internal/board"
 	"github.com/kalverra/parlay-club/internal/db"
+	"github.com/kalverra/parlay-club/internal/signals"
 	"github.com/kalverra/parlay-club/internal/tz"
 )
 
@@ -185,75 +186,6 @@ func TestBuildStarterBasesFillsFromFairPriceNeverRipOff(t *testing.T) {
 	assertStarterLegsValid(t, bases, nil, games)
 }
 
-func TestBuildStarterBasesPriceShopperTDHoldFilter(t *testing.T) {
-	t.Parallel()
-
-	t.Run("Fair Price anytime TD stays out", func(t *testing.T) {
-		t.Parallel()
-
-		games := map[string]analyzer.Game{
-			"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
-			"g2": {ID: "g2", Home: "KC", Away: "LV"},
-			"g3": {ID: "g3", Home: "PHI", Away: "DAL"},
-		}
-		addQuoteWithImplied(games, "g1", "REC_YDS", "BUF", "Khalil Shakir", 48.5, 0.54)
-		addQuoteWithImplied(games, "g2", "REC_YDS", "KC", "Xavier Worthy", 42.5, 0.54)
-		addStarterTDQuote(games, "g3", "PHI", "Saquon Barkley", 0.30)
-		rows := []board.Row{
-			{
-				GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerID: "wr1", PlayerName: "Khalil Shakir",
-				Side: "OVER", Line: new(48.5), Odds: -110, Text: "Shakir 48.5+",
-			},
-			{
-				GameID: "g2", Market: "REC_YDS", Team: "KC", PlayerID: "wr2", PlayerName: "Xavier Worthy",
-				Side: "OVER", Line: new(42.5), Odds: -110, Text: "Worthy 42.5+",
-			},
-			{
-				GameID: "g3", Market: "ANYTIME_TD", Team: "PHI", PlayerID: "rb1", PlayerName: "Saquon Barkley",
-				Side: "YES", Odds: 220, Text: "Saquon anytime TD",
-			},
-		}
-
-		bases := board.BuildStarterBases(rows, games, board.StarterBaseOptions{MaxBases: 5})
-		base, ok := findStarterBase(bases, board.StylePriceShopper)
-		require.True(t, ok, "Price Shopper should build from the Good Price props")
-		require.NotEmpty(t, base.Legs)
-		for _, leg := range base.Legs {
-			assert.NotEqual(t, "ANYTIME_TD", leg.Row.Market, "Fair Price TD is filtered out of Price Shopper")
-		}
-		assertStarterLegsValid(t, bases, nil, games)
-	})
-
-	t.Run("Good Price anytime TD is allowed", func(t *testing.T) {
-		t.Parallel()
-
-		games := map[string]analyzer.Game{
-			"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
-			"g2": {ID: "g2", Home: "KC", Away: "LV"},
-		}
-		addStarterTDQuote(games, "g1", "BUF", "James Cook", 0.54)
-		addStarterTDQuote(games, "g2", "KC", "Xavier Worthy", 0.54)
-		rows := []board.Row{
-			{
-				GameID: "g1", Market: "ANYTIME_TD", Team: "BUF", PlayerID: "rb1", PlayerName: "James Cook",
-				Side: "YES", Odds: 220, Text: "Cook anytime TD",
-			},
-			{
-				GameID: "g2", Market: "ANYTIME_TD", Team: "KC", PlayerID: "wr2", PlayerName: "Xavier Worthy",
-				Side: "YES", Odds: 220, Text: "Worthy anytime TD",
-			},
-		}
-
-		bases := board.BuildStarterBases(rows, games, board.StarterBaseOptions{MaxBases: 5})
-		base, ok := findStarterBase(bases, board.StylePriceShopper)
-		require.True(t, ok, "Good Price TDs are allowed in Price Shopper")
-		require.Len(t, base.Legs, 2)
-		for _, leg := range base.Legs {
-			assert.Equal(t, "ANYTIME_TD", leg.Row.Market)
-		}
-	})
-}
-
 func TestBuildStarterBasesGameScriptStack(t *testing.T) {
 	t.Parallel()
 
@@ -270,10 +202,12 @@ func TestBuildStarterBasesGameScriptStack(t *testing.T) {
 		{
 			GameID: "g1", Market: "PASS_YDS", Team: "CIN", PlayerID: "qb1", PlayerName: "Joe Burrow",
 			Side: "OVER", Line: new(245.5), Odds: -110, Text: "Burrow 245.5+",
+			HasStatsEdge: true, PromisingStory: signals.StoryDueVolume,
 		},
 		{
 			GameID: "g1", Market: "REC_YDS", Team: "CIN", PlayerID: "wr1", PlayerName: "Ja'Marr Chase",
 			Side: "OVER", Line: new(42.5), Odds: -110, Text: "Chase 42.5+",
+			HasStatsEdge: true, PromisingStory: signals.StoryBounceBack,
 		},
 		{
 			GameID: "g2", Market: "REC_YDS", Team: "KC", PlayerID: "wr2", PlayerName: "Xavier Worthy",
@@ -287,12 +221,25 @@ func TestBuildStarterBasesGameScriptStack(t *testing.T) {
 
 	bases := board.BuildStarterBases(rows, games, board.StarterBaseOptions{MaxBases: 5})
 	base, ok := findStarterBase(bases, board.StyleGameScriptStack)
-	require.True(t, ok, "Game-Script Stack should find the pass-catch pair: %+v", bases)
+	require.True(t, ok, "Game-Script Stack should find the promising pass-catch pair: %+v", bases)
 	require.Len(t, base.Legs, 2)
 	assert.Equal(t, "g1", base.Legs[0].Row.GameID)
 	assert.Equal(t, "g1", base.Legs[1].Row.GameID)
+	assert.True(t, base.Legs[0].Row.HasStatsEdge, "Game-Script Stack uses Promising Picks only")
+	assert.True(t, base.Legs[1].Row.HasStatsEdge, "Game-Script Stack uses Promising Picks only")
 	assert.Equal(t, "Same-game legs pay less than straight math after the book's SGP tax.", base.SGPNote)
 	assertStarterLegsValid(t, bases, nil, games)
+
+	// Without Promising Picks in the game, Game-Script Stack stays empty.
+	plainRows := make([]board.Row, len(rows))
+	copy(plainRows, rows)
+	for i := range plainRows {
+		plainRows[i].HasStatsEdge = false
+		plainRows[i].PromisingStory = ""
+	}
+	plainBases := board.BuildStarterBases(plainRows, games, board.StarterBaseOptions{MaxBases: 5})
+	_, hasStack := findStarterBase(plainBases, board.StyleGameScriptStack)
+	assert.False(t, hasStack, "Game-Script Stack requires Promising Picks")
 }
 
 func TestBuildStarterBasesLockedGameKeepsOtherSlipLegsInTicket(t *testing.T) {
@@ -310,10 +257,12 @@ func TestBuildStarterBasesLockedGameKeepsOtherSlipLegsInTicket(t *testing.T) {
 		{
 			GameID: "g1", Market: "PASS_YDS", Team: "CIN", PlayerID: "qb1", PlayerName: "Joe Burrow",
 			Side: "OVER", Line: new(245.5), Odds: -110, Text: "Burrow 245.5+",
+			HasStatsEdge: true, PromisingStory: signals.StoryDueVolume,
 		},
 		{
 			GameID: "g1", Market: "REC_YDS", Team: "CIN", PlayerID: "wr1", PlayerName: "Ja'Marr Chase",
 			Side: "OVER", Line: new(42.5), Odds: -110, Text: "Chase 42.5+",
+			HasStatsEdge: true, PromisingStory: signals.StoryBounceBack,
 		},
 		{
 			GameID: "g2", Market: "REC_YDS", Team: "KC", PlayerID: "wr2", PlayerName: "Xavier Worthy",
@@ -360,10 +309,12 @@ func TestBuildStarterBasesLockedGamePrioritizesGameScriptStack(t *testing.T) {
 		{
 			GameID: "g1", Market: "PASS_YDS", Team: "CIN", PlayerID: "qb1", PlayerName: "Joe Burrow",
 			Side: "OVER", Line: new(245.5), Odds: -110, Text: "Burrow 245.5+",
+			HasStatsEdge: true, PromisingStory: signals.StoryDueVolume,
 		},
 		{
 			GameID: "g1", Market: "REC_YDS", Team: "CIN", PlayerID: "wr1", PlayerName: "Ja'Marr Chase",
 			Side: "OVER", Line: new(42.5), Odds: -110, Text: "Chase 42.5+",
+			HasStatsEdge: true, PromisingStory: signals.StoryBounceBack,
 		},
 	}
 
@@ -376,97 +327,6 @@ func TestBuildStarterBasesLockedGamePrioritizesGameScriptStack(t *testing.T) {
 		"locked single-game shelves keep Game-Script Stack ahead of the two-card cap: %+v", bases)
 	_, ok := findStarterBase(bases, board.StyleGameScriptStack)
 	require.True(t, ok, "Green stack surfaces on a locked game shelf")
-}
-
-func TestBuildStarterBasesAllDaySweat(t *testing.T) {
-	t.Parallel()
-
-	earlyKickoff := time.Date(2026, 11, 15, 13, 0, 0, 0, tz.Eastern)
-	lateKickoff := time.Date(2026, 11, 15, 16, 25, 0, 0, tz.Eastern)
-	snfKickoff := time.Date(2026, 11, 15, 20, 20, 0, 0, tz.Eastern)
-	mnfKickoff := time.Date(2026, 11, 16, 20, 15, 0, 0, tz.Eastern)
-	tnfKickoff := time.Date(2026, 11, 12, 20, 15, 0, 0, tz.Eastern)
-	satKickoff := time.Date(2026, 11, 14, 13, 0, 0, 0, tz.Eastern)
-	intlKickoff := time.Date(2026, 11, 15, 9, 30, 0, 0, tz.Eastern)
-
-	games := map[string]analyzer.Game{
-		"gEarly": {ID: "gEarly", Home: "H1", Away: "A1", Kickoff: earlyKickoff},
-		"gLate":  {ID: "gLate", Home: "H2", Away: "A2", Kickoff: lateKickoff},
-		"gSNF":   {ID: "gSNF", Home: "H3", Away: "A3", Kickoff: snfKickoff},
-		"gMNF":   {ID: "gMNF", Home: "H4", Away: "A4", Kickoff: mnfKickoff},
-		"gTNF":   {ID: "gTNF", Home: "H5", Away: "A5", Kickoff: tnfKickoff},
-		"gSat":   {ID: "gSat", Home: "H6", Away: "A6", Kickoff: satKickoff},
-		"gIntl":  {ID: "gIntl", Home: "H7", Away: "A7", Kickoff: intlKickoff},
-	}
-	addQuoteWithImplied(games, "gTNF", "REC_YDS", "H5", "H5 WR", 42.5, 0.56)
-	addQuoteWithImplied(games, "gSat", "REC_YDS", "H6", "H6 WR", 42.5, 0.56)
-	addQuoteWithImplied(games, "gIntl", "REC_YDS", "H7", "H7 WR", 42.5, 0.56)
-	addQuoteWithImplied(games, "gEarly", "REC_YDS", "H1", "H1 WR", 42.5, 0.53)
-	addQuoteWithImplied(games, "gLate", "REC_YDS", "H2", "H2 WR", 42.5, 0.53)
-	addQuoteWithImplied(games, "gSNF", "REC_YDS", "H3", "H3 WR", 42.5, 0.53)
-	addQuoteWithImplied(games, "gMNF", "REC_YDS", "H4", "H4 WR", 42.5, 0.53)
-	rows := make([]board.Row, 0, 7)
-	for _, gid := range []string{"gTNF", "gSat", "gIntl", "gEarly", "gLate", "gSNF", "gMNF"} {
-		game := games[gid]
-		rows = append(rows, board.Row{
-			GameID: gid, Market: "REC_YDS", Team: game.Home, PlayerID: gid + "_wr",
-			PlayerName: game.Home + " WR", Side: "OVER", Line: new(42.5), Odds: -110,
-			Kickoff: game.Kickoff, Text: gid + " WR 42.5+",
-		})
-	}
-
-	bases := board.BuildStarterBases(rows, games, board.StarterBaseOptions{MaxBases: 5})
-	base, ok := findStarterBase(bases, board.StyleAllDaySweat)
-	require.True(t, ok, "All-Day Sweat should span the preferred windows: %+v", bases)
-	require.Len(t, base.Legs, 3)
-	windows := make(map[string]bool)
-	for _, leg := range base.Legs {
-		game := games[leg.Row.GameID]
-		label := analyzer.PacingLabel(game.Kickoff)
-		windows[label] = true
-	}
-	assert.Equal(t, map[string]bool{"Early": true, "Late": true, "SNF": true}, windows)
-	assert.Contains(t, base.PacingLine, "Early")
-	assert.Contains(t, base.PacingLine, "Late")
-	assert.Contains(t, base.PacingLine, "SNF")
-	assert.Empty(t, base.SGPNote)
-	assertStarterLegsValid(t, bases, nil, games)
-}
-
-func TestBuildStarterBasesAllDaySweatFallsBackToTwoWindows(t *testing.T) {
-	t.Parallel()
-
-	earlyKickoff := time.Date(2026, 11, 15, 13, 0, 0, 0, tz.Eastern)
-	lateKickoff := time.Date(2026, 11, 15, 16, 25, 0, 0, tz.Eastern)
-	games := map[string]analyzer.Game{
-		"e1": {ID: "e1", Home: "H1", Away: "A1", Kickoff: earlyKickoff},
-		"e2": {ID: "e2", Home: "H2", Away: "A2", Kickoff: earlyKickoff},
-		"e3": {ID: "e3", Home: "H3", Away: "A3", Kickoff: earlyKickoff},
-		"l1": {ID: "l1", Home: "H4", Away: "A4", Kickoff: lateKickoff},
-	}
-	addQuoteWithImplied(games, "e1", "REC_YDS", "H1", "H1 WR", 42.5, 0.56)
-	addQuoteWithImplied(games, "e2", "REC_YDS", "H2", "H2 WR", 42.5, 0.56)
-	addQuoteWithImplied(games, "e3", "REC_YDS", "H3", "H3 WR", 42.5, 0.56)
-	addQuoteWithImplied(games, "l1", "REC_YDS", "H4", "H4 WR", 42.5, 0.53)
-	rows := make([]board.Row, 0, 4)
-	for _, gid := range []string{"e1", "e2", "e3", "l1"} {
-		game := games[gid]
-		rows = append(rows, board.Row{
-			GameID: gid, Market: "REC_YDS", Team: game.Home, PlayerID: gid + "_wr",
-			PlayerName: game.Home + " WR", Side: "OVER", Line: new(42.5), Odds: -110,
-			Kickoff: game.Kickoff, Text: gid + " WR 42.5+",
-		})
-	}
-
-	bases := board.BuildStarterBases(rows, games, board.StarterBaseOptions{MaxBases: 5})
-	base, ok := findStarterBase(bases, board.StyleAllDaySweat)
-	require.True(t, ok, "All-Day Sweat falls back to 2 windows: %+v", bases)
-	require.Len(t, base.Legs, 2)
-	windows := make(map[string]bool)
-	for _, leg := range base.Legs {
-		windows[analyzer.PacingLabel(games[leg.Row.GameID].Kickoff)] = true
-	}
-	assert.Equal(t, map[string]bool{"Early": true, "Late": true}, windows)
 }
 
 func TestBuildStarterBasesHonestLongshot(t *testing.T) {
@@ -683,14 +543,17 @@ func TestBuildStarterBasesVersusBounds(t *testing.T) {
 			board.Row{
 				GameID: gid, Market: "REC_YDS", Team: game.Home, PlayerID: gid + "_safe",
 				PlayerName: gid + " safe", Side: "OVER", Line: new(48.5), Odds: -180, Text: gid + " safe",
+				HasStatsEdge: true, PromisingStory: signals.StoryBounceBack,
 			},
 			board.Row{
 				GameID: gid, Market: "RECEPTIONS", Team: game.Home, PlayerID: gid + "_bal",
 				PlayerName: gid + " bal", Side: "OVER", Line: new(5.5), Odds: -110, Text: gid + " bal",
+				HasStatsEdge: true, PromisingStory: signals.StoryDueVolume,
 			},
 			board.Row{
 				GameID: gid, Market: "ANYTIME_TD", Team: game.Home, PlayerID: gid + "_long",
 				PlayerName: gid + " long", Side: "YES", Odds: 220, Text: gid + " long",
+				HasStatsEdge: true, PromisingStory: signals.StoryRedZone,
 			},
 		)
 	}
@@ -749,18 +612,22 @@ func TestBuildStarterBasesBoostGoals(t *testing.T) {
 		{
 			GameID: "g1", Market: "PASS_YDS", Team: "CIN", PlayerID: "qb1", PlayerName: "Joe Burrow",
 			Side: "OVER", Line: new(245.5), Odds: -110, Text: "Burrow 245.5+",
+			HasStatsEdge: true, PromisingStory: signals.StoryDueVolume,
 		},
 		{
 			GameID: "g1", Market: "REC_YDS", Team: "CIN", PlayerID: "wr1", PlayerName: "Ja'Marr Chase",
 			Side: "OVER", Line: new(42.5), Odds: -110, Text: "Chase 42.5+",
+			HasStatsEdge: true, PromisingStory: signals.StoryBounceBack,
 		},
 		{
 			GameID: "g2", Market: "REC_YDS", Team: "KC", PlayerID: "wr2", PlayerName: "Xavier Worthy",
 			Side: "OVER", Line: new(42.5), Odds: -110, Text: "Worthy 42.5+",
+			HasStatsEdge: true, PromisingStory: signals.StoryBounceBack,
 		},
 		{
 			GameID: "g3", Market: "REC_YDS", Team: "PHI", PlayerID: "wr3", PlayerName: "A.J. Brown",
 			Side: "OVER", Line: new(42.5), Odds: -110, Text: "Brown 42.5+",
+			HasStatsEdge: true, PromisingStory: signals.StoryDueVolume,
 		},
 	}
 
@@ -838,6 +705,135 @@ func TestBuildStarterBasesFailSoft(t *testing.T) {
 		games,
 		board.StarterBaseOptions{MaxBases: 4},
 	), "one leg cannot fill a two-leg starter base")
+}
+
+func TestBuildStarterBasesPromisingPicksCrossGame(t *testing.T) {
+	t.Parallel()
+
+	games := map[string]analyzer.Game{
+		"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
+		"g2": {ID: "g2", Home: "KC", Away: "LV"},
+		"g3": {ID: "g3", Home: "PHI", Away: "DAL"},
+	}
+	rows := []board.Row{
+		{
+			GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerName: "WR One", Side: "OVER",
+			Line: new(55.5), Odds: -110, Text: "WR One Over 55.5 Rec Yds",
+			HasStatsEdge: true, PromisingStory: signals.StoryBounceBack,
+		},
+		{
+			GameID: "g2", Market: "PASS_YDS", Team: "KC", PlayerName: "QB Two", Side: "OVER",
+			Line: new(265.5), Odds: -112, Text: "QB Two Over 265.5 Pass Yds",
+			HasStatsEdge: true, PromisingStory: signals.StoryDueVolume,
+		},
+		{
+			GameID: "g3", Market: "REC_YDS", Team: "PHI", PlayerName: "WR Three", Side: "UNDER",
+			Line: new(68.5), Odds: -110, Text: "WR Three Under 68.5 Rec Yds",
+			HasStatsEdge: true, PromisingStory: signals.StoryCoolOff,
+		},
+		// Rip Off promising row must still be excluded.
+		{
+			GameID: "g3", Market: "ML", Team: "PHI", Side: "TEAM", Odds: -600, Text: "PHI ML",
+			HasStatsEdge: true, PromisingStory: signals.StoryBounceBack,
+		},
+		// Non-promising game lines for fallback comparison.
+		{GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-2.5), Odds: -110, Text: "BUF -2.5"},
+		{GameID: "g2", Market: "SPREAD", Team: "KC", Side: "TEAM", Line: new(-3.0), Odds: -115, Text: "KC -3"},
+	}
+
+	bases := board.BuildStarterBases(rows, games, board.StarterBaseOptions{MaxBases: 4})
+	require.NotEmpty(t, bases)
+	assert.Equal(t, board.StylePromisingPicks, bases[0].Style, "Promising Picks leads Quick Picks when available")
+	assert.Equal(t, "Promising Picks", bases[0].Name)
+	require.GreaterOrEqual(t, len(bases[0].Legs), 2)
+	seenGames := make(map[string]bool)
+	for _, leg := range bases[0].Legs {
+		assert.True(t, leg.Row.HasStatsEdge, "every leg in Promising Picks base must be a Promising Pick")
+		assert.NotEqual(t, -600, leg.Row.Odds, "Rip Off prices never surface")
+		assert.False(t, seenGames[leg.Row.GameID], "Promising Picks base spans distinct games")
+		seenGames[leg.Row.GameID] = true
+	}
+	assertStarterLegsValid(t, bases, nil, games)
+
+	// Without Promising Picks, StylePromisingPicks is omitted cleanly.
+	plainRows := []board.Row{
+		{GameID: "g1", Market: "SPREAD", Team: "BUF", Side: "TEAM", Line: new(-2.5), Odds: -110, Text: "BUF -2.5"},
+		{GameID: "g2", Market: "SPREAD", Team: "KC", Side: "TEAM", Line: new(-3.0), Odds: -115, Text: "KC -3"},
+	}
+	plainBases := board.BuildStarterBases(plainRows, games, board.StarterBaseOptions{MaxBases: 4})
+	_, hasPromising := findStarterBase(plainBases, board.StylePromisingPicks)
+	assert.False(t, hasPromising)
+}
+
+func TestBuildStarterBasesPromisingStoryCategoriesAcrossGames(t *testing.T) {
+	t.Parallel()
+
+	games := map[string]analyzer.Game{
+		"g1": {ID: "g1", Home: "BUF", Away: "MIA"},
+		"g2": {ID: "g2", Home: "KC", Away: "LV"},
+		"g3": {ID: "g3", Home: "PHI", Away: "DAL"},
+		"g4": {ID: "g4", Home: "DET", Away: "GB"},
+		"g5": {ID: "g5", Home: "SF", Away: "SEA"},
+		"g6": {ID: "g6", Home: "BAL", Away: "CIN"},
+	}
+	rows := []board.Row{
+		// Three Bounce-back picks across 3 games.
+		{
+			GameID: "g1", Market: "REC_YDS", Team: "BUF", PlayerName: "WR B1", Side: "OVER",
+			Line: new(55.5), Odds: -110, Text: "WR B1 Over 55.5 Rec Yds",
+			HasStatsEdge: true, PromisingStory: signals.StoryBounceBack,
+		},
+		{
+			GameID: "g2", Market: "REC_YDS", Team: "KC", PlayerName: "WR B2", Side: "OVER",
+			Line: new(60.5), Odds: -110, Text: "WR B2 Over 60.5 Rec Yds",
+			HasStatsEdge: true, PromisingStory: signals.StoryBounceBack,
+		},
+		{
+			GameID: "g3", Market: "REC_YDS", Team: "PHI", PlayerName: "WR B3", Side: "OVER",
+			Line: new(65.5), Odds: -110, Text: "WR B3 Over 65.5 Rec Yds",
+			HasStatsEdge: true, PromisingStory: signals.StoryBounceBack,
+		},
+		// Three Cool-off picks across 3 different games (disjoint from Bounce-back).
+		{
+			GameID: "g4", Market: "REC_YDS", Team: "DET", PlayerName: "WR C1", Side: "UNDER",
+			Line: new(70.5), Odds: -110, Text: "WR C1 Under 70.5 Rec Yds",
+			HasStatsEdge: true, PromisingStory: signals.StoryCoolOff,
+		},
+		{
+			GameID: "g5", Market: "REC_YDS", Team: "SF", PlayerName: "WR C2", Side: "UNDER",
+			Line: new(72.5), Odds: -110, Text: "WR C2 Under 72.5 Rec Yds",
+			HasStatsEdge: true, PromisingStory: signals.StoryCoolOff,
+		},
+		{
+			GameID: "g6", Market: "REC_YDS", Team: "BAL", PlayerName: "WR C3", Side: "UNDER",
+			Line: new(58.5), Odds: -110, Text: "WR C3 Under 58.5 Rec Yds",
+			HasStatsEdge: true, PromisingStory: signals.StoryCoolOff,
+		},
+	}
+
+	bases := board.BuildStarterBases(rows, games, board.StarterBaseOptions{MaxBases: 4})
+	names := make([]string, len(bases))
+	for i, base := range bases {
+		names[i] = base.Name
+	}
+	assert.Contains(t, names, "Bounce-back", "cross-game Bounce-back story surfaces as a Quick Pick")
+	assert.Contains(t, names, "Cool-off", "cross-game Cool-off story surfaces as a Quick Pick")
+	for _, base := range bases {
+		if base.Name != "Bounce-back" && base.Name != "Cool-off" {
+			continue
+		}
+		seenGames := make(map[string]bool)
+		for _, leg := range base.Legs {
+			assert.False(t, seenGames[leg.Row.GameID], "%s card stays cross-game", base.Name)
+			seenGames[leg.Row.GameID] = true
+			if base.Name == "Bounce-back" {
+				assert.Equal(t, signals.StoryBounceBack, leg.Row.PromisingStory)
+			} else {
+				assert.Equal(t, signals.StoryCoolOff, leg.Row.PromisingStory)
+			}
+		}
+	}
+	assertStarterLegsValid(t, bases, nil, games)
 }
 
 // starterFullSlateFixture builds a 14-game slate with game lines and roughly

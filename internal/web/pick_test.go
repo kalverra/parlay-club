@@ -4752,7 +4752,8 @@ func TestPickBoardShowsGameShelfAndNoCardPriceHooks(t *testing.T) {
 	game1 := addGame(t, fixture, gameKickoff())
 	game2 := addSecondGame(t, fixture)
 	seedAGradeBoardForHubTest(t, fixture, game1)
-	addSpreadOdds(t, fixture.store, game2.ID, "CIN")
+	addGameOdds(t, fixture.store, game1.ID)
+	addGameOdds(t, fixture.store, game2.ID)
 
 	get := func(path string) *httptest.ResponseRecorder {
 		rec := httptest.NewRecorder()

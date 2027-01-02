@@ -325,6 +325,7 @@ func TestPickGameDetailPrioritizesGameScriptStack(t *testing.T) {
 		propRow("fanduel", "REC_YDS", "James Cook", "UNDER", 42.5, -115),
 	})
 	require.NoError(t, err)
+	seedPromisingStackStats(t, fixture, game, "p-allen", "QB", "p-cook", "RB")
 
 	rec := pickDetail(t, fixture, "game="+game.ID)
 	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
@@ -333,4 +334,64 @@ func TestPickGameDetailPrioritizesGameScriptStack(t *testing.T) {
 	assert.Contains(t, body, `data-stack-tag`)
 	assert.Contains(t, body, "data-sgp-tax-note")
 	assert.Contains(t, body, "Books trim correlated same-game payouts")
+}
+
+// seedPromisingStackStats seeds nflverse team defense EPA (making game.AwayTeam
+// rank #32 pass defense) and EWMA usage gaps for two players on game.HomeTeam
+// so both players qualify as Promising Picks for Game-Script Stack tests.
+func seedPromisingStackStats(
+	t *testing.T,
+	fixture *slipFixture,
+	game db.Game,
+	qbID, qbPos, recID, recPos string,
+) {
+	t.Helper()
+	now := time.Now().UTC()
+	teams := []string{
+		"BUF", "NE", "NYJ", "BAL", "CIN", "CLE", "PIT",
+		"HOU", "IND", "JAX", "TEN", "DEN", "KC", "LV", "LAC",
+		"DAL", "NYG", "PHI", "WAS", "CHI", "DET", "GB", "MIN",
+		"ATL", "CAR", "NO", "TB", "ARI", "LAR", "SF", "SEA", "MIA",
+	}
+	teamWeeks := make([]db.NFLverseTeamWeek, 0, len(teams))
+	for i, team := range teams {
+		epa := float64(i) * 0.02
+		if team == game.AwayTeam {
+			epa = 9.9
+		}
+		teamWeeks = append(teamWeeks, db.NFLverseTeamWeek{
+			Season: fixture.week.Season, SeasonType: fixture.week.SeasonType, WeekNum: 1,
+			Team: team, DefPassEPAAllowed: epa, PlaysPerGame: 62, PassRate: 0.56, UpdatedAt: now,
+		})
+	}
+	_, err := fixture.store.UpsertNFLverseTeamWeeks(t.Context(), teamWeeks)
+	require.NoError(t, err)
+	playerWeeks := make([]db.NFLversePlayerWeek, 0, 10)
+	for wk := 1; wk <= 5; wk++ {
+		playerWeeks = append(playerWeeks,
+			db.NFLversePlayerWeek{
+				ESPNID: qbID, Season: fixture.week.Season, SeasonType: fixture.week.SeasonType, WeekNum: wk,
+				Team: game.HomeTeam, Position: qbPos, PassYds: 220, ExpPassYds: 270, UpdatedAt: now,
+			},
+			db.NFLversePlayerWeek{
+				ESPNID: recID, Season: fixture.week.Season, SeasonType: fixture.week.SeasonType, WeekNum: wk,
+				Team: game.HomeTeam, Position: recPos, RecYds: 40, ExpRecYds: 62, UpdatedAt: now,
+			},
+		)
+	}
+	_, err = fixture.store.UpsertNFLversePlayerWeeks(t.Context(), playerWeeks)
+	require.NoError(t, err)
+	// Keep L5 at 3/5 so the hot-streak veto (>=4/5) does not exclude the QB.
+	require.NoError(t, fixture.store.UpsertPlayerGameLog(t.Context(), db.PlayerGameLog{
+		AthleteID:   qbID,
+		GamesPlayed: 5,
+		StatsJSON:   `{"PASS_YDS":[280.0, 270.0, 260.0, 220.0, 210.0]}`,
+		UpdatedAt:   now,
+	}))
+	require.NoError(t, fixture.store.RecordSync(
+		t.Context(),
+		fmt.Sprintf("nflverse:season:%d", fixture.week.Season),
+		now,
+		nil,
+	))
 }
